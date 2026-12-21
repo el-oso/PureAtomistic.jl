@@ -773,7 +773,7 @@ end
 
 # Class (a): the UHF parity tolerance, `tolerance(case, "total_energy")` (uhf.energy, 1e-7 Ha). The
 # unrestricted oracle energy is the Dudarev energy (`uhf.rs:198-208`). The default run meets it, so
-# the accurate Boys function is used. Measured, run minus capture: -1.45e-9 Ha (23 iterations;
+# the accurate Boys function is used. Measured, run minus capture: -5.9e-11 Ha (17 iterations;
 # E_U = 0.0709503 Ha).
 @testitem "hubbard: parity" setup = [Fixtures, HubbardRef, OracleHarness] begin
     using QuantumEngine.SCF: UnrestrictedReference

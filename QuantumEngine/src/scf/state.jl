@@ -8,11 +8,11 @@ The buffers and progress of a self-consistent field run of reference `R` (`N = n
 channels) with element type `T` and Fock builder `B`; [`SCFState`](@ref)`(ref, mol, bs, method; …)`
 builds one. It holds the options, the builder, the electron counts, the overlap `S`, the core
 Hamiltonian `H`, the orthogonalizer `X = S^{-1/2}` and `Shalf = S^{1/2}`, the nuclear repulsion
-`Vnn`, an `EigenWorkspace`, one `DIIS` per channel, the [`Stabilizer`](@ref), and per channel the
-input density `P` of the next iteration, the output density `Pnew`, the Fock matrix `F` of the
-last input density (unmixed), the DIIS extrapolation `Fx`, the mixed Fock matrix `Fp` (the
-previous mixed Fock matrix of the mixing schedule, `H` before the first iteration), the DIIS error
-`err`, the orbitals `C`, energies `ε` and occupations `occ`. `history` holds one
+`Vnn`, an `EigenWorkspace`, the `DIIS` of all channels together, the [`Stabilizer`](@ref), and
+per channel the input density `P` of the next iteration, the output density `Pnew`, the Fock
+matrix `F` of the last input density (unmixed), the DIIS extrapolation `Fx`, the mixed Fock matrix
+`Fp` (the previous mixed Fock matrix of the mixing schedule, `H` before the first iteration), the
+DIIS error `err`, the orbitals `C`, energies `ε` and occupations `occ`. `history` holds one
 [`IterationRecord`](@ref) per iteration of [`resume_scf`](@ref); `iter` is the number of
 iterations taken, `energy_old` the energy of the last one, `entropy` the entropy term of the
 occupations of `P`, `components` the energy terms of the last iteration, and `energy_tol`,
@@ -35,7 +35,7 @@ mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: Abst
     const Shalf::Matrix{T}
     const Vnn::T
     const ws::EigenWorkspace{T}
-    const diis::NTuple{N, DIIS{T}}
+    const diis::DIIS{T}
     const stabilizer::Stabilizer{T}
     const P::NTuple{N, Matrix{T}}
     const Pnew::NTuple{N, Matrix{T}}
@@ -104,7 +104,9 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    copied, with an entropy term of zero (it enters the energy of the first iteration only).
    `SADGuess` runs its atomic calculations, assembles their densities into each channel and takes
    their natural orbitals and occupations, with an entropy term of zero.
-5. One `DIIS{T}(nao, options.diis_subspace)` per channel, with the subspace as given.
+5. `DIIS{T}(nao, options.diis_subspace; channels)`, with the subspace as given and one channel
+   per spin of an unrestricted reference, one otherwise (a restricted open-shell run extrapolates
+   its one effective Fock matrix).
 6. Every other buffer of the state.
 7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
    boys_eri)` from the options, which may open worker pools. A builder runs its checks before it
@@ -214,7 +216,7 @@ function _new_state(
     nelec = _nelec(ref, na, nb)
     sad = _sad_start(start, mol, bs, Shalf, options, boys, boys_eri)
     entropy = _start_state!(ref, start, spherical, sad, P, C, ε, occ, Sm, Hm, X, ws, nelec, options)
-    diis = ntuple(σ -> DIIS{T}(_diis_dim(ref, σ, n), options.diis_subspace), nv)
+    diis = DIIS{T}(n, options.diis_subspace; channels = _diis_channels(ref))
     Fp = ntuple(_ -> copy(Hm), nv)
     z = zero(T)
     comps = EnergyComponents{T}(z, z, z, z, z, z, z, z, z, z)
@@ -310,10 +312,10 @@ _diis_start(o::SCFOptions, ::RestrictedReference) = o.diis_start[1]
 _diis_start(o::SCFOptions, ::UnrestrictedReference) = o.diis_start[2]
 _diis_start(o::SCFOptions, ::RestrictedOpenReference) = o.diis_start[2]
 
-# The size of the DIIS of channel σ: a restricted open-shell run extrapolates one effective Fock
-# matrix, so its second channel holds none.
-_diis_dim(::AbstractReference, σ::Int, n::Int) = n
-_diis_dim(::RestrictedOpenReference, σ::Int, n::Int) = σ == 1 ? n : 0
+# The Fock matrices DIIS extrapolates together: both spins of an unrestricted run, and the one
+# effective Fock matrix of a restricted open-shell run.
+_diis_channels(::AbstractReference) = 1
+_diis_channels(::UnrestrictedReference) = 2
 
 function _check_counts(::RestrictedReference, na::Int, nb::Int)
     na == nb || throw(ArgumentError(@msg("scf: a restricted reference needs equal α and β electron counts, got $(na) and $(nb)")))
@@ -483,14 +485,15 @@ of an unrestricted one (`N = 2`, 1 electron per orbital).
    and `nuclear = Vnn`, and the energy is their [`total`](@ref); `ΔE` is the change from the last
    iteration (zero at iteration 0). The [`Stabilizer`](@ref) counts the sign flips of ΔE, after
    which the iteration oscillates when `sign_flips ≥ 8` and `|ΔE| > 0.1`; then, with
-   `auto_stabilize`, [`stabilize!`](@ref) runs on the energy with the DIIS of every channel.
+   `auto_stabilize`, [`stabilize!`](@ref) runs on the energy with the state's DIIS.
+2. The DIIS error of each channel, `F_σ P_σ S − S P_σ F_σ`, formed as `A − Aᵀ` with
+   `A = (F_σ P_σ) S`.
+3. With `diis = :cdiis` the Fock matrices and errors of all channels are pushed onto the state's
+   DIIS as one pair, and from iteration `diis_start[1]` (restricted) or `diis_start[2]`
+   (unrestricted) on `extrapolate!` is tried, giving every channel the same coefficients.
 
 Then for each channel σ in turn:
 
-2. The DIIS error `F_σ P_σ S − S P_σ F_σ`, formed as `A − Aᵀ` with `A = (F_σ P_σ) S`.
-3. With `diis = :cdiis` the pair `(F_σ, error)` is pushed onto the channel's DIIS, and from
-   iteration `diis_start[1]` (restricted) or `diis_start[2]` (unrestricted) on `extrapolate!` is
-   tried.
 4. The channel's mixed Fock matrix in `Fp_σ`: with the damping `d` positive, [`mix!`](@ref) with
    `d` (`options.damping` until the stabilizer has added damping, then
    `min(options.damping + stab.damping, 0.9)`); otherwise, for a restricted run, `mix!` by the
@@ -503,11 +506,11 @@ Then for each channel σ in turn:
    channels are summed and kept for the next iteration) and `density!` give the output density
    `Pnew_σ`.
 5. The next input density is `½Pnew_σ + ½P_σ` when `(sign_flips ≥ 2 || iter < 3)` and the
-   channel's DIIS extrapolation was not used, otherwise `Pnew_σ`.
+   DIIS extrapolation was not used, otherwise `Pnew_σ`.
 
 The record holds the Frobenius norm of the DIIS errors of all channels together
 (`√(Σ_σ ‖e_σ‖_F²)`), `max|ΔP|` over the entries of every channel's `Pnew_σ − P_σ`, and
-`diis_used` when the extrapolation of any channel was used. A channel without electrons (`n_β = 0`)
+`diis_used` when the extrapolation was used. A channel without electrons (`n_β = 0`)
 has a zero density, so its DIIS errors are zero and its Fock matrix does not reach the energy.
 
 `F` keeps the unmixed Fock matrices of the input densities, which [`resume_scf`](@ref)
@@ -529,25 +532,27 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
     stab = st.stabilizer
     _count_sign_flip!(stab, iter, dE)
     oscillating = _oscillating(stab, dE)
-    o.auto_stabilize && stabilize!(stab, st.diis, energy, st.energy_old, iter, o)
+    o.auto_stabilize && stabilize!(stab, (st.diis,), energy, st.energy_old, iter, o)
     start = _diis_start(o, st.reference)
     d = _total_damping(o, stab)
     shift = _total_shift(o, stab, oscillating)
     g = _orbital_electrons(N)
     half = T(0.5)
-    err2, dP, entropy, any_used = zero(T), zero(T), zero(T), false
+    err2, dP, entropy = zero(T), zero(T), zero(T)
     for σ in 1:N
-        P, Pn, F, Fx, Fp, e = st.P[σ], st.Pnew[σ], st.F[σ], st.Fx[σ], st.Fp[σ], st.err[σ]
-        C, ε, occ = st.C[σ], st.ε[σ], st.occ[σ]
-        err2 += _commutator!(e, F, P, st.S, st.FP, st.FPS)
-        attempted, used = false, false
-        if o.diis === :cdiis
-            push!(st.diis[σ], F, e)
-            if iter >= start
-                attempted = true
-                used = extrapolate!(Fx, st.diis[σ])
-            end
+        err2 += _commutator!(st.err[σ], st.F[σ], st.P[σ], st.S, st.FP, st.FPS)
+    end
+    attempted, used = false, false
+    if o.diis === :cdiis
+        push!(st.diis, st.F, st.err)
+        if iter >= start
+            attempted = true
+            used = extrapolate!(st.Fx, st.diis)
         end
+    end
+    for σ in 1:N
+        P, Pn, F, Fx, Fp = st.P[σ], st.Pnew[σ], st.F[σ], st.Fx[σ], st.Fp[σ]
+        C, ε, occ = st.C[σ], st.ε[σ], st.occ[σ]
         _mix!(st.reference, Fp, used ? Fx : F, st.H, iter, attempted, used, d)
         if iter > 0 && !iszero(shift)
             copyto!(Fx, Fp)
@@ -565,13 +570,12 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
         for k in eachindex(P, Pn)
             P[k] = mixP ? half * Pn[k] + half * P[k] : Pn[k]
         end
-        any_used |= used
     end
     st.entropy = entropy
     st.components = comps
     st.energy_old = energy
     st.iter = iter + 1
-    return IterationRecord{T}(iter + 1, energy, dE, sqrt(err2), dP, any_used)
+    return IterationRecord{T}(iter + 1, energy, dE, sqrt(err2), dP, used)
 end
 
 function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
@@ -589,7 +593,7 @@ function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
     stab = st.stabilizer
     _count_sign_flip!(stab, iter, dE)
     oscillating = _oscillating(stab, dE)
-    o.auto_stabilize && stabilize!(stab, st.diis, energy, st.energy_old, iter, o)
+    o.auto_stabilize && stabilize!(stab, (st.diis,), energy, st.energy_old, iter, o)
     d = _total_damping(o, stab)
     shift = _total_shift(o, stab, oscillating)
     nc, no = st.n_beta, st.n_alpha - st.n_beta
@@ -600,10 +604,10 @@ function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
     err2 = _sum_squares(e)
     attempted, used = false, false
     if o.diis === :cdiis
-        push!(st.diis[1], FR, _rohf_diis_error!(st.R, e, st.Shalf, C, st.FP, st.FPS))
+        push!(st.diis, FR, _rohf_diis_error!(st.R, e, st.Shalf, C, st.FP, st.FPS))
         if iter >= _diis_start(o, st.reference)
             attempted = true
-            used = extrapolate!(st.Fx[1], st.diis[1])
+            used = extrapolate!(st.Fx[1], st.diis)
         end
     end
     Fx, Fp = st.Fx[1], st.Fp[1]

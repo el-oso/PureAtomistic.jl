@@ -375,7 +375,7 @@ allocates every buffer of a run: it checks the options against what is built (`d
 `:adiis` throws `NotImplemented("04-scf §EDIIS", …)`), copies a given `S` and `H` into
 `Matrix{T}` or computes them on a `OneElectronWorkspace` with `nworkers` workers, closed
 before it goes on, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
-takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) per spin channel and, last, the
+takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) for all spin channels and, last, the
 Fock builder, which may open a worker pool. The DIIS subspace is `diis_subspace` as given: the
 oracle caps its subspace at `min(max_vecs, 6)`, and QuantumEngine honors a larger value (the two
 agree at the default 6).
@@ -409,10 +409,22 @@ An unrestricted run has an α channel of `n_α` and a β channel of `n_β` elect
 `System.nbeta`), one electron per orbital. Its default guess is the core guess in both channels, with
 column 1 of the β orbitals multiplied by `beta_break` when `n_α ≠ n_β`, as the oracle's
 (`uhf.rs:56-61`); `GWHGuess()` takes the GWH orbitals in both channels. `scf_step!` builds both
-Fock matrices with one `fock!` call and then treats each channel in turn: its own DIIS, pushed from
-iteration 0 and extrapolating from `diis_start[2]` (2 by default), the level shift with the
-channel's spin density, the Roothaan solve, the occupations, the density and the density mixing
-rule above, judged by that channel's extrapolation.
+Fock matrices with one `fock!` call and pushes both Fock matrices and their errors onto one DIIS,
+from iteration 0, extrapolating from `diis_start[2]` (2 by default) with one set of coefficients
+for both channels, found from the errors of both channels together. It then treats each channel in
+turn: the level shift with the channel's spin density, the Roothaan solve, the occupations, the
+density and the density mixing rule above, judged by the extrapolation.
+
+The oracle keeps one DIIS per channel (`uhf.rs:354-392`); QuantumEngine does not port that. Each
+Fock matrix depends on both spin densities, so separate coefficients per channel combine the α
+iterations with one mixture of the β densities and the β iterations with another. Near convergence
+the two subspaces then reach a fixed point of the extrapolation that is not self-consistent: on the
+O2 triplet (6-31G*, `DirectJK`, U = 4 eV on O, `energy_tol = 1e-10`) the per-channel extrapolation
+held the predicted error near 1e-10 while `‖FPS − SPF‖` stayed at 1.7e-8 for five iterations at a
+time, with `max|ΔP|` near 1e-11, falling only when the subspace cap dropped the oldest pair; it did
+not converge in 50 iterations on one host and took 40 on another. The Fock build was affine in the
+density to 1e-13 there, so the stall was the extrapolation, not the problem's precision. With one
+set of coefficients the same run converges in 17 iterations on both hosts, to the same energy.
 
 The mixed Fock matrix of an unrestricted channel is its Fock matrix, or its DIIS extrapolation, as it
 is: the oracle's UHF passes it to the Roothaan solve without the RHF schedule (`uhf.rs:354-392`; the
@@ -421,7 +433,7 @@ schedule matters here: with it, the O2 triplet (6-31G) goes from the core guess 
 0.2422 Ha above the oracle's, with ⟨S²⟩ − 2 = 0.0288.
 
 The record of an iteration holds `√(Σ_σ ‖FPS − SPF‖_F²)` over the channels, the largest density
-change in either channel, and `diis_used` when either channel's extrapolation was used. The floors
+change in either channel, and `diis_used` when the extrapolation was used. The floors
 take `‖F‖_F` and `‖P‖_F` of both channels together and the largest entry of either density. With
 `converge_all = false` an unrestricted run stops on `|ΔE| < energy_tol` alone, the oracle's rule
 (`uhf.rs:291`). A channel without electrons (`n_β = 0`, the H atom) has a zero density throughout,
@@ -448,12 +460,15 @@ its source; each item is ported or deliberately not ported, with the QE counterp
 | `initial_density_guess` is the GWH guess; the file header calls the guesses "SAD-like" and the restart-failure message says "SAD guess", but no atomic densities are formed anywhere | `src/scf/scf_cycle.rs:310`, `:499`, `src/scf/guess.rs:1` | `DefaultGuess` reproduces these starts; `SADGuess` is new and opt-in |
 | UHF starts from the core guess in both channels, column 0 of the β orbitals scaled by 0.99 when `n_α ≠ n_β` (and in the restart fallback at `:240`); a restart density is re-split by its trace | `src/scf/uhf.rs:38-61`, `:240` | `beta_break` |
 | UHF auto-stabilizer: on an energy jump or two sign flips the DIIS space is reset (size 6, or 4 after more than 3 flips), damping rises by 0.15 to at most 0.9, and the level shift by 0.1 to at most 2.0 Ha when `robust_convergence`, more than 2 jumps or an oscillation | `src/scf/uhf.rs:260-290` | the stabilizer of step 04 (`stabilize.jl`) |
-| UHF DIIS per channel from iteration 2, damping, then the level shift `apply_level_shift`; the Fock matrix is passed on unmixed (the RHF mixing schedule is RHF-only) | `src/scf/uhf.rs:354-392`; the RHF mixing schedule, `src/scf/scf_cycle.rs:567-577` | `scf_step!` for `UnrestrictedReference` |
+| UHF DIIS per channel from iteration 2, damping, then the level shift `apply_level_shift`; the Fock matrix is passed on unmixed (the RHF mixing schedule is RHF-only) | `src/scf/uhf.rs:354-392`; the RHF mixing schedule, `src/scf/scf_cycle.rs:567-577` | `scf_step!` for `UnrestrictedReference`, with one DIIS for both channels (deliberately not ported: see "Unrestricted runs") |
 | Closed-shell stabilizer: damping raised by 0.20 to at most 0.6 after 8 sign flips with `|ΔE| > 0.10`, with a cooldown of 8 iterations | `src/scf/scf_cycle.rs:531-547` | step 04 |
 | No stability analysis, orbital Hessian, second-order or Newton step, and no SAD guess exist under `src/scf`; the only "stability" strings are the auto-stabilizer messages above | `src/scf/` (no analysis code: a search for `newton`, `second.order` and `orbital hessian` finds nothing, and `stabil` and `sad` find only the auto-stabilizer options and messages and the guess-file text above) | `stability`, `SADGuess`: beyond the oracle |
 | The element table of the input parser ends at argon: any geometry line with a symbol above Ar (`Cu`, `Zn`, …) is rejected as `Unknown element`, so the oracle runs no transition-metal case | `src/system/periodic_table.rs:4-33` (`atomic_number`, `_ => None` after `"AR"`), `src/input/parser.rs:591-592` | the Zn and Cu target cases have no oracle arm (no oracle parity item and no oracle arm of a gate row exists for them); they are checked against the independent references and the convergence tests only |
 
 ### Survey of the Zn and Cu target class
+
+The unrestricted runs of this survey were measured with one DIIS per spin channel and have not been
+measured again with the shared DIIS of "Unrestricted runs".
 
 One SCF per case, guess and option with the existing SCF (`bench/survey/open_shell_survey.jl`, `bench/survey/inputs/`; def2-SVP, UHF for the open-shell cases and RHF for the closed-shell ones, `DirectJK`, 1 thread, `max_iterations = 200`, the guesses `DefaultGuess`, `GWHGuess` and `CoreGuess`, each with the default options, `level_shift = 0.3` and `damping = 0.5`; the geometries are cited in the input files). Energies in Ha, wall times on a 12-core Linux host.
 
@@ -542,6 +557,9 @@ noise); `PackedJK` is 5.3 times faster per iteration than `DirectJK`, which reco
 each iteration. The target-class tests run on `PackedJK`.
 
 ### Acceptance runs on Cu2(HCOO)4 and Zn4O(HCOO)6
+
+The unrestricted runs below were measured with one DIIS per spin channel and have not been measured
+again with the shared DIIS of "Unrestricted runs".
 
 Two metal–organic framework node models, def2-SVP, neutral, `energy_tol = 1e-8` (`bench/acceptance/open_shell.jl`,
 inputs in `bench/acceptance/inputs/`, geometries from `bench/acceptance/cut_clusters.jl`, raw results in

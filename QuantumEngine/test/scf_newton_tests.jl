@@ -117,8 +117,8 @@ end
 
 # A run switched to Newton steps ends on the Roothaan–DIIS energy and the same stable state (OH in
 # STO-3G, which the Roothaan–DIIS run converges), and every iteration after the switch is a Newton
-# step (no DIIS). OH in 6-31G stalls at a commutator of 5e-4 under Roothaan–DIIS in 100 iterations;
-# the Newton run converges to a stable state.
+# step (no DIIS). In 6-31G the Newton run also converges to a stable state (Roothaan–DIIS converges
+# there too, in 22 iterations).
 @testitem "newton: run reaches a stable state" setup = [Fixtures, NewtonRef] begin
     using QuantumEngine.SCF: run_scf, stability, SCFOptions, UnrestrictedReference, HartreeFock, PackedJK
     m = HartreeFock(PackedJK())

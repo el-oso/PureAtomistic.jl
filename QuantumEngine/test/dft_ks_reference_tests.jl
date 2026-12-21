@@ -15,8 +15,7 @@
     "The NWChem energy of `key` (`\"lda\"`, ..., `\"o2_pbe\"`) at its converged limit or at its matched grid."
     energy(table::AbstractString, key::AbstractString) = NWCHEM[table][key]["energy"]::Float64
 
-    # The O2 runs need more than the default 50 iterations: DIIS hovers near the commutator threshold of
-    # the hybrid before it settles.
+    # Room above the default 50 iterations for the O2 runs (O2 PBE on the L770 grid takes 16).
     const OPTIONS = SCFOptions(energy_tol = 1.0e-10, max_iterations = 100)
 
     "The QE energy of `mol` with the functional `name` on the grid `grid`."

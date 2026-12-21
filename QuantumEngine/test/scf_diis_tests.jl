@@ -290,3 +290,63 @@ end
     @test_throws "scf: extrapolate! needs an F that does not share memory with the stored pairs" extrapolate!(reshape(d.out, 3, 3), d)
     @test length(d) == 2
 end
+
+# Two channels share one set of coefficients, those of the errors of both channels taken together:
+# the extrapolation equals the KKT solve on the stacked errors, applied to the stacked Fock
+# matrices. Class (b), the bound of "diis: exact on a linear model".
+@testitem "diis: channels extrapolated together" setup = [DIISRef] begin
+    using QuantumEngine.SCF: DIIS, extrapolate!, reset!
+    using Random: MersenneTwister
+    rng = MersenneTwister(3)
+    n = 4
+    Fα, Fβ = [randn(rng, n, n) for _ in 1:4], [randn(rng, n, n) for _ in 1:4]
+    eα, eβ = [randn(rng, n, n) for _ in 1:4], [randn(rng, n, n) for _ in 1:4]
+    d = DIIS{Float64}(n, 6; channels = 2)
+    for k in 1:4
+        @test push!(d, (Fα[k], Fβ[k]), (eα[k], eβ[k])) === d
+    end
+    @test length(d) == 4
+    F = (zeros(n, n), zeros(n, n))
+    @test extrapolate!(F, d) === true
+    Fref, c, κ = kkt_reference([vcat(Fα[k], Fβ[k]) for k in 1:4], [vcat(eα[k], eβ[k]) for k in 1:4])
+    bound = 16 * 5 * eps() * κ * sum(abs, c) * maximum(maximum(abs, vcat(Fα[k], Fβ[k])) for k in 1:4)
+    println("diis: two channels κ(K) = $κ, max|ΔF| = $(maximum(abs, vcat(F...) - Fref)), bound = $bound")
+    @test maximum(abs, vcat(F...) - Fref) <= bound
+    # Separate coefficients per channel are another extrapolation.
+    @test maximum(abs, F[1] - kkt_reference(Fα, eα)[1]) > 1.0e3 * bound
+    @test_throws "scf: push! needs 2 matrices per argument, got 1" push!(d, Fα[1], eα[1])
+    @test_throws "scf: extrapolate! needs 2 matrices per argument, got 1" extrapolate!(zeros(n, n), d)
+    @test_throws "scf: push! needs F and e of size 4 × 4, got 4 × 4 and 3 × 4" push!(d, (Fα[1], Fβ[1]), (eα[1], zeros(3, 4)))
+    @test_throws "scf: DIIS needs at least 1 channel, got 0" DIIS{Float64}(n, 6; channels = 0)
+    @test length(d) == 4
+    @test length(reset!(d, 0)) == 0
+    @test extrapolate!(F, d) === false
+end
+
+@testitem "diis: channels hold the StrictMode policy" tags = [:checks] begin
+    using StrictModeTest: test_signatures
+    using QuantumEngine.SCF: DIIS, extrapolate!
+    sigs = Any[]
+    for T in (Float64, Float32)
+        M = Matrix{T}
+        push!(sigs, (push!, (DIIS{T}, Tuple{M, M}, Tuple{M, M})), (push!, (DIIS{T}, M, M)), (extrapolate!, (Tuple{M, M}, DIIS{T})), (extrapolate!, (M, DIIS{T})))
+    end
+    @test (test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)); true)
+end
+
+# The step of each reference on its state, and the channel count of its DIIS. JET on the three steps
+# takes about a minute, so the item runs with the full suite, not per push.
+@testitem "diis: scf steps hold the StrictMode policy" tags = [:checks] begin
+    using StrictModeTest: test_signatures
+    using QuantumEngine.SCF: SCFState, scf_step!, HartreeFock, DirectJK, RestrictedReference, UnrestrictedReference,
+        RestrictedOpenReference, _diis_channels
+    oh = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.83])]; multiplicity = 2)
+    h2 = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.4])])
+    steps = Any[]
+    for (ref, mol) in ((RestrictedReference(), h2), (UnrestrictedReference(), oh), (RestrictedOpenReference(), oh))
+        st = SCFState(ref, mol, build_basis(mol, "sto-3g"), HartreeFock(DirectJK()))
+        push!(steps, (scf_step!, (typeof(st),)), (_diis_channels, (typeof(ref),)))
+        close(st)
+    end
+    @test (test_signatures(steps; guarantees = (:typestable, :noboxing)); true)
+end

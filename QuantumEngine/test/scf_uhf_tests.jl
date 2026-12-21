@@ -22,7 +22,7 @@
 end
 
 # Class (a): the UHF parity tolerance, 1e-7 Ha (spec 01, `tolerance`), against the 1e-10 capture.
-# Measured: E − capture = −3.55e-9 Ha (21 iterations); the capture stops on |ΔE| < 1e-10 alone, and
+# Measured: E − capture = −3.55e-9 Ha (14 iterations); the capture stops on |ΔE| < 1e-10 alone, and
 # the oracle's 1e-12 capture is 3.45e-9 lower. Without the oracle's RHF Fock schedule, which
 # an unrestricted run does not take (`uhf.rs:354-392`), this core-guess run reaches the capture's state;
 # with it the run ends in a stationary state 0.2422 Ha higher (⟨S²⟩ − 2 = 0.0288).
@@ -60,12 +60,8 @@ end
 end
 
 # The GWH guess against the default (core) guess, both with the parity options (energy_tol = 1e-8):
-# within 1e-7 Ha, the UHF parity tolerance. Measured: ΔE −2.8e-14 Ha, ⟨S²⟩ − 2 of both 0.03347 (the same
-# state); 32 iterations against 21. At energy_tol = 1e-10 the GWH run takes 62 iterations and the
-# core-guess run 30: near convergence the per-spin DIIS sits at a fixed point of its own, where the
-# extrapolated F reproduces its density and each push adds a near-copy of the newest pair, so
-# ‖FPS − SPF‖ stays level while max|ΔP| falls to 1e-12, until a rejected solve or the subspace cap
-# drops the pair that sets the combination; each such drop cuts ‖FPS − SPF‖ by about 2.5.
+# within 1e-7 Ha, the UHF parity tolerance. Measured: ΔE −5.7e-14 Ha, ⟨S²⟩ − 2 of both 0.03347 (the same
+# state); 13 iterations against 14, and 16 against 18 at energy_tol = 1e-10.
 @testitem "uhf: gwh guess" setup = [Fixtures, UHFRef] begin
     using QuantumEngine.SCF: GWHGuess, SCFOptions, spin_contamination
     using QuantumEngine.Integrals: overlap
@@ -133,7 +129,8 @@ end
     println("uhf: H atom 6-31g, $(r.iterations) iterations, E = $(r.energy)")
     @test r.iterations == length(r.history)
     @test iszero(r.density[2]) && iszero(st.P[2]) && iszero(st.err[2])
-    @test length(st.diis[2]) >= 2 && iszero(st.diis[2].E)
+    n2 = bs.nao^2
+    @test length(st.diis) >= 2 && iszero(st.diis.E[(n2 + 1):(2n2), :])
     @test r.occupations[2] == zeros(bs.nao)
     @test spin_contamination(r, overlap(bs)) == 0.0
 end
