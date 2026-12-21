@@ -150,7 +150,7 @@ end
 @testset "whole-SCF rows without an oracle arm" begin
     runs = qe_only_runs()
     @test sort(unique((r.case, only(r.kernels)) for r in runs)) ==
-        [("cucl4", "scf_rohf"), ("cucl4", "scf_uhf"), ("h2", "opt_total"), ("o2", "scf_rohf"), ("o2", "scf_roks"), ("zncl4", "scf_rhf")]
+        [("cucl4", "scf_rohf"), ("cucl4", "scf_uhf"), ("o2", "scf_rohf"), ("o2", "scf_roks"), ("zncl4", "scf_rhf")]
     @test sort(unique(r.threads for r in runs)) == [1, 4]
     @test all(qe_only, runs) && !any(qe_only, scf_runs())
     # They never enter the oracle's groups: no cache key, no drive.
