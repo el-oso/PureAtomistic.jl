@@ -58,6 +58,7 @@ end
             "water_pbe_631g_g4_1e10", "water_pbe_631g_g4_1e12", "water_tpss_631g_1e10",
             "water_tpss_631g_1e12", "water_pbe_631g_opt_1e10",
             "h2_freeze_atom_opt", "h2_freeze_bond_opt", "water_freeze_angle_opt", "h3_neb_sto3g",
+            "h2_rhf_sto3g_freq", "water_rhf_sto3g_freq", "water_rhf_sto3g_spectroscopy",
         ]
     )
     @testset "$case" for case in names
@@ -113,6 +114,22 @@ end
     ν = OracleHarness.frequencies(log("water_optfreq"))
     @test length(ν) == 3 && all(≥(0), ν)
     @test ν == reference_vector("water_optfreq", "frequencies")
+    # captured/water_rhf_sto3g_freq.log, lines 55-60 and 79-91: the three vibrations with their
+    # mass-weighted eigenvalues, and the thermochemistry rows as printed.
+    w = log("water_rhf_sto3g_freq")
+    @test OracleHarness.frequencies(w) == [2175.9902, 4141.0987, 4391.0278] == reference_vector("water_rhf_sto3g_freq", "frequencies")
+    @test OracleHarness.eigenvalues(w) == [0.179187, 0.648967, 0.729666]
+    @test OracleHarness.thermo(w, "zpe") == 0.024395
+    @test OracleHarness.thermo(w, "gibbs") == -74.957901
+    @test OracleHarness.thermo(w, "s_rot") == 28.6713
+    @test OracleHarness.thermo(w, "s_total") == 173.478
+    # H2 is linear: one vibration, no vibrational entropy at 298.15 K to the printed digit.
+    h2 = log("h2_rhf_sto3g_freq")
+    @test OracleHarness.frequencies(h2) == [5479.9718]
+    @test iszero(OracleHarness.thermo(h2, "s_vib"))
+    # captured/water_rhf_sto3g_spectroscopy.log, lines 158-160: the IR intensities (km/mol) of the
+    # three vibrations, in the order of the frequency table (the Raman table follows it).
+    @test OracleHarness.ir_intensities(log("water_rhf_sto3g_spectroscopy")) == [7.2885, 44.2265, 29.963]
     ext = OracleHarness.ext_report(captured("h2_qtaim.ext"))
     # One nuclear attractor per nucleus, and the report's Poincaré–Hopf sum is 1.
     @test ext["n_nacp"] == reference("h2_qtaim", "ext_report.n_nacp") == 2

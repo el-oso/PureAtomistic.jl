@@ -73,6 +73,10 @@ use quantum_engine::optimization::neb::{NebBand, optimize_neb};
 use quantum_engine::optimization::optimizer::{OptimizationMethod, OptimizationOptions, optimize_geometry};
 use quantum_engine::optimization::redundant_internals::{Primitive, RedundantInternalCoordinates};
 use quantum_engine::optimization::synchronous_transit::linear_synchronous_transit;
+use quantum_engine::spectroscopy::ir::calculate_ir_intensities;
+use quantum_engine::vibrations::calculate_frequencies;
+use quantum_engine::vibrations::hessian::compute_numerical_hessian;
+use quantum_engine::vibrations::thermo::calculate_thermodynamics;
 
 const ALL_KERNELS: &[&str] = &[
     "overlap",
@@ -129,6 +133,10 @@ const ALL_KERNELS: &[&str] = &[
     "ric_build",
     "ric_backtransform",
     "constraint_step",
+    "hessian_total",
+    "freq_ir_total",
+    "frequencies",
+    "thermo",
 ];
 
 const RI_KERNELS: &[&str] = &[
@@ -168,7 +176,17 @@ const DFT_KERNELS: &[&str] = &["grid", "vxc_rks", "vxc_uks", "scf_dft", "g_xc_rk
 
 /// The kernels that converge an SCF in the untimed setup (`mp2` on a Hartree-Fock reference;
 /// `g_total` on the SCF of `--method`, `--ri` and `--charge`; `scf_dft` converges its own, timed).
-const SETUP_SCF_KERNELS: &[&str] = &["vxc_rks", "vxc_uks", "mp2", "g_total"];
+const SETUP_SCF_KERNELS: &[&str] = &["vxc_rks", "vxc_uks", "mp2", "g_total", "hessian_total", "freq_ir_total"];
+
+/// The vibrational runs on the converged SCF of the setup, as `run_frequency` (`runners/vibrations.rs:11-82`)
+/// and `run_spectroscopy` (`runners/spectroscopy.rs:144-200`) call them: `hessian_total` the central-difference
+/// Hessian of `compute_hessian`, `freq_ir_total` that Hessian, the frequencies and the IR intensities. They take
+/// `--method` and `--grid-level` as `g_total` does.
+const HESSIAN_KERNELS: &[&str] = &["hessian_total", "freq_ir_total"];
+
+/// The temperature (K), pressure (atm) and symmetry number of `thermo`: the input defaults
+/// (`input/types.rs:253-255`).
+const THERMO_CONDITIONS: (f64, f64, f64) = (298.15, 1.0, 1.0);
 
 /// The whole runs of the CLI's geometry modes, each timed as one call from the input geometry: `opt_total`
 /// (`optimize`, `runners/geom_opt.rs:12-66`) and `neb_total` (`run neb`, `runners/geom_opt.rs:129-166`). They
@@ -326,7 +344,7 @@ fn parse_args() -> Args {
         // `g_total` needs one with `--ri`.
         let needs_aux = if k == "scf_dft" {
             args.method.as_deref().is_some_and(|m| is_double_hybrid(&dft_method(m)))
-        } else if WHOLE_RUN_KERNELS.contains(&k.as_str()) || k == "g_total" {
+        } else if WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) || k == "g_total" {
             args.ri.is_some()
         } else {
             RI_KERNELS.contains(&k.as_str())
@@ -336,9 +354,9 @@ fn parse_args() -> Args {
                 "kernel {k}: the RI kernels (and `scf_dft` with a double hybrid, `g_total` with --ri) need --aux and the others run without it"
             ));
         }
-        if k == "g_total" || WHOLE_RUN_KERNELS.contains(&k.as_str()) {
+        if k == "g_total" || WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) {
             if args.grid_level.is_some() != args.method.is_some() {
-                fail("kernels g_total, opt_total, neb_total: --grid-level comes with a --method and Hartree-Fock takes neither");
+                fail("kernels g_total, opt_total, neb_total, hessian_total, freq_ir_total: --grid-level comes with a --method and Hartree-Fock takes neither");
             }
             continue;
         }
@@ -387,7 +405,7 @@ fn parse_args() -> Args {
             let open = args.multiplicity > 1;
             let bad = match *k {
                 "scf_uhf" | "vxc_uks" => !open,
-                "scf_dft" | "mp2" | "g_total" | "opt_total" | "neb_total" => false,
+                "scf_dft" | "mp2" | "g_total" | "opt_total" | "neb_total" | "hessian_total" | "freq_ir_total" => false,
                 _ => open,
             };
             if bad {
@@ -1229,6 +1247,71 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
             add_field("peak_rss_bytes", peak_rss_bytes().to_string());
             (a, b, 0, vec![sum_squares_grad(&g)])
         }
+        // One `compute_numerical_hessian` per call (central differences, `h = 0.001` bohr, each displaced
+        // SCF at 1e-10 from the reference density: `vibrations/hessian.rs:37-114`) on the converged SCF of
+        // the setup, as `run_frequency` passes it. `count` is 3N, the check the Hessian's sum of squares;
+        // the line adds the SCF energy, the Hessian row by row and the peak resident memory.
+        "hessian_total" => {
+            let r = st.reference.as_ref().unwrap();
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            let (a, b, h) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                compute_numerical_hessian(&st.atoms, &args.basis, st.nelec, &opts, Some(r), false, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("hessian_total: {e}")))
+            });
+            add_field("energy", jf(r.energy));
+            add_field("hessian", json_rows(&h));
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, h.nrows(), vec![sum_squares(&h)])
+        }
+        // The same Hessian, then `calculate_frequencies` and `calculate_ir_intensities` (two SCFs per mode
+        // above 50 cm⁻¹ at the options of the arguments from the default guess, `spectroscopy/ir.rs:31-76`),
+        // as `run_spectroscopy` calls them (`runners/spectroscopy.rs:180-200`). `count` is 3N, the check
+        // the sum of the intensities (km/mol); the line adds the frequencies and intensities.
+        "freq_ir_total" => {
+            let r = st.reference.as_ref().unwrap();
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            let (a, b, (va, ir)) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                let h = compute_numerical_hessian(&st.atoms, &args.basis, st.nelec, &opts, Some(r), false, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("freq_ir_total: {e}")));
+                let va = calculate_frequencies(&st.atoms, &h);
+                let ir = calculate_ir_intensities(&st.atoms, &args.basis, st.nelec, &opts, &va, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("freq_ir_total: {e}")));
+                (va, ir)
+            });
+            add_field("energy", jf(r.energy));
+            add_field("frequencies", json_list(&va.frequencies));
+            add_field("intensities", json_list(&ir.intensities));
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, va.frequencies.len(), vec![ir.intensities.iter().sum()])
+        }
+        // `calculate_frequencies` on the fixed Hessian of `fixed_hessian` for the case's atoms. `count`
+        // is 3N, the check Σ ν² (cm⁻²); the line adds the frequencies.
+        "frequencies" => {
+            let h = fixed_hessian(3 * st.atoms.len());
+            let (a, b, va) = time_calls(reps, || calculate_frequencies(&st.atoms, &h));
+            add_field("frequencies", json_list(&va.frequencies));
+            (a, b, va.frequencies.len(), vec![sum_squares_vec(&va.frequencies)])
+        }
+        // `calculate_thermodynamics` on the case's atoms with the frequencies `ν_k = 500 + 100 k` cm⁻¹,
+        // `k = 1, …, 3N − 6`, electronic energy 0, multiplicity 1 and `THERMO_CONDITIONS`. `count` is the
+        // number of frequencies, the check G (Ha); the line adds ZPE, U, H and the entropy terms.
+        "thermo" => {
+            let n = (3 * st.atoms.len()).checked_sub(6).unwrap_or_else(|| fail("thermo takes the 3N - 6 frequencies of a nonlinear molecule, N ≥ 3"));
+            let nu: Vec<f64> = (1..=n).map(|k| 500.0 + 100.0 * k as f64).collect();
+            let (t, p, sigma) = THERMO_CONDITIONS;
+            let (a, b, th) = time_calls(reps, || calculate_thermodynamics(0.0, &nu, 1, &st.atoms, t, p, sigma));
+            add_field("zpe", jf(th.zpe));
+            add_field("internal_energy", jf(th.internal_energy));
+            add_field("enthalpy", jf(th.enthalpy));
+            add_field("s_trans", jf(th.s_trans));
+            add_field("s_rot", jf(th.s_rot));
+            add_field("s_vib", jf(th.s_vib));
+            add_field("s_elec", jf(th.s_elec));
+            add_field("s_total", jf(th.entropy));
+            (a, b, n, vec![th.gibbs_free_energy])
+        }
         // One `optimize_geometry` from the input geometry with the options of the CLI's `optimize`
         // (`runners/geom_opt.rs:19-28`: Cartesian BFGS from the Lindh inverse Hessian, at most 100
         // steps, gradient 4.5e-4, energy 1e-6) and the SCF options of the arguments. The check is
@@ -1594,6 +1677,23 @@ fn hessian_blocks(
 
 fn sum_squares_grad(g: &[[f64; 3]]) -> f64 {
     g.iter().flat_map(|r| r.iter()).map(|x| x * x).sum()
+}
+
+/// A list of numbers as JSON.
+fn json_list(v: &[f64]) -> String {
+    format!("[{}]", v.iter().map(|x| jf(*x)).collect::<Vec<_>>().join(", "))
+}
+
+/// A matrix as JSON, row by row.
+fn json_rows(m: &DMatrix<f64>) -> String {
+    let rows: Vec<String> = m.row_iter().map(|r| json_list(&r.iter().copied().collect::<Vec<_>>())).collect();
+    format!("[{}]", rows.join(", "))
+}
+
+/// The Hessian of the `frequencies` kernel: `H[i, j] = 1/(1 + |i − j|)`, plus `n` on the diagonal
+/// (Ha/bohr², positive definite).
+fn fixed_hessian(n: usize) -> DMatrix<f64> {
+    DMatrix::from_fn(n, n, |i, j| 1.0 / (1.0 + i.abs_diff(j) as f64) + if i == j { n as f64 } else { 0.0 })
 }
 
 #[cfg(test)]

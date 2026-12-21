@@ -526,6 +526,75 @@
         error("oracle log: the `VIBRATIONAL FREQUENCIES` table has no closing line")
     end
 
+    """
+        eigenvalues(log) -> Vector{Float64}
+
+    The eigenvalues, in Ha/(bohr² amu), of the rows that [`frequencies`](@ref) returns, from the
+    same table (the last column, `{:13.6}`).
+    """
+    function eigenvalues(log::AbstractString)
+        lines = split(log, '\n')
+        start = findlast(l -> occursin("VIBRATIONAL FREQUENCIES", l), lines)
+        start === nothing && error("oracle log: no `VIBRATIONAL FREQUENCIES` line")
+        λ = Float64[]
+        for line in lines[(start + 1):end]
+            startswith(line, "╚") && return λ
+            m = match(r"^║\s+\d+ │\s+\S+ │ (\S+)\s+│\s+(\S+) ║$", line)
+            m === nothing && continue
+            m[1] == "T/R" || push!(λ, _float(m[2]))
+        end
+        error("oracle log: the `VIBRATIONAL FREQUENCIES` table has no closing line")
+    end
+
+    # The row labels of the thermochemistry report (`vibrations/thermo.rs:128-153`) by quantity.
+    const _THERMO_ROWS = Dict(
+        "zpe" => "Zero-Point Energy (ZPE)", "internal_energy" => "Internal Energy (U)", "enthalpy" => "Enthalpy (H)",
+        "gibbs" => "Gibbs Free Energy (G)", "s_trans" => "Translational", "s_rot" => "Rotational",
+        "s_vib" => "Vibrational", "s_elec" => "Electronic", "s_total" => "TOTAL ENTROPY",
+    )
+
+    """
+        thermo(log, key) -> Float64
+
+    The quantity `key` (a key of `_THERMO_ROWS`) of the last `THERMOCHEMICAL ANALYSIS (RRHO)` report
+    (`vibrations/thermo.rs:128-153`): the first number of its row, in Ha for the energies
+    (`{:11.6}`) and J/(mol K) for the entropies (`{:11.4}`).
+    """
+    function thermo(log::AbstractString, key::AbstractString)
+        label = get(_THERMO_ROWS, key, nothing)
+        label === nothing && error("oracle: no thermochemistry row for $key")
+        lines = split(log, '\n')
+        start = findlast(l -> occursin("THERMOCHEMICAL ANALYSIS (RRHO)", l), lines)
+        start === nothing && error("oracle log: no `THERMOCHEMICAL ANALYSIS (RRHO)` line")
+        row = Regex("^║ " * replace(label, "(" => "\\(", ")" => "\\)") * "\\s+(-?[0-9]+\\.[0-9]+)\\s+-?[0-9]+\\.[0-9]+ ║\$")
+        for line in lines[(start + 1):end]
+            startswith(line, "╚") && break
+            m = match(row, line)
+            m === nothing || return _float(m[1])
+        end
+        error("oracle log: the thermochemistry report has no `$label` row")
+    end
+
+    """
+        ir_intensities(log) -> Vector{Float64}
+
+    The intensities, in km/mol, of the last `INFRARED (IR) INTENSITIES` table
+    (`spectroscopy/ir.rs:113-131`; rows `"║ {:4} │ {:16.4} │ Vibrational │ {:10.4} ║"`, one per mode
+    at or above 50 cm⁻¹), in table order.
+    """
+    function ir_intensities(log::AbstractString)
+        lines = split(log, '\n')
+        start = findlast(l -> occursin("INFRARED (IR) INTENSITIES", l), lines)
+        start === nothing && error("oracle log: no `INFRARED (IR) INTENSITIES` line")
+        I = Float64[]
+        for line in lines[(start + 1):end]
+            startswith(line, "╚") && return I
+            m = match(r"^║\s+\d+ │\s+\S+ │ Vibrational │\s+(\S+) ║$", line)
+            m === nothing || push!(I, _float(m[1]))
+        end
+        error("oracle log: the `INFRARED (IR) INTENSITIES` table has no closing line")
+    end
+
     const _EXT_COUNT = r"^ Number of .* \[(NACP|BCP|RCP|CCP)\]:\s+(\d+)$"
     const _NUM = raw"(-?[0-9]+\.[0-9]+)"
     const _EXT_BCP = Regex("^ (\\d+)\\s+\\S+ - \\S+\\s+" * join(fill(_NUM, 6), "\\s+") * "\$")
@@ -702,6 +771,9 @@
         key == "fallback_total_energy" && return "total_energy"
         key in ("opt_energy", "opt_gnorm", "opt_first_gnorm") && return "opt_steps"
         key == "opt_geometry" && return "final_geometry"
+        key == "eigenvalues" && return "frequencies"
+        key in ("zpe", "internal_energy", "enthalpy", "gibbs", "s_trans", "s_rot", "s_vib", "s_elec", "s_total") && return "thermo"
+        key == "ir_intensities" && return "ir_intensities"
         startswith(key, "ext_report.") && return "ext_report"
         error("oracle: no extractor for the quantity $key")
     end
@@ -725,6 +797,9 @@
         key == "opt_first_gnorm" && return first(opt_steps(log)).gnorm
         key == "opt_geometry" && return final_geometry(log)
         key == "frequencies" && return frequencies(log)
+        key == "eigenvalues" && return eigenvalues(log)
+        key == "ir_intensities" && return ir_intensities(log)
+        haskey(_THERMO_ROWS, key) && return thermo(log, key)
         if startswith(key, "ext_report.")
             d = ext_report(joinpath(dir, case * ".ext"))
             k = chopprefix(key, "ext_report.")

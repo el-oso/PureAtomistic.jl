@@ -1,0 +1,5 @@
+3
+water_min, water at its RHF/STO-3G minimum (test Fixtures.water_rhf_sto3g_min)
+O 0 0 0.1501679646
+H 0 0.7580805817 -0.4856339823
+H 0 -0.7580805817 -0.4856339823

@@ -1,0 +1,105 @@
+
+╔════════════════════════════════════════╗
+║  Quantum Engine - Ab Initio Calculator ║
+╚════════════════════════════════════════╝
+
+Reading input: water_rhf_sto3g_freq.inp
+Title: Water RHF/STO-3G at its RHF/STO-3G minimum: frequencies and thermochemistry
+Logging to: water_rhf_sto3g_freq.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        Water RHF/STO-3G at its RHF/STO-3G minimum: frequencies and thermochemistry
+Method:       RHF
+Basis Set:    sto-3g
+Electrons:    10
+Multiplicity: 1
+Charge:       0
+Dispersion:   None
+Run Mode:     Frequency
+Convergence:  1.0e-10
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.28377633     0.00000000     0.00000000     0.15016796
+   2 H        0.00000000     1.43256468    -0.91771522     0.00000000     0.75808058    -0.48563398
+   3 H        0.00000000    -1.43256468    -0.91771522     0.00000000    -0.75808058    -0.48563398
+
+
+╔════════════════════════════════════════╗
+║      VIBRATIONAL FREQUENCY ANALYSIS    ║
+╚════════════════════════════════════════╝
+
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.627320350501  ΔE =  0.000e0
+SCF iter   2  E = -74.210451544372  ΔE = 4.169e-1
+SCF iter   3  E = -74.468907754817  ΔE = 2.585e-1
+SCF iter   4  E = -74.706328816779  ΔE = 2.374e-1
+SCF iter   5  E = -74.957491010337  ΔE = 2.512e-1
+SCF iter   6  E = -74.965716772756  ΔE = 8.226e-3
+SCF iter   7  E = -74.965891533165  ΔE = 1.748e-4
+SCF iter   8  E = -74.965900687321  ΔE = 9.154e-6
+SCF iter   9  E = -74.965901211841  ΔE = 5.245e-7
+SCF iter  10  E = -74.965901217009  ΔE = 5.168e-9
+SCF iter  11  E = -74.965901217290  ΔE = 2.815e-10
+SCF iter  12  E = -74.965901217298  ΔE = 8.328e-12
+SCF converged in 12 iterations  E = -74.965901217298
+Total Energy: -74.9659012173 Hartree
+Computing Numerical Hessian in parallel (9 displacement cycles)...
+
+╔════════════════════════════════════════════════════╗
+║            VIBRATIONAL FREQUENCIES                 ║
+╠══════╤══════════════════╤══════════╤═══════════════╣
+║ Mode │ Frequency (cm^-1) │  Type    │  Eigenvalue   ║
+╟──────┼──────────────────┼──────────┼───────────────╢
+║    1 │          -0.0000 │ T/R      │     -0.000000 ║
+║    2 │          -0.0000 │ T/R      │     -0.000000 ║
+║    3 │          -0.0000 │ T/R      │     -0.000000 ║
+║    4 │          -0.0000 │ T/R      │     -0.000000 ║
+║    5 │           0.0000 │ T/R      │      0.000000 ║
+║    6 │           0.0001 │ T/R      │      0.000000 ║
+║    7 │        2175.9902 │ Vib      │      0.179187 ║
+║    8 │        4141.0987 │ Vib      │      0.648967 ║
+║    9 │        4391.0278 │ Vib      │      0.729666 ║
+╚══════╧══════════════════╧══════════╧═══════════════╝
+✓ Local Minimum verified (zero imaginary frequencies).
+
+╔════════════════════════════════════════╗
+║          THERMOCHEMISTRY (RRHO)        ║
+╚════════════════════════════════════════╝
+Conditions: T = 298.15 K, P = 1.00 atm
+Symmetry Number: 2.0
+Multiplicity:    1
+
+╔══════════════════════════════════════════════════════╗
+║          THERMOCHEMICAL ANALYSIS (RRHO)              ║
+╠══════════════════════════════════════════════════════╣
+║ Temperature:      298.15 K                            ║
+║ Pressure:           1.00 atm                          ║
+╠══════════════════════════════════════════════════════╣
+║ Energy Components           Hartree      kcal/mol    ║
+╟──────────────────────────────────────────────────────╢
+║ Zero-Point Energy (ZPE)     0.024395        15.308 ║
+║ Internal Energy (U)       -74.939146    -47024.988 ║
+║ Enthalpy (H)              -74.938201    -47024.396 ║
+║ Gibbs Free Energy (G)     -74.957901    -47036.758 ║
+╠══════════════════════════════════════════════════════╣
+║ Entropy Components (S)      J/(mol·K)   cal/(mol·K)  ║
+╟──────────────────────────────────────────────────────╢
+║ Translational               144.8041       34.6090 ║
+║ Rotational                   28.6713        6.8526 ║
+║ Vibrational                   0.0026        0.0006 ║
+║ Electronic                    0.0000        0.0000 ║
+╟──────────────────────────────────────────────────────╢
+║ TOTAL ENTROPY               173.4780       41.4622 ║
+╚══════════════════════════════════════════════════════╝
+Calculation completed successfully.
+

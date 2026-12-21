@@ -36,7 +36,7 @@
 # entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf|dft|gradients|geometry] [--oracle-only] [--mac]
+#         [--groups integrals|scf|dft|gradients|geometry|vibrations] [--oracle-only] [--mac]
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`), the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
@@ -274,7 +274,7 @@ const SCHWARZ_CUT = 1.0e-12
 # `core_guess`).
 # The geometry cases (`GEOMETRY_ROWS`) use it only for the harness's untimed guess: H3 takes 1.
 const NOCC = Dict(
-    "h2" => 1, "h3" => 1, "water_opt" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
+    "h2" => 1, "h2_min" => 1, "h3" => 1, "water_opt" => 5, "water_min" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
 )
 
 # The open-shell case of the whole-SCF rows: its spin multiplicity and its (α, β) occupied counts.
@@ -1428,11 +1428,43 @@ const GEOMETRY_ROWS = (
 # The runs of the geometry groups.
 geometry_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s) in GEOMETRY_ROWS for threads in GEOMETRY_THREADS]
 
+# The vibrations groups (`--groups vibrations`), one kernel each; `drive` times only the oracle arm
+# (`drive --oracle-only`). `hessian_total` is the oracle's central-difference Hessian
+# (`compute_numerical_hessian`: 6N displaced SCFs at 1e-10 from the reference density, each with its
+# gradient) on the converged SCF of the setup, as `run_frequency` hands it over; `freq_ir_total` adds
+# the frequencies and the IR intensities (two SCFs per mode) as `run_spectroscopy` runs them. Their
+# cases: H2 at the `h2_opt` final geometry (`h2_min`) and water at its RHF/STO-3G minimum
+# (`water_min`, `Fixtures.water_rhf_sto3g_min()`) in RHF/STO-3G, and water in PBE/6-31G at grid level
+# 1; each at 1 and 4 threads. There is no benzene row: the oracle's benzene/6-31G gradient takes
+# 659 s per call at 1 thread and 206 s at 4 (`GRADIENT_ROWS`), so its Hessian of 72 gradients does
+# not fit a timing window. `frequencies` is `calculate_frequencies` on a fixed Hessian of the case's
+# size and `thermo` `calculate_thermodynamics` on fixed frequencies (the harness defines both), at
+# 1 thread; on water the oracle takes the linear-rotor branch (`[case.water_rhf_sto3g_freq.defects]`
+# in `test/oracle/references.toml`), so its thermo cell times that branch. Rows are (kernel, case,
+# settings, thread counts); the settings enter the cache key and the arguments.
+const VIBRATIONS_KERNELS = ("hessian_total", "freq_ir_total", "frequencies", "thermo")
+const VIBRATIONS_CONVERGENCE = 1.0e-10
+const VIBRATIONS_ROWS = (
+    [
+        (k, c, (; basis = "sto-3g", multiplicity = 1, scf_convergence = VIBRATIONS_CONVERGENCE), (1, 4))
+            for (k, c) in (("hessian_total", "h2_min"), ("hessian_total", "water_min"), ("freq_ir_total", "water_min"))
+    ]...,
+    [
+        (k, "water", (; basis = "6-31g", functional = "pbe", grid_level = 1, multiplicity = 1, scf_convergence = VIBRATIONS_CONVERGENCE), (1, 4))
+            for k in ("hessian_total", "freq_ir_total")
+    ]...,
+    [("frequencies", c, (;), (1,)) for c in ("water", "benzene", "tetraglycine")]...,
+    [("thermo", c, (;), (1,)) for c in ("water", "benzene")]...,
+)
+
+# The runs of the vibrations groups.
+vibrations_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s, ts) in VIBRATIONS_ROWS for threads in ts]
+
 # The orbital basis set of `run`: `basis` of its settings, 6-31G otherwise.
 run_basis(run) = isnothing(run.dft) ? "6-31g" : get(run.dft, :basis, "6-31g")
 
 # The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
-const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS...)
+const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS...)
 
 # The geometry runs `measure` times: every row but the `water_opt` optimization and the NEB, which
 # have no QuantumEngine arm.
@@ -1623,7 +1655,7 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
 whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 # The rows whose peak resident memory both arms report: the whole-SCF rows and the whole gradient.
-rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total"), run.kernels)
+rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total", "hessian_total", "freq_ir_total"), run.kernels)
 
 scf_settings(case, kernel) =
     (
@@ -2186,10 +2218,10 @@ function drive(args)
     lock = getopt(args, "lock", nothing)
     mac = "--mac" in args
     groups = getopt(args, "groups", "integrals")
-    groups in ("integrals", "scf", "dft", "gradients", "geometry") ||
-        throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients or geometry, got $groups"))
+    groups in ("integrals", "scf", "dft", "gradients", "geometry", "vibrations") ||
+        throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients, geometry or vibrations, got $groups"))
     oracle_only = "--oracle-only" in args
-    (groups in ("dft", "gradients", "geometry") && !oracle_only) &&
+    (groups in ("dft", "gradients", "geometry", "vibrations") && !oracle_only) &&
         throw(ArgumentError("bench: the $groups groups have no QuantumEngine arm; run them with --oracle-only"))
     harness = harness_binaries()
     meta = (; oracle_commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT"), rustc = readchomp(`rustc --version`), lock)
@@ -2198,7 +2230,8 @@ function drive(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     runs = groups == "integrals" ? integral_runs(mktempdir()) : groups == "scf" ? scf_runs() :
-        groups == "dft" ? dft_runs() : groups == "geometry" ? geometry_runs() : gradient_runs(mktempdir())
+        groups == "dft" ? dft_runs() : groups == "geometry" ? geometry_runs() : groups == "vibrations" ? vibrations_runs() :
+        gradient_runs(mktempdir())
     oracle = oracle_entries(runs)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")

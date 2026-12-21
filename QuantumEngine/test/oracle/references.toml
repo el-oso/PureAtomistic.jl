@@ -372,11 +372,12 @@ optimize
 '''
 source = "examples/h2_opt.inp"
 command = "run"
-extract = ["opt_steps"]
+extract = ["final_geometry", "opt_steps"]
 exports = []
-tolerance = {opt_energy = "hf.energy", opt_gnorm = "gradient.norm"}
+tolerance = {opt_energy = "hf.energy", opt_geometry = "geometry.angstrom", opt_gnorm = "gradient.norm"}
 basis_file = "sto-3g.gbs"
 opt_energy = -1.1175058828
+opt_geometry = [0.0, 0.0, -0.35613911, 0.0, 0.0, 0.35613911]
 opt_gnorm = 7.405e-5
 
 [case.h2_opt.sha256]
@@ -473,6 +474,46 @@ total_energy = -1.116714325176
 [case.h2_rhf_sto3g_1e12.sha256]
 log = "044fc05edde7d6921443b5b61015710aac53a4fed295759e9bd2445ab1e64cbd"
 stdout = "a6f877710469792088450de0804bf31abb0fe358d03e0181c157edc761cad8ad"
+
+[case.h2_rhf_sto3g_freq]
+input = '''
+# H2 RHF/STO-3G at the h2_opt final geometry: frequencies and thermochemistry
+charge 0
+multiplicity 1
+
+geometry bohr
+H  0.0  0.0  -0.67300538
+H  0.0  0.0   0.67300538
+end
+
+basis sto-3g
+method rhf
+run_mode freq
+scf_convergence 1e-10
+max_iterations 100
+symmetry_number 2
+'''
+source = "h2_opt final geometry (captured/h2_opt.log): run_mode freq, scf_convergence 1e-10, symmetry_number 2"
+command = "run"
+extract = ["frequencies", "thermo"]
+exports = []
+tolerance = {eigenvalues = "frequency.eigenvalue", enthalpy = "thermo.hartree", frequencies = "frequency.cm1", gibbs = "thermo.hartree", internal_energy = "thermo.hartree", s_elec = "thermo.entropy", s_rot = "thermo.entropy", s_total = "thermo.entropy", s_trans = "thermo.entropy", s_vib = "thermo.entropy", zpe = "thermo.hartree"}
+basis_file = "sto-3g.gbs"
+eigenvalues = [1.136444]
+enthalpy = -1.101717
+frequencies = [5479.9718]
+gibbs = -1.11643
+internal_energy = -1.102661
+s_elec = 0.0
+s_rot = 12.0734
+s_total = 129.5634
+s_trans = 117.49
+s_vib = 0.0
+zpe = 0.012484
+
+[case.h2_rhf_sto3g_freq.sha256]
+log = "8a1895394f2aca6071c204e1061669bc201611ca0fe4bec705236eccab15da7b"
+stdout = "a7bee30518ece453f97484a8b3a182fa4876bb006e95030330a8cb1dfd07bf7f"
 
 [case.h3_neb_sto3g]
 input = '''
@@ -2233,6 +2274,88 @@ total_energy = -74.963023162867
 [case.water_rhf_sto3g_1e12.sha256]
 log = "16d764dc76056e245608e2c9ebd327e1e5de68f491ad6c6b1d3d5d2553fb9c63"
 stdout = "25754bbee3cda24c782f6e8b9285740166c93936ca6dbf8ba04316b56610a454"
+
+[case.water_rhf_sto3g_freq]
+input = '''
+# Water RHF/STO-3G at its RHF/STO-3G minimum: frequencies and thermochemistry
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000000000  0.0000000000  0.1501679646
+H  0.0000000000  0.7580805817 -0.4856339823
+H  0.0000000000 -0.7580805817 -0.4856339823
+end
+
+basis sto-3g
+method rhf
+run_mode freq
+scf_convergence 1e-10
+max_iterations 100
+symmetry_number 2
+'''
+source = "QuantumEngine test Fixtures.water_rhf_sto3g_min(): run_mode freq, scf_convergence 1e-10, symmetry_number 2"
+command = "run"
+extract = ["frequencies", "thermo"]
+exports = []
+tolerance = {eigenvalues = "frequency.eigenvalue", frequencies = "frequency.cm1", s_elec = "thermo.entropy", s_trans = "thermo.entropy", s_vib = "thermo.entropy", zpe = "thermo.hartree"}
+basis_file = "sto-3g.gbs"
+eigenvalues = [0.179187, 0.648967, 0.729666]
+enthalpy = -74.938201
+frequencies = [2175.9902, 4141.0987, 4391.0278]
+gibbs = -74.957901
+internal_energy = -74.939146
+s_elec = 0.0
+s_rot = 28.6713
+s_total = 173.478
+s_trans = 144.8041
+s_vib = 0.0026
+zpe = 0.024395
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_rhf_sto3g_freq.defects]
+enthalpy = "the enthalpy holds the internal energy's linear-rotor term"
+gibbs = "the free energy holds the linear-rotor terms of internal_energy and s_total"
+internal_energy = "the thermal energy holds the linear rotor's RT for water's 3RT/2 (vibrations/thermo.rs:69, s_rot)"
+s_rot = "the oracle calls a molecule linear when its smallest principal moment is below 1e-45 kg m² (vibrations/thermo.rs:67) and then uses the linear-rotor formula with the largest moment (:68); water's moments are near 1e-47 kg m², so its rotational entropy is the linear rotor's (parity.md, Known oracle defects)"
+s_total = "the sum holds the linear-rotor rotational entropy of s_rot"
+
+[case.water_rhf_sto3g_freq.sha256]
+log = "9f68685d5bda33ee7414308669d5c5f8cbe4809339e290e3449e2fa3324422ed"
+stdout = "01ded51ff5347256d0a08b44f57bcfc072bd890c4d0774f17bf3f80e13453bbd"
+
+[case.water_rhf_sto3g_spectroscopy]
+input = '''
+# Water RHF/STO-3G at its RHF/STO-3G minimum: IR intensities
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000000000  0.0000000000  0.1501679646
+H  0.0000000000  0.7580805817 -0.4856339823
+H  0.0000000000 -0.7580805817 -0.4856339823
+end
+
+basis sto-3g
+method rhf
+run_mode spectroscopy
+scf_convergence 1e-10
+max_iterations 100
+symmetry_number 2
+'''
+source = "QuantumEngine test Fixtures.water_rhf_sto3g_min(): run_mode spectroscopy, scf_convergence 1e-10"
+command = "run"
+extract = ["ir_intensities"]
+exports = []
+tolerance = {ir_intensities = "ir.relative"}
+basis_file = "sto-3g.gbs"
+ir_intensities = [7.2885, 44.2265, 29.963]
+
+[case.water_rhf_sto3g_spectroscopy.sha256]
+log = "49526cc3a819cc9bdce249cc6094c101d2ea2097fe583e8377909cd159ba31e3"
+stdout = "35ef276581bd4a8e0917742e5a9b8dba3a065498fc81df4b53ba851147ce4f00"
 
 [case.water_rij_631g_svpjkfit_1e10]
 input = '''
