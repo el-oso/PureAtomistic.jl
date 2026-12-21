@@ -11,44 +11,46 @@
 
     # A kernel: its name; the file under `test/` that defines it (empty for a function of the
     # package); the function, as the expression that names it; the expression that builds its
-    # argument tuple, evaluated with `T` bound to the element type; and the element types.
+    # argument tuple, evaluated with `T` bound to the element type; the element types; and whether
+    # defining it loads QuantumEngine (a function of the package, or a prototype that imports from it).
     struct Kernel
         name::String
         file::String
         fn::String
         args::String
         precisions::Tuple{Vararg{DataType}}
+        package::Bool
     end
 
     const POINTS = 1024
     const KERNELS = (
         Kernel(
             "control axpy_points!", "scans/codeshape_control.jl", "CodeShapeControl.axpy_points!",
-            "(zeros(T, $POINTS), T(0.5), collect(T, 1:$POINTS))", (Float64, Float32),
+            "(zeros(T, $POINTS), T(0.5), collect(T, 1:$POINTS))", (Float64, Float32), false,
         ),
         Kernel(
             "control opaque_points!", "scans/codeshape_control.jl", "CodeShapeControl.opaque_points!",
-            "(zeros(T, $POINTS), collect(T, 1:$POINTS))", (Float64, Float32),
+            "(zeros(T, $POINTS), collect(T, 1:$POINTS))", (Float64, Float32), false,
         ),
         Kernel(
             "dft _ao_radial!", "", "QuantumEngine.DFT._ao_radial!",
-            "(zeros(T, 256), zeros(T, 256), rand(T, 256), rand(T, 5) .+ T(0.1), rand(T, 5), rand(T, 5), 5, 256)", (Float64, Float32),
+            "(zeros(T, 256), zeros(T, 256), rand(T, 256), rand(T, 5) .+ T(0.1), rand(T, 5), rand(T, 5), 5, 256)", (Float64, Float32), true,
         ),
         Kernel(
             "dft _ao_radial2!", "", "QuantumEngine.DFT._ao_radial2!",
-            "(zeros(T, 256), zeros(T, 256), zeros(T, 256), rand(T, 256), rand(T, 5) .+ T(0.1), rand(T, 5), rand(T, 5), rand(T, 5), 5, 256)", (Float64, Float32),
+            "(zeros(T, 256), zeros(T, 256), zeros(T, 256), rand(T, 256), rand(T, 5) .+ T(0.1), rand(T, 5), rand(T, 5), rand(T, 5), 5, 256)", (Float64, Float32), true,
         ),
         Kernel(
             "scan AOForms.radial!", "scans/ao_forms.jl", "AOForms.radial!",
-            "(AOForms.Scratch{T}(256), (exponents = rand(T, 5) .+ T(0.1), coefficients = rand(T, 5)), 5, 256, 2)", (Float64, Float32),
+            "(AOForms.Scratch{T}(256), (exponents = rand(T, 5) .+ T(0.1), coefficients = rand(T, 5)), 5, 256, 2)", (Float64, Float32), true,
         ),
         Kernel(
             "scan AOHessianForms.radial_ad!", "scans/ao_hessian_forms.jl", "AOHessianForms.radial_ad!",
-            "(AOHessianForms.Scratch{T}(4, 256), (exponents = rand(T, 5) .+ T(0.1), coefficients = rand(T, 5)), 5, 256, 2)", (Float64, Float32),
+            "(AOHessianForms.Scratch{T}(4, 256), (exponents = rand(T, 5) .+ T(0.1), coefficients = rand(T, 5)), 5, 256, 2)", (Float64, Float32), true,
         ),
         Kernel(
             "scan ConstrainedStepKernels.kkt_rhs!", "scans/constrained_step_kernels.jl", "ConstrainedStepKernels.kkt_rhs!",
-            "(zeros(T, 48), rand(T, 36), rand(T, 12))", (Float64, Float32),
+            "(zeros(T, 48), rand(T, 36), rand(T, 12))", (Float64, Float32), false,
         ),
     )
 
@@ -76,15 +78,18 @@
     const M1 = "aarch64-128-apple-m1"
     const VETTED = (M1,)
 
-    # The output of the child process, run once per process (`shape`).
-    const SHAPE = Ref{Any}(nothing)
+    # The output of the child processes (`shape`), keyed by `Kernel.package`: one child per value and
+    # test process, so a check of a kernel that does not need QuantumEngine does not load it.
+    const SHAPE = Dict{Bool, Any}()
 
     # In a child process started with `--check-bounds=auto` and `--code-coverage=none`, the settings
     # of a normal session (the suite's `--check-bounds=yes` keeps bounds checks that stop
     # vectorization, and coverage adds a counter update to every loop body): the optimized LLVM IR
-    # and the native code in AT&T syntax of each kernel for its argument types, written to `dir`.
-    function child_script(dir)
-        files = unique(k.file for k in KERNELS if !isempty(k.file))
+    # and the native code in AT&T syntax of each kernel of `KERNELS` whose `package` is `package`, for
+    # its argument types, written to `dir`. The child loads QuantumEngine only when `package` is true.
+    function child_script(dir, package::Bool)
+        kernels = [k for k in KERNELS if k.package == package]
+        files = unique(k.file for k in kernels if !isempty(k.file))
         calls = join(
             [
                 """
@@ -93,11 +98,11 @@
                     write(joinpath($(repr(dir)), $(repr(cell_key(k, T) * ".ll"))), ir($(k.fn), Base.typesof(args...)))
                     write(joinpath($(repr(dir)), $(repr(cell_key(k, T) * ".s"))), native($(k.fn), Base.typesof(args...)))
                 end
-                """ for (k, T) in cells()
+                """ for k in kernels for T in k.precisions
             ], "\n"
         )
         return """
-        using QuantumEngine, InteractiveUtils
+        $(package ? "using QuantumEngine, InteractiveUtils" : "using InteractiveUtils")
         iszero(Base.JLOptions().check_bounds) || error("the child process does not run with --check-bounds=auto")
         iszero(Base.JLOptions().code_coverage) || error("the child process runs with code coverage")
         $(join(["include($(repr(joinpath(@__DIR__, f))))" for f in files], "\n"))
@@ -115,17 +120,18 @@
         """
     end
 
-    # (; ir = key => optimized IR, native = key => native code).
-    function shape()
-        isnothing(SHAPE[]) || return SHAPE[]
+    # (; ir = key => optimized IR, native = key => native code) of the kernels whose `package` is
+    # `package`.
+    function shape(package::Bool)
+        haskey(SHAPE, package) && return SHAPE[package]
         dir = mktempdir()
-        cmd = `$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $(child_script(dir))`
+        cmd = `$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $(child_script(dir, package))`
         run(cmd)
         files = readdir(dir)
         ir = Dict(chopsuffix(file, ".ll") => read(joinpath(dir, file), String) for file in files if endswith(file, ".ll"))
         native = Dict(chopsuffix(file, ".s") => read(joinpath(dir, file), String) for file in files if endswith(file, ".s"))
         rm(dir; recursive = true)
-        return SHAPE[] = (; ir, native)
+        return SHAPE[package] = (; ir, native)
     end
 
     # The vectorized loop bodies of an optimized IR: each runs from a block labeled `vector.body`
@@ -233,15 +239,16 @@
     # of the native code (`stack_counts`). The native code must have as many vector bodies as the
     # IR, or the two would count different code; otherwise this throws.
     const BUDGETED = (OPERATIONS..., "stack_loads", "stack_stores")
-    function counts(key)
-        s = shape()
+    function counts(k::Kernel, T)
+        key = cell_key(k, T)
+        s = shape(k.package)
         ir, asm = s.ir[key], s.native[key]
         regions = native_vector_regions(asm)
         n = length(vector_regions(ir))
         length(regions) == n || error("codeshape: ", key, " has ", length(regions), " native vector bodies and ", n, " in the IR")
         return merge(operation_counts(ir), stack_counts(asm, regions))
     end
-    budget_section() = Dict(cell_key(k, T) => counts(cell_key(k, T)) for (k, T) in cells())
+    budget_section() = Dict(cell_key(k, T) => counts(k, T) for (k, T) in cells())
 
     # The findings of one cell: "scalar" when its loop has no vector arithmetic, "calls" when the
     # vectorized loop (or, without one, the function) calls anything but an LLVM intrinsic, and, on a
@@ -249,9 +256,9 @@
     # "<operation> <count> > <limit>" for each count above the host's budget.
     function findings(k::Kernel, T)
         key = cell_key(k, T)
-        ir = shape().ir[key]
+        ir = shape(k.package).ir[key]
         regions = vector_regions(ir)
-        c = counts(key)
+        c = counts(k, T)
         out = String[]
         any(>=(2), arithmetic_lanes(regions, T)) || push!(out, "scalar")
         c["calls"] > 0 && push!(out, "calls")
