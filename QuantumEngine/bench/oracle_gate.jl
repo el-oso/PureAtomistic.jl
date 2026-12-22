@@ -905,7 +905,8 @@ function qtaim(scf, mol, bs, resolution, method::Symbol, threads::Int)
     f = Analysis.evaluate_density(scf, bs, g; tau = true, nworkers = threads)
     partition = Analysis.basins(only(f.rho), g, mol; method, nworkers = threads)
     properties = Analysis.basin_properties(f, partition, mol, bs; nworkers = threads)
-    indices = Analysis.delocalization_indices(scf, bs, partition; nworkers = threads)
+    populations = method === :near_grid ? [a.population for a in properties.atoms] : nothing
+    indices = Analysis.delocalization_indices(scf, bs, partition, populations; nworkers = threads)
     lagrangian = Analysis.basin_lagrangian(scf, bs, partition; nworkers = threads)
     points = Analysis.critical_points(scf, bs, mol; resolution, nworkers = threads).points
     paths = Analysis.bond_paths(points, Analysis.DensityAt(scf, bs), mol)
