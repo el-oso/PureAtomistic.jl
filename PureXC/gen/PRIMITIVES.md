@@ -14,7 +14,7 @@ its derivatives need no recurrence.
 | erf, erfc | y′ = ±(2/√π)·exp(−x²): (k+1)·u_{k+1} = −2(x·u_k + u_{k−1}) for exp(−(x+h)²) | \|x\| ≤ 2: DLMF 7.6.2, terms of one sign; above: erfcx | written |
 | erfcx | y′ = 2xy − 2/√π: (k+1)·c_{k+1} = 2x·c_k + 2c_{k−1}; upward for x ≤ 2, downward and normalized by c_1 = 2x·c_0 − 2/√π above, where the c_k alternate and nothing cancels | x > 2: the same downward run | written |
 | expint_e1x, expint_e1 | f′ = f − 1/x: (k+1)·f_{k+1} = f_k − (−1)^k/x^{k+1} for x < 2 | x < 2: DLMF 6.6.2; above: the fraction DLMF 6.9.1 on the series | written |
-| lambertw | W·e^W = x (DLMF 4.13.1): K steps w ← w − (w − u·e^{−w})/(1 + w_0) on the series u | Halley's iteration, start log1p(x), near −1/e from DLMF 4.13.9 | written |
+| lambertw | W·e^W = x (DLMF 4.13.1): K steps w ← w − (w − u·e^{−w})/(1 + w_0) on the series u | Halley's iteration, start log1p(x), near −1/e from DLMF 4.13.9_1 | written |
 | dilog | y′ = −ln(1−x)/x (DLMF 25.12.2), on the series | \|x\| ≤ 1/2: DLMF 25.12.1; else 25.12.3 and 25.12.6 | written |
 | besseli0, besseli1 | DLMF 10.32.3 on the series | trapezoidal rule on [0, π] | written |
 | besselk0, besselk1 | DLMF 10.32.9 on the series | trapezoidal rule in t | written |

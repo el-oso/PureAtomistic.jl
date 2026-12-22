@@ -22,7 +22,7 @@
 end
 
 @testitem "special functions: values against MPFR" setup = [SpecialSupport] begin
-    using PureTaylor: erf, erfc, erfcx, expint_e1, expint_e1x, lambertw, dilog
+    using PureTaylor: erf, erfc, erfcx, expint_e1, expint_e1x, lambertw, dilog, besseli0, besseli1, besselk0, besselk1
     using .SpecialSupport: big_erf, big_erfc, big_eint, big_li2
     # A relative error of 2e-13 in Float64: erfc is formed as 1 − erf up to x = 2, where it is 0.0047.
     close(x, y, tol) = abs(x - y) <= tol * abs(y)
@@ -43,6 +43,10 @@ end
             @test close(dilog(x), big_li2(BigFloat(x)), tol)
         end
         @test close(dilog(one(T)), big(π)^2 / 6, tol)
+        # DLMF 10.28.2 at arguments where the integrand of K is narrow.
+        for x in T.((30, 100, 300))
+            @test close(besseli0(x) * besselk1(x) + besseli1(x) * besselk0(x), inv(x), tol)
+        end
         for x in T.((-0.36, -0.1, 1.0e-20))
             w = lambertw(x)
             @test close(w * exp(w), x, tol) && w >= -1

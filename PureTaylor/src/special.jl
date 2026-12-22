@@ -34,17 +34,21 @@ cos(a::Taylor{N, K, M, T}) where {N, K, M, T} = _circular_series(a, sin(value(a)
 sinh(a::Taylor{N, K, M, T}) where {N, K, M, T} = _circular_series(a, sinh(value(a)), cosh(value(a)), one(T), Val(1))
 cosh(a::Taylor{N, K, M, T}) where {N, K, M, T} = _circular_series(a, sinh(value(a)), cosh(value(a)), one(T), Val(2))
 
-# The normalized derivatives of the solution of y' = 1 + σy², appended to those given in `d` until `m`
-# more are known: k·y_k = σ·Σ_{i<k} y_i·y_{k-1-i} for k ≥ 2.
-@inline _riccati(d::Tuple, σ, ::Val{0}) = d
-@inline function _riccati(d::NTuple{n, T}, σ::T, ::Val{m}) where {n, T, m}
-    c = σ * sum(ntuple(i -> d[i] * d[n + 1 - i], Val(n))) / T(n)
-    return _riccati((d..., c), σ, Val(m - 1))
+# One step for the solution of y' = 1 + σy²: `d` holds y_0, …, y_{k-1} and zeros after them, and y_k is put in
+# its place, k·y_k = σ·Σ_{i<k} y_i·y_{k-1-i} for k ≥ 2 and y_1 as given. The tuple has its full length from the
+# start: one that grows from call to call is not inferred.
+@inline function _riccati_step(d::NTuple{L, T}, k::Int, y1::T, σ::T) where {L, T}
+    s = zero(T)
+    for i in 1:k
+        s += d[i] * d[k + 1 - i]
+    end
+    y = isone(k) ? y1 : σ * s / T(k)
+    return ntuple(i -> i == k + 1 ? y : d[i], Val(L))
 end
 
 @inline function _riccati_series(a::Taylor{N, K, M, T}, y0::T, y1::T, σ::T) where {N, K, M, T}
-    iszero(K) && return compose(a, (y0,), one(T))
-    return compose(a, _riccati((y0, y1), σ, Val(K - 1)), one(T))
+    d = _recurrence((b, k) -> _riccati_step(b, k, y1, σ), ntuple(i -> isone(i) ? y0 : zero(T), Val(K + 1)), Val(K))
+    return compose(a, d[K + 1], one(T))
 end
 
 function tan(a::Taylor{N, K, M, T}) where {N, K, M, T}
@@ -155,14 +159,10 @@ end
         r = inv(abs(c) + abs(hi))
         hi, c = hi * r, c * r
     end
-    d = _erfcx_downward((c, hi), x, Val(K))
-    w = 2 / (sqrt(convert(T, π)) * (2 * x * d[1] - d[2]))
-    return ntuple(i -> d[i] * w, Val(K + 1))
-end
-# From (c_k, c_{k+1}, …) down to (c_0, c_1, …).
-@inline _erfcx_downward(d::Tuple, x, ::Val{0}) = d
-@inline function _erfcx_downward(d::Tuple, x::T, ::Val{k}) where {T, k}
-    return _erfcx_downward(((T(k + 1) * d[2] - 2 * x * d[1]) / 2, d...), x, Val(k - 1))
+    # The pairs (c_k, c_{k+1}) for k = K, …, 0.
+    d = _recurrence((b, j) -> ((T(K + 2 - j) * b[2] - 2 * x * b[1]) / 2, b[1]), (c, hi), Val(K))
+    w = 2 / (sqrt(convert(T, π)) * (2 * x * d[K + 1][1] - d[K + 1][2]))
+    return ntuple(i -> d[K + 2 - i][1] * w, Val(K + 1))
 end
 
 """
@@ -260,7 +260,7 @@ x = −1/e the derivatives are singular. `public`, not exported.
 function lambertw(x::T) where {T <: AbstractFloat}
     e = exp(one(T))
     x >= -inv(e) || throw(DomainError(x, "PureTaylor: lambertw needs x ≥ -1/e"))
-    # The first terms at the branch point (DLMF 4.13.9) and, for x ≥ 0, log(1 + x) as the start.
+    # The first terms at the branch point (DLMF 4.13.9_1) and, for x ≥ 0, log(1 + x) as the start.
     w = x < 0 ? sqrt(2 * max(e * x + 1, zero(T))) - 1 : log1p(x)
     # Halley's iteration for w − x·exp(−w): cubic, 7 steps reach any precision in use.
     for _ in 1:7
@@ -337,11 +337,12 @@ dilog(a::Taylor) = _through(_dilog, a)
 end
 
 # K_ν(x), ν = 0, 1, for x > 0 by the trapezoidal rule for ∫₀^∞ exp(−x·cosh t)·cosh(νt) dt (DLMF 10.32.9).
-# The integrand is entire in t and decays doubly exponentially, so the error of the step h decreases
-# like exp(−π²/h).
+# The integrand is entire in t and decays doubly exponentially. The relative error of the step h is about
+# exp(x − π²/h) for small x; for large x the integrand is a Gaussian of the width 1/√x, with the error
+# exp(−2π²/(h²x)), so the step then decreases like 1/√x.
 @inline function _besselk(x, ::Val{ν}) where {ν}
     T = typeof(value(x))
-    h = 9 / T(precision(T))
+    h = min(9 / T(precision(T)), 5 / sqrt(T(precision(T)) * value(x)))
     top = acosh(1 + T(precision(T) + 20) / value(x))
     s = exp(-x) / 2
     for j in 1:ceil(Int, top / h)
