@@ -170,7 +170,8 @@ end
 end
 
 @testitem "embedding input: oniom" tags = [:checks] setup = [EmbeddingInputs] begin
-    using QuantumEngine.Embedding: oniom_from_input, oniom_optimize_from_input, ONIOMPartition, ONIOMEvaluator
+    using QuantumEngine.Embedding: oniom_from_input, oniom_optimize_from_input, ONIOMPartition, ONIOMEvaluator, model_molecule
+    using QuantumEngine.Dispersion: dispersion_energy, d3_parameters
     using QuantumEngine.Geometry: OptimizationResult
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.Input: parse_input
@@ -190,11 +191,22 @@ end
         write(path, replace(METHANOL, "model_atoms 1 2\n" => "model_atoms 1 2\nmodel_charge 1\nmodel_multiplicity 2\n"))
         cation = ONIOMEvaluator(ev.high, ev.low_model, ev.low_real, ONIOMPartition(mol, [2, 3]; charge = 1, multiplicity = 2))
         @test abs(oniom_from_input(path).energy - cation(mol)[1]) <= 6.0e-9
-        write(path, "run_mode opt\nguess gwh\n" * replace(METHANOL, "low hf" => "low uhf"))
+        write(path, "run_mode opt\nguess gwh\ndispersion true\n" * replace(METHANOL, "low hf" => "low uhf"))
         res = oniom_optimize_from_input(path)
         println("embedding input: optimization, $(res.steps) steps, E = $(res.energy)")
         @test res isa OptimizationResult{Float64} && res.converged
-        @test res.energy < point.energy
+        # The final energy is that of the library's layers without dispersion and the D3 energy of each layer with the parameters of its method.
+        relaxed = Molecule([Atom(a.symbol, res.geometry[:, k]) for (k, a) in enumerate(mol.atoms)])
+        function added(m)
+            small = model_molecule(ONIOMPartition(m, [2, 3]), m)
+            E_d(name, x) = dispersion_energy(d3_parameters(name, Float64), x)
+            return E_d(:pbe0, small) + E_d(:hf, m) - E_d(:hf, small)
+        end
+        gap = res.energy - ev(relaxed)[1] - added(relaxed)
+        println("embedding input: optimization, energy − parts = $(gap), D3 $(added(relaxed))")
+        @test abs(added(relaxed)) > 1.0e-6
+        @test abs(gap) <= 6.0e-9
+        @test res.energy < point.energy + added(mol)
         # The log ends with the components at the final geometry.
         total = parse(Float64, match(r"^Final ONIOM Energy:\s+(\S+) Ha$"m, read(logfile(path), String))[1])
         @test abs(total - res.energy) <= 5.0e-13
