@@ -7,6 +7,9 @@
 # of the reference, of the functional in Float64, and of the functional generated without the hints of `gen/hints/`,
 # also in Float64. Where the last error has the size of the first, the rounding of the formula as it is printed explains the
 # difference; where both others are small, the reference computes something else at that point.
+#
+# For three exchange functionals whose reference has errors of 1e-6 to 1e-5 at one point, and for the exchange of
+# lc_wpbe_xc, the first derivatives also come from the expressions of the math file, by differences in 512 bits.
 module ExplainDifferences
 
 using PureXC, TOML
@@ -48,7 +51,57 @@ function reference_entries(r)
     return out
 end
 
+# The energy per volume of one spin channel, and its derivatives in the inputs `keys_`, from the expressions of a math
+# file without components, in the precision in force: nothing of the emitter or of `src/frames.jl` takes part.
+function channel_derivatives(library, name, x::Dict{Symbol, BigFloat}, keys_)
+    file = library.files[name]
+    n(y) = cbrt(6 * big(pi)^2)^2 * cbrt(y[:n_s])^8
+    function energy(y)
+        ex = -big(3) / 4 * cbrt(6 / big(pi)) * cbrt(y[:n_s])^4
+        file.frame === :general || return ex * ConvertMath.result_value(library, name, "enhancement", Dict(:s => sqrt(y[:sigma_s] / n(y)) / 2, :alpha => (y[:tau_s] - y[:sigma_s] / (8 * y[:n_s])) / (big(3) / 10 * cbrt(6 * big(pi)^2)^2 * cbrt(y[:n_s])^5)))
+        haskey(ConvertMath.texts(file.doc, "result"), "spin_energy") && return ConvertMath.result_value(library, name, "spin_energy", y)
+        return ex * ConvertMath.result_value(library, name, "spin_enhancement_x", y)
+    end
+    return map(keys_) do k
+        h = abs(x[k]) * big(2.0)^(-precision(BigFloat) ÷ 4)
+        up, down = copy(x), copy(x)
+        up[k] += h
+        down[k] -= h
+        (energy(up) - energy(down)) / 2h
+    end
+end
+
+# The first derivatives of exchange functionals at the first channel of an open point: reference, generated code in 256
+# bits, and the expressions of the math file. `parameters` replaces
+# those of the file, which its reference does not have then.
+function against_expressions(name, j; parameters...)
+    r = only(filter(r -> string(r.name) == name, MATH_FUNCTIONALS))
+    setprecision(BigFloat, 512) do
+        library, _ = ConvertMath.read_library(MATH, joinpath(@__DIR__, "no hints"))
+        for (key, v) in parameters
+            k = string(key)
+            t = library.files[name].doc["params"]
+            t[k] = typeof(t[k])(t[k].kind, v, t[k].number, t[k].list, t[k].rows)
+        end
+        all_ = Dict(key => (p, want) for (set, i, p, key, want) in reference_entries(r) if set == "open" && i == j)
+        p = map(v -> big.(v), all_["e"][1])
+        x = Dict(:n_s => p[1][1], :sigma_s => p[2][1], :lapl_s => p[3][1], :tau_s => p[4][1])
+        o = outputs(r, math_functional(Val(r.name), BigFloat; (k => parse(BigFloat, v) for (k, v) in parameters)...), p)
+        for (key, k) in (("vrho", :n_s), ("vsigma", :sigma_s), ("vlapl", :lapl_s), ("vtau", :tau_s))
+            haskey(o, key) && haskey(all_, key) || continue
+            e = channel_derivatives(library, name, x, (k,))[1]
+            iszero(e) && continue
+            println(join((r.name, "open $j $key[1]", "expressions", Float64(e), "generated", short(abs(o[key][1] / e - 1)), isempty(parameters) ? "reference $(short(abs(all_[key][2][1] / e - 1)))" : ""), ' '))
+        end
+    end
+    return nothing
+end
+
 function main(names)
+    for name in ("br89_x", "br89_explicit_x", "mggac_x")
+        name in names && against_expressions(name, 6)
+    end
+    "wpbeh_x" in names && against_expressions("wpbeh_x", 6; omega = "0.4")
     rows = [r for r in MATH_FUNCTIONALS if string(r.name) in names]
     values = Dict{Any, Any}()
     for r in rows, T in (Float64, BigFloat)
