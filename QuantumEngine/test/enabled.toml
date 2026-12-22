@@ -52,6 +52,7 @@ items = [
     "eri hessian contract: fd of gradient contract",
     "eri hessian contract: screen",
     "eri hessian contract: translational sum rule",
+    "eri hessian contract: two workers",
     "eri: oracle literals",
     "error messages carry their prefix",
     "esp: equals a unit point charge",

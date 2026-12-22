@@ -165,6 +165,27 @@ end
     end
 end
 
+# The chunked path with two workers (one thread each) on water/STO-3G: the 12 fixed chunks are folded
+# in the same order as in the serial path, so the result is `==` to it.
+@testitem "eri hessian contract: two workers" setup = [Fixtures, SecondContract] begin
+    using QuantumEngine.Integrals: MDEngine, ERIHessianWorkspace, eri_hessian_contract!
+    using Random: MersenneTwister
+    if Threads.nthreads() >= 2
+        mol = Fixtures.water()
+        na = length(mol.atoms)
+        bs = build_basis(mol, "sto-3g")
+        P = symmetric_random(MersenneTwister(12), bs.nao)
+        eng = MDEngine(bs)
+        H1 = eri_hessian_contract!(zeros(3na, 3na), ERIHessianWorkspace(eng), eng, (P,); exx = 0.5)
+        ws2 = ERIHessianWorkspace(eng; nworkers = 2)
+        H2 = eri_hessian_contract!(zeros(3na, 3na), ws2, eng, (P,); exx = 0.5)
+        close(ws2)
+        @test H2 == H1
+    else
+        @test_skip "needs two threads"
+    end
+end
+
 # The Schwarz and density screens at their cut (1e-17 with the default thresholds), against every
 # quartet kept (thresholds 0), on a water dimer 6 Å apart/STO-3G at its SCF density: the contribution
 # they drop is at most `eps ‖H‖` (measured 0.13 `eps ‖H‖`).
