@@ -252,6 +252,8 @@ Per spin, from `P = P²` and `[F, P] = 0` in the orbital basis (derived here; ch
 
 ### Task 11: Input paths
 
+**Coming form (step 17 Task 1, after this task is on `main`):** `g(path; kw...)` calls a new method `g(inp::InputFile, path; echo = false, kw...)`, which holds the body; this concerns `tddft_from_input` and `spectroscopy_from_input`.
+
 - [ ] **Step 1: `tddft_from_input`.** `num_tddft_states`, `tddft_method`, `tddft_triplets`; the UV table, NTO summary, `.uv_peaks.csv`, `.uv_curve.csv`, `.ecd_peaks.csv`, `.ecd_curve.csv`, `.sf_states.csv` in the oracle's layout. NTO cubes, which the oracle's input path does not write, come with step 13's writer. `compute_soc` throws `NotImplemented` naming step 20, before the SCF.
 - [ ] **Step 2: `spectroscopy_from_input`.** One SCF, step 08's Hessian, IR, Raman, polarizability, PES, TDA of the input's own method, their tables, and `_peaks.csv` and `_curve.csv` for `.ir`, `.raman`, `.pes`, `.uv` and `.ecd` (`runners/spectroscopy.rs:256-343`). VCD and ROA: the report states that they are step 24's; `run nmr` throws naming step 24.
 - [ ] **Step 3: Tests** on H2 and water inputs, files read back; TrimCheck item per entry. Commits `Run TDDFT from input files`, `Run the spectroscopy input`.

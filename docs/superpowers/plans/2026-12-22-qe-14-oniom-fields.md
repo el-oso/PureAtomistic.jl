@@ -230,6 +230,8 @@ Task 4: complete (2026-12-22), `db15fd642`. The chain rule agrees with finite di
 
 ### Task 5: Input paths
 
+**Coming form (step 17 Task 1, after this task is on `main`):** `g(path; kw...)` calls a new method `g(inp::InputFile, path; echo = false, kw...)`, which holds the body; this concerns `bsse_from_input`, `oniom_from_input` and `oniom_optimize_from_input`.
+
 **Files:** `src/embedding/input.jl`, `src/input/{types,inp,structured}.jl`, `src/geometry/Geometry.jl`, `src/scf/input.jl` (message only), `test/embedding_input_tests.jl`, `docs/src/{input,embedding,parity}.md`.
 
 **Interfaces:** `bsse_from_input(path; output, nworkers, memory_limit_bytes) -> CounterpoiseResult`; `oniom_from_input(path; output, optimizer, options, nworkers, memory_limit_bytes)`: for the run mode `SinglePoint` the three energies by `scf_from_input` on derived inputs (D7), for `Optimization` an `OptimizationResult`; any other run mode throws, naming both. The `oniom` refusal of `_check_input_built` stays, and its message names `oniom_from_input`. The log prints the oracle's summary lines, with 12 decimals.
