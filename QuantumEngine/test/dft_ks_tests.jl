@@ -280,3 +280,10 @@ end
     @test all(f -> f.status === :pass, test_signatures(sigs[1:2]; guarantees = (:noalloc,)))
     close(b)
 end
+
+# A word number past the end of the registry is refused with the same message by every lookup.
+@testitem "ks word: an unknown word is refused" begin
+    using QuantumEngine.SCF: _word_name, _word_pt2
+    @test_throws "scf: no Kohn–Sham word 3" _word_name((), 3, 1)
+    @test_throws "scf: no Kohn–Sham word 3" _word_pt2((), 3, 1)
+end

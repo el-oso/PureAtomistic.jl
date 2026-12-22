@@ -29,6 +29,22 @@ function check_item_budget()
     return nothing
 end
 
+# QE_DEADLINE_S=<seconds> stops the run after that long, printing the items finished so far with their
+# times and the items still running, so that a job stopped by its time limit shows where the time went.
+function stop_at_deadline(seconds)
+    return Threads.@spawn begin
+        sleep(seconds)
+        done = [(ts.time_end - ts.time_start, ts.description) for ts in ITEM_SETS if ts.time_end isa Float64]
+        running = [ts.description for ts in ITEM_SETS if !(ts.time_end isa Float64)]
+        println(stderr, "\nDeadline of ", seconds, " s reached. Finished items by time:")
+        foreach(((t, n),) -> println(stderr, rpad(round(t; digits = 2), 9), n), sort!(done; rev = true))
+        println(stderr, "Running: ", join(running, "; "))
+        exit(1)
+    end
+end
+deadline = parse(Float64, get(ENV, "QE_DEADLINE_S", "0"))
+deadline > 0 && stop_at_deadline(deadline)
+
 include(joinpath(@__DIR__, "shards.jl"))
 
 # Items tagged :juliac (slow builds) run only with QUANTUMENGINE_JULIAC_BUILD=1, :oracle items only

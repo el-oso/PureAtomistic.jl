@@ -6,7 +6,7 @@ uncovered = [
 
 [floors]
 "src/basis/search.jl" = 0.6744
-"src/dft/pruning.jl" = 0.7058
+"src/dft/pruning.jl" = 0.7352
 "src/input/dict.jl" = 0.7000
 "src/input/inp.jl" = 0.3954
 "src/input/types.jl" = 0.6169

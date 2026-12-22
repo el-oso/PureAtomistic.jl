@@ -326,6 +326,8 @@ jobs:
         env:
           QUANTUMENGINE_CHECKS: '1'
           QE_SHARD: ${{ matrix.shard }}
+          # Prints the item table and stops before the job's 25 minute limit does.
+          QE_DEADLINE_S: '1260'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
