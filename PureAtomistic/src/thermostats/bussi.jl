@@ -10,7 +10,7 @@ A half-step of length `t = h/2` multiplies every velocity by `α = √(α²)` wi
 
 where `K` is the kinetic energy, `K̄ = N_f k_B T / 2` its target mean, `R₁` a standard normal
 number and `S = Σᵢ₌₂^N_f Rᵢ²` the sum of `N_f - 1` further squared standard normals, drawn as
-`2 g` with `g` from [`randgamma`](@ref) at shape `(N_f - 1)/2`. The kinetic energy `α² K` is
+`2 g` with `g` from `randgamma` at shape `(N_f - 1)/2`. The kinetic energy `α² K` is
 then the exact solution over `t` of the paper's stochastic equation for `K`, whose stationary
 distribution is the canonical one, Gamma with shape `N_f/2` and scale `k_B T`. The update is
 re-derived here from the paper's stochastic equation, not transcribed; the tests verify the

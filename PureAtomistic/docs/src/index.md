@@ -32,7 +32,9 @@ removes the angular momentum, which forces without an external field conserve; `
 ```@docs
 PureAtomistic.Thermostats.NoseHooverChain
 PureAtomistic.Thermostats.extended_energy
+PureAtomistic.Thermostats.BussiThermostat
 PureAtomistic.Thermostats.BerendsenThermostat
+PureAtomistic.Systems.temperature
 PureAtomistic.Systems.remove_rotation!
 PureAtomistic.Systems.maxwell_boltzmann!
 ```
