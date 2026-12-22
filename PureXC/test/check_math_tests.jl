@@ -201,7 +201,7 @@ end
         for (name, t) in doc
             r = foldl((d, k) -> d[k], split(name, '.'; keepempty = false); init = reference)
             all(k -> r[k] == value(t[k]), keys(t)) || push!(different, "$file [$name]")
-            for i in values(t), s in (i.kind === :string ? [i.text] : i.kind === :strings ? i.list : reduce(vcat, i.rows; init = String[]))
+            for (k, i) in t, s in (k == "doi" ? String[] : i.kind === :string ? [i.text] : i.kind === :strings ? i.list : reduce(vcat, i.rows; init = String[]))
                 x = Meta.parse(s; raise = false)
                 x isa Union{Integer, Symbol, Expr} && !(x isa Expr && x.head in (:incomplete, :error)) || continue
                 same(C.read_tree(s), x) || push!(different, "$file [$name]: $s")

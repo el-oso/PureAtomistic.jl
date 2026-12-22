@@ -1091,13 +1091,15 @@ function read_library(root::String, hints::String)::Tuple{Library, Vector{String
                 end
             catch err
                 err isa NotGenerated || rethrow()
-                push!(failures, concat(err.path, ": ", err.msg))
+                push!(failures, failure_text(err))
             end
         end
     end
     find_called!(library)
     return library, failures
 end
+
+failure_text(err::NotGenerated)::String = concat(err.path, ": ", err.msg)
 
 # Converts the file `name` after those of its components. `active` holds the files whose conversion has begun.
 function convert_one!(out::Dict{String, String}, failures::Vector{String}, library::Library, name::String, active::Set{String})::Nothing
@@ -1113,7 +1115,7 @@ function convert_one!(out::Dict{String, String}, failures::Vector{String}, libra
         out[concat(f.path, ".jl")] = text
     catch err
         err isa NotGenerated || rethrow()
-        push!(failures, concat(err.path, ": ", err.msg))
+        push!(failures, failure_text(err))
     end
     return nothing
 end

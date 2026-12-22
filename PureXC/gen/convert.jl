@@ -187,7 +187,7 @@ has_call(text::String, f::Symbol)::Bool = occursin(Regex(concat("(^|[^A-Za-z0-9_
 
 # A number with all its digits: d.ddd…e±xx without trailing zeros.
 function decimal_text(v::BigFloat)::String
-    s = Base.MPFR.string_mpfr(v, "%.Re")
+    s = Base.MPFR.string_mpfr(v, "%Re")
     i = findfirst('e', s)
     isnothing(i) && return s
     return concat(rstrip(rstrip(s[1:prevind(s, i)], '0'), '.'), s[i:end])
