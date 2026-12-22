@@ -16,7 +16,7 @@ module ConvertMath
 using StrictMode: @strict_policy
 
 include("check_math.jl")
-using .CheckMath: CheckMath, Doc, Table, Item
+using .CheckMath: Doc, Table, Item
 
 export convert_all, NotGenerated
 
@@ -791,7 +791,9 @@ end
 function label!(st::State, c::Context, id::Int, name::Symbol)::Int
     n = st.g.nodes[id]
     if is_low(st.g, id)
-        n.op === :param || is_number(st.g, id) || get!(st.low_names, id, name)
+        # An entry can depend on parameters alone at ζ = 0 and on the inputs elsewhere, where a local variable has
+        # its name: the value in `params` has another one.
+        n.op === :param || is_number(st.g, id) || get!(st.low_names, id, Symbol('_', name, "_p"))
     elseif n.op !== :leaf
         get!(c.labels, id, name)
         n.op === :scaled && st.g.nodes[n.args[2]].op !== :leaf && get!(c.labels, n.args[2], Symbol('_', name, '_'))
@@ -909,6 +911,7 @@ end
 function component_particle!(st::State, c::Context, name::Symbol)::Int
     k = component(st, name)
     comp = st.file.components[k]
+    component_info(st, comp)
     if is_value(c)
         # At the arguments of a short frame: the component called with them.
         args = [input!(st, c, :rs), input!(st, c, :zeta)]
@@ -989,7 +992,7 @@ end
 
 # The node of the expression tree `x`, which has passed the checker: `own` for an expression of the file, false
 # for one of the input tables, whose names are inputs.
-function lower!(st::State, c::Context, x, own::Bool)::Int
+function lower!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
     if x isa Integer
         return number!(st.g, BigFloat(x))
     elseif x isa Symbol
@@ -1068,8 +1071,8 @@ function difference!(st::State, c::Context, x::Expr, own::Bool)::Int
     return add!(st.g, [a, negate!(st.g, lower!(st, c, x.args[3], own))])
 end
 
-is_array(st::State, name)::Bool = name isa Symbol && haskey(table(st.file.doc, "params.arrays"), String(name))
-array!(st::State, name)::Int = name isa Symbol ? leaf!(st.g, :array, name, 1, 0) : fail(st, "an array function takes the name of an array")
+is_array(st::State, @nospecialize(name))::Bool = name isa Symbol && haskey(table(st.file.doc, "params.arrays"), String(name))
+array!(st::State, @nospecialize(name))::Int = name isa Symbol ? leaf!(st.g, :array, name, 1, 0) : fail(st, "an array function takes the name of an array")
 
 function polynomial!(st::State, c::Context, x::Expr, own::Bool)::Int
     v = lower!(st, c, x.args[2], own)
@@ -1108,7 +1111,7 @@ function is_exponent_array(st::State, name::Symbol)::Bool
     return all(e -> occursin(CheckMath.DECIMAL, e) || exponent_only(Meta.parse(e), name, false), all_texts(st.file))
 end
 # Whether `name` occurs in `x` only as the exponent of `^` or in the list of arrays of a `sum`, or not at all.
-function exponent_only(x, name::Symbol, allowed::Bool)::Bool
+function exponent_only(@nospecialize(x), name::Symbol, allowed::Bool)::Bool
     x === name && return allowed
     x isa Expr || return true
     f = x.args[1]
@@ -1136,7 +1139,7 @@ function sum!(st::State, c::Context, x::Expr, own::Bool)::Int
     return closed!(st.g, :sum, vcat([inner], args), ids)
 end
 
-function end_point!(st::State, c::Context, x, own::Bool)::Int
+function end_point!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
     x === :inf && return leaf!(st.g, :param, :_inf, 1, 2)
     x isa Expr && is_call(x, :-, 1) && x.args[2] === :inf && return leaf!(st.g, :param, :_minus_inf, 1, -2)
     return lower!(st, c, x, own)

@@ -309,7 +309,8 @@ function statements!(e::Emitter, roots::Vector{Int})::Vector{Statement}
             empty!(e.used)
             t = node_text(e, i)
             haskey(e.c.labels, i) || (e.count[] += 1)
-            name = haskey(e.c.labels, i) ? e.c.labels[i] : Symbol("_t", e.count[])
+            # Not `_t`: `_t2` is the argument t² of `_math_value` in the frame `gga_c`.
+            name = haskey(e.c.labels, i) ? e.c.labels[i] : Symbol("_v", e.count[])
             e.names[i] = name
             push!(out, Statement(name, t.s, copy(e.used)))
         else
@@ -372,7 +373,7 @@ function leaf_source(st::State, c::Context, name::Symbol)::String
     s = String(name)
     z = is_value(c) ? "_z" : "_p.z"
     name === :_z && return is_value(c) ? "" : "_p.z"
-    name === :_eps && return string(z, ".threshold")
+    name === :_eps && return c.kind === :channel ? "_math_epsilon(_f.thresholds, _s.n)" : string(z, ".threshold")
     name === :zeta && return string(z, ".zeta")
     name in (:_up, :_um, :_upf, :_umf) && return string(z, '.', s[2:end])
     is_value(c) && return ""
@@ -666,7 +667,9 @@ end
 
 # A number as literals: the decimal nearest to it in Float64, and in 256 bits its own decimals or all its digits.
 float64_literal(v::BigFloat)::String = repr(Float64(v))
-big_literal(v::BigFloat, text::String)::String = string("big\"", isempty(text) ? string(BigFloat(v; precision = 256)) : text, '"')
+# The literal big"1" is a BigInt, big"1.0" a BigFloat.
+big_literal(v::BigFloat, text::String)::String =
+    string("big\"", isempty(text) ? string(BigFloat(v; precision = 256)) : text, occursin(CheckMath.INTEGER, text) ? ".0" : "", '"')
 
 function literal(st::State, text::String, wide::Bool, exponent::Bool)::String
     v = number_value(st, text)

@@ -115,8 +115,8 @@ struct Scope
 end
 Scope(values::Set{Symbol}) = Scope(values, Dict{Symbol, Tuple{Int, Int}}(), Set{Symbol}())
 
-_integer_literal(a) = a isa Integer || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && a.args[2] isa Integer)
-_infinite(a) = a === :inf || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && a.args[2] === :inf)
+_integer_literal(@nospecialize(a)) = a isa Integer || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && a.args[2] isa Integer)
+_infinite(@nospecialize(a)) = a === :inf || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && a.args[2] === :inf)
 
 # Checks the arguments of the call `x` from the `from`-th on, each as an expression of its own.
 function walk_arguments!(errs::Vector{String}, refs::Vector{Symbol}, x::Expr, where_::String, scope::Scope, from::Int)::Nothing
@@ -127,7 +127,7 @@ function walk_arguments!(errs::Vector{String}, refs::Vector{Symbol}, x::Expr, wh
 end
 
 # Checks that `a` names an array with rows (`matrix`) or a one-dimensional one.
-function check_array!(errs::Vector{String}, a, where_::String, scope::Scope, f::Symbol, matrix::Bool)::Nothing
+function check_array!(errs::Vector{String}, @nospecialize(a), where_::String, scope::Scope, f::Symbol, matrix::Bool)::Nothing
     if !(a isa Symbol && haskey(scope.arrays, a))
         push!(errs, "$where_: `$f` takes the name of an array of [params.arrays]")
     elseif (scope.arrays[a][1] > 0) != matrix
@@ -196,7 +196,7 @@ end
 # Records every problem of the expression tree `x` (at position `where_`) in `errs` and every value
 # name and called component it uses in `refs`. `condition` is true where a comparison is the condition
 # of an `ifelse`.
-function walk!(errs::Vector{String}, refs::Vector{Symbol}, x, where_::String, scope::Scope, condition::Bool)::Nothing
+function walk!(errs::Vector{String}, refs::Vector{Symbol}, @nospecialize(x), where_::String, scope::Scope, condition::Bool)::Nothing
     if x isa Integer && !(x isa Bool)
         return nothing
     elseif x isa Symbol

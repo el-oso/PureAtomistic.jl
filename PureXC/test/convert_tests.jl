@@ -215,6 +215,30 @@ end
     @test_throws ArgumentError Base.invokelatest(xc_potential, v, n)
 end
 
+@testitem "converter: calls from a channel and from a called file, and names at zero polarization" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, energy_of
+    out = loaded(
+        [
+            ("gga", "t_e_c", header("t_e_c", "gga_c_t6", "gga_c") * "[params]\ng = \"0.031\"\n[result]\nenergy_per_particle = \"g * t^2 / (1 + t^2) - g * log1p(t^2 / (1 + t^2))\"\n"),
+            ("gga", "t_call_c", header("t_call_c", "gga_c_t7", "gga_c", "use = [\"t_e_c\"]\n") * "[result]\nenergy_per_particle = \"t_e_c(rs, zeta, t)\"\n"),
+            ("lda", "t_ks_c", header("t_ks_c", "lda_c_t8", "general", "use = [\"lda_c_pw\"]\n") * "[spin]\nr_s = \"cbrt(3 / (4 * pi * n_s))\"\n[result]\nspin_energy = \"n_s * lda_c_pw(r_s, 1)\"\n"),
+            ("lda", "t_low_c", header("t_low_c", "lda_c_t9", "lda_c") * "[params]\na = \"0.3\"\nb = \"2\"\n[define]\nc_ = \"a * b * (1 + zeta)^(4//3)\"\n[result]\nenergy_per_particle = \"-(c_ + a * b) * log1p(1 / rs)\"\n"),
+        ],
+    )
+    r, s = (0.3, 0.1), (0.05, 0.02, 0.04)
+    @test energy_of(get_functional(:t_call_c), r, s) ≈ energy_of(get_functional(:t_e_c), r, s) rtol = 1.0e-13
+    @test energy_of(get_functional(:t_call_c), 0.4, 0.1) ≈ energy_of(get_functional(:t_e_c), 0.4, 0.1) rtol = 1.0e-13
+    # ζ = 1 as an argument in a channel: the fully polarized gas.
+    pw = lda_c_pw()
+    @test energy_of(get_functional(:t_ks_c), r) ≈ sum(n -> n * PureXC._ueg_g1(pw, n), r) rtol = 1.0e-12
+    # `c_` is a·b at ζ = 0 and depends on ζ elsewhere, where the formula also has a·b alone.
+    n = r[1] + r[2]
+    rs = cbrt(3 / (4π * n))
+    @test energy_of(get_functional(:t_low_c), r) ≈ -n * 0.6 * (1.5^(4 / 3) + 1) * log1p(1 / rs) rtol = 1.0e-13
+    # In BigFloat every parameter is one, an integer too.
+    @test occursin("b = big\"2.0\"", out["lda/t_low_c.jl"])
+end
+
 @testitem "converter: output, refusals and repeatability" setup = [ConvertSupport] begin
     using .ConvertSupport: ConvertMath, header, converted
     lda(text) = [("lda", "t_e_x", header("t_e_x", "lda_x_t", "lda_x") * "[result]\nenergy_per_particle = \"$text\"\n")]
