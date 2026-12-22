@@ -368,8 +368,8 @@ the 18 of HCl, and 10.02 for the 10 of water. Unless `raw`, the populations and 
 spherical free atom ([`atomic_densities`](@ref QuantumEngine.SCF.atomic_densities)) times `exp(-(r/c)⁴)`, `r` the distance from the
 nucleus and `c = $(NUCLEAR_RANGE)` bohr, is as narrow as that of the molecule there, and its integral is known. The exact integral minus the
 sum over the grid is added to the basin that holds the nucleus. The volumes, dipoles, quadrupoles, kinetic energies and entropies are always sums over
-the grid, whose error is not removed. So are the localization and delocalization indices of
-[`delocalization_indices`](@ref), and `λ` of a third-row atom is not usable at spacings of 0.07 bohr and above. By default the basins of `:near_grid` are corrected and
+the grid, whose error is not removed. So are the delocalization indices of [`delocalization_indices`](@ref), which takes the corrected populations
+for the localization index; the raw `λ` of a third-row atom is not usable at spacings of 0.07 bohr and above. By default the basins of `:near_grid` are corrected and
 those of `:grid_bader`, kept for the comparison with the oracle, are not.
 
 The form of this correction and `c` are not from a source. They were checked in RHF/6-31G for HCl, H2S, NaH, water and N2 at 0.15, 0.10 and 0.07
@@ -544,22 +544,44 @@ function _trace_product(A::AbstractMatrix{T}, B::AbstractMatrix{T}) where {T}
     return s
 end
 
+# Throws unless `λ` follows from the populations `N`: one per atom, no more in all than the electrons of `scf`, whose density is one determinant.
+function _check_populations(N::AbstractVector, scf::SCFResult{R, M, T}, natoms::Int) where {R, M, T}
+    axes(N, 1) == Base.OneTo(natoms) ||
+        throw(DimensionMismatch(@msg("analysis: the partition is one into $natoms atoms, but there are $(length(N)) populations")))
+    full = T(M == 1 ? 2 : 1)
+    slack = full * sqrt(eps(T))
+    for occupations in scf.occupations, n in occupations
+        min(abs(n), abs(n - full)) <= slack ||
+            throw(ArgumentError(@msg("analysis: the localization index from a population needs orbitals that are empty or full, but one holds $(Float64(n)) electrons of $(Float64(full)); pass raw = true")))
+    end
+    total, electrons = sum(N), scf.n_alpha + scf.n_beta
+    # A sum below that of the density is what a small box leaves out; the raw sums of heavy atoms are above it.
+    total - electrons < 0.5 ||
+        throw(ArgumentError(@msg("analysis: the populations add up to $(Float64(total)), but the density has $electrons electrons: pass the corrected ones of basin_properties")))
+    return nothing
+end
+
 """
-    delocalization_indices(scf::SCFResult, bs, partition::BasinPartition; nworkers = 1,
-                           memory_limit_bytes = 2^31) -> (; lambda, delta)
+    delocalization_indices(scf::SCFResult, bs, partition::BasinPartition, populations = nothing;
+                           raw = partition.method !== :near_grid, nworkers = 1, memory_limit_bytes = 2^31)
+        -> (; lambda, delta)
 
-The localization index of every atom, `λ(A) = Σ_σ tr(P_σ S_A P_σ S_A)`, and the delocalization indices
-`δ(A, B) = 2 Σ_σ tr(P_σ S_A P_σ S_B)`, a symmetric matrix, whose diagonal is `2 λ(A)`. `P_σ` are the spin density matrices of
-`scf` over the AOs of `bs` (each half of the density of a closed shell), and `S_A` is the overlap of the AOs integrated over the
-points of atom A in `partition`, the partition of the density of `scf`. For a density of one determinant `λ(A) + ½ Σ_{B≠A} δ(A, B)` is the
-population of A when the integrals are exact. An atom without a grid point has indices of 0.
+The localization index `λ(A)` of every atom and the delocalization indices `δ(A, B) = 2 Σ_σ tr(P_σ S_A P_σ S_B)`, a symmetric
+matrix. `P_σ` are the spin density matrices of `scf` over the AOs of `bs` (each half of the density of a closed shell), and
+`S_A` is the overlap of the AOs summed over the grid points of atom A in `partition`, the partition of the density of `scf`.
+An atom without a grid point has indices of 0.
 
-The integrals are sums over the grid without the correction that [`basin_properties`](@ref) makes by default. The indices are quadratic in `S_A`, so
-the error next to a nucleus is larger in `λ` than in a population, and the identity holds only as far as the grid resolves the density at the nuclei: against the
-populations with `raw = true` within 1e-3 for the H atoms of HCl, H2S and water, but not for the heavy atoms, whose populations it misses raw and corrected.
-`λ` of a third-row atom is not usable at spacings of 0.07 bohr and above. In RHF/6-31G in the default box, at 0.15, 0.10 and 0.07 bohr, `λ(Cl)` of HCl is
-71.52, 22.97 and 16.56 and `λ(S)` of H2S 25.78, 15.99 and 14.69, while `δ(H, Cl)` is 1.053, 1.052 and 1.045. For a density of one determinant the
-corrected population minus `½ Σ_{B≠A} δ(A, B)` is a better `λ(A)`: 16.63, 16.64 and 16.65 for Cl, 14.77 to 14.78 for S.
+- By default for a partition of `:near_grid`, `λ(A) = N(A) - ½ Σ_{B≠A} δ(A, B)`. `populations` holds the `N(A)`, one per atom: the
+  corrected ones of [`basin_properties`](@ref), `[x.population for x in basin_properties(fields, partition, mol, bs).atoms]`.
+- With `raw`, the default for `:grid_bader`, which is kept for the comparison with the oracle, `λ(A) = Σ_σ tr(P_σ S_A P_σ S_A)`, and
+  `populations` must be left out.
+
+`δ` is the sum over the grid in both cases, and its diagonal is twice the raw `λ`. With exact integrals the two formulas agree for a density of one determinant,
+Hartree-Fock or Kohn-Sham, restricted or not. For another density only the raw one holds.
+
+The raw `λ` is quadratic in `S_A`, so the error of the grid next to a nucleus is larger in it than in a population. In RHF/6-31G in the
+default box, at 0.15, 0.10 and 0.07 bohr, it is 71.52, 22.97 and 16.56 for Cl in HCl and 25.78, 15.99 and 14.69 for S in H2S: not usable for a third-row atom at
+these spacings. From the corrected populations `λ` is 16.63, 16.64 and 16.65 for Cl and 14.77 to 14.78 for S. `δ(H, Cl)` is 1.053, 1.052 and 1.045.
 
 `S_A` is summed over blocks of at most $(BLOCK_POINTS) points, one matrix product per block and atom, on up to
 $(OVERLAP_LANES) of `nworkers` threads; the result is identical (`==`) for every number of workers.
@@ -567,16 +589,26 @@ $(OVERLAP_LANES) of `nworkers` threads; the result is identical (`==`) for every
 Memory: `$(OVERLAP_LANES + 2) natoms nao²` values, checked against `memory_limit_bytes`. Each worker holds the AOs of one
 block, never those of the whole grid: about `2 nao² + 3 nao $(BLOCK_POINTS)` values, outside that check.
 
-Throws an `ArgumentError` above the memory limit or for `nworkers` below 1, and a `DimensionMismatch` when the density
-matrices of `scf` are not `nao × nao` or a shell of `bs` is on an atom beyond the atoms of `partition`. Nothing else is
-checked: a `scf`, `bs` or `partition` of another molecule or geometry that passes gives wrong indices.
+Throws an `ArgumentError` above the memory limit, for `nworkers` below 1, without `populations` unless `raw`, and with both. With `populations`, also an
+`ArgumentError` when an occupation of `scf` differs from 0 and from that of a full orbital (2 in a closed shell, else 1) by more than `√eps` times the
+latter, as with smearing, and when the populations add up to 0.5 or more above the electrons of `scf`, and a `DimensionMismatch` when their number is not that of the
+atoms. Throws a `DimensionMismatch` when the density matrices of `scf` are not `nao × nao` or a shell of `bs` is on an atom beyond the
+atoms of `partition`. Nothing else is checked: a `scf`, `bs` or `partition` of another molecule or geometry that passes gives wrong indices, and so do
+populations of another partition, in another order, or raw ones whose sum is less than 0.5 above the electrons.
 """
 function delocalization_indices(
-        scf::SCFResult{R, N}, bs::BasisSet{T}, partition::BasinPartition; nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
+        scf::SCFResult{R, N}, bs::BasisSet{T}, partition::BasinPartition, populations::Union{Nothing, AbstractVector{<:Real}} = nothing;
+        raw::Bool = partition.method !== :near_grid, nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
     ) where {R, N, T <: AbstractFloat}
     _check_workers(nworkers)
     natoms, nao = partition.natoms, bs.nao
     _check_basis_atoms(bs, partition)
+    if populations === nothing
+        raw || throw(ArgumentError("analysis: the localization index needs the corrected populations of basin_properties, one per atom, as the fourth argument, or raw = true"))
+    else
+        raw && throw(ArgumentError("analysis: the raw localization index takes no populations: leave them out, or pass raw = false"))
+        _check_populations(populations, scf, natoms)
+    end
     P = map(p -> _density_matrix(p, bs), scf.density)
     need = Int128(OVERLAP_LANES + 2) * natoms * nao^2 * sizeof(T)
     need <= memory_limit_bytes ||
@@ -595,7 +627,11 @@ function delocalization_indices(
     # Each spin of a closed shell has half of the density: 2 (½)² of the trace with the total one.
     N == 1 && (traces ./= 2)
     delta = T[2 * traces[min(a, b), max(a, b)] for a in 1:natoms, b in 1:natoms]
-    return (; lambda = T[traces[a, a] for a in 1:natoms], delta)
+    # One determinant has P_σ S P_σ = P_σ, and Σ_B S_B is S when the integrals are exact. So Σ_B tr(P_σ S_A P_σ S_B) = tr(P_σ S_A), the
+    # electrons of spin σ in A, and the sum over both spins is λ(A) + ½ Σ_{B≠A} δ(A, B) = N(A).
+    lambda = populations === nothing ? T[traces[a, a] for a in 1:natoms] :
+        T[populations[a] - sum(delta[a, b] for b in 1:natoms if b != a; init = zero(T)) / 2 for a in 1:natoms]
+    return (; lambda, delta)
 end
 
 # The buffers of one worker: the points of a block of the grid, and up to `BLOCK_POINTS` face centers with the axis

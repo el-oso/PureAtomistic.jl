@@ -18,7 +18,7 @@ that commit.
 | `analysis/qtaim.rs:211-245` | Grid from the smallest coordinate minus 4.5 bohr, `⌈extent/h⌉` points per axis, x slowest | Same |
 | `analysis/qtaim.rs:283-334` | Basins: each point climbs to its highest neighbor of 26, without dividing by the distance, and the end belongs to the nearest atom; points with ρ < 1e-6 are left out | Differs: the near-grid method is the default; the oracle's rule stays as `method = :grid_bader` |
 | `analysis/qtaim.rs:336-420` | Populations, volumes (all, ρ ≥ 0.001, ρ ≥ 0.002), dipoles, traceless quadrupoles, entropy; energy `−∫G` with the exact orbital kinetic energy density | Same sums; the populations of the default partition are corrected for the error of the sum next to a nucleus (below) |
-| `analysis/qtaim.rs:422-473` | `δ(A, B) = tr(P S_A P S_B)`, `λ(A) = ½ δ(A, A)` from the points with ρ > 1e-5, one in `n/200000` above 500,000 points | Same for a closed shell with every point; defect for an open shell (the total density is used) |
+| `analysis/qtaim.rs:422-473` | `δ(A, B) = tr(P S_A P S_B)`, `λ(A) = ½ δ(A, A)` from the points with ρ > 1e-5, one in `n/200000` above 500,000 points | Same for a closed shell with every point, except `λ` of the default partition, which follows from the corrected population (below); defect for an open shell (the total density is used) |
 | `analysis/qtaim.rs:475-498` | Lagrangian `−¼ ∫∇²ρ` with the Laplacian by differences on the grid | Differs: `basin_lagrangian`, the flux of the analytic `∇ρ` through the faces between the basins |
 | `analysis/qtaim.rs:504` | Charge `Z − N(A)`; the net charge is printed as if the molecule were neutral | Differs: the molecule's charge is reported |
 | `analysis/qtaim.rs:671-717` | Seeds: every inner point with ρ ≥ 1e-4 and `|∇ρ|² < 0.05`, and the midpoints of all pairs | Differs: the local minima of `|∇ρ|`, the nuclei and the midpoints first |
@@ -79,21 +79,28 @@ three spacings. Midway both atoms have 7.000, and with the midpoint on a plane o
 7.07 at 0.07. So this error is bounded by a constant times the spacing, but need not fall from one spacing to the next. A charge has
 this uncertainty, up to about one electron times the spacing in bohr for a bond like that of N2, and more digits than that mean nothing.
 
-The localization and delocalization indices are not corrected. They are quadratic in the overlaps of the basins, so the error next to a nucleus is
-larger in `λ` than in a population. RHF/6-31G, default box, at 0.15 / 0.10 / 0.07 bohr:
+`delocalization_indices` takes `δ(A, B) = 2 Σ_σ tr(P_σ S_A P_σ S_B)` from the sums over the grid for every partition. The formula of `λ` depends on the partition:
+
+- `:near_grid`, the default: `λ(A) = N(A) − ½ Σ_{B≠A} δ(A, B)`, with the corrected populations `N(A)` of `basin_properties`, which the caller passes. This is an
+  identity for a density of one determinant (Hartree–Fock and Kohn–Sham, both spins summed). Fractional occupations, as with smearing, are
+  refused.
+- `:grid_bader`, the oracle's partition, and any other with `raw = true`: `λ(A) = Σ_σ tr(P_σ S_A P_σ S_A)`, the oracle's formula for a closed shell.
+
+The raw `λ` is quadratic in the overlap of the basin, so the error next to a nucleus is larger in it than in a population. RHF/6-31G, `:near_grid`, default box, at
+0.15 / 0.10 / 0.07 bohr:
 
 | | HCl, Cl | H2S, S |
 |---|---|---|
-| `λ` | 71.52 / 22.97 / 16.56 | 25.78 / 15.99 / 14.69 |
+| `λ`, from the corrected population | 16.63 / 16.64 / 16.65 | 14.78 / 14.78 / 14.77 |
+| `λ`, raw | 71.52 / 22.97 / 16.56 | 25.78 / 15.99 / 14.69 |
 | `δ` with one H | 1.053 / 1.052 / 1.045 | 1.094 / 1.094 / 1.094 |
-| `λ(A) + ½ Σ δ(A, B)` | 72.05 / 23.49 / 17.08 | 26.88 / 17.09 / 15.78 |
+| raw `λ(A) + ½ Σ δ(A, B)` | 72.05 / 23.49 / 17.08 | 26.88 / 17.09 / 15.78 |
 | population, raw | 25.79 / 19.24 / 17.13 | 18.96 / 16.41 / 15.83 |
 | population, corrected | 17.16 / 17.16 / 17.17 | 15.88 / 15.87 / 15.87 |
-| corrected population `− ½ Σ δ(A, B)` | 16.63 / 16.64 / 16.65 | 14.78 / 14.78 / 14.77 |
 
-`λ` of a third-row atom is not usable at these spacings; `δ` of these bonds changes by up to 0.01. With exact integrals the third row equals the population (for a density of one
-determinant). On the grid it does so for the H atoms, whose raw population it meets within 1e-3, but not for Cl and S, whose raw population it misses by up
-to 46 electrons. The last row uses the same identity to get `λ` from the corrected population. For O in water `λ` is 8.30, 8.34 and 8.26.
+The raw `λ` of a third-row atom is not usable at these spacings; `δ` of these bonds changes by up to 0.01. On the grid the raw `λ(A) + ½ Σ δ(A, B)` is
+`Σ_σ tr(P_σ S_A P_σ Σ_B S_B)`. That is the raw population only where the sum `Σ_B S_B` is close to the overlap of the AOs: within 1e-3 for the H atoms, but up to
+46 electrons away for Cl and S. For O in water the raw `λ` is 8.30, 8.34 and 8.26.
 
 The Lagrangian of a basin whose surface has zero flux of `∇ρ` is 0. For O in water (RHF/6-31G, the geometry of `water_rhf_631g_aimqb`) the flux
 gives, in atomic units:

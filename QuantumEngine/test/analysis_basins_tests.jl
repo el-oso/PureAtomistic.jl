@@ -110,6 +110,9 @@
 
     # The delocalization matrix of a closed shell of density `P`.
     closed_shell(P, S) = [tr(P * A * P * B) for A in S, B in S]
+    # Both sides of λ(A) + ½ Σ δ(A, B) = Σ_σ tr(P_σ S_A P_σ Σ_B S_B) over the atoms, for the raw indices `r` of the spin densities `Ps`, whose overlaps are `S`.
+    row_sums(r) = [r.lambda[a] + sum(r.delta[a, b] for b in eachindex(r.lambda) if b != a) / 2 for a in eachindex(r.lambda)]
+    traces(Ps, S) = [sum(tr(P * A * P * sum(S)) for P in Ps) for A in S]
 
     # The end of the ascent to the highest neighbor from point `(i, j, k)` of the array `f`, z fastest in a tie.
     function ascend(f, i, j, k)
@@ -196,12 +199,13 @@ end
     @test a[1].dipole[3] ≈ -a[2].dipole[3] atol = 1.0e-3
     @test abs(a[1].dipole[3]) > 0.01
     @test abs(a[1].quadrupole[1, 1] + a[1].quadrupole[2, 2] + a[1].quadrupole[3, 3]) < 1.0e-12
-    r = delocalization_indices(scf, bs, p)
+    r = delocalization_indices(scf, bs, p, [x.population for x in a])
     println("basins: h2: N ", [x.population for x in a], " delta ", r.delta[1, 2])
     @test r.delta[1, 2] ≈ 1 atol = 1.0e-3
-    @test r.delta[1, 2] == r.delta[2, 1] && r.delta[1, 1] == 2 * r.lambda[1]
+    @test r.delta[1, 2] == r.delta[2, 1]
+    @test r.delta[1, 1] ≈ 2 * r.lambda[1] atol = 1.0e-3
     @test r.lambda ≈ [0.5, 0.5] atol = 1.0e-3
-    @test_throws "analysis: the overlaps of 2 AOs over 2 atoms need 640 bytes, above memory_limit_bytes = 639" delocalization_indices(scf, bs, p; memory_limit_bytes = 639)
+    @test_throws "analysis: the overlaps of 2 AOs over 2 atoms need 640 bytes, above memory_limit_bytes = 639" delocalization_indices(scf, bs, p; raw = true, memory_limit_bytes = 639)
 end
 
 @testitem "basins: lagrangian" setup = [Fixtures, AnalysisRuns, BasinRuns] begin
@@ -459,11 +463,10 @@ end
     end
     @test all(x -> 0 < x.volume_002 < x.volume_001 < x.volume, a)
     @test sum(N) ≈ sum(ρ[p.labels .> 0]) * prod(g.step) rtol = 1.0e-12
-    r = delocalization_indices(scf, bs, p)
+    r = delocalization_indices(scf, bs, p; raw = true)
     S = B.overlaps(bs, p)
     P = scf.density[1] ./ 2
-    left = [r.lambda[a] + sum(r.delta[a, b] for b in 1:3 if b != a) / 2 for a in 1:3]
-    right = [2 * tr(P * S[a] * P * sum(S)) for a in 1:3]
+    left, right = B.row_sums(r), B.traces((P, P), S)
     println("basins: sums: identity ", maximum(abs.(left .- right) ./ right), " minus N ", left .- N)
     @test left ≈ right rtol = 1.0e-12
     @test r.delta ≈ B.closed_shell(scf.density[1], S) rtol = 1.0e-12
@@ -474,7 +477,7 @@ end
     for n in 1:min(4, Threads.nthreads(:default)), method in (:near_grid, :grid_bader)
         q = basins(ρ, g, mol; method, nworkers = n)
         @test q.labels == basins(ρ, g, mol; method).labels
-        @test delocalization_indices(scf, bs, p; nworkers = n) == r
+        @test delocalization_indices(scf, bs, p; raw = true, nworkers = n) == r
     end
 end
 
@@ -487,7 +490,7 @@ end
     g = cube_grid(mol; resolution = 0.3)
     fields = evaluate_density(scf, bs, g; tau = true)
     p = basins(fields.rho[1] .+ fields.rho[2], g, mol)
-    r = delocalization_indices(scf, bs, p)
+    r = delocalization_indices(scf, bs, p; raw = true)
     S = B.overlaps(bs, p)
     expected = (B.closed_shell(2 .* scf.density[1], S) .+ B.closed_shell(2 .* scf.density[2], S)) ./ 2
     @test r.delta ≈ expected rtol = 1.0e-12
@@ -505,7 +508,63 @@ end
     bs, closed = AnalysisRuns.rhf(:h2, mol, "sto-3g")
     _, open = AnalysisRuns.uhf(:h2, mol, "sto-3g")
     p = basins(evaluate_density(closed, bs, g).rho[1], g, mol)
-    @test delocalization_indices(open, bs, p).delta ≈ delocalization_indices(closed, bs, p).delta atol = 1.0e-8
+    @test delocalization_indices(open, bs, p; raw = true).delta ≈ delocalization_indices(closed, bs, p; raw = true).delta atol = 1.0e-8
+end
+
+@testitem "basins: one determinant" tags = [:checks] setup = [Fixtures, AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.Analysis: basins, basin_properties, cube_grid, delocalization_indices, evaluate_density
+    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.SCF: HartreeFock, KohnSham, PackedJK, RestrictedReference, SCFOptions, UnrestrictedReference, run_scf
+    B = BasinRuns
+    o2, water = Fixtures.o2_triplet(), B.water(1)
+    options = SCFOptions(energy_tol = 1.0e-10)
+    pbe(mol, ref) = (bs = build_basis(mol, "6-31g"); (bs, run_scf(ref, mol, bs, KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK()); options)))
+    for (name, mol, (bs, scf)) in (
+            ("rhf", water, AnalysisRuns.rhf(:water_xz1, water, "6-31g")), ("uhf", o2, AnalysisRuns.uhf(:o2, o2, "6-31g")),
+            ("rohf", o2, AnalysisRuns.rohf(:o2, o2, "6-31g")), ("rks", water, pbe(water, RestrictedReference())), ("uks", o2, pbe(o2, UnrestrictedReference())),
+        )
+        g = cube_grid(mol; resolution = 0.3)
+        fields = evaluate_density(scf, bs, g; tau = true)
+        p = basins(reduce(+, fields.rho), g, mol)
+        r = delocalization_indices(scf, bs, p; raw = true)
+        Ps = length(scf.density) == 1 ? (scf.density[1] ./ 2, scf.density[1] ./ 2) : scf.density
+        left, right = B.row_sums(r), B.traces(Ps, B.overlaps(bs, p))
+        N = [x.population for x in basin_properties(fields, p, mol, bs).atoms]
+        c = delocalization_indices(scf, bs, p, N)
+        println("basins: one determinant: ", name, " identity ", maximum(abs.(left .- right)), " lambda raw ", r.lambda, " corrected ", c.lambda)
+        @test left ≈ right atol = 1.0e-12 rtol = 0 norm = v -> maximum(abs, v)
+        @test c.delta == r.delta
+        @test B.row_sums(c) ≈ N atol = 1.0e-12 rtol = 0
+    end
+    # Fractional occupations are not those of one determinant.
+    h2 = Fixtures.h2()
+    bs = build_basis(h2, "sto-3g")
+    scf = run_scf(RestrictedReference(), h2, bs, HartreeFock(PackedJK()); options = SCFOptions(smearing = :fermi_dirac, smearing_width = 0.2))
+    p = basins(evaluate_density(scf, bs, cube_grid(h2; resolution = 0.3)).rho[1], cube_grid(h2; resolution = 0.3), h2)
+    @test_throws "pass raw = true" delocalization_indices(scf, bs, p, [1.0, 1.0])
+    @test all(>(0), delocalization_indices(scf, bs, p; raw = true).lambda)
+end
+
+@testitem "basins: localization index" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.Analysis: basins, basin_properties, cube_grid, delocalization_indices, evaluate_density
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    n = BasinRuns.workers()
+    s, c = 1.34 .* sincosd(46)
+    # The raw index of the heavy atom is 71.5, 23.0 and 16.6 for Cl and 25.8, 16.0 and 14.7 for S.
+    for (name, atoms, low, high) in (
+                (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], 16.63, 16.65),
+                (:h2s, [("S", [0.0, 0, 0]), ("H", [s, 0, c]), ("H", [-s, 0, c])], 14.77, 14.78),
+            ), h in (0.15, 0.1, 0.07)
+        mol = Molecule([Atom(a, x .* ANGSTROM_TO_BOHR) for (a, x) in atoms])
+        bs, scf = AnalysisRuns.rhf(name, mol, "6-31g")
+        g = cube_grid(mol; resolution = h)
+        fields = evaluate_density(scf, bs, g; tau = true, nworkers = n)
+        p = basins(fields.rho[1], g, mol; nworkers = n)
+        N = [x.population for x in basin_properties(fields, p, mol, bs; nworkers = n).atoms]
+        r = delocalization_indices(scf, bs, p, N; nworkers = n)
+        println("basins: localization index: ", name, " ", h, " lambda ", r.lambda, " delta ", r.delta[1, 2], " raw ", r.delta[1, 1] / 2, " N ", N)
+        @test low <= round(r.lambda[1]; digits = 2) <= high
+    end
 end
 
 @testitem "basins: any field" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
@@ -548,6 +607,7 @@ end
 end
 
 @testitem "basins: atoms without points" setup = [Fixtures, AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.SCF: SCFResult
     using QuantumEngine.Analysis: basins, basin_properties, cube_grid, delocalization_indices, evaluate_density
     h2 = Fixtures.h2()
     # A ghost at one nucleus, before it in the molecule, and an atom far outside the grid.
@@ -557,13 +617,33 @@ end
     fields = evaluate_density(scf, bs, g; tau = true)
     p = basins(fields.rho[1], g, mol)
     @test sort!(unique(p.labels)) == [0, 2, 3] || sort!(unique(p.labels)) == [2, 3]
-    a = basin_properties(fields, p, mol, bs).atoms
+    # The basis numbers the atoms of `h2`, so only the sums over the grid can be had for `mol`.
+    a = basin_properties(fields, p, mol, bs; raw = true).atoms
     @test [x.population for x in a[[1, 4]]] == [0, 0] && [x.charge for x in a[[1, 4]]] == [0, 2]
     @test a[1].dipole == zeros(3) && a[4].entropy == 0
-    r = delocalization_indices(scf, bs, p)
-    @test r.lambda[[1, 4]] == [0, 0] && all(iszero, r.delta[[1, 4], :])
+    raw = delocalization_indices(scf, bs, p; raw = true)
     q = basins(fields.rho[1], g, h2)
-    @test r.delta[2:3, 2:3] == delocalization_indices(scf, bs, q).delta
+    N = [0; [x.population for x in basin_properties(fields, q, h2, bs).atoms]; 0]
+    r = delocalization_indices(scf, bs, p, N)
+    @test r.delta == raw.delta && raw.lambda == [raw.delta[k, k] / 2 for k in 1:4]
+    @test r.lambda[[1, 4]] == raw.lambda[[1, 4]] == [0, 0] && all(iszero, r.delta[[1, 4], :])
+    @test r.lambda[2:3] ≈ [N[2], N[3]] .- r.delta[2, 3] / 2 rtol = 1.0e-14
+    @test r.lambda[2:3] ≈ [0.5, 0.5] atol = 0.1
+    @test_throws "analysis: the localization index needs the corrected populations of basin_properties, one per atom, as the fourth argument, or raw = true" delocalization_indices(scf, bs, p)
+    @test_throws "analysis: the raw localization index takes no populations" delocalization_indices(scf, bs, p, N; raw = true)
+    @test_throws "analysis: the partition is one into 4 atoms, but there are 2 populations" delocalization_indices(scf, bs, p, N[2:3])
+    @test_throws "but the density has 2 electrons" delocalization_indices(scf, bs, p, [x.charge for x in a] .* 2)
+    # A box too small for the density leaves out electrons.
+    @test delocalization_indices(scf, bs, p, 0.7 .* N).lambda[2:3] ≈ 0.7 .* N[2:3] .- r.delta[2, 3] / 2 rtol = 1.0e-14
+    # Occupations `n`, `2 - n` of a closed shell: one determinant only as far as `n` is a rounding error.
+    occupied(n) = SCFResult(
+        scf.reference, scf.energy, scf.iterations, scf.density, scf.fock, scf.mo_coefficients, scf.mo_energies, ([2 - n, n],),
+        scf.n_alpha, scf.n_beta, scf.energy_components, scf.history,
+    )
+    @test delocalization_indices(occupied(1.0e-9), bs, p, N) == r
+    @test_throws "one holds 1.9 electrons of 2.0; pass raw = true" delocalization_indices(occupied(0.1), bs, p, N)
+    @test delocalization_indices(occupied(0.1), bs, p; raw = true) == raw
+    @test r.delta[2:3, 2:3] == delocalization_indices(scf, bs, q; raw = true).delta
     @test_throws "analysis: a partition into atoms needs a molecule with at least one nucleus" basins(fields.rho[1], g, Molecule([Atom("H@", [0.0, 0, 0])]))
     @test_throws "analysis: the partition is one into 4 atoms, but the molecule has 2" basin_properties(fields, p, h2, bs)
     @test_throws "tau = true" basin_properties(evaluate_density(scf, bs, g), q, h2, bs)
@@ -571,6 +651,6 @@ end
     @test_throws "but the partition has $(length(g))" basin_properties(evaluate_density(scf, bs, other; tau = true), q, h2, bs)
     @test_throws "is not the one that was partitioned" basin_properties(evaluate_density((scf.density[1] ./ 1.0e4,), bs, g; tau = true), q, h2, bs)
     one = basins(fields.rho[1], g, Molecule(h2.atoms[1:1]))
-    @test_throws "analysis: the partition is one into 1 atoms, but the basis has functions on more" delocalization_indices(scf, bs, one)
+    @test_throws "analysis: the partition is one into 1 atoms, but the basis has functions on more" delocalization_indices(scf, bs, one; raw = true)
     @test_throws "analysis: a partition needs one label per grid point, got 2 for" typeof(q)(q.labels[1:2], g, :near_grid, 2)
 end
