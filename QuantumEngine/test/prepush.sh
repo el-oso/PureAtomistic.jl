@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runic on the changed files, and the QuantumEngine items that catch an undeclared public name, a stale import or a stale mutation
-# entry, run alone. Run it on the rebased commit, before the push; the first line names that commit.
+# Runic on the changed files, and the QuantumEngine items that catch an undeclared public name, a stale import, a stale mutation
+# entry or a test file in no shard, run alone. Run it on the rebased commit, before the push; the first line names that commit.
 # More item names can follow as arguments.
 cd "$(dirname "$0")/../.." || exit 2
 git log --oneline -1
@@ -15,5 +15,6 @@ export QUANTUMENGINE_TEST_ITEMS="$(printf '%s\n' \
     "ExplicitImports" \
     "submodules read only each other's public names" \
     "mutation entries: each find occurs exactly once" \
+    "every test file with an item is in a shard" \
     "$@")"
 exec julia -t 2 --check-bounds=yes --project=QuantumEngine/test QuantumEngine/test/runtests.jl
