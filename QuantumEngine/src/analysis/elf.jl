@@ -179,7 +179,7 @@ struct ELFBasin{T <: AbstractFloat}
 end
 
 """
-    elf_basins(field, fields::DensityFields, grid::CubeGrid, mol::Molecule, bs, radii; raw = false, rho_floor = 1e-3, nworkers = 1)
+    elf_basins(field, fields::DensityFields, grid::CubeGrid, mol::Molecule, bs, radii; raw = false, rho_floor = 1e-3, nworkers = 1, logger = <standard error>)
         -> (; basins, grid_total, total, electrons)
 
 The basins of the maxima of `field`, an electron localization function on `grid` from [`elf`](@ref), by the near-grid
@@ -213,7 +213,7 @@ grid among equal ones, so on a plateau the position is arbitrary: H2, whose func
 Unless `raw`, the populations are corrected for the error of the sum over the grid next to every nucleus, as those of
 [`basin_properties`](@ref) are, in the basin that holds the nucleus: the core of an atom that has one, and a valence basin for H. The
 volumes are not. `grid_total`, `total` and `electrons` are those of `basin_properties` too: the sum of the density over the grid, the same
-with the corrections, and the number of electrons.
+with the corrections, and the number of electrons, with the same warning to `logger` when electrons are missing.
 
 What to know when reading the result:
 
@@ -233,7 +233,7 @@ that is not finite and `nworkers` below 1. Unless `raw`, also the errors of the 
 """
 function elf_basins(
         field::AbstractVector{T}, fields::DensityFields{T}, grid::CubeGrid, mol::Molecule, bs::BasisSet, radii::AbstractVector{<:Real};
-        raw::Bool = false, rho_floor::Real = 1.0e-3, nworkers::Integer = 1,
+        raw::Bool = false, rho_floor::Real = 1.0e-3, nworkers::Integer = 1, logger::Logger = Logger(Core.stderr, devnull),
     ) where {T <: AbstractFloat}
     f = _on_grid(T, field, grid, "field")
     length(fields.rho[1]) == length(grid) ||
@@ -276,7 +276,9 @@ function elf_basins(
             for (l, i) in pairs(maxima)
     ]
     grid_total = _grid_total(fields, dv)
-    return (; basins, grid_total = T(grid_total), total = T(grid_total + sum(errors)), electrons = nelectrons(mol))
+    total = grid_total + sum(errors)
+    _warn_missing(logger, fields, mol, total, raw)
+    return (; basins, grid_total = T(grid_total), total = T(total), electrons = nelectrons(mol))
 end
 
 # The atom whose nucleus is the nearest to `r`, when `r` lies within its core radius, and 0 otherwise.

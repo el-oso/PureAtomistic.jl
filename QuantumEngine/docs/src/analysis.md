@@ -66,7 +66,8 @@ margin of 10 bohr:
 | N2 | −0.0983 | 0.0787 | 0.0047 | 0.0003 | −0.0002 | −0.0000 | 0.001 |
 
 The last column is another loss: the electrons outside a box with the default margin of 4.5 bohr (at 0.07 bohr), which the correction does not
-restore. A larger `margin` of `cube_grid` does. The size of a raw error also depends on where the nucleus lies between the points: in the default box
+restore. A larger `margin` of `cube_grid` does. For diffuse atoms it is not small: 0.34 electrons of Na2 and 0.66 of K2 (RHF/6-31G). Above 0.05 electrons `basin_properties`
+and `elf_basins` write a warning with the missing number, because the populations of the outer atoms are then lower bounds. The size of a raw error also depends on where the nucleus lies between the points: in the default box
 HCl has 8.62 electrons too many at 0.15 bohr. With 1.0 and 2.0 bohr instead of 1.5 every population is the same within 3e-5.
 
 What remains in a charge is the border between the basins, which follows the cells of the grid. Between the three spacings the corrected

@@ -354,6 +354,42 @@ end
     end
 end
 
+@testitem "basins: missing electrons" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.Analysis: basins, basin_properties, core_radii, cube_grid, elf, elf_basins, evaluate_density
+    using QuantumEngine.IO: Logger
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    nw = BasinRuns.workers()
+    mol = Molecule([Atom("Na", [0.0, 0, 0]), Atom("Na", [0, 0, 3.08 * ANGSTROM_TO_BOHR])])
+    bs, scf = AnalysisRuns.rhf(:na2, mol, "6-31g")
+    # The result, the lines of the warning, and the electrons at the points of the grid.
+    function run(margin; method = :near_grid)
+        g = cube_grid(mol; resolution = 0.2, margin)
+        f = evaluate_density(scf, bs, g; derivatives = 1, tau = true, nworkers = nw)
+        out = IOBuffer()
+        logger = Logger(out, devnull)
+        r = basin_properties(f, basins(f.rho[1], g, mol; method, nworkers = nw), mol, bs; nworkers = nw, logger)
+        warning = String(take!(out))
+        method === :near_grid && elf_basins(elf(f), f, g, mol, bs, core_radii(mol, bs); nworkers = nw, logger)
+        return r, warning, String(take!(out))
+    end
+    r, warning, elf_warning = run(4.5)
+    missing_electrons = 22 - r.total
+    println("basins: missing electrons: Na2, margin 4.5: ", missing_electrons, " populations ", [x.population for x in r.atoms])
+    @test 0.3 < missing_electrons < 0.4
+    held = "holds $(round(r.total; digits = 3)) of the 22 electrons: $(round(missing_electrons; digits = 3)) are missing"
+    @test startswith(warning, "⚠ Warning: analysis: the grid $held outside it")
+    @test occursin("keyword margin of cube_grid", warning) && count('\n', warning) == 1
+    @test elf_warning == warning
+    # The box of the oracle has the same margin.
+    raw, warning, _ = run(4.5; method = :grid_bader)
+    println("basins: missing electrons: Na2, margin 4.5, raw: ", 22 - raw.total)
+    @test startswith(warning, "⚠ Warning: analysis: the raw sum over the grid holds $(round(raw.total; digits = 3)) of the 22 electrons: ")
+    @test occursin("keyword margin of cube_grid", warning) && occursin("next to the nuclei", warning)
+    wide, warning, elf_warning = run(8)
+    println("basins: missing electrons: Na2, margin 8: ", 22 - wide.total)
+    @test abs(22 - wide.total) < 0.05 && isempty(warning) && isempty(elf_warning)
+end
+
 @testitem "basins: orientation" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
     B = BasinRuns
     for (k, near, grid) in ((1, 0.0091, 0.109), (2, 0.0054, 0.192))

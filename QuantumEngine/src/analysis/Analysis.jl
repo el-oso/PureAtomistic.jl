@@ -23,7 +23,7 @@ using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, BOHR_TO_AN
 using LinearAlgebra: Symmetric, dot, eigen, eigvals, mul!, norm
 using Printf: Printf
 using ..System: Atom, Molecule, nelectrons
-using ..IO: fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
+using ..IO: Logger, log_warning, fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
 using ..Basis: BasisSet, ao_range
 using ..DFT: AOBatch, evaluate_aos!, density_fields!, shell_extents, _shell_list!
 using ..SCF: SCFResult, atomic_densities, _atom_basis

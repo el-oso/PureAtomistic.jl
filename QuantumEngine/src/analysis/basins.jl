@@ -259,6 +259,9 @@ end
 const NUCLEAR_RANGE = 1.5
 const NUCLEAR_CUTOFF = 2.5
 
+# The largest number of electrons outside the grid without a warning.
+const MISSING_ELECTRONS = 0.05
+
 # The exact integral minus the sum over `grid` of the density of the free atom near its nucleus, f(r) = ρ(r) exp(-(r/range)⁴), for
 # every atom: 0 for one without electrons or basis functions, and for one so far outside the grid that no point is near it.
 # Near a nucleus the density of a molecule is that of the free atom up to a smooth rest, and only this part is too narrow
@@ -353,7 +356,7 @@ struct BasinProperties{T <: AbstractFloat}
 end
 
 """
-    basin_properties(fields::DensityFields, partition::BasinPartition, mol::Molecule, bs; raw = partition.method !== :near_grid, nworkers = 1)
+    basin_properties(fields::DensityFields, partition::BasinPartition, mol::Molecule, bs; raw = partition.method !== :near_grid, nworkers = 1, logger = <standard error>)
         -> (; atoms, grid_total, total, electrons)
 
 The [`BasinProperties`](@ref) of every atom of `mol`, in its order, as sums over the grid points of `partition`: `atoms`.
@@ -381,7 +384,9 @@ resolves, cancels, and what is left is the error next to the nucleus.
 `grid_total` is the sum of the density over all points of the grid, `total` the same with the corrections (equal to it when `raw`), and
 `electrons` the number of electrons of `mol`. `total` misses the electrons outside the grid. With the default margin of 4.5 bohr of
 [`cube_grid`](@ref) it is short by up to 0.044 electrons for NaH, 0.015 for H2S, 0.011 for HCl, 0.002 for N2 and 0.0002 for water at these spacings. A larger
-`margin` removes this loss; the correction does not.
+`margin` removes this loss; the correction does not. When more than $(MISSING_ELECTRONS) electrons are missing, a warning with their number is written to `logger`: the
+populations of the outer atoms are then lower bounds. K2 (RHF/6-31G) in the default box lacks 0.66. A `raw` sum can also lack electrons next to the nuclei, or hide a loss
+there, and the warning names both causes. It is left out for the density of one spin of an open shell.
 
 What remains is the border between the basins, which follows the cells of the grid. A flat border that lies a distance `d` from the middle between two
 planes of points moves `d` times the integral of ρ over it from one atom to the other. In N2 that integral is 2.08 electrons per
@@ -396,6 +401,7 @@ than the free atom needs, as one made for an effective core potential.
 """
 function basin_properties(
         fields::DensityFields{T}, partition::BasinPartition, mol::Molecule, bs::BasisSet; raw::Bool = partition.method !== :near_grid, nworkers::Integer = 1,
+        logger::Logger = Logger(Core.stderr, devnull),
     ) where {T}
     labels, grid, natoms = partition.labels, partition.grid, partition.natoms
     length(mol.atoms) == natoms ||
@@ -434,13 +440,29 @@ function basin_properties(
     errors = raw ? zeros(natoms) : _checked_errors(mol, bs, grid, nworkers)
     sums[1, :] .+= _basin_errors(errors, labels, grid, mol, natoms)
     grid_total = _grid_total(fields, dv)
+    total = grid_total + sum(errors)
+    _warn_missing(logger, fields, mol, total, raw)
     atoms = [_basin_properties(T, sums[:, a], mol.atoms[a].Z) for a in 1:natoms]
-    return (; atoms, grid_total = T(grid_total), total = T(grid_total + sum(errors)), electrons = nelectrons(mol))
+    return (; atoms, grid_total = T(grid_total), total = T(total), electrons = nelectrons(mol))
 end
 
 function _checked_errors(mol::Molecule, bs::BasisSet, grid::CubeGrid, nworkers::Integer)
     _check_workers(nworkers)
     return _integration_errors(mol, bs, grid, Int(nworkers))
+end
+
+# A field of one spin alone, which only an open shell has, lacks the electrons of the other spin.
+function _warn_missing(logger::Logger, ::DensityFields{T, N}, mol::Molecule, total::Real, raw::Bool) where {T, N}
+    N == 1 && mol.multiplicity != 1 && return nothing
+    missing_electrons = nelectrons(mol) - Float64(total)
+    missing_electrons > MISSING_ELECTRONS || return nothing
+    count = @msg("holds $(fmt_fixed(Float64(total), 0, 3)) of the $(nelectrons(mol)) electrons: $(fmt_fixed(missing_electrons, 0, 3)) are missing")
+    log_warning(
+        logger, raw ?
+            @msg("analysis: the raw sum over the grid $count, outside the grid (keyword margin of cube_grid) or by the error next to the nuclei (its spacing), so the populations are too small") :
+            @msg("analysis: the grid $count outside it, so the populations of the outer atoms are lower bounds; widen the grid (keyword margin of cube_grid)"),
+    )
+    return nothing
 end
 
 # The sum of the total density over all points.
