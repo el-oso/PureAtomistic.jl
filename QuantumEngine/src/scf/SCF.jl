@@ -80,7 +80,7 @@ include("input.jl")
 # The input-file conversion that `Gradients.gradient_from_input` and `Geometry.optimize_from_input` repeat for
 # their own evaluators: the auxiliary basis set an input names, whether a Hubbard U selects any shell, the SCF
 # options of the input and its plan.
-public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _input_options, _check_input_built, _pt2_fractions, _word_pt2, _word_name
+public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _stage_reference, _input_options, _check_input_built, _pt2_fractions, _word_pt2, _word_name
 
 # The free-atom densities, which `Analysis` builds promolecular densities from.
 public atomic_densities

@@ -1,0 +1,179 @@
+# The nuclear gradient of RI-MP2 and the energy-and-gradient evaluator of Hartree–Fock plus MP2.
+
+"""
+    mp2_gradient!(res::GradientResult, ws::MP2GradientWorkspace, gws::GradientWorkspace, scf::SCFResult) -> res
+
+The nuclear gradient of `E_HF + E_c`, with `E_c` the RI-MP2 energy (scaled as in [`mp2_relaxed_density!`](@ref)) of the relaxed density that `ws`
+holds for `scf`: `res.components.correlation` receives
+
+    E_c^x = tr(P² h^x) + Σ_σ tr(P²_σ G_σ^x[P⁰]) − tr(W² S^x) + 2h Σ_iaP Γ̄^P_ia (ia|P)^x − h Σ_PQ γ_PQ (P|Q)^x,
+    Γ̄ = V^{-1/2} Γ,   γ_PQ = Σ_iaR Γ̄^P_ia V^{-1/2}_QR B^R_ia,
+
+`h = 2` for a restricted result and `h = 1`, summed over the spins, for an unrestricted one; the other components are those of
+[`gradient!`](@ref QuantumEngine.Gradients.gradient!) on `gws`. The derivative of `V^{-1}` is that of the full inverse: when the metric drops eigenvalues, the
+derivative of the projector onto the kept ones is left out ([`dropped_metric_eigenvalues`](@ref) counts them). Allocates nothing.
+
+Throws an `ArgumentError` when the context of `ws` was not built with `deriv_order = 1`, and the errors of `gradient!`.
+"""
+function mp2_gradient!(
+        res::GradientResult{T}, ws::MP2GradientWorkspace{T, N}, gws::GradientWorkspace{T}, scf::SCFResult{R, N, T},
+    ) where {T, N, R}
+    ws.ctx.eng.pairs.deriv_order == 1 || throw(ArgumentError("correlation: the MP2 gradient needs an RIContext built with deriv_order = 1"))
+    gradient!(res, gws, scf)
+    G = gws.G
+    fill!(G, zero(T))
+    _correlation_gradient!(G, ws, gws, scf)
+    c = res.components.correlation
+    for A in axes(G, 1), k in 1:3
+        c[k, A] = G[A, k]
+        res.total[k, A] += G[A, k]
+    end
+    return res
+end
+
+# Adds the gradient of the correlation energy of the relaxed density of `ws` to `G` (`natom × 3`).
+function _correlation_gradient!(G::Matrix{T}, ws::MP2GradientWorkspace{T, N}, gws::GradientWorkspace{T}, scf::SCFResult{R, N, T}) where {T, N, R}
+    d, nws = ws.density, ws.nuclear
+    fill!(nws.P, zero(T))
+    fill!(nws.W, zero(T))
+    for σ in 1:N
+        _add_scaled!(nws.P, one(T), d.P[σ])
+        _add_scaled!(nws.W, one(T), d.W[σ])
+    end
+    one_electron_gradient!(G, gws.one, nws.P, ws.mol)
+    pulay_gradient!(G, gws.one, nws.W)
+    two_electron_cross_gradient!(G, nws.cross, gws.two, scf, d.P, gws.a_x)
+    return _fitted_mp2_terms!(G, nws, ws, scf)
+end
+
+# The three-center and two-center derivatives of the fitted integrals at fixed amplitudes.
+function _fitted_mp2_terms!(G::Matrix{T}, nws::_MP2NuclearBuffers{T}, ws::MP2GradientWorkspace{T, N}, scf::SCFResult) where {T, N}
+    ctx = ws.ctx
+    h = N == 1 ? T(2) : one(T)
+    fill!(nws.γ2, zero(T))
+    for σ in 1:N
+        mul!(nws.Γbarm[σ], nws.Γm[σ], ctx.Vinvhalf)
+        mul!(nws.Bbarm[σ], ws.ovm[σ], ctx.Vinvhalf)
+        mul!(nws.γ2, transpose(nws.Γbarm[σ]), nws.Bbarm[σ], -h, one(T))
+    end
+    ri_two_center_gradient!(G, ctx, nws.γ2)
+    for b in eachindex(nws.blocks)
+        w = view(nws.weight, :, 1:length(nws.cols[b]))
+        fill!(w, zero(T))
+        for σ in 1:N
+            C, X = scf.mo_coefficients[σ], nws.X[σ]
+            no = size(X, 2)
+            Co, Cv = view(C, :, 1:no), view(C, :, (no + 1):size(C, 2))
+            for (k, P) in enumerate(nws.cols[b])
+                mul!(X, Cv, view(nws.Γbar[σ], :, :, P))
+                mul!(nws.M, X, transpose(Co))
+                _add_packed_weight!(view(w, :, k), nws.M, 2h)
+            end
+        end
+        ri_three_center_gradient!(G, ctx, w; shells = nws.blocks[b])
+    end
+    return G
+end
+
+"""
+    dropped_metric_eigenvalues(ctx::RIContext) -> Int
+
+The number of eigenvalues of the auxiliary metric that the `V^{-1/2}` of `ctx` drops. The derivative of the projector onto the kept ones is not
+part of [`mp2_gradient!`](@ref).
+"""
+function dropped_metric_eigenvalues(ctx::RIContext{T}) where {T}
+    # `tr(V^{-1/2} V V^{-1/2})` counts the kept eigenvalues.
+    X = ctx.Vinvhalf * two_center(ctx.aux) * ctx.Vinvhalf
+    t = zero(T)
+    for P in axes(X, 1)
+        t += X[P, P]
+    end
+    return ctx.aux.nao - round(Int, t)
+end
+
+"""
+    MP2Evaluator(ev::Evaluator; frozen = nothing, aux_basis = "def2-universal-jkfit")
+
+The energy and gradient of Hartree–Fock plus RI-MP2 as an evaluator: `mev(mol)` returns `(E, G)`, the total energy in Ha and its gradient in Ha/bohr
+(`3 × natom`), so an [`Evaluator`](@ref QuantumEngine.Gradients.Evaluator) can be replaced by it in the optimizers, the nudged elastic band and the dynamics. `ev` gives the
+Hartree–Fock method with its J/K path, the basis set, the SCF options and the resources; its starting density is kept from call to call. `frozen` is
+the [`FrozenCore`](@ref), or `nothing` for the default of each molecule, and `aux_basis` the fitting set of the correlation, built on every molecule.
+`mev.correlation_energy`, `mev.dropped` and `mev.ev.iterations` describe the last call: the MP2 energy, the metric eigenvalues dropped
+([`dropped_metric_eigenvalues`](@ref)) and the SCF iterations. The orbital response is solved to a relative residual of 1e-8 (Float64).
+
+Throws `NotImplemented` for a Kohn–Sham evaluator, whose correlation gradient is the double-hybrid one, and for one in a solvent.
+"""
+mutable struct MP2Evaluator{T <: AbstractFloat, E <: Evaluator{T}}
+    const ev::E
+    const frozen::Union{Nothing, FrozenCore}
+    const aux_basis::String
+    correlation_energy::T
+    dropped::Int
+end
+
+function MP2Evaluator(ev::Evaluator{T}; frozen::Union{Nothing, FrozenCore} = nothing, aux_basis::AbstractString = "def2-universal-jkfit") where {T}
+    ev.method isa WithSolvation && throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
+    ev.method isa HartreeFock ||
+        throw(NotImplemented("10 §10b double-hybrid gradient", "the MP2 gradient on Kohn-Sham orbitals is not built"))
+    return MP2Evaluator{T, typeof(ev)}(ev, frozen, String(aux_basis), zero(T), 0)
+end
+
+Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux_basis)
+
+function (mev::MP2Evaluator{T})(mol::Molecule) where {T}
+    ev = mev.ev
+    bs = build_basis(mol, ev.basis_name, T)
+    method = _method_for(ev.method, mol, ev.aux_basis, T)
+    warm = _same_atoms(ev, mol)
+    if mol.multiplicity == 1
+        return _mp2_evaluate(mev, RestrictedReference(), mol, bs, method, warm, ev.guess1)
+    else
+        return _mp2_evaluate(mev, UnrestrictedReference(), mol, bs, method, warm, ev.guess2)
+    end
+end
+
+function _mp2_evaluate(mev::MP2Evaluator, ref, mol, bs, method, warm::Bool, store)
+    if warm && !isempty(store)
+        return _mp2_run(mev, ref, mol, bs, method, store[1], store)
+    else
+        return _mp2_run(mev, ref, mol, bs, method, DefaultGuess(), store)
+    end
+end
+
+function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess, store) where {T}
+    ev = mev.ev
+    st = SCFState(ref, mol, bs, method; options = ev.options, guess)
+    scf = try
+        resume_scf(st)
+    finally
+        # The workspaces of the density and of the gradient need the threads that the builder's workers hold.
+        close(st)
+    end
+    r = Gradients.mp2_energy_gradient(mol, bs, scf, st.builder, mev.aux_basis; mev.frozen, ev.nworkers, ev.memory_limit_bytes)
+    _remember(ev, mol, r.path, scf, store)
+    mev.correlation_energy = r.correlation_energy
+    mev.dropped = r.dropped
+    return (r.energy, r.gradient.total)
+end
+
+function Gradients.mp2_energy_gradient(
+        mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder, aux_basis::String; frozen::Union{Nothing, FrozenCore} = nothing, nworkers::Int = 1,
+        memory_limit_bytes::Int = 512_000_000,
+    ) where {T}
+    ctx = RIContext(bs, build_basis(mol, aux_basis, T); deriv_order = 1, max_occupied = 0, memory_limit_bytes, nworkers)
+    dropped = dropped_metric_eigenvalues(ctx)
+    ws = MP2GradientWorkspace(scf, builder, ctx, mol; frozen = isnothing(frozen) ? frozen_core(mol) : frozen, memory_limit_bytes, response_workers = nworkers)
+    try
+        mp2_relaxed_density!(ws, scf; response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
+    finally
+        close(ws)
+    end
+    gws = GradientWorkspace(mol, bs, builder; nworkers, memory_limit_bytes)
+    try
+        res = mp2_gradient!(GradientResult{T}(length(mol.atoms)), ws, gws, scf)
+        E = ws.density.E
+        return (; energy = scf.energy + E, gradient = res, correlation_energy = E, dropped, path = _path_label(builder, gws))
+    finally
+        close(gws)
+    end
+end

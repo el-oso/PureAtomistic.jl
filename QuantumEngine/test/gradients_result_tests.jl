@@ -22,7 +22,7 @@ end
         r = GradientResult{T}(4)
         @test r.total == zeros(T, 3, 4)
         @test r.total isa Matrix{T}
-        @test keys(r.components) == GRADIENT_COMPONENTS == (:nuclear, :one_electron, :pulay, :two_electron, :xc, :xc_weight, :solvation)
+        @test keys(r.components) == GRADIENT_COMPONENTS == (:nuclear, :one_electron, :pulay, :two_electron, :xc, :xc_weight, :solvation, :correlation)
         @test all(c -> c isa Matrix{T} && c == zeros(T, 3, 4), r.components)
         @test isconcretetype(typeof(r))
         # Every component is a matrix of its own.

@@ -110,6 +110,6 @@ end
     mktempdir() do dir
         path = joinpath(dir, "mp2.inp")
         write(path, "basis sto-3g\nmethod mp2\nsolvation pcm\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\n")
-        @test_throws "the gradient of an MP2 input is not built" gradient_from_input(path; output = joinpath(dir, "o.xyz"))
+        @test_throws "the MP2 gradient in a solvent is not built" gradient_from_input(path; output = joinpath(dir, "o.xyz"))
     end
 end

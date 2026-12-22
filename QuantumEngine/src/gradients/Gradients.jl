@@ -6,7 +6,7 @@ Analytic nuclear gradients. It holds the result type `GradientResult`, whose `to
 `nuclear_repulsion_gradient!`; the energy-weighted density `energy_weighted_density!` of the
 Pulay term; the one-electron and Pulay gradients `one_electron_gradient!` and `pulay_gradient!`;
 and the two-electron gradient `two_electron_gradient!` of every J/K path of the SCF, on a
-`TwoElectronGradientWorkspace`; and the Hartree–Fock or Kohn–Sham gradient of a converged SCF, `gradient!` on a
+`TwoElectronGradientWorkspace`, with the gradient of a second density in the field of the first, `two_electron_cross_gradient!`; and the Hartree–Fock or Kohn–Sham gradient of a converged SCF, `gradient!` on a
 `GradientWorkspace`; and the energy and gradient of a method on a molecule, `Evaluator`, with the force
 output of an input file, `gradient_from_input`. The accumulating kernels add into an `natom × 3` matrix, the layout of the
 derivative kernels of `Integrals`.
@@ -37,14 +37,17 @@ include("nuclear.jl")
 include("weighted.jl")
 include("one_electron.jl")
 include("two_electron.jl")
+include("cross.jl")
 include("assemble.jl")
 include("evaluator.jl")
 
 export GradientResult, GRADIENT_COMPONENTS, nuclear_repulsion_gradient!, energy_weighted_density!,
     OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
 export RIGradientWorkspace, TwoElectronGradientWorkspace, two_electron_gradient!
+export TwoElectronCrossWorkspace, two_electron_cross_gradient!
 export GradientWorkspace, gradient!, gradient
 export Evaluator, gradient_from_input
+public mp2_evaluator, mp2_energy_gradient, cross_workspace_bytes
 
 # The refusals of `gradient_from_input` for inputs whose energy it does not differentiate, repeated by the
 # input paths of `Geometry`.

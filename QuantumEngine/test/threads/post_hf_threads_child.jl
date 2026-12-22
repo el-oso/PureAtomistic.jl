@@ -12,7 +12,7 @@ using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, Ha
 using QuantumEngine.Integrals: RIContext
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, FrozenCore, MOIntegrals, DRPAWorkspace, drpa_energy!, drpa, bws2, ccsd, ccsd_t,
-    CCSDWorkspace, ccsd_residual!
+    CCSDWorkspace, ccsd_residual!, MP2BlocksWorkspace, _mp2_blocks!
 
 const SECTION = "post-hf threads"
 const FAILS = String[]
@@ -22,6 +22,7 @@ function check(ok::Bool, what::String)
 end
 drpa_bytes(ws, mo, ε, f) = @allocated drpa_energy!(ws, mo, ε, f)
 residual_bytes(r1, r2, ws, mo, t1, t2, F) = @allocated ccsd_residual!(r1, r2, ws, mo, t1, t2, F)
+blocks_bytes(ws, ovm, mo, ε) = @allocated _mp2_blocks!(ws, ovm, mo, ε)
 
 # The policy checks the helpers above.
 @strict_policy (:typestable, :noboxing)
@@ -57,6 +58,15 @@ for (mol, ref) in ((water, RestrictedReference()), (o2, UnrestrictedReference())
         a, b, c = (bws2(r, mo; frozen = fc, variant, nworkers) for nworkers in (1, 4, 4))
         check(b.E_corr == c.E_corr && close_to(a.E_corr, b.E_corr) && close_to(a.E_bw2, b.E_bw2), "$name: bws2 $variant with 4 workers")
     end
+    full = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], ns[s], bs.nao - ns[s]) for s in eachindex(ns))
+    flat(m) = reshape(m.ov, size(m.ov, 1) * size(m.ov, 2), size(m.ov, 3))
+    ovm = length(full) == 1 ? (flat(full[1]), flat(full[1])) : map(flat, full)
+    f = length(full) == 1 ? full[1] : full
+    w1, w4 = MP2BlocksWorkspace{Float64}(f, fc), MP2BlocksWorkspace{Float64}(f, fc; nworkers = 4)
+    E1, E4 = _mp2_blocks!(w1, ovm, f, ε), _mp2_blocks!(w4, ovm, f, ε)
+    check(close_to(E1, E4) && all(s -> maximum(abs, w1.vv[s] - w4.vv[s]; init = 0.0) < 1.0e-13, eachindex(full)), "$name: MP2 blocks with 4 workers")
+    check(iszero(blocks_bytes(w4, ovm, f, ε)), "$name: threaded _mp2_blocks! allocates nothing")
+    close(w4)
     ref isa RestrictedReference || continue
 
     cc = [ccsd(r, mo; frozen = fc, nworkers) for nworkers in (1, 4, 4)]

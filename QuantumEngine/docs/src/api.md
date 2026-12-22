@@ -575,6 +575,14 @@ Base.close(::QuantumEngine.Correlation.CCSDWorkspace)
 QuantumEngine.Correlation.ccsd_t
 QuantumEngine.Correlation._triple_energy!
 QuantumEngine.Correlation._add_connected!
+QuantumEngine.Correlation.MP2Density
+QuantumEngine.Correlation.MP2GradientWorkspace
+QuantumEngine.Correlation._mp2_blocks!
+QuantumEngine.Correlation.mp2_relaxed_density!
+QuantumEngine.Correlation.mp2_gradient!
+QuantumEngine.Correlation.dropped_metric_eigenvalues
+QuantumEngine.Correlation.MP2Evaluator
+Base.close(::QuantumEngine.Correlation.MP2GradientWorkspace)
 ```
 
 ## Geometry
@@ -715,6 +723,11 @@ QuantumEngine.Gradients.gradient
 QuantumEngine.Gradients.TwoElectronGradientWorkspace
 QuantumEngine.Gradients.RIGradientWorkspace
 QuantumEngine.Gradients.two_electron_gradient!
+QuantumEngine.Gradients.TwoElectronCrossWorkspace
+QuantumEngine.Gradients.two_electron_cross_gradient!
+QuantumEngine.Gradients.mp2_evaluator
+QuantumEngine.Gradients.mp2_energy_gradient
+QuantumEngine.Gradients.cross_workspace_bytes
 ```
 
 ## Dynamics

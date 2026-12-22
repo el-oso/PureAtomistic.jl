@@ -385,8 +385,8 @@ Memory: a path holds, per point, a `3 × natom` geometry, an energy, a gradient 
 library path of the command-line subcommands. The method, basis set, SCF tolerances, J/K path (density fitting where the
 input asks for it, else the packed exact path while its integral storage fits `memory_limit_bytes`) and the
 `freeze_atom`, `freeze_bond`, `freeze_angle` and `freeze_dihedral` constraints come from the input, as the SCF and the
-force output read them; the inputs whose gradient is not built (MP2, double hybrids, a field, a Hubbard U, a restricted
-open-shell reference) throw `NotImplemented` before any SCF. `optimize_from_input` takes the optimizer as an argument
+force output read them; the inputs whose gradient is not built (correlated methods other than MP2, MP2 in a solvent, double hybrids, a field, a Hubbard U, a restricted
+open-shell reference) throw `NotImplemented` before any SCF. `optimize_from_input` takes MP2; `neb_from_input` and the other input jobs do not. `optimize_from_input` takes the optimizer as an argument
 (`RICOptimizer` by default, the oracle's `CartesianBFGS` with `OptimizationOptions(; require_all = false)` for its
 criteria).
 

@@ -221,6 +221,7 @@ function gradient!(res::GradientResult{T}, ws::GradientWorkspace{T}, scf::SCFRes
         throw(DimensionMismatch(@msg("gradients: the SCF result is for $(size(scf.density[1], 1)) basis functions, the workspace for $(size(ws.P, 1))")))
     _total_densities!(ws, scf)
     fill!(res.total, zero(T))
+    fill!(res.components.correlation, zero(T))
     isnothing(ws.xc) && fill!(res.components.xc, zero(T))
     isnothing(ws.xc) && fill!(res.components.xc_weight, zero(T))
     G = ws.G

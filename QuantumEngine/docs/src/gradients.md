@@ -54,7 +54,7 @@ that makes it), or does not need it. The gradient is `+dE/dR` in Ha/bohr through
 | RI-J and RI-K each fall back silently to the 4-center gradient when the auxiliary basis does not build (RI-K: `(exx = x) − (exx = 0)`, two 4-center passes) | `gradients/total.rs:44-55`, `:58-67` | deviates: a missing auxiliary basis throws; exact K alone is one pass of `eri_gradient_contract!` with the J factor 0 |
 | default auxiliary basis `def2-SVP-JKFIT` | `gradients/total.rs:44`, `:58` | deviates: `def2-universal-jkfit` |
 | `uhf_gradient` runs the 4-center UHF two-electron gradient whatever the RI options | `gradients/uhf.rs:31` | deviates: every J/K path, restricted and unrestricted |
-| no PT2 term for double hybrids or MP2 in `compute_gradient_result`; the optimizer alone adds `c_MP2 · compute_mp2_correlation_gradient` when its auxiliary basis builds | `gradients/total.rs:13-96`; `optimization/optimizer.rs:112-135` | deviates: a double hybrid throws `NotImplemented` until the double-hybrid gradient (step 10b); the MP2 gradient is step 09's. The oracle's NEB, IRC, BOMD and numerical Hessian, which call `compute_gradient_result`, omit the term |
+| no PT2 term for double hybrids or MP2 in `compute_gradient_result`; the optimizer alone adds `c_MP2 · compute_mp2_correlation_gradient` when its auxiliary basis builds | `gradients/total.rs:13-96`; `optimization/optimizer.rs:112-135` | deviates: a double hybrid throws `NotImplemented` until the double-hybrid gradient (step 10b); the MP2 gradient is in every path that takes a gradient (`docs/src/correlation.md`). The oracle's NEB, IRC, BOMD and numerical Hessian, which call `compute_gradient_result`, omit the term |
 | D3 dispersion only inside the optimizer, with the functional fixed to `"pbe"` | `optimization/optimizer.rs:138-149` | deviates: the dispersion gradient is step 06b's, with the functional in use |
 | no electric-field or Hubbard term | `gradients/total.rs:13-96` | deviates: a gradient of a run under `WithField` or `WithHubbard` throws `NotImplemented` naming step 21 |
 | the optimizer removes the mean force (`Σ_A G_A / natom` from each atom) before it prints `|grad|` | `optimization/optimizer.rs:152-166`, `:172-175` | not needed in the gradient; the optimization comparison (step 07a) states it |
@@ -101,7 +101,7 @@ Z-vector system with faer (2 lines). `total.rs`, `pulay.rs`, `two_electron.rs`, 
 
 | oracle | file and line | why |
 |---|---|---|
-| MP2 relaxed-density gradient, with a finite-difference fallback (steps of 1e-4 bohr) when the analytic one fails | `gradients/mp2.rs:41`, `:323`, `:523-536`, `:540-549` | the MP2 gradient is step 09's, the double-hybrid gradient step 10b's |
+| MP2 relaxed-density gradient, with a finite-difference fallback (steps of 1e-4 bohr) when the analytic one fails | `gradients/mp2.rs:41`, `:323`, `:523-536`, `:540-549` | same method without the fallback (`docs/src/correlation.md`); the double-hybrid gradient is not built |
 | TDDFT excited-state "gradient": a difference-density scheme without the Z-vector, called only from the oracle's tests | `gradients/tddft.rs:19`, `tests/tddft_gradient_tests.rs:8` | step 21 |
 | `rhf_gradient`, a second assembly with grid level 1 and the `½ P F P` W, not called by `compute_gradient_result` | `gradients/rhf.rs:16-60` | not needed |
 
@@ -158,7 +158,7 @@ A meta-GGA functional (TPSS) adds its τ term to `xc`. Water TPSS/6-31G* agrees 
 of the SCF energy; against the oracle's capture it differs by 4.4e-4 Ha/bohr (PBE: 4.0e-5), see
 `test/gradients_mgga_tests.jl`.
 
-`total` is the sum of the six components. A Kohn–Sham builder with no functional (`KohnSham` of the `:rhf`
+`total` is the sum of the eight components (`correlation` is filled by `Correlation.mp2_gradient!` and zero otherwise). A Kohn–Sham builder with no functional (`KohnSham` of the `:rhf`
 spec) has no XC term and its gradient equals the Hartree–Fock gradient of the same result (`==`). With
 a functional, the `nworkers` threads are shared between the exchange-correlation and one-electron worker
 pools (`cld(nworkers + 1, 2)` workers for the exchange-correlation term, the rest for the one-electron
@@ -198,8 +198,8 @@ the in-plane components that the symmetry forbids are 6.1e-9 Ha/bohr at a commut
 [`gradient_from_input`](@ref QuantumEngine.Gradients.gradient_from_input) runs the SCF of an input file
 through `scf_from_input` and writes one extended XYZ frame with the energy (eV, comment line) and
 the forces `−G` (eV/Å, a `forces` column), positions in Å: the units of `PureAtomistic`'s `read_extxyz` and
-of the `PureMLIP` models. The method is Hartree–Fock or a restricted or unrestricted Kohn–Sham functional
-(LDA, GGA, hybrid, meta-GGA), built as the SCF builds it; an MP2 method, a double hybrid, an electric field,
+of the `PureMLIP` models. The method is Hartree–Fock, MP2, or a restricted or unrestricted Kohn–Sham functional
+(LDA, GGA, hybrid, meta-GGA), built as the SCF builds it; MP2 in a solvent, another correlated method, a double hybrid, an electric field,
 a Hubbard U, a restricted open-shell reference and a dispersion correction throw `NotImplemented` before the
 SCF runs.
 

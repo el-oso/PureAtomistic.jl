@@ -15,6 +15,9 @@ const DFT_METHODS = (
 # The functionals named by Libxc IDs: no functional is looked up by its Libxc ID.
 const LIBXC_METHODS = (Input.LIBXC_GGA, Input.LIBXC_MGGA, Input.LIBXC_HGGA, Input.LIBXC_HMGGA)
 
+# The correlated methods other than MP2 and the double hybrids; `RPA` runs on the orbitals of PBE0, the others on Hartree–Fock ones.
+const POST_HF_METHODS = (Input.RPA, Input.BWS2, Input.CCSD, Input.CCSD_T)
+
 _method_word(m::Input.MethodKind) = Symbol(lowercase(String(Symbol(m))))
 
 # The family of a functional's spec.
@@ -51,16 +54,34 @@ function _check_method_built(inp::Input.InputFile)
         return nothing
     end
     m === Input.PWDFT && throw(NotImplemented("15-planewaves", "plane-wave DFT is requested"))
-    throw(NotImplemented("09-post-hf", @msg("method $(word) is requested")))
+    if m in POST_HF_METHODS
+        _check_correlated(inp, word)
+        r = inp.method.reference
+        unrestricted = r === Input.Unrestricted || (r === Input.AutoReference && inp.multiplicity != 1)
+        (m === Input.CCSD || m === Input.CCSD_T) && unrestricted &&
+            throw(NotImplemented("22 coupled-cluster extensions", @msg("method $(word) of an unrestricted reference is requested")))
+        m === Input.RPA && grid_level_spec(inp.grid_level)
+        return nothing
+    end
+    m in (Input.MP2_F12, Input.CCSD_F12, Input.CCSD_T_F12, Input.EOM_CCSD) &&
+        throw(NotImplemented("22 coupled-cluster extensions", @msg("method $(word) is requested")))
+    throw(NotImplemented("23 multireference and local correlation", @msg("method $(word) is requested")))
+end
+
+# Whether the input's method adds a correlation energy to its SCF energy.
+function _is_correlated(inp::Input.InputFile)
+    c = _pt2_fractions(inp)
+    return !(iszero(c[1]) && iszero(c[2])) || inp.method.kind in POST_HF_METHODS
 end
 
 function _check_correlated(inp::Input.InputFile, word::Symbol)
-    c = _pt2_fractions(inp)
-    (iszero(c[1]) && iszero(c[2])) && return nothing
+    _is_correlated(inp) || return nothing
     inp.method.reference === Input.RestrictedOpen &&
         throw(ArgumentError(@msg("scf: method $(word) has a correlation energy, which needs a restricted or unrestricted reference")))
     (isempty(inp.hubbard) && isnothing(inp.electric_field)) ||
         throw(ArgumentError(@msg("scf: method $(word) has a correlation energy, which is not defined with a Hubbard U or an electric field")))
+    iszero(inp.smearing) ||
+        throw(ArgumentError(@msg("scf: method $(word) has a correlation energy, which needs integer occupations and not a smearing")))
     return nothing
 end
 
@@ -183,13 +204,18 @@ energy, [`correlation_energy`](@ref QuantumEngine.SCF.correlation_energy): the d
 parts in the auxiliary basis of the input (`def2-universal-jkfit` by default, which is what the
 oracle's def2-SVP-JKFIT name resolves to) with the default frozen core of `mol`, scaled by
 `(1, 1)` for MP2 and by the functional's `(c_os, c_ss)` for a double hybrid. The summary's `energy` is the total and its
-`correlation_energy` the added term. A restricted-open reference, a Hubbard U or an electric field with
+`correlation_energy` the added term. A restricted-open reference, a Hubbard U, an electric field or a smearing with
 either throws an `ArgumentError`. In a solvent the correlation energy is that of the orbitals and orbital energies
 of the solvated run, added to its energy (the PTE scheme, perturbation theory on the energy only: the surface charges do not
 respond to the correlation), which is logged at `Normal`.
 
-Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), the other
-correlated methods and RPA (`"09-post-hf"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), SMD
+`BWS2`, `CCSD` and `CCSD_T` run Hartree–Fock and `RPA` the PBE0 functional on the grid of `grid_level`, then add their correlation energy in the same
+auxiliary basis and frozen core, under the same conditions, and write its lines to `logger`. `CCSD` adds no triples; `CCSD_T` adds them, and `correlation_energy` holds both
+parts. For `RPA` the summary's `energy` is the Kohn–Sham energy plus the RPA correlation; the log also gives the sum with the
+Hartree–Fock energy of the PBE0 orbitals, which holds no other correlation.
+
+Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), coupled cluster of an unrestricted
+reference, EOM-CCSD and the F12 methods (`"22 coupled-cluster extensions"`), CASSCF and DLPNO-MP2 (`"23 multireference and local correlation"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), SMD
 solvation (`"11-solvation §SMD"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
 lattice (`"15-planewaves"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
@@ -203,18 +229,23 @@ function scf_from_input(
     _check_input_built(inp)
     options = _input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, lenient)
     c = _pt2_fractions(inp)
-    correlated = !(iszero(c[1]) && iszero(c[2]))
-    E_pt2 = Ref(zero(T))
+    correlated = _is_correlated(inp)
+    kind = inp.method.kind
+    E_c = Ref(zero(T))
     plan = _input_plan(inp, mol, bs, logger, correlated)
     correlated && plan.solvation.model !== :none &&
         log_print(logger, Normal, "scf: correlation in the solvent by the PTE scheme: the solvated orbitals and orbital energies, no response of the surface charges")
     # One callback type for every method: each type of it would compile every later stage again.
     summary = _stage_reference(plan, inp, mol, bs, logger, options, cancel) do result
         f(result)::Nothing
-        correlated && (E_pt2[] = _pt2_term(result, c, mol, bs, plan.aux[1], nworkers)::T)
+        if kind in POST_HF_METHODS
+            E_c[] = _post_hf_term(result, kind, mol, bs, plan.aux[1], logger, nworkers, memory_limit_bytes)::T
+        elseif correlated
+            E_c[] = _pt2_term(result, c, mol, bs, plan.aux[1], nworkers)::T
+        end
         return nothing
     end
-    return SCFSummary{T}(summary.energy + E_pt2[], summary.iterations, summary.n_alpha, summary.n_beta, summary.nspin, E_pt2[])
+    return SCFSummary{T}(summary.energy + E_c[], summary.iterations, summary.n_alpha, summary.n_beta, summary.nspin, E_c[])
 end
 
 # The correlation energy of a result; a restricted open-shell result has none (the input is refused
@@ -223,9 +254,13 @@ _pt2_term(result::SCFResult{<:Union{RestrictedReference, UnrestrictedReference}}
     correlation_energy(result, c, mol, bs, aux, nworkers)
 _pt2_term(::SCFResult{RestrictedOpenReference, N, T}, c, mol, bs, aux, nworkers) where {N, T} =
     throw(ArgumentError("scf: a correlation energy needs a restricted or unrestricted reference"))
+_post_hf_term(result::SCFResult{<:Union{RestrictedReference, UnrestrictedReference}}, kind, mol, bs, aux, logger, nworkers, limit) =
+    correlation_energy(result, kind, mol, bs, aux, logger, nworkers, limit)
+_post_hf_term(::SCFResult{RestrictedOpenReference, N, T}, kind, mol, bs, aux, logger, nworkers, limit) where {N, T} =
+    throw(ArgumentError("scf: a correlation energy needs a restricted or unrestricted reference"))
 
 # What the input fixes once per run, as values of one type each: the Hubbard U, the field, the
-# index of the Kohn–Sham word (0 for Hartree–Fock and MP2), the grid, the solvation, and the auxiliary basis as
+# index of the Kohn–Sham word (0 for the methods on Hartree–Fock orbitals), the grid, the solvation, and the auxiliary basis as
 # a vector of one element when density fitting or a correlation energy needs it, else of none.
 struct _InputPlan{T <: AbstractFloat}
     hubbard::Vector{Pair{String, Float64}}
@@ -238,8 +273,8 @@ end
 
 function _input_plan(inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger, correlated::Bool) where {T}
     m = inp.method.kind
-    hf = m === Input.HF || m === Input.MP2
-    word = hf ? 0 : _word_index(KOHN_SHAM_WORDS, _method_word(m), 1)
+    hf = m in (Input.HF, Input.MP2, Input.BWS2, Input.CCSD, Input.CCSD_T)
+    word = hf ? 0 : _word_index(KOHN_SHAM_WORDS, m === Input.RPA ? :pbe0 : _method_word(m), 1)
     grid = hf ? grid_level_spec(1) : grid_level_spec(inp.grid_level)
     needs_aux = correlated || inp.use_ri_j || inp.use_ri_k
     aux = needs_aux ? [_aux_basis(inp, mol, T, logger)] : BasisSet{T}[]

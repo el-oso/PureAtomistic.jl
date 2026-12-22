@@ -206,12 +206,14 @@ end
 end
 
 @testitem "dft input: correlated methods" setup = [Fixtures, InputRef, Throws] begin
-    using QuantumEngine.Input: MethodSpec, AutoReference, MP2_F12, BWS2, DLPNO_MP2, CCSD, CCSD_T, CCSD_F12,
-        CCSD_T_F12, RPA, EOM_CCSD, CASSCF, PWDFT
+    using QuantumEngine.Input: MethodSpec, AutoReference, MP2_F12, DLPNO_MP2, CCSD_F12, CCSD_T_F12, EOM_CCSD, CASSCF, PWDFT
     run(m) = run_input(mk(Fixtures.h2(); basis = "sto-3g", method = MethodSpec(m, AutoReference, (0, 0), 0.0)))
     bad_requested = []
-    for m in (MP2_F12, BWS2, DLPNO_MP2, CCSD, CCSD_T, CCSD_F12, CCSD_T_F12, RPA, EOM_CCSD, CASSCF)
-        expect_section(() -> run(m), "09-post-hf")
+    for (m, section) in (
+            (MP2_F12, "22 coupled-cluster extensions"), (CCSD_F12, "22 coupled-cluster extensions"), (CCSD_T_F12, "22 coupled-cluster extensions"),
+            (EOM_CCSD, "22 coupled-cluster extensions"), (DLPNO_MP2, "23 multireference and local correlation"), (CASSCF, "23 multireference and local correlation"),
+        )
+        expect_section(() -> run(m), section)
         Throws.raises("method $(lowercase(String(Symbol(m)))) is requested", () -> run(m)) || push!(bad_requested, m)
     end
     @test isempty(bad_requested)

@@ -22,6 +22,9 @@
 "src/correlation/factors.jl" = ["correlation_factors_tests.jl"]
 "src/correlation/ccsd.jl" = ["correlation_ccsd_tests.jl"]
 "src/correlation/triples.jl" = ["correlation_ccsd_tests.jl"]
+"src/correlation/mp2_density.jl" = ["correlation_mp2_gradient_tests.jl"]
+"src/correlation/mp2_gradient.jl" = ["correlation_mp2_gradient_tests.jl"]
+"src/gradients/cross.jl" = ["correlation_mp2_gradient_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/dft/density.jl" = ["analysis_grid_tests.jl"]
@@ -1856,6 +1859,41 @@ file = "src/correlation/triples.jl"
 find = "W[a, b, x] + t1[a, i] * gbc"
 replace = "W[a, b, x] - t1[a, i] * gbc"
 expect = "triples: spin orbitals"
+
+[[mutation]]
+name = "mp2-density-virtual-sign"
+file = "src/correlation/mp2_density.jl"
+find = "mul!(vv, view(τ, row(i), :), transpose(view(t, row(i), :)), g, one(T))"
+replace = "mul!(vv, view(τ, row(i), :), transpose(view(t, row(i), :)), -g, one(T))"
+expect = "mp2 density: traces|mp2 density: orbital energies"
+
+[[mutation]]
+name = "mp2-density-frozen-active"
+file = "src/correlation/mp2_density.jl"
+find = "P[k, i] = P[i, k] = h * Loo[i, k] / (ε[i] - ε[k])"
+replace = "P[k, i] = P[i, k] = zero(T)"
+expect = "mp2 density: dipole|mp2 gradient: water"
+
+[[mutation]]
+name = "mp2-weighted-density-virtual-occupied"
+file = "src/correlation/mp2_density.jl"
+find = "ε[i] * P[no + a, i] + h * Lo[a, i]"
+replace = "ε[no + a] * P[no + a, i] + h * Lo[a, i]"
+expect = "mp2 density: w symmetric|mp2 gradient: water"
+
+[[mutation]]
+name = "mp2-gradient-metric-term"
+file = "src/correlation/mp2_gradient.jl"
+find = "mul!(nws.γ2, transpose(nws.Γbarm[σ]), nws.Bbarm[σ], -h, one(T))"
+replace = "mul!(nws.γ2, transpose(nws.Γbarm[σ]), nws.Bbarm[σ], h, one(T))"
+expect = "mp2 gradient: h2|mp2 gradient: water"
+
+[[mutation]]
+name = "cross-gradient-exchange-weight"
+file = "src/gradients/cross.jl"
+find = "_add_packed_weight!(view(Γ, :, k), ri.M, -2 * a_x)"
+replace = "_add_packed_weight!(view(Γ, :, k), ri.M, -a_x)"
+expect = "mp2 gradient: paths"
 
 [[mutation]]
 name = "sad-subshell-unspread"

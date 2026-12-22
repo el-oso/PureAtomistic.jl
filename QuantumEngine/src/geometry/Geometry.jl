@@ -31,7 +31,7 @@ using PureTaylor: Taylor, derivatives, value, variable
 using StaticArrays: SVector
 using StrictMode: @strict_policy
 using TypeContracts: @contract, Self
-using ..Errors: @msg, OptimizationFailed
+using ..Errors: @msg, NotImplemented, OptimizationFailed
 using ..Input: Input, ConstraintKind, FreezeAtom, FreezeBond, FreezeAngle
 using ..System: Atom, Molecule, basis_element
 using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_KCAL

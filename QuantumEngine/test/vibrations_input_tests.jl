@@ -162,7 +162,7 @@ end
         @test_throws "geometry: nworkers must be at least 1" freq_from_input(path; nworkers = 0)
         # Inputs whose gradient or Hessian is not built throw before the log is written.
         for change in (
-                "method rhf" => "method mp2" => "the gradient of an MP2 input is not built",
+                "method rhf" => "method mp2" => "only the gradient and the geometry optimization take method mp2",
                 "method rhf" => "method rhf\ndensity_fitting true" => "the SCF Hessian of HartreeFock(RIJ) is not built",
                 "method rhf" => "method pbe" => "the SCF Hessian of this method is not built",
             )

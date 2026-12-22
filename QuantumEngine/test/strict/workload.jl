@@ -182,6 +182,7 @@ function evaluator_run(m, mol, o)
                     (1, "hf", ""), (2, "uhf", ""), (1, "hf", "density_fitting true\n"), (1, "hf", "density_fitting true\nri_k true\n"),
                     (1, "hf", "ri_k true\n"),
                     (1, "pbe", ""), (2, "pbe0", ""), (1, "tpss", "density_fitting true\n"),
+                    (1, "mp2", ""), (2, "mp2", ""), (1, "mp2", "density_fitting true\n"), (1, "mp2", "density_fitting true\nri_k true\n"), (1, "mp2", "ri_k true\n"),
                 )
                 third = mult == 2 ? "H 0 0 3.0\n" : ""
                 write(inp, "multiplicity $mult\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\n$(third)end\nbasis sto-3g\nmethod $method\n$extra")
@@ -545,10 +546,10 @@ function input_run(::Type{T}, mol) where {T}
         run(inp(mol; guess = g))
     end
     run(inp(cation; guess = :sad, guess_charges = zeros(Int, length(mol.atoms)), guess_spins = [1; zeros(Int, length(mol.atoms) - 1)]), cation)
-    # The methods other than Hartree–Fock: functionals and MP2 that run (a double hybrid and MP2 with their
+    # The methods other than Hartree–Fock: functionals, MP2 and the post-Hartree–Fock methods that run (a double hybrid and MP2 with their
     # correlation energy, restricted and unrestricted), and those that throw (unavailable, meta-GGA, a grid
-    # level outside 0–4, Libxc IDs, a post-Hartree–Fock method, plane waves, a restricted-open correlated run).
-    for (m, level) in ((In.PBE, 1), (In.SCAN, 1), (In.TPSS, 1), (In.B2PLYP, 1), (In.PBE, 5), (In.LIBXC_GGA, 1), (In.MP2, 1), (In.CCSD, 1), (In.PWDFT, 1))
+    # level outside 0–4, Libxc IDs, EOM-CCSD, CASSCF, plane waves, a restricted-open correlated run).
+    for (m, level) in ((In.PBE, 1), (In.SCAN, 1), (In.TPSS, 1), (In.B2PLYP, 1), (In.PBE, 5), (In.LIBXC_GGA, 1), (In.MP2, 1), (In.RPA, 1), (In.BWS2, 1), (In.CCSD, 1), (In.CCSD_T, 1), (In.EOM_CCSD, 1), (In.CASSCF, 1), (In.PWDFT, 1))
         try
             run(inp(mol; method = In.MethodSpec(m, In.AutoReference, (0, 0), 0.0), grid_level = level))
         catch e
@@ -557,7 +558,7 @@ function input_run(::Type{T}, mol) where {T}
         end
     end
     if T === Float64
-        for m in (In.MP2, In.B2PLYP)
+        for m in (In.MP2, In.B2PLYP, In.RPA, In.BWS2)
             run(inp(cation; method = In.MethodSpec(m, In.Unrestricted, (0, 0), 0.0)), cation)
             try
                 run(inp(cation; method = In.MethodSpec(m, In.RestrictedOpen, (0, 0), 0.0)), cation)
@@ -640,6 +641,13 @@ function correlation_run(::Type{T}, mol) where {T}
         cc = Co.ccsd(r, mo3; frozen = fc, nworkers = w)
         Co.ccsd_t(cc, r, mo3; frozen = fc, nworkers = w)
         Co.ccsd_t(view(cc.t1, :, :), view(cc.t2, :, :, :, :), r, mo3; frozen = fc)
+        flat(x) = reshape(x.ov, size(x.ov, 1) * size(x.ov, 2), size(x.ov, 3))
+        bw = Co.MP2BlocksWorkspace{T}(mo, Co.FrozenCore(1); nworkers = w)
+        Co._mp2_blocks!(bw, (flat(mo), flat(mo)), mo, r.mo_energies[1][2:end])
+        close(bw)
+        bw = Co.MP2BlocksWorkspace{T}(mos, Co.FrozenCore(0); nworkers = w)
+        Co._mp2_blocks!(bw, flat.(mos), mos, (ru.mo_energies[1][2:end], ru.mo_energies[2][2:end]), (T(1.2), T(1 / 3)))
+        close(bw)
     end
     eri = QuantumEngine.Integrals.PackedERI(QuantumEngine.Integrals.MDEngine(bs); memory_limit_bytes = 10^8)
     Co.exact_mo_integrals(eri, C, n, bs.nao - n; frozen = fc, memory_limit_bytes = 10^8)
@@ -649,6 +657,37 @@ function correlation_run(::Type{T}, mol) where {T}
     aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc)
     SCFm.correlation_energy(r, (0.27, 0.27), mol, bs, aux, 1)
     SCFm.correlation_energy(ru, (1.0, 1.0), cation, bs, aux, 1)
+    # The gradient on every J/K path with a fitting set conditioned for Float32, then the evaluator.
+    dctx = QuantumEngine.Integrals.RIContext(bs, aux; deriv_order = 1)
+    Co.dropped_metric_eigenvalues(dctx)
+    G = QuantumEngine.Gradients
+    for jk in (SCFm.PackedJK(), SCFm.DirectJK(), SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux)), m in (mol, cation)
+        ref = m === mol ? SCFm.RestrictedReference() : SCFm.UnrestrictedReference()
+        st = SCFm.SCFState(ref, m, bs, SCFm.HartreeFock(jk); options = o)
+        res = SCFm.resume_scf(st)
+        close(st)
+        gw = Co.MP2GradientWorkspace(res, st.builder, dctx, m; frozen = fc, response_workers = min(2, Threads.nthreads(:default)))
+        Co.mp2_relaxed_density!(gw, res; response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
+        Co.mp2_relaxed_density!(gw, res; c = (1.2, 1 / 3), response_tol = 1.0e-4)
+        close(gw)
+        gws = G.GradientWorkspace(m, bs, st.builder)
+        Co.mp2_gradient!(G.GradientResult{T}(length(m.atoms)), gw, gws, res)
+        close(gws)
+    end
+    for jk in (T === Float64 ? (SCFm.PackedJK(), SCFm.DirectJK(), SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux)) : (SCFm.PackedJK(), SCFm.DirectJK()))
+        ev = Co.MP2Evaluator(G.Evaluator(SCFm.HartreeFock(jk), "sto-3g"; scf_options = o); aux_basis = "sto-3g")
+        foreach(ev, (mol, mol, cation))
+    end
+    # The post-Hartree–Fock energies of an input, both references, and the cross term of a Kohn–Sham builder.
+    lg = QuantumEngine.IO.Logger(IOBuffer(), IOBuffer())
+    Kd = QuantumEngine.Input
+    for (x, m, kinds) in ((r, mol, (Kd.RPA, Kd.BWS2, Kd.CCSD, Kd.CCSD_T)), (ru, cation, (Kd.RPA, Kd.BWS2))), kind in kinds
+        SCFm.correlation_energy(x, kind, m, bs, aux, lg, 1, 2^30)
+    end
+    ks = SCFm.fock_builder(SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe0), T), SCFm.RIJK(aux)), SCFm.RestrictedReference(), bs, mol, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao); nworkers = 1, memory_limit_bytes = 2^30, max_occupied = n)
+    G.TwoElectronCrossWorkspace(ks, bs, length(mol.atoms), 1)
+    G.cross_workspace_bytes(ks, bs, 1)
+    close(ks)
     for f in (
             () -> Co.FrozenCore(-1),
             () -> Co.frozen_core(Molecule([Atom("Cs", [0.0, 0.0, 0.0])]; multiplicity = 2)),
@@ -668,6 +707,10 @@ function correlation_run(::Type{T}, mol) where {T}
             () -> Co.bws2(r, mo; frozen = fc, variant = :none),
             () -> Co.bws2(r, mo; frozen = fc, maxiter = 1),
             () -> Co.exact_mo_integrals(eri, C, n, 1; memory_limit_bytes = 1),
+            () -> Co.MP2GradientWorkspace(ro, nothing, dctx, hyd),
+            () -> Co.MP2Evaluator(G.Evaluator(SCFm.WithSolvation(SCFm.HartreeFock(SCFm.PackedJK()), SCFm.SolvationOptions(; model = :cpcm)), "sto-3g"; scf_options = o)),
+            () -> SCFm._post_hf_term(ro, Kd.RPA, hyd, bs, aux, lg, 1, 2^30),
+            () -> SCFm.correlation_energy(ru, Kd.CCSD, cation, bs, aux, lg, 1, 2^30),
             () -> Co.ccsd(ro, mo3; frozen = fc),
             () -> Co.ccsd(ru, mo3; frozen = fc),
             () -> Co.ccsd(r, mo; frozen = fc),
@@ -3392,7 +3435,7 @@ function workload_geometry_input()
     Gm = QuantumEngine.Geometry
     mktempdir() do dir
         h2 = joinpath(dir, "h2.inp")
-        for method in ("hf", "pbe")
+        for method in ("hf", "pbe", "mp2")
             write(h2, "multiplicity 1\nfreeze_bond 0 1 1.5\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod $method\n")
             Gm.optimize_from_input(h2; options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
         end

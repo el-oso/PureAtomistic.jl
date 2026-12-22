@@ -49,7 +49,8 @@ in neither table needs `radii`, one radius per atom.
 An MP2 or double-hybrid energy in a solvent follows the PTE scheme ("perturbation theory on the energy only"): the
 correlation energy of the solvated orbitals and orbital energies is added to the energy of the solvated run, and the
 surface charges do not respond to it. The oracle does the same (`runners/single_point.rs:75-109`, `scf/scf_cycle.rs:391`).
-The run logs the scheme. There is no gradient: an input that asks for one throws `NotImplemented`.
+The run logs the scheme. The correlation energies of RPA, BW-s2, CCSD and CCSD(T) are taken in the same way.
+There is no gradient of a correlation energy in a solvent: an input that asks for one throws `NotImplemented`.
 
 ## The oracle's solvation code
 

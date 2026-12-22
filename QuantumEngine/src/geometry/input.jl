@@ -5,7 +5,7 @@
 # open-shell reaction path can stall above the commutator threshold.
 const NEB_NEWTON_BELOW = 1.0e-2
 
-# `stage(make)` with `make() -> Evaluator` building a fresh evaluator of the input's method on the J/K path
+# `stage(make)` with `make()` building a fresh evaluator of the input's method on the J/K path
 # `jk`. Each method and path is its own call, so no local holds one of several types.
 function _input_evaluator(stage::F, jk, plan, inp::Input.InputFile, options, nworkers::Int, memory_limit_bytes::Int) where {F}
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
@@ -16,37 +16,55 @@ function _input_evaluator(stage::F, jk, plan, inp::Input.InputFile, options, nwo
     return stage(() -> Evaluator(method, inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes))
 end
 
-# The J/K path the input asks for: density fitting where it says so, else the packed exact path when its
+# `f(jk)` on the J/K path the input asks for: density fitting where it says so, else the packed exact path when its
 # integral storage fits the memory limit, else the direct one.
-function _input_path(stage::F, plan, inp::Input.InputFile, bs::BasisSet, options, nworkers::Int, memory_limit_bytes::Int) where {F}
+function _input_path(f::F, plan, inp::Input.InputFile, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int) where {F}
     if inp.use_ri_j && inp.use_ri_k
-        return _input_evaluator(stage, RIJK(plan.aux[1]), plan, inp, options, nworkers, memory_limit_bytes)
+        return f(RIJK(plan.aux[1]))
     elseif inp.use_ri_j
-        return _input_evaluator(stage, RIJ(plan.aux[1]), plan, inp, options, nworkers, memory_limit_bytes)
+        return f(RIJ(plan.aux[1]))
     elseif inp.use_ri_k
-        return _input_evaluator(stage, RIK(plan.aux[1]), plan, inp, options, nworkers, memory_limit_bytes)
+        return f(RIK(plan.aux[1]))
     elseif SCF._packed_fits(Float64, bs, nworkers, memory_limit_bytes)
-        return _input_evaluator(stage, PackedJK(), plan, inp, options, nworkers, memory_limit_bytes)
+        return f(PackedJK())
     else
-        return _input_evaluator(stage, DirectJK(), plan, inp, options, nworkers, memory_limit_bytes)
+        return f(DirectJK())
     end
 end
 
-"""
-    _with_input_evaluator(stage, inp::InputFile, nworkers, memory_limit_bytes, newton_below, min_iterations = 0)
-
-`stage(make)` for the evaluator factory `make` of `inp`, after the refusals of `gradient_from_input`. The SCF may
-take the input's `max_iterations`, but at least `min_iterations`. A building block of the `_from_input` runs of
-other modules, not an interface for users.
-"""
-function _with_input_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, newton_below::Float64, min_iterations::Int = 0) where {F}
+# The basis set, the SCF options and the plan of the input, after the refusals of `gradient_from_input`.
+function _input_setup(inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, newton_below::Float64, min_iterations::Int)
     nworkers >= 1 || throw(ArgumentError(@msg("geometry: nworkers must be at least 1, got $(nworkers)")))
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)
     Gradients._check_gradient_input(inp, mol, bs)
     options = SCF._input_options(Float64, inp, bs.nao, nworkers, memory_limit_bytes, false; newton_below, min_iterations)
-    plan = SCF._input_plan(inp, mol, bs, Logger(devnull, devnull; verbosity = Silent), false)
-    return _input_path(stage, plan, inp, bs, options, nworkers, memory_limit_bytes)
+    return bs, options, SCF._input_plan(inp, mol, bs, Logger(devnull, devnull; verbosity = Silent), false)
+end
+
+"""
+    _with_input_evaluator(stage, inp::InputFile, nworkers, memory_limit_bytes, newton_below, min_iterations = 0)
+
+`stage(make)` for the evaluator factory `make` of `inp`, after the refusals of `gradient_from_input` and that of MP2, whose evaluator
+only `optimize_from_input` takes. The SCF may
+take the input's `max_iterations`, but at least `min_iterations`. A building block of the `_from_input` runs of
+other modules, not an interface for users.
+"""
+function _with_input_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, newton_below::Float64, min_iterations::Int = 0) where {F}
+    inp.method.kind === Input.MP2 &&
+        throw(NotImplemented("09-post-hf §gradients", "of the jobs of an input file only the gradient and the geometry optimization take method mp2"))
+    bs, options, plan = _input_setup(inp, nworkers, memory_limit_bytes, newton_below, min_iterations)
+    return _input_path(jk -> _input_evaluator(stage, jk, plan, inp, options, nworkers, memory_limit_bytes), plan, inp, bs, nworkers, memory_limit_bytes)
+end
+
+# As `_with_input_evaluator` for an MP2 input.
+function _with_mp2_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int) where {F}
+    bs, options, plan = _input_setup(inp, nworkers, memory_limit_bytes, 0.0, 0)
+    aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
+    return _input_path(plan, inp, bs, nworkers, memory_limit_bytes) do jk
+        ev = Evaluator(HartreeFock(jk), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes)
+        return stage(() -> Gradients.mp2_evaluator(ev, aux))
+    end
 end
 
 # The log file of the run, as the oracle names it: the input's `output` setting or `<input>.log`.
@@ -70,7 +88,7 @@ end
 Minimize the energy of the molecule of the input file `path` with the method, basis set and SCF settings
 the input names, by `optimizer` and `options`, subject to its `freeze_atom`, `freeze_bond`, `freeze_angle`
 and `freeze_dihedral` constraints. The energy and gradient come from an [`Evaluator`](@ref
-QuantumEngine.Gradients.Evaluator) of the input's method on the exact or density-fitted J/K path it asks
+QuantumEngine.Gradients.Evaluator) of the input's method, or for MP2 an [`MP2Evaluator`](@ref QuantumEngine.Correlation.MP2Evaluator), on the exact or density-fitted J/K path it asks
 for, whose SCF starts from the density of the previous step. The inputs the gradient does not
 differentiate throw `NotImplemented` before any SCF, as for [`gradient_from_input`](@ref
 QuantumEngine.Gradients.gradient_from_input).
@@ -94,9 +112,9 @@ function optimize_from_input(
     mem = Int(memory_limit_bytes)
     return open(logfile, "w") do log
         open(trajectory, "w") do traj
-            _with_input_evaluator(inp, Int(nworkers), mem, 0.0) do make
-                optimize(make(), mol; optimizer, constraints, options, log, trajectory = traj, memory_limit_bytes = mem)
-            end
+            run(make) = optimize(make(), mol; optimizer, constraints, options, log, trajectory = traj, memory_limit_bytes = mem)
+            inp.method.kind === Input.MP2 && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
+            return _with_input_evaluator(run, inp, Int(nworkers), mem, 0.0)
         end
     end
 end

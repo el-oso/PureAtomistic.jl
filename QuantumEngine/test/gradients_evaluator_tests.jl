@@ -187,7 +187,7 @@ end
         # written.
         rm(out)
         for refused in (
-                replace(text, "method pbe" => "method mp2"), text * "electric_field 0 0 0.01\n", replace(text, "method pbe" => "method rohf"),
+                replace(text, "method pbe" => "method bws2"), text * "electric_field 0 0 0.01\n", replace(text, "method pbe" => "method rohf"),
                 "hubbard\nO 4.0\nend\n" * replace(text, "basis 6-31g" => "basis 6-31g*"),
             )
             write(inp_path, refused)

@@ -126,20 +126,26 @@ function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N,
     try
         res = GradientResult{T}(length(mol.atoms))
         gradient!(res, gws, scf)
-        ev.path = _path_label(builder, gws)
-        ev.iterations = scf.iterations
-        resize!(ev.symbols, length(mol.atoms))
-        for (i, a) in enumerate(mol.atoms)
-            ev.symbols[i] = a.symbol
-        end
-        ev.charge = mol.charge
-        ev.multiplicity = mol.multiplicity
-        empty!(store)
-        push!(store, DensityGuess{N, T}(map(copy, scf.density), map(copy, scf.mo_coefficients), map(copy, scf.occupations)))
+        _remember(ev, mol, _path_label(builder, gws), scf, store)
         return (scf.energy, res.total)
     finally
         close(gws)
     end
+end
+
+# Records the converged run of `mol`: its J/K path and iterations, and its density as the starting guess of the next call.
+function _remember(ev::Evaluator{T}, mol::Molecule, path::String, scf::SCFResult{R, N, T}, store) where {T, R, N}
+    ev.path = path
+    ev.iterations = scf.iterations
+    resize!(ev.symbols, length(mol.atoms))
+    for (i, a) in enumerate(mol.atoms)
+        ev.symbols[i] = a.symbol
+    end
+    ev.charge = mol.charge
+    ev.multiplicity = mol.multiplicity
+    empty!(store)
+    push!(store, DensityGuess{N, T}(map(copy, scf.density), map(copy, scf.mo_coefficients), map(copy, scf.occupations)))
+    return nothing
 end
 
 _path_label(b::KSBuilder, gws::GradientWorkspace) = _path_label(b.hf, gws)
@@ -151,15 +157,23 @@ function _path_label(b::RIBuilder, gws::GradientWorkspace)
     return ((((String(nameof(typeof(b.path))) * ": SCF ") * scf_core) * ", gradient ") * grad_core)
 end
 
-# Throws `NotImplemented` for every input whose energy the gradient does not differentiate: an MP2 method, a
-# double hybrid, an electric field, a Hubbard U that selects an orbital, a restricted open-shell reference, and
+# Throws `NotImplemented` for every input whose energy the gradient does not differentiate: a correlated method other than
+# MP2, a double hybrid, an electric field, a Hubbard U that selects an orbital, a restricted open-shell reference, and
 # what `scf_from_input` does not build.
 function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet)
-    inp.method.kind === Input.MP2 &&
-        throw(NotImplemented("06-gradients §decorators", "the gradient of an MP2 input is not built"))
     SCF._check_input_built(inp)
+    kind = inp.method.kind
+    kind in (Input.RPA, Input.BWS2, Input.CCSD, Input.CCSD_T) &&
+        throw(NotImplemented("09-post-hf §gradients", @msg("the gradient of method $(lowercase(string(Symbol(kind)))) is not built")))
+    mp2 = kind === Input.MP2
+    if mp2
+        inp.solvation.model === Input.PCM && throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
+        # The evaluator takes the reference from the multiplicity.
+        inp.method.reference === Input.Unrestricted && mol.multiplicity == 1 &&
+            throw(NotImplemented("09-post-hf §gradients", "the MP2 gradient of a singlet takes the restricted reference"))
+    end
     c = SCF._pt2_fractions(inp)
-    (iszero(c[1]) && iszero(c[2])) ||
+    mp2 || (iszero(c[1]) && iszero(c[2])) ||
         throw(NotImplemented("10 §10b double-hybrid gradient", "the gradient of a double-hybrid method is not built"))
     isnothing(inp.electric_field) ||
         throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
@@ -180,11 +194,12 @@ species, `pos` (Å) and `forces` (eV/Å) as `Properties=species:S:1:pos:R:3:forc
 line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extended XYZ reader and of the
 `PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
 
-The method is Hartree–Fock or a restricted or unrestricted Kohn–Sham functional of the LDA, GGA, hybrid or
-meta-GGA family, on the grid of the input's `grid_level`, in the C-PCM solvent of the input when it asks for one; the reference is that of `scf_from_input`. A
+The method is Hartree–Fock, MP2 (Hartree–Fock plus the density-fitted correlation energy, with the default frozen core) or a restricted or unrestricted Kohn–Sham
+functional of the LDA, GGA, hybrid or meta-GGA family, on the grid of the input's `grid_level`, in the C-PCM solvent of the input when it asks for one (not for MP2); the
+reference is that of `scf_from_input`. A
 Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the functional's registry word, and
 its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
-for every input whose energy this gradient does not differentiate: an MP2 method, a double hybrid
+for every input whose energy this gradient does not differentiate: the correlated methods other than MP2, a double hybrid
 (`"10 §10b double-hybrid gradient"`), an electric field, a Hubbard U, a restricted open-shell reference and
 what `scf_from_input` does not build (a dispersion correction among them), and an `ArgumentError` when `output` is
 the input file; all of them throw before the SCF runs and no file is written.
@@ -205,10 +220,36 @@ function gradient_from_input(
     end
 end
 
+"""
+    mp2_evaluator(ev::Evaluator, aux_basis::String) -> evaluator
+
+The energy-and-gradient evaluator of Hartree–Fock plus density-fitted MP2 on the evaluator `ev`, with the default frozen core of each molecule. The method is that
+of `QuantumEngine.Correlation`, which sits above `Gradients`.
+"""
+function mp2_evaluator end
+
+"""
+    mp2_energy_gradient(mol, bs, scf::SCFResult, builder, aux_basis::String; frozen = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
+        -> (; energy, gradient, correlation_energy, dropped, path)
+
+The energy of the converged Hartree–Fock result `scf` plus its density-fitted MP2 energy and the [`GradientResult`](@ref) of the sum, on the J/K path of
+`builder`, whose workers have stopped. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
+"""
+function mp2_energy_gradient end
+
 function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, memory_limit_bytes::Int) where {T}
     box = SCFResult{typeof(ref), nspin(ref), T}[]
     logger = Logger(devnull, devnull; verbosity = Silent)
-    scf_from_input(r -> (push!(box, r); nothing), inp, mol, bs, logger; nworkers, memory_limit_bytes)
+    mp2 = inp.method.kind === Input.MP2
+    if mp2
+        # The SCF alone: the MP2 energy comes with its density.
+        options = SCF._input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, false)
+        plan = SCF._input_plan(inp, mol, bs, logger, true)
+        SCF._stage_reference(r -> (push!(box, r); nothing), plan, inp, mol, bs, logger, options, Threads.Atomic{Bool}(false))
+    else
+        plan = SCF._input_plan(inp, mol, bs, logger, false)
+        scf_from_input(r -> (push!(box, r); nothing), inp, mol, bs, logger; nworkers, memory_limit_bytes)
+    end
     # The single result is indexed: `only` is not inferred through its iteration state.
     isone(length(box)) || throw(ErrorException(@msg("gradients: the SCF of the input reported $(length(box)) results, expected 1")))
     scf = box[1]
@@ -218,21 +259,30 @@ function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, 
     nocc = inp.smearing != 0 ? bs.nao : nalpha(mol)
     # Each path is its own call: a local holding one of four path types would not be inferred. The plan is the
     # SCF's: the Kohn–Sham word and grid, and the auxiliary basis of a density-fitted path.
-    plan = SCF._input_plan(inp, mol, bs, logger, false)
     if inp.use_ri_j && inp.use_ri_k
-        return _input_method(ref, RIJK(plan.aux[1]), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _input_method(ref, RIJK(plan.aux[1]), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     elseif inp.use_ri_j
-        return _input_method(ref, RIJ(plan.aux[1]), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _input_method(ref, RIJ(plan.aux[1]), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     elseif inp.use_ri_k
-        return _input_method(ref, RIK(plan.aux[1]), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _input_method(ref, RIK(plan.aux[1]), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+    elseif mp2 && SCF._packed_fits(T, bs, nworkers, memory_limit_bytes)
+        # The orbital response of MP2 contracts the integrals many times.
+        return _input_method(ref, PackedJK(), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     else
-        return _input_method(ref, DirectJK(), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _input_method(ref, DirectJK(), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end
 end
 
-# Hartree–Fock, or Kohn–Sham with the plan's word and grid, on the path `jk`: each its own call, as a method of
+# Hartree–Fock, MP2, or Kohn–Sham with the plan's word and grid, on the path `jk`: each its own call, as a method of
 # either type held in a local would not be inferred.
-function _input_method(ref, jk, plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+function _input_method(ref, jk, plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+    if inp.method.kind === Input.MP2
+        builder = _gradient_builder(HartreeFock(jk), ref, bs, mol, zeros(eltype(scf.density[1]), bs.nao, bs.nao), nworkers, memory_limit_bytes, nocc)
+        close(builder)
+        r = mp2_energy_gradient(mol, bs, scf, builder, something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT); nworkers, memory_limit_bytes)
+        _write_forces(output, mol, r.energy, r.gradient.total)
+        return r.gradient
+    end
     if iszero(plan.word)
         return _write_gradient(ref, WithSolvation(HartreeFock(jk), plan.solvation), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end

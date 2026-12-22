@@ -1,16 +1,17 @@
 # Correlation
 
 `QuantumEngine.Correlation` computes correlation energies on a converged self-consistent field
-result: RI-MP2, the PT2 term of double hybrids, the direct RPA, size-consistent
+result: RI-MP2 with its nuclear gradient, the PT2 term of double hybrids, the direct RPA, size-consistent
 second-order Brillouin–Wigner theory, closed-shell CCSD and the (T) correction. All of them read the same three-index MO integrals, density-fitted or
 exact, with a frozen core.
 
-| Method | Function | References |
-|---|---|---|
-| RI-MP2 | `mp2` | restricted, unrestricted |
-| direct RPA | `drpa` | restricted, unrestricted |
-| BW-s2 | `bws2` | restricted, unrestricted |
-| CCSD, CCSD(T) | `ccsd`, `ccsd_t` | restricted |
+| Method | Function | Input word | References |
+|---|---|---|---|
+| RI-MP2 | `mp2` | `mp2` | restricted, unrestricted |
+| MP2 gradient | `MP2Evaluator` | `mp2` in `gradient_from_input` and `optimize_from_input` | restricted, unrestricted |
+| direct RPA | `drpa` | `rpa` (on PBE0 orbitals) | restricted, unrestricted |
+| BW-s2 | `bws2` | `bws2` | restricted, unrestricted |
+| CCSD, CCSD(T) | `ccsd`, `ccsd_t` | `ccsd`, `ccsd(t)` | restricted |
 
 ```julia
 using QuantumEngine
@@ -232,6 +233,30 @@ auxiliary index.
 
 Needed besides: views of leading blocks (`b ≤ a` in the particle ladder), strided middle indices (`t[A,B,p,l]` at a fixed `p`), accumulation (`α`, `β`),
 caller-owned buffers with no allocation, one-threaded products inside a caller's worker pool, and Float32.
+
+## The MP2 gradient
+
+`MP2Evaluator(Evaluator(HartreeFock(jk), basis); frozen, aux_basis)` returns the energy and nuclear gradient of Hartree–Fock plus RI-MP2, restricted or
+unrestricted, on every J/K path, and takes the place of an `Evaluator` in the optimizers, the nudged elastic band and the dynamics. The steps are
+`mp2_relaxed_density!` on an `MP2GradientWorkspace` and `mp2_gradient!`; their docstrings hold the working equations.
+
+1. Amplitudes, one occupied orbital `k` at a time with all its partners: `Γ^P_ia = Σ_jb T_ij^ab B^P_jb` and the unrelaxed blocks `P_ij`, `P_ab`.
+   `Γ` and the three blocks of `B` stay in memory.
+2. The frozen–active block `P_fi = h Σ_aP Γ^P_ia B^P_fa/(ε_i − ε_f)`. The energy depends on the mixing of frozen and active orbitals, so this block is not zero.
+3. The occupied–virtual block from one coupled-perturbed Hartree–Fock equation (`SCF.solve_response!`, relative residual 1e-8) instead of one per coordinate.
+4. `W²` and the derivative integrals: the one-electron and Pulay kernels of the Hartree–Fock gradient, `Σ_σ tr(P²_σ G_σ^x[P⁰])` on the J/K path of the run
+   (`Gradients.two_electron_cross_gradient!`), and the three- and two-center derivatives with the weights `V^{-1/2} Γ` in blocks of auxiliary shells.
+
+The equations are derived here from the stationarity of the Lagrangian `E_c + Σ z_ai F_ai`; no published working equations were consulted. They are checked in three independent
+ways: the diagonal of the unrelaxed blocks against derivatives of the energy in the orbital energies, `tr(P² D)` against the MP2 energy in an electric field, and the gradient against
+three-step central differences of the energy.
+
+The metric `V^{-1/2}` drops eigenvalues at or below its cutoffs, and the derivative of the projector onto the kept ones is left out, as in the density-fitted Hartree–Fock gradient;
+`MP2Evaluator` counts the dropped ones in `dropped`.
+
+**Memory.** With `N = nocc + nvir`: `naux (N² + nocc nvir)` numbers for the integrals and `Γ`, two `nvir · nocc × nvir` arrays per amplitude worker, and `2 nocc nvir naux` for
+the fitted weights; a density-fitted exchange adds `2 nao nocc naux` per spin for the cross term. In 6-31G with def2-SVP-JKFIT that is 13 MB for benzene (18 MB on `RIJK`) and 3.1 GB for
+C32H66 (4.3 GB on `RIJK`). The sum is checked against `memory_limit_bytes` before anything is allocated.
 
 ## Differences from the oracle
 

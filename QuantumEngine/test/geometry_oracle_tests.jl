@@ -139,8 +139,8 @@ end
         r = optimize_from_input(held; output = joinpath(dir, "held.log"))
         @test abs(r.geometry[3, 2] - r.geometry[3, 1] - 1.6) <= 1.0e-8
         # Errors: an input the gradient does not differentiate and a band without a product.
-        write(joinpath(dir, "mp2.inp"), replace(read(path, String), "method rhf" => "method mp2"))
-        @test_throws NotImplemented optimize_from_input(joinpath(dir, "mp2.inp"))
+        write(joinpath(dir, "bws2.inp"), replace(read(path, String), "method rhf" => "method bws2"))
+        @test_throws NotImplemented optimize_from_input(joinpath(dir, "bws2.inp"))
         @test_throws "geometry: neb_from_input needs a product_geometry block" neb_from_input(path)
         @test_throws "geometry: nworkers must be at least 1" optimize_from_input(path; nworkers = 0)
     end

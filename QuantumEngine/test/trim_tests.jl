@@ -204,6 +204,10 @@
             mo_kw(ctx, C, no, nv, f) = ri_mo_integrals(ctx, C, no, nv; blocks = (:ov, :oo, :vv), frozen = f)
             new_mp2ws(::Type{T}, mo, w) where {T} = MP2Workspace{T}(mo; nworkers = w)
             mp2_kw(r, mo, f, w) = mp2(r, mo; frozen = f, nworkers = w)
+            exact_kw(eri, C, no, nv, f, limit) = QuantumEngine.Correlation.exact_mo_integrals(eri, C, no, nv; frozen = f, memory_limit_bytes = limit)
+            mp2_eval(ev, mol) = ev(mol)
+            const MEV64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, HartreeFock{PackedJK}}}
+            const MEVRI64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, HartreeFock{RIJK{BasisSet{Float64}}}}}
             using QuantumEngine.Gradients: GradientResult, nuclear_repulsion_gradient!, energy_weighted_density!,
                 OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
             new_oegw(bs) = OneElectronGradientWorkspace(bs)
@@ -953,6 +957,10 @@
         QuantumEngine.SCF.correlation_energy(R64, NTuple{2, Float64}, Mol, BasisSet{Float64}, BasisSet{Float64}, Int),
         QuantumEngine.SCF.correlation_energy(U64, NTuple{2, Float64}, Mol, BasisSet{Float64}, BasisSet{Float64}, Int),
         QuantumEngine.SCF.correlation_energy(R32, NTuple{2, Float64}, Mol, BasisSet{Float32}, BasisSet{Float32}, Int),
+        # The post-Hartree–Fock energies are reached from the `scf_from_input` roots above; the MP2 gradient and the exact MO factors.
+        mp2_eval(MEV64, Mol),
+        mp2_eval(MEVRI64, Mol),
+        exact_kw(QuantumEngine.Integrals.PackedERI{Float64}, Matrix{Float64}, Int, Int, FrozenCore, Int),
         # The gradient result, the nuclear-repulsion gradient and the energy-weighted density.
         new_gresult(Type{Float64}, Int),
         new_gresult(Type{Float32}, Int),

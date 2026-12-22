@@ -206,10 +206,14 @@ SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin) where {T} =
 
 """
     correlation_energy(result::SCFResult, c::NTuple{2, Float64}, mol, bs, aux, nworkers) -> T
+    correlation_energy(result::SCFResult, kind::Input.MethodKind, mol, bs, aux, logger, nworkers, memory_limit_bytes) -> T
 
 The correlation energy `c[1] E_os + c[2] E_ss` of the converged `result` in the basis `bs`, with
 the auxiliary basis `aux`: the opposite-spin and same-spin parts of the density-fitted MP2 energy,
 with the default frozen core of `mol`. `scf_from_input` calls it for MP2 and the double hybrids;
 the methods are those of `QuantumEngine.Correlation`, which sits above `SCF`.
+
+The second form is the correlation energy of the method `kind` (`RPA`, `BWS2`, `CCSD` or `CCSD_T`) on the orbitals of `result`; it writes the
+energies to `logger`.
 """
 function correlation_energy end
