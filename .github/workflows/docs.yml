@@ -14,6 +14,12 @@ permissions:
   contents: write
   statuses: write
   pull-requests: write
+# Compiled packages target x86-64-v3, which every runner CPU model supports, so that the cache one runner
+# saves loads on another; the default target of the runner's own CPU is rejected on a CPU that lacks its
+# features and the packages are compiled again.
+env:
+  JULIA_CPU_TARGET: x86-64-v3
+
 jobs:
   # PureMLIP's site is built at the root of gh-pages, PureAtomistic's under PureAtomistic/,
   # PureTaylor's under PureTaylor/, PureXC's under PureXC/ and QuantumEngine's under QuantumEngine/.
