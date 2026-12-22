@@ -842,4 +842,4 @@ end
 
 end
 
-abspath(PROGRAM_FILE) == @__FILE__ && exit(CheckMath.main(copy(ARGS)))
+abspath(PROGRAM_FILE) == @__FILE__() && exit(CheckMath.main(copy(ARGS)))

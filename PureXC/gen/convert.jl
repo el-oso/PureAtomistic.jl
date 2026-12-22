@@ -1334,4 +1334,4 @@ include("emit.jl")
 
 end
 
-abspath(PROGRAM_FILE) == @__FILE__ && exit(ConvertMath.main(copy(ARGS)))
+abspath(PROGRAM_FILE) == @__FILE__() && exit(ConvertMath.main(copy(ARGS)))
