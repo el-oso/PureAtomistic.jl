@@ -1,0 +1,7 @@
+[define]
+qbd = "3 * pi * lam / (4 * (1 - log(2)))"
+Q = "2 * (log(2) - 1) / pi^2 * log1p(y^2 * (qbd + qc * y) / (1 + qa * y + qd * y^2))"
+hole0 = "(poly(rs, 1, -g1, g2, g3, g4) * expm1(-dg * rs) + rs * poly(rs, -g1, g2, g3, g4) + zeta^2) / 2"
+dropu = "wu^8 * ((p1 + p2) * wu + p3 * rs) / (wu^2 + p2 * rs * wu + p3 * rs^2)"
+dropd = "wd^8 * ((p1 + p2) * wd + p3 * rs) / (wd^2 + p2 * rs * wd + p3 * rs^2)"
+C4 = "-9 * ((1 - zeta^2) * D2 - 2^(5//3) * (dropu + dropd) / (5 * lam^2 * rs)) / (64 * rs^3)"
