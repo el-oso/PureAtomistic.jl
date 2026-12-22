@@ -371,11 +371,40 @@
         return section
     end
 
-    # Writes this host's section of BUDGET from its current counts, keeping the other sections. A
-    # commit that changes the table states why.
+    # Rewrites the counts of this host's section of BUDGET in place when the file already holds
+    # exactly the section's cells and counts, so that the file's order is kept and the diff shows
+    # only the changed counts. Returns false, leaving the file alone, when the keys differ.
+    function update_in_place(section)
+        isfile(BUDGET) || return false
+        prefix = "[" * host_key() * ".\""
+        lines = readlines(BUDGET)
+        seen = Set{String}()
+        cell = nothing
+        for (i, line) in pairs(lines)
+            if startswith(line, "[")
+                cell = startswith(line, prefix) && endswith(line, "\"]") ? line[(ncodeunits(prefix) + 1):(end - 2)] : nothing
+            else
+                m = isnothing(cell) ? nothing : match(r"^(\w+) = \d+$", line)
+                isnothing(m) && continue
+                counts = get(section, cell, nothing)
+                (isnothing(counts) || !haskey(counts, m[1])) && return false
+                lines[i] = string(m[1], " = ", counts[m[1]])
+                push!(seen, string(cell, '\0', m[1]))
+            end
+        end
+        expected = Set(string(c, '\0', op) for (c, counts) in section for op in keys(counts))
+        seen == expected || return false
+        write(BUDGET, join(lines, '\n'), '\n')
+        return true
+    end
+
+    # Writes this host's section of BUDGET from its current counts, keeping the other sections and
+    # the file's order. A commit that changes the table states why.
     function write_budget()
+        section = budget_section()
+        update_in_place(section) && return BUDGET
         table = isfile(BUDGET) ? TOML.parsefile(BUDGET) : Dict{String, Any}()
-        table[host_key()] = budget_section()
+        table[host_key()] = section
         header = """
         # Operation budget of the dense point loop of every speed-bench cell, per host (architecture,
         # vector register width in bits and LLVM's CPU name), checked by the item "point loop
