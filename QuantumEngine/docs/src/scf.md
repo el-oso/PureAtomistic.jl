@@ -1367,6 +1367,30 @@ density constant 16, the next above 2 × 1.15 × 4; the O2 noise (2 × 1.13 × 8
 reaches about twice that floor on water and 4.3 times on O2 in the first 10 iterations after the
 stop. The commutator noise is below 1/16 of its floor in every case.
 
+## Coupled-perturbed response
+
+A [`ResponseWorkspace`](@ref QuantumEngine.SCF.ResponseWorkspace) holds the response of a converged
+restricted or unrestricted Hartree–Fock or Kohn–Sham result to real symmetric perturbations: the
+linear-response operator `G_σ[D] = J[D_α + D_β] − c_x K[D_σ] + V_xc,σ^(1)[D]` of the run's J/K path and,
+for a functional, the exchange-correlation kernel of an
+[`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace)
+([`response_apply!`](@ref QuantumEngine.SCF.response_apply!)), the orbital response of
+`(ε_a − ε_i) U_ai + (C_vᵀ G_σ[C_v U C_oᵀ + C_o Uᵀ C_vᵀ] C_o)_ai = rhs_ai`
+([`solve_response!`](@ref QuantumEngine.SCF.solve_response!)), the right-hand side of the nuclear
+perturbations ([`response_rhs!`](@ref QuantumEngine.SCF.response_rhs!)), the first-order density
+([`perturbed_density!`](@ref QuantumEngine.SCF.perturbed_density!)) and the first-order
+energy-weighted density
+([`energy_weighted_derivative!`](@ref QuantumEngine.SCF.energy_weighted_derivative!)), the forms of
+J. A. Pople, R. Krishnan, H. B. Schlegel and J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225
+(1979). A restricted result works with total densities: its operator is `J[D] − (c_x/2) K[D] + V_xc^(1)[D]`.
+
+The solver is preconditioned conjugate gradients, one recurrence per right-hand side and one pass over
+the integrals per iteration for every right-hand side not yet converged (in blocks under the memory
+budget). The operator is symmetric and positive definite at a stable minimum; a direction with
+`pᵀ(A + B)p ≤ 0` is an error. A state with a degenerate open shell, such as the ²Π ground state of OH,
+has a zero mode (the rotation of the hole within the degenerate pair): the system is solvable only for
+right-hand sides orthogonal to it.
+
 ## Input conversion
 
 [`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input)`(f, inp, mol, bs, logger)` runs the
@@ -1857,6 +1881,13 @@ QuantumEngine.SCF.ROHFStabilityWorkspace
 QuantumEngine.SCF.orbital_hessian_product!
 QuantumEngine.SCF.stability
 QuantumEngine.SCF.run_scf_follow
+QuantumEngine.SCF.ResponseWorkspace
+Base.close(::QuantumEngine.SCF.ResponseWorkspace)
+QuantumEngine.SCF.response_apply!
+QuantumEngine.SCF.solve_response!
+QuantumEngine.SCF.response_rhs!
+QuantumEngine.SCF.perturbed_density!
+QuantumEngine.SCF.energy_weighted_derivative!
 Base.close(::QuantumEngine.SCF.SCFState)
 QuantumEngine.SCF.spin_contamination
 QuantumEngine.SCF.Mulliken

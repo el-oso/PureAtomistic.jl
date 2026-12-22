@@ -1,0 +1,719 @@
+# The coupled-perturbed Hartree–Fock and Kohn–Sham response of a converged result: the linear-response operator
+# G[·], the orbital response U of real symmetric perturbations, the right-hand side of the nuclear
+# perturbations, the first-order density and the first-order energy-weighted density.
+#
+# Per spin σ, with orthonormal orbitals C_σ = [C_o C_v], P_σ = C_o C_oᵀ and the converged F_σ, ε:
+#
+#     G_σ[D] = J[D_α + D_β] − c_x K[D_σ] + V_xc,σ^(1)[D]
+#     (ε_a − ε_i) U_ai + (C_vᵀ G_σ[C_v U C_oᵀ + C_o Uᵀ C_vᵀ] C_o)_ai = rhs_ai
+#     Q^x = C_vᵀ F^x C_o − (C_vᵀ S^x C_o) ε_o + C_vᵀ G_σ[−C_o S^x_oo C_oᵀ] C_o
+#     P^x_σ = −C_o S^x_oo C_oᵀ + C_v U^x C_oᵀ + C_o U^xᵀ C_vᵀ
+#     W^x_σ = P^x_σ F_σ P_σ + P_σ F^(x)_σ P_σ + P_σ F_σ P^x_σ,     F^(x)_σ = F^x_σ + G_σ[P^x]
+#
+# (J. A. Pople, R. Krishnan, H. B. Schlegel, J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225
+# (1979)). A restricted result carries the total density, so its densities `D`, `P^x` and `W^x` are
+# the sums over both spins and its operator is `G[D] = J[D] − (c_x/2) K[D] + V_xc^(1)[D]`; its `U`, `Q` and
+# `F^x` are those of one spin. `V_xc,σ^(1)[D]` is the derivative of the exchange-correlation potential
+# of spin σ along the pair `(D_α, D_β)` (zero for Hartree–Fock).
+
+"""
+    ResponseWorkspace{T,N,B,S,W,X}
+    ResponseWorkspace(scf::SCFResult{R, N, T}, builder; nrhs::Int, memory_limit_bytes::Int,
+                      nworkers::Int = 1, xc = nothing) -> ResponseWorkspace{T, N}
+
+The buffers of the coupled-perturbed response of the converged restricted or unrestricted
+Hartree–Fock or Kohn–Sham result `scf` with the Fock builder `builder` of its run (an
+[`HFBuilder`](@ref), an [`RIBuilder`](@ref) or a [`KSBuilder`](@ref), or one of the same method and
+basis), and for a functional the kernel workspace `xc`, an
+[`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace) of the functional, the grid and the
+basis of the run: the occupied orbitals `C_o` and the
+virtual orbitals `C_v` of each spin (the columns of `scf.mo_coefficients` with occupation 2
+(restricted) or 1 (unrestricted), and those with occupation 0, in their order), the occupied
+energies, the denominators `ε_a − ε_i`, the products `F_σ C_o`, the iteration vectors of
+[`solve_response!`](@ref) for `nrhs` right-hand sides and the densities of one block of
+perturbations with their J and K.
+
+The linear-response operator `G` (see [`response_apply!`](@ref)) is that of the builder's path: on
+exact J and K a `JKResponseWorkspace` of
+`nworkers` workers on the builder's engine or packed store; on `RIJ` the fitted J of `ri_coulomb!`
+and the exact K; on `RIK` the exact J and the fitted K of `ri_exchange_density!`; on `RIJK` both
+fitted. The exact-exchange fraction `c_x` is `exact_exchange(builder)`. A Kohn–Sham builder adds
+[`xc_kernel_contract!`](@ref QuantumEngine.DFT.xc_kernel_contract!) at the density of `scf`; its J and K
+are those of the builder's inner Hartree–Fock or RI builder.
+
+Memory. The densities of a block of `m` perturbations, their J and K, take `3 N m nao² sizeof(T)`
+bytes, and the `JKResponseWorkspace` `(2 nworkers + 1) N m nao² sizeof(T)` more; the iteration
+vectors take `5 nrhs Σ_σ n_o,σ n_v,σ sizeof(T)`. The block `m` is the largest in `1:nrhs` for which
+the sum stays within `memory_limit_bytes`, so the budget changes how many passes over the integrals
+an iteration takes, not the result. `close` stops the workers.
+
+Throws an `ArgumentError` for a restricted open-shell result, a Kohn–Sham result with a builder that
+has no exchange-correlation term, a builder with one and no `xc`, an `xc` with a Hartree–Fock
+builder, an occupation other than 0 or a full orbital (smearing),
+`nrhs < 1`, `nworkers < 1`, a fitted exchange on a context that is not in core, and when one
+perturbation does not fit in `memory_limit_bytes`; a `DimensionMismatch` when the builder is not of
+the result's basis size or `xc` not of the builder's; and the errors of `JKResponseWorkspace`.
+"""
+struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, W, X}
+    builder::B
+    src::S
+    jkr::W
+    xc::X
+    P::NTuple{N, Matrix{T}}
+    cx::T
+    nrhs::Int
+    nblock::Int
+    Co::NTuple{N, Matrix{T}}
+    Cv::NTuple{N, Matrix{T}}
+    εo::NTuple{N, Vector{T}}
+    Δε::NTuple{N, Matrix{T}}
+    FCo::NTuple{N, Matrix{T}}
+    D::Array{T, 3}
+    J::Array{T, 3}
+    K::Array{T, 3}
+    M::Matrix{T}
+    Y::NTuple{N, Matrix{T}}
+    Z::NTuple{N, Matrix{T}}
+    Soo::NTuple{N, Matrix{T}}
+    Avo::NTuple{N, Matrix{T}}
+    Svo::NTuple{N, Matrix{T}}
+    x::NTuple{N, Array{T, 3}}
+    r::NTuple{N, Array{T, 3}}
+    z::NTuple{N, Array{T, 3}}
+    p::NTuple{N, Array{T, 3}}
+    Ap::NTuple{N, Array{T, 3}}
+    bnorm::Vector{T}
+    rz::Vector{T}
+    active::Vector{Int}
+    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active) where {T, N, B, S, W, X} =
+        new{T, N, B, S, W, X}(builder, src, jkr, xc, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active)
+end
+
+ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; kw...) =
+    throw(ArgumentError("scf: the response takes a restricted or unrestricted result, not a restricted open-shell one"))
+
+function ResponseWorkspace(
+        scf::SCFResult{R, N, T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nrhs::Int, memory_limit_bytes::Int,
+        nworkers::Int = 1, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing,
+    ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
+    _check_response_xc(builder, xc, scf)
+    nrhs >= 1 || throw(ArgumentError(@msg("scf: the response needs nrhs ≥ 1, got $(nrhs)")))
+    nworkers >= 1 || throw(ArgumentError(@msg("scf: the response needs nworkers ≥ 1, got $(nworkers)")))
+    n = size(scf.mo_coefficients[1], 1)
+    _response_nao(builder) == n ||
+        throw(DimensionMismatch(@msg("scf: ResponseWorkspace needs a builder of $(n) basis functions, got $(_response_nao(builder))")))
+    g = N == 1 ? 2 : 1
+    for occ in scf.occupations
+        all(x -> iszero(x) || x == g, occ) ||
+            throw(ArgumentError(@msg("scf: the response needs occupations of 0 or $(g) (no smearing)")))
+    end
+    _check_response_context(builder)
+    C, ε, occ = scf.mo_coefficients, scf.mo_energies, scf.occupations
+    io = ntuple(σ -> findall(x -> x == g, occ[σ]), Val(N))
+    iv = ntuple(σ -> findall(iszero, occ[σ]), Val(N))
+    no = map(length, io)
+    nv = map(length, iv)
+    nov = sum(map(*, no, nv))
+    w = _response_has_jk(builder) ? 2nworkers + 1 : 0
+    s = sizeof(T)
+    per = (3 + w) * N * n * n * s
+    fixed = 5 * nrhs * nov * s
+    nblock = min(nrhs, (memory_limit_bytes - fixed) ÷ per)
+    nblock >= 1 || throw(
+        ArgumentError(@msg("scf: the response needs $(fixed + per) bytes for one perturbation, above memory_limit_bytes = $(memory_limit_bytes)"))
+    )
+    Co = ntuple(σ -> C[σ][:, io[σ]], Val(N))
+    Cv = ntuple(σ -> C[σ][:, iv[σ]], Val(N))
+    εo = ntuple(σ -> ε[σ][io[σ]], Val(N))
+    Δε = ntuple(σ -> T[ε[σ][a] - ε[σ][i] for a in iv[σ], i in io[σ]], Val(N))
+    FCo = ntuple(σ -> scf.fock[σ] * Co[σ], Val(N))
+    vo3() = ntuple(σ -> zeros(T, nv[σ], no[σ], nrhs), Val(N))
+    m = N * nblock
+    src = _response_source(builder)
+    jkr = _response_jk_workspace(builder, src, n, m, nworkers)
+    return ResponseWorkspace{T, N, typeof(builder), typeof(src), typeof(jkr), typeof(xc)}(
+        builder, src, jkr, xc, map(copy, scf.density), exact_exchange(builder), nrhs, nblock, Co, Cv, εo, Δε, FCo,
+        zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n),
+        map(k -> zeros(T, n, k), no), map(k -> zeros(T, n, k), no), map(k -> zeros(T, k, k), no),
+        map((a, b) -> zeros(T, a, b), nv, no), map((a, b) -> zeros(T, a, b), nv, no),
+        vo3(), vo3(), vo3(), vo3(), vo3(), zeros(T, nrhs), zeros(T, nrhs), zeros(Int, nrhs),
+    )
+end
+
+# Whether the path forms an exact J or K, through a `JKResponseWorkspace`.
+_response_has_jk(::HFBuilder) = true
+_response_has_jk(::RIBuilder{T, <:Union{RIJ, RIK}}) where {T} = true
+_response_has_jk(::RIBuilder{T, <:RIJK}) where {T} = false
+_response_has_jk(b::KSBuilder) = _response_has_jk(b.hf)
+
+# The integral source of the exact J and K.
+_response_source(b::HFBuilder{T, <:JKWorkspace}) where {T} = b.jk.eng
+_response_source(b::HFBuilder{T, <:PackedJKWorkspace}) where {T} = b.jk.store
+_response_source(b::RIBuilder{T, <:Union{RIJ, RIK}}) where {T} = b.ctx.eng
+_response_source(::RIBuilder{T, <:RIJK}) where {T} = nothing
+_response_source(b::KSBuilder) = _response_source(b.hf)
+
+# The number of basis functions of the builder.
+_response_nao(b::Union{HFBuilder, RIBuilder}) = size(b.H, 1)
+_response_nao(b::KSBuilder) = _response_nao(b.hf)
+
+_response_jk_workspace(::AbstractFockBuilder, ::Nothing, n::Int, m::Int, nworkers::Int) = nothing
+_response_jk_workspace(::AbstractFockBuilder, src, n::Int, m::Int, nworkers::Int) =
+    JKResponseWorkspace(src, n; nmax = m, nworkers)
+
+_check_response_context(::Union{HFBuilder, RIBuilder{T, <:RIJ}}) where {T} = nothing
+function _check_response_context(b::RIBuilder{T, <:Union{RIJK, RIK}}) where {T}
+    b.ctx.in_core || throw(ArgumentError("scf: the fitted exchange of the response needs an in-core RIContext"))
+    return nothing
+end
+_check_response_context(b::KSBuilder) = _check_response_context(b.hf)
+
+# The kernel workspace `xc` is given exactly when the builder has an exchange-correlation term; a
+# Kohn–Sham result is answered only by such a builder.
+function _check_response_xc(b::Union{HFBuilder, RIBuilder}, xc, scf::SCFResult)
+    iszero(scf.energy_components.xc) ||
+        throw(ArgumentError("scf: a Kohn–Sham result needs the response of its exchange-correlation kernel, which a Hartree–Fock builder does not hold"))
+    isnothing(xc) || throw(ArgumentError("scf: a Hartree–Fock builder takes no exchange-correlation kernel workspace"))
+    return nothing
+end
+function _check_response_xc(b::KSBuilder, xc, scf::SCFResult)
+    if isnothing(b.xc)
+        return _check_response_xc(b.hf, xc, scf)
+    end
+    isnothing(xc) && throw(ArgumentError("scf: a Kohn–Sham builder needs the exchange-correlation kernel workspace `xc` (an XCSecondWorkspace)"))
+    n = size(xc.job.P, 1)
+    n == _response_nao(b) ||
+        throw(DimensionMismatch(@msg("scf: the XCSecondWorkspace has $(n) basis functions, the builder $(_response_nao(b))")))
+    return nothing
+end
+
+"""
+    close(rws::ResponseWorkspace) -> nothing
+
+Stop the workers of the workspace's `JKResponseWorkspace`; the builder and the kernel workspace
+stay open.
+"""
+function Base.close(rws::ResponseWorkspace)
+    isnothing(rws.jkr) || close(rws.jkr)
+    return nothing
+end
+
+# The slot of spin `σ` and perturbation `k` among the `nd` perturbations of a block: the slots of
+# one spin are contiguous, so the block's densities are the leading `N nd` slices.
+@inline _slot(σ::Int, k::Int, nd::Int) = (σ - 1) * nd + k
+
+# J and K of the leading `m` densities of `rws.D` into `rws.J` and `rws.K`, by the builder's path.
+_response_jk!(rws::ResponseWorkspace, b::KSBuilder, m::Int) = _response_jk!(rws, b.hf, m)
+function _response_jk!(rws::ResponseWorkspace, ::HFBuilder, m::Int)
+    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
+    jk_response!(J, K, rws.jkr, rws.src, D)
+    return nothing
+end
+function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJ}, m::Int) where {T}
+    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
+    jk_response!(J, K, rws.jkr, rws.src, D)
+    for k in 1:m
+        ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
+    end
+    return nothing
+end
+function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIK}, m::Int) where {T}
+    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
+    jk_response!(J, K, rws.jkr, rws.src, D; want_K = false)
+    ri_exchange_density!(K, b.ctx, D)
+    return nothing
+end
+function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJK}, m::Int) where {T}
+    D, K = view(rws.D, :, :, 1:m), view(rws.K, :, :, 1:m)
+    for k in 1:m
+        ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
+    end
+    ri_exchange_density!(K, b.ctx, D)
+    return nothing
+end
+
+# The exchange-correlation kernel of the block's `nd` perturbations added to `rws.J`, through
+# `rws.K`: of the total densities (restricted) or of the spin pairs (unrestricted).
+_response_xc!(::ResponseWorkspace, ::Nothing, nd::Int) = nothing
+function _response_xc!(rws::ResponseWorkspace{T, N}, xc::XCSecondWorkspace, nd::Int) where {T, N}
+    if N == 1
+        xc_kernel_contract!(view(rws.K, :, :, 1:nd), xc, rws.P[1], view(rws.D, :, :, 1:nd))
+    else
+        a, b = 1:nd, (nd + 1):(2nd)
+        xc_kernel_contract!(
+            view(rws.K, :, :, a), view(rws.K, :, :, b), xc, rws.P[1], rws.P[N],
+            view(rws.D, :, :, a), view(rws.D, :, :, b),
+        )
+    end
+    J, K = rws.J, rws.K
+    for k in 1:(N * nd), j in axes(J, 2), i in axes(J, 1)
+        J[i, j, k] += K[i, j, k]
+    end
+    return nothing
+end
+
+# G of the block's `nd` perturbations (densities in `rws.D`) into `rws.J`.
+function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int) where {T, N}
+    _response_jk!(rws, rws.builder, N * nd)
+    J, K, c = rws.J, rws.K, rws.cx
+    n = size(J, 1)
+    if N == 1
+        h = c / 2
+        for k in 1:nd, j in 1:n, i in 1:n
+            J[i, j, k] -= h * K[i, j, k]
+        end
+    else
+        for k in 1:nd
+            a, b = _slot(1, k, nd), _slot(2, k, nd)
+            for j in 1:n, i in 1:n
+                s = J[i, j, a] + J[i, j, b]
+                J[i, j, a] = s - c * K[i, j, a]
+                J[i, j, b] = s - c * K[i, j, b]
+            end
+        end
+    end
+    _response_xc!(rws, rws.xc, nd)
+    return nothing
+end
+
+# Checks that `A` is `p × q × nx` for each spin, with `nx` the third size of the first spin.
+function _check_stack(A::Tuple, name::String, p::Tuple, q::Tuple, nx::Int)
+    for σ in eachindex(A)
+        a = A[σ]
+        (size(a, 1) == p[σ] && size(a, 2) == q[σ] && size(a, 3) == nx) || throw(
+            DimensionMismatch(@msg("scf: $(name)[$(σ)] is $(size(a, 1))×$(size(a, 2))×$(size(a, 3)), expected $(p[σ])×$(q[σ])×$(nx)"))
+        )
+    end
+    return nothing
+end
+
+# Slice `x` of `A` (any axes) into the matrix `B`, through the axes of `A`.
+function _copy_slice!(B::AbstractMatrix, A::AbstractArray{<:Any, 3}, x)
+    for (j, jj) in zip(axes(B, 2), axes(A, 2)), (i, ii) in zip(axes(B, 1), axes(A, 1))
+        B[i, j] = A[ii, jj, x]
+    end
+    return B
+end
+
+# The `k`-th index of the third axis of `A`.
+@inline _third(A::AbstractArray{<:Any, 3}, k::Int) = first(axes(A, 3)) + (k - 1)
+
+"""
+    response_apply!(V::NTuple{N,AbstractArray{<:Any,3}}, rws::ResponseWorkspace{T,N},
+                    D::NTuple{N,AbstractArray{<:Any,3}}) -> V
+
+The linear-response operator of the workspace's result applied to the symmetric densities
+`D[σ][:, :, k]`: `V[σ][:, :, k] = G_σ[D_k]`, with `G_σ[D] = J[D_α + D_β] − c_x K[D_σ] + V_xc,σ^(1)[D]`
+per spin of an unrestricted result (`N = 2`) and `G[D] = J[D] − (c_x/2) K[D] + V_xc^(1)[D]` of the
+total density `D` of a restricted one (`N = 1`), J and K those of the builder's path, `c_x` its
+exact-exchange fraction and `V_xc^(1)` the exchange-correlation kernel of `xc_kernel_contract!` at
+the density of the result (zero for Hartree–Fock). This is the derivative of the Fock matrices of
+the builder along `D`. Each slice must be `nao × nao`; the number of
+densities is any, taken in blocks of the workspace's block size, one pass over the integrals each.
+`V` and `D` are indexed through their own axes, which must agree. Allocates nothing.
+
+Throws a `DimensionMismatch` for slices of another size, axes of `V` and `D` that differ, or spins
+with different numbers of densities, and the errors of `jk_response!`, `ri_coulomb!`,
+`ri_exchange_density!` and `xc_kernel_contract!`.
+"""
+function response_apply!(
+        V::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, D::NTuple{N, AbstractArray{<:Any, 3}},
+    ) where {T, N}
+    n = size(rws.M, 1)
+    nx = size(D[1], 3)
+    _check_stack(D, "D", ntuple(_ -> n, Val(N)), ntuple(_ -> n, Val(N)), nx)
+    for σ in 1:N
+        axes(V[σ]) == axes(D[σ]) ||
+            throw(DimensionMismatch(@msg("scf: V[$(σ)] has axes $(string(axes(V[σ]))), D[$(σ)] has $(string(axes(D[σ])))")))
+    end
+    for k0 in 1:rws.nblock:nx
+        nd = min(rws.nblock, nx - k0 + 1)
+        for σ in 1:N, k in 1:nd
+            _copy_slice!(view(rws.D, :, :, _slot(σ, k, nd)), D[σ], _third(D[σ], k0 + k - 1))
+        end
+        _apply_block!(rws, nd)
+        for σ in 1:N, k in 1:nd
+            Vs, x, s = V[σ], _third(V[σ], k0 + k - 1), _slot(σ, k, nd)
+            for (j, jj) in zip(1:n, axes(Vs, 2)), (i, ii) in zip(1:n, axes(Vs, 1))
+                Vs[ii, jj, x] = rws.J[i, j, s]
+            end
+        end
+    end
+    return V
+end
+
+# The response densities `g (C_v U C_oᵀ + C_o Uᵀ C_vᵀ)` of the columns `cols[j0:j0+nd-1]` of
+# `rws.p` into the block's slots, `g` 2 restricted (total density) and 1 unrestricted.
+function _rotation_densities!(rws::ResponseWorkspace{T, N}, cols::Vector{Int}, j0::Int, nd::Int) where {T, N}
+    g = N == 1 ? T(2) : one(T)
+    M = rws.M
+    n = size(M, 1)
+    for σ in 1:N, k in 1:nd
+        c = cols[j0 + k - 1]
+        mul!(rws.Y[σ], rws.Cv[σ], view(rws.p[σ], :, :, c))
+        mul!(M, rws.Y[σ], transpose(rws.Co[σ]))
+        s = _slot(σ, k, nd)
+        for j in 1:n, i in 1:n
+            rws.D[i, j, s] = g * (M[i, j] + M[j, i])
+        end
+    end
+    return nothing
+end
+
+# `Ap = (A + B) p` for the columns `cols[1:na]` of `rws.p`, in blocks.
+function _orbital_product!(rws::ResponseWorkspace{T, N}, na::Int) where {T, N}
+    cols = rws.active
+    for j0 in 1:rws.nblock:na
+        nd = min(rws.nblock, na - j0 + 1)
+        _rotation_densities!(rws, cols, j0, nd)
+        _apply_block!(rws, nd)
+        for σ in 1:N, k in 1:nd
+            c = cols[j0 + k - 1]
+            mul!(rws.Z[σ], view(rws.J, :, :, _slot(σ, k, nd)), rws.Co[σ])
+            Ap, p, Δ = view(rws.Ap[σ], :, :, c), view(rws.p[σ], :, :, c), rws.Δε[σ]
+            mul!(Ap, transpose(rws.Cv[σ]), rws.Z[σ])
+            for i in eachindex(Ap, p, Δ)
+                Ap[i] += Δ[i] * p[i]
+            end
+        end
+    end
+    return nothing
+end
+
+# Σ_σ of the dot product of column `c` of `A[σ]` and `B[σ]`.
+function _coldot(A::NTuple{N, Array{T, 3}}, B::NTuple{N, Array{T, 3}}, c::Int) where {N, T}
+    s = zero(T)
+    for σ in 1:N
+        a, b = A[σ], B[σ]
+        for j in axes(a, 2), i in axes(a, 1)
+            s += a[i, j, c] * b[i, j, c]
+        end
+    end
+    return s
+end
+
+"""
+    solve_response!(U::NTuple{N,AbstractArray{<:Any,3}}, rws::ResponseWorkspace{T,N},
+                    rhs::NTuple{N,AbstractArray{<:Any,3}}; tol = 1e-8, maxiter = 50)
+        -> (iterations, residual)
+
+Solve `(A + B) U = rhs` for real symmetric perturbations: per spin and right-hand side `x`,
+`(ε_a − ε_i) U_ai + (C_vᵀ G_σ[P^(1)] C_o)_ai = rhs_ai` with the response density
+`P^(1)_σ = C_v U_σ C_oᵀ + C_o U_σᵀ C_vᵀ` (twice that, the total density, for a restricted result)
+and `G` of [`response_apply!`](@ref). `U[σ]` and `rhs[σ]` are `n_v,σ × n_o,σ × nx`, `nx ≤ rws.nrhs`,
+indexed through their own axes; for the nuclear perturbations `rhs = −Q` of [`response_rhs!`](@ref).
+
+Preconditioned conjugate gradients with the preconditioner `ε_a − ε_i`, each right-hand side its own
+recurrence (the operator is symmetric, and positive definite at a stable minimum), from
+`U = rhs / (ε_a − ε_i)`; every iteration forms `(A + B) p` for the right-hand sides not yet
+converged, in blocks of the workspace's block size, one pass over the integrals each. A right-hand
+side is converged when `‖r‖ ≤ tol ‖rhs‖` over both spins (a zero right-hand side at once, with
+`U = 0`). Returns the number of iterations and the largest relative residual. Allocates nothing.
+
+Throws `SCFNotConverged` naming the response when a right-hand side is not converged after
+`maxiter` iterations; a `NumericalError` when `pᵀ (A + B) p ≤ 0` (the result is not a minimum); an
+`ArgumentError` for `tol ≤ 0` or `maxiter < 0`; and a `DimensionMismatch` for `U` or `rhs` of
+another shape, more than `rws.nrhs` right-hand sides, or `U` and `rhs` with different axes.
+"""
+function solve_response!(
+        U::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, rhs::NTuple{N, AbstractArray{<:Any, 3}};
+        tol::Real = 1.0e-8, maxiter::Int = 50,
+    ) where {T, N}
+    tol > 0 || throw(ArgumentError(@msg("scf: the response needs tol > 0, got $(Float64(tol))")))
+    maxiter >= 0 || throw(ArgumentError(@msg("scf: the response needs maxiter ≥ 0, got $(maxiter)")))
+    nv, no = map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co)
+    nx = size(rhs[1], 3)
+    nx <= rws.nrhs || throw(DimensionMismatch(@msg("scf: $(nx) right-hand sides, above nrhs = $(rws.nrhs) of the ResponseWorkspace")))
+    _check_stack(rhs, "rhs", nv, no, nx)
+    for σ in 1:N
+        axes(U[σ]) == axes(rhs[σ]) ||
+            throw(DimensionMismatch(@msg("scf: U[$(σ)] has axes $(string(axes(U[σ]))), rhs[$(σ)] has $(string(axes(rhs[σ])))")))
+    end
+    x, r, z, p = rws.x, rws.r, rws.z, rws.p
+    for σ in 1:N, c in 1:nx
+        _copy_slice!(view(r[σ], :, :, c), rhs[σ], _third(rhs[σ], c))
+    end
+    for c in 1:nx
+        rws.bnorm[c] = sqrt(_coldot(r, r, c))
+    end
+    # x = rhs / Δε, then r = rhs − (A + B) x for the nonzero right-hand sides.
+    na = 0
+    for c in 1:nx
+        for σ in 1:N
+            pc, xc, rc, Δ = view(p[σ], :, :, c), view(x[σ], :, :, c), view(r[σ], :, :, c), rws.Δε[σ]
+            for i in eachindex(pc, xc, rc, Δ)
+                pc[i] = rc[i] / Δ[i]
+                xc[i] = pc[i]
+            end
+        end
+        iszero(rws.bnorm[c]) && continue
+        na += 1
+        rws.active[na] = c
+    end
+    _orbital_product!(rws, na)
+    for j in 1:na
+        c = rws.active[j]
+        for σ in 1:N
+            rc, Ap = view(r[σ], :, :, c), view(rws.Ap[σ], :, :, c)
+            for i in eachindex(rc, Ap)
+                rc[i] -= Ap[i]
+            end
+        end
+        _precondition!(rws, c)
+        rws.rz[c] = _coldot(r, z, c)
+        for σ in 1:N
+            pc, zc = view(p[σ], :, :, c), view(z[σ], :, :, c)
+            for i in eachindex(pc, zc)
+                pc[i] = zc[i]
+            end
+        end
+    end
+    it = 0
+    while true
+        na = _active!(rws, nx, tol)
+        (iszero(na) || it >= maxiter) && break
+        it += 1
+        _orbital_product!(rws, na)
+        for j in 1:na
+            c = rws.active[j]
+            pAp = _coldot(p, rws.Ap, c)
+            pAp > 0 || throw(
+                NumericalError(@msg("scf: the response operator is not positive definite (pᵀ(A + B)p = $(Float64(pAp))): the SCF result is not a minimum"))
+            )
+            α = rws.rz[c] / pAp
+            for σ in 1:N
+                xc, rc, pc, Ap = view(x[σ], :, :, c), view(r[σ], :, :, c), view(p[σ], :, :, c), view(rws.Ap[σ], :, :, c)
+                for i in eachindex(xc, rc, pc, Ap)
+                    xc[i] += α * pc[i]
+                    rc[i] -= α * Ap[i]
+                end
+            end
+            _precondition!(rws, c)
+            rz = _coldot(r, z, c)
+            β = rz / rws.rz[c]
+            rws.rz[c] = rz
+            for σ in 1:N
+                pc, zc = view(p[σ], :, :, c), view(z[σ], :, :, c)
+                for i in eachindex(pc, zc)
+                    pc[i] = zc[i] + β * pc[i]
+                end
+            end
+        end
+    end
+    res = _max_residual(rws, nx)
+    na = _active!(rws, nx, tol)
+    iszero(na) || throw(
+        SCFNotConverged(@msg("response: not converged after $(maxiter) iterations, relative residual $(Float64(res)) above tol = $(Float64(tol))"))
+    )
+    for σ in 1:N
+        Us = U[σ]
+        for c in 1:nx
+            _copy_out!(Us, x[σ], c)
+        end
+    end
+    return (it, res)
+end
+
+# z = r / Δε for column `c`.
+function _precondition!(rws::ResponseWorkspace{T, N}, c::Int) where {T, N}
+    for σ in 1:N
+        zc, rc, Δ = view(rws.z[σ], :, :, c), view(rws.r[σ], :, :, c), rws.Δε[σ]
+        for i in eachindex(zc, rc, Δ)
+            zc[i] = rc[i] / Δ[i]
+        end
+    end
+    return nothing
+end
+
+# The columns of `1:nx` not converged at `tol` into `rws.active`; returns their count.
+function _active!(rws::ResponseWorkspace, nx::Int, tol::Real)
+    na = 0
+    for c in 1:nx
+        sqrt(_coldot(rws.r, rws.r, c)) <= tol * rws.bnorm[c] && continue
+        na += 1
+        rws.active[na] = c
+    end
+    return na
+end
+
+# The largest relative residual `‖r‖ / ‖rhs‖` over the nonzero right-hand sides.
+function _max_residual(rws::ResponseWorkspace{T}, nx::Int) where {T}
+    res = zero(T)
+    for c in 1:nx
+        b = rws.bnorm[c]
+        iszero(b) && continue
+        res = max(res, sqrt(_coldot(rws.r, rws.r, c)) / b)
+    end
+    return res
+end
+
+# Column `c` of `x` into slice `c` of `U`, through the axes of `U`.
+function _copy_out!(U::AbstractArray{<:Any, 3}, x::Array{T, 3}, c::Int) where {T}
+    k = _third(U, c)
+    for (j, jj) in zip(axes(x, 2), axes(U, 2)), (i, ii) in zip(axes(x, 1), axes(U, 1))
+        U[ii, jj, k] = x[i, j, c]
+    end
+    return nothing
+end
+
+"""
+    response_rhs!(Q::NTuple{N,AbstractArray{<:Any,3}}, rws::ResponseWorkspace{T,N},
+                  Fx::NTuple{N,AbstractArray{<:Any,3}}, Sx::AbstractArray{<:Any,3}) -> Q
+
+The right-hand side of the nuclear perturbations, per spin and perturbation `x`:
+`Q^x = C_vᵀ F^x C_o − (C_vᵀ S^x C_o) diag(ε_o) + C_vᵀ G_σ[−C_o S^x_oo C_oᵀ] C_o` with
+`S^x_oo = C_oᵀ S^x C_o`, `F^x = Fx[σ][:, :, x]` the fixed-density derivative of the Fock matrix of
+spin `σ` and `S^x = Sx[:, :, x]` that of the overlap; the occupied–occupied density goes through
+[`response_apply!`](@ref)'s operator, in blocks. `Q[σ]` is `n_v,σ × n_o,σ × nx`, the slices of
+`Fx[σ]` and `Sx` `nao × nao`, every array indexed through its own axes. The orbital response then
+solves `(A + B) U = −Q` ([`solve_response!`](@ref)). Allocates nothing.
+
+Throws a `DimensionMismatch` for arrays of another shape or with different numbers of
+perturbations, and the errors of the operator.
+"""
+function response_rhs!(
+        Q::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, Fx::NTuple{N, AbstractArray{<:Any, 3}},
+        Sx::AbstractArray{<:Any, 3},
+    ) where {T, N}
+    n = size(rws.M, 1)
+    nx = size(Sx, 3)
+    nn = ntuple(_ -> n, Val(N))
+    _check_stack((Sx,), "Sx", (n,), (n,), nx)
+    _check_stack(Fx, "Fx", nn, nn, nx)
+    _check_stack(Q, "Q", map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co), nx)
+    g = N == 1 ? T(2) : one(T)
+    M = rws.M
+    for k0 in 1:rws.nblock:nx
+        nd = min(rws.nblock, nx - k0 + 1)
+        for σ in 1:N, k in 1:nd
+            Co, Cv, Z, Svo = rws.Co[σ], rws.Cv[σ], rws.Z[σ], rws.Svo[σ]
+            _copy_slice!(M, Sx, _third(Sx, k0 + k - 1))
+            mul!(Z, M, Co)
+            mul!(rws.Soo[σ], transpose(Co), Z)
+            mul!(Svo, transpose(Cv), Z)
+            mul!(rws.Y[σ], Co, rws.Soo[σ])
+            mul!(view(rws.D, :, :, _slot(σ, k, nd)), rws.Y[σ], transpose(Co), -g, zero(T))
+            _copy_slice!(M, Fx[σ], _third(Fx[σ], k0 + k - 1))
+            mul!(Z, M, Co)
+            A = rws.Avo[σ]
+            mul!(A, transpose(Cv), Z)
+            εo = rws.εo[σ]
+            Qs, x = Q[σ], _third(Q[σ], k0 + k - 1)
+            for (i, ii) in zip(axes(εo, 1), axes(Qs, 2)), (a, aa) in zip(axes(A, 1), axes(Qs, 1))
+                Qs[aa, ii, x] = A[a, i] - Svo[a, i] * εo[i]
+            end
+        end
+        _apply_block!(rws, nd)
+        for σ in 1:N, k in 1:nd
+            Z, A = rws.Z[σ], rws.Avo[σ]
+            mul!(Z, view(rws.J, :, :, _slot(σ, k, nd)), rws.Co[σ])
+            mul!(A, transpose(rws.Cv[σ]), Z)
+            Qs, x = Q[σ], _third(Q[σ], k0 + k - 1)
+            for (i, ii) in zip(axes(A, 2), axes(Qs, 2)), (a, aa) in zip(axes(A, 1), axes(Qs, 1))
+                Qs[aa, ii, x] += A[a, i]
+            end
+        end
+    end
+    return Q
+end
+
+"""
+    perturbed_density!(Px::NTuple{N,AbstractArray{<:Any,3}}, rws::ResponseWorkspace{T,N},
+                       U::NTuple{N,AbstractArray{<:Any,3}}, Sx::AbstractArray{<:Any,3}) -> Px
+
+The first-order densities `P^x_σ = −C_o S^x_oo C_oᵀ + C_v U^x C_oᵀ + C_o U^xᵀ C_vᵀ` of the orbital
+responses `U[σ][:, :, x]` and the overlap derivatives `S^x = Sx[:, :, x]`, per spin of an
+unrestricted result and as the total (twice that) of a restricted one. `Px[σ]` and the slices of
+`Sx` are `nao × nao`, `U[σ]` `n_v,σ × n_o,σ`, every array indexed through its own axes. Allocates
+nothing. Throws a `DimensionMismatch` for arrays of another shape or with different numbers of
+perturbations.
+"""
+function perturbed_density!(
+        Px::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, U::NTuple{N, AbstractArray{<:Any, 3}},
+        Sx::AbstractArray{<:Any, 3},
+    ) where {T, N}
+    n = size(rws.M, 1)
+    nx = size(Sx, 3)
+    nn = ntuple(_ -> n, Val(N))
+    _check_stack((Sx,), "Sx", (n,), (n,), nx)
+    _check_stack(Px, "Px", nn, nn, nx)
+    _check_stack(U, "U", map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co), nx)
+    g = N == 1 ? T(2) : one(T)
+    M = rws.M
+    for σ in 1:N, k in 1:nx
+        Co, Cv, Z, Y, A = rws.Co[σ], rws.Cv[σ], rws.Z[σ], rws.Y[σ], rws.Avo[σ]
+        _copy_slice!(M, Sx, _third(Sx, k))
+        mul!(Z, M, Co)
+        mul!(rws.Soo[σ], transpose(Co), Z)
+        _copy_slice!(A, U[σ], _third(U[σ], k))
+        # Y = C_v U − ½ C_o S^x_oo, so that P^x = Y C_oᵀ + C_o Yᵀ.
+        mul!(Y, Cv, A)
+        mul!(Y, Co, rws.Soo[σ], -T(0.5), one(T))
+        mul!(M, Y, transpose(Co))
+        Ps, x = Px[σ], _third(Px[σ], k)
+        for (j, jj) in zip(1:n, axes(Ps, 2)), (i, ii) in zip(1:n, axes(Ps, 1))
+            Ps[ii, jj, x] = g * (M[i, j] + M[j, i])
+        end
+    end
+    return Px
+end
+
+"""
+    energy_weighted_derivative!(Wx::NTuple{N,AbstractArray{<:Any,3}}, rws::ResponseWorkspace{T,N},
+                                Px::NTuple{N,AbstractArray{<:Any,3}}, Fx::NTuple{N,AbstractArray{<:Any,3}}) -> Wx
+
+The first-order energy-weighted densities
+`W^x_σ = P^x_σ F_σ P_σ + P_σ F^(x)_σ P_σ + P_σ F_σ P^x_σ` with `F^(x)_σ = F^x_σ + G_σ[P^x]`, from the
+first-order densities `Px` of [`perturbed_density!`](@ref) and the fixed-density Fock derivatives
+`Fx`; per spin of an unrestricted result and as the total of a restricted one (whose `Px` is the
+total and whose `Fx` is that of one spin). `G[P^x]` is [`response_apply!`](@ref)'s operator, in
+blocks. Every array is `nao × nao × nx`, indexed through its own axes. Allocates nothing. Throws a
+`DimensionMismatch` for arrays of another shape or with different numbers of perturbations, and the
+errors of the operator.
+"""
+function energy_weighted_derivative!(
+        Wx::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, Px::NTuple{N, AbstractArray{<:Any, 3}},
+        Fx::NTuple{N, AbstractArray{<:Any, 3}},
+    ) where {T, N}
+    n = size(rws.M, 1)
+    nx = size(Px[1], 3)
+    nn = ntuple(_ -> n, Val(N))
+    _check_stack(Px, "Px", nn, nn, nx)
+    _check_stack(Fx, "Fx", nn, nn, nx)
+    _check_stack(Wx, "Wx", nn, nn, nx)
+    g = N == 1 ? T(2) : one(T)
+    M = rws.M
+    for k0 in 1:rws.nblock:nx
+        nd = min(rws.nblock, nx - k0 + 1)
+        for σ in 1:N, k in 1:nd
+            _copy_slice!(view(rws.D, :, :, _slot(σ, k, nd)), Px[σ], _third(Px[σ], k0 + k - 1))
+        end
+        _apply_block!(rws, nd)
+        for σ in 1:N, k in 1:nd
+            s = _slot(σ, k, nd)
+            Co, Z, Y = rws.Co[σ], rws.Z[σ], rws.Y[σ]
+            Fs, Ps, Ws = Fx[σ], Px[σ], Wx[σ]
+            x = k0 + k - 1
+            # M = F^x + G[P^x], then g C_o (C_oᵀ M C_o) C_oᵀ into the K slot.
+            _copy_slice!(M, Fs, _third(Fs, x))
+            G = view(rws.J, :, :, s)
+            for i in eachindex(M, G)
+                M[i] += G[i]
+            end
+            mul!(Z, M, Co)
+            mul!(rws.Soo[σ], transpose(Co), Z)
+            mul!(Y, Co, rws.Soo[σ])
+            W = view(rws.K, :, :, s)
+            mul!(W, Y, transpose(Co), g, zero(T))
+            # X = P^x F C_o C_oᵀ, added with its transpose.
+            _copy_slice!(M, Ps, _third(Ps, x))
+            mul!(Z, M, rws.FCo[σ])
+            mul!(M, Z, transpose(Co))
+            xx = _third(Ws, x)
+            for (j, jj) in zip(1:n, axes(Ws, 2)), (i, ii) in zip(1:n, axes(Ws, 1))
+                Ws[ii, jj, xx] = W[i, j] + M[i, j] + M[j, i]
+            end
+        end
+    end
+    return Wx
+end

@@ -61,6 +61,7 @@
 "src/scf/options.jl" = ["scf_options_tests.jl"]
 "src/scf/orthogonal.jl" = ["scf_orthogonal_tests.jl"]
 "src/scf/population.jl" = ["scf_population_tests.jl", "scf_uhf_tests.jl"]
+"src/scf/response.jl" = ["scf_response_tests.jl"]
 "src/scf/results.jl" = ["scf_options_tests.jl"]
 "src/scf/rohf.jl" = ["scf_rohf_tests.jl"]
 "src/scf/sad.jl" = ["scf_sad_tests.jl"]
@@ -2515,3 +2516,73 @@ file = "src/integrals/perturbed.jl"
 find = "mul!(r.Tm, r.M, WC, -one(T), one(T))"
 replace = "mul!(r.Tm, r.M, WC, one(T), one(T))"
 expect = "fock derivative: fd"
+
+[[mutation]]
+name = "response-restricted-exchange-unhalved"
+file = "src/scf/response.jl"
+find = "h = c / 2"
+replace = "h = c"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-unrestricted-coulomb-own-spin"
+file = "src/scf/response.jl"
+find = "s = J[i, j, a] + J[i, j, b]"
+replace = "s = J[i, j, a] + J[i, j, a]"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-cg-residual-step"
+file = "src/scf/response.jl"
+find = "rc[i] -= α * Ap[i]"
+replace = "rc[i] -= 2α * Ap[i]"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-rhs-occupied-density-dropped"
+file = "src/scf/response.jl"
+find = "mul!(view(rws.D, :, :, _slot(σ, k, nd)), rws.Y[σ], transpose(Co), -g, zero(T))"
+replace = "mul!(view(rws.D, :, :, _slot(σ, k, nd)), rws.Y[σ], transpose(Co), zero(T), zero(T))"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-rhs-overlap-term-dropped"
+file = "src/scf/response.jl"
+find = "Qs[aa, ii, x] = A[a, i] - Svo[a, i] * εo[i]"
+replace = "Qs[aa, ii, x] = A[a, i]"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-density-occupied-block-doubled"
+file = "src/scf/response.jl"
+find = "mul!(Y, Co, rws.Soo[σ], -T(0.5), one(T))"
+replace = "mul!(Y, Co, rws.Soo[σ], -one(T), one(T))"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-weighted-fock-response-dropped"
+file = "src/scf/response.jl"
+find = "M[i] += G[i]"
+replace = "M[i] += zero(T) * G[i]"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-weighted-transpose-dropped"
+file = "src/scf/response.jl"
+find = "Ws[ii, jj, xx] = W[i, j] + M[i, j] + M[j, i]"
+replace = "Ws[ii, jj, xx] = W[i, j] + 2 * M[i, j]"
+expect = "response: against the formulas"
+
+[[mutation]]
+name = "response-xc-kernel-dropped"
+file = "src/scf/response.jl"
+find = "    _response_xc!(rws, rws.xc, nd)\n"
+replace = "\n"
+expect = "response: rks lda"
+
+[[mutation]]
+name = "response-xc-spin-densities-swapped"
+file = "src/scf/response.jl"
+find = "xc, rws.P[1], rws.P[N],"
+replace = "xc, rws.P[N], rws.P[1],"
+expect = "response: rks lda"

@@ -23,7 +23,10 @@ the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the s
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
 unrestricted, with the stability analysis of a converged Hartree–Fock result `stability`
 (a `StabilityReport`, from the products of `orbital_hessian_product!` on a `StabilityWorkspace`) and
-the `stability = :check | :follow` of `run_scf`; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
+the `stability = :check | :follow` of `run_scf`; and the coupled-perturbed response of a converged Hartree–Fock
+or Kohn–Sham result on a `ResponseWorkspace`: the operator `response_apply!`, the solver `solve_response!`, the
+right-hand side `response_rhs!`, the first-order density `perturbed_density!` and the first-order
+energy-weighted density `energy_weighted_derivative!`; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
 result, the atomic charges `population` of the kinds `Mulliken`, `Lowdin`, `OracleDDAPC` and `Bloechl` (`DDAPC`), and the
 dipole moment `dipole_moment`; and the checkpoint: the basis summary `BasisRecord`, `write_checkpoint`,
 `read_checkpoint` and `compatible`; and the conversion of an input file into a run, `scf_from_input`.
@@ -44,11 +47,12 @@ using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_d
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
 import ..DFT
-using ..DFT: XCSpec, XCWorkspace, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
+using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
     dipole, hermite_E!, hermite_index, hermite_R!, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
+using ..Integrals: JKResponseWorkspace, jk_response!, ri_exchange_density!
 
 include("options.jl")
 include("results.jl")
@@ -66,6 +70,7 @@ include("sad.jl")
 include("state.jl")
 include("stability.jl")
 include("newton.jl")
+include("response.jl")
 include("population.jl")
 include("checkpoint.jl")
 include("input.jl")
@@ -93,6 +98,7 @@ export KohnSham, KohnShamWord, KSBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export StabilityReport, StabilityWorkspace, ROHFStabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
+export ResponseWorkspace, response_apply!, solve_response!, response_rhs!, perturbed_density!, energy_weighted_derivative!
 export spin_contamination, Mulliken, Lowdin, OracleDDAPC, Bloechl, DDAPC, population, dipole_moment
 export BasisRecord, write_checkpoint, read_checkpoint, compatible
 export scf_from_input

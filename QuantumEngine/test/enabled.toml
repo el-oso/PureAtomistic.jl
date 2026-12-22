@@ -110,6 +110,8 @@ items = [
     "prfo: closed form",
     "prfo: errors",
     "registry: available",
+    "response: against the formulas",
+    "response: rks lda",
     "rhf: Float32 smoke",
     "rhf: argument errors",
     "rhf: h2 sto-3g against Fermi.jl",

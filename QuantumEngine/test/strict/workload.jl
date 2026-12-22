@@ -381,6 +381,104 @@ function stability_run(::Type{T}, water) where {T}
     return nothing
 end
 
+# The coupled-perturbed response of `SCF` in `T`: on a restricted water and an unrestricted water
+# cation (STO-3G) and every J/K path, the workspace, the operator, the right-hand side, the solver,
+# the first-order density and energy-weighted density on arrays and on views, one perturbation per
+# block, a threaded workspace, and the errors.
+function response_run(::Type{T}, water) where {T}
+    SCFm = QuantumEngine.SCF
+    orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
+    R, U = SCFm.RestrictedReference(), SCFm.UnrestrictedReference()
+    o = SCFm.SCFOptions{T}()
+    lg = QuantumEngine.IO.Logger(devnull, devnull)
+    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    bs = build_basis(water, "sto-3g", T)
+    aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
+    n, nx = bs.nao, 3
+    sym(k) = (A = rand(T, n, n, k); A .+ permutedims(A, (2, 1, 3)))
+    DFTm = QuantumEngine.DFT
+    pbe, pbe0 = DFTm.resolve_functional(Val(:pbe), T), DFTm.resolve_functional(Val(:pbe0), T)
+    hf(p) = (SCFm.HartreeFock(p), p, nothing)
+    methods = (
+        hf(SCFm.PackedJK()), hf(SCFm.DirectJK()), hf(SCFm.RIJ(aux)), hf(SCFm.RIJK(aux)), hf(SCFm.RIK(aux)),
+        (SCFm.KohnSham(pbe, SCFm.PackedJK()), SCFm.PackedJK(), pbe), (SCFm.KohnSham(pbe0, SCFm.RIJK(aux)), SCFm.RIJK(aux), pbe0),
+    )
+    for (m, path, spec) in methods
+        for (ref, mol) in ((R, water), (U, cation))
+            st = SCFm.SCFState(ref, mol, bs, m; options = o)
+            r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+            N = length(r.density)
+            xc = isnothing(spec) ? nothing : DFTm.XCSecondWorkspace{T}(spec, DFTm.build_grid(mol, bs, DFTm.grid_level_spec(1), T), bs, mol)
+            for limit in (2^30, 0)
+                lim = iszero(limit) ? 5 * nx * n * n * sizeof(T) + 6 * N * n * n * sizeof(T) : limit
+                rws = SCFm.ResponseWorkspace(r, st.builder; nrhs = nx, memory_limit_bytes = lim, xc)
+                vo = ntuple(σ -> zeros(T, size(rws.Cv[σ], 2), size(rws.Co[σ], 2), nx), N)
+                Sx = sym(nx)
+                Fx = ntuple(_ -> sym(nx), N)
+                Q, Uo = map(copy, vo), map(copy, vo)
+                Px, Wx, V = ntuple(_ -> zeros(T, n, n, nx), N), ntuple(_ -> zeros(T, n, n, nx), N), ntuple(_ -> zeros(T, n, n, nx), N)
+                SCFm.response_rhs!(Q, rws, Fx, Sx)
+                SCFm.solve_response!(Uo, rws, Q; tol = sqrt(eps(T)))
+                SCFm.perturbed_density!(Px, rws, Uo, Sx)
+                SCFm.energy_weighted_derivative!(Wx, rws, Px, Fx)
+                SCFm.response_apply!(V, rws, Px)
+                vw(A) = view(A, :, :, 1:nx)
+                SCFm.response_rhs!(map(vw, Q), rws, map(vw, Fx), vw(Sx))
+                SCFm.solve_response!(map(vw, Uo), rws, map(vw, Q); tol = sqrt(eps(T)), maxiter = 100)
+                SCFm.perturbed_density!(map(vw, Px), rws, map(vw, Uo), vw(Sx))
+                SCFm.energy_weighted_derivative!(map(vw, Wx), rws, map(vw, Px), map(vw, Fx))
+                SCFm.response_apply!(map(vw, V), rws, map(vw, Px))
+                for f in (
+                        () -> SCFm.solve_response!(Uo, rws, Q; tol = T(1.0e-30), maxiter = 1),
+                        () -> SCFm.solve_response!(Uo, rws, Q; tol = zero(T)),
+                        () -> SCFm.solve_response!(Uo, rws, map(A -> zeros(T, size(A, 2), size(A, 1), nx + 1), vo)),
+                        () -> SCFm.solve_response!(Uo, rws, map(A -> zeros(T, size(A, 2), size(A, 1), nx), vo)),
+                        () -> SCFm.response_rhs!(Q, rws, Fx, zeros(T, n, n, 1)),
+                        () -> SCFm.perturbed_density!(Px, rws, Uo, zeros(T, n, n, 1)),
+                        () -> SCFm.energy_weighted_derivative!(Wx, rws, Px, map(A -> zeros(T, n, n, 1), Fx)),
+                        () -> SCFm.response_apply!(map(A -> zeros(T, n, n, 1), V), rws, Px),
+                    )
+                    try
+                        f()
+                    catch e
+                        e isa Union{ArgumentError, DimensionMismatch, NumericalError, SCFNotConverged} || rethrow()
+                    end
+                end
+                close(rws)
+            end
+            if Threads.nthreads(:default) >= 2 && !(path isa SCFm.RIJK)
+                tws = SCFm.ResponseWorkspace(r, st.builder; nrhs = nx, memory_limit_bytes = 2^30, nworkers = 2, xc)
+                SCFm.response_apply!(ntuple(_ -> zeros(T, n, n, nx), N), tws, ntuple(_ -> sym(nx), N))
+                close(tws)
+            end
+            for f in (
+                    () -> SCFm.ResponseWorkspace(r, st.builder; nrhs = 0, memory_limit_bytes = 2^30),
+                    () -> SCFm.ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 2^30, nworkers = 0),
+                    () -> SCFm.ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 100),
+                    () -> isnothing(xc) ? nothing : SCFm.ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 2^30),
+                )
+                try
+                    f()
+                catch e
+                    e isa ArgumentError || rethrow()
+                end
+            end
+            isnothing(xc) || close(xc)
+            close(st)
+        end
+    end
+    RO = SCFm.RestrictedOpenReference()
+    st = SCFm.SCFState(RO, cation, bs, SCFm.HartreeFock(SCFm.PackedJK()); options = o)
+    r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+    try
+        SCFm.ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 2^30)
+    catch e
+        e isa ArgumentError || rethrow()
+    end
+    close(st)
+    return nothing
+end
+
 # The Newton iteration of `SCF` in `T`: an unrestricted run on the water cation (STO-3G) switched to
 # Newton steps from its first iteration, on every J/K path, and the refusals of `newton_below`.
 function newton_run(::Type{T}, water) where {T}
@@ -2276,6 +2374,9 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
     # The stability analysis of `SCF`, one call per element type.
     stability_run(Float64, water)
     stability_run(Float32, water)
+
+    response_run(Float64, water)
+    response_run(Float32, water)
     # The Newton iteration of `SCF`, one call per element type.
     newton_run(Float64, water)
     newton_run(Float32, water)
