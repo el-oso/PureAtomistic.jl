@@ -152,7 +152,7 @@ Throws an `ArgumentError` for a `direction` or `hessian` that is not one of the 
 not positive and finite, for `max_points < 1`, for a mass that is not positive, and for a start that fails the index test.
 """
 function irc(
-        evaluator::E, hessian_evaluator::HE, ts::Molecule{T}; step::Real = 0.10, max_points::Integer = 30,
+        evaluator::E, hessian_evaluator::HE, ts::Molecule{T}; step::Real = 0.1, max_points::Integer = 30,
         direction::Symbol = :both, hessian::Symbol = :exact, grad_tol::Real = 5.0e-4,
         branch_evaluator::BE = nothing, energy_tol::Real = 1.0e-6,
     ) where {T <: AbstractFloat, E, HE, BE}
