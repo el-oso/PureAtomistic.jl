@@ -4,8 +4,9 @@
 # More item names can follow as arguments.
 cd "$(dirname "$0")/../.." || exit 2
 git log --oneline -1
-# The changed Julia files are formatted (runic takes about a second for them).
-files=$(git diff --name-only --diff-filter=d origin/main -- '*.jl')
+# The changed Julia files are formatted (runic takes about a second for them; Pkg installs it in ~/.julia/bin).
+PATH="$PATH:$HOME/.julia/bin"
+files=$(git diff --name-only --diff-filter=d origin/main -- '*.jl') || echo "no origin/main in this clone: the formatting is not checked"
 [ -z "$files" ] || runic --check $files || exit 4
 julia --project=QuantumEngine/test -e 'using Pkg; Pkg.instantiate()' || exit 3
 export QUANTUMENGINE_CHECKS=1
