@@ -125,6 +125,8 @@ end
     @test homa(mol; bonds = [(j, i) for (i, j) in reverse(ring)])[1].ring == default[1].ring
     @test homa(mol; bonds = OffsetVector(ring, -3))[1].ring == default[1].ring
     @test homa(mol; bonds = view([ring; ring], 1:6))[1].ring == default[1].ring
+    # A bond given twice, also in both directions, counts once.
+    @test [r.ring for r in homa(mol; bonds = [ring; [(j, i) for (i, j) in ring]])] == [default[1].ring]
     @test homa(mol; bonds = [[i, j] for (i, j) in ring])[1].ring == default[1].ring
     # Atoms 7 to 12 are hydrogens: with the ring bonds missing there is no ring.
     @test isempty(homa(mol; bonds = ring[1:5]))

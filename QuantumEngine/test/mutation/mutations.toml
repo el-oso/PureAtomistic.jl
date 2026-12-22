@@ -2522,9 +2522,16 @@ expect = "ri exchange density: equals ri_exchange"
 [[mutation]]
 name = "homa-geo-sample-variance"
 file = "src/analysis/reactivity.jl"
-find = "geo = sum(d -> (d - m)^2, deltas) / n"
-replace = "geo = sum(d -> (d - m)^2, deltas) / (n - 1)"
+find = "geo += (deltas[k] - mean)^2 / m"
+replace = "geo += (deltas[k] - mean)^2 / (m - 1)"
 expect = "homa: pyridine"
+
+[[mutation]]
+name = "homa-ring-atoms-skipped"
+file = "src/analysis/reactivity.jl"
+find = "(start[u + 1] - start[u] > 1 &&"
+replace = "(start[u + 1] - start[u] > 2 &&"
+expect = "homa: bond input"
 
 [[mutation]]
 name = "homa-bond-factor"
