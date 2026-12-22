@@ -90,7 +90,7 @@
 "src/scf/options.jl" = ["scf_options_tests.jl"]
 "src/scf/orthogonal.jl" = ["scf_orthogonal_tests.jl"]
 "src/scf/population.jl" = ["scf_population_tests.jl", "scf_uhf_tests.jl"]
-"src/scf/response.jl" = ["scf_response_tests.jl", "solvation_hessian_tests.jl"]
+"src/scf/response.jl" = ["scf_response_tests.jl", "solvation_hessian_tests.jl", "response_tda_tests.jl", "scf_stability_tests.jl"]
 "src/scf/results.jl" = ["scf_options_tests.jl"]
 "src/scf/rohf.jl" = ["scf_rohf_tests.jl"]
 "src/scf/sad.jl" = ["scf_sad_tests.jl"]
