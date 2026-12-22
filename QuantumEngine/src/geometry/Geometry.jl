@@ -36,7 +36,7 @@ using ..Input: Input, ConstraintKind, FreezeAtom, FreezeBond, FreezeAngle
 using ..System: Atom, Molecule, basis_element
 using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_KCAL
 using ..IO: Logger, Silent, check_outputs, fmt_exp, fmt_fixed, fmt_int, fmt_str, log_path, output_base, write_xyz
-using ..SCF: SCF, DirectJK, EigenWorkspace, HartreeFock, KohnShamWord, PackedJK, RIJ, RIJK, RIK, symmetric_eigen!
+using ..SCF: SCF, DirectJK, EigenWorkspace, HartreeFock, KohnShamWord, PackedJK, RIJ, RIJK, RIK, WithSolvation, symmetric_eigen!
 using ..Gradients: Gradients, Evaluator
 using ..Basis: BasisSet, build_basis
 

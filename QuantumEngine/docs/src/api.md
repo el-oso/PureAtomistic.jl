@@ -107,6 +107,7 @@ QuantumEngine.Input.NoSolvation
 QuantumEngine.Input.PCM
 QuantumEngine.Input.SMD
 QuantumEngine.Input.PCMSurface
+QuantumEngine.Input.PCMSwitching
 QuantumEngine.Input.VdwSurface
 QuantumEngine.Input.SASSurface
 QuantumEngine.Input.SMDSurface
@@ -151,6 +152,7 @@ QuantumEngine.Input.Solvent
 QuantumEngine.Input.SolventRow
 QuantumEngine.Input.solvent_index
 QuantumEngine.Input.shipped_solvents
+QuantumEngine.Input.solvent_table
 QuantumEngine.Input.parse_solvents
 QuantumEngine.Input.check_solvents
 QuantumEngine.Input.vdw_kernel_word
@@ -162,6 +164,7 @@ QuantumEngine.Input.compute_mode_word
 QuantumEngine.Input.diis_word
 QuantumEngine.Input.population_word
 QuantumEngine.Input.surface_word
+QuantumEngine.Input.switching_word
 QuantumEngine.Input.accepted_run_modes
 QuantumEngine.Input.accepted_methods
 QuantumEngine.Input.accepted_solvation_models
@@ -175,6 +178,7 @@ QuantumEngine.Input.accepted_compute_modes
 QuantumEngine.Input.accepted_diis_methods
 QuantumEngine.Input.accepted_populations
 QuantumEngine.Input.accepted_surfaces
+QuantumEngine.Input.accepted_switchings
 ```
 
 ## Modules
@@ -190,6 +194,7 @@ QuantumEngine.Basis
 QuantumEngine.Integrals
 QuantumEngine.Integrals.Special
 QuantumEngine.DFT
+QuantumEngine.Solvation
 QuantumEngine.Gradients
 QuantumEngine.Geometry
 QuantumEngine.Vibrations
@@ -491,6 +496,18 @@ QuantumEngine.Integrals.dipole_derivative!
 QuantumEngine.Integrals.fock_derivative!
 ```
 
+The electrostatic potential of a density at many points, with its adjoint and its derivatives:
+
+```@docs
+QuantumEngine.Integrals.PotentialWorkspace
+QuantumEngine.Integrals.compute_integrals!
+QuantumEngine.Integrals.potential!
+QuantumEngine.Integrals.potential_fock!
+QuantumEngine.Integrals.field!
+QuantumEngine.Integrals.potential_gradient!
+Base.close(::QuantumEngine.Integrals.PotentialWorkspace)
+```
+
 Threaded workspaces and direct density-fitting contexts keep their worker threads until `close`.
 
 ```@docs
@@ -506,6 +523,23 @@ See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 ```@docs
 QuantumEngine.Integrals.Special.erf
 QuantumEngine.Integrals.Special.erfc
+```
+
+## Solvation
+
+```@docs
+QuantumEngine.Solvation.CavityOptions
+QuantumEngine.Solvation.Cavity
+QuantumEngine.Solvation.build_cavity
+QuantumEngine.Solvation.CPCM
+QuantumEngine.Solvation.solve_charges!
+QuantumEngine.Solvation.solvation_workspace
+QuantumEngine.Solvation.solvation_fock!
+QuantumEngine.Solvation.solvation_response!
+QuantumEngine.Solvation.solvation_gradient!
+QuantumEngine.Solvation.surface_areas
+QuantumEngine.Solvation.AreaWorkspace
+QuantumEngine.Solvation.surface_area_gradient!
 ```
 
 ## Correlation

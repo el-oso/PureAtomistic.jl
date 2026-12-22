@@ -10,9 +10,9 @@ const NEB_NEWTON_BELOW = 1.0e-2
 function _input_evaluator(stage::F, jk, plan, inp::Input.InputFile, options, nworkers::Int, memory_limit_bytes::Int) where {F}
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
     if iszero(plan.word)
-        return stage(() -> Evaluator(HartreeFock(jk), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes))
+        return stage(() -> Evaluator(WithSolvation(HartreeFock(jk), plan.solvation), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes))
     end
-    method = KohnShamWord(plan.word, jk; grid = plan.grid)
+    method = WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation)
     return stage(() -> Evaluator(method, inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes))
 end
 

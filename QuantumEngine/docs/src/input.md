@@ -106,9 +106,9 @@ error.
   multiplicity line.
 - **Solvation** does not depend on the order of its lines. The model is the `solvation` word if
   given; otherwise `solvent` gives SMD and `epsilon` alone gives PCM. Under PCM, `epsilon`,
-  `pcm_radii` and `pcm_grid` apply; under SMD, `solvent`, `pcm_grid` and `epsilon` apply, and
+  `pcm_radii`, `pcm_grid` and `pcm_switching` apply; under SMD, `solvent`, `pcm_grid`, `pcm_switching` and `epsilon` apply, and
   `epsilon` replaces the dielectric constant of the solvent (`custom_epsilon == true`). `solvent`
-  with `solvation pcm`, `pcm_radii` under SMD, `pcm_radii` or `pcm_grid` without a model, and any
+  with `solvation pcm`, `pcm_radii` under SMD, `pcm_radii`, `pcm_grid` or `pcm_switching` without a model, and any
   solvation option with `solvation none` are errors.
 - `f12_gamma` and `f12_model` need `f12 true` or an F12 method (`mp2-f12`, `ccsd-f12`,
   `ccsd(t)-f12` and their spellings).
@@ -172,6 +172,7 @@ parses as a non-finite number (`nan`, `inf`, `1e500`) is `:nonfinite` and keeps 
 | `epsilon` | 78.39 | 78.39 | `:number_fallback` / `:missing_value` |
 | `pcm_radii` | 1.2, under PCM only | 1.2, likewise | `:number_fallback` / `:missing_value` |
 | `pcm_grid` | 110 | 110 | `:number_fallback` / `:missing_value` |
+| `pcm_switching` | `none` | `none` | `:unknown_value` / `:missing_value` |
 | `output` | — | `""` | `:missing_value` |
 | `vdw_kernel` | `nothing` | `nothing` | `:unknown_value` / `:missing_value` |
 | `kpath` | — | an empty list | `:missing_value` |
@@ -268,7 +269,7 @@ The values are those of the field of `InputFile` named in the last column. Notat
 | `admm`; `admm_basis` | `Bool`; `word` | `admm`; `admm_basis` |
 | `ecp`, `use_ecp`; `ecp_name` | `true`, `false` or a name (which sets `use_ecp`); `word` (sets `use_ecp`) | `use_ecp`, `ecp_name` |
 | `vdw_kernel` | `d2`, `grimme-d2`, `d3`, `grimme-d3`, `d3bj`, `b97x-d`, `vv10`, `nl-vdw` | `vdw_kernel` |
-| `solvation`; `solvent`; `epsilon`, `dielectric`; `pcm_radii`, `radii_scaling`; `pcm_grid`, `smd_grid` | `pcm`, `true`, `smd`, `none`, `false`; a solvent; `Float`; `Float`; `Int` | `solvation` |
+| `solvation`; `solvent`; `epsilon`, `dielectric`; `pcm_radii`, `radii_scaling`; `pcm_grid`, `smd_grid`; `pcm_switching` | `pcm`, `true`, `smd`, `none`, `false`; a solvent; `Float`; `Float`; `Int`; `none`, `iswig` | `solvation` |
 | `output`; `verbosity` | `word`; `Int` | `output`; `verbosity` |
 | `export_molden`, `export_cube`, `export_wfx` | `Bool` | `export_molden`, `export_cube`, `export_wfx` |
 | `population`, `pop_analysis` | `1+` of `mulliken`, `lowdin` | `population` |
@@ -360,8 +361,8 @@ listed is converted.
 | `scf.use_dmft` (fallback `use_dmft`) | Boolean | `use_dmft` |
 | `scf.dmft_options`, else `dmft`, else `scf.dmft` | a map of `temperature` (number), `n_matsubara`, `n_bath` (integers ≥ 0), `u_map`, `j_map` (maps of element symbol to number) | `dmft_temperature`, `dmft_n_freq`, `dmft_n_bath`, `dmft_u`, `dmft_j` |
 | `solvation.model`, else `solvation.pcm`, else `solvation.smd` (one of them) | `pcm` or `smd`; Boolean; Boolean | `solvation.model` |
-| `solvation` under SMD: `solvent`, `grid_order`, `probe_radius` | a solvent word; integer ≥ 0; number in Å | `solvation` |
-| `solvation` under PCM: `epsilon`, `radii_scaling`, `grid_order`, `surface` | number; number; integer ≥ 0; `vdw`, `sas` or `smd` | `solvation` |
+| `solvation` under SMD: `solvent`, `grid_order`, `probe_radius`, `switching` | a solvent word; integer ≥ 0; number in Å; `none` or `iswig` | `solvation` |
+| `solvation` under PCM: `epsilon`, `radii_scaling`, `grid_order`, `surface`, `switching` | number; number; integer ≥ 0; `vdw`, `sas` or `smd`; `none` or `iswig` | `solvation` |
 | `oniom`: `high`, `low`, `model_atoms`, `model_charge`, `model_multiplicity` | method words; 0-based indices; integer in the `Int32` range (outside it as for `charge`); integer ≥ 0 | `oniom` (any `oniom` value asks for ONIOM) |
 | `tddft`: `num_states`, `method`, `soc`, `triplets` | integer ≥ 0; a TDDFT method word; Boolean; Boolean | `tddft_states`, `tddft_method`, `compute_soc`, `tddft_triplets` |
 | `exports`: `molden`, `cube`, `wfx` | Boolean | `export_molden`, `export_cube`, `export_wfx` |
@@ -394,7 +395,7 @@ no field holds.
 | `:yaml_lattice_row` | a lattice row that is not 3 values | `lattice[2]: expected 3 numbers` | a row of zeros |
 | `:yaml_both_keys` | a key and its fallback (`scf.max_iter` and `max_iterations`), `geometry` and `atoms`, `gpu` and `compute_mode`, `position` and `x`, two of `model`, `pcm`, `smd` | `` `scf.max_iter` and `max_iterations` are both given; give one `` | as the oracle reads them: the key, or the fallback when the key is absent (for a scalar key, also when the key has another type); `compute_mode` after `gpu`; `position` before `x`, `y`, `z`; `model`, then `pcm`, then `smd` |
 | `:yaml_list_length` | `field` of other than 3 values; `lattice`, `pbc` or `kpoints` of other than 3; a `position` of more than 3 | `scf.field: expected 3 numbers, got 2` | `field`: the first 3, ignored when shorter; `position`: the first 3; the others ignored |
-| `:yaml_unknown_value` | an unknown word of `vdw_kernel`, `compute_mode`, `diis_method`, `population`, `irc_direction`, `tddft.method`, `solvation.model` | ``unknown value `d9` for `vdw_kernel` `` | `nothing`; unchanged; CDIIS; the default list; Both; TDA; no solvation |
+| `:yaml_unknown_value` | an unknown word of `vdw_kernel`, `compute_mode`, `diis_method`, `population`, `irc_direction`, `tddft.method`, `solvation.model`, `solvation.switching` | ``unknown value `d9` for `vdw_kernel` `` | `nothing`; unchanged; CDIIS; the default list; Both; TDA; no solvation; no switching |
 | `:nonfinite` | `"damping": 1e400` | `scf.damping: expected a finite number, got Inf` | the value |
 
 An entry of `pbc` that is not a Boolean is `:yaml_wrong_type` and reads as true, an entry of

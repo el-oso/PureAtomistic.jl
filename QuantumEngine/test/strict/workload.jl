@@ -857,8 +857,9 @@ function workload_part_2(io, sym, w)
     In.Solvent("water"; solvents = In.shipped_solvents())
     In.accepted_solvents(In.shipped_solvents())
     In.check_solvents(In.shipped_solvents())
-    In.parse_solvents("water,h2o 78.36\nmethanol 32.61 # c\n")
-    for bad in ("water", "water x", "Water 78.36", "water 1.0")
+    In.solvent_table()
+    In.parse_solvents("water,h2o 78.355 1.3328 0.82 0.35 103.62 0 0\nmethanol 32.613 1.3288 0.43 0.47 31.77 0 0 # c\n")
+    for bad in ("water", "water x 1 0 0 0 0 0", "Water 78.36 1 0 0 0 0 0", "water 1.0 1 0 0 0 0 0")
         try
             In.parse_solvents(bad)
         catch e
@@ -866,7 +867,7 @@ function workload_part_2(io, sym, w)
             showerror(io, e)
         end
     end
-    for f in (() -> In.Solvent("lava"), () -> In.Solvent(:x, 1.0), () -> In.SolventRow(String[], In.WATER))
+    for f in (() -> In.Solvent("lava"), () -> In.Solvent(:x, 1.0, 1, 0, 0, 0, 0, 0), () -> In.SolventRow(String[], In.WATER))
         try
             f()
         catch e
@@ -876,7 +877,7 @@ function workload_part_2(io, sym, w)
     words = (
         In.run_mode_word, In.solvation_word, In.vdw_kernel_word, In.tddft_method_word,
         In.grid_word, In.irc_direction_word, In.thermostat_word, In.compute_mode_word, In.diis_word, In.population_word,
-        In.surface_word,
+        In.surface_word, In.switching_word,
     )
     for w in ("Opt", sym("Di-chloro_methane"), "unknown")
         foreach(f -> f(w), words)
@@ -892,7 +893,7 @@ function workload_part_2(io, sym, w)
         f -> f(), (
             In.accepted_run_modes, In.accepted_methods, In.accepted_solvation_models, In.accepted_solvents,
             In.accepted_vdw_kernels, In.accepted_tddft_methods, In.accepted_grids, In.accepted_irc_directions, In.accepted_thermostats,
-            In.accepted_compute_modes, In.accepted_diis_methods, In.accepted_populations, In.accepted_surfaces,
+            In.accepted_compute_modes, In.accepted_diis_methods, In.accepted_populations, In.accepted_surfaces, In.accepted_switchings,
         )
     )
     # The `.inp` parser on an input with every keyword and block, through its default and its
@@ -3355,6 +3356,105 @@ function workload_dynamics(io)
     return nothing
 end
 
+# The solvated Fock builders and runs, restricted and unrestricted, hard and smooth, with the integrals in
+# core and not, serial and threaded, on matrices and views, and the inert model, in Float64 and Float32.
+function workload_solvated_scf()
+    S = QuantumEngine.SCF
+    Sol = QuantumEngine.Solvation
+    hf = S.HartreeFock(S.PackedJK())
+    for T in (Float64, Float32)
+        mol = Molecule([Atom("H", T[0, 0, 0]), Atom("H", T[0, 0, 1.4])])
+        # A threaded one-electron workspace takes a molecule in Float64.
+        mol64 = Molecule([Atom(a.symbol, Float64.(a.position)) for a in mol.atoms])
+        bs = QuantumEngine.build_basis(mol, "sto-3g", T)
+        inert = QuantumEngine.Gradients.Evaluator(S.WithSolvation(hf, S.SolvationOptions()), "sto-3g"; scf_options = S.SCFOptions{T}(; max_iterations = 30))
+        QuantumEngine.Vibrations.hessian(inert, mol; response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
+        SH = (QuantumEngine.Integrals.overlap(bs), QuantumEngine.Integrals.core_hamiltonian(bs, mol))
+        for switching in (:none, :iswig), (ref, N) in ((S.RestrictedReference(), 1), (S.UnrestrictedReference(), 2))
+            o = S.SolvationOptions(; model = :cpcm, cavity = Sol.CavityOptions(; order = 26, switching))
+            if N == 2
+                # Newton steps from the first iteration on, with the response integrals in core and not.
+                h3 = Molecule([Atom("H", T[0, 0, 0]), Atom("H", T[0, 0, 1.4]), Atom("H", T[0, 0, 3.2])]; multiplicity = 2)
+                b3 = QuantumEngine.build_basis(h3, "sto-3g", T)
+                for r in (ref, S.RestrictedOpenReference()), memory_limit_bytes in (10^8, 1000)
+                    options = S.SCFOptions{T}(; max_iterations = 50, newton_below = 10, memory_limit_bytes)
+                    S.run_scf(r, h3, b3, S.WithSolvation(hf, o); options)
+                end
+            end
+            for m in (S.WithSolvation(hf, o), S.WithSolvation(hf, S.SolvationOptions()), S.WithField(S.WithSolvation(hf, o), SVector(0.0, 0.0, 0.1)))
+                S.run_scf(ref, mol, bs, m; options = S.SCFOptions{T}(; max_iterations = 30))
+                m isa S.WithField || QuantumEngine.Gradients.Evaluator(m, "sto-3g"; scf_options = S.SCFOptions{T}(; max_iterations = 30), nworkers = 2)(mol64)
+                for (nworkers, memory_limit_bytes) in ((1, 10^6), (2, 10^6), (2, 500))
+                    m isa S.WithField && continue
+                    close(QuantumEngine.Gradients._gradient_builder(m, ref, bs, mol, zeros(T, 2, 2), nworkers, memory_limit_bytes, 1))
+                    b = S.fock_builder(m, ref, bs, mol, SH...; nworkers, memory_limit_bytes)
+                    P, C, occ = ntuple(_ -> ones(T, 2, 2) / 4, N), ntuple(_ -> ones(T, 2, 2), N), ntuple(_ -> ones(T, 2), N)
+                    F = ntuple(_ -> zeros(T, 2, 2), N)
+                    S.fock!(F, b, P, C, occ)
+                    v(A) = view(A, axes(A)...)
+                    S.fock!(map(v, F), b, map(v, P), map(v, C), map(v, occ))
+                    S.exact_exchange(b)
+                    QuantumEngine.Integrals.park!(b)
+                    QuantumEngine.Integrals.unpark!(b)
+                    close(b)
+                end
+            end
+        end
+    end
+    return nothing
+end
+
+# The potential of a density at points and its adjoint, field and gradient, in core and not, serial and
+# threaded, on arrays and views, with s to d shells, in Float64 and Float32.
+function workload_potential()
+    I = QuantumEngine.Integrals
+    for T in (Float64, Float32)
+        mol = Molecule([Atom("O", T[0, 0, 0]), Atom("H", T[0, 0, 1.8])])
+        bs = QuantumEngine.build_basis(mol, "6-31g*", T)
+        X, P = T[0 1 2; 3 0 1; 1 1 4], zeros(T, bs.nao, bs.nao)
+        for memory_limit_bytes in (10^6, 0), nworkers in (1, 2)
+            ws = I.PotentialWorkspace(bs, 3; nworkers, memory_limit_bytes)
+            for a in (identity, A -> view(A, axes(A)...))
+                v = I.potential!(a(zeros(T, 3)), bs, a(P), a(X), ws)
+                I.potential_fock!(a(zeros(T, bs.nao, bs.nao)), bs, v, a(X), ws)
+                I.field!(a(zeros(T, 3, 3)), bs, a(P), a(X), ws)
+                I.potential_gradient!(a(zeros(T, 2, 3)), bs, a(P), v, a(X), ws)
+            end
+            close(ws)
+        end
+    end
+    return nothing
+end
+
+# The cavities and surface charges of `Solvation`, hard and smooth, with each choice of radii, on a
+# vector and a view of the potential, serial and threaded, in Float64 and Float32.
+function workload_solvation()
+    Sol = QuantumEngine.Solvation
+    for T in (Float64, Float32)
+        mol = Molecule([Atom("O", T[0, 0, 0]), Atom("H", T[0, 0, 1.8]), Atom("H@", T[0, 1.8, 0])])
+        for switching in (:none, :iswig), radii in (:bondi, :sas, T[3, 2, 2])
+            cavity = Sol.build_cavity(mol, Sol.CavityOptions(; radii, order = 6, switching))
+            pcm = Sol.CPCM(cavity, 80; nworkers = 2)
+            V = ones(T, length(pcm.q))
+            Sol.solve_charges!(pcm, V)
+            Sol.solve_charges!(pcm, view(V, :))
+            areas = Sol.surface_areas(mol, T[3, 2, 2], 6; switching)
+            aws = Sol.AreaWorkspace(6, 3, T)
+            Sol.surface_area_gradient!(zeros(T, 3, 3), areas, mol, T[3, 2, 2], aws)
+            Sol.surface_area_gradient!(view(zeros(T, 3, 3), :, :), view(areas, :), mol, view(T[3, 2, 2], :), aws)
+            bs = QuantumEngine.build_basis(mol, "sto-3g", T)
+            ws = Sol.solvation_workspace(pcm, bs; memory_limit_bytes = 0)
+            for a in (identity, A -> view(A, axes(A)...))
+                P, F = a(ones(T, bs.nao, bs.nao)), a(zeros(T, bs.nao, bs.nao))
+                Sol.solvation_fock!(F, pcm, bs, P, mol, ws)
+                Sol.solvation_gradient!(a(zeros(T, 3, 3)), pcm, bs, P, mol, ws)
+            end
+        end
+        Sol.build_cavity(mol, Sol.CavityOptions(; scale = 1.1, order = 6), T === Float64 ? Float32 : Float64)
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -3378,5 +3478,8 @@ function run_workload()
     part("analysis", workload_analysis, io)
     part("geometry_input", workload_geometry_input)
     part("dynamics", workload_dynamics, io)
+    part("potential", workload_potential)
+    part("solvation", workload_solvation)
+    part("solvated_scf", workload_solvated_scf)
     return part("9", workload_part_9, io)
 end

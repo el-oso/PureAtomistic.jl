@@ -53,7 +53,8 @@
 # QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`. `measure` times the
 # kernels of `QE_DFT_ROW_KERNELS` on the `dft` and `gradients` rows and the kernels of
 # `QE_GEOMETRY_KERNELS` and `opt_total` (`OPT_VARIANTS`) on the `geometry` rows of `qe_geometry_runs`
-# (`geometry_arm.jl`), and `neb_total` (`QE_NEB_KERNELS`) on the H3 row.
+# (`geometry_arm.jl`), `neb_total` (`QE_NEB_KERNELS`) on the H3 row, and the kernels of `QE_SOLVATION_KERNELS` on the
+# `solvation` rows (`solvation_arm.jl`).
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` and `--functional none` for
@@ -76,6 +77,7 @@
 
 include(joinpath(@__DIR__, "common.jl"))
 include(joinpath(@__DIR__, "geometry_arm.jl"))
+include(joinpath(@__DIR__, "solvation_arm.jl"))
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
 using QuantumEngine: DFT, Dynamics, Units
@@ -202,6 +204,9 @@ const QE_VIB_KERNELS = ("frequencies", "thermo")
 # their gradients differ by the convergence of the two SCFs.
 const QE_DYNAMICS_KERNELS = ("md_total", "vacf", "vdos")
 const MD_ENERGY_TOL = 1.0e-7
+
+# The QuantumEngine kernels of the solvation rows `measure` times against the oracle's cache (`solvation_arm.jl`).
+const QE_SOLVATION_KERNELS = ("scf_pcm", "pcm_setup", "pcm_first", "pcm_iter", "g_pcm", "sasa", "cds_gradient")
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
 # from an xyz file of `oracle_cases` in 6-31G.
@@ -475,6 +480,9 @@ const ORACLE_DEFECT_CHECKS = (
     ("g_xc_uks", nothing, "o2"),
     ("thermo", nothing, "water"),
     ("mp2", "def2-svp-jkfit", "o2"),
+    # Different surface, values not compared: the oracle's finite differences of hard-cut areas against the analytic
+    # gradient of the smooth ones, which the item "surface areas: gradient" checks.
+    ("cds_gradient", nothing, "water"), ("cds_gradient", nothing, "benzene"),
 )
 
 function aux_basis(mol, name::AbstractString)
@@ -868,7 +876,7 @@ function _arm(args, io::IO = stdout)
     blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SOLVATION_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
@@ -1198,6 +1206,9 @@ function _arm(args, io::IO = stdout)
             mn, md, count, checks = vibrations_kernel(kernel, mol, reps)
         elseif kernel in QE_DYNAMICS_KERNELS
             mn, md, count, checks = dynamics_kernel(kernel, mol, basisname, args, threads, reps)
+        elseif kernel in QE_SOLVATION_KERNELS
+            conv = parse(Float64, getopt(args, "scf-convergence", "1e-10"))
+            mn, md, count, checks = solvation_kernel(kernel, mol, bs, P, g.S, g.H, conv, threads, reps)
         elseif kernel in QE_OPT_KERNELS
             # The whole `optimize` call per sample; the evaluator is built in each call, so no density
             # guess carries over between samples. The variants differ in optimizer and stopping rule.
@@ -1735,6 +1746,9 @@ const NO_QE_ARM = (
 
 # The geometry runs `measure` times: every row but `ts_total` and `irc_total`, which `measure` does not time.
 qe_geometry_runs() = [r for r in geometry_runs() if !(only(r.kernels) in ("ts_total", "irc_total"))]
+
+# The solvation runs `measure` times: the rows of `QE_SOLVATION_KERNELS`.
+qe_solvation_runs() = [r for r in solvation_runs() if all(in(QE_SOLVATION_KERNELS), r.kernels)]
 
 # The QuantumEngine kernels that time the oracle kernels `ks` of a run: `opt_total` is timed by each
 # of `OPT_VARIANTS`, the others by their own arm.
@@ -2674,7 +2688,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -2683,7 +2697,7 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs()],
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs(); qe_solvation_runs()],
         functional
     )
     isempty(selected) &&

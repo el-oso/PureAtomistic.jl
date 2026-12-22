@@ -49,6 +49,7 @@
 "src/integrals/one_electron.jl" = ["one_electron_tests.jl", "scf_float32_tests.jl"]
 "src/integrals/packed.jl" = ["packed_tests.jl"]
 "src/integrals/perturbed.jl" = ["integrals_perturbed_tests.jl"]
+"src/integrals/potential.jl" = ["integrals_potential_tests.jl"]
 "src/integrals/properties.jl" = ["properties_tests.jl"]
 "src/integrals/ri.jl" = ["ri_tests.jl"]
 "src/integrals/second_contract.jl" = ["integrals_second_contract_tests.jl"]
@@ -75,6 +76,12 @@
 "src/scf/stability.jl" = ["scf_stability_tests.jl"]
 "src/scf/stabilize.jl" = ["scf_restart_tests.jl", "scf_stabilize_tests.jl"]
 "src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_restart_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
+"src/scf/solvation.jl" = ["solvation_fock_tests.jl"]
+"src/solvation/cavity.jl" = ["solvation_cavity_tests.jl", "solvation_cpcm_tests.jl"]
+"src/solvation/cpcm.jl" = ["solvation_cpcm_tests.jl"]
+"src/solvation/fock.jl" = ["solvation_fock_tests.jl", "solvation_gradient_tests.jl"]
+"src/solvation/gradient.jl" = ["solvation_gradient_tests.jl"]
+"src/solvation/smd.jl" = ["solvation_smd_tests.jl"]
 "src/system/System.jl" = ["dft_density_tests.jl", "system_tests.jl"]
 "src/units/Units.jl" = ["units_tests.jl"]
 "src/vibrations/analysis.jl" = ["vibrations_analysis_tests.jl"]
@@ -1288,8 +1295,8 @@ expect = "dft input: unavailable functionals"
 [[mutation]]
 name = "input-solvation-unchecked"
 file = "src/scf/input.jl"
-find = 'inp.solvation.model === Input.NoSolvation ||'
-replace = 'true ||'
+find = 'inp.solvation.model === Input.SMD &&'
+replace = 'false &&'
 expect = "input: solvation"
 
 [[mutation]]
@@ -2840,3 +2847,122 @@ file = "src/analysis/basins.jl"
 find = "N == 1 && (traces ./= 2)"
 replace = "N == 1 && (traces ./= 4)"
 expect = "basins: h2"
+
+# The potential of a density at points.
+
+[[mutation]]
+name = "potential-field-sign"
+file = "src/integrals/potential.jl"
+find = "job.E[ax, n] -= d[ax]"
+replace = "job.E[ax, n] += d[ax]"
+expect = "potential: (field and gradient|translation)"
+
+[[mutation]]
+name = "potential-density-offdiagonal-halved"
+file = "src/integrals/potential.jl"
+find = "job.p[k + ν] = T(P[o1 + μ, o2 + ν]) + T(P[o1 + ν, o2 + μ])"
+replace = "job.p[k + ν] = T(P[o1 + μ, o2 + ν])"
+expect = "potential: matches esp_matrix"
+
+[[mutation]]
+name = "potential-stale-points"
+file = "src/integrals/potential.jl"
+find = """        job.points[i] = y
+        ws.filled[] = false"""
+replace = """        job.points[i] = y"""
+expect = "potential: fock transpose"
+
+[[mutation]]
+name = "potential-bra-share"
+file = "src/integrals/potential.jl"
+find = "job.pairgrad[ax, pij] = both[ax] - ket[ax]"
+replace = "job.pairgrad[ax, pij] = both[ax]"
+expect = "potential: (field and gradient|translation)"
+
+# The cavity and the charges on it.
+
+[[mutation]]
+name = "cpcm-self-factor"
+file = "src/solvation/cpcm.jl"
+find = "const HARD_SELF_FACTOR = 1.07"
+replace = "const HARD_SELF_FACTOR = 1.08"
+expect = "cpcm: gauss law"
+
+[[mutation]]
+name = "cpcm-epsilon-factor"
+file = "src/solvation/cpcm.jl"
+find = "T(1 - inv(Float64(epsilon)))"
+replace = "T((epsilon - 1) / (epsilon + 0.5))"
+expect = "cpcm: born"
+
+[[mutation]]
+name = "cavity-switching-far-side-dropped"
+file = "src/solvation/cavity.jl"
+find = "1 - (_erf(ζ * (R - r)) + _erf(ζ * (R + r))) / 2"
+replace = "1 - _erf(ζ * (R - r)) / 2"
+expect = "cavity: two spheres"
+
+[[mutation]]
+name = "cavity-hard-margin-sign"
+file = "src/solvation/cavity.jl"
+find = "r2 < radii[j]^2 - _cover_margin(radii[j])"
+replace = "r2 < radii[j]^2 + _cover_margin(radii[j])"
+expect = "cavity: coincident points"
+
+# The solvated Fock matrix, its response and the gradient.
+
+[[mutation]]
+name = "solvation-point-charges-dropped"
+file = "src/solvation/fock.jl"
+find = "x += T(c.charge) / sqrt"
+replace = "x += 0 * T(c.charge) / sqrt"
+expect = "(pcm: Float32 and point charges|solvation gradient: (component|uhf))"
+
+[[mutation]]
+name = "solvation-gradient-switching-dropped"
+file = "src/solvation/gradient.jl"
+find = "c = -pcm.q[j]^2 * _self_interaction(cavity, j) / (2 * pcm.f)"
+replace = "c = -0 * pcm.q[j]^2 * _self_interaction(cavity, j) / (2 * pcm.f)"
+expect = "solvation gradient: (smooth|component)"
+
+[[mutation]]
+name = "solvation-gradient-f-dropped"
+file = "src/solvation/gradient.jl"
+find = "_add_row!(G, b, -(q[j] / pcm.f) * force)"
+replace = "_add_row!(G, b, -q[j] * force)"
+expect = "solvation gradient: (smooth|fixed points|component)"
+
+[[mutation]]
+name = "solvation-second-spin-dropped"
+file = "src/scf/solvation.jl"
+find = "_accumulate!(Pt, Pin[σ])"
+replace = "_accumulate!(Pt, zero(Pin[σ]))"
+expect = "pcm: uhf"
+
+[[mutation]]
+name = "surface-areas-margin-of-neighbors"
+file = "src/solvation/smd.jl"
+find = "t = (R^2 + sum(abs2, d) - Rj^2 + _cover_margin(Rj)) / 2R"
+replace = "t = (R^2 + sum(abs2, d) + _cover_margin(Rj)) / 2R"
+expect = "surface areas: (two spheres|oracle parity)"
+
+[[mutation]]
+name = "surface-area-gradient-rollback-dropped"
+file = "src/solvation/smd.jl"
+find = "n = start"
+replace = "n = n"
+expect = "surface areas: gradient"
+
+[[mutation]]
+name = "surface-area-gradient-product-of-all"
+file = "src/solvation/smd.jl"
+find = "x *= ifelse(l == m, one(T), f[l])"
+replace = "x *= f[l]"
+expect = "surface areas: gradient"
+
+[[mutation]]
+name = "newton-solvent-response-dropped"
+file = "src/scf/newton.jl"
+find = "_accumulate!(ws.J[σ], b.G)"
+replace = "_accumulate!(ws.J[σ], zero(b.G))"
+expect = "newton: hessian in a solvent"

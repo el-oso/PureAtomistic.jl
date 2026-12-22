@@ -46,7 +46,7 @@ that makes it), or does not need it. The gradient is `+dE/dR` in Ha/bohr through
 
 | oracle | file and line | QuantumEngine |
 |---|---|---|
-| `compute_gradient_result` sums nuclear repulsion, one-electron (T + V), Pulay, XC, two-electron, PCM and SMD-CDS terms | `gradients/total.rs:13-96`, sum `:89-93` | ports the sum of the first five; the components are kept apart (`GradientResult`), solvation is step 11's |
+| `compute_gradient_result` sums nuclear repulsion, one-electron (T + V), Pulay, XC, two-electron, PCM and SMD-CDS terms | `gradients/total.rs:13-96`, sum `:89-93` | ports the sum but for the SMD surface term; the components are kept apart (`GradientResult`) |
 | a result with a β density is sent to `uhf::uhf_gradient` | `gradients/total.rs:39`, `:73-76` | ports: restricted and unrestricted share one assembly with `W^α + W^β` and both spin densities |
 | the XC gradient is computed before the restricted/unrestricted branch, with the total density passed as the α density; for an unrestricted result it is discarded and `uhf_gradient` computes it again with `P_α = P − P_β` | `gradients/total.rs:30-34`, `gradients/uhf.rs:20`, `:40-44` | not needed: one XC gradient per call. The oracle's unrestricted DFT gradient time holds two XC gradients |
 | `n_occ = Σ Z / 2` (integer division) for the restricted W, ignoring the charge | `gradients/total.rs:25-27` | deviates: W from the SCF result's occupations and orbital energies. The oracle's W is wrong for a closed-shell anion (Σ Z odd, one orbital short) and a dication (Σ Z even, one orbital too many); for a closed-shell monocation such as H3O⁺, Σ Z is odd and `(Σ Z) ÷ 2` equals the occupied count, so its gradient is not affected |
@@ -127,11 +127,12 @@ for `RIJ`, `RIJK` and `RIK`); `gradient` builds and closes the workspace for one
 - the Pulay term with `W = Σ_σ Σ_i n_i ε_i C_i C_iᵀ` from the stored orbital energies and occupations
   of each spin channel, so a run with a level shift or smearing is differentiated with the energies it
   stored (the occupied orbitals are the ones with a nonzero occupation, not the first `n/2`);
-- the two-electron term of the J/K path of the builder, with the exchange fraction of the builder.
+- the two-electron term of the J/K path of the builder, with the exchange fraction of the builder;
+- in a solvent, the solvation term at the density of the run (see [Solvation](solvation.md)).
 
 The `xc` and `xc_weight` components are zero for a Hartree–Fock builder. The occupations of each channel
 must sum to its electron count (the total for a restricted result), or an `ArgumentError` is thrown. A
-builder of any other type (a method decorator, an ECP) throws an `ArgumentError` rather than return the
+builder of any other type (a field, a Hubbard U, an ECP) throws an `ArgumentError` rather than return the
 gradient of a different energy. The workspace holds one `natom × 3` buffer, three `nao × nao` matrices
 and an `nao × 2nao` scratch next to those of its one- and two-electron parts; `gradient!` does not
 allocate. The `nworkers` of the workspace are those of the one-electron terms; the two-electron term runs

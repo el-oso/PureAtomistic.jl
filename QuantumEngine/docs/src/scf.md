@@ -587,7 +587,7 @@ The SAD starts reach a state 0.008 to 0.017 Ha below the default-guess runs and 
 ### Newton steps
 
 With `newton_below = x > 0`, an unrestricted or restricted open-shell Hartree–Fock run (`HartreeFock`
-on any J/K path, no smearing; other references and methods are refused when the state is built) iterates by Roothaan–DIIS
+on any J/K path, in a solvent or not, no smearing; other references and methods are refused when the state is built) iterates by Roothaan–DIIS
 until an iteration has `‖FPS − SPF‖ < x`, and from the next iteration on by Newton steps on the orbital
 rotations. A step takes the idempotent densities of the current orbitals `C`, builds `F_α`, `F_β`,
 and forms the orbital gradient `g = 2 C_oᵀ F C_v` of each channel (`dE/dκ_ia` of the rotation
@@ -1497,7 +1497,7 @@ never writes it.
 
 An input that asks for what is not built throws `NotImplemented` before anything is computed, naming
 the specification section: a method other than Hartree–Fock (`05-dft`), an effective core potential
-(`14-embedding §ECP`), solvation (`11-solvation`), dispersion (`14-embedding §dispersion`), DMFT
+(`14-embedding §ECP`), SMD solvation (`11-solvation §SMD`), dispersion (`14-embedding §dispersion`), DMFT
 (`09-post-hf §DMFT`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
 (`16-gpu`), a lattice (`15-planewaves`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
 
@@ -1925,6 +1925,9 @@ QuantumEngine.SCF.WithField
 QuantumEngine.SCF.FieldBuilder
 QuantumEngine.SCF.WithHubbard
 QuantumEngine.SCF.HubbardBuilder
+QuantumEngine.SCF.WithSolvation
+QuantumEngine.SCF.SolvationOptions
+QuantumEngine.SCF.SolvationBuilder
 QuantumEngine.SCF.KohnSham
 QuantumEngine.SCF.KohnShamWord
 QuantumEngine.SCF.KSBuilder

@@ -1,7 +1,55 @@
 # Solvation
 
-The conductor-like polarizable-continuum model (C-PCM) and SMD are not written yet. This page records
-the oracle's solvation code and the data captured from it.
+`QuantumEngine.Solvation` puts a molecule into a conductor-like polarizable continuum (C-PCM). The solute
+sits in a cavity, the union of atomic spheres; outside it the solvent is a medium of relative permittivity ε. The
+solvent responds with charges on the surface of the cavity, which are computed in every iteration of the
+self-consistent field. The SMD model is not implemented.
+
+```julia
+using QuantumEngine.SCF, QuantumEngine.Solvation
+options = SolvationOptions(; model = :cpcm, epsilon = 78.39, cavity = CavityOptions(; switching = :iswig))
+r = run_scf(RestrictedReference(), mol, bs, WithSolvation(HartreeFock(PackedJK()), options))
+r.energy_components.solvation
+```
+
+In an input file: `solvation pcm`, with `epsilon`, `pcm_radii` (the scale of the radii), `pcm_grid` (the points
+per sphere) and `pcm_switching`; see [Input files](input.md).
+
+## Equations
+
+With `V_i` the electrostatic potential of the nuclei, the external point charges and the electrons at the surface point
+`s_i`, the charges solve `A q = −f V`, `f = (ε − 1)/ε`, and the solvation energy is `G = ½ q·V`. The derivative of `G`
+with respect to the density matrix, `−Σ_i q_i ⟨μ|1/|r − s_i||ν⟩`, is added to the Fock matrix of each spin. `G` is the
+stationary value of `q·V + qᵀA q/(2f)` over the charges, so its nuclear gradient at a fixed density is
+`qᵀ dV + qᵀ dA q/(2f)`, without a response of the charges.
+
+The potential at the points is linear in the density. Its integrals are computed once per geometry when they fit the memory
+limit of the run, `nao(nao + 1)/2` numbers per point, and an iteration then costs two matrix–vector products and one
+solve with the factor of `A`. Above the limit they are computed in every iteration, and the workers of the run are
+split between them and the Coulomb and exchange matrices.
+
+## The two cavities
+
+Each sphere carries the points of a Lebedev rule (`order`, 110 by default). The radii are Bondi's times 1.2; the
+main-group elements that Bondi does not list take the radii of Mantina et al. (J. Phys. Chem. A 113, 5806 (2009)), and an element
+in neither table needs `radii`, one radius per atom.
+
+- `switching = :none`, the default and the oracle's cavity: a point inside another sphere is left out, and the charges are
+  points, `A_ij = 1/r_ij`, `A_ii = 1.07 √(4π/a_i)`. The energy jumps when a geometry change covers or uncovers a point, by 1e-6
+  to 1e-5 Ha in the scan of H2 of the item "pcm: smooth scan"; the gradient is the one at a fixed set of points. Points of two
+  spheres can come so close that `A` is indefinite (water at 110 points is such a case); the equations still have a
+  unique solution.
+- `switching = :iswig`, the discretization of Lange and Herbert (J. Chem. Phys. 133, 244111 (2010)): the charges are Gaussians, and a
+  smooth function switches each one off as another sphere covers it. The energy is continuous, and the gradient is that of
+  the energy. Use it for geometry optimizations and scans. For water in HF/6-31G** it gives the published −6.93 kcal/mol
+  (item "pcm: published").
+
+## Correlation energies
+
+An MP2 or double-hybrid energy in a solvent follows the PTE scheme ("perturbation theory on the energy only"): the
+correlation energy of the solvated orbitals and orbital energies is added to the energy of the solvated run, and the
+surface charges do not respond to it. The oracle does the same (`runners/single_point.rs:75-109`, `scf/scf_cycle.rs:391`).
+The run logs the scheme. There is no gradient: an input that asks for one throws `NotImplemented`.
 
 ## The oracle's solvation code
 
@@ -12,7 +60,7 @@ that commit.
 | Oracle code | What it does | QuantumEngine |
 |---|---|---|
 | `solvation/mod.rs:33-42` | Defaults: ε 78.39, van der Waals spheres times 1.2, 110 points per sphere | Same |
-| `solvation/grid.rs:22-30` | Lebedev orders 6, 14, 26, 50, 110, 302; any other number means 110 | Same orders; another number is an error |
+| `solvation/grid.rs:22-30` | Lebedev orders 6, 14, 26, 50, 110, 302; any other number means 110 | Differs: every order of `DFT.lebedev_orders`, and an error for another number |
 | `solvation/grid.rs:33-39` | Radii: Bondi times the scale, `(Bondi + 1.4 Å)` times the scale (`sas`), or the SMD radii (`smd`) | Same |
 | `solvation/grid.rs:88-114` | Radii of H to Ca; 1.50 Å for every heavier element, Zn and Cu included | Differs: Bondi's 1.39 and 1.40 Å for Zn and Cu, and an error for an element without a radius |
 | `solvation/grid.rs:55-70` | A point is dropped when it lies inside another sphere by more than 1e-8 bohr² in the squared distance | Same for the hard cavity; a smooth cavity is an option |
@@ -23,9 +71,9 @@ that commit.
 | `solvation/pcm.rs:183-193` | Fock contribution `Σ_i q_i ⟨μ|−1/|r − s_i||ν⟩` | Same |
 | `solvation/pcm.rs:202-341` | Gradient at fixed charges, points moving with their atoms; no term for points that appear or vanish | Same for the hard cavity |
 | `scf/scf_cycle.rs:459-482`, `scf/uhf.rs:183-210` | One update of the charges per iteration from the total density; the same matrix is added to both spins | Same |
-| `vibrations/hessian.rs:63-94` | Frequencies in solvent: central differences of solvated gradients | Differs: analytic second derivatives |
+| `vibrations/hessian.rs:63-94` | Frequencies in solvent: central differences of solvated gradients | Not built: a Hessian in a solvent throws `NotImplemented` |
 | `solvation/smd.rs:84-278` | 19 solvents. The surface tension is stored as `x · 14.3932` with x in mN/m, as cal mol⁻¹ Å⁻² | Defect: 1 mN/m is 1.43932 cal mol⁻¹ Å⁻² (10⁻²³ J Å⁻² · 6.02214·10²³ mol⁻¹ / 4.184 J cal⁻¹), so every stored value is ten times too large (water 1036.17 against 103.62) |
-| `solvation/smd.rs:358-388` | SMD radii per element, without the dependence of O on the solvent's acidity | Differs: the published radii |
+| `solvation/smd.rs:358-388` | SMD radii per element, without the dependence of O on the solvent's acidity | Not built: `solvation smd` throws `NotImplemented` |
 | `solvation/smd.rs:403-463` | Surface areas on the SMD radii plus 0.4 Å, with the hard cut | Same as the parity option |
 | `solvation/smd.rs:473-548` | Surface tension per element from a linear table without a source and without the pair terms of the published model; the stored solvent tension divided by 100 | Defect |
 | `solvation/smd.rs:600-628` | Gradient of the surface term by central differences (1e-4 bohr) of hard-cut areas | Defect: the areas are constant between jumps, so the differences see only points that cross a surface |

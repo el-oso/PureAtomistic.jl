@@ -70,8 +70,8 @@ function _check_input_built(inp::Input.InputFile)
     inp.use_ecp && throw(
         NotImplemented("14-embedding §ECP", "an effective core potential is requested; the core Hamiltonian has no ECP terms")
     )
-    inp.solvation.model === Input.NoSolvation ||
-        throw(NotImplemented("11-solvation", @msg("solvation model $(Symbol(inp.solvation.model)) is requested")))
+    inp.solvation.model === Input.SMD &&
+        throw(NotImplemented("11-solvation §SMD", "the SMD solvation model is requested; its published parameters are not in this build"))
     (inp.dispersion || inp.vdw_kernel !== nothing) &&
         throw(NotImplemented("14-embedding §dispersion", "a dispersion correction is requested"))
     inp.use_dmft && throw(NotImplemented("09-post-hf §DMFT", "dynamical mean-field theory is requested"))
@@ -150,7 +150,9 @@ Without density fitting the path is `PackedJK` when the packed integral store an
 hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, each
 applied U logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
 `bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
-[`WithField`](@ref) in that field, logged at `Normal` too.
+[`WithField`](@ref) in that field, logged at `Normal` too. With the solvation model `pcm` the method, so
+decorated, is in the solvent of [`WithSolvation`](@ref): the C-PCM of the input's `epsilon`, `radii_scaling`, `grid_order`,
+`surface` and `switching`, logged at `Normal` with, after the run, the line `  Solv Energy:` of the oracle.
 
 The starting guess is that of `inp.guess`: `:default` [`DefaultGuess`](@ref), `:gwh`
 [`GWHGuess`](@ref), `:core` [`CoreGuess`](@ref), and `:sad` [`SADGuess`](@ref) with the per-atom
@@ -182,11 +184,13 @@ parts in the auxiliary basis of the input (`def2-universal-jkfit` by default, wh
 oracle's def2-SVP-JKFIT name resolves to) with the default frozen core of `mol`, scaled by
 `(1, 1)` for MP2 and by the functional's `(c_os, c_ss)` for a double hybrid. The summary's `energy` is the total and its
 `correlation_energy` the added term. A restricted-open reference, a Hubbard U or an electric field with
-either throws an `ArgumentError`.
+either throws an `ArgumentError`. In a solvent the correlation energy is that of the orbitals and orbital energies
+of the solvated run, added to its energy (the PTE scheme, perturbation theory on the energy only: the surface charges do not
+respond to the correlation), which is logged at `Normal`.
 
 Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), the other
-correlated methods and RPA (`"09-post-hf"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), solvation
-(`"11-solvation"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
+correlated methods and RPA (`"09-post-hf"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), SMD
+solvation (`"11-solvation §SMD"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
 lattice (`"15-planewaves"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
@@ -202,6 +206,8 @@ function scf_from_input(
     correlated = !(iszero(c[1]) && iszero(c[2]))
     E_pt2 = Ref(zero(T))
     plan = _input_plan(inp, mol, bs, logger, correlated)
+    correlated && plan.solvation.model !== :none &&
+        log_print(logger, Normal, "scf: correlation in the solvent by the PTE scheme: the solvated orbitals and orbital energies, no response of the surface charges")
     # One callback type for every method: each type of it would compile every later stage again.
     summary = _stage_reference(plan, inp, mol, bs, logger, options, cancel) do result
         f(result)::Nothing
@@ -219,13 +225,14 @@ _pt2_term(::SCFResult{RestrictedOpenReference, N, T}, c, mol, bs, aux, nworkers)
     throw(ArgumentError("scf: a correlation energy needs a restricted or unrestricted reference"))
 
 # What the input fixes once per run, as values of one type each: the Hubbard U, the field, the
-# index of the Kohn–Sham word (0 for Hartree–Fock and MP2), the grid, and the auxiliary basis as
+# index of the Kohn–Sham word (0 for Hartree–Fock and MP2), the grid, the solvation, and the auxiliary basis as
 # a vector of one element when density fitting or a correlation energy needs it, else of none.
 struct _InputPlan{T <: AbstractFloat}
     hubbard::Vector{Pair{String, Float64}}
     field::SVector{3, Float64}
     word::Int
     grid::AtomicGridSpec
+    solvation::SolvationOptions
     aux::Vector{BasisSet{T}}
 end
 
@@ -236,7 +243,7 @@ function _input_plan(inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logge
     grid = hf ? grid_level_spec(1) : grid_level_spec(inp.grid_level)
     needs_aux = correlated || inp.use_ri_j || inp.use_ri_k
     aux = needs_aux ? [_aux_basis(inp, mol, T, logger)] : BasisSet{T}[]
-    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), _input_field(inp, logger), word, grid, aux)
+    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), _input_field(inp, logger), word, grid, _input_solvation(inp, logger), aux)
 end
 
 # The Hubbard U of the input (an empty set when off). Each U is converted from eV as the oracle
@@ -266,6 +273,17 @@ function _input_field(inp::Input.InputFile, logger::Logger)
     isnothing(field) && return zero(SVector{3, Float64})
     log_print(logger, Normal, @msg("scf: uniform electric field ($(field[1]), $(field[2]), $(field[3])) au"))
     return SVector{3, Float64}(field)
+end
+
+# The solvation of the input, the inert model when it asks for none.
+function _input_solvation(inp::Input.InputFile, logger::Logger)
+    s = inp.solvation
+    s.model === Input.PCM || return SolvationOptions()
+    radii = s.surface === Input.VdwSurface ? :bondi : s.surface === Input.SASSurface ? :sas : :smd
+    switching = s.switching === Input.ISWIG ? :iswig : :none
+    cavity = CavityOptions(; radii, scale = s.radii_scaling, order = s.grid_order, switching)
+    log_print(logger, Normal, @msg("scf: C-PCM solvation, epsilon $(s.epsilon), $(s.grid_order) points per sphere, switching $(switching)"))
+    return SolvationOptions(; model = :cpcm, s.epsilon, cavity)
 end
 
 # The reference of the input, then the starting guess, which has the reference's spin channels.
@@ -346,16 +364,16 @@ function _restart_guess(
 end
 
 # The one place the method's type is chosen: Hartree–Fock, or Kohn–Sham with the plan's word and
-# grid, each decorated with the plan's Hubbard U and field.
+# grid, each decorated with the plan's Hubbard U, field and solvation.
 function _stage_leaf(
         f::F, ref::AbstractReference, path::AbstractJKPath, start::StartGuess, plan::_InputPlan{T}, mol::Molecule,
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     if iszero(plan.word)
-        method = WithField(WithHubbard(HartreeFock(path), plan.hubbard), plan.field)
+        method = WithSolvation(WithField(WithHubbard(HartreeFock(path), plan.hubbard), plan.field), plan.solvation)
         return _stage_run(f, ref, method, start, mol, bs, logger, options, cancel)
     end
-    method = WithField(WithHubbard(KohnShamWord(plan.word, path; grid = plan.grid), plan.hubbard), plan.field)
+    method = WithSolvation(WithField(WithHubbard(KohnShamWord(plan.word, path; grid = plan.grid), plan.hubbard), plan.field), plan.solvation)
     return _stage_run(f, ref, method, start, mol, bs, logger, options, cancel)
 end
 
@@ -378,10 +396,12 @@ function _input_guess(
 end
 
 function _stage_run(
-        f::F, ref::AbstractReference, method::AbstractMethod, guess::StartGuess, mol::Molecule, bs::BasisSet{T},
+        f::F, ref::AbstractReference, method::WithSolvation, guess::StartGuess, mol::Molecule, bs::BasisSet{T},
         logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     result = run_scf(ref, mol, bs, method; options, guess, logger, cancel)
+    method.options.model === :none ||
+        log_print(logger, Normal, "  Solv Energy:   " * fmt_fixed(Float64(result.energy_components.solvation), 20, 12) * " Hartree")
     f(result)::Nothing
     return SCFSummary{T}(result.energy, result.iterations, result.n_alpha, result.n_beta, nspin(ref))
 end

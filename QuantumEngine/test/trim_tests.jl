@@ -153,6 +153,11 @@
             const HUB64 = HubbardBuilder{Float64, HFD64}
             const StHub64 = SCFState{Float64, RestrictedReference, 1, HUB64}
             const UtHub64 = SCFState{Float64, UnrestrictedReference, 2, HUB64}
+            using QuantumEngine.Solvation: Cavity, CavityOptions, CPCM, build_cavity, solvation_fock!, solvation_response!, solvation_gradient!,
+                surface_areas, surface_area_gradient!, AreaWorkspace
+            new_cpcm(cavity, epsilon, nworkers) = CPCM(cavity, epsilon; nworkers)
+            areas_kw(mol, radii, order, switching) = surface_areas(mol, radii, order; switching)
+            const PWS{T} = QuantumEngine.Integrals.PotentialWorkspace{T}
             using QuantumEngine.SCF: RIBuilder, RIJ, RIJK, RIK
             ri_k_builder(m, ref, bs, mol, S, H, w, mem, mo) = fock_builder(m, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes = mem, max_occupied = mo)
             const RIJ64 = RIBuilder{Float64, RIJ{BasisSet{Float64}}, Ctx64, JKW}
@@ -798,6 +803,17 @@
         QuantumEngine.SCF.exact_exchange(HUB64),
         QuantumEngine.SCF.on_iteration!(HUB64, Matrix{Float64}, Matrix{Float64}, Int),
         Base.close(HUB64),
+        # The solvent: the cavity, its charges, and their coupling to a density in Float64 and Float32.
+        build_cavity(Mol, CavityOptions),
+        build_cavity(Mol, CavityOptions, Type{Float32}),
+        new_cpcm(Cavity{Float64}, Float64, Int),
+        new_cpcm(Cavity{Float32}, Float64, Int),
+        solvation_fock!(Matrix{Float64}, CPCM{Float64}, BasisSet{Float64}, Matrix{Float64}, Mol, PWS{Float64}),
+        solvation_fock!(Matrix{Float32}, CPCM{Float32}, BasisSet{Float32}, Matrix{Float32}, Mol, PWS{Float32}),
+        solvation_response!(Matrix{Float64}, CPCM{Float64}, BasisSet{Float64}, Matrix{Float64}, PWS{Float64}),
+        solvation_gradient!(Matrix{Float64}, CPCM{Float64}, BasisSet{Float64}, Matrix{Float64}, Mol, PWS{Float64}),
+        areas_kw(Mol, Vector{Float64}, Int, Symbol),
+        surface_area_gradient!(Matrix{Float64}, Vector{Float64}, Mol, Vector{Float64}, AreaWorkspace{Float64}),
         new_state(RestrictedReference, Mol, BasisSet{Float64}, WHD, SCFOptions{Float64}),
         new_state(UnrestrictedReference, Mol, BasisSet{Float64}, WHD, SCFOptions{Float64}),
         QuantumEngine.SCF.scf_step!(StHub64),
