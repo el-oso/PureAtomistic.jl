@@ -21,7 +21,9 @@ const TABLES = ("source", "constants", "params", "params.arrays", "define", "thr
 const FRAMES = (:general, :lda_x, :lda_c, :gga_x, :gga_c, :gga_k, :mgga_x, :mix)
 const ENERGY_KEYS = ("energy_per_particle", "energy_per_volume")
 const SPIN_ENERGY_KEYS = ("spin_energy", "spin_enhancement_x", "spin_enhancement_k")
-const POTENTIAL_KEY = "spin_potential"
+# A potential without an energy: per spin, and one for both spins from total inputs.
+const SPIN_POTENTIAL_KEY = "spin_potential"
+const TOTAL_POTENTIAL_KEY = "potential"
 const EXCHANGE_KINDS = ("erf", "erfgau", "yukawa")
 const NONLOCAL_KINDS = ("vv10", "rvv10")
 const CALLS_1 = (
@@ -631,14 +633,16 @@ function check_result!(errs::Vector{String}, doc::Doc, frame::Symbol, channel::S
     result = strings_of!(errs, get(doc, "result", Table()), "result")
     single = (frame === :lda_x || frame === :lda_c || frame === :gga_c) ? "energy_per_particle" : "enhancement"
     for k in sort!(collect(keys(result)))
-        spin = frame === :general && (k in SPIN_ENERGY_KEYS || k == POTENTIAL_KEY)
-        known = frame === :general ? (spin || k in ENERGY_KEYS) : k == single
+        spin = frame === :general && (k in SPIN_ENERGY_KEYS || k == SPIN_POTENTIAL_KEY)
+        known = frame === :general ? (spin || k in ENERGY_KEYS || k == TOTAL_POTENTIAL_KEY) : k == single
         known || push!(errs, "[result]: unknown key `$k` for frame `$frame`")
         check_value!(errs, result[k], "[result].$k", spin ? channel : total, false)
     end
     if frame === :general
         isempty(result) && push!(errs, "[result]: frame `general` needs an energy or a potential")
-        haskey(result, POTENTIAL_KEY) && length(result) > 1 && push!(errs, "[result]: `$POTENTIAL_KEY` stands alone")
+        for k in (SPIN_POTENTIAL_KEY, TOTAL_POTENTIAL_KEY)
+            haskey(result, k) && length(result) > 1 && push!(errs, "[result]: `$k` stands alone")
+        end
     else
         haskey(result, single) || push!(errs, "[result]: missing key `$single` required by frame `$frame`")
     end

@@ -111,6 +111,8 @@ end
     @test has(general("Fx_s = ", "Fx = "), "does not end in _s")
     @test has(general("frame = \"general\"", "frame = \"general\"\ndimension = 2\nexternal = [\"nope\"]"), "`nope` is not in [params]")
     @test has(general("spin_enhancement_x = ", "spin_potential = "), "stands alone")
+    @test isempty(general("[result]\nspin_enhancement_x = \"Fx_s\"\nenergy_per_volume = \"ess_a + ess_b + eos * poly(gos * xav2 / (1 + gos * xav2), cop)\"", "[result]\npotential = \"n * eos\""))
+    @test has(general("[result]", "[result]\npotential = \"n\""), "stands alone")
     @test has(general("[define]", "[variant.v]\nlibxc = \"v\"\nid = 2\ncx = [\"1\"]\n[define]"), "the shape differs")
     @test has(general("checked = \"libxc\"", "checked = \"paper\""), "needs its DOI")
     @test has(general("[source]\ndoi = []\nchecked = \"libxc\"\n", ""), "missing table [source]")
