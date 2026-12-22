@@ -240,6 +240,30 @@ end
     @test Set(SCF._val_symbol.(KOHN_SHAM_WORDS)) == Set(w for (w, f) in families if f in (:lda, :gga, :mgga))
 end
 
+# A double hybrid as a registry word on H2/STO-3G: the word's PT2 fractions are the typed functional's, the
+# restricted and unrestricted references add the density-fitted PT2 energy, and an open-shell restricted
+# reference refuses the PT2 term.
+@testitem "ks word: double hybrid on h2" setup = [Fixtures, KSCheck] begin
+    using QuantumEngine: build_basis, SCF
+    using QuantumEngine.System: Molecule, Atom
+    using QuantumEngine.Errors: NotImplemented
+    using QuantumEngine.DFT: pt2
+    using QuantumEngine.SCF: KohnShamWord, KOHN_SHAM_WORDS, run_scf, PackedJK, correlation_energy
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, RestrictedOpenReference
+    mol = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.4])])
+    bs = build_basis(mol, "sto-3g")
+    aux = build_basis(mol, "def2-universal-jkfit")
+    i = findfirst(v -> SCF._val_symbol(v) === :b2plyp, KOHN_SHAM_WORDS)
+    c = SCF._word_pt2(KOHN_SHAM_WORDS, i, 1)
+    @test c == map(Float64, pt2(KSCheck.spec(:b2plyp)))
+    for ref in (RestrictedReference(), UnrestrictedReference())
+        r = run_scf(ref, mol, bs, KohnShamWord(i, PackedJK()); options = KSCheck.OPTIONS)
+        @test r.iterations > 0
+        @test correlation_energy(r, c, mol, bs, aux, 1) < 0
+    end
+    @test_throws NotImplemented run_scf(RestrictedOpenReference(), mol, bs, KohnShamWord(i, PackedJK()); options = KSCheck.OPTIONS)
+end
+
 @testitem "ks: constructors hold the StrictMode policy" tags = [:checks] begin
     using QuantumEngine.SCF: KohnSham, KohnShamWord, PackedJK
     using QuantumEngine.DFT: AtomicGridSpec, resolve_functional

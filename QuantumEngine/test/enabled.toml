@@ -3,6 +3,7 @@
 # (QUANTUMENGINE_ALL_TESTS=1) bypass the list. An item is added back only when the coverage gate
 # names a gap it closes and it fits the 10 s item budget under CI conditions.
 items = [
+    "ks word: double hybrid on h2",
     "drpa: closed form",
     "drpa: rhf equals uhf",
     "drpa: small systems",

@@ -168,7 +168,7 @@ end
 end
 
 @testitem "md input: refused runs" setup = [MDInput] begin
-    using QuantumEngine.Dynamics: _run_settings
+    using QuantumEngine.Dynamics: _run_settings, md_from_input
     using QuantumEngine.Input: parse_input
     settings(path; output = nothing) = _run_settings(path, parse_input(path).input, output)
     mktempdir() do dir
@@ -185,6 +185,7 @@ end
         @test read(xyz, String) == "2\nh2\nH 0 0 0\nH 0 0 0.8\n"
         write(path, "run md\nmethod hf\n" * h2)
         @test_throws "would overwrite the input file" settings(path; output = path)
+        @test_throws "would overwrite the input file" md_from_input(path; output = path)
         @test_throws "two outputs of the run have the name" settings(path; output = joinpath(dir, "b.xyz"))
         @test sort(readdir(dir)) == ["a.inp", "m.xyz"]
     end
