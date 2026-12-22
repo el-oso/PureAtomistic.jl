@@ -71,20 +71,21 @@ end
 # energy, which the kernel does not hold.
 _check_term(::Nothing) = nothing
 _check_term(t::XCTerm) = _check_pt2(XCSpec(t.ws.name, t.ws.job.f, t.ws.family))
-_check_term(_) = _word_response()
-function _check_pt2(spec::XCSpec)
-    c = pt2(spec)
+_check_term(t::XCSumTerm) = _check_word(t.which)
+_check_pt2(spec::XCSpec) = _refuse_pt2(pt2(spec), spec.name)
+# The functional of a `KohnShamWord`, its number among `KOHN_SHAM_WORDS`.
+_check_word(which::Int) = _refuse_pt2(_word_pt2(KOHN_SHAM_WORDS, which, 1), _word_name(KOHN_SHAM_WORDS, which, 1))
+function _refuse_pt2(c::Tuple{Real, Real}, name::Symbol)
     (iszero(c[1]) && iszero(c[2])) ||
-        throw(NotImplemented("10 §double hybrids", @msg("response: the functional $(spec.name) has a PT2 term, whose part of the response is not built")))
+        throw(NotImplemented("10 §double hybrids", @msg("response: the functional $(name) has a PT2 term, whose part of the response is not built")))
     return nothing
 end
-_word_response() = throw(NotImplemented("10 §Kohn-Sham input", "response: the response of a functional chosen at run time (KohnShamWord) is not built; KohnSham is"))
 
 # The same refusals for the method of a run, before its self-consistent field.
 _check_method(::HartreeFock) = nothing
 _check_method(m::KohnSham) = _check_pt2(m.spec)
 _check_method(m::WithSolvation) = _check_method(m.method)
-_check_method(::KohnShamWord) = _word_response()
+_check_method(m::KohnShamWord) = _check_word(m.word)
 _check_method(m::AbstractMethod) = throw(NotImplemented("10 §response", @msg("response: the response of $(nameof(typeof(m))) is not built")))
 
 # The converged result of the evaluator's `method` at `mol` and the Fock builder of the run, whose workers have stopped (`_idle_builder`). What the

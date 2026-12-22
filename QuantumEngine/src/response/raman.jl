@@ -248,8 +248,8 @@ function _field_derivatives(scf::SCFResult{R, N, T}, builder, ev::Evaluator{T}, 
 end
 
 # The field kernel of an exchange-correlation term on the grid of the run, on as many workers as the memory limit holds.
-function _field_kernel(t::XCTerm{T}, bs::BasisSet, mol::Molecule, nworkers::Int, nspin::Int, memory_limit_bytes::Int) where {T}
-    grid = t.ws.job.grid
+function _field_kernel(t::XCWorkspace{T}, bs::BasisSet, mol::Molecule, nworkers::Int, nspin::Int, memory_limit_bytes::Int) where {T}
+    grid = t.job.grid
     bytes(w) = xc_field_bytes(T, bs.nao, length(mol.atoms), grid.max_batch; nworkers = w, nspin)
     w = nworkers
     while w > 1 && bytes(w) > memory_limit_bytes
@@ -257,12 +257,14 @@ function _field_kernel(t::XCTerm{T}, bs::BasisSet, mol::Molecule, nworkers::Int,
     end
     bytes(w) <= memory_limit_bytes ||
         throw(ArgumentError(@msg("response: the field derivatives of the functional need $(Int(bytes(1))) bytes, above memory_limit_bytes = $(memory_limit_bytes)")))
-    return XCFieldWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), grid, bs, mol; nworkers = w, nspin)
+    return XCFieldWorkspace(XCSpec(t.name, t.job.f, t.family), grid, bs, mol; nworkers = w, nspin)
 end
 
 # `g^ij` per spin; nothing for Hartree–Fock.
 _second_potential(::Nothing, scf::SCFResult, fr::FieldResponse, ev::Evaluator, mol::Molecule, bs::BasisSet) = nothing
-function _second_potential(t::XCTerm, scf::SCFResult{R, N, T}, fr::FieldResponse{T, N}, ev::Evaluator, mol::Molecule, bs::BasisSet{T}) where {R, N, T}
+_second_potential(t::XCTerm, a...) = _second_potential(t.ws, a...)
+_second_potential(t::XCSumTerm, a...) = _on_slot(ws -> _second_potential(ws, a...), t.slots, t.which, 1)
+function _second_potential(t::XCWorkspace, scf::SCFResult{R, N, T}, fr::FieldResponse{T, N}, ev::Evaluator, mol::Molecule, bs::BasisSet{T}) where {R, N, T}
     V = ntuple(_ -> zeros(T, bs.nao, bs.nao, 6), Val(N))
     ws = _field_kernel(t, bs, mol, ev.nworkers, N, ev.memory_limit_bytes)
     try
@@ -274,7 +276,9 @@ function _second_potential(t::XCTerm, scf::SCFResult{R, N, T}, fr::FieldResponse
 end
 
 # `E_xc^{x,ij}` for the six pairs.
-function _xc_field(t::XCTerm, scf::SCFResult{R, N, T}, fr::FieldResponse{T, N}, second::FieldSecondOrder{T, N}, ev::Evaluator, mol::Molecule, bs::BasisSet{T}) where {R, N, T}
+_xc_field(t::XCTerm, a...) = _xc_field(t.ws, a...)
+_xc_field(t::XCSumTerm, a...) = _on_slot(ws -> _xc_field(ws, a...), t.slots, t.which, 1)
+function _xc_field(t::XCWorkspace, scf::SCFResult{R, N, T}, fr::FieldResponse{T, N}, second::FieldSecondOrder{T, N}, ev::Evaluator, mol::Molecule, bs::BasisSet{T}) where {R, N, T}
     G = zeros(T, length(mol.atoms), 3, 6)
     ws = _field_kernel(t, bs, mol, ev.nworkers, N, ev.memory_limit_bytes)
     try

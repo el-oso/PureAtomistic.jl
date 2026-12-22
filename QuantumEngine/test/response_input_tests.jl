@@ -86,12 +86,18 @@ end
         peaks = readlines(joinpath(dir, "h2.uv_peaks.csv"))
         @test length(peaks) == 3
         @test parse(Float64, split(peaks[2], ',')[2]) ≈ r.oscillator_strengths[1] atol = 5.0e-9
+        # The kernel of a functional that the input names lowers the first singlet and the first triplet, which lie in this order; the values are those of
+        # "tddft from input: kohn-sham".
+        write(path, replace(text, "method hf" => "method pbe"))
+        k = tddft_from_input(path)
+        @test k.triplet_energies[1] < k.excitation_energies[1] < r.excitation_energies[1]
         # Everything below is refused before a file is written.
         foreach(n -> rm(joinpath(dir, n)), setdiff(names, ["h2.inp"]))
         for (from, to, err) in (
                 ("run tddft", "run tddft\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
                 ("run tddft", "run tddft\ndispersion true", "excited states with a dispersion correction are not built"),
-                ("method hf", "method pbe", "are built for Hartree–Fock, not for the method pbe"),
+                ("method hf", "method mp2", "only the gradient and the geometry optimization take method mp2"),
+                ("method hf", "method b2plyp", "the gradient of a double-hybrid method is not built"),
                 ("tddft_triplets true", "tddft_method spin_flip", "spin flip starts from an unrestricted reference of high spin"),
                 ("tddft_triplets true", "tddft_triplets true\ntddft_method spin_flip\nmultiplicity 3", "tddft_triplets has no meaning for spin flip"),
                 ("method hf", "method uhf", "tddft_triplets needs a restricted reference"),
@@ -148,6 +154,27 @@ end
         he = go(input(Molecule([Atom("He", [0.0, 0.0, 0.0])]), "method hf"))
         @test isempty(he.excitation_energies) && he.energy < -2
         @test_throws "excited states in a solvent are not built" go(input(water, "method hf\nsolvation pcm"))
+    end
+end
+
+# A functional that the input names: the states of the same functional's own type, restricted with triplets and unrestricted.
+@testitem "tddft from input: kohn-sham" tags = [:checks] setup = [TDARef] begin
+    using QuantumEngine.Response: tddft_from_input
+    text = "run tddft\nnum_tddft_states 2\ntddft_triplets true\nscf_convergence 1e-10\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\nbasis 6-31g\nmethod pbe0\n"
+    atoms = [Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])]
+    mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        write(path, text)
+        r = tddft_from_input(path)
+        run = converged(Molecule(atoms); xc = :pbe0, basis = "6-31g")
+        @test r.energy ≈ run[1].energy atol = 1.0e-9
+        @test r.excitation_energies ≈ [e.energy for e in states(run; nstates = 2)] atol = 1.0e-6
+        @test r.triplet_energies ≈ [e.energy for e in states(run; nstates = 2, triplets = true)] atol = 1.0e-6
+        write(path, replace(text, "tddft_triplets true" => "multiplicity 3", "method pbe0" => "method pbe"))
+        r = tddft_from_input(path)
+        open_shell = converged(Molecule(atoms; multiplicity = 3); xc = :pbe, basis = "6-31g", ref = UnrestrictedReference())
+        @test r.energy ≈ open_shell[1].energy atol = 1.0e-9
+        @test r.excitation_energies ≈ [e.energy for e in states(open_shell; nstates = 2)] atol = 1.0e-6
     end
 end
 
@@ -210,7 +237,8 @@ end
         foreach(n -> rm(joinpath(dir, n)), [files; "h2.log"])
         for (from, to, err) in (
                 ("run_mode spectroscopy", "run_mode spectroscopy\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
-                ("method hf", "method pbe", "the spectra of an input file are built for Hartree–Fock, not for the method pbe"),
+                ("method hf", "method mp2", "only the gradient and the geometry optimization take method mp2"),
+                ("method hf", "method b2plyp", "the gradient of a double-hybrid method is not built"),
                 ("num_tddft_states 1", "num_tddft_states 0", "num_tddft_states must be at least 1"),
                 ("num_tddft_states 1", "num_tddft_states 1\ntddft_method rpa", "gives the singlets of the Tamm–Dancoff approximation"),
                 ("num_tddft_states 1", "num_tddft_states 1\ntddft_triplets true", "gives the singlets of the Tamm–Dancoff approximation"),
@@ -221,5 +249,23 @@ end
             @test_throws err spectroscopy_from_input(path)
             @test readdir(dir) == ["h2.inp"]
         end
+    end
+end
+
+# A functional that the input names, against the one of its own type.
+@testitem "spectroscopy from input: kohn-sham" tags = [:checks] setup = [TDARef] begin
+    using QuantumEngine.Response: spectroscopy_from_input, polarizability_gradient, raman_activities
+    using QuantumEngine.Vibrations: analyze, hessian
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.DFT: grid_level_spec, resolve_functional
+    using QuantumEngine.SCF: KohnSham, PackedJK
+    mol = Molecule([Atom("H", [0.0, 0.0, -0.673]), Atom("H", [0.0, 0.0, 0.673])])
+    pbe = Evaluator(KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK(); grid = grid_level_spec(1)), "6-31g"; scf_options = TIGHT)
+    mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        write(path, "run_mode spectroscopy\nnum_tddft_states 1\ngeometry bohr\nH 0 0 -0.673\nH 0 0 0.673\nend\nbasis 6-31g\nmethod pbe\n")
+        s = spectroscopy_from_input(path)
+        @test s.raman_activities ≈ raman_activities(polarizability_gradient(pbe, mol), analyze(hessian(pbe, mol), mol; average_masses = true)) rtol = 1.0e-5
+        @test s.excitation_energies ≈ [e.energy for e in states(converged(mol; xc = :pbe, basis = "6-31g"); nstates = 1)] atol = 1.0e-6
     end
 end

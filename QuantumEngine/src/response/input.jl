@@ -173,13 +173,14 @@ end
 
 # The run by the type of the input's method, so that a method whose response is not built is refused before anything is computed.
 _tddft_run(::AbstractMethod, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String) =
-    throw(NotImplemented("10 §Kohn-Sham input", @msg("response: the excited states of an input file are built for Hartree–Fock, not for the method $(lowercase(string(Symbol(inp.method.kind))))")))
+    throw(NotImplemented("10 §input", @msg("response: the excited states of an input file are built for Hartree–Fock and Kohn–Sham methods, not for the method $(lowercase(string(Symbol(inp.method.kind))))")))
 function _tddft_run(m::WithSolvation, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
     m.options.model === :none ||
         throw(NotImplemented("10 §solvent", "response: excited states in a solvent are not built: they need the response of the solvent's electrons alone"))
     return _tddft_run(m.method, ev, inp, mol, logfile)
 end
-function _tddft_run(m::HartreeFock, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+function _tddft_run(m::Union{HartreeFock, KohnShamWord}, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+    _check_method(m)
     bs = build_basis(mol, ev.basis, Float64)
     method = _method_for(m, mol, ev.aux, Float64)
     # One branch per reference, so that each call below is concretely typed.
@@ -262,8 +263,8 @@ The log goes to the file named by the input's `output` setting or `output` (`<in
 that the files' heading names; the oracle writes atomic units there and the opposite sign. The files are written when every result is there, over those of an earlier run. Spin flip with a functional without exact exchange takes the fraction 0.5, with a warning in the log.
 
 Throws, before anything is computed, an `ArgumentError` for another run mode, for an output that would overwrite the input, for no states, for smearing, and for spin flip or
-`tddft_triplets` on a reference that has no such states; and `NotImplemented` for `compute_soc`, a restart from a checkpoint, a solvent, an electric field, a Hubbard U, dispersion and a method other than
-Hartree–Fock. A run whose field or states do not converge, or whose reference is unstable for `rpa`, throws the errors of [`tddft`](@ref) and writes nothing.
+`tddft_triplets` on a reference that has no such states; and `NotImplemented` for `compute_soc`, a restart from a checkpoint, a solvent, an electric field, a Hubbard U, dispersion, a double hybrid and a method other than
+Hartree–Fock and Kohn–Sham. A run whose field or states do not converge, or whose reference is unstable for `rpa`, throws the errors of [`tddft`](@ref) and writes nothing.
 """
 function tddft_from_input(path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000)
     inp = Input.parse_input(path).input

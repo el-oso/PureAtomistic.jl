@@ -183,7 +183,7 @@ end
     V = Response._second_potential(st.builder.xc, scf, fr, ev, mol, bs)
     second = Response.field_second_order(op.rws, fr, scf; tol = 1.0e-10, potential = V)
     close(op)
-    ws = Response._field_kernel(st.builder.xc, bs, mol, 1, 1, 2^30)
+    ws = Response._field_kernel(st.builder.xc.ws, bs, mol, 1, 1, 2^30)
     xc_gradient_field!(zeros(2, 3, 6), ws, scf.density[1], fr.P[1], second.P[1])
     weights = ws.gradient[:, :, :, 2]
     without = copy(dα)
