@@ -400,8 +400,9 @@ end
             hist_pair(h, p, c, s, r) = rdf_histogram!(h, p, c, s, r; species_pair = ("Cu", "Cu"))
             msd_in(l, m, u, p, g, f) = msd!(l, m, u, p, g, f; dt = 1.0)
             rmsd_in_al(o, f, y) = rmsd!(o, f, y; align = true)
-            vacf_dt(l, c, f, m) = vacf!(l, c, f; masses = m, dt = 1.0)
-            vacf_t(l, c, f, m) = vacf!(l, c, f; masses = m)
+            vacf_dt(l, c, w, f, m) = vacf!(l, c, w, f; masses = m, dt = 1.0)
+            vacf_t(l, c, w, f, m) = vacf!(l, c, w, f; masses = m)
+            vacf_new(f, m, L) = vacf(f; masses = m, max_lag = L)
             spectrum_none(i, w, l, c) = velocity_spectrum!(i, w, l, c; window = :none)
         end,
         rdf(Vector{S64}, Float64, Int),
@@ -435,10 +436,13 @@ end
         rmsd!(Vector{Float64}, Vector{S64}, Matrix{Float64}),
         rmsd_in_al(Vector{Float64}, Vector{S64}, Matrix{Float64}),
         rmsd_in_al(Vector{Float32}, Vector{S32}, Matrix{Float32}),
-        vacf_dt(Vector{Float64}, Vector{Float64}, Vector{S64}, Vector{Float64}),
-        vacf_dt(Vector{Float32}, Vector{Float32}, Vector{S32}, Vector{Float32}),
-        vacf_t(Vector{Float64}, Vector{Float64}, Vector{Frame{Float64}}, Vector{Float64}),
-        vacf_t(Vector{Float64}, Vector{Float64}, TrajectoryReader, Vector{Float64}),
+        vacf_dt(Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{S64}, Vector{Float64}),
+        vacf_dt(Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{S32}, Vector{Float32}),
+        vacf_t(Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Frame{Float64}}, Vector{Float64}),
+        vacf_t(Vector{Float64}, Vector{Float64}, Vector{Float64}, TrajectoryReader, Vector{Float64}),
+        vacf_new(Vector{Frame{Float64}}, Vector{Float64}, Int),
+        vacf_new(TrajectoryReader, Vector{Float64}, Int),
+        velocity_spectrum(Vector{Float64}, Vector{Float64}, Vector{Float64}),
         velocity_spectrum!(Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}),
         spectrum_none(Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{Float32}),
     )
@@ -649,7 +653,7 @@ end
     for T in (Float64, Float32)
         fs = F.frames(F.waves(T), 60, 0.5)
         lag, c = zeros(T, 21), zeros(T, 21)
-        r = vacf!(lag, c, fs; masses = T.(m))
+        r = vacf!(lag, c, zeros(20_000), fs; masses = T.(m))
         @test r.lag_fs === lag && r.c === c
         @test c[1] == 1
         @test lag ≈ 0.5 .* (0:20) rtol = 4 * eps(T)
@@ -657,16 +661,25 @@ end
         @test maximum(abs, c .- F.reference(fs, T.(m), 20)) <= 64 * eps(T)
         # Only the ratios of the masses matter, and `dt` replaces the times of the frames.
         c2 = zeros(T, 21)
-        vacf!(lag, c2, fs; masses = T.(4 .* m), dt = 2.0)
+        vacf!(lag, c2, zeros(20_000), fs; masses = T.(4 .* m), dt = 2.0)
         @test c2 ≈ c rtol = 64 * eps(T)
         @test lag ≈ 2.0 .* (0:20) rtol = 4 * eps(T)
         # Views and frames of the trajectory type.
         vs = [F.VelocityFrame(view(hcat(f.velocities, f.velocities), :, 4:6), f.time) for f in fs]
-        @test vacf!(lag, c2, vs; masses = T.(m)).c == c
+        @test vacf!(lag, c2, zeros(20_000), vs; masses = T.(m)).c == c
         io = [Frame(["O", "H", "H"], zeros(T, 3, 3); velocities = f.velocities, time = f.time) for f in fs]
-        @test vacf!(lag, c2, io; masses = T.(m)).c == c
+        @test vacf!(lag, c2, zeros(20_000), io; masses = T.(m)).c == c
         # Frames on other indices.
-        @test vacf!(lag, c2, OffsetArray(fs, -7); masses = T.(m)).c == c
+        @test vacf!(lag, c2, zeros(20_000), OffsetArray(fs, -7); masses = T.(m)).c == c
+        # The buffer may be longer than needed; velocities and masses on other axes.
+        work = fill(T(NaN), 3 * 3 * 60 + 5)
+        @test vacf!(lag, c2, work, fs; masses = T.(m)).c == c
+        @test all(isnan, work[(end - 4):end])
+        # The allocating form, whose results have the element type of the velocities.
+        new = vacf(fs; masses = T.(m), max_lag = 20)
+        @test new.c == c && new.lag_fs == lag && eltype(new.c) === T
+        shifted = [F.VelocityFrame(OffsetArray(f.velocities, -1, 2), f.time) for f in fs]
+        @test vacf!(lag, c2, work, shifted; masses = OffsetArray(T.(m), 2)).c ≈ c rtol = 64 * eps(T)
     end
 end
 
@@ -681,7 +694,7 @@ end
     θ = ω * h
     C(τ) = (cos(θ * τ) + cos(θ * (N - 1)) * sin(θ * (N - τ)) / sin(θ) / (N - τ)) / 2
     lag, c = zeros(L + 1), zeros(L + 1)
-    vacf!(lag, c, fs; masses = [2.0])
+    vacf!(lag, c, zeros(20_000), fs; masses = [2.0])
     @test maximum(abs, c .- C.(0:L) ./ C(0)) <= 1.0e-12
 end
 
@@ -719,7 +732,7 @@ end
     fs = F.frames(F.waves(Float32), 40, 0.1)
     m = [15.9949, 1.00783, 1.00783]
     lag, c = zeros(Float32, 21), zeros(21)
-    vacf!(lag, c, fs; masses = m)
+    vacf!(lag, c, zeros(20_000), fs; masses = m)
     ν = [0.0, 1000.0, 3000.0]
     a = velocity_spectrum!(zeros(3), ν, lag, c)
     b = velocity_spectrum!(zeros(3), ν, 0.1 .* (0:20), c)
@@ -733,7 +746,7 @@ end
         close(w)
         r = TrajectoryReader(path)
         lag2, c2 = zeros(Float32, 21), zeros(21)
-        vacf!(lag2, c2, r; masses = m)
+        vacf!(lag2, c2, zeros(20_000), r; masses = m)
         @test c2 == c && lag2 == lag
         close(r)
     end
@@ -752,7 +765,7 @@ end
     fs = [deepcopy(sys)]
     run!(sim, nsteps; observer = s -> push!(fs, deepcopy(s.system)))
     lag, c = zeros(L + 1), zeros(L + 1)
-    vacf!(lag, c, fs; masses = [1.0], dt = h)
+    vacf!(lag, c, zeros(20_000), fs; masses = [1.0], dt = h)
     ν = collect(0.0:5.0:4000.0)
     I = velocity_spectrum!(zeros(length(ν)), ν, lag, c)
     light = 2.99792458e-5
@@ -767,22 +780,26 @@ end
     m = [16.0, 1.0, 1.0]
     fs = F.frames(F.waves(Float64), 5, 0.5)
     lag, c = zeros(4), zeros(4)
-    @test_throws "pureatomistic: vacf! has 5 frames, too few for a lag of 5 frames" vacf!(zeros(6), zeros(6), fs; masses = m)
-    @test_throws "pureatomistic: vacf! needs at least 2 lags, got 1" vacf!(zeros(1), zeros(1), fs; masses = m)
-    @test_throws "pureatomistic: lag_fs has length 3, c 4" vacf!(zeros(3), c, fs; masses = m)
-    @test_throws "pureatomistic: dt must be positive, got 0.0" vacf!(lag, c, fs; masses = m, dt = 0.0)
-    @test_throws "pureatomistic: masses axes (Base.OneTo(2),) differ from the atom axis Base.OneTo(3)" vacf!(lag, c, fs; masses = m[1:2])
+    @test_throws "pureatomistic: vacf! has 5 frames, too few for a lag of 5 frames" vacf!(zeros(6), zeros(6), zeros(20_000), fs; masses = m)
+    @test_throws "pureatomistic: vacf! needs at least 2 lags, got 1" vacf!(zeros(1), zeros(1), zeros(20_000), fs; masses = m)
+    @test_throws "pureatomistic: lag_fs has length 3, c 4" vacf!(zeros(3), c, zeros(20_000), fs; masses = m)
+    @test_throws "pureatomistic: work has length 44, vacf! needs 45 for 5 frames" vacf!(lag, c, zeros(44), fs; masses = m)
+    @test_throws "pureatomistic: vacf! needs at least 2 lags, got 1" vacf(fs; masses = m, max_lag = 0)
+    @test_throws "pureatomistic: vacf has no frames" vacf(fs[1:0]; masses = m, max_lag = 2)
+    @test_throws "pureatomistic: the masses must not be negative" vacf!(lag, c, zeros(20_000), fs; masses = [1.0, -1.0, 1.0])
+    @test_throws "pureatomistic: dt must be positive, got 0.0" vacf!(lag, c, zeros(20_000), fs; masses = m, dt = 0.0)
+    @test_throws "pureatomistic: masses axes (Base.OneTo(2),) differ from the atom axis Base.OneTo(3)" vacf!(lag, c, zeros(20_000), fs; masses = m[1:2])
     none = [Frame(["O", "H", "H"], zeros(3, 3); time = 0.5 * k) for k in 0:4]
-    @test_throws "pureatomistic: these frames carry no velocities" vacf!(lag, c, none; masses = m)
-    @test_throws "pureatomistic: every velocity is zero" vacf!(lag, c, F.frames(t -> zeros(3, 3), 5, 0.5); masses = m)
-    @test_throws "pureatomistic: the average of the squared velocities is NaN" vacf!(lag, c, F.frames(t -> fill(NaN, 3, 3), 5, 0.5); masses = m)
-    @test_throws "pureatomistic: the average of the squared velocities is Inf" vacf!(lag, c, F.frames(t -> fill(Inf, 3, 3), 5, 0.5); masses = m)
-    @test_throws "pureatomistic: vacf! has 1 frames, too few for a lag of 3 frames" vacf!(lag, c, fs[1:1]; masses = m)
-    @test_throws "frame 5 has velocities (Base.OneTo(3), Base.OneTo(2)), frame 1 (Base.OneTo(3), Base.OneTo(3))" vacf!(lag, c, [fs[1:4]; F.VelocityFrame(zeros(3, 2), 2.0)]; masses = m)
-    @test_throws "pureatomistic: velocities need 3 rows, got 2" vacf!(lag, c, F.frames(t -> ones(2, 3), 5, 0.5); masses = m)
+    @test_throws "pureatomistic: these frames carry no velocities" vacf!(lag, c, zeros(20_000), none; masses = m)
+    @test_throws "pureatomistic: every velocity is zero" vacf!(lag, c, zeros(20_000), F.frames(t -> zeros(3, 3), 5, 0.5); masses = m)
+    @test_throws "pureatomistic: the average of the squared velocities is NaN" vacf!(lag, c, zeros(20_000), F.frames(t -> fill(NaN, 3, 3), 5, 0.5); masses = m)
+    @test_throws "pureatomistic: the average of the squared velocities is Inf" vacf!(lag, c, zeros(20_000), F.frames(t -> fill(Inf, 3, 3), 5, 0.5); masses = m)
+    @test_throws "pureatomistic: vacf! has 1 frames, too few for a lag of 3 frames" vacf!(lag, c, zeros(20_000), fs[1:1]; masses = m)
+    @test_throws "frame 5 has velocities (Base.OneTo(3), Base.OneTo(2)), frame 1 (Base.OneTo(3), Base.OneTo(3))" vacf!(lag, c, zeros(20_000), [fs[1:4]; F.VelocityFrame(zeros(3, 2), 2.0)]; masses = m)
+    @test_throws "pureatomistic: velocities need 3 rows, got 2" vacf!(lag, c, zeros(20_000), F.frames(t -> ones(2, 3), 5, 0.5); masses = m)
     at(ts) = [F.VelocityFrame(ones(3, 3), t) for t in ts]
-    @test_throws "pureatomistic: frame times must increase, got 0.0 after 0.0" vacf!(lag, c, at([0.0, 0.0, 1.0, 2.0]); masses = m)
-    @test_throws "pureatomistic: frame times are not evenly spaced: 2.5 after 1.0, interval 1.0" vacf!(lag, c, at([0.0, 1.0, 2.5, 3.0]); masses = m)
+    @test_throws "pureatomistic: frame times must increase, got 0.0 after 0.0" vacf!(lag, c, zeros(20_000), at([0.0, 0.0, 1.0, 2.0]); masses = m)
+    @test_throws "pureatomistic: frame times are not evenly spaced: 2.5 after 1.0, interval 1.0" vacf!(lag, c, zeros(20_000), at([0.0, 1.0, 2.5, 3.0]); masses = m)
     # The spectrum.
     ν, I = [0.0, 1.0], zeros(2)
     @test_throws "pureatomistic: a spectrum needs at least 2 lags, got 1" velocity_spectrum!(I, ν, [0.0], [1.0])

@@ -14,7 +14,7 @@ module Dynamics
 import PureAtomistic
 using PureAtomistic: AbstractPotential, PotentialResult, AbstractThermostat, BerendsenThermostat, BussiThermostat, NoseHooverChain,
     extended_energy
-using PureAtomistic.Analysis: vacf!, velocity_spectrum!
+using PureAtomistic.Analysis: vacf, velocity_spectrum!
 using PureAtomistic.Systems: kinetic_energy, maxwell_boltzmann!, remove_rotation!, temperature, total_momentum
 using Random: Xoshiro
 using StaticArrays: SVector

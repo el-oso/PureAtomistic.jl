@@ -67,9 +67,8 @@ function _write_spectrum(file::String, frames::Vector{PureAtomistic.IO.Frame{T}}
     intensity = zeros(T, moving ? length(VDOS_WAVENUMBERS) : 0)
     if moving
         nlags = min(max(n ÷ 2, 4), n)
-        lags, c = zeros(T, nlags), zeros(T, nlags)
-        vacf!(lags, c, frames; masses = m)
-        velocity_spectrum!(intensity, VDOS_WAVENUMBERS, lags, c)
+        f = vacf(frames; masses = m, max_lag = nlags - 1)
+        velocity_spectrum!(intensity, VDOS_WAVENUMBERS, f.lag_fs, f.c)
     end
     open(file, "w") do io
         print(io, "wavenumber,intensity\n")

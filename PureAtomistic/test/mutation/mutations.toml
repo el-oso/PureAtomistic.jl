@@ -1538,8 +1538,8 @@ expect = "remove_rotation!: points and bent chains"
 [[mutation]]
 name = "vacf-origins-not-counted"
 file = "src/analysis/vacf.jl"
-find = '        C = total / (nf - τ)'
-replace = '        C = total / nf'
+find = '_shifted_dot(T, work, n * τ, n * (nf - τ)) / (nf - τ)'
+replace = '_shifted_dot(T, work, n * τ, n * (nf - τ)) / nf'
 expect = "vacf!: cosine"
 
 [[mutation]]

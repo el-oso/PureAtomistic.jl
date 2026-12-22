@@ -47,21 +47,18 @@ about `1/√(2(nblocks - 1))`.
 `rmsd` takes positions as given, with no periodic images, and with `align = true` removes the
 best translation and proper rotation (Kabsch's method) before measuring the deviation.
 
-`vacf!` gives the mass-weighted velocity autocorrelation function of frames with velocities, and
-`velocity_spectrum!` its cosine transform, whose peaks lie at the wavenumbers of the vibrations:
+`vacf` gives the mass-weighted velocity autocorrelation function of frames with velocities, and
+`velocity_spectrum` its cosine transform, whose peaks lie at the wavenumbers of the vibrations:
 
 ```julia
-lag_fs, c = zeros(1001), zeros(1001)
-vacf!(lag_fs, c, traj; masses)
-wavenumbers = collect(0.0:5.0:4000.0)                       # cm⁻¹
-I = velocity_spectrum!(zeros(length(wavenumbers)), wavenumbers, lag_fs, c)
+(; lag_fs, c) = vacf(traj; masses, max_lag = 1000)
+wavenumbers = 0.0:5.0:4000.0                                # cm⁻¹
+I = velocity_spectrum(wavenumbers, lag_fs, c)
 ```
 
-Both write into arrays the caller provides and have no allocating form.
-
-`rdf!`, `msd!`, `rmsd!` and `reference_sites!` are the in-place forms: they write into arrays the
-caller provides and allocate nothing for frames already in memory. `rdf`, `msd`, `rmsd` and
-`reference_sites` allocate those arrays and call them.
+`rdf!`, `msd!`, `rmsd!`, `vacf!`, `velocity_spectrum!` and `reference_sites!` are the in-place forms: they write into arrays the
+caller provides and allocate nothing for frames already in memory. `rdf`, `msd`, `rmsd`,
+`vacf`, `velocity_spectrum` and `reference_sites` allocate those arrays and call them.
 
 ## Example: atomic diffusion by a vacancy at 1200 K
 

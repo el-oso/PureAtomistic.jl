@@ -93,7 +93,7 @@ using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradie
     gradient!, Evaluator, nuclear_repulsion_gradient!
 using QuantumEngine.Geometry: optimize, OptimizationOptions, RICOptimizer, CartesianBFGS, CartesianLBFGS
 using QuantumEngine.Vibrations: analyze, thermochemistry, FREQ_CM1
-using PureAtomistic.Analysis: vacf!, velocity_spectrum!
+using PureAtomistic.Analysis: vacf, velocity_spectrum
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -818,8 +818,8 @@ Time the QuantumEngine kernel `kernel` of `QE_DYNAMICS_KERNELS` with the harness
 silent `run_md` without files, its evaluator built in the call, from the masses and, with a thermostat, the start velocities of
 the oracle's captured trajectory (`[md]` of `references.toml`). The oracle evaluates one geometry more than it
 stores, as does a run of `--md-steps` steps, which keeps that frame too; the check is the energy (Ha) of the oracle's
-last frame. `vacf`: `vacf!` on the harness's synthetic trajectory of 2000 frames and 1000 lags; `vdos`:
-`velocity_spectrum!` of that function at 0:5:4000 cm⁻¹; both allocate their results in the call, as the oracle's do.
+last frame. `vacf`: `PureAtomistic.vacf` on the harness's synthetic trajectory of 2000 frames and 1000 lags; `vdos`:
+`velocity_spectrum` of that function at 0:5:4000 cm⁻¹.
 """
 function dynamics_kernel(kernel::AbstractString, mol, basisname, args, threads::Int, reps::Int)
     water = length(mol.atoms) == 3
@@ -843,15 +843,15 @@ function dynamics_kernel(kernel::AbstractString, mol, basisname, args, threads::
         return mn, md, length(r.frames) - 1, (; check = r.frames[steps].energy / Units.HARTREE_TO_EV, evaluations = length(r.frames), jk = "packed")
     end
     frames = [(; velocities = [cos(0.05 * (3a + k) * t) for k in 0:2, a in eachindex(masses) .- 1], time = 0.5t) for t in 0:1999]
-    vacf() = vacf!(zeros(1000), zeros(1000), frames; masses)
+    run_vacf() = vacf(frames; masses, max_lag = 999)
     if kernel == "vacf"
         local c
-        mn, md = time_calls(() -> (c = vacf()), reps)
+        mn, md = time_calls(() -> (c = run_vacf()), reps)
         return mn, md, length(c.c), (; check = sum(abs2, c.c))
     end
-    f = vacf()
+    f = run_vacf()
     local spectrum
-    mn, md = time_calls(() -> (spectrum = velocity_spectrum!(zeros(801), 0.0:5.0:4000.0, f.lag_fs, f.c)), reps)
+    mn, md = time_calls(() -> (spectrum = velocity_spectrum(0.0:5.0:4000.0, f.lag_fs, f.c)), reps)
     # The oracle sets negative intensities to 0.
     return mn, md, length(spectrum), (; check = sum(x -> max(x, 0.0)^2, spectrum))
 end

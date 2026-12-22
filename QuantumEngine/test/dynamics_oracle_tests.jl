@@ -113,7 +113,7 @@ end
     # The synthetic trajectory of the harness: atoms, axes and frames count from 0.
     frame(t) = (; velocities = [cos(0.05 * (3a + k) * t) for k in 0:2, a in 0:2], time = 0.5t)
     lags, c = zeros(1000), zeros(1000)
-    vacf!(lags, c, frame.(0:1999); masses = MDOracle.cached("vacf", "masses"))
+    vacf!(lags, c, zeros(20_000), frame.(0:1999); masses = MDOracle.cached("vacf", "masses"))
     want = MDOracle.cached("vacf", "vacf")
     @test maximum(abs, c .- want) <= 1.0e-10 * maximum(abs, want)
     spectrum = zeros(801)

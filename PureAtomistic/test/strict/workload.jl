@@ -96,7 +96,10 @@ function strict_workload(::Type{T}, dir) where {T}
     rmsd(frames, vac.positions)
     rmsd(frames, vac.positions; align = true)
     rmsd!(zeros(T, 8), frames, vac.positions; align = true)
-    vacf!(zeros(T, 3), zeros(T, 3), frames; masses = vac.masses, dt = 1.0)
+    vacf!(zeros(T, 3), zeros(T, 3), zeros(T, 3 * length(vac.masses) * length(frames)), frames; masses = vac.masses, dt = 1.0)
+    let r = vacf(frames; masses = vac.masses, max_lag = 2, dt = 1.0)
+        velocity_spectrum(T[0, 500], r.lag_fs, r.c)
+    end
     velocity_spectrum!(zeros(T, 4), T[0, 100, 200, 300], T[0, 1, 2], T[1, 0.5, 0.2])
     velocity_spectrum!(zeros(T, 4), T[0, 100, 200, 300], T[0, 1, 2], T[1, 0.5, 0.2]; window = :none)
     reference_sites!(similar(sites), sys.cell, a, nrep)
@@ -133,7 +136,7 @@ function strict_workload(::Type{T}, dir) where {T}
     msd!(zeros(3), zeros(3, 2), zeros(3, natoms(vac)), zeros(3, natoms(vac)), zeros(3, natoms(vac), 3), traj; species = "Cu")
     coordination_numbers(traj[1], 3.0; species_pair = ("Cu", "Cu"))
     rmsd(traj, traj[1].positions; align = true)
-    vacf!(zeros(3), zeros(3), traj; masses = ones(natoms(vac)))
+    vacf(traj; masses = ones(natoms(vac)), max_lag = 2)
     close(traj)
     # Frames that carry their time give `msd` with `dt = nothing` in memory as well.
     fr = [Frame(fill("Cu", natoms(vac)), vac.positions; cell = vac.cell, time = T(k)) for k in 1:8]

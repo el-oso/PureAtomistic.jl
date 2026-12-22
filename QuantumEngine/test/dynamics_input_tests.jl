@@ -122,10 +122,10 @@ end
             @test r.frames[end].positions == s.frames[end].positions && r.conserved == s.conserved
             # 10 frames give 5 lags.
             lags, c, x = zeros(5), zeros(5), zeros(801)
-            vacf!(lags, c, s.frames; masses = masses(mol))
+            vacf!(lags, c, zeros(20_000), s.frames; masses = masses(mol))
             velocity_spectrum!(x, 0.0:5.0:4000.0, lags, c)
             rows = [parse.(Float64, split(l, ',')) for l in readlines(joinpath(dir, "h2.vdos.csv"))[2:end]]
-            @test first.(rows) == 0.0:5.0:4000.0 && last.(rows) == x
+            @test first.(rows) == 0.0:5.0:4000.0 && maximum(abs, last.(rows) .- x) <= 1.0e-12 * maximum(abs, x)
         end
         # A method without a gradient is refused before the log is opened.
         write(path, replace(text, "method rhf" => "method mp2"))
@@ -151,11 +151,12 @@ end
             frames = frame.(0:(n - 1))
             _write_spectrum(file, frames, m)
             lags, c, x = zeros(nlags), zeros(nlags), zeros(801)
-            vacf!(lags, c, frames; masses = m)
+            vacf!(lags, c, zeros(20_000), frames; masses = m)
             velocity_spectrum!(x, 0.0:5.0:4000.0, lags, c)
             lines = readlines(file)
             @test lines[1] == "wavenumber,intensity"
-            @test lines[2:end] == ["$ν,$y" for (ν, y) in zip(0.0:5.0:4000.0, x)]
+            rows = [parse.(Float64, split(l, ',')) for l in lines[2:end]]
+            @test first.(rows) == 0.0:5.0:4000.0 && maximum(abs, last.(rows) .- x) <= 1.0e-12 * maximum(abs, x)
         end
         # Too few frames, and atoms at rest: no rows, and none of the file before.
         rest = [Frame(["Li", "H"], zeros(3, 2); velocities = zeros(3, 2), time = 0.5t) for t in 0:4]
