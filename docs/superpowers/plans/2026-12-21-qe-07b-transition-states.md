@@ -182,8 +182,8 @@ Task 2: done except the two exact-Hessian items, which wait for step 08 Task 11 
 - `irc(evaluator, hessian_evaluator, ts; step = 0.10, max_points = 30, direction = :both, hessian = :exact, grad_tol = 5e-4) -> IRCResult{T}`: the transition vector `v` from `_reduced_eigen!` of the Hessian with `m` the atomic masses (`:model`: the simplified Lindh model, the oracle's); first step `±s M^{-1/2} v`; then `irc_step!` until D7's stop. `direction ∈ (:both, :forward, :backward)` (the input's `IRCDirection` maps onto it); other values throw `geometry:`.
 - `write_irc_xyz(io, r, mol)` (Å, one frame per point) and `write_irc_csv(io, r)` (the oracle's header and columns, Task 0).
 
-- [ ] **Step 0: Evaluation form:** one evaluation per point, one Hessian at the start; bytes per point stored.
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 0: Evaluation form:** one evaluation per point, one Hessian at the start; bytes per point stored.
+- [ ] **Step 1: Failing tests:** (all but `"irc: h3"`)
   - `"irc: quartic"`: from the `QuarticSaddle` saddle with unit masses and `√(−k_u/(4c))` an integer multiple of `step` (the path stays on `u`), both branches end within `step` of the analytic minima `±√(−k_u/(4c)) u`, `s` increments of `step` to `8 eps`, energies decreasing from the TS on both sides up to the final point of each branch (the only point the stop rule of D7 lets rise). Float64 and Float32. Per-push.
   - `"irc: mass weighting"`: a model molecule with unequal `atom.mass`: each step's mass-weighted length equals `step` to `8 eps`, and the Cartesian direction is `M^{-1/2}`-scaled. Per-push.
   - `"irc: energy-rise stop"`: a model whose path turns uphill stops with `:energy_rise` at the first point `n ≥ 3` with `E_n − E_{n−1} > 0.1/HARTREE_TO_KCAL`; a second case where point 2 rises above point 1 by more than that does not stop. Mutations: previous point → two back, the guard `n ≥ 3` → `n ≥ 2` (ruling of the Fable advisor, 2026-12-21). Per-push.
@@ -191,8 +191,10 @@ Task 2: done except the two exact-Hessian items, which wait for step 08 Task 11 
   - `"irc: h3"` (`:checks`) [08 T11]: from the saddle of `"saddle: h3 exact hessian"`: ≥ 2 points each direction, energies decreasing monotonically (spec), both branches lengthen one H–H distance.
   - `"irc: oracle"`: against `h3_irc_sto3g` (O1); skips until it exists.
   - `"irc_step!: allocation-free"` (`:checks`).
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS). StrictModeTest: `irc`, `irc_step!`, `IRCResult`, the writers in the workload; `test_signatures` item `"irc: signatures"`. Mutations: the mass weighting (`M^{-1/2}` → `M^{-1}`), the energy-rise comparison index, the first-step sign.
-- [ ] **Step 4: Task gate**; commit `Add the intrinsic reaction coordinate`.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS). StrictModeTest: `irc`, `irc_step!`, `IRCResult`, the writers in the workload; `test_signatures` item `"irc: signatures"`. Mutations: the mass weighting (`M^{-1/2}` → `M^{-1}`), the energy-rise comparison index, the first-step sign.
+- [x] **Step 4: Task gate**; commit `Add the intrinsic reaction coordinate`.
+
+Task 3: done except `"irc: h3"`, which waits for 08 Task 11 (2026-12-22; 4df291a5). Step 0: one evaluation per point, one Hessian at the start, `8(3N + 3)` bytes stored per point. Second branch re-evaluates the saddle (fresh evaluator through `branch_evaluator`) and stops if its energy differs; transition-vector sign tie at a relative 1e-4; `IRCResult` carries the transition-state eigenvalues.
 
 ### Task 4: Input path for `run_mode ts` and `run_mode irc`
 
