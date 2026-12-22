@@ -719,6 +719,9 @@ QuantumEngine.Analysis.NCIResult
 QuantumEngine.Analysis.NCIClass
 QuantumEngine.Analysis.promolecular_density
 QuantumEngine.Analysis.write_nci_files
+QuantumEngine.Analysis.FreeAtoms
+QuantumEngine.Analysis.hirshfeld_weights!
+QuantumEngine.Analysis.hirshfeld_charges
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!

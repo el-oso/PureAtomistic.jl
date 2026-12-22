@@ -3358,6 +3358,8 @@ function workload_analysis(io)
             An.nci(fields, g)
             mktempdir(dir -> An.write_nci_files(dir, index, mol))
             An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, bs, zeros(T, 2); nworkers = nw)
+            An.hirshfeld_charges(scf, bs, mol; grid = DFTm.AtomicGridSpec(10, 26), nworkers = nw)
+            An.hirshfeld_charges(scf, bs, mol; grid = Dict(1 => DFTm.AtomicGridSpec(10, 26)))
         end
         P = T[0.6 0.6; 0.6 0.6]
         b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
@@ -3368,6 +3370,10 @@ function workload_analysis(io)
         p = An.basins(ρ, g, mol)
         fields = An.evaluate_density((P,), bs, g; derivatives = 2, tau = true)
         An.nci(An.evaluate_density(An.promolecular_density(mol, bs), bs, g; derivatives = 2), g)
+        free = An.FreeAtoms(mol, bs)
+        An.hirshfeld_weights!(zeros(T, 2, 2), free, X)
+        An.hirshfeld_weights!(zeros(T, 2, 2), zeros(T, 3, 2, 2), free, X)
+        An.hirshfeld_weights!(zeros(T, 2, 1), zeros(T, 3, 2, 1), free, T[99; 0; 0;;])
         An.grid_partition(-ρ, g, :near_grid; mask = ρ .>= T(1.0e-4))
         An.grid_partition(view(ρ, 1:length(g)), g, :grid_bader; mask = fill(true, length(g)))
         An.write_cube(io, mol, g, ρ)
@@ -3427,6 +3433,11 @@ function workload_analysis(io)
                 () -> An.elf_basins(ρ[1:2], fields, g, mol, bs, radii), () -> An.elf_basins(ρ, An.evaluate_density((P,), bs, X), g, mol, bs, radii),
                 () -> An.elf_basins(ρ, fields, g, mol, bs, radii; rho_floor = -1), () -> An.elf_basins(ρ, fields, g, mol, bs, radii[1:1]), () -> An.elf_basins(ρ, fields, g, Molecule([Atom("H", T[99, 0, 0])]), bs, radii[1:1]),
                 () -> An.core_radii(Molecule([Atom("K", T[0, 0, 0])]), bs), () -> An.core_radii(Molecule([Atom("Li", T[0, 0, 0])]), bs),
+                () -> An.FreeAtoms(mol, bs; derivatives = 2), () -> An.FreeAtoms(Molecule([Atom("H", T[0, 0, 0])]; multiplicity = 2), bs),
+                () -> An.FreeAtoms(Molecule([Atom("H@", T[0, 0, 0]), Atom("H@", T[0, 0, 1])]), bs),
+                () -> An.hirshfeld_weights!(zeros(T, 2, 1), free, X), () -> An.hirshfeld_weights!(zeros(T, 2, 2), zeros(T, 3, 2, 1), free, X),
+                () -> An.hirshfeld_weights!(zeros(T, 2, 2), zeros(T, 3, 2, 2), An.FreeAtoms(mol, bs; derivatives = 0), X),
+                () -> An.hirshfeld_weights!(zeros(T, 2, 300), free, zeros(T, 3, 300)),
                 () -> An.homa(cc; bonds = [(1, 7)]), () -> An.homa(cc; bonds = [(2, 2)]), () -> An.homa(cc; bonds = [(1, 2, 3)]),
                 () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("H@", T[1, 0, 0])]); bonds = [(1, 2)]),
             )

@@ -10,6 +10,7 @@
 "src/analysis/density.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/elf.jl" = ["analysis_elf_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
+"src/analysis/hirshfeld.jl" = ["analysis_hirshfeld_tests.jl"]
 "src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
 "src/analysis/topology.jl" = ["analysis_topology_tests.jl"]
@@ -3429,3 +3430,17 @@ file = "src/dft/xc_second.jl"
 find = "w.uc[C] = w.cellP[C] * ((C == H ? one(T) : zero(T)) - wH)"
 replace = "w.uc[C] = w.cellP[C] * (C == H ? one(T) : zero(T))"
 expect = "becke second: weight derivatives against the six-variable series"
+
+[[mutation]]
+name = "hirshfeld-gradient-without-promolecule"
+file = "src/analysis/hirshfeld.jl"
+find = "b.ρ[p] / total * slope) / total"
+replace = "b.ρ[p] * slope) / total"
+expect = "hirshfeld: weights"
+
+[[mutation]]
+name = "hirshfeld-last-point-only"
+file = "src/analysis/hirshfeld.jl"
+find = "job.electrons[a, k] += w[a, p] * x"
+replace = "job.electrons[a, k] = w[a, p] * x"
+expect = "hirshfeld: charges"
