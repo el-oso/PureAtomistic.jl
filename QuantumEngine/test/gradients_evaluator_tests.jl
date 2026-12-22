@@ -108,15 +108,12 @@ end
     end
 end
 
-@testitem "evaluator: workers of small work" setup = [Fixtures, EvalRef] begin
+@testitem "run_workers: small work" begin
     using QuantumEngine.Basis: build_basis
     using QuantumEngine.DFT: resolve_functional
-    using QuantumEngine.Gradients: Evaluator
-    using QuantumEngine.IO: Logger, Normal
-    using QuantumEngine.SCF: SCF, HartreeFock, KohnSham, PackedJK, DirectJK, RIJK, WithField, WithSolvation, SolvationOptions, run_workers, SHARED_QUARTETS
+    using QuantumEngine.SCF: HartreeFock, KohnSham, PackedJK, DirectJK, RIJK, WithField, WithSolvation, SolvationOptions, run_workers, SHARED_QUARTETS
     using QuantumEngine.System: Atom, Molecule
     using StaticArrays: SVector
-    using QuantumEngine.Vibrations: hessian
     h2 = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.4])])
     chain(n) = Molecule([Atom("H", [0.0, 0.0, 1.8k]) for k in 1:n]; multiplicity = isodd(n) ? 2 : 1)
     hf = HartreeFock(PackedJK())
@@ -132,6 +129,17 @@ end
     for m in (lda, HartreeFock(RIJK(build_basis(h2, "def2-universal-jkfit"))), WithSolvation(hf, SolvationOptions(; model = :cpcm)))
         @test run_workers(m, bs, 4) == 4
     end
+end
+
+@testitem "evaluator: workers of small work" setup = [EvalRef] begin
+    using QuantumEngine.Basis: build_basis
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.IO: Logger, Normal
+    using QuantumEngine.SCF: SCF, HartreeFock, PackedJK
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Vibrations: hessian
+    h2 = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.4])])
+    hf, bs = HartreeFock(PackedJK()), build_basis(h2, "sto-3g")
     # H2 with at most 4 workers is H2 with 1, also in a process with fewer than 4 threads.
     one, four = Evaluator(hf, "sto-3g"), Evaluator(hf, "sto-3g"; nworkers = 4)
     (E1, G1), (E4, G4) = one(h2), four(h2)

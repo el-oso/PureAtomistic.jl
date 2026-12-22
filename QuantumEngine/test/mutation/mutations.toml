@@ -2597,7 +2597,7 @@ name = "run-workers-small-work-shared"
 file = "src/scf/workers.jl"
 find = "< SHARED_QUARTETS ? 1 : nworkers"
 replace = "< SHARED_QUARTETS ? nworkers : nworkers"
-expect = "evaluator: workers of small work"
+expect = "run_workers: small work"
 
 # The intrinsic reaction coordinate.
 

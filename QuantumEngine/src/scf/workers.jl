@@ -22,7 +22,6 @@ run_workers(method::AbstractMethod, bs::BasisSet, nworkers::Int) =
     _only_quartets(method) && _unique_quartets(length(bs.shells)) < SHARED_QUARTETS ? 1 : nworkers
 
 # Whether the shell quartets are the only work of `method` that workers share.
-_only_quartets(::AbstractMethod) = false
-_only_quartets(::HartreeFock{<:Union{PackedJK, DirectJK}}) = true
+_only_quartets(m::AbstractMethod) = m isa HartreeFock{<:Union{PackedJK, DirectJK}}
 _only_quartets(m::Union{WithField, WithHubbard}) = _only_quartets(m.method)
 _only_quartets(m::WithSolvation) = m.options.model === :none && _only_quartets(m.method)
