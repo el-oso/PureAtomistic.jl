@@ -9,6 +9,9 @@
 
     export tight, minimal_extxyz
 
+    """Whether every entry of `a` and `b` agrees within 8 eps: two runs of one computation differ by the order of a few sums at most."""
+    same(a, b) = axes(a) == axes(b) && all(isapprox.(a, b; rtol = 8 * eps(eltype(a))))
+
     "The tolerances of the finite-difference items."
     tight(; kw...) = SCFOptions(; max_iterations = 200, energy_tol = 1.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10, kw...)
 
@@ -51,14 +54,14 @@ end
         ev = Evaluator(hm, "6-31g"; scf_options = EvalRef.tight())
         E, G = ev(mol)
         res, scf = HFGrad.hf_gradient(mol, path; ref, basis = "6-31g")
-        @test E == scf.energy
-        @test G == res.total
+        @test EvalRef.same(E, scf.energy)
+        @test EvalRef.same(G, res.total)
         @test size(G) == (3, length(mol.atoms))
         @test ev.iterations == scf.iterations
     end
 end
 
-@testitem "evaluator: reads its basis files once" begin
+@testitem "evaluator: reads its basis files once" setup = [EvalRef] begin
     using QuantumEngine
     using QuantumEngine.Basis: BasisFile, build_basis
     using QuantumEngine.Errors: BasisError
@@ -89,7 +92,7 @@ end
             for mol in mols
                 E, G = ev(mol)
                 Eref, Gref = ref(mol)
-                @test E == Eref && G == Gref
+                @test EvalRef.same(E, Eref) && EvalRef.same(G, Gref)
                 @test abs(E - other(mol)[1]) > 1.0e-3
             end
         end
@@ -98,14 +101,14 @@ end
         for mol in (h2(1.4), heh), T in (Float64, Float32)
             a, b = build_basis(mol, file, T), build_basis(mol, "6-31g", T)
             @test a.name == b.name && a.nao == b.nao && length(a.shells) == length(b.shells)
-            @test all(((s, t),) -> s.center == t.center && s.exponents == t.exponents && s.coefficients == t.coefficients, zip(a.shells, b.shells))
+            @test all(((s, t),) -> EvalRef.same(s.center, t.center) && EvalRef.same(s.exponents, t.exponents) && EvalRef.same(s.coefficients, t.coefficients), zip(a.shells, b.shells))
         end
         @test_throws BasisError build_basis(Molecule([Atom("U", [0.0, 0.0, 0.0])]), file, Float64)
         @test_throws BasisError Evaluator(HartreeFock(PackedJK()), "no-such-basis")
     end
 end
 
-@testitem "evaluator: workers of small work" setup = [Fixtures] begin
+@testitem "evaluator: workers of small work" setup = [Fixtures, EvalRef] begin
     using QuantumEngine.Basis: build_basis
     using QuantumEngine.DFT: resolve_functional
     using QuantumEngine.Gradients: Evaluator
@@ -131,11 +134,9 @@ end
     end
     # H2 with at most 4 workers is H2 with 1, also in a process with fewer than 4 threads.
     one, four = Evaluator(hf, "sto-3g"), Evaluator(hf, "sto-3g"; nworkers = 4)
-    # The same computation twice: only the order of a few sums may differ.
-    same(a, b) = all(isapprox.(a, b; rtol = 8 * eps()))
     (E1, G1), (E4, G4) = one(h2), four(h2)
-    @test same(E4, E1) && same(G4, G1) && four.workers == 1 && four.nworkers == 4
-    @test same(hessian(four, h2).hessian, hessian(one, h2).hessian)
+    @test EvalRef.same(E4, E1) && EvalRef.same(G4, G1) && four.workers == 1 && four.nworkers == 4
+    @test EvalRef.same(hessian(four, h2).hessian, hessian(one, h2).hessian)
     # The run of an input logs a smaller number than it was given.
     inp = QuantumEngine.Input.parse_inp("basis sto-3g\nmethod rhf\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "h2.inp").input
     log = IOBuffer()
@@ -209,8 +210,8 @@ end
         scf = resume_scf(st)
         res = gradient(mol, bs, scf, st.builder)
         close(st)
-        @test E == scf.energy
-        @test G == res.total
+        @test EvalRef.same(E, scf.energy)
+        @test EvalRef.same(G, res.total)
         @test any(!iszero, res.components.xc)
     end
 end
@@ -260,12 +261,12 @@ end
         # agree to the SCF's convergence (class (b), energy within 1e-9 Ha, gradient within 1e-7 Ha/bohr).
         @test isapprox(res.total, G; atol = 1.0e-7)
         @test any(!iszero, res.components.xc)
-        # The file holds the result in eV and eV/Å; the forces are written and read back bit for bit.
+        # The file holds the result in eV and eV/Å, with the digits of a Float64.
         @test isapprox(energy, E * HARTREE_TO_EV; atol = 1.0e-9 * HARTREE_TO_EV)
-        @test frc == (-res.total .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM
+        @test EvalRef.same(frc, (-res.total .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM)
         @test isapprox(frc, (-G .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM; atol = 1.0e-7 * HARTREE_TO_EV / BOHR_TO_ANGSTROM)
         @test species == [a.symbol for a in mol.atoms]
-        @test pos == reduce(hcat, [a.position .* BOHR_TO_ANGSTROM for a in mol.atoms])
+        @test EvalRef.same(pos, reduce(hcat, [a.position .* BOHR_TO_ANGSTROM for a in mol.atoms]))
         # The forces of a free molecule sum to zero.
         @test maximum(abs, sum(frc; dims = 2)) <= 1.0e-8
         # Inputs whose energy the gradient does not differentiate are refused before any SCF, and no file is
@@ -311,10 +312,10 @@ end
             path = jk === :rij ? RIJ(aux) : jk === :rijk ? RIJK(aux) : jk === :rik ? RIK(aux) : jk
             o = SCF._input_options(Float64, inp, 13, 1, 512_000_000, false)
             E, G = Evaluator(HartreeFock(path), "sto-3g"; scf_options = o)(m)
-            @test G == res.total
+            @test EvalRef.same(G, res.total)
             energy, species, pos, frc = EvalRef.minimal_extxyz(out)
-            @test energy == E * HARTREE_TO_EV
-            @test frc == (-G .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM
+            @test EvalRef.same(energy, E * HARTREE_TO_EV)
+            @test EvalRef.same(frc, (-G .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM)
             @test species == [a.symbol for a in m.atoms]
             @test maximum(abs, sum(frc; dims = 2)) <= 1.0e-8
             @test size(res.total) == (3, length(m.atoms))

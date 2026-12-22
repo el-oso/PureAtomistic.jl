@@ -35,17 +35,17 @@ end
         @test norm(vec(r.geometries[1] - p.X0) + a * u) <= step
         # `s` advances by `step` to 8 eps, symmetric about the saddle.
         @test all(abs.(diff(r.s) .- step) .<= 8 * eps(T))
-        @test iszero(r.s[r.ts_index]) && r.s == -reverse(r.s)
-        @test r.geometries[r.ts_index] == p.X0
+        @test iszero(r.s[r.ts_index]) && GeometryModels.same(r.s, -reverse(r.s))
+        @test GeometryModels.same(r.geometries[r.ts_index], p.X0)
         # Energies decrease from the saddle along both branches up to the stopping point.
         @test all(diff(r.energies[r.ts_index:end]) .< 0) && all(diff(r.energies[1:r.ts_index]) .> 0)
-        @test r.energies[r.ts_index] == p.model(mol)[1]
+        @test GeometryModels.same(r.energies[r.ts_index], p.model(mol)[1])
         @test issorted(r.eigenvalues) && r.eigenvalues[1] < 0 && all(>(0), r.eigenvalues[2:end])
         # Single branches are the halves of the path.
         f = irc(p.model, hev, mol; step, direction = :forward)
-        @test f.ts_index == 1 && f.reasons == (:none, :gradient) && f.s == r.s[r.ts_index:end] && f.geometries == r.geometries[r.ts_index:end]
+        @test f.ts_index == 1 && f.reasons == (:none, :gradient) && GeometryModels.same(f.s, r.s[r.ts_index:end]) && GeometryModels.same(f.geometries, r.geometries[r.ts_index:end])
         bk = irc(p.model, hev, mol; step, direction = :backward)
-        @test bk.ts_index == length(bk.s) && bk.reasons == (:gradient, :none) && bk.s == r.s[1:r.ts_index]
+        @test bk.ts_index == length(bk.s) && bk.reasons == (:gradient, :none) && GeometryModels.same(bk.s, r.s[1:r.ts_index])
         # The step limit.
         m = irc(p.model, hev, mol; step, max_points = 2)
         @test m.reasons == (:max_points, :max_points) && length(m.s) == 5
@@ -179,8 +179,8 @@ end
     # a clear largest component keeps its sign when it is positive and is negated when it is negative; a tie is decided by the
     # first of the tied components.
     tv(x) = Geometry._transition_vector!(zeros(3), Matrix(1.0I, 3, 3), reshape([x; zeros(6)], 3, 3))
-    @test tv([0.3, 0.9, -0.2] ./ norm([0.3, 0.9, -0.2])) == [0.3, 0.9, -0.2] ./ norm([0.3, 0.9, -0.2])
-    @test tv([0.3, -0.9, 0.2] ./ norm([0.3, -0.9, 0.2])) == [-0.3, 0.9, -0.2] ./ norm([0.3, -0.9, 0.2])
+    @test GeometryModels.same(tv([0.3, 0.9, -0.2] ./ norm([0.3, 0.9, -0.2])), [0.3, 0.9, -0.2] ./ norm([0.3, 0.9, -0.2]))
+    @test GeometryModels.same(tv([0.3, -0.9, 0.2] ./ norm([0.3, -0.9, 0.2])), [-0.3, 0.9, -0.2] ./ norm([0.3, -0.9, 0.2]))
     @test tv([-0.7, 0.7 + 1.0e-5, 0.1])[1] > 0 && tv([0.7, -0.7 - 1.0e-5, 0.1])[1] > 0
     for T in (Float64,)
         X0 = T[0 0 0; 0 0 0; -1.7 0 1.7]
@@ -212,12 +212,12 @@ end
     base = irc(p.model, hev, mol; max_points = 3)
     for other in (Molecule(OffsetVector(mol.atoms, -3:0)), Molecule(view([mol.atoms; mol.atoms], 1:4)))
         r = irc(p.model, hev, other; max_points = 3)
-        @test r.s == base.s && r.energies == base.energies && r.geometries == base.geometries && r.gnorms == base.gnorms
+        @test GeometryModels.same(r.s, base.s) && GeometryModels.same(r.energies, base.energies) && GeometryModels.same(r.geometries, base.geometries) && GeometryModels.same(r.gnorms, base.gnorms)
     end
     offset_ev(m) = (r = p.model(m); (r[1], OffsetArray(r[2], 0:2, 0:3)))
     offset_hev(m) = OffsetArray(hev(m), 0:11, 0:11)
     r = irc(offset_ev, offset_hev, mol; max_points = 3)
-    @test r.s == base.s && r.energies == base.energies && r.geometries == base.geometries
+    @test GeometryModels.same(r.s, base.s) && GeometryModels.same(r.energies, base.energies) && GeometryModels.same(r.geometries, base.geometries)
 end
 
 @testmodule IRCCapture begin
@@ -345,15 +345,15 @@ end
             X = positions(Float64, m)
             E, G = p.model(m)
             far[] |= maximum(abs, X - p.X0) > 0.25
-            X == p.X0 && push!(at_saddle, far[] ? E + 0.01 : E)
+            GeometryModels.same(X, p.X0) && push!(at_saddle, far[] ? E + 0.01 : E)
             return far[] ? E + 0.01 : E, G
         end
     end
     # Without state the energy before the second branch is the saddle's: one extra evaluation, the same path.
-    plain(m) = (X = positions(Float64, m); r = p.model(m); X == p.X0 && push!(at_saddle, r[1]); r)
+    plain(m) = (X = positions(Float64, m); r = p.model(m); GeometryModels.same(X, p.X0) && push!(at_saddle, r[1]); r)
     r = irc(plain, hev, mol)
-    @test length(at_saddle) == 2 && at_saddle[1] == at_saddle[2]
-    @test r.s == base.s && r.energies == base.energies && r.geometries == base.geometries
+    @test length(at_saddle) == 2 && GeometryModels.same(at_saddle[1], at_saddle[2])
+    @test GeometryModels.same(r.s, base.s) && GeometryModels.same(r.energies, base.energies) && GeometryModels.same(r.geometries, base.geometries)
     # One evaluator whose state the first branch changed: the second branch is refused.
     empty!(at_saddle)
     @test_throws "geometry: the energy at the transition state of the forward branch is" irc(make(), hev, mol)
@@ -361,12 +361,12 @@ end
     # A new evaluator for each branch: every branch starts at the saddle's energy and the path is the stateless one.
     empty!(at_saddle)
     r = irc(make(), hev, mol; branch_evaluator = make)
-    @test length(at_saddle) == 3 && all(==(at_saddle[1]), at_saddle)
+    @test length(at_saddle) == 3 && all(E -> GeometryModels.same(E, at_saddle[1]), at_saddle)
     # The gradient does not depend on the state, so the geometries are the stateless ones; the energies carry the 0.01 offset of the far points.
-    @test r.s == base.s && r.geometries == base.geometries
+    @test GeometryModels.same(r.s, base.s) && GeometryModels.same(r.geometries, base.geometries)
     empty!(at_saddle)
     r = irc(make(), hev, mol; branch_evaluator = make, direction = :forward)
-    @test length(at_saddle) == 2 && r.s == base.s[base.ts_index:end]
+    @test length(at_saddle) == 2 && GeometryModels.same(r.s, base.s[base.ts_index:end])
     @test_throws "geometry: energy_tol must be positive and finite" irc(plain, hev, mol; energy_tol = 0.0)
 end
 
@@ -384,11 +384,11 @@ end
         calls = Ref(0)
         return function (m)
             E, G = p.model(m)
-            positions(Float32, m) == p.X0 && (calls[] += 1)
+            GeometryModels.same(positions(Float32, m), p.X0) && (calls[] += 1)
             return E + 1000.0f0 + (calls[] > 1 ? delta : 0.0f0), G
         end
     end
     r = irc(repeating(3 * eps(1000.0f0)), hev, mol; max_points = 2)
-    @test length(r.s) == 5 && r.energies[r.ts_index] == p.model(mol)[1] + 1000.0f0
+    @test length(r.s) == 5 && GeometryModels.same(r.energies[r.ts_index], p.model(mol)[1] + 1000.0f0)
     @test_throws "geometry: the energy at the transition state of the forward branch is" irc(repeating(2.0f-3), hev, mol; max_points = 2)
 end

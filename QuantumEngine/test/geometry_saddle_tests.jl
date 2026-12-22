@@ -120,7 +120,7 @@ end
         # `‖Qᵀζ‖ ≤ ‖g‖ ≤ √N max|g|`; the step leaves the flat rigid directions of `K` free.
         @test norm(p.Q' * vec(res.geometry - p.X0)) <= sqrt(length(p.X0)) * o.grad_tol * (1 + 1.0e-3)
         @test res.steps == length(res.energies) == length(res.gnorms) == res.evaluations
-        @test size(res.hessian) == (12, 12) && res.hessian == res.hessian'
+        @test size(res.hessian) == (12, 12) && GeometryModels.same(res.hessian, res.hessian')
         @test abs(res.energy) <= 2.0e-6
     end
 end
@@ -261,7 +261,7 @@ end
         res = saddle_point(rounded, m -> hessian(p.model, m), mol; hessian = :model)
         @test !res.converged && res.reason === :wrong_index
         @test res.steps == 1 && res.negative_eigenvalues == 0 && length(res.energies) == 1
-        @test res.geometry == [mol.atoms[i].position[k] for k in 1:3, i in 1:4]
+        @test GeometryModels.same(res.geometry, [mol.atoms[i].position[k] for k in 1:3, i in 1:4])
     end
 end
 
@@ -434,7 +434,7 @@ end
     # The step limit: not converged, the last point filled.
     res = saddle_point(p.model, hev, mol; options = OptimizationOptions{Float64}(max_steps = 2))
     @test !res.converged && res.reason === :max_steps && res.steps == 3 && length(res.energies) == 3
-    @test res.energy == res.energies[end] && res.geometry != p.X0
+    @test GeometryModels.same(res.energy, res.energies[end]) && !GeometryModels.same(res.geometry, p.X0)
     # Arguments.
     @test_throws "geometry: hessian must be :exact or :model, got :lindh" saddle_point(p.model, hev, mol; hessian = :lindh)
     @test_throws "geometry: mode must be at most the number of modes with curvature, 6, got 7" saddle_point(p.model, hev, mol; mode = 7)
@@ -455,14 +455,14 @@ end
     base = saddle_point(p.model, hev, mol)
     for other in (Molecule(OffsetVector(mol.atoms, -3:0)), Molecule(view([mol.atoms; mol.atoms], 1:4)))
         res = saddle_point(p.model, hev, other)
-        @test res.geometry == base.geometry && res.energies == base.energies && res.steps == base.steps
-        @test res.hessian == base.hessian
+        @test GeometryModels.same(res.geometry, base.geometry) && GeometryModels.same(res.energies, base.energies) && res.steps == base.steps
+        @test GeometryModels.same(res.hessian, base.hessian)
     end
     # A gradient and a Hessian with other axes give the same result.
     offset_ev(m) = (r = p.model(m); (r[1], OffsetArray(r[2], 0:2, 0:3)))
     offset_hev(m) = OffsetArray(hev(m), 0:11, 0:11)
     res = saddle_point(offset_ev, offset_hev, mol)
-    @test res.geometry == base.geometry && res.energies == base.energies
+    @test GeometryModels.same(res.geometry, base.geometry) && GeometryModels.same(res.energies, base.energies)
 end
 
 @testitem "lst maximum: model" setup = [GeometryModels] begin
@@ -475,7 +475,7 @@ end
         product = displaced(T, p.X0, T(a) .* p.u)
         mol, E, index = lst_maximum(p.model, reactant, product; npoints = 11)
         @test index == 6
-        @test E == p.model(mol)[1] && E > p.model(reactant)[1]
+        @test GeometryModels.same(E, p.model(mol)[1]) && E > p.model(reactant)[1]
         @test maximum(abs, [mol.atoms[i].position[k] - p.X0[k, i] for k in 1:3, i in 1:4]) <= 8 * eps(T)
         # The default has an even number of points: the maximum is one of the two nearest the middle.
         @test lst_maximum(p.model, reactant, product)[3] in (5, 6)

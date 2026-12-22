@@ -10,6 +10,10 @@
 
     export MorsePairs, Harmonic, QuarticSaddle, IndexTwo, quartic_basis, quartic_model, quartic_problem, molecule, displaced, hessian, positions
 
+    """Whether every entry of `a` and `b` agrees within 8 eps: two runs of one computation differ by the order of a few sums at most."""
+    same(a, b) = axes(a) == axes(b) && all(isapprox.(a, b; rtol = 8 * eps(eltype(a))))
+    same(a::AbstractVector{<:AbstractArray}, b::AbstractVector{<:AbstractArray}) = axes(a) == axes(b) && all(k -> same(a[k], b[k]), eachindex(a))
+
     """The positions of `mol` as a `3 × natom` matrix of `T`, bohr."""
     function positions(::Type{T}, mol) where {T}
         atoms = mol.atoms

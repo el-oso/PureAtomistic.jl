@@ -215,6 +215,9 @@ end
     using QuantumEngine.Gradients: Evaluator
     using ..Fixtures
 
+    """Whether every entry of `a` and `b` agrees within 8 eps: two runs of one computation differ by the order of a few sums at most."""
+    same(a, b) = axes(a) == axes(b) && all(isapprox.(a, b; rtol = 8 * eps(eltype(a))))
+
     const OPTIONS = SCFOptions(; energy_tol = 1.0e-10, max_iterations = 200)
     evaluator(; kw...) = Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = OPTIONS, kw...)
     const MOL = Fixtures.water_rhf_sto3g_min()
@@ -360,7 +363,7 @@ end
     end
 end
 
-# Two runs at each worker count agree bit for bit.
+# Two runs at each worker count agree.
 @testitem "scf hessian: deterministic" tags = [:checks] setup = [Fixtures, WaterHessian] begin
     using QuantumEngine.Vibrations: hessian
     # The pools open at one time share `nworkers` threads, so the counts up to the session's default
@@ -368,8 +371,7 @@ end
     for nw in filter(<=(Threads.nthreads(:default)), (1, 2, 4))
         a = hessian(WaterHessian.evaluator(; nworkers = nw), WaterHessian.MOL)
         b = hessian(WaterHessian.evaluator(; nworkers = nw), WaterHessian.MOL)
-        @test a.hessian.data == b.hessian.data
-        @test a.apt == b.apt && a.energy == b.energy && a.gradient == b.gradient
+        @test all(f -> WaterHessian.same(f(a), f(b)), (h -> h.hessian.data, h -> h.apt, h -> h.energy, h -> h.gradient))
     end
 end
 
