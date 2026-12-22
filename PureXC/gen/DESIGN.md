@@ -56,15 +56,46 @@ Otherwise (a meta-GGA beside a GGA, a Laplacian) it is one joint functional.
 
 Variants of one file differ in the values of `f.params` alone and share the compiled code. A value that depends on
 parameters only, named or not, is computed in the constructor and stored beside them. Arrays are tuples: `poly` is
-Horner's rule and `legendre` its recurrence on a univariate series composed once. Arrays that hold integers ≥ 0 and
+Horner's rule and `legendre` its recurrence. Arrays that hold integers ≥ 0 and
 are used as exponents only are tuples of `Int`, and their powers are products.
+
+## Functions of one variable
+
+An operation on a series in several inputs costs a product of such series. So a sub-expression of one variable u is
+evaluated on the series of u alone, and its result is composed into the inputs once (`_math_through`). The emitter
+finds these sub-expressions in the graph of the formula, for every function it writes:
+
+1. **The variable of a node** (`variable!`). An input is its own variable. A node takes the variable of its arguments
+   where they all have the same one, and is its own variable where they differ. Values of parameters do not count. So the
+   variable is the deepest quantity through which every path from the node to the inputs leads: x² = σ_σσ n_σ^(−8/3) for
+   everything formed from s and x of a channel, n for r_s and its functions, the core of α = (τ − τ_W)/τ_TF for a
+   switch function, t² for the correlation of PBE type, or a named intermediate of several inputs. No list of variables is
+   needed. The leaves ζ, 1 ± ζ and their floored forms count as one variable, ζ, which is a `MathZeta`.
+2. **The results** (`find_series!`). Going down from the result of the function, the first node met that is not its own
+   variable is a result to compose. Factors and added values of parameters stay outside, since they cost no product.
+3. **The choice.** All results of one variable are evaluated together, as a tuple, so that what they share is formed once.
+   A variable whose functions have no more products and function calls than results is written plainly.
+
+A series of at most one input (the density of a channel) is given to the function as it is, without a composition.
+
+x, s and t are written as square roots of one quantity each. Even powers then have no root, and x·asinh(b·x) is
+b·x²·h(b²x²) with the h of `b88_x` (`_b88_h`), wherever asinh takes a root: the series do not pass through √σ, whose
+derivatives lose their digits at small σ.
+
+**Selections.** Two sides that are one function, one power or one factor times different coefficients become a selection
+of the argument and of the coefficient, with one evaluation (the two exponentials of the SCAN switch function). Other
+selections evaluate both sides, because a loop over points with a branch does not vectorize. Where a side has an
+implicit or integral quantity or a special function with a loop, the point loop is scalar anyway: inside a function of
+one variable, where both sides have one type, such a selection is a branch that evaluates one side (`_math_branch`).
 
 ## Components
 
 An unchanged component that PureXC has by hand (`KERNELS`) is that functional. One with changed parameters, or called
 with arguments, comes from its math file. The correlations of r_s and ζ can be called in both cases. A component's
 channel value is its energy in the gas of that channel alone, zero for a channel at or below n_thr.
-`n * c - c_a - c_b` with PW92 becomes `_component_opposite`, which does not cancel. Replaced inputs give the component
+`n * c - c_a - c_b` with PW92 becomes `_component_opposite`, which does not cancel. The energy per particle of each
+channel's fully polarized gas is formed once, in `_math_channel` (`_component_same`): the channel energies and the
+opposite-spin part share it. Replaced inputs give the component
 its own point. A component with parameters is rebuilt from those of the functional that holds it.
 
 ## Exact exchange and nonlocal correlation

@@ -83,7 +83,8 @@ const KERNELS = Dict{String, Tuple{String, Int}}(
 )
 # Those that are a function of r_s and ζ and can be called with them.
 const ZETA_KERNELS = ("lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "lda_c_pz")
-# Those whose opposite-spin part has a form without cancellation (`_component_opposite`).
+# Those whose opposite-spin part has a form without cancellation (`_component_opposite`), from the energies per
+# particle of the two channels, each the fully polarized gas (`_component_same`).
 const OPPOSITE_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
 # The functions of `src/attenuation.jl`, which only hints may call.
 const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3)
@@ -193,6 +194,7 @@ has_call(text::String, f::Symbol)::Bool = occursin(Regex(string("(^|[^A-Za-z0-9_
 #   :poly :horner :poly2 :legendre :legendre2    the array functions; :horner has its coefficients in args[2:end]
 #   :sum       args = (summand, arrays...); :root, :integral, args = (expression, lower end, upper end, variable)
 #   :particle :channel :value :opposite          the forms of the component `name`
+#   :same      the energy per particle of the component `name` in the gas of one spin, args = (its density,)
 # `level` is 0 for a number, 1 where only parameters enter, 2 where an input does. `sign` is ±2 for a node known to
 # be positive or negative, ±1 where it may also be zero, 0 where nothing is known. `bound` holds the bound
 # variables the node contains free.
@@ -339,6 +341,12 @@ function core_multiply!(g::Graph, x::Int, y::Int)::Int
     is_exact(g, y, 1) && return x
     joined = join_powers!(g, x, y, 1)
     joined > 0 && return joined
+    m = g.nodes[y]
+    if m.op === :mul
+        # x·(a·b) with x and a powers of one base: √w·(√w·f(w)) = w·f(w).
+        first_ = join_powers!(g, x, m.args[1], 1)
+        first_ > 0 && return core_multiply!(g, first_, m.args[2])
+    end
     return node!(g, :mul, :none, [x, y], sign_product(node_sign(g, x), node_sign(g, y)))
 end
 function core_divide!(g::Graph, x::Int, y::Int)::Int
@@ -510,7 +518,7 @@ function big_call(f::Symbol, x::BigFloat)::BigFloat
 end
 
 # The functions that are positive everywhere, and those that are zero at 0 only and have the sign of x there.
-const POSITIVE_CALLS = (:exp, :cosh, :erfc, :erfcx, :expint_e1, :expint_e1x, :besseli0, :besselk0, :besselk1)
+const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :besseli0, :besselk0, :besselk1)
 const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :erf, :lambertw, :dilog, :besseli1)
 
 function call!(g::Graph, f::Symbol, x::Int)::Int
@@ -524,6 +532,10 @@ function call!(g::Graph, f::Symbol, x::Int)::Int
     if f === :abs
         s >= 1 && return x
         return s <= -1 ? negate!(g, x) : node!(g, :call, :abs, [x], 1)
+    end
+    if f === :asinh && !is_low(g, x) && has_even_root(g, split_scaled(g, x)[2])
+        # asinh(x) = x·h(x²), h(y) = asinh(√y)/√y (`_b88_h`): x·asinh(b·x) is then a function of x², analytic at 0.
+        return multiply!(g, x, node!(g, :call, :asinh_ratio, [power!(g, x, 2, 1)], 2))
     end
     n = g.nodes[x]
     if f === :log && n.op === :leaf
@@ -554,10 +566,30 @@ function select!(g::Graph, f::Symbol, a::Int, b::Int, x::Int, y::Int)::Int
         u, v = g.values[a], g.values[b]
         return (f === :< ? u < v : f === :<= ? u <= v : u == v) ? x : y
     end
+    merged = merge_branches!(g, f, a, b, x, y)
+    merged > 0 && return merged
     sx, sy = node_sign(g, x), node_sign(g, y)
     s = sx >= 1 && sy >= 1 ? min(sx, sy) : sx <= -1 && sy <= -1 ? max(sx, sy) : 0
     name = f === :< ? :_math_lt : f === :<= ? :_math_le : :_math_eq
     return node!(g, :select, name, [a, b, x, y], s)
+end
+
+# The selection of x or y where both are a coefficient times one factor, one function or one power: the coefficient
+# and the argument are selected and the function is evaluated once. 0 where they are not.
+function merge_branches!(g::Graph, f::Symbol, a::Int, b::Int, x::Int, y::Int)::Int
+    cx, fx = split_scaled(g, x)
+    cy, fy = split_scaled(g, y)
+    core = fx
+    if fx != fy
+        nx, ny = g.nodes[fx], g.nodes[fy]
+        same = nx.op === ny.op && nx.name === ny.name && nx.p == ny.p && nx.q == ny.q && (nx.op === :call || nx.op === :pow) && isone(length(nx.args))
+        # Arguments of unlike sign would take the function of the wider domain.
+        same && node_sign(g, nx.args[1]) == node_sign(g, ny.args[1]) || return 0
+        z = select!(g, f, a, b, nx.args[1], ny.args[1])
+        core = nx.op === :call ? call!(g, nx.name, z) : power!(g, z, nx.p, nx.q)
+    end
+    is_exact(g, core, 1) && return 0
+    return multiply!(g, select!(g, f, a, b, cx, cy), core)
 end
 
 # A node of `op` over the expression args[1], in which the variables `ids` are bound.
@@ -575,29 +607,30 @@ end
 # --- the inputs of the format -----------------------------------------------------------------------
 
 # The inputs of `math/FORMAT.md` in terms of the raw inputs, per dimension of space: `@` stands for the suffix
-# of the channel.
+# of the channel. x and t are square roots of one quantity, so that every power of s, x or t, and with it every
+# function of them, is one of that quantity: an even power has no root, whose series is singular at σ = 0.
 const CHANNEL_FORMULAS = Dict{Int, Dict{Symbol, String}}(
     3 => Dict{Symbol, String}(
-        :x => "sqrt(sigma@) * n@^(-4//3)", :s => "x@ / (2 * cbrt(6 * pi^2))", :u => "lapl@ * n@^(-5//3)",
+        :x => "sqrt(sigma@ * n@^(-8//3))", :s => "x@ / (2 * cbrt(6 * pi^2))", :u => "lapl@ * n@^(-5//3)",
         :q => "u@ / (4 * cbrt(6 * pi^2)^2)", :y => "tau@ * n@^(-5//3)", :ex => "-(3//4) * cbrt(6 / pi) * n@^(4//3)",
         :tau_tf => "(3//10) * cbrt(6 * pi^2)^2 * n@^(5//3)", :tau_w => "sigma@ / (8 * n@)",
         :alpha => "(tau@ - tau_w@) / tau_tf@", :z => "tau_w@ / tau@",
     ),
     2 => Dict{Symbol, String}(
-        :x => "sqrt(sigma@) * n@^(-3//2)", :s => "x@ / (4 * sqrt(pi))", :u => "lapl@ * n@^(-2)", :q => "u@ / (16 * pi)",
+        :x => "sqrt(sigma@ * n@^(-3))", :s => "x@ / (4 * sqrt(pi))", :u => "lapl@ * n@^(-2)", :q => "u@ / (16 * pi)",
         :y => "tau@ * n@^(-2)", :ex => "-8 / (3 * sqrt(pi)) * n@^(3//2)", :tau_tf => "pi * n@^2",
         :tau_w => "sigma@ / (8 * n@)", :alpha => "(tau@ - tau_w@) / tau_tf@", :z => "tau_w@ / tau@",
     ),
     1 => Dict{Symbol, String}(
-        :x => "sqrt(sigma@) * n@^(-2)", :u => "lapl@ * n@^(-3)", :y => "tau@ * n@^(-3)", :tau_w => "sigma@ / (8 * n@)",
+        :x => "sqrt(sigma@ * n@^(-4))", :u => "lapl@ * n@^(-3)", :y => "tau@ * n@^(-3)", :tau_w => "sigma@ / (8 * n@)",
         :z => "tau_w@ / tau@",
     ),
 )
 const TOTAL_FORMULAS = Dict{Int, Dict{Symbol, String}}(
     3 => Dict{Symbol, String}(
-        :rs => "cbrt(3 / (4 * pi)) * n^(-1//3)", :x => "sqrt(sigma) * n^(-4//3)", :s => "x / (2 * cbrt(3 * pi^2))",
+        :rs => "cbrt(3 / (4 * pi)) * n^(-1//3)", :x => "sqrt(sigma * n^(-8//3))", :s => "x / (2 * cbrt(3 * pi^2))",
         :q => "lapl * n^(-5//3) / (4 * cbrt(3 * pi^2)^2)", :phi => "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2",
-        :t => "(pi / 3)^(1//6) / 4 * (sqrt(sigma) * n^(-7//6)) / phi", :tau_w => "sigma / (8 * n)",
+        :t => "(pi / 3)^(1//6) / 4 * sqrt(sigma * n^(-7//3) / phi^2)", :tau_w => "sigma / (8 * n)",
         :tau_tf => "(3//10) * cbrt(3 * pi^2)^2 * n^(5//3)",
     ),
     2 => Dict{Symbol, String}(:rs => "n^(-1//2) / sqrt(pi)", :tau_w => "sigma / (8 * n)", :tau_tf => "pi * n^2 / 2"),
@@ -854,7 +887,8 @@ function channel_value!(st::State, c::Context, name::Symbol)::Int
         (tail === :_s && k > 0) || return fail(st, "undefined name `$name`")
         isempty(st.file.components[k].inputs) || return fail(st, "the channel value of a component with replaced inputs is not generated")
         need_component!(st, c, k)
-        return node!(st.g, :channel, stem, Int[], 0; least = 2)
+        args = has_opposite(st.file.components[k]) ? [same_spin!(st, stem)] : Int[]
+        return node!(st.g, :channel, stem, args, 0; least = 2)
     end
     is_point(c) || return fail(st, "`$name` is used where no channel is known")
     inner = name!(st, st.channel, Symbol(stem, :_s))
@@ -866,6 +900,19 @@ function channel_value!(st::State, c::Context, name::Symbol)::Int
 end
 
 # --- components --------------------------------------------------------------------------------------------
+
+has_opposite(k::Component)::Bool = k.of in OPPOSITE_KERNELS && isempty(k.params) && isempty(k.inputs)
+
+# The energy per particle of the component `name` in the gas of one spin, formed once in the function of the channel:
+# its channel energy and the opposite-spin part of the total both use it.
+same_spin!(st::State, name::Symbol)::Int = node!(st.g, :same, name, [input!(st, st.channel, :n_s)], 0; least = 2)
+# The same as the total part reads it from the channel α or β.
+function same_spin_of!(st::State, name::Symbol, tail::Symbol)::Int
+    stem = Symbol(:_same_, name)
+    st.channel.names[Symbol(stem, :_s)] = same_spin!(st, name)
+    stem in st.exports || push!(st.exports, stem)
+    return leaf!(st.g, :leaf, Symbol(stem, tail), 2, 0; p = tail === :_b ? 2 : 1)
+end
 
 # The constructor of the hand-written functional that serves as the component, "" for one from its math file: a
 # component whose parameters are changed or that is called with arguments, unless it is a correlation of the
@@ -984,8 +1031,7 @@ function opposite_component(st::State, c::Context, x::Expr)::Symbol
     (ea === Symbol(name, :_a) && eb === Symbol(name, :_b)) || return :none
     k = component(st, name)
     iszero(k) && return :none
-    comp = st.file.components[k]
-    return comp.of in OPPOSITE_KERNELS && isempty(comp.params) && isempty(comp.inputs) ? name : :none
+    return has_opposite(st.file.components[k]) ? name : :none
 end
 
 # --- expressions ------------------------------------------------------------------------------------------------
@@ -1065,7 +1111,8 @@ function difference!(st::State, c::Context, x::Expr, own::Bool)::Int
     if o !== :none
         need_component!(st, c, component(st, o))
         c.kind === :polarized && (st.joint[] = true)
-        return node!(st.g, :opposite, o, [name!(st, c, Symbol(o, :_a)), name!(st, c, Symbol(o, :_b))], 0; least = 2)
+        b = c.kind === :polarized ? :_b : :_a
+        return node!(st.g, :opposite, o, [same_spin_of!(st, o, :_a), same_spin_of!(st, o, b)], 0; least = 2)
     end
     a = lower!(st, c, x.args[2], own)
     return add!(st.g, [a, negate!(st.g, lower!(st, c, x.args[3], own))])

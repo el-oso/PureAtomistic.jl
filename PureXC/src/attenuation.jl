@@ -77,7 +77,7 @@ end
 # g(c/a) for a ≥ 0, and 1 with every derivative zero at a = 0 (ω = 0, no attenuation).
 @inline function _attenuated(g::G, a, c) where {G}
     none = iszero(value(a))
-    f = _scan_through(g, c * inv(ifelse(none, one(a), a)))
+    f = _math_through(g, c * inv(ifelse(none, one(a), a)))
     return ifelse(none, one(f), f)
 end
 

@@ -14,7 +14,9 @@ parens(t::Text, least::Int)::String = t.prec >= least ? t.s : string('(', t.s, '
 
 # One function while it is written: `names` holds the nodes that a local variable holds, `used` the names
 # referred to since it was last emptied. `low` is true while the values derived from the parameters are written,
-# false where such a value is read from the functional.
+# false where such a value is read from the functional. `variables` and `outputs` say which nodes are evaluated as
+# functions of one variable (see "functions of one variable"); `series` is the name of that variable inside such a
+# function, :none outside.
 struct Emitter
     st::State
     c::Context
@@ -22,8 +24,15 @@ struct Emitter
     used::Vector{Symbol}
     low::Bool
     count::Base.RefValue{Int}
+    variables::Dict{Int, Int}
+    outputs::Dict{Int, Vector{Int}}
+    series::Symbol
 end
-Emitter(st::State, c::Context, low::Bool) = Emitter(st, c, Dict{Int, Symbol}(), Symbol[], low, Ref(0))
+Emitter(st::State, c::Context, low::Bool) =
+    Emitter(st, c, Dict{Int, Symbol}(), Symbol[], low, Ref(0), Dict{Int, Int}(), Dict{Int, Vector{Int}}(), :none)
+# One for the body of a function inside the function that `e` writes, in which `names` are known.
+inner_emitter(e::Emitter, names::Dict{Int, Symbol}, series::Symbol) =
+    Emitter(e.st, e.c, names, Symbol[], e.low, e.count, Dict{Int, Int}(), Dict{Int, Vector{Int}}(), series)
 
 struct Statement
     name::Symbol
@@ -155,6 +164,7 @@ end
 # The Julia function for the function `f` of the format at the node x.
 function function_name(e::Emitter, f::Symbol, x::Int)::String
     f in HINT_CALLS && return String(f)
+    f === :asinh_ratio && return "_b88_h"
     e.low && return String(f)
     s = node_sign(e.st.g, x)
     f === :log && return s == 2 ? "fast_log" : "log"
@@ -200,6 +210,7 @@ function node_text(e::Emitter, i::Int)::Text
         n.name === :zeta_of && return call_text("_math_zeta", [argument(e, n.args[1]), ref(e, n.args[2]).s])
         return call_text(function_name(e, n.name, n.args[1]), String[ref(e, a).s for a in n.args])
     elseif op === :select
+        is_branch(e, i) && return branch_text(e, n)
         c = call_text(String(n.name), String[ref(e, n.args[1]).s, ref(e, n.args[2]).s])
         return call_text("_math_select", [c.s, ref(e, n.args[3]).s, ref(e, n.args[4]).s])
     elseif op === :poly || op === :poly2 || op === :legendre || op === :legendre2
@@ -215,12 +226,18 @@ function node_text(e::Emitter, i::Int)::Text
 end
 
 function component_text(e::Emitter, n::Node)::Text
+    if n.op === :channel && !isempty(n.args)
+        use!(e, :_s)
+        return call_text("_component_channel_of", ["_s", ref(e, n.args[1]).s])
+    end
     n.name in e.st.used_components || push!(e.st.used_components, n.name)
     use!(e, :_c)
     c = string("_c.", n.name)
     if n.op === :channel
         use!(e, :_s)
         return call_text("_component_channel", [c, "_s"])
+    elseif n.op === :same
+        return call_text("_component_same", [c, ref(e, n.args[1]).s])
     elseif n.op === :value
         return call_text("_component_value", vcat([c], String[argument(e, a) for a in n.args]))
     end
@@ -266,12 +283,188 @@ function free_nodes!(out::Vector{Int}, g::Graph, i::Int, ids::Vector{Int})::Noth
     return nothing
 end
 
+# --- functions of one variable -----------------------------------------------------------------------------------
+
+# A function of one variable u, however many operations it has, is evaluated on the series of u alone and composed
+# into the inputs of the energy once (`_math_through`). The variable of a node is the deepest quantity through which
+# every path from the node to the inputs leads: an input, a quantity formed from several inputs (x², α, t²), or ζ, whose
+# leaves are the fields of one `MathZeta`.
+const ZETA = -1
+const ZETA_LEAVES = (:zeta, :_up, :_um, :_upf, :_umf, :_z)
+
+# The variable of the node i: a node, ZETA, or 0 for a node without inputs. A node whose arguments have different
+# variables is its own.
+function variable!(e::Emitter, i::Int)::Int
+    haskey(e.variables, i) && return e.variables[i]
+    g = e.st.g
+    n = g.nodes[i]
+    v = if is_low(g, i) || (n.op === :leaf && (n.name === :_eps || n.name === :nothing))
+        0
+    elseif n.op === :leaf && n.name in ZETA_LEAVES
+        # At ζ = 0, `_z` holds no series.
+        is_restricted(e.c) ? 0 : ZETA
+    elseif n.op in (:leaf, :bound, :particle, :channel, :opposite)
+        i
+    else
+        common_variable!(e, i)
+    end
+    e.variables[i] = v
+    return v
+end
+function common_variable!(e::Emitter, i::Int)::Int
+    v = 0
+    for a in children(e.st.g, i)
+        w = variable!(e, a)
+        (iszero(w) || w == v) && continue
+        iszero(v) || return i
+        v = w
+    end
+    return v
+end
+
+# Whether the node i is its one argument times and plus values without inputs, or the ζ of a call: no operation on
+# series is saved by taking it into a function of one variable.
+function is_linear(e::Emitter, i::Int)::Bool
+    n = e.st.g.nodes[i]
+    n.op === :add && return isone(count(a -> !iszero(variable!(e, a)), n.args))
+    return n.op === :scaled || (n.op === :call && n.name === :zeta_of)
+end
+
+# The operations of a node that cost a product of series or more; a function with a loop or many terms counts more.
+function series_operations(n::Node)::Int
+    n.op in (:leaf, :add, :scaled, :select) && return 0
+    n.op === :call && n.name in (:abs, :max, :min, :zeta_of) && return 0
+    return n.op in (:value, :same, :sum, :root, :integral) || is_loop(n) ? 8 : 1
+end
+# The nodes below i, itself included, down to the variable v.
+function nodes_above!(out::Vector{Int}, g::Graph, i::Int, v::Int)::Nothing
+    (i == v || i in out || is_low(g, i)) && return nothing
+    push!(out, i)
+    for a in children(g, i)
+        nodes_above!(out, g, a, v)
+    end
+    return nothing
+end
+function nodes_above(e::Emitter, outputs::Vector{Int}, v::Int)::Vector{Int}
+    out = Int[]
+    for i in outputs
+        nodes_above!(out, e.st.g, i, v)
+    end
+    return out
+end
+
+# Fills `e.outputs`: for each variable the largest functions of it that the values `roots` need. A variable whose
+# functions have no more operations than there are results to compose is left out.
+function find_series!(e::Emitter, roots::Vector{Int})::Nothing
+    seen = Set{Int}()
+    for i in roots
+        find_series!(e, seen, i)
+    end
+    for v in collect(keys(e.outputs))
+        operations = 0
+        for i in nodes_above(e, e.outputs[v], v)
+            operations += series_operations(e.st.g.nodes[i])
+        end
+        operations > length(e.outputs[v]) || delete!(e.outputs, v)
+    end
+    return nothing
+end
+function find_series!(e::Emitter, seen::Set{Int}, i::Int)::Nothing
+    g = e.st.g
+    (i in seen || is_low(g, i)) && return nothing
+    push!(seen, i)
+    v = variable!(e, i)
+    if !iszero(v) && v != i && g.nodes[i].op !== :leaf && !is_linear(e, i)
+        push!(get!(e.outputs, v, Int[]), i)
+        v == ZETA || find_series!(e, seen, v)
+        return nothing
+    end
+    for a in children(g, i)
+        find_series!(e, seen, a)
+    end
+    return nothing
+end
+# The variable of which the node i is written as a function, 0 where it is written as an expression.
+function series_variable(e::Emitter, i::Int)::Int
+    v = get(e.variables, i, 0)
+    return haskey(e.outputs, v) && i in e.outputs[v] ? v : 0
+end
+
+# The statements for the functions of the variable v: one evaluation gives all of them.
+function series_statements!(e::Emitter, v::Int)::Vector{Statement}
+    g = e.st.g
+    outputs = e.outputs[v]
+    empty!(e.used)
+    e.count[] += 1
+    u = Symbol("_u", e.count[])
+    names = Dict{Int, Symbol}()
+    head = Statement[]
+    if v == ZETA
+        for i in nodes_above(e, outputs, v)
+            name = g.nodes[i].name
+            (g.nodes[i].op === :leaf && name in ZETA_LEAVES) || continue
+            names[i] = name === :_z ? u : Symbol(u, '_', lstrip(String(name), '_'))
+            name === :_z || push!(head, Statement(names[i], string(u, '.', lstrip(String(name), '_')), [u]))
+        end
+        x, type = use!(e, :_z), string("_math_type(", u, ".threshold)")
+    else
+        names[v] = u
+        x, type = ref(e, v), string("_math_type(", u, ')')
+    end
+    f = lambda_text(e, inner_emitter(e, names, v == ZETA ? :none : u), outputs, [u], head, type)
+    text = call_text("_math_through", [f, x.s]).s
+    uses = copy(e.used)
+    isone(length(outputs)) && return [Statement(statement_name!(e, outputs[1]), text, uses)]
+    e.count[] += 1
+    all_ = Symbol("_v", e.count[])
+    out = [Statement(all_, text, uses)]
+    for (k, i) in pairs(outputs)
+        push!(out, Statement(statement_name!(e, i), string(all_, '[', k, ']'), [all_]))
+    end
+    return out
+end
+
+# The variable that holds the node i from here on: its name in the math file, or a new one.
+function statement_name!(e::Emitter, i::Int)::Symbol
+    haskey(e.c.labels, i) || (e.count[] += 1)
+    # Not `_t`: `_t2` is the argument t² of `_math_value` in the frame `gga_c`.
+    name = haskey(e.c.labels, i) ? e.c.labels[i] : Symbol("_v", e.count[])
+    e.names[i] = name
+    return name
+end
+
+# The functions of PureTaylor and the closed nodes whose evaluation has a loop or a branch on its data: a loop over
+# points that holds one does not vectorize.
+const LOOP_CALLS = (:erf, :erfc, :erfcx, :expint_e1, :expint_e1x, :lambertw, :dilog, :besseli0, :besseli1, :besselk0, :besselk1)
+is_loop(n::Node)::Bool = n.op === :root || n.op === :integral || (n.op === :call && n.name in LOOP_CALLS)
+has_loop(g::Graph, i::Int)::Bool = is_loop(g.nodes[i]) || any(a -> has_loop(g, a), g.nodes[i].args)
+
+# Whether the selection i is written as a branch, which evaluates one side: inside a function of one variable, where
+# both sides have the type of the variable, if a side has a loop. Elsewhere both sides are evaluated and the loop over
+# points stays free of branches.
+function is_branch(e::Emitter, i::Int)::Bool
+    n = e.st.g.nodes[i]
+    return e.series !== :none && n.op === :select && isempty(n.bound) && (has_loop(e.st.g, n.args[3]) || has_loop(e.st.g, n.args[4]))
+end
+function branch_text(e::Emitter, n::Node)::Text
+    c = call_text(String(n.name), String[ref(e, n.args[1]).s, ref(e, n.args[2]).s])
+    sides = String[lambda_text(e, inner_emitter(e, copy(e.names), e.series), [i], Symbol[], Statement[], string("_math_type(", e.series, ')')) for i in n.args[3:4]]
+    return call_text("_math_branch", [c.s, sides[1], sides[2], string("zero(", use!(e, e.series).s, ')')])
+end
+# The nodes that the statement of the node i refers to.
+children(e::Emitter, i::Int)::Vector{Int} =
+    is_branch(e, i) ? Int[a for a in e.st.g.nodes[i].args[1:2] if !is_low(e.st.g, a)] : children(e.st.g, i)
+
+# --- statements ----------------------------------------------------------------------------------------------------
+
 # The nodes below `roots` that no variable holds yet: how often each is referred to, in an order in which every
-# node follows those it refers to, and those that must be held by a variable.
+# node follows those it refers to, those that must be held by a variable, and the variables of the functions of one
+# variable met.
 struct Region
     count::Dict{Int, Int}
     order::Vector{Int}
     forced::Set{Int}
+    variables::Set{Int}
 end
 function visit!(r::Region, e::Emitter, i::Int)::Nothing
     g = e.st.g
@@ -280,7 +473,15 @@ function visit!(r::Region, e::Emitter, i::Int)::Nothing
     seen = get(r.count, i, 0)
     r.count[i] = seen + 1
     seen > 0 && return nothing
-    for a in children(g, i)
+    v = series_variable(e, i)
+    if !iszero(v)
+        # The functions of one variable are one statement, which refers to the variable once.
+        v in r.variables || v == ZETA || visit!(r, e, v)
+        push!(r.variables, v)
+        push!(r.order, i)
+        return nothing
+    end
+    for a in children(e, i)
         visit!(r, e, a)
         is_closed(n.op) && push!(r.forced, a)
     end
@@ -292,7 +493,7 @@ end
 # once, has a name in the math file or would make an expression long.
 function statements!(e::Emitter, roots::Vector{Int})::Vector{Statement}
     g = e.st.g
-    r = Region(Dict{Int, Int}(), Int[], Set{Int}())
+    r = Region(Dict{Int, Int}(), Int[], Set{Int}(), Set{Int}())
     for i in roots
         is_low(g, i) || visit!(r, e, i)
     end
@@ -300,19 +501,22 @@ function statements!(e::Emitter, roots::Vector{Int})::Vector{Statement}
     sizes = Dict{Int, Int}()
     outer = copy(e.used)
     for i in r.order
+        # A function of a variable of which another function came first is already written.
+        haskey(e.names, i) && continue
+        v = series_variable(e, i)
+        if !iszero(v)
+            append!(out, series_statements!(e, v))
+            continue
+        end
         n = g.nodes[i]
         s = 1
-        for a in children(g, i)
+        for a in children(e, i)
             s += get(sizes, a, 0)
         end
         if r.count[i] > 1 || i in r.forced || is_closed(n.op) || haskey(e.c.labels, i) || s > 9
             empty!(e.used)
             t = node_text(e, i)
-            haskey(e.c.labels, i) || (e.count[] += 1)
-            # Not `_t`: `_t2` is the argument t² of `_math_value` in the frame `gga_c`.
-            name = haskey(e.c.labels, i) ? e.c.labels[i] : Symbol("_v", e.count[])
-            e.names[i] = name
-            push!(out, Statement(name, t.s, copy(e.used)))
+            push!(out, Statement(statement_name!(e, i), t.s, copy(e.used)))
         else
             sizes[i] = s
         end
@@ -324,27 +528,35 @@ end
 
 indented(text::String)::String = replace(text, "\n" => "\n    ")
 
-# The expression `inner` as a function of `params`; the names it takes from outside are added to those `e` uses.
-function lambda_text(e::Emitter, inner::Int, params::Vector{Symbol})::String
-    f = Emitter(e.st, e.c, copy(e.names), Symbol[], e.low, e.count)
-    body = statements!(f, [inner])
-    r = ref(f, inner)
+# The values `inner` as a function of `params`, written with the emitter `f`, after the statements `head`; the names it
+# takes from outside are added to those `e` uses. `type` is the text of its number type, "" where it takes that from
+# outside: a type taken from outside would be a field of the closure and no constant. Its variables are declared local,
+# since an outer function can hold the same entry under the same name.
+function lambda_text(e::Emitter, f::Emitter, inner::Vector{Int}, params::Vector{Symbol}, head::Vector{Statement}, type::String)::String
+    body = vcat(head, statements!(f, inner))
+    values = String[ref(f, i).s for i in inner]
+    r = isone(length(values)) ? values[1] : string('(', join(values, ", "), ')')
     local_names = Set{Symbol}(params)
     for s in body
         union!(f.used, s.uses)
         push!(local_names, s.name)
     end
+    if :_R in f.used && !isempty(type)
+        pushfirst!(body, Statement(:_R, type, Symbol[]))
+        push!(local_names, :_R)
+        f.series === :none || f.series in f.used || push!(f.used, f.series)
+    end
     for u in f.used
         u in local_names || use!(e, u)
     end
-    head = string('(', join(params, ", "), ')')
-    isempty(body) && return string("@inline(", head, " -> ", r.s, ')')
+    signature = string('(', join(params, ", "), ')')
+    isempty(body) && return string("@inline(", signature, " -> ", r, ')')
     io = IOBuffer()
-    print(io, "@inline(function ", head, '\n')
+    print(io, "@inline(function ", signature, '\n')
     for s in body
-        print(io, "    ", s.name, " = ", indented(s.text), '\n')
+        print(io, "    local ", s.name, " = ", indented(s.text), '\n')
     end
-    print(io, "    return ", indented(r.s), "\nend)")
+    print(io, "    return ", indented(r), "\nend)")
     return String(take!(io))
 end
 
@@ -353,17 +565,18 @@ function bound_text(e::Emitter, i::Int)::Text
     n = g.nodes[i]
     if n.op === :sum
         arrays = Symbol[g.nodes[a].name for a in n.args[2:end]]
-        f = lambda_text(e, n.args[1], arrays)
+        f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], arrays, Statement[], "")
         return call_text("_math_sum", vcat([f], String[use!(e, a).s for a in arrays]))
     end
     lo, hi = argument(e, n.args[2]), argument(e, n.args[3])
     v = g.nodes[n.args[4]].name
-    n.op === :integral && return call_text("_math_integral", [lambda_text(e, n.args[1], [v]), lo, hi])
+    n.op === :integral && return call_text("_math_integral", [lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], string("_math_type(", v, ')')), lo, hi])
     # The zero is found for the numbers behind the series, so the inputs of the expression are arguments.
     free = Int[]
     free_nodes!(free, g, n.args[1], own_bound(g, n))
     names = Symbol[Symbol(ref(e, a).s) for a in free]
-    return call_text("_math_root", vcat([lambda_text(e, n.args[1], vcat([v], names)), lo, hi], String[String(a) for a in names]))
+    f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], vcat([v], names), Statement[], string("_math_type(", v, ')'))
+    return call_text("_math_root", vcat([f, lo, hi], String[String(a) for a in names]))
 end
 
 # --- functions ----------------------------------------------------------------------------------------------------
@@ -377,6 +590,8 @@ function leaf_source(st::State, c::Context, name::Symbol)::String
     name === :zeta && return string(z, ".zeta")
     name in (:_up, :_um, :_upf, :_umf) && return string(z, '.', s[2:end])
     is_value(c) && return ""
+    # An export of the channel, `_same_…` among them.
+    c.kind !== :channel && suffix_of(name) !== :none && stem_of(name) in st.exports && return string(suffix_of(name), '.', stem_of(name))
     raw = Symbol(lstrip(s, '_'))
     c.kind === :channel && return string("_s.", stem_of(raw))
     raw in (:n, :sigma, :sigma_ab, :lapl, :tau) && return string("_p.", raw)
@@ -559,6 +774,7 @@ end
 # type of the density `n`.
 function value_function(st::State, c::Context, signature::String, root::Int, n::String)::String
     e = Emitter(st, c, false)
+    find_series!(e, [root])
     body = statements!(e, [root])
     r = ref(e, root)
     low = is_low(st.g, root)
@@ -571,6 +787,7 @@ function channel_function(st::State, energy::Int, type::String)::String
     :energy in st.exports && return fail(st, "an entry of [spin] is named `energy_s`")
     roots = energy > 0 ? vcat([energy], exported) : exported
     e = Emitter(st, c, false)
+    find_series!(e, roots)
     body = statements!(e, roots)
     fields = String[string("energy = ", energy > 0 ? ref(e, energy).s : "nothing")]
     for (s, i) in zip(st.exports, exported)

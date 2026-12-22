@@ -542,18 +542,24 @@ end
 @inline _math_single_energy(::_ChannelSum, c, s::MathChannel) = _math_channel(c, s).energy
 @inline _math_single_energy(::Any, c, s::MathChannel) = _math_energy(c, _math_single(c.thresholds, _math_tau_threshold(c), s))
 
-# n·ε_c − e_α − e_β of the component c, with e_α and e_β its channel energies `ea` and `eb`: the opposite-spin
-# part. For PW92 it is formed without that difference (`_ueg_opposite`), which cancels near full
-# polarization; a cut channel, whose channel energy is zero, has its own energy added back.
-@inline _component_opposite(c, p::MathPoint, ea, eb) = _component_energy(c, p) - ea - eb
-@inline function _component_opposite(c::PW92Correlation, p::MathPoint, ea, eb)
-    e = _ueg_opposite(c, p.a.n, p.b.n, p.z.threshold)
+# The energy per particle of PW92 in the fully polarized gas of density n, and the energy per volume of the channel s
+# from it, zero for a cut channel. A generated file forms the first once per channel, for its channel energy and
+# for `_component_opposite`.
+@inline _component_same(c::PW92Correlation, n) = _ueg_g1(c, n)
+@inline _component_channel_of(s::MathChannel, g) = _math_uncut(s.n * g, s.cut)
+
+# n·ε_c − e_α − e_β of PW92, the opposite-spin part, from the energies per particle `ga` and `gb` of the two channels
+# (`_component_same`, also where a channel is cut). It is formed without that difference (`_ueg_opposite`), which cancels
+# near full polarization; a cut channel, whose channel energy is zero, has its own energy added back.
+@inline function _component_opposite(c::PW92Correlation, p::MathPoint, ga, gb)
+    e = _ueg_opposite(c, p.a.n, p.b.n, p.z.threshold, ga, gb)
     z = zero(e)
-    return e + (ifelse(p.a.cut, z + _ueg_same(c, p.a.n), z) + ifelse(p.b.cut, z + _ueg_same(c, p.b.n), z))
+    return e + (ifelse(p.a.cut, z + p.a.n * ga, z) + ifelse(p.b.cut, z + p.b.n * gb, z))
 end
-@inline function _component_opposite(c::PW92Correlation, p::_MathRestricted, ea, eb)
-    same, opposite = _ueg_restricted(c, p.n)
-    return opposite + ifelse(p.a.cut, same + same, zero(same))
+# At ζ = 0 (`_ueg_restricted`).
+@inline function _component_opposite(c::PW92Correlation, p::_MathRestricted, ga, gb)
+    e = p.n * (_component_per_particle(c, p) - ga)
+    return e + ifelse(p.a.cut, p.n * ga, zero(e))
 end
 
 # --- seeds ----------------------------------------------------------------------------------------------
@@ -878,6 +884,10 @@ end
 @inline _math_lt(a, b) = value(a) < value(b)
 @inline _math_le(a, b) = value(a) <= value(b)
 @inline _math_eq(a, b) = value(a) == value(b)
+# f() where c holds, else g(), of which one is evaluated: `z` is a zero that gives both the same type.
+@inline function _math_branch(c::Bool, f::F, g::G, z) where {F, G}
+    return c ? f() + z : g() + z
+end
 # a where c holds, else b, in the common type of both: both are evaluated.
 @inline function _math_select(c::Bool, a, b)
     x, y = promote(a, b)
@@ -952,9 +962,30 @@ end
     return y
 end
 
-# Polynomials and Legendre series over a tuple of coefficients, evaluated on a univariate series and composed
-# once (`_scan_through`).
-@inline _math_poly(x, c::NTuple{N, Real}) where {N} = _scan_through(@inline(u -> _m06_poly(c, u)), x)
+# g(x), a value or a tuple of values, of a function g of one variable: g is evaluated on the series of one variable at
+# the value of x and each result composed into the variables of x once, so that an operation of g costs a product of
+# univariate series. A series of at most one variable is given to g as it is.
+@inline _math_through(g::G, x::Real) where {G} = g(x)
+@inline function _math_through(g::G, x::Taylor{N, K, M}) where {G, N, K, M}
+    count_ones(M) <= 1 && return g(x)
+    return _math_composed(x, g(variable(Val(1), Val(K), Val(1), value(x))))
+end
+# The same for a function of ζ, which takes the fields of a `MathZeta`.
+@inline _math_through(g::G, z::MathZeta) where {G} = _math_through_zeta(g, z, z.zeta)
+@inline _math_through_zeta(g::G, z::MathZeta, ::Real) where {G} = g(z)
+@inline function _math_through_zeta(g::G, z::MathZeta, x::Taylor{N, K, M}) where {G, N, K, M}
+    count_ones(M) <= 1 && return g(z)
+    u = variable(Val(1), Val(K), Val(1), value(x))
+    p, m = _zeta_factors(u, value(z.up), value(z.um))
+    ε = z.threshold
+    return _math_composed(x, g(MathZeta(u, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)))
+end
+@inline _math_composed(x::Taylor, y::Taylor) = compose(x, y.c, one(value(x)))
+@inline _math_composed(x::Taylor, y::Real) = y
+@inline _math_composed(x::Taylor, y::Tuple) = map(v -> _math_composed(x, v), y)
+
+# Polynomials and Legendre series over a tuple of coefficients, as functions of one variable.
+@inline _math_poly(x, c::NTuple{N, Real}) where {N} = _math_through(@inline(u -> _m06_poly(c, u)), x)
 @inline _math_poly2(x, y, c::NTuple{N, Tuple}) where {N} = _m06_poly(ntuple(i -> _math_poly(y, c[i]), Val(N)), x)
 # Σ c_k P_k(x) with (k + 1)P_{k+1} = (2k + 1)x P_k − k P_{k−1} (DLMF 18.9.2). The c_k may be series.
 @inline function _math_legendre_sum(x, c::NTuple{N, Any}) where {N}
@@ -967,7 +998,7 @@ end
     end
     return s
 end
-@inline _math_legendre(x, c::NTuple{N, Real}) where {N} = _scan_through(@inline(u -> _math_legendre_sum(u, c)), x)
+@inline _math_legendre(x, c::NTuple{N, Real}) where {N} = _math_through(@inline(u -> _math_legendre_sum(u, c)), x)
 @inline _math_legendre2(x, y, c::NTuple{N, Tuple}) where {N} = _math_legendre_sum(x, ntuple(i -> _math_legendre(y, c[i]), Val(N)))
 
 # Σ_k g(a_k, b_k, …) over tuples of one length.

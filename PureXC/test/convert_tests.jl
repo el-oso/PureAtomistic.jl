@@ -230,6 +230,62 @@ end
     @test_throws ArgumentError Base.invokelatest(xc_potential, v, n)
 end
 
+@testitem "converter: functions of one variable, selections and roots of the gradient" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of, agree
+    F(name, text, more = "") = ("gga", name, header(name, "gga_x_t", "gga_x") * more * "[result]\nenhancement = \"$text\"\n")
+    out = loaded(
+        [
+            F("t_b88_x", "1 + beta * x_s^2 / (cx * (1 + gamma * beta * x_s * asinh(x_s)))", "[constants]\ncx = \"(3//4) * cbrt(6 / pi)\"\n[params]\nbeta = \"0.0042\"\ngamma = \"6\"\n"),
+            F("t_sel_x", "ifelse(s < 1, 2 * exp(s), 3 * exp(s^2))"),
+            F("t_br_x", "1 + ifelse(s < 1, erf(s), 1 - erfc(s)) * exp(-s^2)"),
+            ("lda", "t_z_c", header("t_z_c", "lda_c_t", "lda_c") * "[params]\na = \"0.03\"\n[result]\nenergy_per_particle = \"-a * log1p(1 / rs) * (1 - zeta^4) - a^2 * ((1 + zeta)^(4//3) + (1 - zeta)^(4//3))\"\n"),
+            ("gga", "t_pw_c", header("t_pw_c", "gga_c_t", "general", "use = [\"lda_c_pw\"]\n") * "[result]\nspin_energy = \"lda_c_pw_s * exp(-x_s^2)\"\nenergy_per_volume = \"(n * lda_c_pw - lda_c_pw_a - lda_c_pw_b) / (1 + x_a^2 + x_b^2) + lda_c_pw_a * lda_c_pw_b\"\n"),
+        ],
+    )
+    # The enhancement is one function of x², without a root.
+    b88 = out["gga/t_b88_x.jl"]
+    @test count("_math_through(", b88) == 1 && occursin("_b88_h(", b88) && !occursin("sqrt", b88)
+    for k in 0:4, (n, g) in ((0.3, 0.2), (0.3, 1.0e-12), (1.0e-3, 1.0e-7))
+        @test agree(derivatives_of(get_functional(:t_b88_x), k, n, g), xc_derivatives(b88_x(), Val(k), n, g), 1.0e-10)
+        x = ((n, n / 3), (g, g / 9, g / 4))
+        @test agree(derivatives_of(get_functional(:t_b88_x), k, x...), xc_derivatives(b88_x(), Val(k), x...), 1.0e-10)
+    end
+    # Two exponentials of one selection are one; a selection with a special function evaluates one side.
+    @test count("_math_exp(", out["gga/t_sel_x.jl"]) == 1
+    @test occursin("_math_branch(", out["gga/t_br_x.jl"]) && !occursin("_math_select(", out["gga/t_br_x.jl"])
+    s2(n, g) = g / (4 * cbrt(3 * big(π)^2)^2 * cbrt(big(n))^8)
+    enhancement(name, n, g) = energy_of(get_functional(name), n, g) / energy_density(lda_x(), n)
+    for (n, g) in ((0.3, 0.1), (0.3, 40.0))
+        s = sqrt(s2(n, g))
+        @test enhancement(:t_sel_x, n, g) ≈ (s < 1 ? 2 * exp(s) : 3 * exp(s^2)) rtol = 1.0e-13
+        @test enhancement(:t_br_x, n, g) ≈ 1 + PureXC.PureTaylor.erf(s) * exp(-s^2) rtol = 1.0e-13
+        d = derivatives_of(get_functional(:t_br_x), 1, n, g)
+        @test derivatives_of(get_functional(:t_br_x), 1, (n / 2, n / 2), (g / 4, g / 4, g / 4)).vrho[1] ≈ d.vrho rtol = 1.0e-12
+    end
+    # One function of the density and, polarized, one evaluation for the two functions of ζ.
+    zc = out["lda/t_z_c.jl"]
+    @test count("_math_through(", zc) == 3 && count(", _z)", zc) == 1
+    # Orders above 0 through ζ: the derivatives at n_α = n_β and close to it, and those of the swapped spins.
+    f = get_functional(:t_z_c)
+    for k in 1:3
+        p, q = derivatives_of(f, k, (0.3, 0.1)), derivatives_of(f, k, (0.1, 0.3))
+        @test all(j -> isapprox(collect(p[j]), reverse(collect(q[j])); rtol = 1.0e-11), 2:(k + 1))
+    end
+    @test derivatives_of(f, 1, (0.2, 0.2)).vrho[1] ≈ derivatives_of(f, 1, 0.4).vrho rtol = 1.0e-13
+    # G₁ of PW92 is formed once per channel, and the total has no other evaluation of it.
+    pw = out["gga/t_pw_c.jl"]
+    @test count("_component_same(", pw) == 1 && !occursin("_component_channel(", pw) && count("_component_opposite(", pw) == 2
+    h, hand = get_functional(:t_pw_c), lda_c_pw(BigFloat)
+    for r in ((0.3, 0.1), (0.4, 1.0e-20))
+        g = (0.05, 0.0, 1.0e-3)
+        n = max.(big.(r), big(1.0e-15))
+        e1 = map((m, a) -> a > 1.0e-15 ? m * PureXC._ueg_g1(hand, m) : zero(m), n, r)
+        y = big.((g[1], g[3])) ./ cbrt.(n) .^ 8
+        e = sum(e1 .* exp.(-y)) + (energy_density(hand, n) - sum(e1)) / (1 + sum(y)) + prod(e1)
+        @test energy_of(h, r, g) ≈ e rtol = 1.0e-11
+    end
+end
+
 # `math/FORMAT.md`: a component gives its semilocal part only.
 @testitem "converter: exact exchange and nonlocal terms of components are not inherited" setup = [ConvertSupport] begin
     using .ConvertSupport: header, loaded, get_functional, energy_of
