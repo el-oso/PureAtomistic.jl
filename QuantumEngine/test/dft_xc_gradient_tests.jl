@@ -101,14 +101,8 @@ end
     @test ratio > 1
 end
 
-@testitem "xc gradient: determinism at four workers" begin
-    using QuantumEngine
-    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "gradients_child.jl")
-    cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --startup-file=no --project=$(Base.active_project()) $child`
-    out = IOBuffer()
-    ok = success(pipeline(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")); stdout = out, stderr = out))
-    ok || print(String(take!(out)))
-    @test ok
+@testitem "xc gradient: determinism at four workers" setup = [ThreadSections] begin
+    @test ThreadSections.passed("xc gradient: determinism at four workers")
 end
 
 @testitem "xc gradient: generic and float32" setup = [Fixtures, XCGradCheck] begin

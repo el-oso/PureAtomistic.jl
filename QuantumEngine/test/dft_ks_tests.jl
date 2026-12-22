@@ -178,10 +178,8 @@ end
 end
 
 # Four workers split into the pool of the exchange-correlation term and the pool of J and K.
-@testitem "ks: threads" setup = [Fixtures] begin
-    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "ks_child.jl")
-    cmd = `$(Base.julia_cmd()) -t 4,0 --check-bounds=yes --project=$(Base.active_project()) $child`
-    @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
+@testitem "ks: threads" setup = [ThreadSections] begin
+    @test ThreadSections.passed("ks: threads")
 end
 
 # The method that holds the registry word as a value runs the energies of the typed `KohnSham` of the

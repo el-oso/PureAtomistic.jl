@@ -144,14 +144,8 @@ end
 
 # Every worker count gives the grid of one worker, under four threads where the atoms are built
 # at the same time.
-@testitem "grid: determinism at four threads" begin
-    using QuantumEngine
-    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "grid_child.jl")
-    cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --startup-file=no --project=$(Base.active_project()) $child`
-    out = IOBuffer()
-    ok = success(pipeline(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")); stdout = out, stderr = out))
-    ok || print(String(take!(out)))
-    @test ok
+@testitem "grid: determinism at four threads" setup = [ThreadSections] begin
+    @test ThreadSections.passed("grid: determinism at four threads")
 end
 
 # A table with one `AtomicGridSpec` for every element builds the grid of the single spec; a

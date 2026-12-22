@@ -251,17 +251,9 @@ end
     @test abs(sd.energy - sp.energy) <= 1.0e-9
 end
 
-# Two workers in a child process with two default threads (`test/threads/input_jk_child.jl`).
-@testitem "input: J/K path workers" begin
-    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "input_jk_child.jl")
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child`
-    env = ("JULIA_NUM_THREADS" => "2,0", "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
-    buf = IOBuffer()
-    run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))
-    out = String(take!(buf))
-    ok = occursin("DONE input J/K workers\n", out) && !occursin("FAIL", out)
-    ok || print(out)
-    @test ok
+# Two workers on the input path, in the merged child of `ThreadSections` (`test/threads/input_jk_child.jl`).
+@testitem "input: J/K path workers" setup = [ThreadSections] begin
+    @test ThreadSections.passed("input J/K workers")
 end
 
 @testitem "input: ri_k only" setup = [Fixtures, InputRef] begin

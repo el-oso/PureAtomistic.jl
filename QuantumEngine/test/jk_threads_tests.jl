@@ -1,6 +1,33 @@
 # The threaded J/K and one-electron paths of `Integrals` and their worker pool, each run in a child
 # process with four default threads, since every worker needs a thread of its own.
 
+# Runs `test/threads/merged_child.jl` once and keeps its output, whose lines `DONE <section>` and
+# `FAIL <section>: <check>` the items of the thread-determinism sections read. A full run
+# (QUANTUMENGINE_ALL_TESTS=1) runs every section in one child; otherwise each section asked for runs in a
+# child of its own. A child that dies before its last line, `END`, fails every section it was to run.
+@testmodule ThreadSections begin
+    using QuantumEngine
+    const OUTPUTS = Dict{String, String}()
+    function output(s)
+        everything = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
+        return get!(OUTPUTS, everything ? "" : s) do
+            child = joinpath(pkgdir(QuantumEngine), "test", "threads", "merged_child.jl")
+            cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --startup-file=no --project=$(Base.active_project()) $child $(everything ? String[] : [s])`
+            env = ("JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"),)
+            buf = IOBuffer()
+            run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))
+            String(take!(buf))
+        end
+    end
+    """Whether section `s` ran to its end with no failing check, in a child that reached its last line; prints the output otherwise."""
+    function passed(s)
+        out = output(s)
+        ok = endswith(out, "END\n") && occursin("DONE $s\n", out) && !occursin("FAIL $s:", out)
+        ok || print(out)
+        return ok
+    end
+end
+
 # Runs `test/threads/integrals_threads_child.jl` and keeps its output, whose lines
 # `DONE <section>` and `FAIL <section>: <check>` the items read. A full run (QUANTUMENGINE_ALL_TESTS=1)
 # runs every section in one child; otherwise each section asked for runs in a child of its own, so a
@@ -78,14 +105,8 @@ end
 
 # The worker pool under four threads: reuse, `close`, the error of a failing chunk, the pool that
 # a failed worker leaves dead, one loop at a time, the thread bound, and the finalizer.
-@testitem "integrals threads: chunk workers" begin
-    using QuantumEngine
-    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "chunk_workers_child.jl")
-    cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --startup-file=no --project=$(Base.active_project()) $child`
-    out = IOBuffer()
-    ok = success(pipeline(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")); stdout = out, stderr = out))
-    ok || print(String(take!(out)))
-    @test ok
+@testitem "integrals threads: chunk workers" setup = [ThreadSections] begin
+    @test ThreadSections.passed("integrals threads: chunk workers")
 end
 
 @testitem "integrals threads: unreachable workspaces" setup = [IntegralsThreads] begin
