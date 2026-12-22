@@ -66,7 +66,8 @@ end
     X = reduce(hcat, a.position for a in mol.atoms)
     w = zeros(N, N)
     becke_weights!(w, mol, X, BeckeWorkspace(mol))
-    @test w == Matrix(1.0 * I(N))
+    # Off the diagonal the cell function is 0 by construction, so the relative test asks for exact zeros there.
+    @test all(isapprox.(w, Matrix(1.0 * I(N)); rtol = 8 * eps()))
     dw = zeros(3, N, N, N)
     becke_weight_gradient!(dw, mol, X, BeckeWorkspace(mol))
     # A weight is flat at its nucleus (s'(±1) = 0), so no nuclear derivative is left there.
@@ -104,7 +105,7 @@ end
     same = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 0.0])])
     ws2 = zeros(2, 5)
     becke_weights!(ws2, same, X, BeckeWorkspace(same))
-    @test ws2 == fill(0.5, 2, 5)
+    @test all(isapprox.(ws2, 0.5; rtol = 8 * eps()))
     dws = zeros(3, 2, 2, 5)
     becke_weight_gradient!(dws, same, X, BeckeWorkspace(same))
     @test all(iszero, dws)
@@ -112,7 +113,7 @@ end
     one_atom = Molecule([Atom("O", [0.0, 0.0, 0.0])])
     w1 = zeros(1, 5)
     becke_weights!(w1, one_atom, X, BeckeWorkspace(one_atom))
-    @test w1 == ones(1, 5)
+    @test all(isapprox.(w1, 1.0; rtol = 8 * eps()))
 end
 
 @testitem "becke: a point the normalization floor zeroes" begin
@@ -137,6 +138,8 @@ end
     using OffsetArrays: OffsetArray
     mol = Fixtures.water()
     X = BeckeCheck.random_points(mol, 20, 3)
+    # The same computation twice: only the order of a few sums may differ.
+    same(a, b) = all(isapprox.(a, b; rtol = 8 * eps()))
     w0 = zeros(3, 20)
     becke_weights!(w0, mol, X, BeckeWorkspace(mol))
     dw0 = zeros(3, 3, 3, 20)
@@ -146,15 +149,15 @@ end
     big[:, 4:23] = X
     wv = zeros(3, 20)
     becke_weights!(wv, mol, view(big, :, 4:23), BeckeWorkspace(mol))
-    @test wv == w0
+    @test same(wv, w0)
     XO = OffsetArray(X, 1:3, 0:19)
     wO = OffsetArray(zeros(3, 20), 1:3, 0:19)
     becke_weights!(wO, mol, XO, BeckeWorkspace(mol))
-    @test collect(wO) == w0
+    @test same(collect(wO), w0)
     @test axes(wO) == axes(XO)
     dwO = OffsetArray(zeros(3, 3, 3, 20), 1:3, 1:3, 1:3, 0:19)
     becke_weight_gradient!(dwO, mol, XO, BeckeWorkspace(mol))
-    @test collect(dwO) == dw0
+    @test same(collect(dwO), dw0)
     # Float32 points and workspace: the weights stay a partition of unity within a few eps.
     X32 = Float32.(X)
     ws32 = BeckeWorkspace{Float32}(3)

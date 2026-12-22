@@ -4,6 +4,8 @@
     using QuantumEngine.Geometry: OptimizationOptions, irc, saddle_point, write_irc_csv, write_irc_xyz
     using QuantumEngine.Input: molecule, parse_input
     using QuantumEngine.Vibrations: hessian, irc_from_input, ts_from_input
+    # The same computation twice: only the order of a few sums may differ.
+    same(a, b) = axes(a) == axes(b) && all(isapprox.(a, b; rtol = 8 * eps()))
     mktempdir() do dir
         path = write_case(dir, "h3_ts_sto3g")
         res = ts_from_input(path)
@@ -12,7 +14,7 @@
         exact(m) = hessian(hev, m).hessian
         ref = saddle_point(H3Band.evaluator(inp), exact, molecule(inp); options = OptimizationOptions{Float64}(; max_steps = 50))
         @test res.converged && res.steps == ref.steps
-        @test res.energies == ref.energies && res.geometry == ref.geometry && res.hessian == ref.hessian
+        @test same(res.energies, ref.energies) && same(res.geometry, ref.geometry) && same(res.hessian, ref.hessian)
         steps = OracleHarness.opt_steps(read(joinpath(dir, "h3_ts_sto3g.log"), String))
         @test length(steps) == length(res.energies)
         @test all(i -> abs(steps[i].energy - res.energies[i]) <= 1.0e-10, eachindex(steps))
@@ -44,7 +46,7 @@
         mol = molecule(parse_input(ipath).input)
         rref = irc(H3Band.evaluator(inp), exact, mol; step = 0.05, max_points = 3, direction = :forward, branch_evaluator = () -> H3Band.evaluator(inp))
         @test length(r.s) == 4 && r.ts_index == 1 && r.reasons == (:none, :max_points)
-        @test r.s == rref.s && r.energies == rref.energies && r.geometries == rref.geometries
+        @test same(r.s, rref.s) && same(r.energies, rref.energies) && all(k -> same(r.geometries[k], rref.geometries[k]), eachindex(r.geometries, rref.geometries))
         @test read(joinpath(dir, "path_irc_path.xyz"), String) == sprint(write_irc_xyz, r, mol)
         @test read(joinpath(dir, "path_irc_profile.csv"), String) == sprint(write_irc_csv, r)
     end

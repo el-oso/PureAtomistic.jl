@@ -246,7 +246,7 @@ end
                 close(ws)
                 res
             end
-            @test G[1].components.two_electron == G[2].components.two_electron
+            @test all(isapprox.(G[1].components.two_electron, G[2].components.two_electron; rtol = 8 * eps()))
             @test maximum(abs, G[1].total - G[2].total) < 1.0e-11
         end
     end

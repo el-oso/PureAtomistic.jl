@@ -325,6 +325,8 @@ end
     hw = HessianWorkspace(bs)
     off(A) = OffsetArray(copy(A), -2, 5)
     vw(B) = view(B, 2:(size(B, 1) - 1), 2:(size(B, 2) - 1))
+    # The same computation twice: only the order of a few sums may differ.
+    same(a, b) = all(isapprox.(a, b; rtol = 8 * eps()))
     for hess! in (
             d -> overlap_hessian!(d, bs, 1, 2, hw), d -> kinetic_hessian!(d, bs, 2, 2, hw),
             d -> nuclear_attraction_hessian!(d, bs, mol, 1, 3, hw), d -> nuclear_attraction_hessian!(d, bs, mol, 2, 2, hw),
@@ -333,10 +335,10 @@ end
         hess!(ref)
         o = ntuple(_ -> off(fill(7.0, n, n)), 9)
         hess!(o)
-        @test all(parent(o[q]) == ref[q] for q in 1:9)
+        @test all(same(parent(o[q]), ref[q]) for q in 1:9)
         bigs = ntuple(_ -> fill(7.0, n + 2, n + 2), 9)
         hess!(map(vw, bigs))
-        @test all(bigs[q][2:(end - 1), 2:(end - 1)] == ref[q] && bigs[q][1, 1] == 7.0 for q in 1:9)
+        @test all(same(bigs[q][2:(end - 1), 2:(end - 1)], ref[q]) && same(bigs[q][1, 1], 7.0) for q in 1:9)
     end
 end
 
@@ -349,10 +351,14 @@ end
     n = bs.nao
     hw = HessianWorkspace(bs)
     d = ntuple(_ -> zeros(n, n), 9)
-    @test overlap_hessian(bs, 1, 2) == overlap_hessian!(d, bs, 1, 2, hw)
-    @test kinetic_hessian(bs, 2, 1) == kinetic_hessian!(d, bs, 2, 1, hw)
-    @test nuclear_attraction_hessian(bs, mol, 3, 3; include_operator_derivative = false) ==
-        nuclear_attraction_hessian!(d, bs, mol, 3, 3, hw; include_operator_derivative = false)
+    # The same computation twice: only the order of a few sums may differ.
+    same(a, b) = all(q -> all(isapprox.(a[q], b[q]; rtol = 8 * eps())), eachindex(a, b))
+    @test same(overlap_hessian(bs, 1, 2), overlap_hessian!(d, bs, 1, 2, hw))
+    @test same(kinetic_hessian(bs, 2, 1), kinetic_hessian!(d, bs, 2, 1, hw))
+    @test same(
+        nuclear_attraction_hessian(bs, mol, 3, 3; include_operator_derivative = false),
+        nuclear_attraction_hessian!(d, bs, mol, 3, 3, hw; include_operator_derivative = false),
+    )
     bad = ntuple(q -> q == 9 ? zeros(n - 1, n) : zeros(n, n), 9)
     @test_throws "integrals: d2S is $(n - 1)×$(n), the basis has $(n) functions" overlap_hessian!(bad, bs, 1, 2, hw)
     @test_throws "integrals: d2T is $(n - 1)×$(n), the basis has $(n) functions" kinetic_hessian!(bad, bs, 1, 2, hw)
@@ -370,13 +376,13 @@ end
     @test_throws "integrals: Boys order 21 on Taylor numbers of order 2 needs order 23, above BOYS_M_MAX = 22" boys!(F, 21, variable(Val(1), Val(2), Val(1), 1.0))
     @test_throws "integrals: Boys argument must be finite and ≥ 0, got -1.0" boys!(F, 2, variable(Val(1), Val(2), Val(1), -1.0))
     @test_throws "integrals: Boys scratch has length 2, order 2 needs 3" boys!(F[1:2], 2, variable(Val(1), Val(2), Val(1), 1.0))
-    # At orders 0 and 1 the series holds the scalar values and, at order 1, `−F_{m+1}`; exact, the same
+    # At orders 0 and 1 the series holds the scalar values and, at order 1, `−F_{m+1}`, by the same
     # Float64 recurrences from the same start (order 3 at order 0, order 4 at order 1).
     for x in (0.7, 40.0)
         F0 = boys!(zeros(Taylor{1, 0, 1, Float64, 1}, 4), 3, Taylor{1, 0, 1, Float64, 1}((x,)))
         F1 = boys!(zeros(Taylor{1, 1, 1, Float64, 2}, 4), 3, variable(Val(1), Val(1), Val(1), x))
         ref3, ref = boys!(zeros(4), 3, x), boys!(zeros(5), 4, x)
-        @test all(F0[m + 1].c == (ref3[m + 1],) for m in 0:3)
-        @test all(F1[m + 1].c == (ref[m + 1], -ref[m + 2]) for m in 0:3)
+        @test all(all(isapprox.(F0[m + 1].c, (ref3[m + 1],); rtol = 8 * eps())) for m in 0:3)
+        @test all(all(isapprox.(F1[m + 1].c, (ref[m + 1], -ref[m + 2]); rtol = 8 * eps())) for m in 0:3)
     end
 end

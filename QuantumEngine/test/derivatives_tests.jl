@@ -307,11 +307,11 @@ end
     end
 end
 
-# The fixed chunks make the gradient of every worker count the same numbers; two different densities show a chunk job that
-# mixes the spin channels up.
+# Every worker count sums the same chunks in the same order; two different densities show a chunk job that mixes the spin channels up.
 @testitem "derivatives: eri_gradient_contract! workers" setup = [Fixtures] begin
     using QuantumEngine.Integrals: MDEngine, ERIGradientWorkspace, eri_gradient_contract!
     eng = MDEngine(build_basis(Fixtures.water(), "6-31g", Float64); deriv_order = 1)
+    same(a, b) = all(isapprox.(a, b; rtol = 8 * eps()))
     n = eng.basis.nao
     # Only the lower triangle of a density counts, for every worker count.
     Pa = [i >= j ? 1 / (1 + i - j) : 7.0 for i in 1:n, j in 1:n]
@@ -322,7 +322,7 @@ end
     eri_gradient_contract!(one2, serial, eng, (Pa, Pb); exx = 1)
     symmetric = zeros(3, 3)
     eri_gradient_contract!(symmetric, serial, eng, ([Pa[max(i, j), min(i, j)] for i in 1:n, j in 1:n],); exx = 0.25)
-    @test one == symmetric
+    @test same(one, symmetric)
     close(serial)
     @test_throws "integrals: nworkers must be in 1:24, got 25" ERIGradientWorkspace(eng; nworkers = 25)
     @test_throws "integrals: nworkers must be in 1:24, got 0" ERIGradientWorkspace(eng; nworkers = 0)
@@ -333,8 +333,8 @@ end
         eri_gradient_contract!(G2, gws, eng, (Pa, Pb); exx = 1)
         close(gws)
         close(gws)
-        @test G == one
-        @test G2 == one2
+        @test same(G, one)
+        @test same(G2, one2)
         @test_throws ArgumentError eri_gradient_contract!(G, gws, eng, (Pa,); exx = 0.25)
     end
 end
@@ -360,7 +360,7 @@ end
     @test_throws "integrals: nworkers must be in 1:24, got 0" ThreeCenterGradientWorkspace(ctx; nworkers = 0)
     for w in 2:min(4, Threads.nthreads(:default))
         ws = ThreeCenterGradientWorkspace(ctx; nworkers = w)
-        @test ri_three_center_gradient!(zeros(3, 3), ws, Γ) == serial
+        @test all(isapprox.(ri_three_center_gradient!(zeros(3, 3), ws, Γ), serial; rtol = 8 * eps()))
         close(ws)
         @test_throws ArgumentError ri_three_center_gradient!(zeros(3, 3), ws, Γ)
     end

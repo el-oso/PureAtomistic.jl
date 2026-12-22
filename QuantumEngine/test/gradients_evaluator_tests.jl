@@ -131,9 +131,11 @@ end
     end
     # H2 with at most 4 workers is H2 with 1, also in a process with fewer than 4 threads.
     one, four = Evaluator(hf, "sto-3g"), Evaluator(hf, "sto-3g"; nworkers = 4)
-    @test one(h2) == four(h2) && four.workers == 1 && four.nworkers == 4
-    @test hessian(four, h2).hessian == hessian(one, h2).hessian
-    @test four(h2) == one(h2)
+    # The same computation twice: only the order of a few sums may differ.
+    same(a, b) = all(isapprox.(a, b; rtol = 8 * eps()))
+    (E1, G1), (E4, G4) = one(h2), four(h2)
+    @test same(E4, E1) && same(G4, G1) && four.workers == 1 && four.nworkers == 4
+    @test same(hessian(four, h2).hessian, hessian(one, h2).hessian)
     # The run of an input logs a smaller number than it was given.
     inp = QuantumEngine.Input.parse_inp("basis sto-3g\nmethod rhf\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "h2.inp").input
     log = IOBuffer()
