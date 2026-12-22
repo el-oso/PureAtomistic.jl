@@ -18,7 +18,7 @@
 @testmodule SCFHessianCheck begin
     using Test
     using QuantumEngine.Integrals: dipole
-    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, RIJ, RIJK, RIK, RestrictedReference, UnrestrictedReference, SCFState, resume_scf, dipole_moment
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, RIJ, RIJK, RIK, RestrictedReference, UnrestrictedReference, SCFState, WithSolvation, resume_scf, dipole_moment
     using QuantumEngine.DFT: resolve_functional, grid_level_spec
     using QuantumEngine.Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
     using QuantumEngine.Vibrations: hessian
@@ -32,7 +32,8 @@
     reference(mol) = mol.multiplicity == 1 ? RestrictedReference() : UnrestrictedReference()
 
     # The method of `name` at `mol`: a functional name on PackedJK, or a tuple of it, a density-fitted path (`RIJ`,
-    # `RIJK` or `RIK`) and an auxiliary basis set, which moves with the atoms; STO-3G when the tuple names none.
+    # `RIJK` or `RIK`), an auxiliary basis set, which moves with the atoms (STO-3G when the tuple names none), and the
+    # `SolvationOptions` of a solvent.
     # Hartree–Fock for `:hf`, Kohn–Sham on the level-1 grid otherwise. The metric of STO-3G is well conditioned and
     # keeps every eigenvalue, so the gradient is the derivative of the fitted energy and carries no more rounding than
     # an unfitted one; that of a fitting set (`FITTING_SET`) discards some and amplifies the rounding.
@@ -40,9 +41,10 @@
     function method_of(case::Tuple, mol)
         name, path = case
         jk = isnothing(path) ? PackedJK() : path(build_basis(mol, aux_of(case)))
-        return name === :hf ? HartreeFock(jk) : KohnSham(resolve_functional(Val(name), Float64), jk; grid = grid_level_spec(1))
+        method = name === :hf ? HartreeFock(jk) : KohnSham(resolve_functional(Val(name), Float64), jk; grid = grid_level_spec(1))
+        return length(case) < 4 ? method : WithSolvation(method, case[4])
     end
-    aux_of(case) = case isa NTuple{3, Any} ? case[3] : "sto-3g"
+    aux_of(case) = case isa Tuple && length(case) >= 3 ? case[3] : "sto-3g"
     const FITTING_SET = "def2-universal-jkfit"
 
     # The energy, gradient and SCF dipole (about the origin) of `name`/STO-3G at `mol`, from one SCF as `Evaluator` runs
@@ -252,6 +254,18 @@ end
     end
     # The restricted form of the split of a hybrid's exchange; that of each path is the one of H3.
     check_direction(Fixtures.water_rhf_sto3g_min(); name = (:pbe0, RIJK))
+end
+
+# The density-fitted paths in a solvent: the terms of its surface charges beside those of each path.
+@testitem "scf hessian: fitted in a solvent fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+    using .SCFHessianCheck: check_direction, RIJ, RIJK, RIK
+    using QuantumEngine.SCF: SolvationOptions
+    using QuantumEngine.Solvation: CavityOptions
+    solvent = SolvationOptions(; model = :cpcm, cavity = CavityOptions(; switching = :iswig))
+    for path in (RIJ, RIJK, RIK)
+        check_direction(Fixtures.h3_ts_guess(); name = (:pbe0, path, "sto-3g", solvent))
+        check_direction(Fixtures.water_rhf_sto3g_min(); name = (:hf, path, "sto-3g", solvent))
+    end
 end
 
 # The invariances of Kohn–Sham with the response solved to 1e-11, so that the residual term of the
