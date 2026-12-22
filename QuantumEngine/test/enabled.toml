@@ -357,4 +357,5 @@ items = [
     "ks word: equals the typed method",
     "ks word: an unknown word is refused",
     "basis: data types",
+    "md input: run",
 ]
