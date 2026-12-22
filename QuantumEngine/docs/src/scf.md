@@ -301,11 +301,24 @@ builder's worker pool.
 
 [`WithField`](@ref QuantumEngine.SCF.WithField)`(method, field)` puts `method` in a uniform electric field `f` (atomic
 units): its [`FieldBuilder`](@ref QuantumEngine.SCF.FieldBuilder) runs the inner builder, adds `Σ_k f_k D_k` to each Fock matrix
-(`D_k` the dipole matrices about the origin) and returns `field = Σ_σ Σ_k f_k tr(P_σ D_k)`, which
-`scf_step!` sums into the energy. Only the electrons couple to the field (the oracle's `scf_cycle.rs:339-346`),
-and both spins of an unrestricted reference feel it. The oracle adds the field to the core Hamiltonian, so its
-first-iteration mixing `½F + ½H` and its guesses see it; here `H` is the field-free core Hamiltonian
-and the field enters `F` only, which changes the path of the iterations and not the converged state.
+(`D_k` the dipole matrices about the origin) and returns
+`field = Σ_σ Σ_k f_k tr(P_σ D_k) − Σ_k f_k Σ_A Z_A R_A,k`, the energy of the electrons and the nuclei in the field, which
+`scf_step!` sums into the energy. The Hamiltonian is `H₀ − μ̂·f` with the dipole operator `μ̂ = Σ_A Z_A R_A − r̂` in
+atomic units (Lai and Matthews, arXiv:2604.01189, eqs. (4), (5) and (7)), so the derivative of the energy with
+respect to `f` is `−μ`, the dipole moment of [`dipole_moment`](@ref QuantumEngine.SCF.dipole_moment) about the origin of the
+coordinates. A positive `f_z` lowers the energy of a molecule whose dipole points along `+z`. The ORCA 6.1 manual,
+section "Finite Electric Fields", uses the same sign. Three consequences:
+
+- The energy of a neutral molecule does not depend on the origin. A shift of a molecule of net charge `Q` by `d`
+  changes its energy by `−Q f·d`, so energies of an ion compare only at equal coordinates.
+- The energy of the external point charges in the field is left out, as `dipole_moment` leaves them out.
+- The potential of a uniform field has no lower bound. In a strong field and a large basis set the electrons of any
+  molecule leave it, and the energy then falls without limit as the basis set grows.
+
+Both spins of an unrestricted reference feel the field. The oracle adds the electronic term to the core Hamiltonian
+(`scf_cycle.rs:347-358`) and has no nuclear term. Its first-iteration mixing `½F + ½H` and its guesses therefore see the
+field; here `H` is the field-free core Hamiltonian and the field enters `F` only, which changes the path of the
+iterations and not the converged state.
 
 The density-fitted paths build an [`RIBuilder`](@ref QuantumEngine.SCF.RIBuilder) on an `RIContext` of
 the auxiliary basis set: [`RIJ`](@ref QuantumEngine.SCF.RIJ) forms J by `ri_coulomb!` and K by the

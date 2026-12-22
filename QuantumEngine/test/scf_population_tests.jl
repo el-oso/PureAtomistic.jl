@@ -624,3 +624,63 @@ end
     println("bloechl: electrons − cores − total off by $(dev), rounding bound $(ε)")
     @test dev <= ε
 end
+
+@testmodule ChargeForces begin
+    using QuantumEngine
+    using QuantumEngine.System: PointCharge
+    using QuantumEngine.Integrals: PotentialWorkspace, field!
+    using StaticArrays: SVector
+
+    export with_charges, charge_forces
+
+    "`mol` beside two point charges at general positions, outside the molecule."
+    with_charges(mol) = Molecule(
+        mol.atoms; mol.charge, mol.multiplicity,
+        point_charges = [PointCharge(0.7, SVector(3.1, -1.2, 2.3)), PointCharge(-0.4, SVector(-2.2, 2.9, -1.7))],
+    )
+
+    """
+    The sum of the forces on the point charges of `mol`, `Σ_c q_c 𝓔(r_c)`, with `𝓔` the electric field of the nuclei and of the
+    electrons of density `P`. The electrons' potential is minus that of `potential!`, so their field is the
+    derivative along the point that `field!` gives. The forces between the charges cancel in the sum.
+    """
+    function charge_forces(mol, bs, P)
+        X = reduce(hcat, [c.position for c in mol.point_charges])
+        E = zeros(3, length(mol.point_charges))
+        ws = PotentialWorkspace(bs, size(X, 2))
+        field!(E, bs, P, X, ws)
+        close(ws)
+        return sum(enumerate(mol.point_charges)) do (i, c)
+            nuclei = sum(a.Z * (c.position - a.position) / sqrt(sum(abs2, c.position - a.position))^3 for a in mol.atoms)
+            c.charge * (nuclei + E[:, i])
+        end
+    end
+end
+
+# Moving the nuclei, the basis functions and the point charges together changes no integral, so the gradients of
+# the atoms and the forces on the charges cancel, term by term, for any density: the residual holds no SCF error, only
+# rounding and the screening of the integrals. Class (c): measured 2.1e-15 for water RHF, 4.1e-14 for PBE, whose grid moves
+# with the atoms, and 2.8e-15 for OH UHF, bounded by 1e-10, the accuracy asked of a gradient beside charges. Without the forces on the charges
+# the sum is far from zero.
+@testitem "charges: gradient sum rule" setup = [Fixtures, TwoElectron, HFGrad, ChargeForces] begin
+    mol = with_charges(Fixtures.water())
+    scf, b, bs = HFGrad.run_hf(mol, :direct; basis = "sto-3g")
+    G = vec(sum(QuantumEngine.Gradients.gradient(mol, bs, scf, b).total; dims = 2))
+    F = charge_forces(mol, bs, scf.density[1])
+    println("charges: Σ G_A = $(G), Σ q 𝓔 = $(F), largest residual $(maximum(abs, G - F))")
+    @test maximum(abs, F) > 1.0e-3
+    @test maximum(abs, G - F) <= 1.0e-10
+end
+
+@testitem "charges: gradient sum rule, PBE and UHF" tags = [:checks] setup = [Fixtures, TwoElectron, HFGrad, KSGrad, ChargeForces] begin
+    water, oh = with_charges(Fixtures.water()), with_charges(Fixtures.oh_radical())
+    pbe = KSGrad.run_ks(water, :pbe, :direct; basis = "sto-3g")
+    uhf = HFGrad.run_hf(oh, :direct; basis = "sto-3g", ref = QuantumEngine.SCF.UnrestrictedReference())
+    for (name, mol, (scf, b, bs)) in (("PBE water", water, pbe), ("UHF OH", oh, uhf))
+        G = vec(sum(QuantumEngine.Gradients.gradient(mol, bs, scf, b).total; dims = 2))
+        F = charge_forces(mol, bs, sum(scf.density))
+        println("charges: $(name), Σ G_A = $(G), Σ q 𝓔 = $(F), largest residual $(maximum(abs, G - F))")
+        @test maximum(abs, F) > 1.0e-3
+        @test maximum(abs, G - F) <= 1.0e-10
+    end
+end

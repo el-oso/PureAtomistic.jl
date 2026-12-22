@@ -1445,7 +1445,7 @@ name = "field-fock-sign"
 file = "src/scf/decorators.jl"
 find = "Fσ[i] += fk * x"
 replace = "Fσ[i] -= fk * x"
-expect = "field: builder|field: oracle parity|field: dipole response"
+expect = "field: builder|field: oracle parity|field: total dipole"
 
 [[mutation]]
 name = "field-fock-axis"
@@ -1499,15 +1499,15 @@ expect = "field: input stage|input: inferred"
 [[mutation]]
 name = "field-state-builder-unwrapped"
 file = "src/scf/decorators.jl"
-find = "return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))"
+find = "return _field_builder(m, D, mol, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))"
 replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger)"
-expect = "field: oracle parity|field: dipole response|field: input stage"
+expect = "field: oracle parity|field: total dipole|field: input stage"
 
 [[mutation]]
 name = "field-nested-inner-dropped"
 file = "src/scf/decorators.jl"
-find = "    field = c.field\n"
-replace = "    field = zero(T)\n"
+find = "field = c.field + b.nuclear"
+replace = "field = b.nuclear"
 expect = "field: nested"
 
 [[mutation]]
@@ -1516,6 +1516,27 @@ file = "src/scf/decorators.jl"
 find = "axes(F[σ]) == axes(b.D[k]) ||"
 replace = "true ||"
 expect = "field: argument errors"
+
+[[mutation]]
+name = "field-nuclear-sign"
+file = "src/scf/decorators.jl"
+find = "e -= field[k] * a.Z * a.position[k]"
+replace = "e += field[k] * a.Z * a.position[k]"
+expect = "field: total dipole|field: builder"
+
+[[mutation]]
+name = "field-nuclear-charge"
+file = "src/scf/decorators.jl"
+find = "e -= field[k] * a.Z * a.position[k]"
+replace = "e -= field[k] * a.position[k]"
+expect = "field: total dipole|field: builder"
+
+[[mutation]]
+name = "field-nuclear-per-spin"
+file = "src/scf/decorators.jl"
+find = "field = c.field + b.nuclear"
+replace = "field = c.field + N * b.nuclear"
+expect = "field: total dipole|field: builder"
 
 # The Hubbard +U decorator.
 

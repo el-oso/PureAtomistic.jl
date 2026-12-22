@@ -487,39 +487,66 @@ end
         run_scf(ref, mol, build_basis(mol, basis), WithField(HartreeFock(DirectJK()), field); options, kw...)
 end
 
+# The oracle leaves out the energy −f·Σ_A Z_A R_A of the nuclei in the field, which is taken from the run's energy; it is
+# zero at this geometry and origin, and the items "field: total dipole" and "field: translation" check it.
 # Class (a): the HF parity tolerance, `tolerance(case, "total_energy")` (hf.energy, 1e-9 Ha).
-# Measured, run minus capture: −7.7e-13 Ha (19 iterations).
+# Measured, run minus the term minus capture: −7.7e-13 Ha (19 iterations).
 @testitem "field: oracle parity" setup = [Fixtures, FieldRef, OracleHarness] begin
     using QuantumEngine.SCF: RestrictedReference
     case = "water_rhf_631g_field_1e10"
-    r = field_run(RestrictedReference(), Fixtures.water(), "6-31g", FIELD_Z)
-    d = r.energy - OracleHarness.reference(case, "total_energy")
-    println("field: $(r.iterations) iterations, E − capture = $(d)")
+    mol = Fixtures.water()
+    r = field_run(RestrictedReference(), mol, "6-31g", FIELD_Z)
+    nuclear = -sum(a.Z * sum(FIELD_Z .* a.position) for a in mol.atoms)
+    d = r.energy - nuclear - OracleHarness.reference(case, "total_energy")
+    println("field: $(r.iterations) iterations, E − nuclear term − capture = $(d), nuclear term $(nuclear)")
     @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
     @test r.energy_components.field != 0
 end
 
-# The derivative of the energy of the converged run with respect to the field is the electronic
-# dipole tr(P D_z) (Hellmann–Feynman), the term the field adds to F. Class (c): the central
-# difference has truncation error f² E‴/6 and the converged energies carry the 1e-10 stopping error,
-# which the difference divides by 2f. Measured: central difference − tr(P₀ D_z) = -2.40e-8, which
-# scales as f² (-5.3e-9, -2.40e-8 and -9.7e-8 at f = 5e-5, 1e-4 and 2e-4), so it is the truncation, bounded here by 4e-8.
-# The derivative runs through the converged SCF, where automatic differentiation does not reach: a finite difference.
-@testitem "field: dipole response" setup = [Fixtures, FieldRef] begin
-    using QuantumEngine.SCF: RestrictedReference, run_scf, HartreeFock, DirectJK
+# The derivative of the energy with respect to the field is −μ (Hellmann–Feynman), μ the dipole moment of
+# the electrons and the nuclei. Class (c): the central difference has truncation error f² E‴/6 and the
+# converged energies carry the 1e-10 stopping error, which the difference divides by 2f. Water along z:
+# measured −2.40e-8, which scales as f² (−5.3e-9, −2.40e-8 and −9.7e-8 at f = 5e-5, 1e-4 and 2e-4), so it is
+# the truncation, bounded by 4e-8. OH along a general direction: 1e-6 from the stopping error of the two energies
+# plus 2e-7, ten times water's truncation; measured 4.0e-9. The runs of OH start from the density without the field: the hole of the
+# ²Π state keeps its orientation. The derivative runs through the converged SCF, where automatic
+# differentiation does not reach: a finite difference.
+@testitem "field: total dipole" setup = [Fixtures, FieldRef] begin
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, run_scf, HartreeFock, DirectJK, DensityGuess, dipole_moment
     using QuantumEngine.Integrals: dipole
     using StaticArrays: SVector
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
     f = 1.0e-4
-    r0 = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
-    Dz = dipole(bs)[3]
-    μ = sum(r0.density[1] .* Dz)
-    Ep = field_run(RestrictedReference(), mol, "6-31g", SVector(0.0, 0.0, f)).energy
-    Em = field_run(RestrictedReference(), mol, "6-31g", SVector(0.0, 0.0, -f)).energy
-    fd = (Ep - Em) / (2f)
-    println("field: dipole response, (E(+f) − E(−f))/2f = $(fd), tr(P0 D_z) = $(μ), difference = $(fd - μ)")
-    @test abs(fd - μ) <= 4.0e-8
+    for (ref, mol, basis, u, tol) in (
+            (RestrictedReference(), Fixtures.water(), "6-31g", SVector(0.0, 0.0, 1.0), 4.0e-8),
+            (UnrestrictedReference(), Fixtures.oh_radical(), "sto-3g", SVector(2.0, -1.0, 2.0) / 3, 1.2e-6),
+        )
+        bs = build_basis(mol, basis)
+        r0 = run_scf(ref, mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
+        μ = sum(u .* dipole_moment(r0, dipole(bs), mol))
+        guess = DensityGuess(r0.density, r0.mo_coefficients, r0.occupations)
+        E(s) = field_run(ref, mol, basis, s * f * u; guess).energy
+        fd = (E(1) - E(-1)) / 2f
+        println("field: total dipole, $(basis), (E(+f) − E(−f))/2f = $(fd), −μ = $(-μ), sum = $(fd + μ)")
+        @test abs(μ) > 0.1
+        @test abs(fd + μ) <= tol
+    end
+end
+
+# A shift d of the whole molecule changes the energy in a field f by −Q f·d for the net charge Q: nothing for water
+# and f·d for OH⁻. The bound is the stopping error of two runs, each converged to 1e-10 Ha; measured 4.3e-14 Ha (water) and
+# 5.0e-14 Ha (OH⁻), as the runs take the same iterations.
+@testitem "field: translation" tags = [:checks] setup = [Fixtures, FieldRef] begin
+    using QuantumEngine.SCF: RestrictedReference
+    using StaticArrays: SVector
+    f, d = SVector(0.003, -0.002, 0.01), SVector(1.5, -0.7, 2.0)
+    shifted(m) = Molecule([Atom(a.symbol, a.position + d) for a in m.atoms]; charge = m.charge, multiplicity = m.multiplicity)
+    hydroxide = Molecule(Fixtures.oh_radical().atoms; charge = -1)
+    for (mol, change) in ((Fixtures.water(), 0.0), (hydroxide, sum(f .* d)))
+        E(m) = field_run(RestrictedReference(), m, "6-31g", f).energy
+        δ = E(shifted(mol)) - E(mol)
+        println("field: translation, charge $(mol.charge), change $(δ), expected $(change), difference $(δ - change)")
+        @test abs(δ - change) <= 2.0e-10
+    end
 end
 
 # Closed-shell water: the unrestricted run with the field is the restricted run, class (c) 1e-8 Ha
@@ -569,14 +596,20 @@ end
     rdirect = run_scf(RestrictedReference(), water, bs, WithField(HartreeFock(RIJK(aux)), FIELD_Z); options = SCFOptions(energy_tol = 1.0e-10))
     @test sr.energy == rdirect.energy
     @test occursin("scf: uniform electric field", rlog)
+    # The energy of an ion in a field depends on the origin, which the log says.
+    note = "its energy in the field depends on the origin of the coordinates"
+    @test !occursin(note, log)
+    _, _, ilog = run_input(mk(Fixtures.h3o_plus(); basis = "sto-3g", electric_field = FIELD_Z))
+    @test occursin("scf: the molecule has charge 1; " * note, ilog)
     # The RI energy in the field differs from the exact one by the fitting error, not by the field.
     @test abs(sr.energy - s.energy) < 1.0e-3
 end
 
 # The builder adds Σ_k f_k D_k to F and reports Σ_k f_k tr(P D_k), on the densities the inner builder
-# converted; the other terms are the inner builder's. Class (b): the added term is a sum of three
-# products with one rounding each, 4 eps |F| per entry after the addition; the energy is a sum of n²
-# products per axis, n² eps Σ|P D_k f_k|.
+# converted, and the energy of the nuclei, once for one and two densities; the other terms are the inner
+# builder's. Class (b): the added term is a sum of three products with one rounding each, 4 eps |F| per
+# entry after the addition; the energy is a sum of n² products per axis, n² eps Σ|P D_k f_k|, and of
+# three products per atom, 9 eps Σ|f_k Z R_k| for water.
 @testitem "field: builder" setup = [Fixtures, FockRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK, PackedJK, RestrictedReference, UnrestrictedReference, WithField,
         FieldBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
@@ -584,7 +617,8 @@ end
     using StaticArrays: SVector
     using Random: MersenneTwister
     using LinearAlgebra: Symmetric
-    bs, mol, S, H = water_setup(Fixtures.water())
+    # `Σ_A Z_A R_A` of the fixture is zero; the shift makes the energy of the nuclei nonzero.
+    bs, mol, S, H = water_setup(Molecule([Atom(a.symbol, a.position .+ [0.3, -0.8, 1.1]) for a in Fixtures.water().atoms]))
     n = bs.nao
     D = dipole(bs)
     f = SVector(0.003, -0.002, 0.01)
@@ -609,9 +643,10 @@ end
             @test all(abs.((F1[σ] .- F0[σ]) .- added) .<= 8 * eps() .* (abs.(F1[σ]) .+ abs.(F0[σ])))
             @test F1[σ] == F1[σ]'
         end
-        ref_field = sum(f[k] * sum(Ps[σ] .* D[k]) for σ in 1:N, k in 1:3)
-        bound = n^2 * eps() * sum(abs(f[k]) * sum(abs.(Ps[σ] .* D[k])) for σ in 1:N, k in 1:3)
-        println("field: builder N = $(N), $(nameof(typeof(path))): field term − Σ f tr(P D) = $(e1.field - ref_field), bound $(bound)")
+        ref_field = sum(f[k] * sum(Ps[σ] .* D[k]) for σ in 1:N, k in 1:3) - sum(a.Z * sum(f .* a.position) for a in mol.atoms)
+        bound = n^2 * eps() * sum(abs(f[k]) * sum(abs.(Ps[σ] .* D[k])) for σ in 1:N, k in 1:3) +
+            9 * eps() * sum(a.Z * sum(abs.(f .* a.position)) for a in mol.atoms)
+        println("field: builder N = $(N), $(nameof(typeof(path))): field term − definition = $(e1.field - ref_field), bound $(bound)")
         @test abs(e1.field - ref_field) <= bound
         @test (e1.one_electron, e1.coulomb, e1.exchange, e1.xc, e1.hubbard, e1.vdw, e1.solvation, e1.entropy, e1.nuclear) ==
             (e0.one_electron, e0.coulomb, e0.exchange, e0.xc, e0.hubbard, e0.vdw, e0.solvation, e0.entropy, e0.nuclear)
@@ -657,7 +692,7 @@ end
     bs = build_basis(mol, "sto-3g", Float32)
     S, H = overlap(bs), core_hamiltonian(bs, mol)
     b = fock_builder(WithField(HartreeFock(DirectJK()), SVector(0.0, 0.0, 0.01)), RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-    @test b.f isa SVector{3, Float32} && eltype(b.D[1]) === Float32
+    @test b.f isa SVector{3, Float32} && eltype(b.D[1]) === Float32 && b.nuclear isa Float32
     P = Float32[0.5 0.5; 0.5 0.5]
     F = zeros(Float32, 2, 2)
     e = fock!((F,), b, (P,), (zeros(Float32, 2, 2),), (zeros(Float32, 2),))
@@ -668,13 +703,14 @@ end
 
 # A decorator wraps a decorated builder: two nested fields act as their sum. Class (b): the F
 # difference is a sum of products with one rounding each, 8 eps |F| per entry, and the energy term
-# is two sums of n² products, 2 n² eps Σ|P D_k f_k|.
+# is two sums of n² products, 2 n² eps Σ|P D_k f_k|, and two of nine products of the nuclei, 18 eps Σ|f_k Z R_k|.
 @testitem "field: nested" setup = [Fixtures, FockRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, WithField, FieldBuilder, fock_builder, fock!
     using QuantumEngine.Integrals: dipole
     using StaticArrays: SVector
     using Random: MersenneTwister
-    bs, mol, S, H = water_setup(Fixtures.water())
+    # `Σ_A Z_A R_A` of the fixture is zero; the shift makes the energy of the nuclei nonzero.
+    bs, mol, S, H = water_setup(Molecule([Atom(a.symbol, a.position .+ [0.3, -0.8, 1.1]) for a in Fixtures.water().atoms]))
     n = bs.nao
     D = dipole(bs)
     f1, f2 = SVector(0.003, -0.002, 0.01), SVector(-0.001, 0.004, 0.002)
@@ -690,7 +726,9 @@ end
     en = fock!(Fn, nested, (P,), C, occ)
     es = fock!(Fs, single, (P,), C, occ)
     println("field: nested − summed field term = $(en.field - es.field), F difference max = $(maximum(abs, Fn[1] - Fs[1]))")
-    @test abs(en.field - es.field) <= 2 * n^2 * eps() * sum(abs(f) * sum(abs.(P .* D[k])) for (k, f) in enumerate(abs.(f1) + abs.(f2)))
+    g = abs.(f1) + abs.(f2)
+    @test abs(en.field - es.field) <= 2 * n^2 * eps() * sum(g[k] * sum(abs.(P .* D[k])) for k in 1:3) +
+        18 * eps() * sum(a.Z * sum(g .* abs.(a.position)) for a in mol.atoms)
     @test all(abs.(Fn[1] .- Fs[1]) .<= 8 * eps() .* (abs.(Fn[1]) .+ abs.(Fs[1])))
     close(nested)
     close(single)

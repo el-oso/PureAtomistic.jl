@@ -171,7 +171,7 @@ Without density fitting the path is `PackedJK` when the packed integral store an
 hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, each
 applied U logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
 `bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
-[`WithField`](@ref) in that field, logged at `Normal` too. With the solvation model `pcm` the method, so
+[`WithField`](@ref) in that field, logged at `Normal` too, with a note for a charged molecule, whose energy in a field depends on the origin. With the solvation model `pcm` the method, so
 decorated, is in the solvent of [`WithSolvation`](@ref): the C-PCM of the input's `epsilon`, `radii_scaling`, `grid_order`,
 `surface` and `switching`, logged at `Normal` with, after the run, the line `  Solv Energy:` of the oracle.
 
@@ -278,7 +278,7 @@ function _input_plan(inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logge
     grid = hf ? grid_level_spec(1) : grid_level_spec(inp.grid_level)
     needs_aux = correlated || inp.use_ri_j || inp.use_ri_k
     aux = needs_aux ? [_aux_basis(inp, mol, T, logger)] : BasisSet{T}[]
-    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), _input_field(inp, logger), word, grid, _input_solvation(inp, logger), aux)
+    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), _input_field(inp, mol, logger), word, grid, _input_solvation(inp, logger), aux)
 end
 
 # The Hubbard U of the input (an empty set when off). Each U is converted from eV as the oracle
@@ -303,10 +303,13 @@ function _input_hubbard(inp::Input.InputFile, mol::Molecule, bs::BasisSet, logge
 end
 
 # The field of the input, zero when off.
-function _input_field(inp::Input.InputFile, logger::Logger)
+function _input_field(inp::Input.InputFile, mol::Molecule, logger::Logger)
     field = inp.electric_field
     isnothing(field) && return zero(SVector{3, Float64})
     log_print(logger, Normal, @msg("scf: uniform electric field ($(field[1]), $(field[2]), $(field[3])) au"))
+    iszero(mol.charge) || log_print(
+        logger, Normal, @msg("scf: the molecule has charge $(mol.charge); its energy in the field depends on the origin of the coordinates"),
+    )
     return SVector{3, Float64}(field)
 end
 
