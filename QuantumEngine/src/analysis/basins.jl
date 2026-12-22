@@ -145,6 +145,9 @@ function _follow_chains!(next::Vector{Int}, inside::Vector{Bool})
     return nothing
 end
 
+_check_method(method::Symbol) = method in (:near_grid, :grid_bader) ? nothing :
+    throw(ArgumentError(@msg("analysis: the partition method must be :near_grid or :grid_bader, got :$(String(method))")))
+
 # `v` as a `Vector{T}` with one entry per point of `grid`.
 function _on_grid(::Type{T}, v::AbstractVector, grid::CubeGrid, what::String) where {T}
     length(v) == length(grid) ||
@@ -189,8 +192,7 @@ Throws a `DimensionMismatch` for a `field` or `mask` of another length, and an `
 that is not finite, another `method` or `nworkers` below 1.
 """
 function grid_partition(field::AbstractVector{T}, grid::CubeGrid, method::Symbol; mask::AbstractVector{Bool}, nworkers::Integer = 1) where {T <: AbstractFloat}
-    method in (:near_grid, :grid_bader) ||
-        throw(ArgumentError(@msg("analysis: the partition method must be :near_grid or :grid_bader, got :$(String(method))")))
+    _check_method(method)
     _check_workers(nworkers)
     f = _on_grid(T, field, grid, "field")
     inside = _on_grid(Bool, mask, grid, "mask")

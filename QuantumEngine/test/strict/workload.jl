@@ -1037,6 +1037,7 @@ function workload_part_2(io, sym, w)
     export_cube true
     export_wfx true
     population mulliken lowdin
+    bader_method grid
     cutoff 400
     kpoints 2 2 2
     dos_k_grid 4 4 4
@@ -3464,6 +3465,30 @@ function workload_analysis(io)
             catch e
                 e isa Union{ArgumentError, DimensionMismatch, InputError, QuantumEngine.NumericalError} || rethrow()
                 showerror(io, e)
+            end
+        end
+    end
+    workload_analysis_input()
+    return nothing
+end
+
+# The analysis of input files: closed and open shells, one with the cube file, and the refusals.
+function workload_analysis_input()
+    An = QuantumEngine.Analysis
+    h2 = "basis sto-3g\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\n"
+    mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        write(path, "multiplicity 1\nexport_cube true\nmethod rhf\n" * h2)
+        An.analysis_from_input(path; resolution = 0.6, what = (:qtaim,))
+        An.analysis_from_input(path; what = (), output = joinpath(dir, "b.log"))
+        write(path, "charge 1\nmultiplicity 2\nbader_method grid\nmethod uhf\n" * h2)
+        An.analysis_from_input(path; resolution = 0.6)
+        for (method, line) in (("mp2", ""), ("rhf", "smearing 300\n"), ("rhf", "ecp def2\n"))
+            write(path, "multiplicity 1\nmethod $method\n" * line * h2)
+            try
+                An.analysis_from_input(path)
+            catch e
+                e isa Union{ArgumentError, QuantumEngine.Errors.NotImplemented} || rethrow()
             end
         end
     end

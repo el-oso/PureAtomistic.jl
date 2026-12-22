@@ -7,6 +7,27 @@ of Hirshfeld, the Fukui functions of the frontier orbitals with the dual descrip
 This page describes the functions of `QuantumEngine.Analysis`, records the oracle's analysis code, and gives the data captured from it. The
 [API page](api.md#Real-space-analysis) has the full description of each function.
 
+## The analysis of an input file
+
+```julia
+using QuantumEngine.Analysis
+r = analysis_from_input("water.inp")   # writes water.log, water.ext, water.int, water.sum and water.sumviz
+```
+
+`analysis_from_input` runs the self-consistent field calculation of the input and writes the reports that `what` names:
+
+| `what` | Files | Program of the oracle |
+|---|---|---|
+| `(:ext,)` | `.ext`: geometry, critical points, bond paths, energy densities | `aimext` |
+| `(:int,)` | `.int`: populations, charges, volumes, energies, multipoles, `λ`, `δ`, Lagrangians of the atoms | `aimint` |
+| `(:qtaim,)`, the default | the two above, the summary `.sum`, and `.sumviz`, a JSON file for viewers | `aimqb` |
+| `()` | none; with `export_cube true` in the input, the density as `<output>.cube` on 40³ points | `run sp` |
+
+All files come from one analysis and one partition of the grid into atoms. The keyword `bader_method near_grid` or `grid`, or the argument
+`partition`, selects it. The other arguments are `resolution`, the spacing of the grid (0.15 bohr), and `margin`, the distance of its edge from the outer
+atoms (4.5 bohr). A method with a correlation energy is refused, since its density is not that of the orbitals, and so is every input whose
+calculation is not built, such as one with an effective core potential.
+
 A report prints the electrons on the grid beside those of the molecule. It warns when more than 0.05 are missing, which a larger `margin` cures, or
 more than 0.1 are too many, which happens for the plain sums of `grid`. It also says when the search for critical points is incomplete.
 

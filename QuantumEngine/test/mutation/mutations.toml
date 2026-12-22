@@ -11,6 +11,7 @@
 "src/analysis/elf.jl" = ["analysis_elf_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/hirshfeld.jl" = ["analysis_hirshfeld_tests.jl"]
+"src/analysis/input.jl" = ["analysis_input_tests.jl"]
 "src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
 "src/analysis/report.jl" = ["analysis_report_tests.jl"]
@@ -2700,6 +2701,20 @@ file = "src/analysis/report.jl"
 find = "-lost > EXCESS_ELECTRONS"
 replace = "-lost > 2 * EXCESS_ELECTRONS"
 expect = "report: warnings"
+
+[[mutation]]
+name = "analysis-input-method-ignored"
+file = "src/analysis/input.jl"
+find = "something(partition, inp.bader_method)"
+replace = "something(partition, :near_grid)"
+expect = "analysis input: h2"
+
+[[mutation]]
+name = "analysis-input-correlated"
+file = "src/analysis/input.jl"
+find = "SCF._is_correlated(inp) &&"
+replace = "inp.use_f12 &&"
+expect = "analysis input: errors"
 
 [[mutation]]
 name = "cube-double-line-break"

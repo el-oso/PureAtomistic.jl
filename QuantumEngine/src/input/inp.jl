@@ -68,6 +68,7 @@ const INP_KEYWORDS = (
     ("dmft_n_bath", :dmft_n_bath, 1, 1), ("dmft_bath", :dmft_n_bath, 1, 1),
     ("geometry", :geometry, 0, 1), ("product_geometry", :product_geometry, 0, 1), ("charges", :charges, 0, 1),
     ("guess", :guess, 1, 1), ("guess_charges", :guess_charges, 1, -1), ("guess_spins", :guess_spins, 1, -1),
+    ("bader_method", :bader_method, 1, 1),
     ("hubbard", :hubbard, 0, 0), ("fragments", :fragments, 0, -1), ("cell", :cell, 0, 0), ("pbc", :pbc, 0, 0),
     ("oniom", :oniom, 0, 0),
 )
@@ -837,6 +838,11 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
         d.verbosity = _uint_or(st, n, kw, t, :number_fallback, 1)
     elseif c === :guess
         d.guess = _guess_word(st, n, kw, t)
+    elseif c === :bader_method
+        # The keyword has no oracle counterpart, so an unknown word throws in both modes.
+        w = lowercase(t)
+        w == "near_grid" || w == "grid" || throw(InputError(st.source, n, _unknown_msg(kw, t, ["near_grid", "grid"])))
+        d.bader_method = w == "grid" ? :grid_bader : :near_grid
     elseif c === :guess_charges || c === :guess_spins
         v = Int[_int_required(st, n, kw, tokens[j]) for j in 2:lastindex(tokens)]
         c === :guess_charges ? (d.guess_charges = v) : (d.guess_spins = v)

@@ -464,7 +464,7 @@ end
         :product_atoms, :title, :run_mode, :ts_target_mode, :ts_trust_radius, :neb_k, :neb_images,
         :climbing_image, :temperature, :pressure, :symmetry_number, :nbo, :output, :verbosity, :export_molden,
         :export_cube, :export_wfx, :population, :constraints, :irc_step_size, :irc_max_points, :irc_direction,
-        :tddft_states, :tddft_method, :compute_soc, :tddft_triplets, :fragments, :md,
+        :tddft_states, :tddft_method, :compute_soc, :tddft_triplets, :fragments, :md, :bader_method,
     )
     sets = (read_fields, thrown_fields, driver_fields)
     all_fields = Tuple(fieldnames(InputFile))

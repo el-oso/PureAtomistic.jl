@@ -734,6 +734,7 @@ QuantumEngine.Analysis.write_int
 QuantumEngine.Analysis.write_sum
 QuantumEngine.Analysis.write_sumviz
 QuantumEngine.Analysis.report
+QuantumEngine.Analysis.analysis_from_input
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!
