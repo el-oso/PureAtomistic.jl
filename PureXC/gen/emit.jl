@@ -1199,8 +1199,8 @@ end
 The entry `key` of [result] of the math file `name` at the numbers `inputs` of its raw inputs (for a key of one channel
 those ending in _s), or of the arguments of its short frame, evaluated from the expressions in the precision in force:
 a check of the generated code, and of hints against the file without them. The k-th component of the file is
-represented by the number −1/(20 + k), 1/(20 + k) for an enhancement factor, so the value of a file with components serves only the comparison of two forms of
-one formula. Files that use `poly2`, `legendre`, `legendre2` or `integral` have no value.
+represented by the number −1/(20 + k), or 1/(20 + k) for an enhancement factor, so the value of a file with
+components serves only the comparison of two forms of one formula. Files that use `poly2`, `legendre`, `legendre2` or `integral` have no value.
 """
 function result_value(library::Library, name::String, key::String, inputs::Dict{Symbol, BigFloat})::BigFloat
     st = State(library.files[name], library)

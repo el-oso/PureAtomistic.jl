@@ -190,7 +190,7 @@ function decimal_text(v::BigFloat)::String
     s = Base.MPFR.string_mpfr(v, "%Re")
     i = findfirst('e', s)
     isnothing(i) && return s
-    return concat(rstrip(rstrip(s[1:prevind(s, i)], '0'), '.'), s[i:end])
+    return joined([String(rstrip(rstrip(s[1:prevind(s, i)], '0'), '.')), s[i:end]], "")
 end
 part(x::BigFloat)::String = decimal_text(x)
 

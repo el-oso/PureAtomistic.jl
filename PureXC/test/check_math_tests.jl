@@ -125,19 +125,18 @@ end
     @test has(mix("of = \"wpbeh_x\"\n", ""), "needs `of`")
 end
 
+# `check_math` and `main` read files and are judged by the scan of the policy alone, as `convert_all`.
 @testitem "check_math: StrictMode signatures" tags = [:checks] setup = [CheckMathSupport] begin
     using StrictModeTest
     using .CheckMathSupport: CheckMath
     C = CheckMath
     sigs = Tuple[
-        (C.check_math, (String,)),
-        (C.main, (Vector{String},)),
         (C.both_channels, (Symbol,)),
         (C.frame_dimensions, (Symbol,)),
-        (C.walk_arguments!, (Vector{String}, Vector{Symbol}, Expr, String, C.Scope, Int)),
-        (C.check_array!, (Vector{String}, Any, String, C.Scope, Symbol, Bool)),
-        (C.walk_sum!, (Vector{String}, Vector{Symbol}, Expr, String, C.Scope)),
-        (C.walk_bound!, (Vector{String}, Vector{Symbol}, Expr, String, C.Scope, Symbol)),
+        (C.walk_arguments!, (Vector{String}, Vector{Symbol}, C.Tree, String, C.Scope, Int)),
+        (C.check_array!, (Vector{String}, C.Tree, String, C.Scope, Symbol, Bool)),
+        (C.walk_sum!, (Vector{String}, Vector{Symbol}, C.Tree, String, C.Scope)),
+        (C.walk_bound!, (Vector{String}, Vector{Symbol}, C.Tree, String, C.Scope, Symbol)),
         (C.parse_strings, (String,)),
         (C.open_brackets, (String,)),
         (C.check_entries!, (Vector{String}, C.Item, String)),
@@ -155,7 +154,7 @@ end
         (C.read_tree, (String,)),
         (C.check_value!, (Vector{String}, String, String, C.Scope, Bool)),
         (C.unescape, (String,)),
-        (C.parse_item, (SubString{String},)),
+        (C.parse_item, (String,)),
         (C.read_doc!, (Vector{String}, String)),
         (C.strings_of!, (Vector{String}, C.Table, String)),
         (C.string_at!, (Vector{String}, C.Table, String)),

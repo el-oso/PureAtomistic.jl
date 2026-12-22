@@ -463,48 +463,45 @@ function check_value!(errs::Vector{String}, value::String, where_::String, scope
     return refs
 end
 
-# The value text of a basic string literal, or `nothing` with an escape this format does not use.
-function unescape(s::AbstractString)::Union{String, Nothing}
-    occursin(r"\\[^\"\\]", s) && return nothing
-    return replace(s, "\\\"" => "\"", "\\\\" => "\\")
-end
+# Whether the text of a basic string literal has an escape this format does not use, and its value.
+has_other_escape(s::String)::Bool = occursin(r"\\[^\"\\]", s)
+unescape(s::String)::String = replace(s, "\\\"" => "\"", "\\\\" => "\\")
 
-# The strings of the text between the brackets of an array, or `nothing` where it holds anything else.
-function parse_strings(inner::AbstractString)::Union{Vector{String}, Nothing}
+# The strings of the text between the brackets of an array; false where it holds anything else.
+function parse_strings(inner::String)::Tuple{Bool, Vector{String}}
     out = String[]
     for lit in eachmatch(STRING_LITERAL, inner)
-        s = unescape(lit.captures[1]::SubString{String})
-        isnothing(s) && return nothing
-        push!(out, s)
+        s = String(lit.captures[1]::SubString{String})
+        has_other_escape(s) && return (false, out)
+        push!(out, unescape(s))
     end
-    occursin(LIST, replace(inner, STRING_LITERAL => "s")) || return nothing
-    return out
+    return (occursin(LIST, replace(inner, STRING_LITERAL => "s")), out)
 end
 
-# The item written as `text`, or `nothing` where it is not a string, an integer, an array of strings
+# The item written as `text`, of the kind :none where it is not a string, an integer, an array of strings
 # or an array of arrays of strings.
-function parse_item(text::AbstractString)::Union{Item, Nothing}
+function parse_item(text::String)::Item
+    none = Item(:none, "", 0, String[])
     m = match(r"^\"((?:[^\"\\]|\\.)*)\"$", text)
     if !isnothing(m)
-        s = unescape(m[1]::SubString{String})
-        return isnothing(s) ? nothing : Item(:string, s, 0, String[])
+        s = String(m[1]::SubString{String})
+        return has_other_escape(s) ? none : Item(:string, unescape(s), 0, String[])
     end
     n = tryparse(Int, text)
     isnothing(n) || return Item(:integer, "", n, String[])
-    (startswith(text, '[') && endswith(text, ']') && length(text) >= 2) || return nothing
+    (startswith(text, '[') && endswith(text, ']') && length(text) >= 2) || return none
     inner = String(strip(chop(text; head = 1, tail = 1)))
     if startswith(inner, '[')
         rows = Vector{String}[]
         for r in eachmatch(ROW, inner)
-            row = parse_strings(String(chop(r.match; head = 1, tail = 1)))
-            isnothing(row) && return nothing
+            ok, row = parse_strings(String(chop(r.match; head = 1, tail = 1)))
+            ok || return none
             push!(rows, row)
         end
-        occursin(LIST, replace(inner, ROW => "s")) || return nothing
-        return Item(:rows, "", 0, String[], rows)
+        return occursin(LIST, replace(inner, ROW => "s")) ? Item(:rows, "", 0, String[], rows) : none
     end
-    list = parse_strings(inner)
-    return isnothing(list) ? nothing : Item(:strings, "", 0, list)
+    ok, list = parse_strings(inner)
+    return ok ? Item(:strings, "", 0, list) : none
 end
 
 # The number of brackets `text` leaves open, those inside strings not counted.
@@ -548,8 +545,8 @@ function read_doc!(errs::Vector{String}, text::String)::Doc
         end
         key = String(m[1]::SubString{String})
         haskey(doc[current], key) && push!(errs, concat("line ", start, ": `", key, "` is given twice"))
-        item = parse_item(strip(m[2]::SubString{String}))
-        if isnothing(item)
+        item = parse_item(String(strip(m[2]::SubString{String})))
+        if item.kind === :none
             push!(errs, concat("line ", start, ": the value of `", key, "` is not a string, an integer or an array of strings"))
             continue
         end

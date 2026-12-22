@@ -372,13 +372,15 @@ end
     @test refused([("lda", "t_e_x", replace(lda("n")[1][3], "[result]" => "[thresholds]\nn_min = \"1e-10\"\n[result]"))], "[thresholds]")
 end
 
+# The functions that read or write files (`convert_all`, `read_library`, `main`) are judged by the scan of the policy alone: the
+# file status calls of Base box in every program, which the proof counts.
 @testitem "converter: StrictMode signatures" tags = [:checks] setup = [ConvertSupport] begin
     using StrictModeTest
     using .ConvertSupport: ConvertMath
     C = ConvertMath
     signatures = Tuple[
-        (C.convert_all, (String, String, Vector{String})), (C.convert_file, (C.MathFile, C.Library)),
-        (C.result_value, (C.Library, String, String, Dict{Symbol, BigFloat})), (C.main, (Vector{String},)),
+        (C.convert_file, (C.MathFile, C.Library)),
+        (C.result_value, (C.Library, String, String, Dict{Symbol, BigFloat})), (C.index_text, (C.Library, Dict{String, String})),
         (C.find_series!, (C.Emitter, Vector{Int})), (C.statements!, (C.Emitter, Vector{Int})),
         (C.select!, (C.Graph, Symbol, Int, Int, Int, Int)), (C.call!, (C.Graph, Symbol, Int)),
     ]
