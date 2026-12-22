@@ -1,0 +1,118 @@
+
+╔════════════════════════════════════════╗
+║  Quantum Engine - Ab Initio Calculator ║
+╚════════════════════════════════════════╝
+
+Reading input: water_tda_lda_sto3g.inp
+Title: Water TDA LDA/STO-3G
+Logging to: water_tda_lda_sto3g.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        Water TDA LDA/STO-3G
+Method:       LDA
+Basis Set:    sto-3g
+Electrons:    10
+Multiplicity: 1
+Charge:       0
+Dispersion:   None
+Run Mode:     TDDFT
+Convergence:  1.0e-10
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        1.43052268     1.10737951     0.00000000     0.75700000     0.58600000     0.00000000
+   3 H       -1.43052268     1.10737951     0.00000000    -0.75700000     0.58600000     0.00000000
+
+Excited State Calculation (TD-DFT)
+  Atoms:        3
+  Basis:        STO-3G
+  AO basis:     7
+
+Step 1: Ground State SCF...
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.472714863895  ΔE =  0.000e0
+SCF iter   2  E = -74.004633593210  ΔE = 4.681e-1
+SCF iter   3  E = -74.347584444198  ΔE = 3.430e-1
+SCF iter   4  E = -74.575197780479  ΔE = 2.276e-1
+SCF iter   5  E = -74.731460323538  ΔE = 1.563e-1
+SCF iter   6  E = -74.731895727987  ΔE = 4.354e-4
+SCF iter   7  E = -74.731896458430  ΔE = 7.304e-7
+SCF iter   8  E = -74.731896459405  ΔE = 9.745e-10
+SCF iter   9  E = -74.731896459405  ΔE = 1.847e-13
+SCF converged in 9 iterations  E = -74.731896459405
+  Ground State Energy:     -74.7318964594 Hartree
+
+Step 2: Solving Casida Equations (TD-DFT/TDA)...
+TD-DFT: n_occ = 5, n_virt = 2, n_pairs = 10
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║    NATURAL TRANSITION ORBITAL (NTO) ANALYSIS (TD-DFT)                     ║
+╠═══════════════════════════════════════════════════════════════════════════╣
+║ Molecular Orbitals: 5 Occ, 2 Virt (10 Canonical Pairs) | 10 Excited States
+║
+║ NATURAL TRANSITION ORBITAL (NTO) SUMMARY
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ State   Energy(eV)   λ(nm)     f_osc    Dominant NTO Pair Weights (%)   PR_NTO   d_CT(Å)   Assignment
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ S_1       11.496    107.9    0.0026   #1 (100.0%), #2 (0.0%)          1.00    0.51   🔸 Semi-Local / Mixed Valence Transition
+║ S_2       13.798     89.9    0.0000   #1 (100.0%), #2 (0.0%)          1.00    0.36   🔸 Semi-Local / Mixed Valence Transition
+║ S_3       14.141     87.7    0.0741   #1 (95.9%), #2 (4.1%)           1.09    0.66   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_4       17.758     69.8    0.0672   #1 (83.6%), #2 (16.4%)          1.38    0.42   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_5       22.022     56.3    1.1030   #1 (83.1%), #2 (16.9%)          1.39    0.25   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_6       27.195     45.6    0.4589   #1 (80.9%), #2 (19.1%)          1.45    0.10   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_7       36.335     34.1    0.1066   #1 (99.5%), #2 (0.5%)           1.01    0.12   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_8       37.788     32.8    0.3829   #1 (85.0%), #2 (15.0%)          1.34    0.15   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_9      507.054      2.4    0.0576   #1 (100.0%), #2 (0.0%)          1.00    0.51   🔸 Semi-Local / Mixed Valence Transition
+║ S_10     509.478      2.4    0.0910   #1 (100.0%), #2 (0.0%)          1.00    0.36   🔸 Semi-Local / Mixed Valence Transition
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+╔════════════════════════════════════════════════════════════════════════════════════════╗
+║              ELECTRONIC EXCITATION & CIRCULAR DICHROISM (UV-VIS / ECD)                 ║
+╠═══════╤══════════════════╤═════════════╤════════╤═════════════════╤════════════════════╣
+║ State │ Energy (Hartree) │ Energy (eV) │ λ (nm) │ Osc. Strength f │ Rot. Strength R    ║
+╟───────┼──────────────────┼─────────────┼────────┼─────────────────┼────────────────────╢
+║     1 │         0.422453 │     11.4955 │  107.9 │          0.0026 │             0.0000 ║
+║     2 │         0.507056 │     13.7977 │   89.9 │          0.0000 │            -0.0000 ║
+║     3 │         0.519666 │     14.1408 │   87.7 │          0.0741 │             0.0000 ║
+║     4 │         0.652612 │     17.7585 │   69.8 │          0.0672 │             0.0000 ║
+║     5 │         0.809305 │     22.0223 │   56.3 │          1.1030 │            -0.0000 ║
+║     6 │         0.999384 │     27.1946 │   45.6 │          0.4589 │             0.0000 ║
+║     7 │         1.335302 │     36.3354 │   34.1 │          0.1066 │             0.0000 ║
+║     8 │         1.388698 │     37.7884 │   32.8 │          0.3829 │             0.0000 ║
+║     9 │        18.633908 │    507.0545 │    2.4 │          0.0576 │             0.0000 ║
+║    10 │        18.722969 │    509.4779 │    2.4 │          0.0910 │             0.0000 ║
+╚═══════╧══════════════════╧═════════════╧════════╧═════════════════╧════════════════════╝
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║    NATURAL TRANSITION ORBITAL (NTO) ANALYSIS (TD-DFT)                     ║
+╠═══════════════════════════════════════════════════════════════════════════╣
+║ Molecular Orbitals: 5 Occ, 2 Virt (10 Canonical Pairs) | 10 Excited States
+║
+║ NATURAL TRANSITION ORBITAL (NTO) SUMMARY
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ State   Energy(eV)   λ(nm)     f_osc    Dominant NTO Pair Weights (%)   PR_NTO   d_CT(Å)   Assignment
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ S_1       11.496    107.9    0.0026   #1 (100.0%), #2 (0.0%)          1.00    0.51   🔸 Semi-Local / Mixed Valence Transition
+║ S_2       13.798     89.9    0.0000   #1 (100.0%), #2 (0.0%)          1.00    0.36   🔸 Semi-Local / Mixed Valence Transition
+║ S_3       14.141     87.7    0.0741   #1 (95.9%), #2 (4.1%)           1.09    0.66   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_4       17.758     69.8    0.0672   #1 (83.6%), #2 (16.4%)          1.38    0.42   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_5       22.022     56.3    1.1030   #1 (83.1%), #2 (16.9%)          1.39    0.25   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_6       27.195     45.6    0.4589   #1 (80.9%), #2 (19.1%)          1.45    0.10   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_7       36.335     34.1    0.1066   #1 (99.5%), #2 (0.5%)           1.01    0.12   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_8       37.788     32.8    0.3829   #1 (85.0%), #2 (15.0%)          1.34    0.15   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_9      507.054      2.4    0.0576   #1 (100.0%), #2 (0.0%)          1.00    0.51   🔸 Semi-Local / Mixed Valence Transition
+║ S_10     509.478      2.4    0.0910   #1 (100.0%), #2 (0.0%)          1.00    0.36   🔸 Semi-Local / Mixed Valence Transition
+╚═══════════════════════════════════════════════════════════════════════════╝
+✓ UV-Vis and ECD spectra exported with base: water_tda_lda_sto3g
+Calculation completed successfully.
+

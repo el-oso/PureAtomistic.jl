@@ -1,0 +1,120 @@
+Title: H2 MP2/6-31G geometry optimization
+Logging to: h2_mp2_631g_opt.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        H2 MP2/6-31G geometry optimization
+Method:       RI-MP2 (on RHF)
+Basis Set:    6-31g
+Electrons:    2
+Multiplicity: 1
+Charge:       0
+Dispersion:   None
+Run Mode:     Optimization
+Convergence:  1.0e-10
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 H        0.00000000     0.00000000    -0.70000000     0.00000000     0.00000000    -0.37042405
+   2 H        0.00000000     0.00000000     0.70000000     0.00000000     0.00000000     0.37042405
+
+Starting geometry optimization...
+
+Starting SCF Cycle...
+SCF iter   1  E =  -1.121328230645  ΔE =  0.000e0
+SCF iter   2  E =  -1.117972591511  ΔE = 3.356e-3
+SCF iter   3  E =  -1.121934569036  ΔE = 3.962e-3
+SCF iter   4  E =  -1.124276794266  ΔE = 2.342e-3
+SCF iter   5  E =  -1.126742682592  ΔE = 2.466e-3
+SCF iter   6  E =  -1.126742700677  ΔE = 1.809e-8
+SCF iter   7  E =  -1.126742700701  ΔE = 2.379e-11
+SCF converged in 7 iterations  E = -1.126742700701
+[OPT] Step   1: E =     -1.1441249633 |grad| = 5.148e-4
+
+Starting SCF Cycle...
+SCF iter   1  E =  -1.126749579876  ΔE = 1.738e-2
+SCF iter   2  E =  -1.120876439020  ΔE = 5.873e-3
+SCF iter   3  E =  -1.123198962187  ΔE = 2.323e-3
+SCF iter   4  E =  -1.124828213436  ΔE = 1.629e-3
+SCF iter   5  E =  -1.126749583516  ΔE = 1.921e-3
+SCF iter   6  E =  -1.126749583619  ΔE = 1.023e-10
+SCF iter   7  E =  -1.126749583640  ΔE = 2.177e-11
+SCF converged in 7 iterations  E = -1.126749583640
+[OPT] Step   2: E =     -1.1441269246 |grad| = 5.104e-5
+✓ Geometry optimization CONVERGED at Step 2. Final E = -1.1441269246
+✓ Optimization converged in 2 steps
+
+Performing final SCF at optimized geometry for final analysis...
+
+Starting SCF Cycle...
+SCF iter   1  E =  -1.121355712065  ΔE =  0.000e0
+SCF iter   2  E =  -1.117986483844  ΔE = 3.369e-3
+SCF iter   3  E =  -1.121944356853  ΔE = 3.958e-3
+SCF iter   4  E =  -1.124284946139  ΔE = 2.341e-3
+SCF iter   5  E =  -1.126749565530  ΔE = 2.465e-3
+SCF iter   6  E =  -1.126749583635  ΔE = 1.811e-8
+SCF iter   7  E =  -1.126749583659  ΔE = 2.384e-11
+SCF converged in 7 iterations  E = -1.126749583659
+
+╔═════════════════╗
+║  FINAL RESULTS  ║
+╚═════════════════╝
+
+  Total Energy:       -1.126749583659 Hartree
+
+
+Final Coordinates (Bohr/Angstrom)
+---------------------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 H        0.00000000     0.00000000    -0.69957051     0.00000000     0.00000000    -0.37019677
+   2 H        0.00000000     0.00000000     0.69957051     0.00000000     0.00000000     0.37019677
+
+
+ORBITAL ENERGIES
+----------------
+
+  Orbital      Energy [Eh]      Energy [eV]      Occupancy
+  ───────────────────────────────────────────────────────
+     1          -0.595698         -16.2098        2.0  (HOMO)
+     2           0.238367           6.4863        0.0  (LUMO)
+     3           0.774913          21.0864        0.0 
+     4           1.403892          38.2019        0.0 
+
+
+POPULATION ANALYSIS (Atomic Charges)
+------------------------------------
+
+  Atom         Mulliken Charge       Löwdin Charge
+  ──────────────────────────────────────────────────
+   1 H              0.000000              0.000000
+   2 H              0.000000              0.000000
+
+
+BLOECHL LOCALIZED CHARGES
+-------------------------
+
+  Atom         Bloechl Charge
+  ───────────────────────────────────
+   1 H              0.000000
+   2 H              0.000000
+
+
+DIPOLE MOMENT
+-------------
+
+  X:     0.000000 au
+  Y:     0.000000 au
+  Z:    -0.000000 au
+  Total:     0.000000 au    (0.0000 Debye)
+
+Calculation completed successfully.
+

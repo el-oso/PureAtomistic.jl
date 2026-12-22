@@ -1,0 +1,228 @@
+
+╔════════════════════════════════════════╗
+║  Quantum Engine - Ab Initio Calculator ║
+╚════════════════════════════════════════╝
+
+Reading input: water_pbe_631g_spectroscopy.inp
+Title: Water PBE/6-31G: polarizability and Raman activities
+Logging to: water_pbe_631g_spectroscopy.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        Water PBE/6-31G: polarizability and Raman activities
+Method:       PBE
+Basis Set:    6-31g
+Electrons:    10
+Multiplicity: 1
+Charge:       0
+Dispersion:   None
+Run Mode:     Spectroscopy
+Convergence:  1.0e-10
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        1.43055071     0.00000000     1.10725140     0.75701484     0.00000000     0.58593221
+   3 H       -1.43055071     0.00000000     1.10725140    -0.75701484     0.00000000     0.58593221
+
+╔════════════════════════════════════════════════════╗
+║          FULL SPECTROSCOPIC ANALYSIS               ║
+╚════════════════════════════════════════════════════╝
+
+Step 1: Ground State SCF...
+
+Starting SCF Cycle...
+SCF iter   1  E = -75.088190100283  ΔE =  0.000e0
+SCF iter   2  E = -73.787978896296  ΔE =  1.300e0
+SCF iter   3  E = -75.532129315821  ΔE =  1.744e0
+SCF iter   4  E = -75.876624395736  ΔE = 3.445e-1
+SCF iter   5  E = -76.294179649995  ΔE = 4.176e-1
+SCF iter   6  E = -76.297941401423  ΔE = 3.762e-3
+SCF iter   7  E = -76.298059498584  ΔE = 1.181e-4
+SCF iter   8  E = -76.298059608959  ΔE = 1.104e-7
+SCF iter   9  E = -76.298059609705  ΔE = 7.461e-10
+SCF iter  10  E = -76.298059609711  ΔE = 6.082e-12
+SCF converged in 10 iterations  E = -76.298059609711
+  Energy: -76.2980596097 Hartree
+
+Step 2: Molecular Vibrations (Hessian)...
+Computing Numerical Hessian in parallel (9 displacement cycles)...
+Step 3: IR Intensities...
+Step 4: Raman Activities (Finite Field SCF)...
+Step 5: Vibrational Circular Dichroism (VCD / CPHF)...
+
+╔══════════════════════════════════════════════════════════╗
+║     Vibrational Circular Dichroism (VCD)                 ║
+╚══════════════════════════════════════════════════════════╝
+
+Evaluating magnetic perturbations (CPHF)...
+Projecting Atomic Axial Tensors onto Normal Modes...
+✓ Computed VCD rotatory strengths for 3 active modes.
+Step 6: Raman Optical Activity (ROA / CPHF)...
+
+╔══════════════════════════════════════════════════════════╗
+║     Raman Optical Activity (ROA)                         ║
+╚══════════════════════════════════════════════════════════╝
+
+Coupling electric dipole - magnetic dipole polarizabilities (G')...
+Coupling electric dipole - electric quadrupole polarizabilities (A)...
+✓ Computed ROA invariants for 3 active modes.
+Step 7: Static Polarizability Tensor (Finite Field SCF)...
+Step 8: Photoelectron Spectrum (PES)...
+
+╔══════════════════════════════════════════════════════════╗
+║     Photoelectron Spectrum (PES) - Koopmans' Theorem     ║
+╚══════════════════════════════════════════════════════════╝
+
+State   Binding Energy (eV)   Intensity
+---------------------------------------
+    1          510.1945      1.0000
+    2           25.2585      1.0000
+    3           12.9389      1.0000
+    4            8.0156      1.0000
+    5            6.1980      1.0000
+
+✓ PES generation complete.
+
+Step 9: Electronic Excitations (TD-DFT/TDA) & ECD...
+TD-DFT: n_occ = 5, n_virt = 8, n_pairs = 40
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║    NATURAL TRANSITION ORBITAL (NTO) ANALYSIS (TD-DFT)                     ║
+╠═══════════════════════════════════════════════════════════════════════════╣
+║ Molecular Orbitals: 5 Occ, 8 Virt (40 Canonical Pairs) | 10 Excited States
+║
+║ NATURAL TRANSITION ORBITAL (NTO) SUMMARY
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ State   Energy(eV)   λ(nm)     f_osc    Dominant NTO Pair Weights (%)   PR_NTO   d_CT(Å)   Assignment
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ S_1        7.634    162.4    0.0121   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.71   🔸 Semi-Local / Mixed Valence Transition
+║ S_2        9.782    126.7    0.0000   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.66   🔸 Semi-Local / Mixed Valence Transition
+║ S_3        9.834    126.1    0.1030   #1 (97.7%), #2 (2.2%), #3 (0.1%)    1.05    0.85   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_4       12.292    100.9    0.0767   #1 (94.2%), #2 (5.8%), #3 (0.0%)    1.12    0.79   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_5       15.198     81.6    0.5037   #1 (94.0%), #2 (5.9%), #3 (0.0%)    1.13    0.49   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_6       18.729     66.2    0.2948   #1 (92.5%), #2 (4.3%), #3 (2.4%)    1.16    0.48   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_7       27.237     45.5    0.0000   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.33   🔸 Semi-Local / Mixed Valence Transition
+║ S_8       27.468     45.1    0.0368   #1 (87.2%), #2 (11.5%), #3 (0.7%)    1.29    0.44   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_9       28.983     42.8    0.1020   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.19   🔸 Semi-Local / Mixed Valence Transition
+║ S_10      29.307     42.3    0.1565   #1 (70.4%), #2 (28.4%), #3 (1.2%)    1.74    0.45   🔹 Localized Valence (π→π* / n→π*) Transition
+╚═══════════════════════════════════════════════════════════════════════════╝
+Step 10: Natural Transition Orbitals (NTO Analysis)...
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║    NATURAL TRANSITION ORBITAL (NTO) ANALYSIS (TD-DFT)                     ║
+╠═══════════════════════════════════════════════════════════════════════════╣
+║ Molecular Orbitals: 5 Occ, 8 Virt (40 Canonical Pairs) | 10 Excited States
+║
+║ NATURAL TRANSITION ORBITAL (NTO) SUMMARY
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ State   Energy(eV)   λ(nm)     f_osc    Dominant NTO Pair Weights (%)   PR_NTO   d_CT(Å)   Assignment
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ S_1        7.634    162.4    0.0121   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.71   🔸 Semi-Local / Mixed Valence Transition
+║ S_2        9.782    126.7    0.0000   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.66   🔸 Semi-Local / Mixed Valence Transition
+║ S_3        9.834    126.1    0.1030   #1 (97.7%), #2 (2.2%), #3 (0.1%)    1.05    0.85   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_4       12.292    100.9    0.0767   #1 (94.2%), #2 (5.8%), #3 (0.0%)    1.12    0.79   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_5       15.198     81.6    0.5037   #1 (94.0%), #2 (5.9%), #3 (0.0%)    1.13    0.49   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_6       18.729     66.2    0.2948   #1 (92.5%), #2 (4.3%), #3 (2.4%)    1.16    0.48   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_7       27.237     45.5    0.0000   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.33   🔸 Semi-Local / Mixed Valence Transition
+║ S_8       27.468     45.1    0.0368   #1 (87.2%), #2 (11.5%), #3 (0.7%)    1.29    0.44   🔹 Localized Valence (π→π* / n→π*) Transition
+║ S_9       28.983     42.8    0.1020   #1 (100.0%), #2 (0.0%), #3 (0.0%)    1.00    0.19   🔸 Semi-Local / Mixed Valence Transition
+║ S_10      29.307     42.3    0.1565   #1 (70.4%), #2 (28.4%), #3 (1.2%)    1.74    0.45   🔹 Localized Valence (π→π* / n→π*) Transition
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+╔════════════════════════════════════════════════════╗
+║            VIBRATIONAL FREQUENCIES                 ║
+╠══════╤══════════════════╤══════════╤═══════════════╣
+║ Mode │ Frequency (cm^-1) │  Type    │  Eigenvalue   ║
+╟──────┼──────────────────┼──────────┼───────────────╢
+║    1 │          -0.0001 │ T/R      │     -0.000000 ║
+║    2 │          -0.0000 │ T/R      │     -0.000000 ║
+║    3 │          -0.0000 │ T/R      │     -0.000000 ║
+║    4 │           0.0000 │ T/R      │      0.000000 ║
+║    5 │           0.0000 │ T/R      │      0.000000 ║
+║    6 │           0.0000 │ T/R      │      0.000000 ║
+║    7 │        1547.8435 │ Vib      │      0.090666 ║
+║    8 │        3884.0168 │ Vib      │      0.570892 ║
+║    9 │        4035.5189 │ Vib      │      0.616297 ║
+╚══════╧══════════════════╧══════════╧═══════════════╝
+✓ Local Minimum verified (zero imaginary frequencies).
+
+╔════════════════════════════════════════════════════╗
+║          INFRARED (IR) INTENSITIES                 ║
+╠══════╤══════════════════╤═════════════╤════════════╣
+║ Mode │ Frequency (cm^-1) │  Type       │  Intensity ║
+╟──────┼──────────────────┼─────────────┼────────────╢
+║    7 │        1547.8435 │ Vibrational │    55.5016 ║
+║    8 │        3884.0168 │ Vibrational │     7.0070 ║
+║    9 │        4035.5189 │ Vibrational │     3.8489 ║
+╚══════╧══════════════════╧═════════════╧════════════╝
+
+╔════════════════════════════════════════════════════╗
+║          RAMAN SCATTERING ACTIVITIES               ║
+╠══════╤══════════════════╤═════════════╤════════════╣
+║ Mode │ Frequency (cm^-1) │  Type       │  Activity  ║
+╟──────┼──────────────────┼─────────────┼────────────╢
+║    7 │        1547.8435 │ Vibrational │    14.4973 ║
+║    8 │        3884.0168 │ Vibrational │    83.1690 ║
+║    9 │        4035.5189 │ Vibrational │    43.0507 ║
+╚══════╧══════════════════╧═════════════╧════════════╝
+
+╔══════════════════════════════════════════════════════════════╗
+║     VIBRATIONAL CIRCULAR DICHROISM (VCD) ROTATORY STRENGTHS  ║
+╠══════╤══════════════════╤═════════════╤══════════════════════╣
+║ Mode │ Frequency(cm^-1) │  Type       │  Rot. Strength (cgs) ║
+╟──────┼──────────────────┼─────────────┼──────────────────────╢
+║    1 │        1547.8435 │ Vibrational │             0.000000 ║
+║    2 │        3884.0168 │ Vibrational │            -0.000000 ║
+║    3 │        4035.5189 │ Vibrational │             0.000000 ║
+╚══════╧══════════════════╧═════════════╧══════════════════════╝
+
+╔══════════════════════════════════════════════════════════════╗
+║     RAMAN OPTICAL ACTIVITY (ROA) INTENSITIES (CID)           ║
+╠══════╤══════════════════╤═════════════╤══════════════════════╣
+║ Mode │ Frequency(cm^-1) │  Type       │  ROA Intensity (a.u) ║
+╟──────┼──────────────────┼─────────────┼──────────────────────╢
+║    1 │        1547.8435 │ Vibrational │             0.000000 ║
+║    2 │        3884.0168 │ Vibrational │             0.000000 ║
+║    3 │        4035.5189 │ Vibrational │             0.000000 ║
+╚══════╧══════════════════╧═════════════╧══════════════════════╝
+
+╔══════════════════════════════════════════╗
+║       STATIC POLARIZABILITY TENSOR       ║
+╠══════════════════════════════════════════╣
+║      x           y           z           ║
+║ x │    6.9832 │    0.0000 │   -0.0000 ║
+║ y │    0.0000 │    1.5411 │    0.0000 ║
+║ z │   -0.0000 │    0.0000 │    4.9456 ║
+╠══════════════════════════════════════════╣
+║ Isotropic:                  4.4899 ║
+╚══════════════════════════════════════════╝
+
+╔════════════════════════════════════════════════════════════════════════════════════════╗
+║              ELECTRONIC EXCITATION & CIRCULAR DICHROISM (UV-VIS / ECD)                 ║
+╠═══════╤══════════════════╤═════════════╤════════╤═════════════════╤════════════════════╣
+║ State │ Energy (Hartree) │ Energy (eV) │ λ (nm) │ Osc. Strength f │ Rot. Strength R    ║
+╟───────┼──────────────────┼─────────────┼────────┼─────────────────┼────────────────────╢
+║     1 │         0.280550 │      7.6342 │  162.4 │          0.0121 │            -0.0000 ║
+║     2 │         0.359484 │      9.7821 │  126.7 │          0.0000 │            -0.0000 ║
+║     3 │         0.361396 │      9.8341 │  126.1 │          0.1030 │             0.0000 ║
+║     4 │         0.451734 │     12.2923 │  100.9 │          0.0767 │             0.0000 ║
+║     5 │         0.558522 │     15.1982 │   81.6 │          0.5037 │             0.0000 ║
+║     6 │         0.688268 │     18.7287 │   66.2 │          0.2948 │            -0.0000 ║
+║     7 │         1.000952 │     27.2373 │   45.5 │          0.0000 │             0.0000 ║
+║     8 │         1.009432 │     27.4680 │   45.1 │          0.0368 │            -0.0000 ║
+║     9 │         1.065103 │     28.9829 │   42.8 │          0.1020 │            -0.0000 ║
+║    10 │         1.077024 │     29.3073 │   42.3 │          0.1565 │            -0.0000 ║
+╚═══════╧══════════════════╧═════════════╧════════╧═════════════════╧════════════════════╝
+✓ All spectroscopic data files exported with base: water_pbe_631g_spectroscopy
+
+Spectroscopic analysis complete.
+Calculation completed successfully.
+

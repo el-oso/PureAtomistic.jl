@@ -403,6 +403,45 @@ opt_gnorm = 0.0
 log = "a5f91c66c1eddc72508ca98cb6ae5918671928474b3ad496b4307133074567f1"
 stdout = "c5e8a9fd6c4270da952fecdb163caba81c213e1d8d3fdc5feaf5c813defa35e0"
 
+[case.h2_mp2_631g_opt]
+input = '''
+# H2 MP2/6-31G geometry optimization
+charge 0
+multiplicity 1
+
+geometry bohr
+H  0.0  0.0  -0.7
+H  0.0  0.0   0.7
+end
+
+basis 6-31g
+method mp2
+run_mode opt
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "H2 at 1.40 bohr: method mp2, run_mode opt"
+command = "run"
+extract = ["final_geometry", "opt_steps"]
+exports = []
+tolerance = {}
+basis_file = "6-31g.gbs"
+opt_energy = -1.1441269246
+opt_geometry = [0.0, 0.0, -0.37019677, 0.0, 0.0, 0.37019677]
+opt_gnorm = 5.104e-5
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.h2_mp2_631g_opt.defects]
+opt_energy = "the energy at a geometry the wrong gradient chose (opt_gnorm)"
+opt_geometry = "the end of an optimization on the wrong gradient (opt_gnorm)"
+opt_gnorm = "the MP2 gradient correlates every orbital with conventional integrals and has one-particle density blocks a factor 4 too small, so it is not the derivative of the RI-MP2 energy (gradients/mp2.rs:41-320; parity.md, Known oracle defects)"
+
+[case.h2_mp2_631g_opt.sha256]
+log = "f4f464402980fced984ff0813090be6269e93569f8d1c641907ff95782554bd1"
+stdout = "f589ed263f6657a6591a323982a22cf46f6ca8909bbf83d153f2b88c666d9623"
+
 [case.h2_opt]
 input = '''
 # H2 geometry optimization
@@ -782,6 +821,38 @@ total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and dro
 log = "5d8a6e8102884cbfa718ba7425bc04d53b2085967bfd528497d9873d0924b893"
 stdout = "685504947256de00eec32bacb8a5a91fc07c9b47fde0a4b8e8d242f6ad911418"
 
+[case.o2_bws2_631g]
+input = '''
+# O2 triplet BWs2/6-31G
+charge 0
+multiplicity 3
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+basis 6-31g
+method bws2
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/o2_triplet.inp geometry: method bws2, basis 6-31g"
+command = "run"
+extract = ["bws2", "total_energy"]
+exports = []
+tolerance = {bws2_bw2 = "bws2.energy", bws2_correlation = "bws2.energy", bws2_max_shift = "bws2.energy", bws2_mp2 = "mp2.energy", total_energy = "uhf.energy"}
+basis_file = "6-31g.gbs"
+bws2_bw2 = -0.2387464364
+bws2_correlation = -0.2379670858
+bws2_max_shift = 0.018567945
+bws2_mp2 = -0.2387464364
+total_energy = -149.545553685562
+
+[case.o2_bws2_631g.sha256]
+log = "46477a17f9ccfddd8b65d6e52048e52aeecb03110761c5a922080262e7be4817"
+stdout = "a2ba0d9f8b4edf3caea356507816d0340659ee0bdd1fdbe47b607d10552688bd"
+
 [case.o2_pbe_631g_1e10]
 input = '''
 # Oxygen molecule triplet PBE/6-31G
@@ -849,6 +920,45 @@ total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and dro
 [case.o2_pbe_631g_1e8.sha256]
 log = "bf7cc40e470bed742acfab15640031e5a3c85adad3b2c65f1f2ad74357878172"
 stdout = "017b0aa87568f35829b05171946ec1a32d53e27bc06a73bfb5546fa7b732487a"
+
+[case.o2_sf_631g]
+input = '''
+# O2 triplet spin-flip TDA/6-31G
+charge 0
+multiplicity 3
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+basis 6-31g
+method uhf
+run tddft
+tddft_method spin_flip
+num_tddft_states 10
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/o2_triplet.inp geometry: basis 6-31g, run tddft, tddft_method spin_flip, 10 states"
+command = "run"
+extract = ["spin_flip_energies", "spin_flip_s2"]
+exports = ["sf_states.csv"]
+tolerance = {spin_flip_energies = "tda.spin_flip"}
+basis_file = "6-31g.gbs"
+spin_flip_energies = [0.4554, 1.9674, 1.9674, 3.3516, 7.8274, 7.8274, 8.1839, 9.7871, 9.7871, 11.1493]
+spin_flip_s2 = [0.0478, 0.0308, 0.0308, 1.9877, 1.0144, 1.0144, 1.0292, 1.0159, 1.0159, 1.0126]
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.o2_sf_631g.defects]
+spin_flip_s2 = "open alpha and beta orbitals are matched by index without their overlap, so the arbitrary signs of the orbitals enter (scf/tddft.rs:141-165; parity.md, Known oracle defects)"
+
+[case.o2_sf_631g.sha256]
+log = "cd525347b9228cb47614ec96c8ba14c2defc9baf6a66288b7ad00ee0e33c1945"
+"sf_states.csv" = "1d28afc099a3653f58f891cab104b575d81acdc21a53898a370e89eac8f743cb"
+stdout = "9c923d33a556ebee5e710cc36202dffce90403c1fc3438df57664def6c50fbd7"
 
 [case.o2_uhf_631g]
 input = '''
@@ -1278,6 +1388,39 @@ total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and dro
 log = "ebc20ba44958c8f9ae8544638b2fe4785c6b42617d61b2b507698c09a783e5a0"
 stdout = "e5dac8481daf09cd30a0335f2ac107ab88b2286126b4f100e5ffce1f549e46d0"
 
+[case.water_bws2_631g]
+input = '''
+# Water BWs2/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O 0 0 0
+H 0.75701483610432152 0 0.58593220669305246
+H -0.75701483610432152 0 0.58593220669305246
+end
+
+basis 6-31g
+method bws2
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "bench/oracle_cases/water.xyz: method bws2"
+command = "run"
+extract = ["bws2", "total_energy"]
+exports = []
+tolerance = {bws2_bw2 = "bws2.energy", bws2_correlation = "bws2.energy", bws2_max_shift = "bws2.energy", bws2_mp2 = "mp2.energy", total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+bws2_bw2 = -0.1235317175
+bws2_correlation = -0.1274857891
+bws2_max_shift = 0.0206929416
+bws2_mp2 = -0.1280274249
+total_energy = -75.983996461365
+
+[case.water_bws2_631g.sha256]
+log = "3a620d1ebb981bcb73b681c65de9fd0627fbd20a9e0a860856989e2fc78a77a1"
+stdout = "c18bc212af93bae2076b920c895b19554a42f7203297b9a89d99da1e5bc5ab73"
+
 [case.water_ccsd]
 input = '''
 title "H2O CCSD(T) Test"
@@ -1299,16 +1442,51 @@ end
 '''
 source = "examples/legacy_inputs/h2o_ccsd_t.inp"
 command = "run"
-extract = ["ccsd_correlation", "total_energy"]
+extract = ["ccsd_correlation", "ccsd_iterations", "ccsd_triples", "total_energy"]
 exports = []
-tolerance = {ccsd_correlation = "ccsd.energy", total_energy = "hf.energy"}
+tolerance = {ccsd_correlation = "ccsd.energy", ccsd_iterations = "ccsd.energy", ccsd_triples = "ccsd.triples", total_energy = "hf.energy"}
 basis_file = "6-31g.gbs"
 ccsd_correlation = -0.1396483927
+ccsd_iterations = [-0.1280754001, -0.1196928797, -0.1273410721, -0.1395341705, -0.1394555654, -0.1396385837, -0.1396673481, -0.1396512185, -0.1396482378, -0.1396498432, -0.1396476501, -0.1396484545, -0.1396483927]
+ccsd_triples = -0.0010357715
 total_energy = -75.983974463913
 
 [case.water_ccsd.sha256]
 log = "cdc1de1496857a2ffa522ee9bdad836fda36fa99fde2477a0a6344a2c306ec09"
 stdout = "fdd8a692f192930fe3074255168d2a68903ef17ef5ebbf18c58fe66e27833e0a"
+
+[case.water_ccsd_1e10]
+input = '''
+# Water CCSD(T)/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O      0.000000     0.000000     0.117300
+H      0.000000     0.757200    -0.469200
+H      0.000000    -0.757200    -0.469200
+end
+
+basis 6-31g
+method ccsd
+run_mode sp
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/legacy_inputs/h2o_ccsd_t.inp (the input of water_ccsd): scf_convergence 1e-10"
+command = "run"
+extract = ["ccsd_correlation", "ccsd_iterations", "ccsd_triples", "total_energy"]
+exports = []
+tolerance = {ccsd_correlation = "ccsd.energy", ccsd_iterations = "ccsd.energy", ccsd_triples = "ccsd.triples", total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+ccsd_correlation = -0.1396486108
+ccsd_iterations = [-0.1280755678, -0.1196930682, -0.1273412679, -0.1395343797, -0.1394557805, -0.1396388025, -0.1396675677, -0.1396514368, -0.1396484559, -0.1396500614, -0.1396478681, -0.1396486726, -0.1396486108]
+ccsd_triples = -0.0010357751
+total_energy = -75.983974465724
+
+[case.water_ccsd_1e10.sha256]
+log = "8a688e5523864310e0031ea7e176bb2d63819bc755973f2847790d17f4547027"
+stdout = "8f0d937b657dcd3741a15caa21ea6f029040ee6c4e0bbeb6056a0c21235bc84b"
 
 [case.water_dimer_rhf_sto3g_aimqb]
 input = '''
@@ -2191,6 +2369,42 @@ total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and dro
 log = "3b421c79547f96890037f6ab7706c05fccf93c57ca475df4c4b1e29714fe8de7"
 stdout = "4e4cc3156ccc46fe455783c0bbe6d5b17695f3731473925d9e49986c7014cfea"
 
+[case.water_pbe_631g_spectroscopy]
+input = '''
+# Water PBE/6-31G: polarizability and Raman activities
+charge 0
+multiplicity 1
+
+geometry angstrom
+O 0 0 0
+H 0.75701483610432152 0 0.58593220669305246
+H -0.75701483610432152 0 0.58593220669305246
+end
+
+basis 6-31g
+method pbe
+grid_level 1
+run_mode spectroscopy
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "bench/oracle_cases/water.xyz: method pbe, grid level 1, run_mode spectroscopy"
+command = "run"
+extract = ["polarizability", "raman_activities"]
+exports = ["raman_peaks.csv", "raman_curve.csv", "pes_peaks.csv", "pes_curve.csv"]
+tolerance = {polarizability = "polarizability.au", raman_activities = "raman.relative"}
+basis_file = "6-31g.gbs"
+polarizability = [6.9832, 0.0, -0.0, 0.0, 1.5411, 0.0, -0.0, 0.0, 4.9456]
+raman_activities = [14.4973, 83.169, 43.0507]
+
+[case.water_pbe_631g_spectroscopy.sha256]
+log = "1bed83bca868e92a2d2dbe32894110ee7bd67235a41a93e509fc9dcbf3fe17ab"
+"pes_curve.csv" = "b88f1d522365358f21cb6e05bf4c7a03d767b15e13604884383cdbaf0ba78652"
+"pes_peaks.csv" = "851841aec9c041f0b417d6252cfcbbfafb014d7b05c576709e827673a5059096"
+"raman_curve.csv" = "48e6d8a6e6f9be288fedfc81a37498e1d767541745e408f69f65e83a398fae7f"
+"raman_peaks.csv" = "2f171ae5c6d70287d02423116011dd6b68cff5d27ac7cc5eddceb02628faa804"
+stdout = "0d321f93f30c48b372844337805afc011f5979c1cdb4c222b232397c25747c88"
+
 [case.water_rhf_631g]
 input = '''
 # Water single-point PBE0/6-31G
@@ -2778,11 +2992,22 @@ symmetry_number 2
 '''
 source = "QuantumEngine test Fixtures.water_rhf_sto3g_min(): run_mode spectroscopy, scf_convergence 1e-10"
 command = "run"
-extract = ["ir_intensities"]
+extract = ["ir_intensities", "oscillator_strengths", "polarizability", "raman_activities", "tda_energies"]
 exports = []
-tolerance = {ir_intensities = "ir.relative"}
+tolerance = {ir_intensities = "ir.relative", polarizability = "polarizability.au", raman_activities = "raman.relative"}
 basis_file = "sto-3g.gbs"
 ir_intensities = [7.2885, 44.2265, 29.963]
+oscillator_strengths = [0.0068, 0.1369, 0.0, 0.0026, 1.9925, 1.1248, 0.3441, 0.0473, 0.0584, 0.0861]
+polarizability = [0.0401, -0.0, -0.0, -0.0, 5.508, 0.0, -0.0, 0.0, 2.5659]
+raman_activities = [9.2775, 47.7997, 21.5509]
+tda_energies = [1.021946, 1.104574, 1.109049, 1.192281, 1.317268, 1.527671, 2.036768, 2.036976, 20.875823, 20.968784]
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_rhf_sto3g_spectroscopy.defects]
+oscillator_strengths = "from the vectors of the wrong matrix of tda_energies"
+tda_energies = "the table takes the LDA kernel and no exchange on Hartree-Fock orbitals (runners/spectroscopy.rs:244; parity.md, Known oracle defects)"
 
 [case.water_rhf_sto3g_spectroscopy.sha256]
 log = "49526cc3a819cc9bdce249cc6094c101d2ea2097fe583e8377909cd159ba31e3"
@@ -3045,6 +3270,157 @@ total_energy = -75.983958980276
 [case.water_rijk_631g_universal_1e12.sha256]
 log = "728635d84221e68d04c952e7dc795f195adb3f5625dea609b6151a3d61101663"
 stdout = "ce307e97ce65db2e3bf17eb3bae04aeec634e9234a6ea5833132ef0eb1974c44"
+
+[case.water_rpa_631g]
+input = '''
+# Water dRPA/6-31G on PBE0 orbitals
+charge 0
+multiplicity 1
+
+geometry angstrom
+O 0 0 0
+H 0.75701483610432152 0 0.58593220669305246
+H -0.75701483610432152 0 0.58593220669305246
+end
+
+basis 6-31g
+method rpa
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "bench/oracle_cases/water.xyz: method rpa"
+command = "run"
+extract = ["rpa_correlation", "total_energy"]
+exports = []
+tolerance = {rpa_correlation = "rpa.energy"}
+basis_file = "6-31g.gbs"
+rpa_correlation = -0.1711361745
+total_energy = -76.301010169171
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_rpa_631g.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
+
+[case.water_rpa_631g.sha256]
+log = "1171a7f2ae768ca70897354f84c1609811e0bc8c0937fc922cbf5e4818e5eac3"
+stdout = "cb2c6030ef1b82da19a9166969e84fcfb4815b0a28703d6a5c67b2531f51f1c3"
+
+[case.water_rpa_lda_sto3g]
+input = '''
+# Water full-response LDA/STO-3G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+H   0.757000   0.586000   0.000000
+H  -0.757000   0.586000   0.000000
+end
+
+basis sto-3g
+method lda
+run tddft
+tddft_method rpa
+num_tddft_states 10
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_tddft.inp: tddft_method rpa, 10 states, scf_convergence 1e-10"
+command = "run"
+extract = ["oscillator_strengths", "tda_energies"]
+exports = []
+tolerance = {}
+basis_file = "sto-3g.gbs"
+oscillator_strengths = [0.0026, 0.0, 0.1026, 0.1017, 1.0461, 0.5061, 0.099, 0.2275, 0.0558, 0.0897]
+tda_energies = [0.419701, 0.506515, 0.526978, 0.652832, 0.795181, 0.987696, 1.330447, 1.334251, 18.633826, 18.722872]
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_rpa_lda_sto3g.defects]
+oscillator_strengths = "from the vectors of the wrong eigenproblem of tda_energies"
+tda_energies = "the non-symmetric product (A - B)(A + B) goes to a symmetric eigensolver (scf/tddft.rs:355-372; parity.md, Known oracle defects)"
+
+[case.water_rpa_lda_sto3g.sha256]
+log = "673ebb7ad70791ab0cb64f39852b9467ec4ed2a6f1cd50972e7b0de14784b502"
+stdout = "d62886ac77959aa546c9c4a88f3d323e619caac56f9d2ac956c31c19c3e3b8c7"
+
+[case.water_tda_lda_sto3g]
+input = '''
+# Water TDA LDA/STO-3G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+H   0.757000   0.586000   0.000000
+H  -0.757000   0.586000   0.000000
+end
+
+basis sto-3g
+method lda
+run tddft
+num_tddft_states 10
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_tddft.inp: 10 states, scf_convergence 1e-10"
+command = "run"
+extract = ["oscillator_strengths", "tda_energies"]
+exports = ["uv_peaks.csv", "uv_curve.csv", "ecd_peaks.csv", "ecd_curve.csv"]
+tolerance = {oscillator_strengths = "tda.strength", tda_energies = "tda.energy"}
+basis_file = "sto-3g.gbs"
+oscillator_strengths = [0.0026, 0.0, 0.0741, 0.0672, 1.103, 0.4589, 0.1066, 0.3829, 0.0576, 0.091]
+tda_energies = [0.422453, 0.507056, 0.519666, 0.652612, 0.809305, 0.999384, 1.335302, 1.388698, 18.633908, 18.722969]
+
+[case.water_tda_lda_sto3g.sha256]
+"ecd_curve.csv" = "8e60fb5e50a6cc9659f60580fbb171ca10aa664d0b1d5eba788c76d4fab8dcc2"
+"ecd_peaks.csv" = "8c6d940ccf662bd34bb7ec9274cb9b71492478ecd9912af920a49df39f9c2c87"
+log = "7d3a36e720bbe3ebdac959a706f9952ede237b2070689470acc4186767620f27"
+stdout = "08cb4fc6cf41fa7ac1346dc85623bb7038bd0f1e500247ce0f068a9e67ead43e"
+"uv_curve.csv" = "d503dd9793f6bac4b003057d963646c82e505671a7201a9c960d055426553a87"
+"uv_peaks.csv" = "0d20b79be2ad53f674423cd3b9324951cc474b07c6afe4d8461fea528fbd4cdb"
+
+[case.water_tda_pbe0_631g]
+input = '''
+# Water TDA PBE0/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O 0 0 0
+H 0.75701483610432152 0 0.58593220669305246
+H -0.75701483610432152 0 0.58593220669305246
+end
+
+basis 6-31g
+method pbe0
+run tddft
+num_tddft_states 10
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "bench/oracle_cases/water.xyz: method pbe0, run tddft, 10 states"
+command = "run"
+extract = ["oscillator_strengths", "tda_energies"]
+exports = []
+tolerance = {}
+basis_file = "6-31g.gbs"
+oscillator_strengths = [0.0129, 0.0, 0.1079, 0.0845, 0.4966, 0.3018, 0.0, 0.0199, 0.0901, 0.1998]
+tda_energies = [0.302183, 0.379113, 0.384587, 0.471912, 0.564972, 0.697938, 1.03716, 1.059562, 1.088144, 1.127826]
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_tda_pbe0_631g.defects]
+oscillator_strengths = "from the vectors of the incomplete kernel of tda_energies"
+tda_energies = "the kernel holds the density derivative of the functional only, not its gradient terms (dft/kernel.rs; parity.md, Known oracle defects)"
+
+[case.water_tda_pbe0_631g.sha256]
+log = "c18a12e7ad81446a9e2bb9d289b7ef1baf99cebd0674f229401e11ba772acdea"
+stdout = "deb05fa5013f7f7efe23f288717a8c150bcb78dde937162a0702ff696e98e174"
 
 [case.water_tpss_631g_1e10]
 input = '''
