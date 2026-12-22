@@ -13,6 +13,28 @@ oracle_total_energy = -75.983974472322
 difference = -6.886864412081195e-10
 fermi_total_energy = -74.96302316286669
 oracle_total_energy = -74.963023162178
+[cc]
+cc_e_conv = 1.0e-10
+cc_max_rms = 1.0e-9
+
+    [cc.crawford_water_sto3g]
+    fermi_ccsd_correlation_frozen0 = -0.0706800888128786
+    fermi_total_energy_frozen0 = -75.0128599201255
+    fermi_triples_frozen0 = -9.987726980713337e-5
+
+    [cc.h2_rhf_sto3g_1e10]
+    fermi_ccsd_correlation_frozen0 = -0.020561618606981285
+    fermi_total_energy_frozen0 = -1.1372759437827311
+    fermi_triples_frozen0 = 0.0
+
+    [cc.water_rhf_631g]
+    fermi_ccsd_correlation_frozen0 = -0.13537949517890183
+    fermi_ccsd_correlation_frozen1 = -0.13447126357873063
+    fermi_total_energy_frozen0 = -76.12034982065393
+    fermi_total_energy_frozen1 = -76.11943064943503
+    fermi_triples_frozen0 = -0.0009958597501916763
+    fermi_triples_frozen1 = -0.000984920131457558
+
 [meta]
 fermi_version = "0.5.0"
 gaussianbasis_version = "0.5.1"

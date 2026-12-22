@@ -74,6 +74,25 @@ versions above:
 | water_rhf_631g | 0 | -0.128850912062 | -76.112825377787 |
 | water_rhf_631g | 1 | -0.127813766247 | -76.111788231971 |
 
+## CCSD and (T)
+
+`cc.jl` runs `Fermi.CoupledCluster.RCCSDpT()` with conventional four-index integrals
+(`df = false`, `cc_e_conv = 1e-10`, `cc_max_rms = 1e-9`) at the SCF settings above on
+`water_rhf_631g` (every orbital correlated, and with `drop_occ = 1`), `h2_rhf_sto3g_1e10` and
+Crawford's STO-3G water (`../crawford/values.toml`), and writes the table `cc` of `energies.toml`.
+Run from `QuantumEngine/`:
+
+    julia -t 3,0 --project=test/reference/fermi test/reference/fermi/cc.jl
+
+| case | frozen | CCSD correlation | (T) | total |
+|---|---|---|---|---|
+| water_rhf_631g | 0 | -0.135379495179 | -0.000995859750 | -76.120349820654 |
+| water_rhf_631g | 1 | -0.134471263579 | -0.000984920131 | -76.119430649435 |
+| h2_rhf_sto3g_1e10 | 0 | -0.020561618607 | 0 | -1.137275943783 |
+| crawford_water_sto3g | 0 | -0.070680088813 | -0.000099877270 | -75.012859920126 |
+
+Crawford's published values for his water are -0.070680088376 (CCSD) and -0.000099877272 ((T)).
+
 ## ROHF by direct minimization
 
 `rohf.jl` is an independent restricted open-shell Hartree-Fock reference (the oracle has none).
