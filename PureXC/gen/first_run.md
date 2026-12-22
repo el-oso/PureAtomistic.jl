@@ -1,8 +1,9 @@
 # First run of the converter
 
-The converter, the runtime of the generated functionals, the hints and their tests were written without being run. This
-is the order in which to run them for the first time: each step uses only what the steps before it have shown to work.
-Go on only when a step passes. The time of no step is known; write it beside the step when it has been measured.
+The order in which to run the converter, the runtime of the generated functionals, the hints and their tests on a new
+machine: each step uses only what the steps before it have shown to work. Go on only when a step passes. The measured
+wall times are those of a 12-core x86-64 desktop with other jobs running, Julia 1.13.5 with two threads, a memory limit of
+4 GiB; the tests with `--check-bounds=yes`. Steps 8, 10 and 11 have not been run.
 
 All commands start in the root of the repository, with Julia 1.13 and the default `--check-bounds` for step 10. Give every
 command a memory limit and a timeout, as for any long job on the machine; the heavy steps are 6, 9 and 11.
@@ -15,6 +16,8 @@ julia --project=PureXC/test -e 'using Pkg; Pkg.instantiate()'
 
 Proves that the workspace resolves. The converter adds no dependency.
 
+Measured: 124 s with the first precompilation of every package.
+
 ## 1. The math files
 
 ```sh
@@ -24,6 +27,8 @@ julia --project=PureXC/test PureXC/gen/check_math.jl PureXC/math/lda/*.toml Pure
 Proves that every file has the format of `math/FORMAT.md`. A file with a problem is left out by the converter and named; the
 others go on. A wrong file goes back to its writer (room 1); a wrong rule of the checker is fixed in `check_math.jl`, with a
 test in `test/check_math_tests.jl`.
+
+Measured: 5 s; every file passes.
 
 ## 2. The special functions of PureTaylor
 
@@ -35,6 +40,8 @@ Proves their values against MPFR and their series against the defining equations
 for one range: compare the value (order 0) first, then the coefficients one order at a time. The functionals that need
 none of these functions do not depend on this step.
 
+Measured: 11 s; 316 tests pass.
+
 ## 3. The runtime loads
 
 ```sh
@@ -44,6 +51,8 @@ julia --project=PureXC/test -e 'using PureXC; @show length(MATH_FUNCTIONALS)'
 Proves that `src/frames.jl` and `src/attenuation.jl` parse and precompile and that the StrictMode policy of the package
 holds for their declared methods. The table is empty here. A failure is a syntax error, an undefined name or a policy
 finding, with its line. A finding that changes code gets a row in `docs/strictmode-log.md`.
+
+Measured: 0.9 s once precompiled.
 
 ## 4. StrictMode proofs of the new functions
 
@@ -55,6 +64,8 @@ PUREXC_CHECKS=1 PUREXC_TEST_ITEMS=$'generated functionals: StrictMode signatures
 Proves `:typestable` and `:noboxing` of the functions the generated code calls, at the series types of orders 0 to 2,
 and of the converter. The first suspects are the function `h` in `root_number!` and the closures of `_math_through`. No
 `@strict_exempt`: change the code.
+
+Measured: @S4@
 
 ## 5. The converter on small files
 
@@ -74,6 +85,9 @@ dictionary that `loaded` returns. Decide in this order:
    of one variable takes a value from outside that is a series; otherwise the graph is wrong (`convert.jl`).
 3. The value is right and a derivative is wrong: the same test at order 1, one input at a time.
 
+Measured: 384 s for both lines in one process, 1.2 GiB; 721 tests pass. The hand-written functionals take 310 s of it, the
+converter 75 s.
+
 ## 6. The hints
 
 ```sh
@@ -84,6 +98,8 @@ Proves that every hint file gives the value of its math file at points on both s
 generated code. It prints functional, entry, both values and the point. A difference on one side of a switch only is the series
 of that hint; one everywhere is the identity the hint uses. A hint that fails can be moved out of `gen/hints/`: the
 functional is then converted from its plain formula, with its cancellations.
+
+Measured: 99 s, of which 46 s are the test, 1.8 GiB; the 90 hint files pass at every point.
 
 ## 7. Ten functionals of different shapes
 
@@ -110,6 +126,9 @@ Proves that real files convert, and that the generated files load under the Stri
 
 Read the generated text of `rpbe_x` and `b97_xc` once against their math files before going on. If one generated file does
 not load, leave its name out of the first command and go on with the others.
+
+Measured: 16 s for the conversion, which writes 14 files (`b88_x` and `ityh_x` as components); none is refused. Precompiling
+the package with them: @COST@
 
 ## 8. Accuracy where the best known code exists
 
@@ -141,6 +160,8 @@ is wrong before changing anything:
 
 `result_value` stands in arbitrary numbers for components, so for a file with components compare the components on their own
 first. Known differences are in `math/notes/libxc-against-papers.md`.
+
+Measured: @S9@
 
 ## 10. Speed of the two with a counterpart
 

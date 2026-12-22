@@ -372,17 +372,18 @@ end
     @test refused([("lda", "t_e_x", replace(lda("n")[1][3], "[result]" => "[thresholds]\nn_min = \"1e-10\"\n[result]"))], "[thresholds]")
 end
 
-# The functions that read or write files (`convert_all`, `read_library`, `main`) are judged by the scan of the policy alone: the
-# file status calls of Base box in every program, which the proof counts.
+# Judged by the scan of the policy alone, since the proof counts what boxes inside Base: the functions that read or write
+# files (the status calls), and those that evaluate a function of a number, as `call!` and with it `lower!` and
+# `convert_file` (the message of the domain error of `log(::BigFloat)`).
 @testitem "converter: StrictMode signatures" tags = [:checks] setup = [ConvertSupport] begin
     using StrictModeTest
     using .ConvertSupport: ConvertMath
     C = ConvertMath
     signatures = Tuple[
-        (C.convert_file, (C.MathFile, C.Library)),
-        (C.result_value, (C.Library, String, String, Dict{Symbol, BigFloat})), (C.index_text, (C.Library, Dict{String, String})),
-        (C.find_series!, (C.Emitter, Vector{Int})), (C.statements!, (C.Emitter, Vector{Int})),
-        (C.select!, (C.Graph, Symbol, Int, Int, Int, Int)), (C.call!, (C.Graph, Symbol, Int)),
+        (C.find_series!, (C.Emitter, Vector{Int})), (C.statements!, (C.Emitter, Vector{Int})), (C.node_text, (C.Emitter, Int)),
+        (C.function_text, (C.State, C.Context, String, Vector{C.Statement}, String, Vector{Symbol}, String)),
+        (C.power!, (C.Graph, Int, Int, Int)), (C.multiply!, (C.Graph, Int, Int)), (C.add!, (C.Graph, Vector{Int})), (C.extreme!, (C.Graph, Symbol, Int, Int)),
+        (C.exponent_only, (C.Tree, Symbol, Bool)), (C.index_text, (C.Library, Dict{String, String})), (C.find_called!, (C.Library,)),
     ]
     fs = test_signatures(signatures; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))

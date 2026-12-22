@@ -76,6 +76,8 @@ joined(xs::Vector{Int}, separator::String)::String = joined(String[string(x) for
 # The parts one after the other as a string, and as a name.
 @inline concat(xs::Vararg{Any, N}) where {N} = joined(String[map(part, xs)...], "")
 @inline symbol(xs::Vararg{Any, N}) where {N} = Symbol(concat(xs...))
+# The elements of `a` and then those of `b`. Base's `vcat` boxes: it reads its arguments from a tuple at a run-time index.
+appended(a::Vector{T}, b::Vector{T}) where {T} = append!(copy(a), b)
 # A path below `dir`, and the last name of a path.
 path_to(dir::String, name::String)::String = concat(dir, "/", name)
 function last_part(path::String)::String
@@ -844,7 +846,7 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
     define = strings_of!(errs, get(doc, "define", Table()), "define")
     thresholds = strings_of!(errs, get(doc, "thresholds", Table()), "thresholds")
     array_items = get(doc, "params.arrays", Table())
-    components = vcat(use, component_aliases!(errs, doc))
+    components = appended(use, component_aliases!(errs, doc))
 
     channel_names = Set{Symbol}(channel_inputs(frame, dimension))
     total_names = Set{Symbol}(total_inputs(frame, dimension))

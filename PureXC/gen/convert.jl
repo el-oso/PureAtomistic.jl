@@ -18,7 +18,7 @@ using PureTaylor: besseli0, besseli1, besselk0, besselk1, dilog, erf, erfc, erfc
 using StrictMode: @strict_policy
 
 include("check_math.jl")
-using .CheckMath: Doc, Table, Item, Tree, concat, is_call, joined, last_part, path_to, print_line, read_tree, symbol
+using .CheckMath: Doc, Table, Item, Tree, appended, concat, is_call, joined, last_part, path_to, print_line, read_tree, symbol
 import .CheckMath: part
 
 export convert_all, NotGenerated
@@ -154,7 +154,7 @@ function read_file(root::String, hints::String, path::String)::MathFile
         # The checker knows no hint calls: they pass as components.
         extended = copy(doc)
         extended[""] = copy(doc[""])
-        extended[""]["use"] = Item(:strings, "", 0, vcat(top_list(doc, "use"), String[String(h) for h in HINT_CALLS]))
+        extended[""]["use"] = Item(:strings, "", 0, appended(top_list(doc, "use"), String[String(h) for h in HINT_CALLS]))
         CheckMath.check_doc!(errs, extended, file)
         isempty(errs) || throw(NotGenerated(path, concat("with its hints: ", joined(errs, "; "))))
     end
@@ -1211,7 +1211,7 @@ function polynomial!(st::State, c::Context, x::Tree, own::Bool)::Int
     end
     signs = Int[node_sign(st.g, i) for i in cs]
     s = node_sign(st.g, v) >= 1 && all(>=(1), signs) ? signs[1] : 0
-    return node!(st.g, :horner, :none, vcat([v], cs), s)
+    return node!(st.g, :horner, :none, appended([v], cs), s)
 end
 
 # The elements of the one-dimensional array `name` of the file as numbers.
@@ -1262,7 +1262,7 @@ function sum!(st::State, c::Context, x::Tree, own::Bool)::Int
     inner = lower!(st, c, x.args[1], own)
     empty!(c.bound)
     merge!(c.bound, outer)
-    return closed!(st.g, :sum, vcat([inner], args), ids)
+    return closed!(st.g, :sum, appended([inner], args), ids)
 end
 
 function sum_number!(st::State, c::Context, x::Tree, own::Bool, outer::Dict{Symbol, Int})::Int

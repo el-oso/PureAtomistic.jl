@@ -239,15 +239,15 @@ function component_text(e::Emitter, n::Node)::Text
     elseif n.op === :same
         return call_text("_component_same", [c, ref(e, n.args[1]).s])
     elseif n.op === :value
-        return call_text("_component_value", vcat([c], String[argument(e, a) for a in n.args]))
+        return call_text("_component_value", appended([c], String[argument(e, a) for a in n.args]))
     end
     use!(e, :_p)
     if n.op === :opposite
-        return call_text("_component_opposite", vcat([c, "_p"], String[ref(e, a).s for a in n.args]))
+        return call_text("_component_opposite", appended([c, "_p"], String[ref(e, a).s for a in n.args]))
     elseif isempty(n.args)
         return call_text("_component_per_particle", [c, "_p"])
     end
-    p = call_text("_math_replaced", vcat(["_p"], String[argument(e, a) for a in n.args]))
+    p = call_text("_math_replaced", appended(["_p"], String[argument(e, a) for a in n.args]))
     return call_text("_component_per_particle", [c, p.s])
 end
 
@@ -539,7 +539,7 @@ indented(text::String)::String = replace(text, "\n" => "\n    ")
 # outside: a type taken from outside would be a field of the closure and no constant. Its variables are declared local,
 # since an outer function can hold the same entry under the same name.
 function lambda_text(e::Emitter, f::Emitter, inner::Vector{Int}, params::Vector{Symbol}, head::Vector{Statement}, type::String)::String
-    body = vcat(head, statements!(f, inner))
+    body = appended(head, statements!(f, inner))
     values = String[ref(f, i).s for i in inner]
     r = isone(length(values)) ? values[1] : concat('(', joined(values, ", "), ')')
     local_names = Set{Symbol}(params)
@@ -572,7 +572,7 @@ function bound_text(e::Emitter, i::Int)::Text
     if n.op === :sum
         arrays = Symbol[g.nodes[a].name for a in n.args[2:end]]
         f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], arrays, Statement[], "")
-        return call_text("_math_sum", vcat([f], String[use!(e, a).s for a in arrays]))
+        return call_text("_math_sum", appended([f], String[use!(e, a).s for a in arrays]))
     end
     lo, hi = argument(e, n.args[2]), argument(e, n.args[3])
     v = g.nodes[n.args[4]].name
@@ -581,8 +581,8 @@ function bound_text(e::Emitter, i::Int)::Text
     free = Int[]
     free_nodes!(free, g, n.args[1], own_bound(g, n))
     names = Symbol[Symbol(ref(e, a).s) for a in free]
-    f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], vcat([v], names), Statement[], concat("_math_type(", v, ')'))
-    return call_text("_math_root", vcat([f, lo, hi], String[String(a) for a in names]))
+    f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], appended([v], names), Statement[], concat("_math_type(", v, ')'))
+    return call_text("_math_root", appended([f, lo, hi], String[String(a) for a in names]))
 end
 
 # --- functions ----------------------------------------------------------------------------------------------------
@@ -701,13 +701,13 @@ function part_text!(io::IOBuffer, part::Vector{Statement}, later::Set{Symbol}, n
     end
     typed = any(s -> :_R in s.uses, part)
     out = Symbol[s.name for s in part if s.name in later]
-    write(io, concat("@inline function ", name, '(', joined(vcat(String[String(a) for a in args], typed ? ["::Type{_R}"] : String[]), ", "), ')', typed ? " where {_R}" : "", '\n'))
+    write(io, concat("@inline function ", name, '(', joined(appended(String[String(a) for a in args], typed ? ["::Type{_R}"] : String[]), ", "), ')', typed ? " where {_R}" : "", '\n'))
     for s in part
         write(io, concat("    ", s.name, " = ", indented(s.text), '\n'))
     end
     values = isone(length(out)) ? String(out[1]) : concat('(', joined(out, ", "), ')')
     write(io, concat("    return ", values, "\nend\n"))
-    return concat(values, " = ", name, '(', joined(vcat(String[String(a) for a in args], typed ? ["_R"] : String[]), ", "), ')')
+    return concat(values, " = ", name, '(', joined(appended(String[String(a) for a in args], typed ? ["_R"] : String[]), ", "), ')')
 end
 
 # --- a file -----------------------------------------------------------------------------------------------------------
@@ -792,7 +792,7 @@ function channel_function(st::State, energy::Int, type::String)::String
     c = st.channel
     exported = Int[name!(st, c, symbol(s, :_s)) for s in st.exports]
     :energy in st.exports && return fail(st, "an entry of [spin] is named `energy_s`")
-    roots = energy > 0 ? vcat([energy], exported) : exported
+    roots = energy > 0 ? appended([energy], exported) : exported
     e = Emitter(st, c, false)
     find_series!(e, roots)
     body = statements!(e, roots)
@@ -876,7 +876,7 @@ function construct_function(st::State, type::String, sum::Bool)::String
     head = prelude(st, Context(:numbers), Symbol[u for u in e.used if !(u in derived)], "_P", "_q")
     io = IOBuffer()
     write(io, concat("@inline function _math_construct(::Val{:", st.file.name, "}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}\n"))
-    for l in vcat(head, lines)
+    for l in appended(head, lines)
         write(io, concat("    ", indented(l), '\n'))
     end
     write(io, concat("    return ", result, "\nend\n"))
@@ -930,7 +930,7 @@ end
 function numbers_text(st::State)::String
     io = IOBuffer()
     external = top_list(st.file.doc, "external")
-    names = vcat([st.file.name], st.file.variants)
+    names = appended([st.file.name], st.file.variants)
     for v in names
         write(io, concat("_math_file(::Val{:", v, "}) = Val(:", st.file.name, ")\n"))
         write(io, concat("_math_external(::Val{:", v, "}) = (", joined(String[concat(":", k, ",") for k in external], " "), ")\n"))
@@ -1080,7 +1080,7 @@ end
 # Reads the file `path` into the library.
 function add_file!(library::Library, root::String, hints::String, path::String)::Nothing
     f = read_file(root, hints, path)
-    names = vcat([f.name], f.variants)
+    names = appended([f.name], f.variants)
     for name in names
         haskey(library.owner, name) && throw(NotGenerated(f.path, concat("the name `", name, "` is also that of a functional of `", library.owner[name], "`")))
     end
@@ -1152,7 +1152,7 @@ function index_text(library::Library, out::Dict{String, String})::String
         f = library.files[last_part(p)]
         info = library.infos[f.name]
         inputs = info.form === :potential ? "potential" : inputs_name(info.needs)
-        for name in vcat([f.name], f.variants)
+        for name in appended([f.name], f.variants)
             t = name == f.name ? f.doc[""] : table(f.doc, concat("variant.", name))
             write(io, concat("    (name = :", name, ", libxc = \"", t["libxc"].text, "\", id = ", t["id"].number, ", file = :", f.name, ", inputs = :", inputs, "),\n"))
         end
