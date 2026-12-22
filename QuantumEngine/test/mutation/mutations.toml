@@ -9,6 +9,7 @@
 "src/analysis/density.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
+"src/analysis/topology.jl" = ["analysis_topology_tests.jl"]
 "src/basis/build.jl" = ["basis_build_tests.jl"]
 "src/basis/geometry.jl" = ["basis_geometry_tests.jl"]
 "src/basis/types.jl" = ["basis_geometry_tests.jl"]
@@ -2586,3 +2587,17 @@ file = "src/scf/response.jl"
 find = "xc, rws.P[1], rws.P[N],"
 replace = "xc, rws.P[N], rws.P[1],"
 expect = "response: rks lda"
+
+[[mutation]]
+name = "topology-newton-uphill"
+file = "src/analysis/topology.jl"
+find = "x[i] -= len > T(NEWTON_STEP)"
+replace = "x[i] += len > T(NEWTON_STEP)"
+expect = "cp: model"
+
+[[mutation]]
+name = "topology-capture-radius-doubled"
+file = "src/analysis/topology.jl"
+find = "return d < T(CAPTURE_RADIUS)"
+replace = "return d < 2 * T(CAPTURE_RADIUS)"
+expect = "path: h2"

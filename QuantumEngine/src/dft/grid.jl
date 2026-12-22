@@ -224,7 +224,8 @@ function _shell_list!(list::Vector{Int}, bs::BasisSet{T}, ext::Vector{T}, pts::M
         dy = T(sh.center[2]) - c2
         dz = T(sh.center[3]) - c3
         dist = sqrt(dx * dx + dy * dy + dz * dz)
-        if dist - rad <= ext[s] + sqrt(eps(T)) * (dist + rad)
+        # A distance that overflows gives NaN, for which the comparison is false: the shell stays in the list.
+        if !(dist - rad > ext[s] + sqrt(eps(T)) * (dist + rad))
             n += 1
             list[n] = s
         end

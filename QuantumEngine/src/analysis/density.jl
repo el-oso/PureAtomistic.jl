@@ -47,6 +47,29 @@ function _block_aos!(w::_DensityWorker{T}, bs::BasisSet{T}, extents::Vector{T}, 
     return nothing
 end
 
+function _check_workers(nworkers::Integer)
+    nworkers >= 1 || throw(ArgumentError(@msg("analysis: nworkers must be at least 1, got $nworkers")))
+    return nothing
+end
+
+# The chunks 1 to `nw` of `job`, each on its own thread.
+function _run_job(job::J, nw::Int) where {J}
+    if nw == 1
+        chunk!(job, 1, 1)
+    else
+        pool = ChunkWorkers{J}(nw)
+        try
+            run_chunks!(pool, job, 1, nw)
+        catch err
+            # The exception of the block, not the task wrapper around it.
+            throw(err isa TaskFailedException ? err.task.result : err)
+        finally
+            close(pool)
+        end
+    end
+    return nothing
+end
+
 # What the workers read, and the fields they write: `source` is a grid or a matrix of points.
 struct _DensityJob{T <: AbstractFloat, N, S}
     bs::BasisSet{T}
@@ -165,7 +188,7 @@ function evaluate_density(
     ) where {N, T <: AbstractFloat}
     N in (1, 2) || throw(ArgumentError(@msg("analysis: a density has 1 (total) or 2 (α, β) density matrices, got $N")))
     derivatives in (0, 1, 2) || throw(ArgumentError(@msg("analysis: derivatives must be 0, 1 or 2, got $derivatives")))
-    nworkers >= 1 || throw(ArgumentError(@msg("analysis: nworkers must be at least 1, got $nworkers")))
+    _check_workers(nworkers)
     _check_source(points)
     d = Int(derivatives)
     _check_memory(points, N * ((1, 4, 10)[d + 1] + tau), sizeof(T), memory_limit_bytes)
@@ -174,19 +197,7 @@ function evaluate_density(
     nw = Int(nworkers)
     workers = [_DensityWorker{T}(bs, max(d, Int(tau))) for _ in 1:nw]
     job = _DensityJob{T, N, typeof(points)}(bs, shell_extents(bs), P, points, tau, fields, workers)
-    if nw == 1
-        chunk!(job, 1, 1)
-    else
-        pool = ChunkWorkers{typeof(job)}(nw)
-        try
-            run_chunks!(pool, job, 1, nw)
-        catch err
-            # The exception of the block, not the task wrapper around it.
-            throw(err isa TaskFailedException ? err.task.result : err)
-        finally
-            close(pool)
-        end
-    end
+    _run_job(job, nw)
     return fields
 end
 

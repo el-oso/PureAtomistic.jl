@@ -224,6 +224,23 @@
     benzene() = Molecule(only(read_xyz(IOBuffer(oracle_input("examples/benzene.xyz")))).atoms)
 
     """
+        water_dimer() -> Molecule{Float64}
+
+    The water dimer of the S22 set as tabulated in `S22.py` of Psi4, its Å coordinates converted to
+    bohr. Atom 3 is the hydrogen of the hydrogen bond, atom 4 the oxygen that accepts it.
+    """
+    water_dimer() = Molecule(
+        [
+            Atom("O", [-1.551007, -0.11452, 0.0] .* ANGSTROM_TO_BOHR),
+            Atom("H", [-1.934259, 0.762503, 0.0] .* ANGSTROM_TO_BOHR),
+            Atom("H", [-0.599677, 0.040712, 0.0] .* ANGSTROM_TO_BOHR),
+            Atom("O", [1.350625, 0.111469, 0.0] .* ANGSTROM_TO_BOHR),
+            Atom("H", [1.680398, -0.373741, -0.758561] .* ANGSTROM_TO_BOHR),
+            Atom("H", [1.680398, -0.373741, 0.758561] .* ANGSTROM_TO_BOHR),
+        ]
+    )
+
+    """
         h2o_sto3g_jk_density() -> Matrix{Float64}
 
     The density `diag(2, 2, 2, 2, 2, 0, 0)` of the oracle's `tests/scf/test_jk_verify.rs`, on the
@@ -236,4 +253,40 @@
         end
         return P
     end
+end
+
+# Converged Hartree–Fock results and random points for the tests of the real-space analysis.
+@testmodule AnalysisRuns begin
+    using QuantumEngine
+    using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, HartreeFock, PackedJK, SCFOptions
+    using Random: Xoshiro
+
+    # Each run converges once per test process.
+    const RUNS = Dict{Tuple{Symbol, String, Any}, Any}()
+
+    # The basis and the converged Hartree–Fock result of the molecule `mol`, stored under `name`.
+    hf(name, mol, basis, ref) = get!(RUNS, (name, basis, ref)) do
+        bs = build_basis(mol, basis)
+        (bs, run_scf(ref, mol, bs, HartreeFock(PackedJK()); options = SCFOptions(energy_tol = 1.0e-10)))
+    end
+    rhf(name, mol, basis) = hf(name, mol, basis, RestrictedReference())
+    uhf(name, mol, basis) = hf(name, mol, basis, UnrestrictedReference())
+    rohf(name, mol, basis) = hf(name, mol, basis, RestrictedOpenReference())
+
+    # `n` random points of the box [-3, 3]³ at least 0.5 bohr from every atom.
+    function points(mol, n, seed)
+        rng = Xoshiro(seed)
+        X = zeros(3, n)
+        for p in 1:n
+            while true
+                X[:, p] .= 6 .* rand(rng, 3) .- 3
+                all(a -> sum(abs2, X[:, p] .- a.position) >= 0.25, mol.atoms) && break
+            end
+        end
+        return X
+    end
+
+    # The rows of a density Hessian for the component (c, d), and the four fields of density `s`.
+    const ROW = [1 2 3; 2 4 5; 3 5 6]
+    fields(f, s = 1) = (f.rho[s], f.grad[s], f.hess[s], f.tau[s])
 end

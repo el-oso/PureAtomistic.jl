@@ -3092,7 +3092,14 @@ function workload_analysis(io)
                 An.evaluate_density(scf, bs, points)
                 An.evaluate_density(scf, bs, points; derivatives = 2, tau = true, nworkers = nw)
             end
-            An.DensityAt(scf, bs)(X)
+            f = An.DensityAt(scf, bs)
+            f(X)
+            An.critical_points(scf, bs, mol; resolution = T(0.6), tol = 1.0e-5, nworkers = nw)
+            cps = An.critical_points(f, mol; tol = 1.0e-5)
+            An.critical_points(f, mol; seeds = [T[0, 0, 0.1], T[0, NaN, 0]], tol = 1.0e-5)
+            An.bond_paths(cps, f, mol)
+            An.poincare_hopf(cps)
+            foreach(An.hydrogen_bond_energy, cps)
         end
         P = T[0.6 0.6; 0.6 0.6]
         b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
@@ -3124,6 +3131,11 @@ function workload_analysis(io)
                 () -> An.DensityAt((P,), bs)(T[Inf; 0; 0;;]), () -> An.read_cube(IOBuffer("a\nb\n-9223372036854775808 0 0 0\n")),
                 () -> An.read_cube(IOBuffer("a\nb\n1 0 0 0\n-1 1 0 0\n")),
                 () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("C", T[NaN, 0, 0])])),
+                () -> An.critical_points(An.DensityAt((P,), bs), mol; tol = 0), () -> An.critical_points(An.DensityAt((P,), bs), mol; seeds = [T[0, 0]]),
+                () -> An.bond_paths(An.critical_points(An.DensityAt((P,), bs), mol; tol = 1.0e-5), An.DensityAt((P,), bs), mol; step = 0),
+                () -> An.bond_paths(An.critical_points(An.DensityAt((P,), bs), mol; tol = 1.0e-5), An.DensityAt((P,), bs), mol; max_steps = -1),
+                () -> An.bond_paths(An.critical_points(An.DensityAt((P,), bs), mol; tol = 1.0e-5), An.DensityAt((P,), bs), Molecule([Atom("H@", T[0, 0, 0])])),
+                () -> An.critical_points(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, mol; memory_limit_bytes = 1),
                 () -> An.homa(cc; bonds = [(1, 7)]), () -> An.homa(cc; bonds = [(2, 2)]), () -> An.homa(cc; bonds = [(1, 2, 3)]),
                 () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("H@", T[1, 0, 0])]); bonds = [(1, 2)]),
             )

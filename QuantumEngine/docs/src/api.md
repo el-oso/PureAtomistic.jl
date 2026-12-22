@@ -595,6 +595,12 @@ QuantumEngine.Analysis.write_cube
 QuantumEngine.Analysis.read_cube
 QuantumEngine.Analysis.RingHOMA
 QuantumEngine.Analysis.homa
+QuantumEngine.Analysis.CriticalPoint
+QuantumEngine.Analysis.critical_points
+QuantumEngine.Analysis.poincare_hopf
+QuantumEngine.Analysis.hydrogen_bond_energy
+QuantumEngine.Analysis.BondPath
+QuantumEngine.Analysis.bond_paths
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!

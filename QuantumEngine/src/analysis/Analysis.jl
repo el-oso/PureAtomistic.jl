@@ -5,17 +5,18 @@ Real-space analysis of an electron density. The regular grid `CubeGrid`, built a
 `cube_grid`, with its points `gridpoint`; the density with its gradient, second derivatives and
 kinetic-energy density on such a grid or at any points, `evaluate_density`, which returns
 `DensityFields`; the same quantities of the total density at a few points at a time without
-allocation, `DensityAt`; and Gaussian cube files, `write_cube` and `read_cube`.
+allocation, `DensityAt`; Gaussian cube files, `write_cube` and `read_cube`; and the critical points of the
+density, `critical_points`, with the bond paths through them, `bond_paths`.
 """
 module Analysis
 
-using StaticArrays: SVector
+using StaticArrays: SMatrix, SVector
 using StrictMode: @strict_policy
 import ..Integrals: chunk!
 using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, InputError
 using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM
-using LinearAlgebra: norm
+using LinearAlgebra: Symmetric, dot, eigen, eigvals, norm
 using ..System: Atom, Molecule
 using ..IO: fmt_exp, fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
 using ..Basis: BasisSet
@@ -26,11 +27,13 @@ include("grid.jl")
 include("density.jl")
 include("cube.jl")
 include("reactivity.jl")
+include("topology.jl")
 
 export CubeGrid, cube_grid, gridpoint
 export DensityFields, evaluate_density, DensityAt
 export write_cube, read_cube
 export homa, RingHOMA
+export CriticalPoint, critical_points, poincare_hopf, hydrogen_bond_energy, BondPath, bond_paths
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
