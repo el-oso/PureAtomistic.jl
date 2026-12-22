@@ -141,7 +141,10 @@ end
     c, f = get_functional(:t_in_c), get_functional(:t_out_c)
     r, s, τ = (0.3, 0.1), (0.05, 0.02, 0.04), (0.2, 0.15)
     w = (s[1] + 2 * s[2] + s[3]) / (8 * sum(r)) / sum(τ)
-    e = energy_of(c, r, s) - energy_of(c, (r[1], 0.0), (s[1], 0.0, 0.0)) - energy_of(c, (0.0, r[2]), (0.0, 0.0, s[3]))
+    # One channel: ζ = 1 with 1 − ζ at its threshold ε_ζ, φ = (2^(2/3) + ε_ζ^(2/3))/2.
+    φ = (cbrt(4.0) + cbrt(eps())^2) / 2
+    one_channel(n, g) = -2n * log1p(π * g / (16 * cbrt(3π^2) * φ^2 * cbrt(n)^7)) / (1 + cbrt(3 / (4π * n)))
+    e = energy_of(c, r, s) - one_channel(r[1], s[1]) - one_channel(r[2], s[3])
     @test energy_of(f, r, s, τ) ≈ e * w rtol = 1.0e-12
     @test all(isfinite, derivatives_of(f, 2, r, s, τ).v2rho2)
 end
@@ -153,11 +156,13 @@ end
     pbe = read(joinpath(pkgdir(PureXC), "math", "gga", "pbe_c.toml"), String)
     loaded([("gga", "pbe_c", pbe), ("mgga", "t_one_c", header("t_one_c", "mgga_c_t", "general", "use = [\"pbe_c\"]\n") * "[result]\nenergy_per_volume = \"pbe_c_a * z_a^2\"\n")])
     n, s, t = 6.0e-7, 2.0e-12, 6.0e-7
-    # PBE correlation of the fully polarized gas, φ = 2^(−1/3).
-    b, φ3 = big(n), big(0.5)
+    # PBE correlation at ζ = 1, with 1 − ζ at its threshold ε_ζ in φ. At this σ the two terms of the energy cancel, so
+    # that ε_ζ^(2/3) = 4e-11 shows.
+    b, φ = big(n), (cbrt(big(4.0)) + cbrt(big(eps()))^2) / 2
+    φ3 = φ^3
     ε = PureXC._ueg_g1(lda_c_pw_mod(BigFloat), b)
     γ, β = (1 - log(big(2.0))) / big(π)^2, big"0.06672455060314922"
-    t2 = big(π) * big(s) * cbrt(big(4.0)) / (16 * cbrt(3 * big(π)^2) * cbrt(b)^7)
+    t2 = big(π) * big(s) / (16 * cbrt(3 * big(π)^2) * φ^2 * cbrt(b)^7)
     A = β / (γ * expm1(-ε / (γ * φ3)))
     H = γ * φ3 * log1p(β / γ * t2 * (1 + A * t2) / (1 + A * t2 + A^2 * t2^2))
     e = b * (ε + H) * (big(s) / (8 * b * big(t)))^2

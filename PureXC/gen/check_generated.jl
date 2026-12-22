@@ -12,6 +12,9 @@
 # reference value or from the 256-bit value of the same formula by more than 1e-6 of that entry, and
 # DIR/findings-*.tsv the findings of StrictMode's scan for :typestable and :noboxing on the code compiled for Float64.
 #
+# A functional whose only differences are entries that, times their inputs, change the energy by less than 1e-15 of it has
+# the status `small`: it is neither `ok` nor `off`.
+#
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
 # differences of the 256-bit first derivatives at two points of each spin case.
 module CheckGenerated
@@ -25,6 +28,7 @@ const MATH = joinpath(pkgdir(PureXC), "math")
 const GENERATED = joinpath(pkgdir(PureXC), "src", "generated")
 const FAMILY = Dict(chop(f; tail = 5) => d for d in ("lda", "gga", "mgga", "hyb") for f in readdir(joinpath(MATH, d)) if endswith(f, ".toml"))
 const TOL = 1.0e-6
+const NEGLIGIBLE = 1.0e-15
 const COLUMNS = (
     "name", "file", "group", "libxc", "id", "inputs", "status", "rows", "entries", "entries_off", "max_rel_libxc", "at",
     "max_rel_big_order1", "at", "max_rel_big_order2", "at", "libxc_rel_big", "at", "ad_vs_differences", "spin_scatter",
@@ -48,9 +52,24 @@ order(k) = k == "e" ? 0 : isdigit(k[2]) ? parse(Int, k[2:2]) : 1
 field_order(k) = (order(k), k)
 short(x) = string(round(Float64(x); sigdigits = 3))
 
+# A potential has order 0 only; its density derivative, stored where the potential has no gradient, is a central difference
+# in 256 bits.
+function potential_outputs(f, p)
+    o = Dict("vrho" => entries(xc_potential(f, p...)))
+    p[1] isa Union{BigFloat, NTuple{2, BigFloat}} || return o
+    shifted(i, h) = p[1] isa Real ? p[1] + h : ntuple(j -> j == i ? p[1][j] + h : p[1][j], 2)
+    at(i, h) = entries(xc_potential(f, shifted(i, h), p[2:end]...))
+    d = map(eachindex(o["vrho"])) do i
+        h = entries(p[1])[i] * big"1e-22"
+        (at(i, h) .- at(i, -h)) ./ 2h
+    end
+    o["v2rho2"] = length(d) == 1 ? d[1] : [d[1][1], d[2][1], d[2][2]]
+    return o
+end
+
 # The outputs of f at p by their names, the energy per particle.
 function outputs(r, f, k, p)
-    r.inputs === :potential && return Dict("vrho" => entries(xc_potential(f, p...)))
+    r.inputs === :potential && return potential_outputs(f, p)
     o = xc_derivatives(f, k, map(i -> p[i], which_inputs(r))...)
     d = Dict(string(q) => entries(o[q]) for q in keys(o))
     d["e"] = d["e"] ./ sum(entries(p[1]))
@@ -114,6 +133,25 @@ function largest(o, key)
     return m <= big"1e-50" * top ? top : m
 end
 
+# The inputs whose product with the entry i of the field `key` is an energy per volume: (field, component) pairs.
+function input_of(key, i, w)
+    key == "e" && return Tuple{Int, Int}[]
+    fields = [q for q in eachindex(KEYS) if occursin(KEYS[q], key)]
+    order(key) == 1 && return [(only(fields), i)]
+    if length(fields) == 2
+        q, s = fields
+        return [(q, (i - 1) ÷ w[s] + 1), (s, (i - 1) % w[s] + 1)]
+    end
+    q = only(fields)
+    return [((q, j), (q, k)) for j in 1:w[q] for k in j:w[q]][i] |> collect
+end
+# A difference d of that entry as a fraction of the energy per volume.
+function energy_fraction(d, key, i, w, p, e)
+    key == "e" && return abs(d / e)
+    x = prod(abs(big(entries(p[q])[j])) for (q, j) in input_of(key, i, w))
+    return abs(d) * x / abs(e * sum(entries(p[1])))
+end
+
 # The largest relative difference between second derivatives and central differences of the first ones, in 256 bits.
 function against_differences(r, f, p, w, at, l)
     ins = which_inputs(r)
@@ -166,10 +204,12 @@ function check(r, io_entries, io_findings)
     big_f = math_functional(Val(r.name), BigFloat)
     libxc, big1, big2, theirs, differences, scatter = ntuple(_ -> Largest(), 6)
     count_ = off = 0
+    small = rounded = 0
     finite = true
     for (set, w, points) in SETS, (j, p) in enumerate(points)
         o = values[(set, j)]
         b = outputs(r, big_f, Val(2), widen(p))
+        exact_e = haskey(b, "e") ? b["e"][1] : big(1.0)
         n_points = length(points)
         for key in sort!(collect(union(keys(o), setdiff(keys(get(reference, set, Dict())), ("reason",)))); by = field_order)
             want = Float64[]
@@ -177,6 +217,15 @@ function check(r, io_entries, io_findings)
                 v = numbers(reference[set][key])
                 n = length(v) ÷ n_points
                 want = v[((j - 1) * n + 1):(j * n)]
+            end
+            if r.inputs === :potential && key == "v2rho2" && !isempty(want)
+                for i in eachindex(want)
+                    count_ += 1
+                    el = relative(b[key][i], want[i], maximum(abs, want))
+                    note!(libxc, el, "$set $j $key[$i]")
+                    el <= TOL || (off += 1)
+                end
+                continue
             end
             if !haskey(o, key)
                 all(x -> iszero(x) || isnan(x), want) || (off += 1; note!(libxc, Inf, "$set $j $key missing"))
@@ -196,9 +245,16 @@ function check(r, io_entries, io_findings)
                     et = relative(want[i], exact[i], m)
                     note!(libxc, el, at)
                     note!(theirs, et, at)
-                    el <= TOL || (off += 1)
                 end
-                (eb <= TOL && !(el > TOL)) || println(io_entries, join((r.name, set, j, key, i, got[i], isempty(want) ? "-" : want[i], string(Float64(exact[i])), short(el), short(eb), short(et), short(abs(exact[i]) / m)), '\t'))
+                # A difference below the rounding error of the energy that the entry times its inputs makes up.
+                fraction(d) = haskey(o, "e") ? Float64(energy_fraction(d, key, i, w, p, exact_e)) : 1.0
+                if el > TOL
+                    fraction(big(got[i]) - big(want[i])) <= NEGLIGIBLE ? (small += 1) : (off += 1)
+                end
+                if eb > TOL
+                    fraction(big(got[i]) - big(exact[i])) <= NEGLIGIBLE ? (small += !(el > TOL)) : (rounded += 1)
+                end
+                (eb <= TOL && !(el > TOL)) || println(io_entries, join((r.name, set, j, key, i, got[i], isempty(want) ? "-" : want[i], string(Float64(exact[i])), short(el), short(eb), short(et), short(abs(exact[i]) / m), isnan(el) ? "-" : short(fraction(big(got[i]) - big(want[i]))), short(fraction(big(got[i]) - big(exact[i])))), '\t'))
             end
         end
         flush(io_entries)
@@ -217,8 +273,8 @@ function check(r, io_entries, io_findings)
         note!(scatter, relative(y, o["e"][1], abs(o["e"][1])), "$set $j")
     end
     rows = isempty(reference) || iszero(count_) ? "no" : "yes"
-    note = lower_orders <= 1.0e-10 ? "" : "orders 0 and 1 differ from order 2 by $(short(lower_orders))"
-    status = !finite ? "not_finite" : off > 0 ? "off" : big1.value > TOL || big2.value > TOL ? "rounding" : rows == "no" ? "no_rows" : "ok"
+    note = small > 0 ? "$small entries differ by more than $TOL of themselves and less than $NEGLIGIBLE of the energy" : lower_orders <= 1.0e-10 ? "" : "orders 0 and 1 differ from order 2 by $(short(lower_orders))"
+    status = !finite ? "not_finite" : off > 0 ? "off" : rounded > 0 ? "rounding" : small > 0 ? "small" : rows == "no" ? "no_rows" : "ok"
     return (
         status, rows, count_, off, short(libxc.value), libxc.at, short(big1.value), big1.at, short(big2.value), big2.at, short(theirs.value),
         theirs.at, string(short(differences.value), " ", differences.at), string(short(scatter.value), " ", scatter.at), strict, round(compile; digits = 2),
