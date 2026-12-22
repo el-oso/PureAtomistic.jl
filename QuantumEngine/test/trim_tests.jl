@@ -210,6 +210,8 @@
             moi_kw(r, bs, aux, i, f, limit) = QuantumEngine.Correlation.mo_integrals(r, bs, aux; integrals = i, frozen = f, memory_limit_bytes = limit)
             const MEV64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, HartreeFock{PackedJK}}}
             const MEVRI64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, HartreeFock{RIJK{BasisSet{Float64}}}}}
+            const DHM64 = typeof(QuantumEngine.SCF.KohnSham(resolve_functional(Val(:b2plyp), Float64), PackedJK()))
+            const MEVDH64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, DHM64}}
             using QuantumEngine.Gradients: GradientResult, nuclear_repulsion_gradient!, energy_weighted_density!,
                 OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
             new_oegw(bs) = OneElectronGradientWorkspace(bs)
@@ -972,6 +974,7 @@
         moi_kw(R64, BasisSet{Float64}, BasisSet{Float64}, Symbol, FrozenCore, Int),
         moi_kw(U64, BasisSet{Float64}, BasisSet{Float64}, Symbol, FrozenCore, Int),
         mp2_eval(MEVRI64, Mol),
+        mp2_eval(MEVDH64, Mol),
         exact_kw(QuantumEngine.Integrals.PackedERI{Float64}, Matrix{Float64}, Int, Int, FrozenCore, Int),
         # The gradient result, the nuclear-repulsion gradient and the energy-weighted density.
         new_gresult(Type{Float64}, Int),
@@ -1058,6 +1061,20 @@ end
             freq_kw(path, output, nworkers) = QuantumEngine.Vibrations.freq_from_input(path; output, nworkers)
         end,
         freq_kw(String, String, Int),
+    )
+end
+
+# The gradient and the optimization of an input file, whose evaluators are those of every method, MP2 and the double hybrids among them.
+@testitem "TrimCheck: gradient and optimization inputs" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            gradient_kw(path, output, nworkers) = QuantumEngine.Gradients.gradient_from_input(path; output, nworkers)
+            optimize_kw(path, output, nworkers) = QuantumEngine.Geometry.optimize_from_input(path; output, nworkers)
+        end,
+        gradient_kw(String, String, Int),
+        optimize_kw(String, String, Int),
     )
 end
 

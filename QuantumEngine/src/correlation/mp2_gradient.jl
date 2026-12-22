@@ -99,14 +99,15 @@ end
 """
     MP2Evaluator(ev::Evaluator; frozen = nothing, aux_basis = "def2-universal-jkfit")
 
-The energy and gradient of Hartree–Fock plus RI-MP2 as an evaluator: `mev(mol)` returns `(E, G)`, the total energy in Ha and its gradient in Ha/bohr
+The energy and gradient of Hartree–Fock plus RI-MP2, or of a double hybrid, as an evaluator: `mev(mol)` returns `(E, G)`, the total energy in Ha and its gradient in Ha/bohr
 (`3 × natom`), so an [`Evaluator`](@ref QuantumEngine.Gradients.Evaluator) can be replaced by it in the optimizers, the nudged elastic band and the dynamics. `ev` gives the
-Hartree–Fock method with its J/K path, the basis set, the SCF options and the resources; its starting density is kept from call to call. `frozen` is
+method with its J/K path, the basis set, the SCF options and the resources; its starting density is kept from call to call. The method is a `HartreeFock`, or a `KohnSham` whose
+functional has a PT2 term, which is scaled by the functional's fractions. `frozen` is
 the [`FrozenCore`](@ref), or `nothing` for the default of each molecule, and `aux_basis` the fitting set of the correlation, whose file the constructor reads and which is placed on every molecule.
-`mev.correlation_energy`, `mev.dropped` and `mev.ev.iterations` describe the last call: the MP2 energy, the metric eigenvalues dropped
+`mev.correlation_energy`, `mev.dropped` and `mev.ev.iterations` describe the last call: the (scaled) MP2 energy, the metric eigenvalues dropped
 ([`dropped_metric_eigenvalues`](@ref)) and the SCF iterations. The orbital response is solved to a relative residual of 1e-8 (Float64).
 
-Throws `NotImplemented` for a Kohn–Sham evaluator, whose correlation gradient is the double-hybrid one, and for one in a solvent.
+Throws an `ArgumentError` for a functional without a PT2 term and for a `KohnShamWord`, whose functional is a value, and `NotImplemented` for an evaluator in a solvent.
 """
 mutable struct MP2Evaluator{T <: AbstractFloat, E <: Evaluator{T}}
     const ev::E
@@ -117,11 +118,20 @@ mutable struct MP2Evaluator{T <: AbstractFloat, E <: Evaluator{T}}
 end
 
 function MP2Evaluator(ev::Evaluator{T}; frozen::Union{Nothing, FrozenCore} = nothing, aux_basis::AbstractString = "def2-universal-jkfit") where {T}
-    ev.method isa WithSolvation && throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
-    ev.method isa HartreeFock ||
-        throw(NotImplemented("10 §10b double-hybrid gradient", "the MP2 gradient on Kohn-Sham orbitals is not built"))
+    _pt2_scales(ev.method)
     return MP2Evaluator{T, typeof(ev)}(ev, frozen, BasisFile(aux_basis), zero(T), 0)
 end
+
+# The factors of the opposite-spin and same-spin MP2 energies of a method; the methods without a gradient throw.
+_pt2_scales(::HartreeFock) = (1.0, 1.0)
+function _pt2_scales(m::KohnSham)
+    c = map(Float64, pt2(m.spec))
+    all(iszero, c) && throw(ArgumentError(@msg("correlation: the functional $(m.spec.name) has no PT2 term; an Evaluator gives its gradient")))
+    return c
+end
+_pt2_scales(::KohnShamWord) =
+    throw(ArgumentError("correlation: MP2Evaluator takes a KohnSham method, which holds its functional, not a KohnShamWord"))
+_pt2_scales(::WithSolvation) = throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
 
 Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux_basis)
 
@@ -155,7 +165,7 @@ function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess
         # The workspaces of the density and of the gradient need the threads that the builder's workers hold.
         close(st)
     end
-    r = Gradients.mp2_energy_gradient(mol, bs, scf, st.builder, build_basis(mol, mev.aux_basis, T); mev.frozen, ev.nworkers, ev.memory_limit_bytes)
+    r = Gradients.mp2_energy_gradient(mol, bs, scf, st.builder, build_basis(mol, mev.aux_basis, T); mev.frozen, c = _pt2_scales(method), ev.nworkers, ev.memory_limit_bytes)
     _remember(ev, mol, r.path, scf, store)
     mev.correlation_energy = r.correlation_energy
     mev.dropped = r.dropped

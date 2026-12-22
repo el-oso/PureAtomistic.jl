@@ -712,6 +712,7 @@ function correlation_run(::Type{T}, mol) where {T}
         for nworkers in 1:min(2, Threads.nthreads(:default))
             G.mp2_energy_gradient(m, bs, res, st.builder, aux; frozen = fc, c = D.pt2(dh), nworkers)
         end
+        Co.MP2Evaluator(G.Evaluator(SCFm.KohnSham(dh, SCFm.PackedJK(); grid = dgrid), "sto-3g"; scf_options = o); aux_basis = "sto-3g")(m)
     end
     # The post-Hartree–Fock energies of an input, both references, and the cross term of a Kohn–Sham builder.
     lg = QuantumEngine.IO.Logger(IOBuffer(), IOBuffer())
@@ -746,6 +747,8 @@ function correlation_run(::Type{T}, mol) where {T}
             () -> Co.mo_integrals(ro, bs, bs),
             () -> Co.MP2GradientWorkspace(ro, nothing, dctx, hyd),
             () -> Co.MP2Evaluator(G.Evaluator(SCFm.WithSolvation(SCFm.HartreeFock(SCFm.PackedJK()), SCFm.SolvationOptions(; model = :cpcm)), "sto-3g"; scf_options = o)),
+            () -> Co.MP2Evaluator(G.Evaluator(SCFm.KohnSham(D.resolve_functional(Val(:pbe), T), SCFm.PackedJK()), "sto-3g"; scf_options = o)),
+            () -> Co.MP2Evaluator(G.Evaluator(SCFm.KohnShamWord(1, SCFm.PackedJK()), "sto-3g"; scf_options = o)),
             () -> SCFm._post_hf_term(ro, Kd.RPA, hyd, bs, aux, lg, 1, 2^30),
             () -> SCFm.correlation_energy(ru, Kd.CCSD, cation, bs, aux, lg, 1, 2^30),
             () -> Co.ccsd(ro, mo3; frozen = fc),
@@ -3600,6 +3603,12 @@ function workload_geometry_input()
             write(h2, "run md\nmax_steps 3\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod $method\n")
             QuantumEngine.Dynamics.md_from_input(h2)
             QuantumEngine.Dynamics.md_from_input(h2; output = joinpath(dir, "md.log"))
+        end
+        write(h2, "run md\nmax_steps 3\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod mp2\n")
+        try
+            QuantumEngine.Dynamics.md_from_input(h2)
+        catch e
+            e isa NotImplemented || rethrow()
         end
         write(h2, "multiplicity 1\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod hf\n")
         try

@@ -452,7 +452,6 @@ end
 end
 
 @testitem "mp2 gradient: metric cutoff and errors" setup = [Fixtures, MP2FD] begin
-    using QuantumEngine.Errors: NotImplemented
     using QuantumEngine.SCF: run_scf, RestrictedOpenReference, HartreeFock, KohnSham, PackedJK
     using QuantumEngine.Integrals: RIContext
     using QuantumEngine.Gradients: Evaluator, GradientResult, GradientWorkspace
@@ -480,6 +479,6 @@ end
     ro = run_scf(RestrictedOpenReference(), h, build_basis(h, "sto-3g"), HartreeFock(PackedJK()))
     @test_throws "correlation: the MP2 density is not defined on a restricted open-shell result" MP2GradientWorkspace(ro, builder, ctx, h)
     ks = Evaluator(KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe), Float64), PackedJK()), "sto-3g")
-    @test_throws NotImplemented MP2Evaluator(ks)
+    @test_throws "has no PT2 term" MP2Evaluator(ks)
     @test Gradients.mp2_evaluator(ev.ev, "sto-3g").aux_basis.name == "sto-3g"
 end

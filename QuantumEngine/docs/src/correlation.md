@@ -9,6 +9,7 @@ exact, with a frozen core.
 |---|---|---|---|
 | RI-MP2 | `mp2` | `mp2` | restricted, unrestricted |
 | MP2 gradient | `MP2Evaluator` | `mp2` in `gradient_from_input` and `optimize_from_input` | restricted, unrestricted |
+| double-hybrid gradient | `MP2Evaluator` on a `KohnSham` method | none: the jobs of an input file refuse it | restricted, unrestricted |
 | direct RPA | `drpa` | `rpa` (on PBE0 orbitals) | restricted, unrestricted |
 | BW-s2 | `bws2` | `bws2` | restricted, unrestricted |
 | CCSD, CCSD(T) | `ccsd`, `ccsd_t` | `ccsd`, `ccsd(t)` | restricted |
@@ -270,6 +271,8 @@ Hartree–Fock one:
   side, the response equation and `W_ij`.
 - The cross term has `c_x K`, and one term is new: `Σ_σ tr(P²_σ V_xc,σ^x[P⁰])`, the derivative of the exchange-correlation potential at a fixed density, with the motion
   of the grid points and of the Becke weights (`DFT.xc_potential_gradient!`).
+
+`MP2Evaluator(Evaluator(KohnSham(spec, jk; grid), basis); frozen, aux_basis)` returns the energy and the gradient, with the fractions of `spec`, on every J/K path.
 
 `Gradients.mp2_energy_gradient(mol, bs, scf, builder, aux; c)` runs the steps on a converged Kohn–Sham result: the kernel workspace on the run's own grid and functional
 (`XCSecondWorkspace` with `nmax = 1`), the relaxed density, which leaves the new term in the workspace, and the gradient. The kernel and the exact J and K of the response share the

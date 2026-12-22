@@ -198,7 +198,7 @@ function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet
     end
     c = SCF._pt2_fractions(inp)
     mp2 || (iszero(c[1]) && iszero(c[2])) ||
-        throw(NotImplemented("10 §10b double-hybrid gradient", "the gradient of a double-hybrid method is not built"))
+        throw(NotImplemented("10 §10b double-hybrid gradient", "the gradient of a double-hybrid method is not built for input files; Correlation.MP2Evaluator gives it"))
     isnothing(inp.electric_field) ||
         throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
     any(h -> abs(h.U) >= 1.0e-10 && SCF._hubbard_selects(h.symbol, mol, bs), inp.hubbard) &&
