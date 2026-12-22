@@ -110,8 +110,8 @@
     end
 
     # The Hartree–Fock run and the exact MO factors of `mol`, `f` orbitals frozen.
-    function exact_run(mol, basis, f; tol = 1.0e-12)
-        bs = build_basis(mol, basis)
+    function exact_run(mol, basis, f; tol = 1.0e-12, paths = QuantumEngine.Basis.basis_search_paths())
+        bs = build_basis(mol, basis; paths)
         r = run_scf(RestrictedReference(), mol, bs, HartreeFock(PackedJK()); options = SCFOptions(energy_tol = tol, max_iterations = 200))
         eri = PackedERI(MDEngine(bs); memory_limit_bytes = 10^8)
         mo = exact_mo_integrals(eri, r.mo_coefficients[1], r.n_alpha, bs.nao - r.n_alpha; frozen = FrozenCore(f), memory_limit_bytes = 10^9)
@@ -234,17 +234,21 @@ end
     end
 end
 
+# Water with the basis-set digits of the published values, which gives their self-consistent field energy; for methane those
+# digits are not known (the published kinetic-energy integrals of carbon differ by 2e-6 from ours), so its
+# self-consistent field energy is not compared, and the correlation energies, which depend less on them, are.
 @testitem "ccsd: crawford" setup = [CCRef] begin
     using QuantumEngine.Correlation: FrozenCore, ccsd, ccsd_t
     for case in ("water", "methane")
         mol, ref = crawford(case)
-        r, mo = exact_run(mol, "sto-3g", 0)
+        dir = joinpath(pkgdir(QuantumEngine), "test", "reference", "crawford")
+        r, mo = case == "water" ? exact_run(mol, "sto-3g-emsl", 0; paths = [dir]) : exact_run(mol, "sto-3g", 0)
         cc = ccsd(r, mo; frozen = FrozenCore(0), energy_tol = 1.0e-12, residual_tol = 1.0e-10)
         t = ccsd_t(cc, r, mo; frozen = FrozenCore(0))
-        # The basis set data of the two programs differ in the last digits: measured -2.6e-8 (water) and 1.0e-8 Ha (methane) in the SCF energy.
-        @test abs(r.energy - ref["scf"]) < 1.0e-7
-        @test abs(cc.E_corr - ref["ccsd"]) < 1.0e-8    # measured 4.3e-10
-        @test abs(t - ref["triples"]) < 1.0e-9    # measured 2.4e-11
+        println("ccsd: crawford ", case, ", differences ", (r.energy - ref["scf"], cc.E_corr - ref["ccsd"], t - ref["triples"]))
+        case == "water" && @test abs(r.energy - ref["scf"]) < 1.0e-10
+        @test abs(cc.E_corr - ref["ccsd"]) < 1.0e-8
+        @test abs(t - ref["triples"]) < 1.0e-9
     end
 end
 
