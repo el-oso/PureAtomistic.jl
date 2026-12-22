@@ -1739,6 +1739,12 @@ function workload_part_5(B, atom, d, gdir, io)
         Pd = fill(T(0.01), nd, nd)
         Integrals.eri_gradient_contract!(G, gws, engg, (Pd,); exx = 0.25)
         Integrals.eri_gradient_contract!(G, gws, engg, (Pd, Pd); exx = 1)
+        if Threads.nthreads(:default) >= 2
+            gwt = Integrals.ERIGradientWorkspace(engg; nworkers = 2)
+            Integrals.eri_gradient_contract!(G, gwt, engg, (Pd,); exx = 0.25)
+            Integrals.eri_gradient_contract!(G, gwt, engg, (Pd, Pd); exx = 1)
+            close(gwt)
+        end
         rig = Integrals.RIContext(bs, aux; deriv_order = 1)
         Integrals.ri_three_center_gradient!(G, rig, fill(T(0.01), np, aux.nao))
         Integrals.ri_two_center_gradient!(G, rig, fill(T(0.01), aux.nao, aux.nao))

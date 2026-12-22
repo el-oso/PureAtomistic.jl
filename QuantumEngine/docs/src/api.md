@@ -519,6 +519,7 @@ Threaded workspaces and direct density-fitting contexts keep their worker thread
 ```@docs
 Base.close(::QuantumEngine.Integrals.OneElectronWorkspace)
 Base.close(::QuantumEngine.Integrals.JKWorkspace)
+Base.close(::QuantumEngine.Integrals.ERIGradientWorkspace)
 Base.close(::QuantumEngine.Integrals.RIContext)
 Base.close(::QuantumEngine.Integrals.PackedJKWorkspace)
 Base.close(::QuantumEngine.Integrals.PerturbedWorkspace)

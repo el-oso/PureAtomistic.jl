@@ -135,8 +135,7 @@ must sum to its electron count (the total for a restricted result), or an `Argum
 builder of any other type (a field, a Hubbard U, an ECP) throws an `ArgumentError` rather than return the
 gradient of a different energy. The workspace holds one `natom × 3` buffer, three `nao × nao` matrices
 and an `nao × 2nao` scratch next to those of its one- and two-electron parts; `gradient!` does not
-allocate. The `nworkers` of the workspace are those of the one-electron terms; the two-electron term runs
-on the calling thread.
+allocate. The terms that take workers are named below.
 
 The central differences of the tests (water on every J/K path, the OH radical, H3O⁺, a smeared run)
 move the geometry and re-converge the SCF to `energy_tol = 1e-12`.
@@ -160,9 +159,10 @@ of the SCF energy; against the oracle's capture it differs by 4.4e-4 Ha/bohr (PB
 
 `total` is the sum of the eight components (`correlation` is filled by `Correlation.mp2_gradient!` and zero otherwise). A Kohn–Sham builder with no functional (`KohnSham` of the `:rhf`
 spec) has no XC term and its gradient equals the Hartree–Fock gradient of the same result (`==`). With
-a functional, the `nworkers` threads are shared between the exchange-correlation and one-electron worker
-pools (`cld(nworkers + 1, 2)` workers for the exchange-correlation term, the rest for the one-electron
-terms), so that the two pools together hold `nworkers - 1` threads; the terms run one after the other.
+a functional, the `nworkers` threads are shared between the worker pool of the exchange-correlation term (`cld(nworkers + 1, 2)`
+workers) and that of one other term (the rest), so that the two pools together hold `nworkers - 1` threads; without one the other
+term has them all. That term is the solvation term in a solvent, else the exact four-center contraction when the J/K path has one
+(at most 24 workers), else the one-electron terms. The terms run one after the other.
 Results are equal across runs at a fixed `nworkers`; two worker counts differ by rounding (9.1e-14
 Ha/bohr between one and two workers on water PBE).
 

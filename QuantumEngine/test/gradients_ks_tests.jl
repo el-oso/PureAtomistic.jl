@@ -224,6 +224,27 @@ end
     @test_throws "gradients: the occupations sum to" QuantumEngine.Gradients.gradient(mol, bs, bad, b)
 end
 
+# The pools of one workspace together hold one thread fewer than its workers, and the exact two-electron part takes the share
+# of the one-electron terms where the path has one; the totals agree within the rounding of the grid sums.
+@testitem "ks gradient: worker shares" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
+    using QuantumEngine.Gradients: GradientWorkspace, GradientResult, gradient!
+    mol = Fixtures.water()
+    if Threads.nthreads(:default) >= 4
+        scf, b, bs = KSGrad.run_ks(mol, :pbe0, :packed; basis = "sto-3g", grid = KSGrad.grid_level_spec(1))
+        for (builder, exact, one) in ((b.hf, 4, 1), (b, 2, 1))
+            G = map((1, 4)) do nworkers
+                ws = GradientWorkspace(mol, bs, builder; nworkers)
+                nworkers == 4 && @test (ws.two.exact.nworkers, ws.one.ws.nworkers) == (exact, one)
+                res = gradient!(GradientResult{Float64}(3), ws, scf)
+                close(ws)
+                res
+            end
+            @test G[1].components.two_electron == G[2].components.two_electron
+            @test maximum(abs, G[1].total - G[2].total) < 1.0e-11
+        end
+    end
+end
+
 # A double hybrid has a PT2 term the gradient does not differentiate: the workspace refuses it before any
 # worker pool starts, on every J/K path; a hybrid without PT2 is not refused.
 @testitem "ks gradient: double hybrid" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin

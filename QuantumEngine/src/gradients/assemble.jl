@@ -19,11 +19,10 @@ one-electron workspace, the two-electron workspace of the J/K path of `builder` 
 density and, for a Kohn–Sham builder with a functional, an
 [`XCGradientWorkspace`](@ref QuantumEngine.DFT.XCGradientWorkspace) on the grid and functional of the
 builder (for the builder of a `KohnShamWord`, one for the selected word inside a tuple of slots), so the gradient differentiates the energy of the SCF's own grid. `close` closes the
-workspaces. The `nworkers` threads are those of the one-electron and exchange-correlation terms, which
-run one after the other: with a functional the two worker pools share them (`cld(nworkers + 1, 2)`
-workers for the exchange-correlation term, the rest for the one-electron terms), so that together they
-hold `nworkers - 1` threads. In a solvent the potential integrals of the solvation term take the workers of
-the one-electron terms, which then have one. The two-electron terms run on the thread that calls. The workspace reads
+workspaces. The terms run one after the other, and their worker pools together hold `nworkers - 1` threads: with a functional
+the exchange-correlation term has `cld(nworkers + 1, 2)` workers and the rest go to one other term, without one that term has them
+all. The other term is the solvation term in a solvent, else the exact two-electron part (at most 24 workers; `PackedJK`, `DirectJK`,
+`RIK`, and `RIJ` with exact exchange), else the one-electron terms; every other term runs on the thread that calls. The workspace reads
 the fields of `builder` but not its workers: a state's builder, even parked, keeps its threads until
 `close`, so close the state before opening a workspace of several workers (the fields stay readable).
 
@@ -63,17 +62,19 @@ function _gradient_workspace(
     top = maximum(sh -> sh.atom, bs.shells; init = 0)
     top <= nat || throw(DimensionMismatch(@msg("gradients: the basis set has functions on atom $(top), above the $(nat) atoms of the molecule")))
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be at least 1, got $nworkers")))
-    # Every check that can throw runs before a worker pool starts: `nworkers >= 1` gives each pool a worker
-    # count of at least 1, and the exchange-correlation workspace only fails for a family a builder never has.
+    # The arguments and the functional are checked before the first worker pool starts. After that a workspace only fails to
+    # open for want of free threads, and the pools opened before it end when they are garbage collected.
     _refuse_pt2(builder)
-    two = _two_electron_workspace(builder, bs, memory_limit_bytes)
-    w_xc, w_one = _split_workers(builder, Int(nworkers))
+    a_x = T(exact_exchange(builder))
+    w_xc, w_rest = _split_workers(builder, Int(nworkers))
+    exact = isempty(pcm) && _has_exact_part(builder, a_x)
+    two = _two_electron_workspace(builder, bs, exact ? w_rest : 1, memory_limit_bytes)
     xc = _xc_workspace(builder, bs, mol, w_xc)
-    solvent = _SolventGradient{T}[_SolventGradient{T}(c, bs, PotentialWorkspace(bs, length(c.q); nworkers = w_one, memory_limit_bytes = 0)) for c in pcm]
-    one = OneElectronGradientWorkspace(bs; nworkers = isempty(solvent) ? w_one : 1)
+    solvent = _SolventGradient{T}[_SolventGradient{T}(c, bs, PotentialWorkspace(bs, length(c.q); nworkers = w_rest, memory_limit_bytes = 0)) for c in pcm]
+    one = OneElectronGradientWorkspace(bs; nworkers = exact || !isempty(solvent) ? 1 : w_rest)
     n = bs.nao
     return GradientWorkspace{T, typeof(one), typeof(two), typeof(mol), typeof(xc)}(
-        mol, one, two, xc, T(exact_exchange(builder)), zeros(T, nat, 3), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, 2n), solvent,
+        mol, one, two, xc, a_x, zeros(T, nat, 3), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, 2n), solvent,
     )
 end
 
@@ -97,13 +98,18 @@ function _refuse_pt2(c::Tuple, name::Symbol)
     return nothing
 end
 
-_two_electron_workspace(b::HFBuilder, bs, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs)
-_two_electron_workspace(b::RIBuilder, bs, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs; memory_limit_bytes)
-_two_electron_workspace(b::KSBuilder, bs, memory_limit_bytes) = _two_electron_workspace(b.hf, bs, memory_limit_bytes)
+_two_electron_workspace(b::HFBuilder, bs, nworkers, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs; nworkers)
+_two_electron_workspace(b::RIBuilder, bs, nworkers, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs; nworkers, memory_limit_bytes)
+_two_electron_workspace(b::KSBuilder, bs, nworkers, memory_limit_bytes) = _two_electron_workspace(b.hf, bs, nworkers, memory_limit_bytes)
 
-# The worker counts of the exchange-correlation and one-electron workspaces. With a functional the two
+# Whether the two-electron gradient contracts exact integrals: J or K of `eri_gradient_contract!`.
+_has_exact_part(::HFBuilder, a_x) = true
+_has_exact_part(b::RIBuilder, a_x) = b.path isa RIK || (b.path isa RIJ && !iszero(a_x))
+_has_exact_part(b::KSBuilder, a_x) = _has_exact_part(b.hf, a_x)
+
+# The worker counts of the exchange-correlation term and of the one other term that has workers. With a functional the two
 # pools keep `nworkers - 1` threads together (the split of the Kohn-Sham builder's own pools), so both
-# fit in the threads a run of `nworkers` has; without one the one-electron pool takes them all.
+# fit in the threads a run of `nworkers` has; without one the other term takes them all.
 _split_workers(::Union{HFBuilder, RIBuilder}, n::Int) = (n, n)
 _split_workers(b::KSBuilder, n::Int) = _split_workers(b.xc, n)
 _split_workers(::Nothing, n::Int) = (n, n)

@@ -393,6 +393,8 @@ items = [
     "de2: generic indexing",
     "de2: matches the formula",
     "ks gradient: components",
+    "derivatives: eri_gradient_contract! workers",
+    "ks gradient: worker shares",
     "ks: hybrid by hand",
     "ks word: equals the typed method",
     "ks word: an unknown word is refused",

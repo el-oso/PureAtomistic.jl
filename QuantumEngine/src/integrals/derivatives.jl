@@ -359,27 +359,59 @@ end
     return nothing
 end
 
+# The fixed chunks of the quartet loop of `eri_gradient_contract!`, also the largest number of workers: chunk `v` takes the bra
+# shell pairs `(a, b)` with `mod(pair_index(a, b) − 1, _GRAD_CHUNKS) + 1 == v`, so that every worker count sums the same
+# partial gradients in the same order.
+const _GRAD_CHUNKS = 24
+
+# The chunk job of a threaded `eri_gradient_contract!`: the engine, the workers' scratch, the gradient accumulators of the fixed chunks,
+# the density copies and their shell-pair maxima, the number of densities, the exchange and Coulomb scales and the number of workers.
+struct _ERIGradJob{T, E}
+    eng::E
+    scratch::Vector{_DerivScratch{T}}
+    acc::Vector{Matrix{T}}
+    dens::Vector{Matrix{T}}
+    pmax::Matrix{T}
+    ndens::Int
+    exx::T
+    coulomb::T
+    nworkers::Int
+    _ERIGradJob{T, E}(eng, scratch, acc, dens, pmax, ndens, exx, coulomb, nworkers) where {T, E} =
+        new{T, E}(eng, scratch, acc, dens, pmax, ndens, exx, coulomb, nworkers)
+end
+
 """
     ERIGradientWorkspace{T<:AbstractFloat,E}
-    ERIGradientWorkspace(eng::MDEngine{T}) -> ERIGradientWorkspace{T}
+    ERIGradientWorkspace(eng::MDEngine{T}; nworkers::Int = 1) -> ERIGradientWorkspace{T}
 
 Scratch of [`eri_gradient_contract!`](@ref) on the engine `eng`, which it keeps and which every
-call must pass again: the shell-pair density maxima `pmax` and the quartet derivative blocks
+call must pass again: the shell-pair density maxima `pmax`, for each worker the quartet derivative blocks
 (the contraction block of a shell quartet, the bra Hermite blocks and their derivatives, the ket
 blocks of every ket primitive pair, and the ket sums), sized from the engine's largest `l` and its
-largest shell pair. Throws an `ArgumentError` unless `eng` was built with `deriv_order = 1`, whose
-Hermite tables run to `l + 1`.
+largest shell pair, a gradient (`natom × 3`) for each of the 24 fixed chunks of the bra shell pairs and, with `nworkers > 1`,
+copies of two densities (`nao × nao`).
+
+Chunk `v` takes the bra pairs `(a, b)` with `mod(pair_index(a, b) − 1, 24) + 1 == v`, and the chunks are added in the order `1:24`;
+worker `c` of `w` runs the chunks `v` with `mod(v − 1, w) + 1 == c`. So the result is `==` for every worker count from 1 to 24. The
+workers keep `nworkers − 1` threads until `close(gws)` or until `gws` is garbage collected; one threaded workspace serves one call at a time.
+
+Throws an `ArgumentError` unless `eng` was built with `deriv_order = 1`, whose Hermite tables run to `l + 1`, for `nworkers` outside
+`1:24`, and for `nworkers` above the threads that are free.
 """
 struct ERIGradientWorkspace{T <: AbstractFloat, E <: MDEngine{T}}
     eng::E
+    nworkers::Int
     pmax::Matrix{T}
-    scratch::_DerivScratch{T}
-    ERIGradientWorkspace{T, E}(eng, pmax, scratch) where {T, E} = new{T, E}(eng, pmax, scratch)
+    scratch::Vector{_DerivScratch{T}}
+    acc::Vector{Matrix{T}}
+    dens::Vector{Matrix{T}}
+    workers::Union{Nothing, ChunkWorkers{_ERIGradJob{T, E}}}
+    ERIGradientWorkspace{T, E}(eng, nworkers, pmax, scratch, acc, dens, workers) where {T, E} =
+        new{T, E}(eng, nworkers, pmax, scratch, acc, dens, workers)
 end
 
-function ERIGradientWorkspace(eng::MDEngine{T}) where {T <: AbstractFloat}
-    eng.pairs.deriv_order == 1 ||
-        throw(ArgumentError("integrals: ERI gradients need an MDEngine built with deriv_order = 1"))
+# The derivative scratch of one worker on `eng`, sized from its largest `l` and its largest shell pair.
+function _gradient_scratch(eng::MDEngine{T}) where {T}
     shells = eng.basis.shells
     lmax = _lmax(eng.basis)
     nket = 0
@@ -388,9 +420,34 @@ function ERIGradientWorkspace(eng::MDEngine{T}) where {T <: AbstractFloat}
         np = length(shells[i].exponents) * length(shells[j].exponents)
         nket = max(nket, 4 * _hermite_level(li + lj + 2) * ncart(li) * ncart(lj) * np)
     end
-    s = _deriv_scratch(T, 4lmax + 1, lmax, 2lmax + 1, nket)
-    nsh = length(shells)
-    return ERIGradientWorkspace{T, typeof(eng)}(eng, zeros(T, nsh, nsh), s)
+    return _deriv_scratch(T, 4lmax + 1, lmax, 2lmax + 1, nket)
+end
+
+function ERIGradientWorkspace(eng::MDEngine{T}; nworkers::Int = 1) where {T <: AbstractFloat}
+    eng.pairs.deriv_order == 1 ||
+        throw(ArgumentError("integrals: ERI gradients need an MDEngine built with deriv_order = 1"))
+    1 <= nworkers <= _GRAD_CHUNKS ||
+        throw(ArgumentError(@msg("integrals: nworkers must be in 1:$(_GRAD_CHUNKS), got $(nworkers)")))
+    nworkers > 1 && _check_nworkers(nworkers)
+    scratch = [_gradient_scratch(eng) for _ in 1:nworkers]
+    nsh, nao, natom = length(eng.basis.shells), eng.basis.nao, _top_atom(eng.basis)
+    acc = [zeros(T, natom, 3) for _ in 1:_GRAD_CHUNKS]
+    dens = [zeros(T, nao, nao) for _ in 1:(nworkers > 1 ? 2 : 0)]
+    E = typeof(eng)
+    workers = nworkers > 1 ? ChunkWorkers{_ERIGradJob{T, E}}(nworkers) : nothing
+    return ERIGradientWorkspace{T, E}(eng, nworkers, zeros(T, nsh, nsh), scratch, acc, dens, workers)
+end
+
+"""
+    close(gws::ERIGradientWorkspace) -> nothing
+
+Stop the workers of a threaded `ERIGradientWorkspace` and free their threads; every later call on `gws` throws an
+`ArgumentError`. Closing a closed or a serial workspace does nothing.
+"""
+function Base.close(gws::ERIGradientWorkspace)
+    workers = gws.workers
+    isnothing(workers) || close(workers)
+    return nothing
 end
 
 # Writes four Hermite product blocks of the primitive pair `k` of the shell pair `(l1, l2)` of `pd`
@@ -665,10 +722,45 @@ function eri_gradient_contract!(
     _check_G(G, eng.basis)
     shells = eng.basis.shells
     pm = _density_max!(gws.pmax, shells, densities)
+    x, cj, w = T(exx), T(coulomb), gws.nworkers
+    if w == 1
+        for v in 1:_GRAD_CHUNKS
+            _gradient_quartets!(fill!(gws.acc[v], zero(T)), gws.scratch[1], eng, densities, pm, x, cj, v)
+        end
+    else
+        _copy_lower!(gws.dens, densities, 1)
+        job = _ERIGradJob{T, typeof(eng)}(eng, gws.scratch, gws.acc, gws.dens, pm, N, x, cj, w)
+        run_chunks!(gws.workers::ChunkWorkers, job, 1, w)
+    end
+    for A in gws.acc
+        _add_block!(G, A)
+    end
+    return G
+end
+
+# Worker `c` of `w` runs the fixed chunks `v` with `mod(v − 1, w) + 1 == c`, each into `acc[v]`.
+function chunk!(job::_ERIGradJob{T}, phase::Int, c::Int) where {T}
+    for v in c:job.nworkers:_GRAD_CHUNKS
+        A = fill!(job.acc[v], zero(T))
+        if job.ndens == 1
+            _gradient_quartets!(A, job.scratch[c], job.eng, (job.dens[1],), job.pmax, job.exx, job.coulomb, v)
+        else
+            _gradient_quartets!(A, job.scratch[c], job.eng, (job.dens[1], job.dens[2]), job.pmax, job.exx, job.coulomb, v)
+        end
+    end
+    return nothing
+end
+
+# The quartets of `eri_gradient_contract!` whose bra pair lies in chunk `chunk`, added into `G`.
+function _gradient_quartets!(
+        G::Matrix{T}, s::_DerivScratch{T}, eng::MDEngine{T}, densities::Tuple, pm::Matrix{T}, exx::T, coulomb::T, chunk::Int
+    ) where {T}
+    shells = eng.basis.shells
     Q = eng.pairs.Q
     th = eng.thresholds
     half = inv(T(2))
     for a in eachindex(shells), b in 1:a
+        mod(pair_index(a, b) - 1, _GRAD_CHUNKS) + 1 == chunk || continue
         Qab = Q[a, b]
         for c in 1:a, d in 1:(c == a ? b : c)
             q = Qab * Q[c, d]
@@ -680,7 +772,7 @@ function eri_gradient_contract!(
             a == b && (wt *= half)
             c == d && (wt *= half)
             (a == c && b == d) && (wt *= half)
-            dA, dP, dC = _eri_quartet_gradient!(gws.scratch, eng, densities, exx, coulomb, a, b, c, d, wt)
+            dA, dP, dC = _eri_quartet_gradient!(s, eng, densities, exx, coulomb, a, b, c, d, wt)
             _addG!(G, at, dA)
             _addG!(G, shells[b].atom, dP - dA)
             _addG!(G, shells[c].atom, dC)

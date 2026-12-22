@@ -2072,6 +2072,13 @@ replace = "return 4c - x * e"
 expect = "eri gradient: coulomb keyword"
 
 [[mutation]]
+name = "eri-gradient-chunk-spin-channels"
+file = "src/integrals/derivatives.jl"
+find = "job.eng, (job.dens[1], job.dens[2]), job.pmax"
+replace = "job.eng, (job.dens[1], job.dens[1]), job.pmax"
+expect = "derivatives: eri_gradient_contract! workers"
+
+[[mutation]]
 name = "stability-rohf-closed-open-index"
 file = "src/scf/stability.jl"
 find = 'ws.Z[p, q] + u.Hκ[2][p, q - nc]'
@@ -2208,8 +2215,8 @@ expect = "ks gradient: determinism at four workers"
 [[mutation]]
 name = "ks-gradient-exchange-fraction"
 file = "src/gradients/assemble.jl"
-find = "T(exact_exchange(builder)), zeros(T, nat, 3)"
-replace = "one(T), zeros(T, nat, 3)"
+find = "a_x = T(exact_exchange(builder))"
+replace = "a_x = one(T)"
 expect = "ks gradient: components"
 
 [[mutation]]

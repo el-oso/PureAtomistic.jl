@@ -112,14 +112,14 @@ end
 Base.close(ws::RIGradientWorkspace) = close(ws.ctx)
 
 """
-    TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T})
-    TwoElectronGradientWorkspace(b::RIBuilder{T}, bs::BasisSet{T}; memory_limit_bytes = 512_000_000)
+    TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}; nworkers = 1)
+    TwoElectronGradientWorkspace(b::RIBuilder{T}, bs::BasisSet{T}; nworkers = 1, memory_limit_bytes = 512_000_000)
 
 The workspace of [`two_electron_gradient!`](@ref) for the J/K path of the Fock builder `b` of the
 SCF run on `bs`: an engine with first derivatives and its `ERIGradientWorkspace` for the exact part
 (all of `PackedJK` and `DirectJK`, the exact K of `RIJ`, the exact J of `RIK`), and for the three RI
 paths an [`RIGradientWorkspace`](@ref) on a context with first derivatives over the builder's
-auxiliary basis set and its `max_occupied`. `close` closes the context.
+auxiliary basis set and its `max_occupied`. The exact part runs on `nworkers` workers (at most 24). `close` stops them and closes the context.
 """
 struct TwoElectronGradientWorkspace{T <: AbstractFloat, P <: AbstractJKPath, X, R}
     path::P
@@ -127,14 +127,14 @@ struct TwoElectronGradientWorkspace{T <: AbstractFloat, P <: AbstractJKPath, X, 
     ri::R
 end
 
-function TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}) where {T <: AbstractFloat}
+function TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}; nworkers::Integer = 1) where {T <: AbstractFloat}
     path = b.jk isa PackedJKWorkspace ? PackedJK() : DirectJK()
-    exact = ERIGradientWorkspace(MDEngine(bs; deriv_order = 1))
+    exact = ERIGradientWorkspace(MDEngine(bs; deriv_order = 1); nworkers = min(Int(nworkers), _GRAD_CHUNKS))
     return TwoElectronGradientWorkspace{T, typeof(path), typeof(exact), Nothing}(path, exact, nothing)
 end
 
 function TwoElectronGradientWorkspace(
-        b::RIBuilder{T}, bs::BasisSet{T}; memory_limit_bytes::Integer = 512_000_000
+        b::RIBuilder{T}, bs::BasisSet{T}; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
     ) where {T <: AbstractFloat}
     # The tensor is held in core only when it fits together with the gradient buffers; otherwise the
     # context recomputes its integrals per block.
@@ -145,11 +145,12 @@ function TwoElectronGradientWorkspace(
     limit = need <= memory_limit_bytes ? Int(memory_limit_bytes) : 0
     ctx = RIContext(bs, b.path.aux; relative_cutoff = b.path.relative_cutoff, deriv_order = 1, max_occupied = 0, memory_limit_bytes = limit)
     ri = RIGradientWorkspace(ctx, nocc; memory_limit_bytes)
-    exact = b.path isa Union{RIJ, RIK} ? ERIGradientWorkspace(ctx.eng) : nothing
+    exact = b.path isa Union{RIJ, RIK} ? ERIGradientWorkspace(ctx.eng; nworkers = min(Int(nworkers), _GRAD_CHUNKS)) : nothing
     return TwoElectronGradientWorkspace{T, typeof(b.path), typeof(exact), typeof(ri)}(b.path, exact, ri)
 end
 
 function Base.close(ws::TwoElectronGradientWorkspace)
+    isnothing(ws.exact) || close(ws.exact)
     isnothing(ws.ri) || close(ws.ri)
     return nothing
 end
