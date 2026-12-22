@@ -578,4 +578,5 @@ items = [
     "yaml: the SMD string of tests/scf/test_smd_solvation.rs:239",
     "yaml: typing differences from the oracle's reader",
     "field contract: generic and errors",
+    "xc field: workers, axes and errors",
 ]

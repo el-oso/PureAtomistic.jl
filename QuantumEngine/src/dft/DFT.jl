@@ -15,7 +15,9 @@ restricted and unrestricted (`XCGradientWorkspace`, `xc_gradient!`); and the exc
 kernel contracted with perturbed density matrices (`XCSecondWorkspace`, `xc_kernel_contract!`), the nuclear
 derivative of the potential matrix (`xc_potential_derivative!`), its trace with a second density matrix
 (`xc_potential_gradient!`) and the nuclear Hessian of the
-exchange-correlation energy (`xc_hessian_fixed!`) at a fixed density.
+exchange-correlation energy (`xc_hessian_fixed!`) at a fixed density; and the second derivatives in a homogeneous
+field of the potential matrix (`xc_second_potential!`) and of the nuclear gradient (`xc_gradient_field!`), for
+densities given to second order in the field (`XCFieldWorkspace`).
 """
 module DFT
 
@@ -23,9 +25,9 @@ using StrictMode: @strict_policy
 using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions, xc_evaluate!, xc_outputs,
     lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
 using LinearAlgebra: mul!
-using PureTaylor: variable, value, coefficient, fast_exp
+using PureTaylor: Taylor, variable, value, coefficient, fast_exp
 import ..Integrals: chunk!, park!, unpark!
-using ..Integrals: ChunkWorkers, run_chunks!
+using ..Integrals: _FIELD_PAIRS, ChunkWorkers, run_chunks!
 using ..Errors: @msg, FunctionalUnavailable, NumericalError
 using ..System: Molecule, basis_element
 using ..Basis: BasisSet, Shell, primitive_norm, ncart, cartesian_component
@@ -42,6 +44,7 @@ include("density.jl")
 include("xc.jl")
 include("xc_gradient.jl")
 include("xc_second.jl")
+include("xc_field.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
@@ -53,6 +56,7 @@ export kinetic_energy_density!, density_fields!, density_hessian!, batch_rho, ba
 export XCWorkspace, xc_energy_potential!
 export XCGradientWorkspace, xc_gradient!
 export XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_potential_gradient!, xc_hessian_fixed!
+export XCFieldWorkspace, xc_second_potential!, xc_gradient_field!
 
 # `density!` is public but not exported: `SCF` exports a function of that name.
 public density!
@@ -60,8 +64,8 @@ public density!
 # The shells that reach a block of points; `Analysis` screens its blocks with them.
 public _shell_list!
 
-# The memory of an `XCSecondWorkspace`; `Correlation` checks it against its limit before it makes one.
-public xc_second_bytes, _kernel_rows
+# The memory of an `XCSecondWorkspace`, of the kernel it keeps per grid point and of an `XCFieldWorkspace`, checked against a limit before one is made.
+public xc_second_bytes, _kernel_rows, xc_field_bytes
 
 # The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
 # from this tuple.
