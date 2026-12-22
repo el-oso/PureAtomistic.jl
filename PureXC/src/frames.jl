@@ -1096,7 +1096,7 @@ end
 # with a doubly exponential decay of dv/dt: v = lo + (hi − lo)/(1 + exp(−π·sinh t)) between finite ends,
 # v = lo + exp((π/2)·sinh t) and v = sinh((π/2)·sinh t) for infinite ones. It converges fast for a g that is
 # analytic between the ends, with integrable singularities at them. The ends may be series.
-@inline _math_integral_step(::Type{R}) where {R} = 5 / convert(R, precision(R))
+@inline _math_integral_step(::Type{R}) where {R} = 4 / convert(R, precision(R))
 # exp(−(π/2)·sinh t) at the last point is exp(−(π/4)·p) for p bits of precision, below 2^(−p): the part of a
 # half-infinite interval that is left out.
 @inline _math_integral_range(::Type{R}) where {R} = asinh(convert(R, precision(R)) / 2)

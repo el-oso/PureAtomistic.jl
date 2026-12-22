@@ -4,13 +4,11 @@
 #
 #     julia PureXC/gen/check_math.jl FILE...      # exit status 1 if any file has a problem
 #
-# The standard-library TOML parser decides whether the file is TOML; the values are then read by the
-# reader of the format's subset (`read_doc!`) into concretely typed tables, so that no `Any`-valued
-# container enters the checks. Whether a component exists and has the parameters a file sets is not
+# The file is read by a reader of the format's subset of TOML (`read_doc!`) into concretely typed tables, and an
+# expression by `read_tree` into a tree, so that no `Any`-valued container enters the checks. Whether a component exists and has the parameters a file sets is not
 # checked: the file may be written before the component.
 module CheckMath
 
-using TOML
 using StrictMode: @strict_policy
 
 export check_math
@@ -51,11 +49,179 @@ const HEADER = r"^\[([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)?)\]$"
 const ASSIGNMENT = r"^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$"
 const STRING_LITERAL = r"\"((?:[^\"\\]|\\.)*)\""
 const ROW = r"\[[^\[\]]*\]"
+# The elements of an array, each written as `s`, between commas; the last may be followed by one.
+const LIST = r"^\s*(s(\s*,\s*s)*\s*,?)?\s*$"
+
+# --- text --------------------------------------------------------------------------------------------
+
+# The text of a part of a message or of generated code: one method per type, so that every conversion is resolved
+# at compile time.
+part(x::String)::String = x
+part(x::SubString{String})::String = String(x)
+part(x::Symbol)::String = String(x)
+part(x::Char)::String = String([x])
+part(x::Bool)::String = x ? "true" : "false"
+part(x::Int)::String = string(x)
+
+function joined(xs::Vector{String}, separator::String)::String
+    io = IOBuffer()
+    for i in eachindex(xs)
+        i == firstindex(xs) || write(io, separator)
+        write(io, xs[i])
+    end
+    return String(take!(io))
+end
+joined(xs::Vector{Symbol}, separator::String)::String = joined(String[String(x) for x in xs], separator)
+joined(xs::Vector{Int}, separator::String)::String = joined(String[string(x) for x in xs], separator)
+# The parts one after the other as a string, and as a name.
+@inline concat(xs::Vararg{Any, N}) where {N} = joined(String[map(part, xs)...], "")
+@inline symbol(xs::Vararg{Any, N}) where {N} = Symbol(concat(xs...))
+# A path below `dir`, and the last name of a path.
+path_to(dir::String, name::String)::String = concat(dir, "/", name)
+function last_part(path::String)::String
+    i = findlast(c -> c == '/' || c == '\\', path)
+    return isnothing(i) ? path : String(SubString(path, nextind(path, i)))
+end
+print_line(text::String)::Nothing = println(Core.stdout, text)
+
+# --- expressions ---------------------------------------------------------------------------------------
+
+# An expression as a tree. `kind` is :integer or :decimal (a number, its digits in `text`), :name (`name`) or :call
+# (the function or operator `name` of `args`). A chain of `+` or of `*` is one call, as in Julia.
+struct Tree
+    kind::Symbol
+    name::Symbol
+    text::String
+    args::Vector{Tree}
+end
+name_tree(name::Symbol)::Tree = Tree(:name, name, "", Tree[])
+call_tree(name::Symbol, args::Vector{Tree})::Tree = Tree(:call, name, "", args)
+is_call(x::Tree, f::Symbol, n::Int)::Bool = x.kind === :call && x.name === f && length(x.args) == n
+
+# The place in the text of an expression up to which it is read; `failed` once it has no tree.
+mutable struct Reader
+    const text::String
+    at::Int
+    failed::Bool
+end
+
+const NUMBER_TOKEN = r"\G[0-9]+(\.[0-9]*)?([eE][+-]?[0-9]+)?"
+const NAME_TOKEN = r"\G[A-Za-z_][A-Za-z0-9_]*"
+const COMPARISON_TOKENS = (("<=", :<=), (">=", :>=), ("==", :(==)), ("<", :<), (">", :>))
+
+# The byte at which the next token begins; 0x00 at the end.
+function peek_byte!(r::Reader)::UInt8
+    while r.at <= ncodeunits(r.text) && codeunit(r.text, r.at) in (0x20, 0x09, 0x0a)
+        r.at += 1
+    end
+    return r.at <= ncodeunits(r.text) ? codeunit(r.text, r.at) : 0x00
+end
+# Whether the next token is `token`, which is then read.
+function accept!(r::Reader, token::String)::Bool
+    peek_byte!(r)
+    startswith(SubString(r.text, min(r.at, ncodeunits(r.text) + 1)), token) || return false
+    r.at += ncodeunits(token)
+    return true
+end
+function failure!(r::Reader)::Tree
+    r.failed = true
+    r.at = ncodeunits(r.text) + 1
+    return name_tree(:none)
+end
+
+function comparison!(r::Reader)::Tree
+    x = sum!(r)
+    for (token, op) in COMPARISON_TOKENS
+        accept!(r, token) && return call_tree(op, [x, sum!(r)])
+    end
+    return x
+end
+# Terms or factors from left to right; those that one `chained` operator joins are the arguments of one call.
+function sum!(r::Reader)::Tree
+    x, open_ = product!(r), false
+    while true
+        if accept!(r, "+")
+            y = product!(r)
+            open_ ? push!(x.args, y) : (x = call_tree(:+, [x, y]))
+            open_ = true
+        elseif accept!(r, "-")
+            x, open_ = call_tree(:-, [x, product!(r)]), false
+        else
+            return x
+        end
+    end
+end
+function product!(r::Reader)::Tree
+    x, open_ = rational!(r), false
+    while true
+        if accept!(r, "*")
+            y = rational!(r)
+            open_ ? push!(x.args, y) : (x = call_tree(:*, [x, y]))
+            open_ = true
+        elseif accept!(r, "/")
+            x, open_ = call_tree(:/, [x, rational!(r)]), false
+        else
+            return x
+        end
+    end
+end
+function rational!(r::Reader)::Tree
+    x = signed!(r)
+    while accept!(r, "//")
+        x = call_tree(:(//), [x, signed!(r)])
+    end
+    return x
+end
+# A sign binds less tightly than a power and more tightly than a product.
+function signed!(r::Reader)::Tree
+    accept!(r, "-") && return call_tree(:-, [signed!(r)])
+    accept!(r, "+") && return call_tree(:+, [signed!(r)])
+    x = atom!(r)
+    return accept!(r, "^") ? call_tree(:^, [x, signed!(r)]) : x
+end
+function atom!(r::Reader)::Tree
+    b = peek_byte!(r)
+    if b == UInt8('(')
+        r.at += 1
+        x = comparison!(r)
+        return accept!(r, ")") ? x : failure!(r)
+    elseif UInt8('0') <= b <= UInt8('9')
+        text = token!(r, NUMBER_TOKEN)
+        return Tree(occursin(INTEGER, text) ? :integer : :decimal, :none, text, Tree[])
+    end
+    name = token!(r, NAME_TOKEN)
+    isempty(name) && return failure!(r)
+    (r.at <= ncodeunits(r.text) && codeunit(r.text, r.at) == UInt8('(')) || return name_tree(Symbol(name))
+    r.at += 1
+    args = Tree[]
+    accept!(r, ")") && return call_tree(Symbol(name), args)
+    while true
+        push!(args, comparison!(r))
+        accept!(r, ")") && return call_tree(Symbol(name), args)
+        accept!(r, ",") || return failure!(r)
+    end
+end
+# The text that `token` matches at the place reached, which is then read; "" where it does not.
+function token!(r::Reader, token::Regex)::String
+    m = findnext(token, r.text, r.at)
+    isnothing(m) && return ""
+    r.at = last(m) + 1
+    return String(SubString(r.text, first(m), last(m)))
+end
+
+# The tree of the expression `text`, or `nothing` where it is not one of the format: names, numbers, operators,
+# comparisons, calls and parentheses, with the precedence they have in Julia.
+function read_tree(text::String)::Union{Tree, Nothing}
+    r = Reader(text, 1, false)
+    x = comparison!(r)
+    peek_byte!(r)
+    return r.failed || r.at <= ncodeunits(text) ? nothing : x
+end
 
 # The names `<stem>_a` and `<stem>_b` of the name `<stem>_s`.
 function both_channels(name::Symbol)::Vector{Symbol}
     stem = chop(String(name); tail = 2)
-    return [Symbol(stem, :_a), Symbol(stem, :_b)]
+    return [symbol(stem, :_a), symbol(stem, :_b)]
 end
 
 # The one-channel inputs, with names ending in `_s`, which `[spin]` sees.
@@ -64,7 +230,7 @@ function channel_inputs(frame::Symbol, dimension::Int)::Vector{Symbol}
     frame === :general || return out
     for stem in CHANNEL_STEMS
         dimension == 1 && stem in CHANNEL_NOT_1D && continue
-        push!(out, Symbol(stem, :_s))
+        push!(out, symbol(stem, :_s))
     end
     return out
 end
@@ -115,58 +281,53 @@ struct Scope
 end
 Scope(values::Set{Symbol}) = Scope(values, Dict{Symbol, Tuple{Int, Int}}(), Set{Symbol}())
 
-# The digits of an integer literal beyond the range of `Int`, which the parser gives as a macro call on them; "" for any
-# other node.
-function wide_integer(@nospecialize(a))::String
-    a isa Expr && a.head === :macrocall && length(a.args) == 3 || return ""
-    digits_ = a.args[3]
-    return digits_ isa String && occursin(INTEGER, digits_) ? digits_ : ""
-end
-_unsigned_literal(@nospecialize(a)) = a isa Integer || !isempty(wide_integer(a))
-_integer_literal(@nospecialize(a)) = _unsigned_literal(a) || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && _unsigned_literal(a.args[2]))
-_infinite(@nospecialize(a)) = a === :inf || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && a.args[2] === :inf)
+# Whether `x` is an integer literal, with a sign or without, and whether it is an infinite end of an interval.
+_integer_literal(x::Tree)::Bool = x.kind === :integer || (is_call(x, :-, 1) && x.args[1].kind === :integer)
+_is_inf(x::Tree)::Bool = x.kind === :name && x.name === :inf
+_infinite(x::Tree)::Bool = _is_inf(x) || (is_call(x, :-, 1) && _is_inf(x.args[1]))
 
 # Checks the arguments of the call `x` from the `from`-th on, each as an expression of its own.
-function walk_arguments!(errs::Vector{String}, refs::Vector{Symbol}, x::Expr, where_::String, scope::Scope, from::Int)::Nothing
-    for i in (from + 1):length(x.args)
+function walk_arguments!(errs::Vector{String}, refs::Vector{Symbol}, x::Tree, where_::String, scope::Scope, from::Int)::Nothing
+    for i in from:length(x.args)
         walk!(errs, refs, x.args[i], where_, scope, false)
     end
     return nothing
 end
 
+_is_array(a::Tree, scope::Scope)::Bool = a.kind === :name && haskey(scope.arrays, a.name)
 # Checks that `a` names an array with rows (`matrix`) or a one-dimensional one.
-function check_array!(errs::Vector{String}, @nospecialize(a), where_::String, scope::Scope, f::Symbol, matrix::Bool)::Nothing
-    if !(a isa Symbol && haskey(scope.arrays, a))
-        push!(errs, "$where_: `$f` takes the name of an array of [params.arrays]")
-    elseif (scope.arrays[a][1] > 0) != matrix
+function check_array!(errs::Vector{String}, a::Tree, where_::String, scope::Scope, f::Symbol, matrix::Bool)::Nothing
+    if !_is_array(a, scope)
+        push!(errs, concat(where_, ": `", f, "` takes the name of an array of [params.arrays]"))
+    elseif (scope.arrays[a.name][1] > 0) != matrix
         shape = matrix ? "an array of rows" : "a one-dimensional array"
-        push!(errs, "$where_: `$f` takes $shape")
+        push!(errs, concat(where_, ": `", f, "` takes ", shape))
     end
     return nothing
 end
 
 # sum(expr, A, B, ...): inside `expr` the listed arrays are values.
-function walk_sum!(errs::Vector{String}, refs::Vector{Symbol}, x::Expr, where_::String, scope::Scope)::Nothing
-    if length(x.args) < 3
-        push!(errs, "$where_: `sum` takes an expression and at least one array")
+function walk_sum!(errs::Vector{String}, refs::Vector{Symbol}, x::Tree, where_::String, scope::Scope)::Nothing
+    if length(x.args) < 2
+        push!(errs, concat(where_, ": `sum` takes an expression and at least one array"))
         return nothing
     end
     values = copy(scope.values)
     arrays = copy(scope.arrays)
     len = -1
-    for i in 3:length(x.args)
+    for i in 2:length(x.args)
         a = x.args[i]
         check_array!(errs, a, where_, scope, :sum, false)
-        if a isa Symbol && haskey(scope.arrays, a)
-            n = scope.arrays[a][2]
-            len == -1 || n == len || push!(errs, "$where_: the arrays of `sum` differ in length")
+        if _is_array(a, scope)
+            n = scope.arrays[a.name][2]
+            len == -1 || n == len || push!(errs, concat(where_, ": the arrays of `sum` differ in length"))
             len = n
-            push!(values, a)
-            delete!(arrays, a)
+            push!(values, a.name)
+            delete!(arrays, a.name)
         end
     end
     inner = Symbol[]
-    walk!(errs, inner, x.args[2], where_, Scope(values, arrays, scope.callable), false)
+    walk!(errs, inner, x.args[1], where_, Scope(values, arrays, scope.callable), false)
     for r in inner
         haskey(scope.arrays, r) || push!(refs, r)
     end
@@ -174,27 +335,27 @@ function walk_sum!(errs::Vector{String}, refs::Vector{Symbol}, x::Expr, where_::
 end
 
 # root(v, lo, hi, expr) and integral(v, lo, hi, expr): `v` is a value inside `expr` only.
-function walk_bound!(errs::Vector{String}, refs::Vector{Symbol}, x::Expr, where_::String, scope::Scope, f::Symbol)::Nothing
-    if length(x.args) != 5
-        push!(errs, "$where_: `$f` takes an unknown, two bounds and an expression")
+function walk_bound!(errs::Vector{String}, refs::Vector{Symbol}, x::Tree, where_::String, scope::Scope, f::Symbol)::Nothing
+    if length(x.args) != 4
+        push!(errs, concat(where_, ": `", f, "` takes an unknown, two bounds and an expression"))
         return nothing
     end
-    v = x.args[2]
-    if !(v isa Symbol)
-        push!(errs, "$where_: the first argument of `$f` is a new name")
+    if x.args[1].kind !== :name
+        push!(errs, concat(where_, ": the first argument of `", f, "` is a new name"))
         return nothing
     end
+    v = x.args[1].name
     if v in RESERVED || v in scope.values || haskey(scope.arrays, v) || v in scope.callable
-        push!(errs, "$where_: the unknown `$v` of `$f` is already a name")
+        push!(errs, concat(where_, ": the unknown `", v, "` of `", f, "` is already a name"))
     end
-    for i in 3:4
+    for i in 2:3
         _infinite(x.args[i]) || walk!(errs, refs, x.args[i], where_, scope, false)
     end
     values = copy(scope.values)
     push!(values, v)
     inner = Symbol[]
-    walk!(errs, inner, x.args[5], where_, Scope(values, scope.arrays, scope.callable), false)
-    v in inner || push!(errs, "$where_: the expression of `$f` does not contain `$v`")
+    walk!(errs, inner, x.args[4], where_, Scope(values, scope.arrays, scope.callable), false)
+    v in inner || push!(errs, concat(where_, ": the expression of `", f, "` does not contain `", v, "`"))
     for r in inner
         r === v || push!(refs, r)
     end
@@ -204,92 +365,83 @@ end
 # Records every problem of the expression tree `x` (at position `where_`) in `errs` and every value
 # name and called component it uses in `refs`. `condition` is true where a comparison is the condition
 # of an `ifelse`.
-function walk!(errs::Vector{String}, refs::Vector{Symbol}, @nospecialize(x), where_::String, scope::Scope, condition::Bool)::Nothing
-    if (x isa Integer && !(x isa Bool)) || !isempty(wide_integer(x))
+function walk!(errs::Vector{String}, refs::Vector{Symbol}, x::Tree, where_::String, scope::Scope, condition::Bool)::Nothing
+    if x.kind === :integer
         return nothing
-    elseif x isa Symbol
-        if x === :pi
+    elseif x.kind === :decimal
+        push!(errs, concat(where_, ": the decimal literal is not allowed (write a number as a decimal string in [constants] or [params])"))
+        return nothing
+    elseif x.kind === :name
+        if x.name === :pi
             return nothing
-        elseif haskey(scope.arrays, x)
-            push!(errs, "$where_: the array `$x` is allowed only as an argument of an array function")
-        elseif x in scope.values
-            push!(refs, x)
+        elseif haskey(scope.arrays, x.name)
+            push!(errs, concat(where_, ": the array `", x.name, "` is allowed only as an argument of an array function"))
+        elseif x.name in scope.values
+            push!(refs, x.name)
         else
-            push!(errs, "$where_: undefined name `$x`")
+            push!(errs, concat(where_, ": undefined name `", x.name, "`"))
         end
         return nothing
-    elseif !(x isa Expr)
-        push!(errs, "$where_: a $(typeof(x)) literal is not allowed (write a number as a decimal string in [constants] or [params])")
-        return nothing
     end
-    if x.head !== :call
-        push!(errs, "$where_: node `$(x.head)` is not allowed")
-        return nothing
-    end
-    f = x.args[1]
-    if !(f isa Symbol)
-        push!(errs, "$where_: call `$f` is not allowed")
-        return nothing
-    end
-    n = length(x.args) - 1
+    f = x.name
+    n = length(x.args)
     if f === :(//)
-        (n == 2 && _integer_literal(x.args[2]) && _integer_literal(x.args[3])) || push!(errs, "$where_: `//` takes two integer literals")
+        (n == 2 && _integer_literal(x.args[1]) && _integer_literal(x.args[2])) || push!(errs, concat(where_, ": `//` takes two integer literals"))
     elseif f in OPERATORS
-        # The parser joins a chain of `+` or of `*` into one call.
+        # The reader joins a chain of `+` or of `*` into one call.
         ok = n == 2 || (n > 2 && (f === :+ || f === :*)) || (n == 1 && (f === :+ || f === :-))
-        ok || push!(errs, "$where_: wrong number of arguments to `$f`")
+        ok || push!(errs, concat(where_, ": wrong number of arguments to `", f, "`"))
         walk_arguments!(errs, refs, x, where_, scope, 1)
     elseif f in CALLS_1
-        n == 1 || push!(errs, "$where_: `$f` takes one argument")
+        n == 1 || push!(errs, concat(where_, ": `", f, "` takes one argument"))
         walk_arguments!(errs, refs, x, where_, scope, 1)
     elseif f === :min || f === :max
-        n == 2 || push!(errs, "$where_: `$f` takes two arguments")
+        n == 2 || push!(errs, concat(where_, ": `", f, "` takes two arguments"))
         walk_arguments!(errs, refs, x, where_, scope, 1)
     elseif f === :ifelse
         if n == 3
-            walk!(errs, refs, x.args[2], where_, scope, true)
+            walk!(errs, refs, x.args[1], where_, scope, true)
             walk_arguments!(errs, refs, x, where_, scope, 2)
         else
-            push!(errs, "$where_: `ifelse` takes three arguments")
+            push!(errs, concat(where_, ": `ifelse` takes three arguments"))
         end
     elseif f === :poly
-        a = n == 2 ? x.args[3] : nothing
-        if a isa Symbol && haskey(scope.arrays, a)
-            walk!(errs, refs, x.args[2], where_, scope, false)
-            check_array!(errs, a, where_, scope, f, false)
+        if n == 2 && _is_array(x.args[2], scope)
+            walk!(errs, refs, x.args[1], where_, scope, false)
+            check_array!(errs, x.args[2], where_, scope, f, false)
         else
-            n >= 2 || push!(errs, "$where_: `poly` takes a variable and at least one coefficient")
+            n >= 2 || push!(errs, concat(where_, ": `poly` takes a variable and at least one coefficient"))
             walk_arguments!(errs, refs, x, where_, scope, 1)
         end
     elseif f === :legendre
         if n == 2
-            walk!(errs, refs, x.args[2], where_, scope, false)
-            check_array!(errs, x.args[3], where_, scope, f, false)
+            walk!(errs, refs, x.args[1], where_, scope, false)
+            check_array!(errs, x.args[2], where_, scope, f, false)
         else
-            push!(errs, "$where_: `$f` takes a variable and an array")
+            push!(errs, concat(where_, ": `", f, "` takes a variable and an array"))
         end
     elseif f === :poly2 || f === :legendre2
         if n == 3
+            walk!(errs, refs, x.args[1], where_, scope, false)
             walk!(errs, refs, x.args[2], where_, scope, false)
-            walk!(errs, refs, x.args[3], where_, scope, false)
-            check_array!(errs, x.args[4], where_, scope, f, true)
+            check_array!(errs, x.args[3], where_, scope, f, true)
         else
-            push!(errs, "$where_: `$f` takes two variables and an array")
+            push!(errs, concat(where_, ": `", f, "` takes two variables and an array"))
         end
     elseif f === :sum
         walk_sum!(errs, refs, x, where_, scope)
     elseif f === :root || f === :integral
         walk_bound!(errs, refs, x, where_, scope, f)
     elseif f in COMPARISONS
-        condition || push!(errs, "$where_: a comparison is allowed only as the condition of `ifelse`")
-        n == 2 || push!(errs, "$where_: wrong number of arguments to `$f`")
+        condition || push!(errs, concat(where_, ": a comparison is allowed only as the condition of `ifelse`"))
+        n == 2 || push!(errs, concat(where_, ": wrong number of arguments to `", f, "`"))
         walk_arguments!(errs, refs, x, where_, scope, 1)
     elseif f in scope.callable
-        1 <= n <= 3 || push!(errs, "$where_: the component `$f` takes one to three arguments")
+        1 <= n <= 3 || push!(errs, concat(where_, ": the component `", f, "` takes one to three arguments"))
         push!(refs, f)
         walk_arguments!(errs, refs, x, where_, scope, 1)
     else
-        push!(errs, "$where_: call `$f` is not allowed")
+        push!(errs, concat(where_, ": call `", f, "` is not allowed"))
     end
     return nothing
 end
@@ -299,17 +451,12 @@ end
 function check_value!(errs::Vector{String}, value::String, where_::String, scope::Scope, decimal_ok::Bool)::Vector{Symbol}
     refs = Symbol[]
     if occursin(DECIMAL, value)
-        decimal_ok || occursin(INTEGER, value) || push!(errs, "$where_: a decimal literal is not allowed here")
+        decimal_ok || occursin(INTEGER, value) || push!(errs, concat(where_, ": a decimal literal is not allowed here"))
         return refs
     end
-    ex = try
-        Meta.parse(value)::Union{Expr, Symbol, Int, Float64, String, Bool, Char, Nothing}
-    catch
-        push!(errs, "$where_: `$value` does not parse")
-        return refs
-    end
-    if isnothing(ex) || (ex isa Expr && (ex.head === :incomplete || ex.head === :error))
-        push!(errs, "$where_: `$value` does not parse")
+    ex = read_tree(value)
+    if isnothing(ex)
+        push!(errs, concat(where_, ": `", value, "` does not parse"))
         return refs
     end
     walk!(errs, refs, ex, where_, scope, false)
@@ -330,7 +477,7 @@ function parse_strings(inner::AbstractString)::Union{Vector{String}, Nothing}
         isnothing(s) && return nothing
         push!(out, s)
     end
-    isempty(strip(replace(inner, STRING_LITERAL => "", "," => ""))) || return nothing
+    occursin(LIST, replace(inner, STRING_LITERAL => "s")) || return nothing
     return out
 end
 
@@ -353,7 +500,7 @@ function parse_item(text::AbstractString)::Union{Item, Nothing}
             isnothing(row) && return nothing
             push!(rows, row)
         end
-        isempty(strip(replace(inner, ROW => "", "," => ""))) || return nothing
+        occursin(LIST, replace(inner, ROW => "s")) || return nothing
         return Item(:rows, "", 0, String[], rows)
     end
     list = parse_strings(inner)
@@ -381,29 +528,32 @@ function read_doc!(errs::Vector{String}, text::String)::Doc
         if startswith(line, '[')
             h = match(HEADER, line)
             if isnothing(h)
-                push!(errs, "line $start: unsupported table header")
+                push!(errs, concat("line ", start, ": unsupported table header"))
                 current = "<unreadable>"
             else
                 current = String(h[1]::SubString{String})
+                haskey(doc, current) && push!(errs, concat("line ", start, ": the table [", current, "] is given twice"))
             end
             get!(doc, current, Table())
             continue
         end
         while occursin(ASSIGNMENT, line) && open_brackets(line) > 0 && no <= lastindex(lines)
-            line = string(line, ' ', strip(lines[no]))
+            line = concat(line, ' ', strip(lines[no]))
             no += 1
         end
         m = match(ASSIGNMENT, line)
         if isnothing(m)
-            push!(errs, "line $start: not a `key = value` line of the format")
+            push!(errs, concat("line ", start, ": not a `key = value` line of the format"))
             continue
         end
+        key = String(m[1]::SubString{String})
+        haskey(doc[current], key) && push!(errs, concat("line ", start, ": `", key, "` is given twice"))
         item = parse_item(strip(m[2]::SubString{String}))
         if isnothing(item)
-            push!(errs, "line $start: the value of `$(m[1])` is not a string, an integer or an array of strings")
+            push!(errs, concat("line ", start, ": the value of `", key, "` is not a string, an integer or an array of strings"))
             continue
         end
-        doc[current][String(m[1]::SubString{String})] = item
+        doc[current][key] = item
     end
     return doc
 end
@@ -415,7 +565,7 @@ function strings_of!(errs::Vector{String}, t::Table, table::String)::Dict{String
         if v.kind === :string
             out[k] = v.text
         else
-            push!(errs, "[$table].$k: must be a string")
+            push!(errs, concat("[", table, "].", k, ": must be a string"))
         end
     end
     return out
@@ -426,7 +576,7 @@ function string_at!(errs::Vector{String}, t::Table, k::String)::String
     v = get(t, k, nothing)
     isnothing(v) && return ""
     v.kind === :string && return v.text
-    push!(errs, "$k must be a string")
+    push!(errs, concat(k, " must be a string"))
     return ""
 end
 
@@ -440,7 +590,7 @@ function strings_at!(errs::Vector{String}, t::Table, k::String)::Vector{String}
     v = get(t, k, nothing)
     isnothing(v) && return String[]
     v.kind === :strings && return v.list
-    push!(errs, "$k must be an array of strings")
+    push!(errs, concat(k, " must be an array of strings"))
     return String[]
 end
 
@@ -456,14 +606,14 @@ function check_entries!(errs::Vector{String}, item::Item, where_::String)::Union
     elseif item.kind === :rows
         columns = length(first(item.rows))
         for row in item.rows
-            length(row) == columns || push!(errs, "$where_: the rows differ in length")
+            length(row) == columns || push!(errs, concat(where_, ": the rows differ in length"))
             for v in row
                 check_value!(errs, v, where_, none, true)
             end
         end
         return (length(item.rows), columns)
     end
-    push!(errs, "$where_: must be a non-empty array of strings or of rows of strings")
+    push!(errs, concat(where_, ": must be a non-empty array of strings or of rows of strings"))
     return nothing
 end
 
@@ -486,7 +636,7 @@ function check_acyclic!(errs::Vector{String}, deps::Dict{Symbol, Vector{Symbol}}
     state = Dict{Symbol, Int}()
     for s in sort!(collect(keys(deps)))
         if !visit!(state, deps, s)
-            push!(errs, "`$s` depends on itself")
+            push!(errs, concat("`", s, "` depends on itself"))
             break
         end
     end
@@ -496,13 +646,13 @@ end
 # The keys `doi` and `checked` of `[source]` (`required`) or of a variant.
 function check_source!(errs::Vector{String}, t::Table, where_::String, required::Bool)::Nothing
     required || haskey(t, "doi") || haskey(t, "checked") || return nothing
-    (haskey(t, "doi") && haskey(t, "checked")) || push!(errs, "$where_: needs both `doi` and `checked`")
+    (haskey(t, "doi") && haskey(t, "checked")) || push!(errs, concat(where_, ": needs both `doi` and `checked`"))
     doi = strings_at!(errs, t, "doi")
     checked = string_at!(errs, t, "checked")
-    checked == "paper" || checked == "libxc" || push!(errs, "$where_: `checked` must be `paper` or `libxc`")
-    checked == "paper" && isempty(doi) && push!(errs, "$where_: a file checked against the paper needs its DOI")
+    checked == "paper" || checked == "libxc" || push!(errs, concat(where_, ": `checked` must be `paper` or `libxc`"))
+    checked == "paper" && isempty(doi) && push!(errs, concat(where_, ": a file checked against the paper needs its DOI"))
     for d in doi
-        (startswith(d, "10.") && occursin('/', d)) || push!(errs, "$where_: `$d` is not a DOI")
+        (startswith(d, "10.") && occursin('/', d)) || push!(errs, concat(where_, ": `", d, "` is not a DOI"))
     end
     return nothing
 end
@@ -512,36 +662,36 @@ function check_variant!(errs::Vector{String}, vn::String, vt::Table, params::Dic
     for k in sort!(collect(keys(vt)))
         v = vt[k]
         if k == "libxc"
-            v.kind === :string || push!(errs, "[variant.$vn].libxc must be a string")
+            v.kind === :string || push!(errs, concat("[variant.", vn, "].libxc must be a string"))
         elseif k == "id"
-            v.kind === :integer || push!(errs, "[variant.$vn].id must be an integer")
+            v.kind === :integer || push!(errs, concat("[variant.", vn, "].id must be an integer"))
         elseif k == "doi" || k == "checked"
             continue
         elseif haskey(params, k)
             if v.kind === :string
-                check_value!(errs, v.text, "[variant.$vn].$k", none, true)
+                check_value!(errs, v.text, concat("[variant.", vn, "].", k), none, true)
             else
-                push!(errs, "[variant.$vn].$k must be a string")
+                push!(errs, concat("[variant.", vn, "].", k, " must be a string"))
             end
         elseif haskey(arrays, Symbol(k))
-            shape = check_entries!(errs, v, "[variant.$vn].$k")
-            isnothing(shape) || shape == arrays[Symbol(k)] || push!(errs, "[variant.$vn].$k: the shape differs from that in [params.arrays]")
+            shape = check_entries!(errs, v, concat("[variant.", vn, "].", k))
+            isnothing(shape) || shape == arrays[Symbol(k)] || push!(errs, concat("[variant.", vn, "].", k, ": the shape differs from that in [params.arrays]"))
         else
-            push!(errs, "[variant.$vn]: `$k` is neither libxc, id nor a parameter")
+            push!(errs, concat("[variant.", vn, "]: `", k, "` is neither libxc, id nor a parameter"))
         end
     end
-    (haskey(vt, "libxc") && haskey(vt, "id")) || push!(errs, "[variant.$vn]: needs libxc and id")
-    check_source!(errs, vt, "[variant.$vn]", false)
+    (haskey(vt, "libxc") && haskey(vt, "id")) || push!(errs, concat("[variant.", vn, "]: needs libxc and id"))
+    check_source!(errs, vt, concat("[variant.", vn, "]"), false)
     return nothing
 end
 
 # Checks that each of `names` is a name not yet in `seen`, and adds it there.
 function check_names!(errs::Vector{String}, seen::Set{Symbol}, table::String, names::Vector{String})::Nothing
     for k in names
-        occursin(IDENTIFIER, k) || (push!(errs, "[$table]: `$k` is not a name"); continue)
+        occursin(IDENTIFIER, k) || (push!(errs, concat("[", table, "]: `", k, "` is not a name")); continue)
         s = Symbol(k)
-        s in RESERVED && push!(errs, "[$table]: `$k` is a reserved name")
-        s in seen && push!(errs, "[$table]: `$k` is defined twice or is an input or used name")
+        s in RESERVED && push!(errs, concat("[", table, "]: `", k, "` is a reserved name"))
+        s in seen && push!(errs, concat("[", table, "]: `", k, "` is defined twice or is an input or used name"))
         push!(seen, s)
     end
     return nothing
@@ -553,7 +703,7 @@ function check_tables!(errs::Vector{String}, doc::Doc, frame::Symbol)::Nothing
             (name == "spin" && frame === :general) || (name == "result.weights" && frame === :mix) ||
             startswith(name, "component.") || startswith(name, "exact_exchange.") ||
             (startswith(name, "variant.") && occursin(LOWER_NAME, name[9:end]))
-        known || push!(errs, "unknown table `$name`")
+        known || push!(errs, concat("unknown table `", name, "`"))
     end
     return nothing
 end
@@ -562,11 +712,11 @@ end
 # value uses the names of `scope`.
 function check_term_key!(errs::Vector{String}, k::String, v::String, table::String, known::Bool, kind_ok::Bool, scope::Scope)::Nothing
     if k == "kind"
-        kind_ok || push!(errs, "[$table].kind: `$v` is not a kind of the format")
+        kind_ok || push!(errs, concat("[", table, "].kind: `", v, "` is not a kind of the format"))
     elseif known
-        check_value!(errs, v, "[$table].$k", scope, true)
+        check_value!(errs, v, concat("[", table, "].", k), scope, true)
     else
-        push!(errs, "[$table]: unknown key `$k`")
+        push!(errs, concat("[", table, "]: unknown key `", k, "`"))
     end
     return nothing
 end
@@ -583,8 +733,8 @@ function check_terms!(errs::Vector{String}, doc::Doc, scope::Scope)::Nothing
             for (k, v) in strings_of!(errs, t, name)
                 check_term_key!(errs, k, v, name, k == "alpha" || k == "beta" || k == "omega", v in EXCHANGE_KINDS, scope)
             end
-            (haskey(t, "alpha") || haskey(t, "beta")) || push!(errs, "[$name]: needs alpha or beta")
-            haskey(t, "beta") && !(haskey(t, "kind") && haskey(t, "omega")) && push!(errs, "[$name]: beta needs kind and omega")
+            (haskey(t, "alpha") || haskey(t, "beta")) || push!(errs, concat("[", name, "]: needs alpha or beta"))
+            haskey(t, "beta") && !(haskey(t, "kind") && haskey(t, "omega")) && push!(errs, concat("[", name, "]: beta needs kind and omega"))
         end
     end
     return nothing
@@ -598,7 +748,7 @@ function component_aliases!(errs::Vector{String}, doc::Doc)::Vector{String}
         alias = name[11:end]
         push!(out, alias)
         (endswith(alias, "_s") || endswith(alias, "_a") || endswith(alias, "_b")) &&
-            push!(errs, "[$name]: an alias does not end in _s, _a or _b")
+            push!(errs, concat("[", name, "]: an alias does not end in _s, _a or _b"))
     end
     return out
 end
@@ -606,15 +756,15 @@ end
 # The keys of [component.<alias>]. Returns the names on which the replaced inputs depend.
 function check_component!(errs::Vector{String}, t::Table, table::String, frame::Symbol, numbers::Scope, total::Scope)::Vector{Symbol}
     refs = Symbol[]
-    haskey(t, "of") || push!(errs, "[$table]: needs `of`")
+    haskey(t, "of") || push!(errs, concat("[", table, "]: needs `of`"))
     for (k, v) in strings_of!(errs, t, table)
         if k == "of"
-            occursin(LOWER_NAME, v) || push!(errs, "[$table].of: `$v` is not a name")
+            occursin(LOWER_NAME, v) || push!(errs, concat("[", table, "].of: `", v, "` is not a name"))
         elseif Symbol(k) in RAW_INPUTS
-            frame === :general || push!(errs, "[$table].$k: only the frame `general` replaces inputs")
-            append!(refs, check_value!(errs, v, "[$table].$k", total, false))
+            frame === :general || push!(errs, concat("[", table, "].", k, ": only the frame `general` replaces inputs"))
+            append!(refs, check_value!(errs, v, concat("[", table, "].", k), total, false))
         else
-            check_value!(errs, v, "[$table].$k", numbers, true)
+            check_value!(errs, v, concat("[", table, "].", k), numbers, true)
         end
     end
     return refs
@@ -626,11 +776,11 @@ function check_weights!(errs::Vector{String}, doc::Doc, components::Vector{Strin
     haskey(doc, "result.weights") || push!(errs, "frame `mix` needs [result.weights]")
     weights = strings_of!(errs, get(doc, "result.weights", Table()), "result.weights")
     for (k, v) in weights
-        k in components || push!(errs, "[result.weights]: `$k` is neither in `use` nor an alias")
-        check_value!(errs, v, "[result.weights].$k", numbers, true)
+        k in components || push!(errs, concat("[result.weights]: `", k, "` is neither in `use` nor an alias"))
+        check_value!(errs, v, concat("[result.weights].", k), numbers, true)
     end
     for c in components
-        haskey(weights, c) || push!(errs, "[result.weights]: no weight for `$c`")
+        haskey(weights, c) || push!(errs, concat("[result.weights]: no weight for `", c, "`"))
     end
     return nothing
 end
@@ -643,31 +793,31 @@ function check_result!(errs::Vector{String}, doc::Doc, frame::Symbol, channel::S
     for k in sort!(collect(keys(result)))
         spin = frame === :general && (k in SPIN_ENERGY_KEYS || k == SPIN_POTENTIAL_KEY)
         known = frame === :general ? (spin || k in ENERGY_KEYS || k == TOTAL_POTENTIAL_KEY) : k == single
-        known || push!(errs, "[result]: unknown key `$k` for frame `$frame`")
-        check_value!(errs, result[k], "[result].$k", spin ? channel : total, false)
+        known || push!(errs, concat("[result]: unknown key `", k, "` for frame `", frame, "`"))
+        check_value!(errs, result[k], concat("[result].", k), spin ? channel : total, false)
     end
     if frame === :general
         isempty(result) && push!(errs, "[result]: frame `general` needs an energy or a potential")
         for k in (SPIN_POTENTIAL_KEY, TOTAL_POTENTIAL_KEY)
-            haskey(result, k) && length(result) > 1 && push!(errs, "[result]: `$k` stands alone")
+            haskey(result, k) && length(result) > 1 && push!(errs, concat("[result]: `", k, "` stands alone"))
         end
     else
-        haskey(result, single) || push!(errs, "[result]: missing key `$single` required by frame `$frame`")
+        haskey(result, single) || push!(errs, concat("[result]: missing key `", single, "` required by frame `", frame, "`"))
     end
     return nothing
 end
 
 function check_top!(errs::Vector{String}, top::Table, file::String)::Nothing
     for k in sort!(collect(keys(top)))
-        k in TOP_KEYS || push!(errs, "unknown key `$k`")
+        k in TOP_KEYS || push!(errs, concat("unknown key `", k, "`"))
     end
     for k in REQUIRED_KEYS
-        haskey(top, k) || push!(errs, "missing key `$k`")
+        haskey(top, k) || push!(errs, concat("missing key `", k, "`"))
     end
     integer_at(top, "format") == 1 || push!(errs, "format must be 1")
     name = string_at!(errs, top, "name")
     occursin(LOWER_NAME, name) || push!(errs, "name must match [a-z][a-z0-9_]*")
-    name == splitext(basename(file))[1] || push!(errs, "name `$name` is not the file name")
+    concat(name, ".toml") == last_part(file) || push!(errs, concat("name `", name, "` is not the file name"))
     string_at!(errs, top, "libxc")
     isnothing(integer_at(top, "id")) && push!(errs, "id must be an integer")
     return nothing
@@ -682,7 +832,7 @@ function dimension!(errs::Vector{String}, top::Table, frame::Symbol)::Int
         return 3
     end
     low, high = frame_dimensions(frame)
-    low <= d <= high || push!(errs, "frame `$frame` does not exist in dimension $d")
+    low <= d <= high || push!(errs, concat("frame `", frame, "` does not exist in dimension ", d))
     return d
 end
 
@@ -709,21 +859,21 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
     deps = Dict{Symbol, Vector{Symbol}}()
     constant_scope = Scope(Set{Symbol}(Symbol.(keys(constants))))
     for (k, v) in constants
-        deps[Symbol(k)] = check_value!(errs, v, "[constants].$k", constant_scope, true)
+        deps[Symbol(k)] = check_value!(errs, v, concat("[constants].", k), constant_scope, true)
     end
     none = Scope(Set{Symbol}())
     for (k, v) in params
-        check_value!(errs, v, "[params].$k", none, true)
+        check_value!(errs, v, concat("[params].", k), none, true)
     end
     for (k, v) in thresholds
-        occursin(DECIMAL, v) || push!(errs, "[thresholds].$k: must be a decimal string")
+        occursin(DECIMAL, v) || push!(errs, concat("[thresholds].", k, ": must be a decimal string"))
     end
     for k in external
-        haskey(params, k) || push!(errs, "external: `$k` is not in [params]")
+        haskey(params, k) || push!(errs, concat("external: `", k, "` is not in [params]"))
     end
     arrays = Dict{Symbol, Tuple{Int, Int}}()
     for (k, item) in array_items
-        shape = check_entries!(errs, item, "[params.arrays].$k")
+        shape = check_entries!(errs, item, concat("[params.arrays].", k))
         arrays[Symbol(k)] = isnothing(shape) ? (0, 0) : shape
     end
 
@@ -736,20 +886,20 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
         if endswith(k, "_s")
             outside[Symbol(k)] = Symbol(k)
         else
-            push!(errs, "[spin]: `$k` does not end in _s")
+            push!(errs, concat("[spin]: `", k, "` does not end in _s"))
         end
     end
     if frame === :general
         for c in components
-            haskey(outside, Symbol(c, :_s)) && push!(errs, "[spin]: `$(c)_s` is the channel value of the component `$c`")
-            outside[Symbol(c, :_s)] = Symbol(c)
+            haskey(outside, symbol(c, :_s)) && push!(errs, concat("[spin]: `", c, "_s` is the channel value of the component `", c, "`"))
+            outside[symbol(c, :_s)] = Symbol(c)
         end
     end
     for (own, origin) in outside
         push!(channel_names, own)
         own === origin || (deps[own] = [origin])
         for s in both_channels(own)
-            s in seen && push!(errs, "[spin]: the name `$s` made from `$own` is taken")
+            s in seen && push!(errs, concat("[spin]: the name `", s, "` made from `", own, "` is taken"))
             push!(seen, s)
             push!(total_names, s)
             deps[s] = [origin]
@@ -763,10 +913,10 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
     channel = Scope(channel_names, arrays, callable)
     total = Scope(total_names, arrays, callable)
     for (k, v) in spin
-        deps[Symbol(k)] = check_value!(errs, v, "[spin].$k", channel, false)
+        deps[Symbol(k)] = check_value!(errs, v, concat("[spin].", k), channel, false)
     end
     for (k, v) in define
-        deps[Symbol(k)] = check_value!(errs, v, "[define].$k", total, false)
+        deps[Symbol(k)] = check_value!(errs, v, concat("[define].", k), total, false)
     end
     for name in sort!(collect(keys(doc)))
         startswith(name, "component.") || continue
@@ -793,7 +943,7 @@ function check_doc!(errs::Vector{String}, doc::Doc, file::String)::Nothing
     external = strings_at!(errs, top, "external")
     frame = Symbol(string_at!(errs, top, "frame"))
     if !(frame in FRAMES)
-        push!(errs, "frame must be one of $(join(FRAMES, ", "))")
+        push!(errs, concat("frame must be one of ", joined(collect(Symbol, FRAMES), ", ")))
         return nothing
     end
     dimension = dimension!(errs, top, frame)
@@ -801,7 +951,7 @@ function check_doc!(errs::Vector{String}, doc::Doc, file::String)::Nothing
     haskey(doc, "source") || push!(errs, "missing table [source]")
     source = get(doc, "source", Table())
     for k in sort!(collect(keys(source)))
-        k == "doi" || k == "checked" || push!(errs, "[source]: unknown key `$k`")
+        k == "doi" || k == "checked" || push!(errs, concat("[source]: unknown key `", k, "`"))
     end
     check_source!(errs, source, "[source]", true)
     check_formula!(errs, doc, frame, dimension, use, external)
@@ -817,11 +967,6 @@ function check_math(path::String)::Vector{String}
     errs = String[]
     text = read(path, String)
     occursin('#', text) && push!(errs, "the file contains `#`: no comments allowed")
-    parsed = TOML.tryparse(text)
-    if parsed isa TOML.ParserError
-        push!(errs, "not TOML: $(parsed.type)")
-        return errs
-    end
     check_doc!(errs, read_doc!(errs, text), path)
     return errs
 end
@@ -831,7 +976,7 @@ function main(args::Vector{String})::Int
     for f in args
         errs = check_math(f)
         for e in errs
-            println(f, ": ", e)
+            print_line(concat(f, ": ", e))
         end
         bad += !isempty(errs)
     end

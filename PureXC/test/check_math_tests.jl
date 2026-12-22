@@ -45,7 +45,10 @@ end
     @test has(edited("[define]", "[define]\nz = 1"), "[define].z: must be a string")
     @test has(edited("id = 1", "id = 1\nuse = \"slater_x\""), "use must be an array of strings")
     @test has(edited("id = 1", "id = 1\nuse = [\"a\\n\"]"), "not a string, an integer or an array of strings")
-    @test has(problems("[define\nx = 1"), "not TOML")
+    @test has(problems("[define\nx = 1"), "unsupported table header")
+    @test has(edited("[result]", "[define]\n[result]"), "is given twice")
+    @test has(edited("id = 1", "id = 1\nid = 1"), "is given twice")
+    @test has(edited("doi = []", "doi = [\"10.1/a\" \"10.1/b\"]"), "is not a string, an integer or an array")
     @test has(edited("frame = \"lda_x\"", "frame = \"nope\""), "frame must be one of")
     @test has(edited("energy_per_particle = \"eps\"", "enhancement = \"eps\""), "unknown key `enhancement`")
     @test has(edited("energy_per_particle = \"eps\"", ""), "missing key `energy_per_particle`")
@@ -58,13 +61,13 @@ end
 @testitem "check_math rejects non-whitelisted nodes" setup = [CheckMathSupport] begin
     using .CheckMathSupport: edited, has
     @test has(edited("\"ax * cbrt(n)\"", "\"ax * sec(n)\""), "call `sec` is not allowed")
-    @test has(edited("\"ax * cbrt(n)\"", "\"ax * n[1]\""), "node `ref` is not allowed")
+    @test has(edited("\"ax * cbrt(n)\"", "\"ax * n[1]\""), "does not parse")
     @test has(edited("\"ax * cbrt(n)\"", "\"ax * 0.5\""), "literal is not allowed")
     @test has(edited("\"ax * cbrt(n)\"", "\"n > 1\""), "comparison is allowed only")
     @test has(edited("\"ax * cbrt(n)\"", "\"ifelse(n > 1, ax, 2.0)\""), "literal is not allowed")
-    @test has(edited("\"ax * cbrt(n)\"", "\"x = 1\""), "node `=` is not allowed")
-    @test has(edited("\"ax * cbrt(n)\"", "\"n < 1 ? 2 : 3\""), "node `if` is not allowed")
-    @test has(edited("\"ax * cbrt(n)\"", "\"\\\"s\\\"\""), "literal is not allowed")
+    @test has(edited("\"ax * cbrt(n)\"", "\"x = 1\""), "does not parse")
+    @test has(edited("\"ax * cbrt(n)\"", "\"n < 1 ? 2 : 3\""), "does not parse")
+    @test has(edited("\"ax * cbrt(n)\"", "\"\\\"s\\\"\""), "does not parse")
     @test has(edited("\"ax * cbrt(n)\"", "\"(1 +\""), "does not parse")
     @test has(edited("\"ax * cbrt(n)\"", "\"sqrt(n, n)\""), "`sqrt` takes one argument")
     @test has(edited("\"ax * cbrt(n)\"", "\"1.5//2\""), "integer literals")
@@ -148,7 +151,8 @@ end
         (C.check_top!, (Vector{String}, C.Table, String)),
         (C.dimension!, (Vector{String}, C.Table, Symbol)),
         (C.check_formula!, (Vector{String}, C.Doc, Symbol, Int, Vector{String}, Vector{String})),
-        (C.walk!, (Vector{String}, Vector{Symbol}, Any, String, C.Scope, Bool)),
+        (C.walk!, (Vector{String}, Vector{Symbol}, C.Tree, String, C.Scope, Bool)),
+        (C.read_tree, (String,)),
         (C.check_value!, (Vector{String}, String, String, C.Scope, Bool)),
         (C.unescape, (String,)),
         (C.parse_item, (SubString{String},)),
@@ -168,4 +172,41 @@ end
     ]
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+# The reader of the files and that of the expressions are the checker's own: every math file and hints file gives the
+# tables of Julia's TOML parser, and every expression the tree of Julia's parser.
+@testitem "check_math reads files and expressions as Julia does" setup = [CheckMathSupport] begin
+    using .CheckMathSupport: CheckMath, MATH
+    using TOML
+    C = CheckMath
+    # Julia reads the literal -1 as a number and one beyond Int64 as a macro call.
+    same(::Nothing, x) = false
+    same(t::C.Tree, x::Integer) = x < 0 ? C.is_call(t, :-, 1) && same(t.args[1], -x) : t.kind === :integer && parse(BigInt, t.text) == x
+    same(t::C.Tree, x::Symbol) = t.kind === :name && t.name === x
+    same(t::C.Tree, x::Expr) = x.head === :macrocall ? t.kind === :integer && t.text == x.args[3] :
+        x.head === :call && t.kind === :call && t.name === x.args[1] && length(t.args) == length(x.args) - 1 && all(i -> same(t.args[i], x.args[i + 1]), eachindex(t.args))
+    for s in ("-2^2", "a^-b^c", "a - b + c + d", "(a + b) + c", "a / b * c * d", "-3//4*x", "2^-3//4", "a*-b", "f(a, -1)", "a <= b + 1", "sum( a , b )", "+a - (-b)")
+        @test same(C.read_tree(s), Meta.parse(s))
+    end
+    @test all(s -> isnothing(C.read_tree(s)), ("", "a +", "2x", "a b", "a[1]", "a < b < c", "f(a)(b)", "f(a", "a = 1", "a // * b", "é"))
+    value(i) = i.kind === :string ? i.text : i.kind === :integer ? i.number : i.kind === :strings ? i.list : i.rows
+    hints = joinpath(MATH, "..", "gen", "hints")
+    files = [joinpath(d, f) for d in (joinpath.(MATH, ("lda", "gga", "mgga", "hyb"))..., hints) for f in readdir(d) if endswith(f, ".toml")]
+    different = String[]
+    for file in files
+        errs = String[]
+        doc, reference = C.read_doc!(errs, read(file, String)), TOML.parsefile(file)
+        isempty(errs) || push!(different, file)
+        for (name, t) in doc
+            r = foldl((d, k) -> d[k], split(name, '.'; keepempty = false); init = reference)
+            all(k -> r[k] == value(t[k]), keys(t)) || push!(different, "$file [$name]")
+            for i in values(t), s in (i.kind === :string ? [i.text] : i.kind === :strings ? i.list : reduce(vcat, i.rows; init = String[]))
+                x = Meta.parse(s; raise = false)
+                x isa Union{Integer, Symbol, Expr} && !(x isa Expr && x.head in (:incomplete, :error)) || continue
+                same(C.read_tree(s), x) || push!(different, "$file [$name]: $s")
+            end
+        end
+    end
+    @test isempty(different) || error(join(first(different, 20), "\n"))
 end

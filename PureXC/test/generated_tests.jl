@@ -21,13 +21,17 @@
 
     entries(x::Real) = (x,)
     entries(x::Tuple) = x
-    # The largest difference of a field relative to its largest entry, over the fields of `a`.
+    # The order of the derivatives in the field `k`: `v2rhosigma` holds second ones.
+    order(k::Symbol) = k === :e ? 0 : (d = String(k)[2]; isdigit(d) ? parse(Int, d) : 1)
+    # The largest difference of a field relative to its largest entry, over the fields of `a`. A derivative that is zero
+    # identically, of an energy linear in ∇²ρ for one, has the rounding error of 256 bits in `b`: it is compared
+    # with the largest entry of its order.
     function distance(a::NamedTuple, b::NamedTuple)
+        largest(k) = maximum(abs, big.(entries(b[k])))
         return maximum(keys(a)) do k
-            x, y = big.(entries(a[k])), big.(entries(b[k]))
-            m = maximum(abs, y)
-            d = maximum(abs, x .- y)
-            iszero(d) ? big(0.0) : d / m
+            d = maximum(abs, big.(entries(a[k])) .- big.(entries(b[k])))
+            m, top = largest(k), maximum(largest(j) for j in keys(b) if order(j) == order(k))
+            iszero(d) ? big(0.0) : d / (m <= big"1e-50" * top ? top : m)
         end
     end
     functional(r, T) = math_functional(Val(r.name), T)

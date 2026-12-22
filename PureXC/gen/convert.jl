@@ -18,7 +18,8 @@ using PureTaylor: besseli0, besseli1, besselk0, besselk1, dilog, erf, erfc, erfc
 using StrictMode: @strict_policy
 
 include("check_math.jl")
-using .CheckMath: Doc, Table, Item
+using .CheckMath: Doc, Table, Item, Tree, concat, is_call, joined, last_part, path_to, print_line, read_tree, symbol
+import .CheckMath: part
 
 export convert_all, NotGenerated
 
@@ -31,7 +32,7 @@ struct NotGenerated <: Exception
     path::String
     msg::String
 end
-Base.showerror(io::Base.IO, e::NotGenerated) = print(io, "convert: ", e.path, ": ", e.msg)
+Base.showerror(io::Base.IO, e::NotGenerated) = write(io, concat("convert: ", e.path, ": ", e.msg))
 
 # --- files ----------------------------------------------------------------------------------------
 
@@ -122,7 +123,7 @@ function merge_hints!(doc::Doc, path::String)::Dict{Symbol, Limit}
     isfile(path) || return limits
     errs = String[]
     hints = CheckMath.read_doc!(errs, read(path, String))
-    isempty(errs) || throw(NotGenerated(path, join(errs, "; ")))
+    isempty(errs) || throw(NotGenerated(path, joined(errs, "; ")))
     for t in sorted_keys(hints)
         if isempty(t)
             continue
@@ -130,12 +131,12 @@ function merge_hints!(doc::Doc, path::String)::Dict{Symbol, Limit}
             merge!(get!(doc, t, Table()), hints[t])
         elseif startswith(t, "limit.")
             e = texts(hints, t)
-            all(k -> haskey(e, k), ("variable", "switch", "series")) || throw(NotGenerated(path, "[$t] needs variable, switch and series"))
+            all(k -> haskey(e, k), ("variable", "switch", "series")) || throw(NotGenerated(path, concat("[", t, "] needs variable, switch and series")))
             side = get(e, "side", "below")
-            side == "below" || side == "above" || throw(NotGenerated(path, "[$t].side is `below` or `above`"))
+            side == "below" || side == "above" || throw(NotGenerated(path, concat("[", t, "].side is `below` or `above`")))
             limits[Symbol(t[7:end])] = Limit(Symbol(e["variable"]), e["switch"], e["series"], side == "above")
         else
-            throw(NotGenerated(path, "a hints file has no table [$t]"))
+            throw(NotGenerated(path, concat("a hints file has no table [", t, "]")))
         end
     end
     return limits
@@ -143,11 +144,11 @@ end
 
 # The math file `path` ("gga/pbe_x") below `root`, checked, with the hints of `hints`/<name>.toml.
 function read_file(root::String, hints::String, path::String)::MathFile
-    file = joinpath(root, path * ".toml")
+    file = path_to(root, concat(path, ".toml"))
     errs = CheckMath.check_math(file)
-    isempty(errs) || throw(NotGenerated(path, join(errs, "; ")))
+    isempty(errs) || throw(NotGenerated(path, joined(errs, "; ")))
     doc = CheckMath.read_doc!(errs, read(file, String))
-    hint = joinpath(hints, basename(path) * ".toml")
+    hint = path_to(hints, concat(last_part(path), ".toml"))
     limits = merge_hints!(doc, hint)
     if isfile(hint)
         # The checker knows no hint calls: they pass as components.
@@ -155,7 +156,7 @@ function read_file(root::String, hints::String, path::String)::MathFile
         extended[""] = copy(doc[""])
         extended[""]["use"] = Item(:strings, "", 0, vcat(top_list(doc, "use"), String[String(h) for h in HINT_CALLS]))
         CheckMath.check_doc!(errs, extended, file)
-        isempty(errs) || throw(NotGenerated(path, "with its hints: " * join(errs, "; ")))
+        isempty(errs) || throw(NotGenerated(path, concat("with its hints: ", joined(errs, "; "))))
     end
     d = haskey(doc[""], "dimension") ? doc[""]["dimension"].number : 3
     variants = String[t[9:end] for t in sorted_keys(doc) if startswith(t, "variant.")]
@@ -180,9 +181,18 @@ function all_texts(f::MathFile)::Vector{String}
     return out
 end
 # Whether the expression `text` calls the function or component `f`.
-has_call(text::String, f::Symbol)::Bool = occursin(Regex(string("(^|[^A-Za-z0-9_])", f, "\\(")), text)
+has_call(text::String, f::Symbol)::Bool = occursin(Regex(concat("(^|[^A-Za-z0-9_])", f, "\\(")), text)
 
 # --- the graph ------------------------------------------------------------------------------------
+
+# A number with all its digits: d.ddd…e±xx without trailing zeros.
+function decimal_text(v::BigFloat)::String
+    s = Base.MPFR.string_mpfr(v, "%.Re")
+    i = findfirst('e', s)
+    isnothing(i) && return s
+    return concat(rstrip(rstrip(s[1:prevind(s, i)], '0'), '.'), s[i:end])
+end
+part(x::BigFloat)::String = decimal_text(x)
 
 # A node of the expression graph. `op` is one of
 #   :const     a number (`Graph.values`), with p/q its exact value where q > 0
@@ -236,13 +246,13 @@ sign_of(v::BigFloat)::Int = v > 0 ? 2 : v < 0 ? -2 : 1
 
 function number!(g::Graph, v::BigFloat)::Int
     isinteger(v) && abs(v) < 10^9 && return number!(g, Int(v), 1)
-    return intern!(g, string("c:", v), Node(:const, :none, Int[], 0, 0, 0, sign_of(v), Int[]), v)
+    return intern!(g, concat("c:", v), Node(:const, :none, Int[], 0, 0, 0, sign_of(v), Int[]), v)
 end
 function number!(g::Graph, p::Int, q::Int)::Int
     d = gcd(p, q) * (q < 0 ? -1 : 1)
     a, b = p ÷ d, q ÷ d
     v = BigFloat(a) / b
-    return intern!(g, string("r:", a, "/", b), Node(:const, :none, Int[], a, b, 0, sign_of(v), Int[]), v)
+    return intern!(g, concat("r:", a, "/", b), Node(:const, :none, Int[], a, b, 0, sign_of(v), Int[]), v)
 end
 # The exact rational a/b where it is small enough to be kept as one, else the number v.
 function rational!(g::Graph, a::BigInt, b::BigInt, v::BigFloat)::Int
@@ -254,7 +264,7 @@ end
 both_exact(g::Graph, a::Int, b::Int)::Bool = g.nodes[a].q > 0 && g.nodes[b].q > 0
 
 function node!(g::Graph, op::Symbol, name::Symbol, args::Vector{Int}, p::Int, q::Int, level::Int, sign::Int, bound::Vector{Int})::Int
-    key = string(op, ':', name, ':', p, '/', q, ':', sign, ':', join(args, ','))
+    key = concat(op, ':', name, ':', p, '/', q, ':', sign, ':', joined(args, ","))
     return intern!(g, key, Node(op, name, args, p, q, level, sign, bound), BigFloat(0))
 end
 # A node whose level and bound variables are those of its arguments, the level at least `least`.
@@ -269,7 +279,7 @@ function node!(g::Graph, op::Symbol, name::Symbol, args::Vector{Int}, sign::Int;
 end
 leaf!(g::Graph, op::Symbol, name::Symbol, level::Int, sign::Int; p::Int = 0)::Int = node!(g, op, name, Int[], p, 0, level, sign, Int[])
 function bound!(g::Graph, name::Symbol, sign::Int, kind::Int)::Int
-    key = string("bound:", name, ':', sign, ':', kind)
+    key = concat("bound:", name, ':', sign, ':', kind)
     haskey(g.index, key) && return g.index[key]
     return intern!(g, key, Node(:bound, name, Int[], kind, 0, 1, sign, [length(g.nodes) + 1]), BigFloat(0))
 end
@@ -766,7 +776,9 @@ function lower_text!(st::State, c::Context, text::String, own::Bool)::Int
         iszero(st.g.nodes[id].q) && get!(st.constant_texts, id, text)
         return id
     end
-    return lower!(st, c, Meta.parse(text), own)
+    x = read_tree(text)
+    isnothing(x) && return fail(st, concat("`", text, "` does not parse"))
+    return lower!(st, c, x, own)
 end
 
 # The node of the raw input `name`. Its leaf has the input's name where the file's expressions see that input,
@@ -781,7 +793,7 @@ function raw_input!(st::State, c::Context, name::Symbol)::Int
         startswith(s, "tau") && (st.needs[] |= TAU)
         c.kind === :polarized && (startswith(s, "sigma_") || startswith(s, "lapl") || startswith(s, "tau_")) && (st.joint[] = true)
     end
-    return leaf!(st.g, :leaf, name === :zeta || name in st.visible ? name : Symbol('_', name), 2, raw_sign(name))
+    return leaf!(st.g, :leaf, name === :zeta || name in st.visible ? name : symbol('_', name), 2, raw_sign(name))
 end
 
 # The node of the input `name` of the format, whatever the file calls its own entries.
@@ -791,7 +803,7 @@ function input!(st::State, c::Context, name::Symbol)::Int
     tail = suffix_of(name)
     id = if c.kind === :numbers
         text = number_formula(st, name)
-        isempty(text) && return fail(st, "no number is given for the input `$name`")
+        isempty(text) && return fail(st, concat("no number is given for the input `", name, "`"))
         lower_text!(st, c, text, false)
     elseif is_value(c)
         # In `lda_x` the argument is n itself.
@@ -823,7 +835,7 @@ end
 function visible_input!(st::State, c::Context, name::Symbol)::Int
     if c.kind === :channel
         frame = st.file.frame
-        (frame === :gga_x || frame === :gga_k || frame === :mgga_x) && (name === :s || name === :alpha) && return input!(st, c, Symbol(name, :_s))
+        (frame === :gga_x || frame === :gga_k || frame === :mgga_x) && (name === :s || name === :alpha) && return input!(st, c, symbol(name, :_s))
         frame === :lda_x && name === :n && return multiply!(st.g, number!(st.g, 2, 1), input!(st, c, :n_s))
     end
     return input!(st, c, name)
@@ -832,7 +844,7 @@ end
 # The number a string of numbers alone stands for.
 function number_value(st::State, text::String)::BigFloat
     id = lower_text!(st, Context(:numbers), text, true)
-    is_number(st.g, id) || return fail(st, "`$text` is not a number that can be formed at conversion")
+    is_number(st.g, id) || return fail(st, concat("`", text, "` is not a number that can be formed at conversion"))
     return st.g.values[id]
 end
 
@@ -842,7 +854,7 @@ function parameter_sign(st::State, name::String)::Int
     name in top_list(st.file.doc, "external") && return 0
     values = String[st.params[name]]
     for v in st.file.variants
-        t = table(st.file.doc, "variant." * v)
+        t = table(st.file.doc, concat("variant.", v))
         haskey(t, name) && push!(values, t[name].text)
     end
     for f in sorted_keys(st.library.files), c in st.library.files[f].components, (k, text) in c.params
@@ -863,10 +875,10 @@ function label!(st::State, c::Context, id::Int, name::Symbol)::Int
     if is_low(st.g, id)
         # An entry can depend on parameters alone at ζ = 0 and on the inputs elsewhere, where a local variable has
         # its name: the value in `params` has another one.
-        n.op === :param || is_number(st.g, id) || get!(st.low_names, id, Symbol('_', name, "_p"))
+        n.op === :param || is_number(st.g, id) || get!(st.low_names, id, symbol('_', name, "_p"))
     elseif n.op !== :leaf
         get!(c.labels, id, name)
-        n.op === :scaled && st.g.nodes[n.args[2]].op !== :leaf && get!(c.labels, n.args[2], Symbol('_', name, '_'))
+        n.op === :scaled && st.g.nodes[n.args[2]].op !== :leaf && get!(c.labels, n.args[2], symbol('_', name, '_'))
     end
     return id
 end
@@ -923,19 +935,19 @@ function channel_value!(st::State, c::Context, name::Symbol)::Int
     c.kind === :numbers && return channel_number!(st, c, stem, tail)
     if c.kind === :channel
         k = component(st, stem)
-        (tail === :_s && k > 0) || return fail(st, "undefined name `$name`")
+        (tail === :_s && k > 0) || return fail(st, concat("undefined name `", name, "`"))
         isempty(st.file.components[k].inputs) || return fail(st, "the channel value of a component with replaced inputs is not generated")
         need_component!(st, c, k)
         args = has_opposite(st.file.components[k]) ? [same_spin!(st, stem)] : Int[]
         return node!(st.g, :channel, stem, args, 0; least = 2)
     end
-    is_point(c) || return fail(st, "`$name` is used where no channel is known")
-    inner = name!(st, st.channel, Symbol(stem, :_s))
+    is_point(c) || return fail(st, concat("`", name, "` is used where no channel is known"))
+    inner = name!(st, st.channel, symbol(stem, :_s))
     is_low(st.g, inner) && return inner
     stem in st.exports || push!(st.exports, stem)
     b = tail === :_b && c.kind === :polarized
     c.kind === :polarized && (st.joint[] = true)
-    return leaf!(st.g, :leaf, Symbol(stem, b ? :_b : :_a), 2, node_sign(st.g, inner); p = b ? 2 : 1)
+    return leaf!(st.g, :leaf, symbol(stem, b ? :_b : :_a), 2, node_sign(st.g, inner); p = b ? 2 : 1)
 end
 
 # The names of `c` that hold given numbers: the parameters and the components.
@@ -945,15 +957,15 @@ function given_names(st::State, c::Context)::Dict{Symbol, Int}
 end
 # The number of the entry <stem>_s of [spin] for the channel `tail`.
 function channel_number!(st::State, c::Context, stem::Symbol, tail::Symbol)::Int
-    entry = Symbol(stem, :_s)
-    (tail !== :_s && haskey(st.spin, String(entry))) || return fail(st, "undefined name `$stem$tail`")
+    entry = symbol(stem, :_s)
+    (tail !== :_s && haskey(st.spin, String(entry))) || return fail(st, concat("undefined name `", stem, tail, "`"))
     inner = Context(:numbers)
     for (from, to) in ((c.inputs, inner.inputs), (given_names(st, c), inner.names)), (k, i) in from
         param = haskey(st.params, String(k))
         # What is given for a channel under _s belongs to the entries of one channel, not to `tail`.
         param || suffix_of(k) !== :_s || continue
         renamed = !param && suffix_of(k) === tail
-        to[renamed ? Symbol(stem_of(k), :_s) : k] = i
+        to[renamed ? symbol(stem_of(k), :_s) : k] = i
     end
     return name!(st, inner, entry)
 end
@@ -967,10 +979,10 @@ has_opposite(k::Component)::Bool = k.of in OPPOSITE_KERNELS && isempty(k.params)
 same_spin!(st::State, name::Symbol)::Int = node!(st.g, :same, name, [input!(st, st.channel, :n_s)], 0; least = 2)
 # The same as the total part reads it from the channel α or β.
 function same_spin_of!(st::State, name::Symbol, tail::Symbol)::Int
-    stem = Symbol(:_same_, name)
-    st.channel.names[Symbol(stem, :_s)] = same_spin!(st, name)
+    stem = symbol(:_same_, name)
+    st.channel.names[symbol(stem, :_s)] = same_spin!(st, name)
     stem in st.exports || push!(st.exports, stem)
-    return leaf!(st.g, :leaf, Symbol(stem, tail), 2, 0; p = tail === :_b ? 2 : 1)
+    return leaf!(st.g, :leaf, symbol(stem, tail), 2, 0; p = tail === :_b ? 2 : 1)
 end
 
 # The constructor of the hand-written functional that serves as the component, "" for one from its math file: a
@@ -984,11 +996,11 @@ end
 
 function component_info(st::State, k::Component)::Info
     isempty(kernel_of(st.file, k)) || return Info(KERNELS[k.of][2], :functional, k.of in ZETA_KERNELS)
-    haskey(st.library.owner, k.of) || return fail(st, "the component `$(k.of)` has no math file, and no hand-written functional serves here")
+    haskey(st.library.owner, k.of) || return fail(st, concat("the component `", k.of, "` has no math file, and no hand-written functional serves here"))
     file = st.library.owner[k.of]
-    haskey(st.library.infos, file) || return fail(st, "the component `$(k.of)` is not generated")
+    haskey(st.library.infos, file) || return fail(st, concat("the component `", k.of, "` is not generated"))
     info = st.library.infos[file]
-    info.form === :potential && return fail(st, "the component `$(k.of)` is a potential")
+    info.form === :potential && return fail(st, concat("the component `", k.of, "` is a potential"))
     return info
 end
 
@@ -1024,7 +1036,7 @@ function component_particle!(st::State, c::Context, name::Symbol)::Int
         isempty(kernel_of(st.file, comp)) && st.library.files[st.library.owner[comp.of]].frame === :gga_c && push!(args, input!(st, c, :t))
         return component_value!(st, c, name, args)
     end
-    is_point(c) || return fail(st, "the energy of the component `$name` is used where no point is known")
+    is_point(c) || return fail(st, concat("the energy of the component `", name, "` is used where no point is known"))
     info = need_component!(st, c, k)
     args = Int[]
     if !isempty(comp.inputs)
@@ -1050,7 +1062,7 @@ function component_value!(st::State, c::Context, name::Symbol, args::Vector{Int}
     comp = st.file.components[k]
     if c.kind === :numbers
         # The number that stands for the component, made to depend on ζ.
-        haskey(c.names, name) || return fail(st, "no number is given for the component `$name`")
+        haskey(c.names, name) || return fail(st, concat("no number is given for the component `", name, "`"))
         length(args) < 2 && return c.names[name]
         return multiply!(st.g, c.names[name], add!(st.g, [one!(st.g), multiply!(st.g, number!(st.g, -1, 2), args[2])]))
     end
@@ -1059,7 +1071,7 @@ function component_value!(st::State, c::Context, name::Symbol, args::Vector{Int}
     frame = isempty(kernel_of(st.file, comp)) ? st.library.files[st.library.owner[comp.of]].frame : :lda_c
     frame === :general && length(args) == 2 && (frame = :lda_c)
     wanted = frame in (:lda_x, :gga_x, :gga_k) ? 1 : frame in (:lda_c, :mgga_x) ? 2 : frame === :gga_c ? 3 : 0
-    length(args) == wanted || return fail(st, "the component `$name` cannot be called with $(length(args)) arguments")
+    length(args) == wanted || return fail(st, concat("the component `", name, "` cannot be called with ", length(args), " arguments"))
     out = if frame === :lda_x
         [args[1]]
     elseif frame === :gga_x || frame === :gga_k
@@ -1082,22 +1094,16 @@ function zeta_argument!(st::State, c::Context, x::Int)::Int
     return node!(st.g, :call, :zeta_of, [x, leaf!(st.g, :leaf, :_eps, 2, 2)], 0)
 end
 
-is_call(x::Expr, f::Symbol, n::Int)::Bool = x.head === :call && length(x.args) == n + 1 && x.args[1] === f
-
 # The component c where x is n * c - c_a - c_b and c has a form of that without cancellation, else :none.
-function opposite_component(st::State, c::Context, x::Expr)::Symbol
+function opposite_component(st::State, c::Context, x::Tree)::Symbol
     is_point(c) && is_call(x, :-, 2) || return :none
-    y, eb = x.args[2], x.args[3]
-    y isa Expr || return :none
-    (is_call(y, :-, 2) && eb isa Symbol) || return :none
-    p, ea = y.args[2], y.args[3]
-    p isa Expr || return :none
-    (is_call(p, :*, 2) && ea isa Symbol) || return :none
-    a, b = p.args[2], p.args[3]
-    a isa Symbol || return :none
-    b isa Symbol || return :none
+    y, eb = x.args[1], x.args[2]
+    is_call(y, :-, 2) || return :none
+    p, ea = y.args[1], y.args[2]
+    is_call(p, :*, 2) && all(t -> t.kind === :name, p.args) && ea.kind === :name && eb.kind === :name || return :none
+    a, b = p.args[1].name, p.args[2].name
     name = a === :n ? b : b === :n ? a : :none
-    (ea === Symbol(name, :_a) && eb === Symbol(name, :_b)) || return :none
+    (ea.name === symbol(name, :_a) && eb.name === symbol(name, :_b)) || return :none
     k = component(st, name)
     iszero(k) && return :none
     return has_opposite(st.file.components[k]) ? name : :none
@@ -1107,19 +1113,16 @@ end
 
 # The node of the expression tree `x`, which has passed the checker: `own` for an expression of the file, false
 # for one of the input tables, whose names are inputs.
-function lower!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
-    if x isa Integer
-        return number!(st.g, BigFloat(x))
-    elseif x isa Symbol
-        x === :pi && return number!(st.g, BigFloat(pi))
-        return own ? name!(st, c, x) : input!(st, c, x)
-    elseif !isempty(CheckMath.wide_integer(x))
-        return number!(st.g, BigFloat(CheckMath.wide_integer(x)))
-    elseif !(x isa Expr)
+function lower!(st::State, c::Context, x::Tree, own::Bool)::Int
+    if x.kind === :integer
+        return number!(st.g, BigFloat(x.text))
+    elseif x.kind === :name
+        x.name === :pi && return number!(st.g, BigFloat(pi))
+        return own ? name!(st, c, x.name) : input!(st, c, x.name)
+    elseif x.kind !== :call
         return fail(st, "an expression holds a node the converter does not know")
     end
-    f = x.args[1]
-    f isa Symbol || return fail(st, "an expression holds a call the converter does not know")
+    f = x.name
     g = st.g
     if f === :+
         return add!(g, arguments!(st, c, x, own, 1))
@@ -1133,25 +1136,23 @@ function lower!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
         end
         return p
     elseif f === :/ || f === :(//)
-        a, b = lower!(st, c, x.args[2], own), lower!(st, c, x.args[3], own)
+        a, b = lower!(st, c, x.args[1], own), lower!(st, c, x.args[2], own)
         is_exact(g, b, 0) && return fail(st, "an expression divides by zero")
         return divide!(g, a, b)
     elseif f === :^
-        return general_power!(g, lower!(st, c, x.args[2], own), lower!(st, c, x.args[3], own))
+        return general_power!(g, lower!(st, c, x.args[1], own), lower!(st, c, x.args[2], own))
     elseif f === :ifelse
-        t = x.args[2]
-        t isa Expr || return fail(st, "the condition of `ifelse` is not a comparison")
-        op = t.args[1]
-        op isa Symbol || return fail(st, "the condition of `ifelse` is not a comparison")
-        u, v = lower!(st, c, t.args[2], own), lower!(st, c, t.args[3], own)
-        return select!(g, op, u, v, lower!(st, c, x.args[3], own), lower!(st, c, x.args[4], own))
+        t = x.args[1]
+        t.kind === :call && length(t.args) == 2 || return fail(st, "the condition of `ifelse` is not a comparison")
+        u, v = lower!(st, c, t.args[1], own), lower!(st, c, t.args[2], own)
+        return select!(g, t.name, u, v, lower!(st, c, x.args[2], own), lower!(st, c, x.args[3], own))
     elseif f === :min || f === :max
-        return extreme!(g, f, lower!(st, c, x.args[2], own), lower!(st, c, x.args[3], own))
+        return extreme!(g, f, lower!(st, c, x.args[1], own), lower!(st, c, x.args[2], own))
     elseif f === :poly
         return polynomial!(st, c, x, own)
     elseif f === :poly2 || f === :legendre || f === :legendre2
         args = Int[]
-        for i in 2:(length(x.args) - 1)
+        for i in 1:(length(x.args) - 1)
             push!(args, lower!(st, c, x.args[i], own))
         end
         push!(args, array!(st, x.args[end]))
@@ -1161,23 +1162,23 @@ function lower!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
     elseif f === :root || f === :integral
         return implicit!(st, c, x, own, f)
     elseif f in HINT_CALLS
-        return call!(g, f, lower!(st, c, x.args[2], own))
+        return call!(g, f, lower!(st, c, x.args[1], own))
     elseif component(st, f) > 0
         return component_value!(st, c, f, arguments!(st, c, x, own, 1))
     end
-    return call!(g, f, lower!(st, c, x.args[2], own))
+    return call!(g, f, lower!(st, c, x.args[1], own))
 end
 
-function arguments!(st::State, c::Context, x::Expr, own::Bool, from::Int)::Vector{Int}
+function arguments!(st::State, c::Context, x::Tree, own::Bool, from::Int)::Vector{Int}
     out = Int[]
-    for i in (from + 1):length(x.args)
+    for i in from:length(x.args)
         push!(out, lower!(st, c, x.args[i], own))
     end
     return out
 end
 
-function difference!(st::State, c::Context, x::Expr, own::Bool)::Int
-    length(x.args) == 2 && return negate!(st.g, lower!(st, c, x.args[2], own))
+function difference!(st::State, c::Context, x::Tree, own::Bool)::Int
+    isone(length(x.args)) && return negate!(st.g, lower!(st, c, x.args[1], own))
     o = own ? opposite_component(st, c, x) : :none
     if o !== :none
         need_component!(st, c, component(st, o))
@@ -1185,18 +1186,18 @@ function difference!(st::State, c::Context, x::Expr, own::Bool)::Int
         b = c.kind === :polarized ? :_b : :_a
         return node!(st.g, :opposite, o, [same_spin_of!(st, o, :_a), same_spin_of!(st, o, b)], 0; least = 2)
     end
-    a = lower!(st, c, x.args[2], own)
-    return add!(st.g, [a, negate!(st.g, lower!(st, c, x.args[3], own))])
+    a = lower!(st, c, x.args[1], own)
+    return add!(st.g, [a, negate!(st.g, lower!(st, c, x.args[2], own))])
 end
 
-is_array(st::State, @nospecialize(name))::Bool = name isa Symbol && haskey(table(st.file.doc, "params.arrays"), String(name))
-array!(st::State, @nospecialize(name))::Int = name isa Symbol ? leaf!(st.g, :array, name, 1, 0) : fail(st, "an array function takes the name of an array")
+is_array(st::State, x::Tree)::Bool = x.kind === :name && haskey(table(st.file.doc, "params.arrays"), String(x.name))
+array!(st::State, x::Tree)::Int = x.kind === :name ? leaf!(st.g, :array, x.name, 1, 0) : fail(st, "an array function takes the name of an array")
 
-function polynomial!(st::State, c::Context, x::Expr, own::Bool)::Int
-    v = lower!(st, c, x.args[2], own)
-    is_list = length(x.args) == 3 && is_array(st, x.args[3])
-    is_list && c.kind !== :numbers && return node!(st.g, :poly, :none, [v, array!(st, x.args[3])], 0)
-    cs = is_list ? array_numbers(st, x.args[3]) : arguments!(st, c, x, own, 2)
+function polynomial!(st::State, c::Context, x::Tree, own::Bool)::Int
+    v = lower!(st, c, x.args[1], own)
+    is_list = length(x.args) == 2 && is_array(st, x.args[2])
+    is_list && c.kind !== :numbers && return node!(st.g, :poly, :none, [v, array!(st, x.args[2])], 0)
+    cs = is_list ? array_numbers(st, x.args[2].name) : arguments!(st, c, x, own, 2)
     if is_number(st.g, v) || length(cs) <= 2
         # Horner's rule on the graph.
         p = cs[end]
@@ -1218,7 +1219,7 @@ array_numbers(st::State, name::Symbol)::Vector{Int} =
 function array_lists(f::MathFile, name::String)::Vector{Vector{String}}
     lists = Vector{String}[table(f.doc, "params.arrays")[name].list]
     for v in f.variants
-        t = table(f.doc, "variant." * v)
+        t = table(f.doc, concat("variant.", v))
         haskey(t, name) && push!(lists, t[name].list)
     end
     return lists
@@ -1231,68 +1232,66 @@ function is_exponent_array(st::State, name::Symbol)::Bool
         v = number_value(st, text)
         isinteger(v) && 0 <= v <= 64 || return false
     end
-    return all(e -> occursin(CheckMath.DECIMAL, e) || exponent_only(Meta.parse(e), name, false), all_texts(st.file))
+    return all(e -> occursin(CheckMath.DECIMAL, e) || exponent_only(read_tree(e), name, false), all_texts(st.file))
 end
 # Whether `name` occurs in `x` only as the exponent of `^` or in the list of arrays of a `sum`, or not at all.
-function exponent_only(@nospecialize(x), name::Symbol, allowed::Bool)::Bool
-    x === name && return allowed
-    x isa Expr || return true
-    f = x.args[1]
-    for i in 2:length(x.args)
-        exponent_only(x.args[i], name, (f === :^ && i == 3) || (f === :sum && i >= 3)) || return false
+exponent_only(::Nothing, ::Symbol, ::Bool)::Bool = true
+function exponent_only(x::Tree, name::Symbol, allowed::Bool)::Bool
+    x.kind === :name && x.name === name && return allowed
+    for i in eachindex(x.args)
+        exponent_only(x.args[i], name, (x.name === :^ && i == 2) || (x.name === :sum && i >= 2)) || return false
     end
     return true
 end
 
-function sum!(st::State, c::Context, x::Expr, own::Bool)::Int
+function sum!(st::State, c::Context, x::Tree, own::Bool)::Int
     outer = copy(c.bound)
     c.kind === :numbers && return sum_number!(st, c, x, own, outer)
     ids = Int[]
     args = Int[]
-    for i in 3:length(x.args)
-        name = x.args[i]
-        name isa Symbol || return fail(st, "`sum` takes the names of arrays")
+    for i in 2:length(x.args)
+        x.args[i].kind === :name || return fail(st, "`sum` takes the names of arrays")
+        name = x.args[i].name
         id = bound!(st.g, name, 0, is_exponent_array(st, name) ? 1 : 2)
         push!(ids, id)
-        push!(args, array!(st, name))
+        push!(args, array!(st, x.args[i]))
         c.bound[name] = id
     end
-    inner = lower!(st, c, x.args[2], own)
+    inner = lower!(st, c, x.args[1], own)
     empty!(c.bound)
     merge!(c.bound, outer)
     return closed!(st.g, :sum, vcat([inner], args), ids)
 end
 
-function sum_number!(st::State, c::Context, x::Expr, own::Bool, outer::Dict{Symbol, Int})::Int
-    names = Symbol[a for a in x.args[3:end] if a isa Symbol]
+function sum_number!(st::State, c::Context, x::Tree, own::Bool, outer::Dict{Symbol, Int})::Int
+    names = Symbol[a.name for a in x.args[2:end]]
     lists = Vector{Int}[array_numbers(st, a) for a in names]
     terms = Int[]
     for k in eachindex(lists[1])
         for (a, l) in zip(names, lists)
             c.bound[a] = l[k]
         end
-        push!(terms, lower!(st, c, x.args[2], own))
+        push!(terms, lower!(st, c, x.args[1], own))
     end
     empty!(c.bound)
     merge!(c.bound, outer)
     return add!(st.g, terms)
 end
 
-function end_point!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
-    x === :inf && return leaf!(st.g, :param, :_inf, 1, 2)
-    x isa Expr && is_call(x, :-, 1) && x.args[2] === :inf && return leaf!(st.g, :param, :_minus_inf, 1, -2)
+function end_point!(st::State, c::Context, x::Tree, own::Bool)::Int
+    x.kind === :name && x.name === :inf && return leaf!(st.g, :param, :_inf, 1, 2)
+    is_call(x, :-, 1) && x.args[1].kind === :name && x.args[1].name === :inf && return leaf!(st.g, :param, :_minus_inf, 1, -2)
     return lower!(st, c, x, own)
 end
 
 # The zero of `root` in numbers, by bisection to the precision in force. An infinite end is replaced as in
 # `_math_root_value`; an end where the expression has no value has the sign opposite to that of the other.
-function root_number!(st::State, c::Context, x::Expr, own::Bool, lo::Int, hi::Int)::Int
-    g, unknown = st.g, x.args[2]
-    unknown isa Symbol || return fail(st, "the first argument of `root` is a name")
-    v = unknown::Symbol
+function root_number!(st::State, c::Context, x::Tree, own::Bool, lo::Int, hi::Int)::Int
+    g, v = st.g, x.args[1].name
+    x.args[1].kind === :name || return fail(st, "the first argument of `root` is a name")
     function h(y::BigFloat)::BigFloat
         c.bound[v] = number!(g, y)
-        i = lower!(st, c, x.args[5], own)
+        i = lower!(st, c, x.args[4], own)
         return is_number(g, i) ? g.values[i] : BigFloat(NaN)
     end
     a = is_number(g, lo) ? g.values[lo] : is_number(g, hi) ? g.values[hi] - 1 : BigFloat(-1)
@@ -1317,17 +1316,17 @@ function root_number!(st::State, c::Context, x::Expr, own::Bool, lo::Int, hi::In
     return number!(g, (a + b) / 2)
 end
 
-function implicit!(st::State, c::Context, x::Expr, own::Bool, f::Symbol)::Int
-    lo, hi = end_point!(st, c, x.args[3], own), end_point!(st, c, x.args[4], own)
+function implicit!(st::State, c::Context, x::Tree, own::Bool, f::Symbol)::Int
+    lo, hi = end_point!(st, c, x.args[2], own), end_point!(st, c, x.args[3], own)
     c.kind === :numbers && f === :root && return root_number!(st, c, x, own, lo, hi)
     sl, sh = node_sign(st.g, lo), node_sign(st.g, hi)
     # The points of an integral lie inside the interval; the zero of `root` may lie at an end.
     s = sl >= 1 ? (f === :integral ? 2 : sl) : sh <= -1 ? -1 : 0
-    v = x.args[2]
-    v isa Symbol || return fail(st, "the first argument of `$f` is a name")
+    v = x.args[1].name
+    x.args[1].kind === :name || return fail(st, concat("the first argument of `", f, "` is a name"))
     id = bound!(st.g, v, s, 0)
     c.bound[v] = id
-    inner = lower!(st, c, x.args[5], own)
+    inner = lower!(st, c, x.args[4], own)
     delete!(c.bound, v)
     return closed!(st.g, f, [inner, lo, hi, id], [id])
 end

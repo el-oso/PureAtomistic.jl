@@ -10,7 +10,7 @@ struct Text
     s::String
     prec::Int
 end
-parens(t::Text, least::Int)::String = t.prec >= least ? t.s : string('(', t.s, ')')
+parens(t::Text, least::Int)::String = t.prec >= least ? t.s : concat('(', t.s, ')')
 
 # One function while it is written: `names` holds the nodes that a local variable holds, `used` the names
 # referred to since it was last emptied. `low` is true while the values derived from the parameters are written,
@@ -50,7 +50,7 @@ function constant_name!(st::State, i::Int)::Symbol
     i in st.used_constants || push!(st.used_constants, i)
     haskey(st.constant_names, i) && return st.constant_names[i]
     n = st.g.nodes[i]
-    name = n.q > 0 ? Symbol("_r", n.p < 0 ? "m" : "", abs(n.p), '_', n.q) : Symbol("_c", count(j -> iszero(st.g.nodes[j].q), st.used_constants))
+    name = n.q > 0 ? symbol("_r", n.p < 0 ? "m" : "", abs(n.p), '_', n.q) : symbol("_c", count(j -> iszero(st.g.nodes[j].q), st.used_constants))
     st.constant_names[i] = name
     return name
 end
@@ -59,14 +59,14 @@ end
 function derived_name!(st::State, i::Int)::Symbol
     i in st.derived || push!(st.derived, i)
     haskey(st.low_names, i) && return st.low_names[i]
-    name = Symbol("_q", length(st.derived))
+    name = symbol("_q", length(st.derived))
     st.low_names[i] = name
     return name
 end
 
 function number_text(e::Emitter, i::Int)::Text
     n = e.st.g.nodes[i]
-    isone(n.q) && return Text(string(n.p), n.p < 0 ? 1 : 4)
+    isone(n.q) && return Text(concat(n.p), n.p < 0 ? 1 : 4)
     return use!(e, constant_name!(e.st, i))
 end
 
@@ -95,7 +95,7 @@ function argument(e::Emitter, i::Int)::String
     t = ref(e, i)
     is_number(e.st.g, i) && isone(e.st.g.nodes[i].q) || return t.s
     use!(e, :_R)
-    return string("convert(_R, ", t.s, ")")
+    return concat("convert(_R, ", t.s, ")")
 end
 
 # Whether the coefficient c of parameters alone has a negative number as a factor.
@@ -124,17 +124,17 @@ function sum_text(e::Emitter, args::Vector{Int})::Text
     for (k, i) in pairs(args)
         minus, t = signed_term(e, i)
         if isone(k)
-            print(io, minus ? "-" : "", minus ? parens(t, 2) : t.s)
+            write(io, concat(minus ? "-" : "", minus ? parens(t, 2) : t.s))
         else
-            print(io, minus ? " - " : " + ", parens(t, 2))
+            write(io, concat(minus ? " - " : " + ", parens(t, 2)))
         end
     end
     return Text(String(take!(io)), 1)
 end
 
-product_text(a::Text, b::Text)::Text = Text(string(parens(a, 3), " * ", parens(b, 3)), 2)
-quotient_text(a::Text, b::Text)::Text = Text(string(parens(a, 2), " / ", parens(b, 3)), 2)
-call_text(f::String, args::Vector{String})::Text = Text(string(f, '(', join(args, ", "), ')'), 4)
+product_text(a::Text, b::Text)::Text = Text(concat(parens(a, 3), " * ", parens(b, 3)), 2)
+quotient_text(a::Text, b::Text)::Text = Text(concat(parens(a, 2), " / ", parens(b, 3)), 2)
+call_text(f::String, args::Vector{String})::Text = Text(concat(f, '(', joined(args, ", "), ')'), 4)
 
 function power_text(e::Emitter, i::Int)::Text
     g = e.st.g
@@ -143,14 +143,14 @@ function power_text(e::Emitter, i::Int)::Text
     positive = node_sign(g, n.args[1]) == 2
     p, q = n.p, n.q
     if e.low
-        isone(q) && return Text(string(parens(x, 4), '^', p < 0 ? "($p)" : "$p"), 3)
+        isone(q) && return Text(concat(parens(x, 4), '^', p < 0 ? concat("(", p, ")") : concat(p)), 3)
         p == 1 && q == 2 && return call_text("sqrt", [x.s])
         p == 1 && q == 3 && return call_text("cbrt", [x.s])
-        return call_text("_math_low_power", [x.s, "$p", "$q"])
+        return call_text("_math_low_power", [x.s, concat(p), concat(q)])
     elseif isone(q)
         p == -1 && return call_text("inv", [x.s])
-        p > 0 && return Text(string(parens(x, 4), '^', p), 3)
-        return positive ? call_text("_math_rpow", [x.s, "Val($p)", "Val(1)"]) : call_text("inv", [string(parens(x, 4), '^', -p)])
+        p > 0 && return Text(concat(parens(x, 4), '^', p), 3)
+        return positive ? call_text("_math_rpow", [x.s, concat("Val(", p, ")"), "Val(1)"]) : call_text("inv", [concat(parens(x, 4), '^', -p)])
     elseif q == 2 && p == 1
         return call_text("fast_sqrt", [x.s])
     elseif q == 3 && p == 1
@@ -158,7 +158,7 @@ function power_text(e::Emitter, i::Int)::Text
     elseif q == 3 && p == -1 && positive
         return call_text("fast_invcbrt", [x.s])
     end
-    return call_text(positive || p < 0 ? "_math_rpow" : "_math_rpow0", [x.s, "Val($p)", "Val($q)"])
+    return call_text(positive || p < 0 ? "_math_rpow" : "_math_rpow0", [x.s, concat("Val(", p, ")"), concat("Val(", q, ")")])
 end
 
 # The Julia function for the function `f` of the format at the node x.
@@ -169,9 +169,9 @@ function function_name(e::Emitter, f::Symbol, x::Int)::String
     s = node_sign(e.st.g, x)
     f === :log && return s == 2 ? "fast_log" : "log"
     f === :log1p && return s >= 1 ? "fast_log1p" : "log1p"
-    f in (:exp, :expm1, :abs, :max, :min) && return string("_math_", f)
-    f in (:atan, :asinh) && return string("fast_", f)
-    f in (:airyai, :airyaiprime, :airybi, :airybiprime) && return fail(e.st, "the function `$f` has no implementation")
+    f in (:exp, :expm1, :abs, :max, :min) && return concat("_math_", f)
+    f in (:atan, :asinh) && return concat("fast_", f)
+    f in (:airyai, :airyaiprime, :airybi, :airybiprime) && return fail(e.st, concat("the function `", f, "` has no implementation"))
     return String(f)
 end
 
@@ -181,7 +181,7 @@ function node_text(e::Emitter, i::Int)::Text
     op = n.op
     if op === :scaled
         x = g.nodes[n.args[2]]
-        is_exact(g, n.args[1], -1) && return Text(string('-', parens(ref(e, n.args[2]), 2)), 1)
+        is_exact(g, n.args[1], -1) && return Text(concat('-', parens(ref(e, n.args[2]), 2)), 1)
         c = ref(e, n.args[1])
         if x.op === :pow && x.p == -1 && isone(x.q) && !haskey(e.names, n.args[2])
             return quotient_text(c, ref(e, x.args[1]))
@@ -190,7 +190,7 @@ function node_text(e::Emitter, i::Int)::Text
     elseif op === :add
         return sum_text(e, n.args)
     elseif op === :mul
-        is_exact(g, n.args[1], -1) && return Text(string('-', parens(ref(e, n.args[2]), 2)), 1)
+        is_exact(g, n.args[1], -1) && return Text(concat('-', parens(ref(e, n.args[2]), 2)), 1)
         a = ref(e, n.args[1])
         return product_text(a, ref(e, n.args[2]))
     elseif op === :div
@@ -201,7 +201,7 @@ function node_text(e::Emitter, i::Int)::Text
     elseif op === :gpow
         x = ref(e, n.args[1])
         b = ref(e, n.args[2])
-        e.low && return Text(string(parens(x, 4), '^', parens(b, 4)), 3)
+        e.low && return Text(concat(parens(x, 4), '^', parens(b, 4)), 3)
         return call_text(node_sign(g, n.args[1]) == 2 ? "_math_pow" : "_math_pow0", [x.s, b.s])
     elseif op === :ipow
         x = ref(e, n.args[1])
@@ -214,10 +214,10 @@ function node_text(e::Emitter, i::Int)::Text
         c = call_text(String(n.name), String[ref(e, n.args[1]).s, ref(e, n.args[2]).s])
         return call_text("_math_select", [c.s, ref(e, n.args[3]).s, ref(e, n.args[4]).s])
     elseif op === :poly || op === :poly2 || op === :legendre || op === :legendre2
-        return call_text(string("_math_", op), String[ref(e, a).s for a in n.args])
+        return call_text(concat("_math_", op), String[ref(e, a).s for a in n.args])
     elseif op === :horner
         x = ref(e, n.args[1])
-        cs = string('(', join(String[ref(e, a).s for a in n.args[2:end]], ", "), ",)")
+        cs = concat('(', joined(String[ref(e, a).s for a in n.args[2:end]], ", "), ",)")
         return all(a -> is_low(g, a), n.args[2:end]) ? call_text("_math_poly", [x.s, cs]) : call_text("_m06_poly", [cs, x.s])
     elseif op === :sum || op === :root || op === :integral
         return bound_text(e, i)
@@ -232,7 +232,7 @@ function component_text(e::Emitter, n::Node)::Text
     end
     n.name in e.st.used_components || push!(e.st.used_components, n.name)
     use!(e, :_c)
-    c = string("_c.", n.name)
+    c = concat("_c.", n.name)
     if n.op === :channel
         use!(e, :_s)
         return call_text("_component_channel", [c, "_s"])
@@ -396,30 +396,30 @@ function series_statements!(e::Emitter, v::Int)::Vector{Statement}
     outputs = e.outputs[v]
     empty!(e.used)
     e.count[] += 1
-    u = Symbol("_u", e.count[])
+    u = symbol("_u", e.count[])
     names = Dict{Int, Symbol}()
     head = Statement[]
     if v == ZETA
         for i in nodes_above(e, outputs, v)
             name = g.nodes[i].name
             (g.nodes[i].op === :leaf && name in ZETA_LEAVES) || continue
-            names[i] = name === :_z ? u : Symbol(u, '_', lstrip(String(name), '_'))
-            name === :_z || push!(head, Statement(names[i], string(u, '.', lstrip(String(name), '_')), [u]))
+            names[i] = name === :_z ? u : symbol(u, '_', lstrip(String(name), '_'))
+            name === :_z || push!(head, Statement(names[i], concat(u, '.', lstrip(String(name), '_')), [u]))
         end
-        x, type = use!(e, :_z), string("_math_type(", u, ".threshold)")
+        x, type = use!(e, :_z), concat("_math_type(", u, ".threshold)")
     else
         names[v] = u
-        x, type = ref(e, v), string("_math_type(", u, ')')
+        x, type = ref(e, v), concat("_math_type(", u, ')')
     end
     f = lambda_text(e, inner_emitter(e, names, v == ZETA ? :none : u), outputs, [u], head, type)
     text = call_text("_math_through", [f, x.s]).s
     uses = copy(e.used)
     isone(length(outputs)) && return [Statement(statement_name!(e, outputs[1]), text, uses)]
     e.count[] += 1
-    all_ = Symbol("_v", e.count[])
+    all_ = symbol("_v", e.count[])
     out = [Statement(all_, text, uses)]
     for (k, i) in pairs(outputs)
-        push!(out, Statement(statement_name!(e, i), string(all_, '[', k, ']'), [all_]))
+        push!(out, Statement(statement_name!(e, i), concat(all_, '[', k, ']'), [all_]))
     end
     return out
 end
@@ -428,7 +428,7 @@ end
 function statement_name!(e::Emitter, i::Int)::Symbol
     haskey(e.c.labels, i) || (e.count[] += 1)
     # Not `_t`: `_t2` is the argument t² of `_math_value` in the frame `gga_c`.
-    name = haskey(e.c.labels, i) ? e.c.labels[i] : Symbol("_v", e.count[])
+    name = haskey(e.c.labels, i) ? e.c.labels[i] : symbol("_v", e.count[])
     e.names[i] = name
     return name
 end
@@ -448,8 +448,8 @@ function is_branch(e::Emitter, i::Int)::Bool
 end
 function branch_text(e::Emitter, n::Node)::Text
     c = call_text(String(n.name), String[ref(e, n.args[1]).s, ref(e, n.args[2]).s])
-    sides = String[lambda_text(e, inner_emitter(e, copy(e.names), e.series), [i], Symbol[], Statement[], string("_math_type(", e.series, ')')) for i in n.args[3:4]]
-    return call_text("_math_branch", [c.s, sides[1], sides[2], string("zero(", use!(e, e.series).s, ')')])
+    sides = String[lambda_text(e, inner_emitter(e, copy(e.names), e.series), [i], Symbol[], Statement[], concat("_math_type(", e.series, ')')) for i in n.args[3:4]]
+    return call_text("_math_branch", [c.s, sides[1], sides[2], concat("zero(", use!(e, e.series).s, ')')])
 end
 # The nodes that the statement of the node i refers to.
 children(e::Emitter, i::Int)::Vector{Int} =
@@ -535,7 +535,7 @@ indented(text::String)::String = replace(text, "\n" => "\n    ")
 function lambda_text(e::Emitter, f::Emitter, inner::Vector{Int}, params::Vector{Symbol}, head::Vector{Statement}, type::String)::String
     body = vcat(head, statements!(f, inner))
     values = String[ref(f, i).s for i in inner]
-    r = isone(length(values)) ? values[1] : string('(', join(values, ", "), ')')
+    r = isone(length(values)) ? values[1] : concat('(', joined(values, ", "), ')')
     local_names = Set{Symbol}(params)
     for s in body
         union!(f.used, s.uses)
@@ -549,14 +549,14 @@ function lambda_text(e::Emitter, f::Emitter, inner::Vector{Int}, params::Vector{
     for u in f.used
         u in local_names || use!(e, u)
     end
-    signature = string('(', join(params, ", "), ')')
-    isempty(body) && return string("@inline(", signature, " -> ", r, ')')
+    signature = concat('(', joined(params, ", "), ')')
+    isempty(body) && return concat("@inline(", signature, " -> ", r, ')')
     io = IOBuffer()
-    print(io, "@inline(function ", signature, '\n')
+    write(io, concat("@inline(function ", signature, '\n'))
     for s in body
-        print(io, "    local ", s.name, " = ", indented(s.text), '\n')
+        write(io, concat("    local ", s.name, " = ", indented(s.text), '\n'))
     end
-    print(io, "    return ", indented(r), "\nend)")
+    write(io, concat("    return ", indented(r), "\nend)"))
     return String(take!(io))
 end
 
@@ -570,12 +570,12 @@ function bound_text(e::Emitter, i::Int)::Text
     end
     lo, hi = argument(e, n.args[2]), argument(e, n.args[3])
     v = g.nodes[n.args[4]].name
-    n.op === :integral && return call_text("_math_integral", [lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], string("_math_type(", v, ')')), lo, hi])
+    n.op === :integral && return call_text("_math_integral", [lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], concat("_math_type(", v, ')')), lo, hi])
     # The zero is found for the numbers behind the series, so the inputs of the expression are arguments.
     free = Int[]
     free_nodes!(free, g, n.args[1], own_bound(g, n))
     names = Symbol[Symbol(ref(e, a).s) for a in free]
-    f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], vcat([v], names), Statement[], string("_math_type(", v, ')'))
+    f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], vcat([v], names), Statement[], concat("_math_type(", v, ')'))
     return call_text("_math_root", vcat([f, lo, hi], String[String(a) for a in names]))
 end
 
@@ -586,28 +586,28 @@ function leaf_source(st::State, c::Context, name::Symbol)::String
     s = String(name)
     z = is_value(c) ? "_z" : "_p.z"
     name === :_z && return is_value(c) ? "" : "_p.z"
-    name === :_eps && return c.kind === :channel ? "_math_epsilon(_f.thresholds, _s.n)" : string(z, ".threshold")
-    name === :zeta && return string(z, ".zeta")
-    name in (:_up, :_um, :_upf, :_umf) && return string(z, '.', s[2:end])
+    name === :_eps && return c.kind === :channel ? "_math_epsilon(_f.thresholds, _s.n)" : concat(z, ".threshold")
+    name === :zeta && return concat(z, ".zeta")
+    name in (:_up, :_um, :_upf, :_umf) && return concat(z, '.', s[2:end])
     is_value(c) && return ""
     # An export of the channel, `_same_…` among them.
-    c.kind !== :channel && suffix_of(name) !== :none && stem_of(name) in st.exports && return string(suffix_of(name), '.', stem_of(name))
+    c.kind !== :channel && suffix_of(name) !== :none && stem_of(name) in st.exports && return concat(suffix_of(name), '.', stem_of(name))
     raw = Symbol(lstrip(s, '_'))
-    c.kind === :channel && return string("_s.", stem_of(raw))
-    raw in (:n, :sigma, :sigma_ab, :lapl, :tau) && return string("_p.", raw)
+    c.kind === :channel && return concat("_s.", stem_of(raw))
+    raw in (:n, :sigma, :sigma_ab, :lapl, :tau) && return concat("_p.", raw)
     stem, tail = stem_of(raw), suffix_of(raw)
-    raw in CheckMath.RAW_INPUTS && return string("_p.", String(tail)[2:end], '.', stem)
-    return string(tail, '.', stem)
+    raw in CheckMath.RAW_INPUTS && return concat("_p.", String(tail)[2:end], '.', stem)
+    return concat(tail, '.', stem)
 end
 
 # The number type of a function, from its first argument.
 type_source(st::State, c::Context)::String =
-    c.kind === :channel ? "_math_type(_s.n)" : is_point(c) ? "_math_type(_p.n)" : string("_math_type(", first(value_arguments(st)), ')')
+    c.kind === :channel ? "_math_type(_s.n)" : is_point(c) ? "_math_type(_p.n)" : concat("_math_type(", first(value_arguments(st)), ')')
 
 # The names of the arguments of the function `_math_value` of the file.
 function value_arguments(st::State)::Vector{Symbol}
     frame = st.file.frame
-    shown(name::Symbol) = name in st.visible ? name : Symbol('_', name)
+    shown(name::Symbol) = name in st.visible ? name : symbol('_', name)
     frame === :lda_x && return [shown(:n)]
     (frame === :gga_x || frame === :gga_k) && return [shown(:s2)]
     frame === :mgga_x && return [shown(:s2), shown(:alpha)]
@@ -622,7 +622,7 @@ function parameter_symbols(st::State)::Set{Symbol}
     return union!(out, Symbol[st.low_names[i] for i in st.derived])
 end
 
-destructure(names::Vector{Symbol}, source::String)::String = string("(; ", join(names, ", "), ") = ", source)
+destructure(names::Vector{Symbol}, source::String)::String = concat("(; ", joined(names, ", "), ") = ", source)
 
 # The statements that read the names `uses` at the head of a function: the number type (`type`), the constants, the
 # parameters from `params` and the inputs.
@@ -633,13 +633,13 @@ function prelude(st::State, c::Context, uses::Vector{Symbol}, type::String, para
     ks = Symbol[u for u in names if u in constants]
     ps = Symbol[u for u in names if u in parameters && !(u in constants)]
     :_c in names && push!(out, "_c = _f.components")
-    (:_R in names || !isempty(ks)) && push!(out, string("_R = ", type))
-    isempty(ks) || push!(out, destructure(ks, string("_math_constants(Val(:", st.file.name, "), _R)")))
+    (:_R in names || !isempty(ks)) && push!(out, concat("_R = ", type))
+    isempty(ks) || push!(out, destructure(ks, concat("_math_constants(Val(:", st.file.name, "), _R)")))
     isempty(ps) || push!(out, destructure(ps, params))
     for u in names
         (u in constants || u in parameters || u in (:_c, :_R, :_p, :_s, :_f)) && continue
         s = leaf_source(st, c, u)
-        isempty(s) || push!(out, string(u, " = ", s))
+        isempty(s) || push!(out, concat(u, " = ", s))
     end
     return out
 end
@@ -662,7 +662,7 @@ function function_text(st::State, c::Context, signature::String, body::Vector{St
     parts = IOBuffer()
     if length(body) <= PART_LENGTH
         for s in body
-            push!(lines, string(s.name, " = ", s.text))
+            push!(lines, concat(s.name, " = ", s.text))
         end
     else
         # The parts call `_R` as a type argument; it is read in the head even where only a part uses it.
@@ -672,16 +672,16 @@ function function_text(st::State, c::Context, signature::String, body::Vector{St
             for s in body[(first_ + length(part)):end]
                 union!(later, s.uses)
             end
-            push!(lines, part_text!(parts, part, later, string(base, "_part", k)))
+            push!(lines, part_text!(parts, part, later, concat(base, "_part", k)))
         end
     end
     io = IOBuffer()
     write(io, take!(parts))
-    print(io, "@inline function ", signature, '\n')
+    write(io, concat("@inline function ", signature, '\n'))
     for l in lines
-        print(io, "    ", indented(l), '\n')
+        write(io, concat("    ", indented(l), '\n'))
     end
-    print(io, "    return ", indented(result), "\nend\n")
+    write(io, concat("    return ", indented(result), "\nend\n"))
     return String(take!(io))
 end
 
@@ -695,13 +695,13 @@ function part_text!(io::IOBuffer, part::Vector{Statement}, later::Set{Symbol}, n
     end
     typed = any(s -> :_R in s.uses, part)
     out = Symbol[s.name for s in part if s.name in later]
-    print(io, "@inline function ", name, '(', join(vcat(String[String(a) for a in args], typed ? ["::Type{_R}"] : String[]), ", "), ')', typed ? " where {_R}" : "", '\n')
+    write(io, concat("@inline function ", name, '(', joined(vcat(String[String(a) for a in args], typed ? ["::Type{_R}"] : String[]), ", "), ')', typed ? " where {_R}" : "", '\n'))
     for s in part
-        print(io, "    ", s.name, " = ", indented(s.text), '\n')
+        write(io, concat("    ", s.name, " = ", indented(s.text), '\n'))
     end
-    values = isone(length(out)) ? String(out[1]) : string('(', join(out, ", "), ')')
-    print(io, "    return ", values, "\nend\n")
-    return string(values, " = ", name, '(', join(vcat(String[String(a) for a in args], typed ? ["_R"] : String[]), ", "), ')')
+    values = isone(length(out)) ? String(out[1]) : concat('(', joined(out, ", "), ')')
+    write(io, concat("    return ", values, "\nend\n"))
+    return concat(values, " = ", name, '(', joined(vcat(String[String(a) for a in args], typed ? ["_R"] : String[]), ", "), ')')
 end
 
 # --- a file -----------------------------------------------------------------------------------------------------------
@@ -779,22 +779,22 @@ function value_function(st::State, c::Context, signature::String, root::Int, n::
     body = statements!(e, [root])
     r = ref(e, root)
     low = is_low(st.g, root)
-    return function_text(st, c, signature, body, low ? string("zero(", n, ") + ", parens(r, 2)) : r.s, copy(e.used), string('_', st.file.name, '_', c.kind))
+    return function_text(st, c, signature, body, low ? concat("zero(", n, ") + ", parens(r, 2)) : r.s, copy(e.used), concat('_', st.file.name, '_', c.kind))
 end
 
 function channel_function(st::State, energy::Int, type::String)::String
     c = st.channel
-    exported = Int[name!(st, c, Symbol(s, :_s)) for s in st.exports]
+    exported = Int[name!(st, c, symbol(s, :_s)) for s in st.exports]
     :energy in st.exports && return fail(st, "an entry of [spin] is named `energy_s`")
     roots = energy > 0 ? vcat([energy], exported) : exported
     e = Emitter(st, c, false)
     find_series!(e, roots)
     body = statements!(e, roots)
-    fields = String[string("energy = ", energy > 0 ? ref(e, energy).s : "nothing")]
+    fields = String[concat("energy = ", energy > 0 ? ref(e, energy).s : "nothing")]
     for (s, i) in zip(st.exports, exported)
-        push!(fields, string(s, " = ", ref(e, i).s))
+        push!(fields, concat(s, " = ", ref(e, i).s))
     end
-    return function_text(st, c, "_math_channel(_f::$type{:$(st.file.name)}, _s::MathChannel)", body, string("(; ", join(fields, ", "), ')'), copy(e.used), string('_', st.file.name, "_channel"))
+    return function_text(st, c, concat("_math_channel(_f::", type, "{:", st.file.name, "}, _s::MathChannel)"), body, concat("(; ", joined(fields, ", "), ')'), copy(e.used), concat('_', st.file.name, "_channel"))
 end
 
 # The exact-exchange terms of the file as a tuple of `AttenuatedExchange`.
@@ -805,9 +805,9 @@ function exchange_text(st::State, e::Emitter)::String
         (name == "exact_exchange" || startswith(name, "exact_exchange.")) || continue
         t = texts(st.file.doc, name)
         x = String[ref(e, lower_text!(st, c, get(t, k, "0"), true)).s for k in ("alpha", "beta", "omega")]
-        push!(out, string("AttenuatedExchange{:", get(t, "kind", "erf"), ", _T}(", join(x, ", "), ')'))
+        push!(out, concat("AttenuatedExchange{:", get(t, "kind", "erf"), ", _T}(", joined(x, ", "), ')'))
     end
-    return isempty(out) ? "()" : string('(', join(out, ", "), ",)")
+    return isempty(out) ? "()" : concat('(', joined(out, ", "), ",)")
 end
 
 function nonlocal_text(st::State, e::Emitter)::String
@@ -816,28 +816,28 @@ function nonlocal_text(st::State, e::Emitter)::String
     t["kind"] == "vv10" || return "_throw_no_rvv10()"
     c = Context(:numbers)
     b = ref(e, lower_text!(st, c, t["b"], true)).s
-    return string("VV10Correlation{_T}(", b, ", ", ref(e, lower_text!(st, c, t["C"], true)).s, ", 1.0e-15)")
+    return concat("VV10Correlation{_T}(", b, ", ", ref(e, lower_text!(st, c, t["C"], true)).s, ", 1.0e-15)")
 end
 
 # A method of `f` for the functional, whose value `text` uses the names `uses` of parameters and constants.
 function trait_function(st::State, f::String, type::String, text::String, uses::Vector{Symbol})::String
     lines = prelude(st, Context(:numbers), uses, "_P", "_f.params")
-    return string("@inline function ", f, "(_f::", type, "{:", st.file.name, ", _T, _P}) where {_T, _P}\n", join(string.("    ", lines, '\n')), "    return ", text, "\nend\n")
+    return concat("@inline function ", f, "(_f::", type, "{:", st.file.name, ", _T, _P}) where {_T, _P}\n", joined(String[concat("    ", l, "\n") for l in lines], ""), "    return ", text, "\nend\n")
 end
 
 # The component k as an expression in the number type `T`, `_T` or `_P` of `_math_construct`; its numbers are in `_P`.
 function component_constructor(st::State, e::Emitter, k::Component, T::String)::String
     kernel = kernel_of(st.file, k)
-    isempty(kernel) || return string(kernel, '(', T, ')')
-    isempty(k.params) && return string("_math_build(Val(:", k.of, "), ", T, ", _P)")
+    isempty(kernel) || return concat(kernel, '(', T, ')')
+    isempty(k.params) && return concat("_math_build(Val(:", k.of, "), ", T, ", _P)")
     c = Context(:numbers)
     owner = st.library.files[st.library.owner[k.of]]
     out = String[]
     for (name, text) in k.params
-        haskey(texts(owner.doc, "params"), String(name)) || return fail(st, "the component `$(k.of)` has no parameter `$name`")
-        push!(out, string(name, " = ", argument(e, lower_text!(st, c, text, true))))
+        haskey(texts(owner.doc, "params"), String(name)) || return fail(st, concat("the component `", k.of, "` has no parameter `", name, "`"))
+        push!(out, concat(name, " = ", argument(e, lower_text!(st, c, text, true))))
     end
-    return string("_math_build(Val(:", k.of, "), ", T, ", _P, (; ", join(out, ", "), "))")
+    return concat("_math_build(Val(:", k.of, "), ", T, ", _P, (; ", joined(out, ", "), "))")
 end
 
 # `_math_construct` of the file: the values derived from the parameters, the components, and the functional.
@@ -847,7 +847,7 @@ function construct_function(st::State, type::String, sum::Bool)::String
     derived = Symbol[]
     for i in sort(st.derived)
         name = st.low_names[i]
-        push!(lines, string(name, " = ", ref(e, i).s))
+        push!(lines, concat(name, " = ", ref(e, i).s))
         e.names[i] = name
         push!(derived, name)
     end
@@ -856,24 +856,24 @@ function construct_function(st::State, type::String, sum::Bool)::String
         terms = String[]
         for k in st.file.components
             w = argument(e, lower_text!(st, e.c, weights[String(k.alias)], true))
-            push!(terms, string('(', w, ", _math_semilocal(", component_constructor(st, e, k, "_T"), "))"))
+            push!(terms, concat('(', w, ", _math_semilocal(", component_constructor(st, e, k, "_T"), "))"))
         end
         n = nonlocal_text(st, e)
         # The exact exchange and the nonlocal term are those of this file; the sum holds the semilocal parts alone.
-        string("MathMix(XC((", join(terms, ", "), ",)), ", exchange_text(st, e), ", ", isempty(n) ? "nothing" : n, ')')
+        concat("MathMix(XC((", joined(terms, ", "), ",)), ", exchange_text(st, e), ", ", isempty(n) ? "nothing" : n, ')')
     else
-        components = String[string(k.alias, " = ", component_constructor(st, e, k, "_P")) for k in st.file.components if k.alias in st.used_components]
-        q = isempty(derived) ? "_q" : string("(; _q..., ", join(derived, ", "), ')')
+        components = String[concat(k.alias, " = ", component_constructor(st, e, k, "_P")) for k in st.file.components if k.alias in st.used_components]
+        q = isempty(derived) ? "_q" : concat("(; _q..., ", joined(derived, ", "), ')')
         tau = type == "MathLDA" || type == "MathGGA" ? "" : ", _math_tau_default(_T)"
-        string(type, "{:", st.file.name, ", _T, _P}(", q, ", (; ", join(components, ", "), "), _math_thresholds(_T)", tau, ')')
+        concat(type, "{:", st.file.name, ", _T, _P}(", q, ", (; ", joined(components, ", "), "), _math_thresholds(_T)", tau, ')')
     end
     head = prelude(st, Context(:numbers), Symbol[u for u in e.used if !(u in derived)], "_P", "_q")
     io = IOBuffer()
-    print(io, "@inline function _math_construct(::Val{:", st.file.name, "}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}\n")
+    write(io, concat("@inline function _math_construct(::Val{:", st.file.name, "}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}\n"))
     for l in vcat(head, lines)
-        print(io, "    ", indented(l), '\n')
+        write(io, concat("    ", indented(l), '\n'))
     end
-    print(io, "    return ", result, "\nend\n")
+    write(io, concat("    return ", result, "\nend\n"))
     return String(take!(io))
 end
 
@@ -884,40 +884,40 @@ function number_literal(v::BigFloat, text::String, type::Symbol)::String
     type === :Float64 && return repr(Float64(v))
     type === :Float32 && return repr(Float32(v))
     # The literal big"1" is a BigInt, big"1.0" a BigFloat.
-    return string("big\"", isempty(text) ? string(BigFloat(v; precision = 256)) : text, occursin(CheckMath.INTEGER, text) ? ".0" : "", '"')
+    return concat("big\"", isempty(text) ? decimal_text(BigFloat(v; precision = 256)) : text, occursin(CheckMath.INTEGER, text) ? ".0" : "", '"')
 end
 
 function literal(st::State, text::String, type::Symbol, exponent::Bool)::String
     v = number_value(st, text)
-    exponent && return string(Int(v))
+    exponent && return concat(Int(v))
     return number_literal(v, occursin(CheckMath.DECIMAL, text) ? text : "", type)
 end
 function array_literal(st::State, item::Item, type::Symbol, exponent::Bool)::String
-    row(l::Vector{String}) = string('(', join(String[literal(st, t, type, exponent) for t in l], ", "), ",)")
-    return item.kind === :rows ? string('(', join(String[row(l) for l in item.rows], ", "), ",)") : row(item.list)
+    row(l::Vector{String}) = concat('(', joined(String[literal(st, t, type, exponent) for t in l], ", "), ",)")
+    return item.kind === :rows ? concat('(', joined(String[row(l) for l in item.rows], ", "), ",)") : row(item.list)
 end
 
 # The parameters and arrays of the variant `name` (the file itself for its own name).
 function defaults_text(st::State, name::String, type::Symbol)::String
-    own = name == st.file.name ? Table() : table(st.file.doc, "variant." * name)
+    own = name == st.file.name ? Table() : table(st.file.doc, concat("variant.", name))
     out = String[]
     for k in sorted_keys(st.params)
-        push!(out, string(k, " = ", literal(st, haskey(own, k) ? own[k].text : st.params[k], type, false)))
+        push!(out, concat(k, " = ", literal(st, haskey(own, k) ? own[k].text : st.params[k], type, false)))
     end
     arrays = table(st.file.doc, "params.arrays")
     for k in sorted_keys(arrays)
         exponent = arrays[k].kind === :strings && is_exponent_array(st, Symbol(k))
-        push!(out, string(k, " = ", array_literal(st, get(own, k, arrays[k]), type, exponent)))
+        push!(out, concat(k, " = ", array_literal(st, get(own, k, arrays[k]), type, exponent)))
     end
-    return string("(; ", join(out, ", "), ')')
+    return concat("(; ", joined(out, ", "), ')')
 end
 
 function constants_text(st::State, type::Symbol)::String
     out = String[]
     for i in st.used_constants
-        push!(out, string(st.constant_names[i], " = ", number_literal(st.g.values[i], get(st.constant_texts, i, ""), type)))
+        push!(out, concat(st.constant_names[i], " = ", number_literal(st.g.values[i], get(st.constant_texts, i, ""), type)))
     end
-    return string("(; ", join(out, ", "), ')')
+    return concat("(; ", joined(out, ", "), ')')
 end
 
 # The methods that hold the numbers of the file: per variant the parameters, and the constants of the formulas.
@@ -926,15 +926,15 @@ function numbers_text(st::State)::String
     external = top_list(st.file.doc, "external")
     names = vcat([st.file.name], st.file.variants)
     for v in names
-        print(io, "_math_file(::Val{:", v, "}) = Val(:", st.file.name, ")\n")
-        print(io, "_math_external(::Val{:", v, "}) = (", join(string.(':', external, ','), ' '), ")\n")
+        write(io, concat("_math_file(::Val{:", v, "}) = Val(:", st.file.name, ")\n"))
+        write(io, concat("_math_external(::Val{:", v, "}) = (", joined(String[concat(":", k, ",") for k in external], " "), ")\n"))
         for T in TABLE_TYPES
-            print(io, "_math_defaults(::Val{:", v, "}, ::Type{", T, "}) = ", defaults_text(st, v, T), '\n')
+            write(io, concat("_math_defaults(::Val{:", v, "}, ::Type{", T, "}) = ", defaults_text(st, v, T), '\n'))
         end
     end
     if !isempty(st.used_constants)
         for T in TABLE_TYPES
-            print(io, "_math_constants(::Val{:", st.file.name, "}, ::Type{", T, "}) = ", constants_text(st, T), '\n')
+            write(io, concat("_math_constants(::Val{:", st.file.name, "}, ::Type{", T, "}) = ", constants_text(st, T), '\n'))
         end
     end
     return String(take!(io))
@@ -943,19 +943,19 @@ end
 function potential_text!(st::State)::String
     out = if haskey(st.result, "spin_potential")
         root = lower_text!(st, st.channel, st.result["spin_potential"], true)
-        value_function(st, st.channel, "_math_potential(_f::MathPotential{:$(st.file.name)}, _s::MathChannel)", root, "_s.n")
+        value_function(st, st.channel, concat("_math_potential(_f::MathPotential{:", st.file.name, "}, _s::MathChannel)"), root, "_s.n")
     else
         text = ""
         for (kind, type) in ((:polarized, "MathPoint"), (:restricted, "_MathRestricted"))
             c = Context(kind)
             root = lower_text!(st, c, st.result["potential"], true)
-            text *= value_function(st, c, "_math_potential_of(_f::MathPotential{:$(st.file.name)}, _p::$type, _s::MathChannel)", root, "_p.n")
+            text = concat(text, value_function(st, c, concat("_math_potential_of(_f::MathPotential{:", st.file.name, "}, _p::", type, ", _s::MathChannel)"), root, "_p.n"))
         end
         isempty(st.exports) || return fail(st, "a potential from total inputs uses entries of [spin]")
         text
     end
     n = st.needs[]
-    return string(out, "_math_potential_inputs(::MathPotential{:", st.file.name, "}) = (", has_input(n, SIGMA), ", ", has_input(n, LAPL), ", ", has_input(n, TAU), ")\n")
+    return concat(out, "_math_potential_inputs(::MathPotential{:", st.file.name, "}) = (", has_input(n, SIGMA), ", ", has_input(n, LAPL), ", ", has_input(n, TAU), ")\n")
 end
 
 # The generated file of `file`, and what other files need to know of it.
@@ -964,11 +964,11 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
     isempty(table(file.doc, "thresholds")) || return fail(st, "[thresholds] is not used: the threshold rules are those of src/frames.jl")
     name = file.name
     io = IOBuffer()
-    print(io, "# Written by gen/convert.jl from math/", file.path, ".toml. Not to be edited: change the math file or its hints and\n# run the converter.\n\n")
+    write(io, concat("# Written by gen/convert.jl from math/", file.path, ".toml. Not to be edited: change the math file or its hints and\n# run the converter.\n\n"))
     if haskey(st.result, "spin_potential") || haskey(st.result, "potential")
         body = potential_text!(st)
         construct = construct_function(st, "MathPotential", false)
-        print(io, numbers_text(st), '\n', construct, '\n', body)
+        write(io, concat(numbers_text(st), '\n', construct, '\n', body))
         return String(take!(io)), Info(st.needs[], :potential, false)
     end
     if is_sum(st)
@@ -976,7 +976,7 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
             st.needs[] |= component_info(st, k).needs
         end
         construct = construct_function(st, "", true)
-        print(io, numbers_text(st), '\n', construct)
+        write(io, concat(numbers_text(st), '\n', construct))
         return String(take!(io)), Info(st.needs[], :sum, false)
     end
     energy = channel_energy!(st)
@@ -989,17 +989,17 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
     has_channel = energy > 0 || !isempty(st.exports)
     has_channel && push!(functions, channel_function(st, energy, type))
     if total > 0
-        push!(functions, value_function(st, polarized, "_math_total(_f::$type{:$name}, _p::MathPoint, _a, _b)", total, "_p.n"))
-        push!(functions, value_function(st, restricted, "_math_total(_f::$type{:$name}, _p::_MathRestricted, _a, _b)", total_restricted, "_p.n"))
+        push!(functions, value_function(st, polarized, concat("_math_total(_f::", type, "{:", name, "}, _p::MathPoint, _a, _b)"), total, "_p.n"))
+        push!(functions, value_function(st, restricted, concat("_math_total(_f::", type, "{:", name, "}, _p::_MathRestricted, _a, _b)"), total_restricted, "_p.n"))
     end
     name in library.called && append!(functions, value_functions(st, type))
     reduced = !has_channel && !st.joint[] && !has_input(st.needs[], LAPL)
     shape = iszero(total) ? "_ChannelSum" : has_channel ? "_ChannelsAndTotal" : reduced && st.needs[] > 0 ? "_ReducedTotal" : "_JointTotal"
-    push!(functions, "_math_shape(::$type{:$name}) = $shape()\nkind(::$type{:$name}) = :$(kind_name(st))\n")
+    push!(functions, concat("_math_shape(::", type, "{:", name, "}) = ", shape, "()\nkind(::", type, "{:", name, "}) = :", kind_name(st), "\n"))
     if type == "MathLaplacian"
         tau = has_input(st.needs[], TAU)
         note = tau ? "" : "# The formula takes the Laplacian and no τ: the τ of the caller is ignored completely, σ is not bounded by 8nτ.\n"
-        push!(functions, "$(note)_math_uses_tau(::MathLaplacian{:$name}) = Val($tau)\n")
+        push!(functions, concat(note, "_math_uses_tau(::MathLaplacian{:", name, "}) = Val(", tau, ")\n"))
     end
     e = Emitter(st, Context(:numbers), false)
     x = exchange_text(st, e)
@@ -1008,9 +1008,9 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
     n = nonlocal_text(st, e)
     isempty(n) || push!(functions, trait_function(st, "nonlocal_term", type, n, copy(e.used)))
     construct = construct_function(st, type, false)
-    print(io, numbers_text(st), '\n', construct)
+    write(io, concat(numbers_text(st), '\n', construct))
     for f in functions
-        print(io, '\n', f)
+        write(io, concat('\n', f))
     end
     return String(take!(io)), Info(st.needs[], :functional, reduced)
 end
@@ -1027,8 +1027,8 @@ function value_functions(st::State, type::String)::Vector{String}
     for (kind, zeta) in kinds
         c = Context(kind)
         root = lower_text!(st, c, st.result[key], true)
-        names = String[a === :_z ? string("_z::", zeta) : String(a) for a in args]
-        push!(out, value_function(st, c, string("_math_value(_f::", type, "{:", st.file.name, "}, ", join(names, ", "), ')'), root, String(args[1])))
+        names = String[a === :_z ? concat("_z::", zeta) : String(a) for a in args]
+        push!(out, value_function(st, c, concat("_math_value(_f::", type, "{:", st.file.name, "}, ", joined(names, ", "), ')'), root, String(args[1])))
     end
     return out
 end
@@ -1039,7 +1039,7 @@ const FAMILIES = ("gga", "hyb", "lda", "mgga")
 
 # Whether the file refers to its component k in an expression or, in a mix, by its weight.
 is_used(f::MathFile, k::Component)::Bool =
-    f.frame === :mix || any(e -> occursin(Regex(string("(^|[^A-Za-z0-9_])", k.alias, "(_[sab])?([^A-Za-z0-9_]|\$)")), e), all_texts(f))
+    f.frame === :mix || any(e -> occursin(Regex(concat("(^|[^A-Za-z0-9_])", k.alias, "(_[sab])?([^A-Za-z0-9_]|\$)")), e), all_texts(f))
 
 # The files whose `_math_value` another file calls: directly, or as a component of a file whose own value is called.
 function find_called!(library::Library)::Nothing
@@ -1070,14 +1070,14 @@ function read_library(root::String, hints::String)::Tuple{Library, Vector{String
     library = Library(Dict{String, MathFile}(), Dict{String, String}(), Dict{String, Info}(), Set{String}())
     failures = String[]
     for family in FAMILIES
-        dir = joinpath(root, family)
+        dir = path_to(root, family)
         isdir(dir) || continue
         for file in sort!(readdir(dir))
             endswith(file, ".toml") || continue
             try
-                f = read_file(root, hints, string(family, '/', chop(file; tail = 5)))
+                f = read_file(root, hints, concat(family, '/', chop(file; tail = 5)))
                 for name in vcat([f.name], f.variants)
-                    haskey(library.owner, name) && throw(NotGenerated(f.path, "the name `$name` is also that of a functional of `$(library.owner[name])`"))
+                    haskey(library.owner, name) && throw(NotGenerated(f.path, concat("the name `", name, "` is also that of a functional of `", library.owner[name], "`")))
                 end
                 library.files[f.name] = f
                 for name in vcat([f.name], f.variants)
@@ -1085,7 +1085,7 @@ function read_library(root::String, hints::String)::Tuple{Library, Vector{String
                 end
             catch err
                 err isa NotGenerated || rethrow()
-                push!(failures, string(err.path, ": ", err.msg))
+                push!(failures, concat(err.path, ": ", err.msg))
             end
         end
     end
@@ -1104,10 +1104,10 @@ function convert_one!(out::Dict{String, String}, failures::Vector{String}, libra
     try
         text, info = convert_file(f, library)
         library.infos[name] = info
-        out[f.path * ".jl"] = text
+        out[concat(f.path, ".jl")] = text
     catch err
         err isa NotGenerated || rethrow()
-        push!(failures, string(err.path, ": ", err.msg))
+        push!(failures, concat(err.path, ": ", err.msg))
     end
     return nothing
 end
@@ -1119,25 +1119,25 @@ const IMPORTED_CALLS = (:besseli0, :besseli1, :besselk0, :besselk1, :dilog, :erf
 # functionals.
 function index_text(library::Library, out::Dict{String, String})::String
     io = IOBuffer()
-    print(io, "# Written by gen/convert.jl: the generated functionals, one file per math file, and their table. Not to be edited.\n\n")
+    write(io, concat("# Written by gen/convert.jl: the generated functionals, one file per math file, and their table. Not to be edited.\n\n"))
     imports = String[String(f) for f in IMPORTED_CALLS if any(p -> has_call(out[p], f), sorted_keys(out))]
-    isempty(imports) || print(io, "using PureTaylor: ", join(imports, ", "), "\n\n")
+    isempty(imports) || write(io, concat("using PureTaylor: ", joined(imports, ", "), "\n\n"))
     paths = sort!(String[library.files[n].path for n in keys(library.infos)])
     for p in paths
-        print(io, "include(\"", p, ".jl\")\n")
+        write(io, concat("include(\"", p, ".jl\")\n"))
     end
-    print(io, "\n\"\"\"\n    MATH_FUNCTIONALS\n\nThe functionals generated from `PureXC/math/`: the `name` that [`math_functional`](@ref) takes, the public Libxc\nname and number, the math `file`, and the `inputs`: `:lda`, `:gga`, `:mgga`; `:laplacian_tau` for (ρ, σ, lapl, τ);\n`:laplacian` for the same call where the formula has no τ, so that the τ given is ignored completely; or `:potential`\nfor one evaluated by [`xc_potential`](@ref).\n\"\"\"\n")
-    print(io, "const MATH_FUNCTIONALS = NamedTuple{(:name, :libxc, :id, :file, :inputs), Tuple{Symbol, String, Int, Symbol, Symbol}}[\n")
+    write(io, concat("\n\"\"\"\n    MATH_FUNCTIONALS\n\nThe functionals generated from `PureXC/math/`: the `name` that [`math_functional`](@ref) takes, the public Libxc\nname and number, the math `file`, and the `inputs`: `:lda`, `:gga`, `:mgga`; `:laplacian_tau` for (ρ, σ, lapl, τ);\n`:laplacian` for the same call where the formula has no τ, so that the τ given is ignored completely; or `:potential`\nfor one evaluated by [`xc_potential`](@ref).\n\"\"\"\n"))
+    write(io, concat("const MATH_FUNCTIONALS = NamedTuple{(:name, :libxc, :id, :file, :inputs), Tuple{Symbol, String, Int, Symbol, Symbol}}[\n"))
     for p in paths
-        f = library.files[basename(p)]
+        f = library.files[last_part(p)]
         info = library.infos[f.name]
         inputs = info.form === :potential ? "potential" : inputs_name(info.needs)
         for name in vcat([f.name], f.variants)
-            t = name == f.name ? f.doc[""] : table(f.doc, "variant." * name)
-            print(io, "    (name = :", name, ", libxc = \"", t["libxc"].text, "\", id = ", t["id"].number, ", file = :", f.name, ", inputs = :", inputs, "),\n")
+            t = name == f.name ? f.doc[""] : table(f.doc, concat("variant.", name))
+            write(io, concat("    (name = :", name, ", libxc = \"", t["libxc"].text, "\", id = ", t["id"].number, ", file = :", f.name, ", inputs = :", inputs, "),\n"))
         end
     end
-    print(io, "]\n")
+    write(io, concat("]\n"))
     return String(take!(io))
 end
 
@@ -1149,20 +1149,28 @@ per math file that is not generated. `names`, where given, are the files or vari
 refer to.
 """
 function convert_all(root::String, hints::String, names::Vector{String} = String[])::Tuple{Dict{String, String}, Vector{String}}
-    return setprecision(BigFloat, 512) do
-        library, failures = read_library(root, hints)
-        out = Dict{String, String}()
-        active = Set{String}()
-        for name in (isempty(names) ? sorted_keys(library.files) : names)
-            if haskey(library.owner, name)
-                convert_one!(out, failures, library, library.owner[name], active)
-            else
-                push!(failures, "$name: no math file or variant has this name")
-            end
-        end
-        out["generated.jl"] = index_text(library, out)
-        return out, sort!(failures)
+    before = precision(BigFloat)
+    setprecision(BigFloat, 512)
+    try
+        precision(BigFloat) == 512 || throw(ArgumentError("convert: the precision of BigFloat is set by the caller"))
+        return convert_files(root, hints, names)
+    finally
+        setprecision(BigFloat, before)
     end
+end
+function convert_files(root::String, hints::String, names::Vector{String})::Tuple{Dict{String, String}, Vector{String}}
+    library, failures = read_library(root, hints)
+    out = Dict{String, String}()
+    active = Set{String}()
+    for name in (isempty(names) ? sorted_keys(library.files) : names)
+        if haskey(library.owner, name)
+            convert_one!(out, failures, library, library.owner[name], active)
+        else
+            push!(failures, concat(name, ": no math file or variant has this name"))
+        end
+    end
+    out["generated.jl"] = index_text(library, out)
+    return out, sort!(failures)
 end
 
 """
@@ -1184,7 +1192,7 @@ function result_value(library::Library, name::String, key::String, inputs::Dict{
         c.names[Symbol(k)] = number!(st.g, number_value(st, st.params[k]))
     end
     for (k, comp) in pairs(st.file.components), tail in ("", "_s", "_a", "_b")
-        c.names[Symbol(comp.alias, tail)] = number!(st.g, -1, 20 + k)
+        c.names[symbol(comp.alias, tail)] = number!(st.g, -1, 20 + k)
     end
     id = lower_text!(st, c, st.result[key], true)
     is_number(st.g, id) || return fail(st, "the result is not a number")
@@ -1194,11 +1202,11 @@ end
 # The generated files present below `dir`, by their relative paths.
 function present_files(dir::String)::Vector{String}
     out = String[]
-    isfile(joinpath(dir, "generated.jl")) && push!(out, "generated.jl")
+    isfile(path_to(dir, "generated.jl")) && push!(out, "generated.jl")
     for family in FAMILIES
-        isdir(joinpath(dir, family)) || continue
-        for file in sort!(readdir(joinpath(dir, family)))
-            endswith(file, ".jl") && push!(out, string(family, '/', file))
+        isdir(path_to(dir, family)) || continue
+        for file in sort!(readdir(path_to(dir, family)))
+            endswith(file, ".jl") && push!(out, concat(family, '/', file))
         end
     end
     return out
@@ -1207,27 +1215,27 @@ end
 function main(args::Vector{String})::Int
     check = args == ["--check"]
     names = check ? String[] : args
-    any(a -> startswith(a, "-"), names) && (println("usage: convert.jl [--check | NAME...]"); return 2)
-    dir = joinpath(@__DIR__, "..", "src", "generated")
-    files, failures = convert_all(joinpath(@__DIR__, "..", "math"), joinpath(@__DIR__, "hints"), names)
+    any(a -> startswith(a, "-"), names) && (print_line("usage: convert.jl [--check | NAME...]"); return 2)
+    dir = path_to(@__DIR__, "../src/generated")
+    files, failures = convert_all(path_to(@__DIR__, "../math"), path_to(@__DIR__, "hints"), names)
     for f in failures
-        println(f)
+        print_line(f)
     end
     if check
-        differing = String[p for p in sorted_keys(files) if !isfile(joinpath(dir, p)) || read(joinpath(dir, p), String) != files[p]]
+        differing = String[p for p in sorted_keys(files) if !isfile(path_to(dir, p)) || read(path_to(dir, p), String) != files[p]]
         append!(differing, String[p for p in present_files(dir) if !haskey(files, p)])
         for p in differing
-            println("differs from its math file: src/generated/", p)
+            print_line(concat("differs from its math file: src/generated/", p))
         end
         return isempty(differing) ? 0 : 1
     end
     for p in present_files(dir)
-        haskey(files, p) || rm(joinpath(dir, p))
+        haskey(files, p) || rm(path_to(dir, p))
     end
     for p in sorted_keys(files)
-        mkpath(dirname(joinpath(dir, p)))
-        write(joinpath(dir, p), files[p])
+        mkpath(dirname(path_to(dir, p)))
+        write(path_to(dir, p), files[p])
     end
-    println(length(files) - 1, " files written, ", length(failures), " not converted")
+    print_line(concat(length(files) - 1, " files written, ", length(failures), " not converted"))
     return isempty(failures) ? 0 : 1
 end
