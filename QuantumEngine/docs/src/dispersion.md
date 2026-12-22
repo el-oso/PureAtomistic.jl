@@ -41,8 +41,8 @@ the gradient on positions that carry a first-order Taylor series, one coordinate
 The 237 reference atoms of H to Rn with the `C6` of all their pairs, `√Q` and the radii are those the Grimme group publishes under the Apache License 2.0 in `tad-dftd3` and `tad-mctc`; the generator
 `gen/d3_table.jl` compares them with the copy in SCINE Utilities. `src/dispersion/NOTICE` states the origin and holds both licenses. An element above radon is an error that names it.
 
-`d3_parameters(word)` has the published parameters of `hf`, `pbe`, `pbe0`, `blyp`, `b3lyp`, `tpss`, `b2plyp` and `dsd_pbep86`, and throws for every other method. `mpw2plyp` is among those:
-published lists disagree on its `s6`. Other parameters are passed as `D3BJ(s6, s8, a1, a2)`.
+`d3_parameters(word)` has the published parameters of `hf`, `pbe`, `pbe0`, `blyp`, `b3lyp`, `tpss`, `b2plyp`, `dsd_pbep86` and `mpw2plyp`, and throws for every other method. Except for `hf`,
+which is not in it, they equal Table S3 of the supporting information of Goerigk et al. (2017), doi:10.1039/c7cp04913g, which lists `s6 = 0.66` for `mpw2plyp`. Other parameters are passed as `D3BJ(s6, s8, a1, a2)`.
 
 ## Speed
 

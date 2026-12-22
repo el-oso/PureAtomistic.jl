@@ -72,14 +72,15 @@ end
     published = (
         :hf => (1.0, 0.9171, 0.3385, 2.883), :pbe => (1.0, 0.7875, 0.4289, 4.4407), :pbe0 => (1.0, 1.2177, 0.4145, 4.8593), :blyp => (1.0, 2.6996, 0.4298, 4.2359),
         :b3lyp => (1.0, 1.9889, 0.3981, 4.4211), :tpss => (1.0, 1.9435, 0.4535, 4.4752), :b2plyp => (0.64, 0.9147, 0.3065, 5.057), :dsd_pbep86 => (0.418, 0.0, 0.0, 5.65),
+        :mpw2plyp => (0.66, 0.6223, 0.4105, 5.0136),
     )
     for T in (Float64, Float32), (word, p) in published
         d3 = d3_parameters(word, T)
         @test d3 isa D3BJ{T}
         @test all(isapprox.((d3.s6, d3.s8, d3.a1, d3.a2), T.(p); rtol = eps(T)))
     end
-    # A method without published parameters, among them one whose sources disagree.
-    for word in (:lda, :rpa, :mp2, :mpw2plyp, :nonsense)
+    # A method without published parameters.
+    for word in (:lda, :rpa, :mp2, :nonsense)
         @test_throws "dispersion: no D3(BJ) parameters are known for the method $(word)" d3_parameters(word)
     end
     @test D3BJ(1, 2.0f0, 0.5, 4) isa D3BJ{Float64}

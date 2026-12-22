@@ -169,7 +169,7 @@ end
     using QuantumEngine.Input: B97X_D_DISP, D2, D3, D3BJ, VV10
     text(method) = "geometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\nbasis sto-3g\nmethod $(method)\ndispersion true\nmax_iterations 1\nscf_convergence 1e-12\n"
     # One iteration cannot converge, so a refusal after the SCF would show as `SCFNotConverged`.
-    for (word, name) in (("lda", "lda"), ("mp2", "mp2"), ("ccsd", "ccsd"), ("rpa", "rpa"), ("mpw2plyp", "mpw2plyp"))
+    for (word, name) in (("lda", "lda"), ("mp2", "mp2"), ("ccsd", "ccsd"), ("rpa", "rpa"))
         @test_throws "dispersion: no D3(BJ) parameters are known for the method $(name)" run_input(parse_inp(text(word)).input)
     end
     mktempdir() do dir

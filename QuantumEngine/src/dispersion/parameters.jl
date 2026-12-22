@@ -28,18 +28,19 @@ D3BJ(s6::Real, s8::Real, a1::Real, a2::Real) = D3BJ{float(promote_type(typeof(s6
 # The published parameters `(word, s6, s8, a1, a2)`: `hf` to `tpss` from S. Grimme, S. Ehrlich, L. Goerigk, J. Comput. Chem. 32, 1456 (2011),
 # doi:10.1002/jcc.21759, `b2plyp` from L. Goerigk, S. Grimme, Phys. Chem. Chem. Phys. 13, 6670 (2011), doi:10.1039/c0cp02984j, both as
 # QCEngine at 7e8427d0 lists them; `dsd_pbep86` from S. Kozuch, J. M. L. Martin, Phys. Chem. Chem. Phys. 13, 20104 (2011),
-# doi:10.1039/c1cp22592h, the set that belongs to the functional's own coefficients of 2011.
+# doi:10.1039/c1cp22592h, the set that belongs to the functional's own coefficients of 2011; `mpw2plyp` from Table S3 of the supporting
+# information of L. Goerigk et al., Phys. Chem. Chem. Phys. 19, 32184 (2017), doi:10.1039/c7cp04913g, which fitted s8, a1 and a2 at s6 = 0.66.
 const _D3_PARAMETERS = (
     (:hf, 1.0, 0.9171, 0.3385, 2.883), (:pbe, 1.0, 0.7875, 0.4289, 4.4407), (:pbe0, 1.0, 1.2177, 0.4145, 4.8593),
     (:blyp, 1.0, 2.6996, 0.4298, 4.2359), (:b3lyp, 1.0, 1.9889, 0.3981, 4.4211), (:tpss, 1.0, 1.9435, 0.4535, 4.4752),
-    (:b2plyp, 0.64, 0.9147, 0.3065, 5.057), (:dsd_pbep86, 0.418, 0.0, 0.0, 5.65),
+    (:b2plyp, 0.64, 0.9147, 0.3065, 5.057), (:dsd_pbep86, 0.418, 0.0, 0.0, 5.65), (:mpw2plyp, 0.66, 0.6223, 0.4105, 5.0136),
 )
 
 """
     d3_parameters(word::Symbol, T = Float64) -> D3BJ{T}
 
-The published D3(BJ) parameters of the method `word`: `:hf`, `:pbe`, `:pbe0`, `:blyp`, `:b3lyp`, `:tpss`, `:b2plyp` or
-`:dsd_pbep86`. Throws an `ArgumentError` for any other word: no functional takes the parameters of another one.
+The published D3(BJ) parameters of the method `word`: `:hf`, `:pbe`, `:pbe0`, `:blyp`, `:b3lyp`, `:tpss`, `:b2plyp`,
+`:dsd_pbep86` or `:mpw2plyp`. Throws an `ArgumentError` for any other word: no functional takes the parameters of another one.
 """
 function d3_parameters(word::Symbol, ::Type{T} = Float64) where {T <: AbstractFloat}
     for (w, s6, s8, a1, a2) in _D3_PARAMETERS
