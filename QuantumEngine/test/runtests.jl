@@ -12,8 +12,11 @@ include(joinpath(@__DIR__, "item_budget.jl"))
 # TEST_ITEM_BUDGET=<seconds> set, an item over budget that is not listed in test/item_budget.toml
 # fails the run; without it the slowest items are only printed.
 const ITEM_SETS = Test.DefaultTestSet[]
+# The process's compile time (ns) when each item's test set was created; items run one after another, so the
+# difference to the next item's value is the compile time spent in that item.
+const COMPILE_AT = UInt64[]
 const ITEM_NAMES = Set{String}()
-item_testset(args...; kw...) = (ts = Test.DefaultTestSet(args...; kw...); push!(ITEM_SETS, ts); ts)
+item_testset(args...; kw...) = (ts = Test.DefaultTestSet(args...; kw...); push!(ITEM_SETS, ts); push!(COMPILE_AT, Base.cumulative_compile_time_ns()[1]); ts)
 const COLLECTED_NAMES = Set{String}()
 named(select) = ti -> (push!(COLLECTED_NAMES, ti.name); keep = select(ti)::Bool; keep && push!(ITEM_NAMES, ti.name); keep)
 
@@ -21,11 +24,14 @@ function check_item_budget()
     raw = get(ENV, "TEST_ITEM_BUDGET", "")
     budget = isempty(raw) ? Inf : parse(Float64, raw)
     exceptions = get(TOML.parsefile(joinpath(@__DIR__, "item_budget.toml")), "exceptions", Dict{String, Any}())
-    times = ItemBudget.Times([(ts.description, ts.time_end - ts.time_start) for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64])
+    compile_ends = vcat(COMPILE_AT[2:end], Base.cumulative_compile_time_ns()[1])
+    compile = Dict{String, Float64}(ts.description => min((compile_ends[i] - COMPILE_AT[i]) / 1.0e9, ts.time_end - ts.time_start) for (i, ts) in enumerate(ITEM_SETS) if ts.time_end isa Float64)
+    runs = [(ts.description, ts.time_end - ts.time_start - compile[ts.description]) for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64]
+    times = ItemBudget.Times(runs)
     total = sum((ts.time_end - ts.time_start for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64); init = 0.0)
-    println("\nItem time in total: ", round(total / 60; digits = 1), " min; ", round((total - 1500) / 60; digits = 1), " min above the 25 min target")
+    println("\nItem time in total: ", round(total; digits = 1), " s, of which ", round(sum(last, runs; init = 0.0); digits = 1), " s run time and ", round(total - sum(last, runs; init = 0.0); digits = 1), " s compile time; ", round((total - 1500) / 60; digits = 1), " min above the 25 min target")
     shown = ItemBudget.slowest(times, budget)
-    isempty(shown) || println("\nTest items ", isinf(budget) ? "(20 slowest)" : "over the $(budget) s budget", ":\n", join((string(rpad(round(t; digits = 2), 9), n, haskey(exceptions, n) ? "  [exception: $(exceptions[n])]" : "") for (n, t) in shown), "\n"))
+    isempty(shown) || println("\nTest items ", isinf(budget) ? "(20 slowest by run time; columns: run, compile)" : "over the $(budget) s run-time budget", ":\n", join((string(rpad(round(t; digits = 2), 9), rpad(round(get(compile, n, 0.0); digits = 2), 9), n, haskey(exceptions, n) ? "  [exception: $(exceptions[n])]" : "") for (n, t) in shown), "\n"))
     over = ItemBudget.violations(shown, collect(String, keys(exceptions)), budget)
     isempty(over) || error("test items over the $(budget) s budget: ", join(over, "; "))
     return nothing
