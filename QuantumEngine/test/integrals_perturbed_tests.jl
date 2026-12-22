@@ -208,7 +208,10 @@ end
     @test all(x -> G2[2][:, :, x] == G2[2][:, :, x]', axes(G2[2], 3))
 end
 
-# Measured: at most 13.8 eps of the largest gradient component. Then, on STO-3G, a block of
+# The contraction of the Fock derivative and the gradient add the same terms in different orders. The random densities make the terms
+# cancel, so the rounding of a component is measured against `A`, the sum of the absolute values of its contraction, and not against the
+# gradient, whose largest component is up to 28 times below `A`. Measured over 200 seeds on both basis sets, restricted and
+# unrestricted, in Float64 and in Float32 with its own eps: at most 8.4 eps of `A` for any order of the quartets; the bound is 32. Then, on STO-3G, a block of
 # coordinates into an offset array and a view equals the same slices of the full call, each slice is
 # symmetric, and two workers (with two threads, as on CI; serial on one) equal one to 16 eps.
 @testitem "fock derivative: contraction equals gradient" setup = [Fixtures, JKResponseRef] begin
@@ -230,11 +233,12 @@ end
             G = zeros(na, 3)
             eri_gradient_contract!(G, gws, eng1, Ps; exx = 0.6, coulomb = 0.9)
             C = [sum(s -> sum(Ps[s] .* Gx[s][:, :, 3(a - 1) + k]), eachindex(Ps)) / 2 for a in 1:na, k in 1:3]
-            worst[] = max(worst[], maximum(abs, C .- G) / maximum(abs, G) / eps())
+            A = [sum(s -> sum(abs, Ps[s] .* Gx[s][:, :, 3(a - 1) + k]), eachindex(Ps)) / 2 for a in 1:na, k in 1:3]
+            worst[] = max(worst[], maximum(abs.(C .- G) ./ A) / eps())
         end
     end
-    println("fock derivative: contraction equals gradient, worst ", worst[], " eps")
-    @test worst[] <= 16
+    println("fock derivative: contraction equals gradient, worst ", worst[], " eps of the absolute sum")
+    @test worst[] <= 32
     bs = build_basis(mol, "sto-3g")
     n, na = bs.nao, length(mol.atoms)
     D = random_stack(13, n, 2)
