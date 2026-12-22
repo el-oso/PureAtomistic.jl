@@ -1,7 +1,30 @@
 # Excited states and spectroscopy
 
-TDDFT, the static polarizability and Raman activities are not written yet. This page records the oracle's code for them and the
-data captured from it.
+TDDFT, the static polarizability and Raman activities are not written yet. `QuantumEngine.Response` holds the type of an excited
+state and what is computed from one: natural transition orbitals and spectra. The page also records the oracle's code for excited
+states and the data captured from it.
+
+## Natural transition orbitals
+
+An [`Excitation`](@ref QuantumEngine.Response.Excitation) holds the amplitudes `X` of a state, one `n_virtual × n_occupied` matrix
+per spin block. [`nto`](@ref QuantumEngine.Response.nto) decomposes each block as `X = V s Uᵀ`. Pair `k` is the hole `C_o U_k` and the
+particle `C_v V_k`, of weight `λ_k = s_k²`. In the Tamm–Dancoff approximation `Σλ = 1`. The participation ratio `(Σλ)² / Σλ²`
+counts the pairs that matter: 1 for a state of a single pair. For the full linear response the weights of `Y` are given apart from
+those of `X`. The centroids, their distance and `∫ |ψ_h| |ψ_p| dr` are those of the pair of the largest weight; only the last one
+needs a grid. The sign of a pair is fixed by its hole: the first AO coefficient of the largest magnitude is positive. Pairs of
+equal weight are determined up to a rotation among them. A spin-flip state has two spin blocks, so that every state of an unrestricted
+result has the same type: the first from the α occupied to the β virtual orbitals, the second empty.
+
+## Spectra
+
+[`uv_spectrum`](@ref QuantumEngine.Response.uv_spectrum) and [`ecd_spectrum`](@ref QuantumEngine.Response.ecd_spectrum) place a line of
+area `f` or `R` at the wavelength `1239.84 / E` (nm, `E` in eV) of each state and broaden it with a Gaussian of standard deviation
+15 nm (the default) or, with `broadening = :lorentzian`, a Lorentzian of that half width ([`broaden`](@ref QuantumEngine.Response.broaden)). The constant is the oracle's rounded value of `hc`, so that
+the files agree. [`koopmans_pes`](@ref QuantumEngine.Response.koopmans_pes) gives the photoelectron lines `−ε_i`,
+of intensity 1 for an orbital of two electrons and ½ for one of a single electron. Rotatory strengths are in atomic units.
+[`write_spectrum_csv`](@ref QuantumEngine.Response.write_spectrum_csv) writes the oracle's CSV format, checked byte for byte on
+the captured files of `water_tda_lda_sto3g` and `water_pbe_631g_spectroscopy`; the Raman and photoelectron curves of the latter check both
+line shapes.
 
 ## The oracle's excited-state and response code
 

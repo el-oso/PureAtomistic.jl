@@ -3724,6 +3724,54 @@ function workload_solvation()
     return nothing
 end
 
+# The excited-state analysis of `Response` in both precisions: natural transition orbitals of restricted,
+# unrestricted, spin-flip and full-response amplitudes made by hand, the spectra and their text.
+function workload_response(io)
+    Re, SCFm = QuantumEngine.Response, QuantumEngine.SCF
+    for T in (Float64, Float32)
+        h2 = Molecule([Atom("H", T[0, 0, -0.7]), Atom("H", T[0, 0, 0.7])])
+        triplet = Molecule(h2.atoms; multiplicity = 3)
+        bs = build_basis(h2, "sto-3g", T)
+        o, m = SCFm.SCFOptions{T}(), SCFm.HartreeFock(SCFm.PackedJK())
+        r = SCFm.run_scf(SCFm.RestrictedReference(), h2, bs, m; options = o)
+        u = SCFm.run_scf(SCFm.UnrestrictedReference(), h2, bs, m; options = o)
+        t = SCFm.run_scf(SCFm.UnrestrictedReference(), triplet, bs, m; options = o)
+        state(X, Y, spin) = Re.Excitation{T, length(X)}(T(0.5), X, Y, T(0.1), T(0.01), zero(SVector{3, T}), spin)
+        x = fill(T(-1), 1, 1)
+        s = state((x,), nothing, :singlet)
+        rpa = state((x,), (x / 10,), :singlet)
+        pair = state((x / 2, x / 2), nothing, :unrestricted)
+        flip = state((T[0.6 0.8; -0.8 0.6], zeros(T, 0, 0)), nothing, :spin_flip)
+        for (e, scf) in ((s, r), (rpa, r), (pair, u), (flip, t))
+            Re.nto(e, scf, bs, h2)
+        end
+        for broadening in (:gaussian, :lorentzian)
+            Re.uv_spectrum([s], T[80, 90]; broadening)
+            Re.ecd_spectrum([s], T[80, 90]; broadening, width = 10)
+        end
+        lines = Re.koopmans_pes(r)
+        Re.koopmans_pes(u)
+        curve = Re.broaden(map(first, lines), map(last, lines), T[10, 20]; width = 0.2)
+        Re.write_spectrum_csv(io, "Binding_Energy_eV", "Intensity", T[10, 20], curve)
+        Re.TDOptions{T}(; nstates = 3, method = :rpa)
+        for f in (
+                () -> Re.TDOptions{T}(; nstates = 0), () -> Re.TDOptions{T}(; method = :cis), () -> Re.TDOptions{T}(; tol = 0),
+                () -> Re.TDOptions{T}(; max_iter = 0), () -> Re.TDOptions{T}(; solver = :qr), () -> Re.nto(pair, r, bs, h2),
+                () -> Re.nto(state((zeros(T, 2, 2),), nothing, :singlet), r, bs, h2),
+                () -> Re.nto(state((zeros(T, 1, 1),), nothing, :singlet), r, bs, h2),
+                () -> Re.broaden(T[1], T[1], T[1]; broadening = :box, width = 1), () -> Re.broaden(T[1], T[1], T[1]; width = 0),
+                () -> Re.broaden(T[1], T[1, 2], T[1]; width = 1), () -> Re.write_spectrum_csv(io, "x", "y", T[1], T[1, 2]),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -3751,5 +3799,6 @@ function run_workload()
     part("potential", workload_potential)
     part("solvation", workload_solvation)
     part("solvated_scf", workload_solvated_scf)
+    part("response", workload_response, io)
     return part("9", workload_part_9, io)
 end

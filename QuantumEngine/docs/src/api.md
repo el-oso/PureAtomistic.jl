@@ -734,6 +734,24 @@ QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!
 ```
 
+## Excited states and spectroscopy
+
+See [Excited states and spectroscopy](response.md) for the definitions.
+
+```@docs
+QuantumEngine.Response
+QuantumEngine.Response.TDOptions
+QuantumEngine.Response.Excitation
+QuantumEngine.Response.nto
+QuantumEngine.Response.NTOResult
+QuantumEngine.Response.broaden
+QuantumEngine.Response.uv_spectrum
+QuantumEngine.Response.ecd_spectrum
+QuantumEngine.Response.UV_EV_NM
+QuantumEngine.Response.koopmans_pes
+QuantumEngine.Response.write_spectrum_csv
+```
+
 ## Gradients
 
 See [Nuclear gradients](gradients.md) for the terms and the checks.
