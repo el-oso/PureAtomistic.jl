@@ -25,11 +25,16 @@ derivative of the dipole about the origin; otherwise `apt` is `0 × 0`. `hr.resi
 `hr.iterations` are the largest final relative residual and iteration count of the response solves.
 
 The `3N` perturbations are processed in blocks of `b` coordinates, `b` the block of
-`PerturbedWorkspace`: the largest with `b (7 + 3 nworkers) nao²` values within
+`PerturbedWorkspace`: the largest with `b (7 + 3 w) nao²` values within
 `ev.memory_limit_bytes`. The response takes the `b` perturbations in sub-blocks that fit the same
 limit on its own (`ResponseWorkspace`), and the Hessian holds `P^y`, `W^y` and two sets of perturbed
 matrices of `b` coordinates, at most `(4 + 6N) b nao²` values with `N` spin channels; so the peak is
 up to about three times `ev.memory_limit_bytes`. The block size changes the time, not the result.
+
+The exchange-correlation kernel, the perturbed matrices and the response are used in turn but held
+open together, and each worker pool keeps its threads while open; so `ev.nworkers` is split between
+them (`w` above being the perturbed matrices' share), and together they hold `ev.nworkers − 1`
+threads besides the calling one.
 
 Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on `PackedJK` or
 `DirectJK` and for a functional with a PT2 term (a double hybrid), and
@@ -98,12 +103,14 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     finally
         close(hws)
     end
-    xc = _xc_second(builder, bs, mol, ev.nworkers)
+    src = _xc_second_source(builder)
+    wx, wp, wr = _hessian_workers(ev.nworkers, src)
+    xc = _xc_second(src, bs, mol, wx)
     try
         _add_xc_fixed!(H, xc, scf.density)
-        pws = PerturbedWorkspace(bs, mol; nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
+        pws = PerturbedWorkspace(bs, mol; nworkers = wp, memory_limit_bytes = ev.memory_limit_bytes)
         b = pws.block
-        rws = ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = ev.nworkers, xc)
+        rws = ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = wr, xc)
         apt = dipole ? zeros(T, 3, n3) : zeros(T, 0, 0)
         Dk = dipole ? Integrals.dipole(bs) : ntuple(_ -> zeros(T, 0, 0), 3)
         nv = isnothing(xc) ? 0 : nao
@@ -189,11 +196,23 @@ end
 
 # The exchange-correlation workspace of the second derivatives on the grid and functional of the
 # builder's XC term; none for Hartree–Fock.
-_xc_second(::Union{HFBuilder, RIBuilder}, bs, mol, nworkers::Int) = nothing
-_xc_second(b::KSBuilder, bs, mol, nworkers::Int) = _xc_second(b.xc, bs, mol, nworkers)
+# The exchange-correlation term of the builder, none for Hartree–Fock.
+_xc_second_source(::Union{HFBuilder, RIBuilder}) = nothing
+_xc_second_source(b::KSBuilder) = b.xc
 _xc_second(::Nothing, bs, mol, nworkers::Int) = nothing
 _xc_second(t::XCTerm, bs, mol, nworkers::Int) =
     XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol; nworkers)
+
+# The workers of the kernel, the perturbed matrices and the response: a pool of `w` workers holds
+# `w − 1` threads, so the shares add up to `n + 1` without a kernel and `n + 2` with one, and each is at
+# least 1. The remainder goes to the perturbed matrices first, then to the response.
+_hessian_workers(n::Int, ::Nothing) = (1, cld(n + 1, 2), n + 1 - cld(n + 1, 2))
+function _hessian_workers(n::Int, ::Any)
+    s = n + 2
+    q, r = divrem(s, 3)
+    return (q, q + (r >= 1 ? 1 : 0), q + (r >= 2 ? 1 : 0))
+end
+
 
 # H += ∂²E_xc/∂x∂y at the fixed densities.
 _add_xc_fixed!(H, ::Nothing, densities) = H

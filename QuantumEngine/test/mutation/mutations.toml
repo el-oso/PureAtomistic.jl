@@ -88,6 +88,7 @@
 "src/vibrations/analysis.jl" = ["vibrations_analysis_tests.jl"]
 "src/vibrations/hessian.jl" = ["vibrations_hessian_tests.jl"]
 "src/vibrations/ir.jl" = ["vibrations_ir_tests.jl"]
+"src/vibrations/scf.jl" = ["vibrations_scf_tests.jl"]
 "src/vibrations/thermo.jl" = ["vibrations_thermo_tests.jl"]
 
 # Unit conversions.
@@ -2303,6 +2304,15 @@ file = "src/vibrations/hessian.jl"
 find = "l - 1 == s ? one(T) : zero(T)"
 replace = "l == s ? one(T) : zero(T)"
 expect = "hessian: (point-charge pair|ad equals analytic|ad vs fd oracle)"
+
+# The worker shares of the SCF Hessian.
+
+[[mutation]]
+name = "scfhess-workers-unshared"
+file = "src/vibrations/scf.jl"
+find = "wx, wp, wr = _hessian_workers(ev.nworkers, src)"
+replace = "wx, wp, wr = ev.nworkers, ev.nworkers, ev.nworkers"
+expect = "scf hessian: workers"
 
 # The P-RFO step, the Bofill update and the trust radius.
 

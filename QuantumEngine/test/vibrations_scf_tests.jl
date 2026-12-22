@@ -174,14 +174,33 @@ end
         @test trans <= 64 * eps() * maximum(abs, H)
         @test rule <= 64 * eps()
         @test size(hessian(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = opts), mol; dipole = false).apt) == (0, 0)
-        if Threads.nthreads() >= 2 && mol.multiplicity == 1
-            hr2 = hessian(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = opts, nworkers = 2), mol)
-            @test isapprox(Matrix(hr2.hessian), H; rtol = 1.0e-10)
-        end
     end
     mol = Fixtures.h2_rhf_sto3g_min()
     ev = Evaluator(HartreeFock(RIJK(build_basis(mol, "sto-3g"))), "sto-3g")
     @test_throws "vibrations: the SCF Hessian of HartreeFock(RIJK) is not built; Hartree–Fock and Kohn–Sham on PackedJK or DirectJK are" hessian(ev, mol)
     @test_throws "vibrations: the SCF Hessian of KohnSham(RIJ) is not built" hessian(Evaluator(KohnSham(resolve_functional(Val(:lda), Float64), RIJ(build_basis(mol, "sto-3g"))), "sto-3g"), mol)
     @test_throws "vibrations: the functional b2plyp has a PT2 term; the double-hybrid Hessian is not built" hessian(Evaluator(KohnSham(resolve_functional(Val(:b2plyp), Float64), PackedJK()), "sto-3g"), mol)
+end
+
+@testitem "scf hessian: workers" setup = [Fixtures] begin
+    using QuantumEngine.Vibrations: hessian, _hessian_workers
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK
+    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.Gradients: Evaluator
+    # The pools of the kernel, the perturbed matrices and the response are open together, so their
+    # shares hold `n − 1` threads in all, with or without a kernel.
+    for n in 1:16, src in (nothing, :xc)
+        w = _hessian_workers(n, src)
+        @test all(>=(1), w) && sum(w .- 1) == n - 1 && (isnothing(src) ? w[1] == 1 : true)
+    end
+    # Every default thread as a worker gives the serial result, for Hartree–Fock and for Kohn–Sham.
+    n = Threads.nthreads(:default)
+    @test n >= 2
+    mol = Fixtures.h2_rhf_sto3g_min()
+    opts = SCFOptions(; energy_tol = 1.0e-10)
+    for method in (HartreeFock(PackedJK()), KohnSham(resolve_functional(Val(:lda), Float64), PackedJK()))
+        H1 = Matrix(hessian(Evaluator(method, "sto-3g"; scf_options = opts), mol).hessian)
+        Hn = Matrix(hessian(Evaluator(method, "sto-3g"; scf_options = opts, nworkers = n), mol).hessian)
+        @test isapprox(Hn, H1; rtol = 1.0e-10)
+    end
 end
