@@ -1,0 +1,17 @@
+format = 1
+name = "mk00b_x"
+libxc = "mgga_x_mk00b"
+id = 243
+frame = "mix"
+use = ["slater_x", "mk00_x"]
+[source]
+doi = ["10.1063/1.481298"]
+checked = "libxc"
+[component.b88r]
+of = "b88_x"
+beta = "0.0016"
+gamma = "6"
+[result.weights]
+slater_x = "-1"
+b88r = "1"
+mk00_x = "1"

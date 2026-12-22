@@ -1,0 +1,22 @@
+format = 1
+name = "mbr_x"
+libxc = "mgga_x_mbr"
+id = 716
+frame = "general"
+[source]
+doi = ["10.1039/C9CP03356D"]
+checked = "libxc"
+[constants]
+kf2 = "cbrt(6 * pi^2)^2"
+[params]
+gamma = "1"
+beta = "20"
+lam = "0.877"
+[spin]
+grad_s = "(2 * lam - 1)^2 * s_s^2"
+f0_s = "(1 + 700//27 * grad_s + beta * grad_s^2)^(1//10)"
+dens_s = "2 * y_s - (2 * lam - 1)^2 * x_s^2 / 4"
+curv_s = "(lam^2 - lam + 1//2) * (2 * y_s - 3 * kf2 / 5 - x_s^2 / 36) + kf2 * (f0_s^2 - 1) / 5 - gamma * dens_s / 3"
+b_s = "root(v, 0, inf, curv_s * v * exp(-2 * v / 3) - 2 * cbrt(pi)^2 * (v - 2) / 3)"
+[result]
+spin_energy = "-cbrt(pi) * n_s^(4//3) * exp(b_s / 3) * (-expm1(-b_s) - b_s * exp(-b_s) / 2) / b_s"

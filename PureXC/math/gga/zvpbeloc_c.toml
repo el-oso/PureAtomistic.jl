@@ -1,0 +1,15 @@
+format = 1
+name = "zvpbeloc_c"
+libxc = "gga_c_zvpbeloc"
+id = 606
+frame = "gga_c"
+use = ["pbeloc_c"]
+[source]
+doi = ["10.1021/ct500902p"]
+checked = "libxc"
+[params]
+a = "0.5"
+[define]
+v = "2 * (4 / (3 * pi^2))^(1//18) * cbrt(rs)"
+[result]
+energy_per_particle = "exp(-a * v^3 * zeta^2) * pbeloc_c"

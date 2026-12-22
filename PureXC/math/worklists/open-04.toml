@@ -1,0 +1,5 @@
+[[open]]
+name = "tih_xc"
+libxc = "lda_xc_tih"
+id = 599
+missing = "a potential without an energy that depends on the total density: the expression of spin_potential sees the inputs of one spin channel only"

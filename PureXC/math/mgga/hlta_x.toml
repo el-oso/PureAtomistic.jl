@@ -1,0 +1,14 @@
+format = 1
+name = "hlta_x"
+libxc = "mgga_x_hlta"
+id = 698
+frame = "mgga_x"
+[source]
+doi = ["10.1021/acs.jctc.0c01147"]
+checked = "libxc"
+[constants]
+ctf = "(3//10) * cbrt(6 * pi^2)^2"
+[params]
+frac = "0.5"
+[result]
+enhancement = "(y_s / ctf)^(4 * frac / 5)"

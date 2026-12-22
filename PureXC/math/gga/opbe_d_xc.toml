@@ -1,0 +1,18 @@
+format = 1
+name = "opbe_d_xc"
+libxc = "gga_xc_opbe_d"
+id = 65
+frame = "mix"
+[source]
+doi = ["10.1021/ct900489g"]
+checked = "libxc"
+[component.exch]
+of = "pbe_x"
+kappa = "1.2010"
+mu = "0.21198"
+[component.corr]
+of = "pbe_c"
+beta = "0.04636"
+[result.weights]
+exch = "1"
+corr = "1"

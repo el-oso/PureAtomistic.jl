@@ -1,0 +1,18 @@
+format = 1
+name = "spbe_c"
+libxc = "gga_c_spbe"
+id = 89
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1063/1.3213193"]
+checked = "libxc"
+[params]
+beta = "0.06672455060314922"
+gamma = "(1 - log(2)) / pi^2"
+[define]
+phi = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+A = "beta / (gamma * expm1(-lda_c_pw_mod / (gamma * phi^3)))"
+H = "gamma * phi^3 * log1p(beta / gamma * t^2 / (1 + A * t^2))"
+[result]
+energy_per_particle = "lda_c_pw_mod + H"

@@ -1,0 +1,20 @@
+format = 1
+name = "gdme_vt_x"
+libxc = "mgga_x_gdme_vt"
+id = 691
+frame = "general"
+[source]
+doi = ["10.1080/00268979600100561"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+kf = "cbrt(3 * pi^2)"
+[params]
+a = "0"
+cA = "7.31275"
+cB = "5.43182"
+[spin]
+lead_s = "cbrt(2) * (cA + 3 * cB / 5) / (cx * kf^2)"
+corr_s = "cB * ((a^2 - a + 1//2) * u_s - 2 * y_s) / (cbrt(2) * cx * kf^4)"
+[result]
+spin_enhancement_x = "lead_s + corr_s"

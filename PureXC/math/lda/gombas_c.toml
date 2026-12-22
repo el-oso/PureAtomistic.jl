@@ -1,0 +1,19 @@
+format = 1
+name = "gombas_c"
+libxc = "lda_c_gombas"
+id = 24
+frame = "lda_c"
+[source]
+doi = ["10.1002/prop.19650130402"]
+checked = "libxc"
+[constants]
+rf = "cbrt(3 / (4 * pi))"
+[params]
+a1 = "-0.0357"
+a2 = "0.0562"
+b1 = "-0.0311"
+b2 = "2.39"
+[define]
+y = "rs / rf"
+[result]
+energy_per_particle = "a1 / (1 + a2 * y) + b1 * log1p(b2 / y)"

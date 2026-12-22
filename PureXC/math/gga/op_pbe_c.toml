@@ -1,0 +1,21 @@
+format = 1
+name = "op_pbe_c"
+libxc = "gga_c_op_pbe"
+id = 86
+frame = "general"
+use = ["pbe_x"]
+[source]
+doi = ["10.1063/1.479012", "10.1063/1.479954"]
+checked = "libxc"
+[params]
+qab = "2.3789"
+a1 = "1.5214"
+a2 = "0.5764"
+b1 = "1.1284"
+b2 = "0.3183"
+[spin]
+inv_s = "-n_s / (2 * ex_s * pbe_x(s_s))"
+[define]
+bab = "qab / (inv_a + inv_b)"
+[result]
+energy_per_volume = "-n_a * n_b * (a1 * bab + a2) / (bab^4 + b1 * bab^3 + b2 * bab^2)"

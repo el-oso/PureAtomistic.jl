@@ -1,0 +1,26 @@
+format = 1
+name = "zvpbeint_c"
+libxc = "gga_c_zvpbeint"
+id = 557
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1063/1.4766324"]
+checked = "libxc"
+[params]
+beta = "0.052"
+gamma = "(1 - log(2)) / pi^2"
+a = "1.0"
+w = "4.5"
+[define]
+phi = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+A = "beta / (gamma * expm1(-lda_c_pw_mod / (gamma * phi^3)))"
+H = "gamma * phi^3 * log1p(beta / gamma * t^2 * (1 + A * t^2) / (1 + A * t^2 + A^2 * t^4))"
+v = "t * phi * (3 / rs)^(1//6)"
+[result]
+energy_per_particle = "lda_c_pw_mod + exp(-a * v^3 * abs(zeta)^w) * H"
+[variant.zvpbesol_c]
+libxc = "gga_c_zvpbesol"
+id = 558
+beta = "0.046"
+a = "1.8"

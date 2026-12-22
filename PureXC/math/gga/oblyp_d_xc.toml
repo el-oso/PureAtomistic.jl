@@ -1,0 +1,21 @@
+format = 1
+name = "oblyp_d_xc"
+libxc = "gga_xc_oblyp_d"
+id = 67
+frame = "mix"
+[source]
+doi = ["10.1021/ct900489g"]
+checked = "libxc"
+[component.exch]
+of = "b88_x"
+beta = "0.00401"
+gamma = "6"
+[component.corr]
+of = "lyp_c"
+a = "0.05047"
+b = "0.140"
+c = "0.2196"
+d = "0.363"
+[result.weights]
+exch = "1"
+corr = "1"

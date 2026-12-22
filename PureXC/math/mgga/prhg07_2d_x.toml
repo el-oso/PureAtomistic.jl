@@ -1,0 +1,16 @@
+format = 1
+name = "prhg07_2d_x"
+libxc = "mgga_x_2d_prhg07"
+id = 210
+frame = "general"
+dimension = 2
+[source]
+doi = ["10.1103/PhysRevB.76.235314"]
+checked = "libxc"
+[constants]
+cmin = "-0.9999999999"
+[spin]
+curv_s = "(u_s - 4 * y_s + x_s^2 / 2) / 4"
+h_s = "1 + lambertw(max(curv_s / pi, cmin) * exp(-1))"
+[result]
+spin_energy = "-pi / 2 * n_s^(3//2) * besseli0(h_s / 2)"

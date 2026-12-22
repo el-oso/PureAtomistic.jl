@@ -1,0 +1,30 @@
+format = 1
+name = "tw1_k"
+libxc = "gga_k_tw1"
+id = 187
+frame = "gga_k"
+[source]
+doi = ["10.1002/qua.10306"]
+checked = "libxc"
+[params]
+kappa = "0.8209"
+mu = "0.2335"
+[define]
+F = "1 + kappa * mu * s^2 / (kappa + mu * s^2)"
+[result]
+enhancement = "F"
+[variant.tw2_k]
+libxc = "gga_k_tw2"
+id = 188
+kappa = "0.6774"
+mu = "0.2371"
+[variant.tw3_k]
+libxc = "gga_k_tw3"
+id = 189
+kappa = "0.8438"
+mu = "0.2319"
+[variant.tw4_k]
+libxc = "gga_k_tw4"
+id = 190
+kappa = "0.8589"
+mu = "0.2309"

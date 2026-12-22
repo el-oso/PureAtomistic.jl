@@ -1,0 +1,15 @@
+format = 1
+name = "pkzb_c"
+libxc = "mgga_c_pkzb"
+id = 239
+frame = "general"
+use = ["pbe_c"]
+[source]
+doi = ["10.1103/PhysRevLett.82.2544"]
+checked = "libxc"
+[params]
+c = "0.53"
+[define]
+zt = "(tau_w_a + tau_w_b) / tau"
+[result]
+energy_per_volume = "n * pbe_c * (1 + c * zt^2) - (1 + c) * (z_a^2 * pbe_c_a + z_b^2 * pbe_c_b)"

@@ -1,0 +1,29 @@
+format = 1
+name = "pc07_k"
+libxc = "mgga_k_pc07"
+id = 543
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevB.75.155109"]
+checked = "libxc"
+[params]
+a = "0.5389"
+b = "3"
+[spin]
+fw_s = "5 * s_s^2 / 3"
+fourth_s = "8 * q_s^2 / 81 - s_s^2 * q_s / 9 + 8 * s_s^4 / 243"
+ge4_s = "1 + 5 * s_s^2 / 27 + 20 * q_s / 9 + fourth_s"
+ge4m_s = "ge4_s / sqrt(1 + (fourth_s / (1 + fw_s))^2)"
+d_s = "ge4m_s - fw_s"
+dc_s = "min(max(d_s, a / 40), 39 * a / 40)"
+inner_s = "((1 + exp(-a / (a - dc_s))) / (1 + exp(a / dc_s - a / (a - dc_s))))^b"
+fab_s = "ifelse(d_s <= a / 40, 0, ifelse(d_s >= 39 * a / 40, 1, inner_s))"
+[result]
+spin_enhancement_k = "fw_s + d_s * fab_s"
+[variant.pc07_opt_k]
+libxc = "mgga_k_pc07_opt"
+id = 634
+doi = ["10.1103/PhysRevA.96.052512"]
+checked = "libxc"
+a = "1.784720"
+b = "0.258304"
