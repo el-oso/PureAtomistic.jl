@@ -611,8 +611,8 @@ expect = "contraction matrices of the workspace elements|model errors"
 [[mutation]]
 name = "chunk-workers-failure-not-rethrown"
 file = "src/model/workers.jl"
-find = "isnothing(failure) || throw(TaskFailedException(failure))"
-replace = "nothing"
+find = "    throw(TaskFailedException(t))"
+replace = "    nothing"
 expect = "threaded chunks"
 
 [[mutation]]
@@ -620,10 +620,10 @@ name = "chunk-workers-last-chunk-skipped"
 file = "src/model/workers.jl"
 find = """
         _chunk!(job, phase, n)
-    finally
+    catch
 """
 replace = """
-    finally
+    catch
 """
 expect = "threaded chunks"
 
@@ -632,27 +632,25 @@ name = "chunk-workers-without-in-use-guard"
 file = "src/model/workers.jl"
 find = """
     _acquire!(w)
-    pool = w.pool
-    failure = nothing
+    pool.job[][1] = job
 """
 replace = """
-    pool = w.pool
-    failure = nothing
+    pool.job[][1] = job
 """
 expect = "one loop at a time|during a loop"
 
 [[mutation]]
 name = "chunk-workers-keep-the-first-job"
 file = "src/model/workers.jl"
-find = "        empty!(pool.job)"
-replace = "        nothing"
+find = "    pool.job[] = Vector{J}(undef, 1)"
+replace = "    nothing"
 expect = "threaded chunks"
 
 [[mutation]]
 name = "chunk-workers-not-stopped-when-unreachable"
 file = "src/model/workers.jl"
-find = "    Threads.@spawn _stop_workers!(w.pool)"
-replace = "    nothing"
+find = "Threads.@spawn _stop_pool(w.pool)"
+replace = "nothing"
 expect = "workers are reused, closed and stopped"
 
 [[mutation]]

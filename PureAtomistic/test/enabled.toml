@@ -74,4 +74,5 @@ items = [
     "ExplicitImports",
     "Aqua",
     "layer graph holds",
+    "mutation entries: each find occurs exactly once",
 ]

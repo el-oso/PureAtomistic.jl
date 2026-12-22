@@ -40,4 +40,5 @@ items = [
     "every module declares the policy and exempts nothing",
     "Aqua",
     "layer graph holds",
+    "mutation entries: each find occurs exactly once",
 ]
