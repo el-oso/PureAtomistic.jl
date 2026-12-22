@@ -91,6 +91,7 @@ end
     refused("embedding: atom 4 (counted from 1) is in no fragment", bsse_from_input, "run_mode bsse\nfragments 0,1;2\nfragment_multiplicities 1 2\n" * H2_PAIR)
     refused("embedding: the charges of the fragments sum to 2", bsse_from_input, "fragment_charges 1 1\nfragment_multiplicities 2 2\n" * pair)
     refused("no D3(BJ) parameters are known for the method lda", bsse_from_input, "dispersion true\n" * replace(pair, "method rhf" => "method lda"))
+    refused("the van der Waals kernel vv10 is requested", bsse_from_input, "vdw_kernel vv10\n" * pair)
     refused("no default frozen core for Z = 80", bsse_from_input, "run_mode bsse\nmethod mp2\nbasis def2-svp\nfragments 0;1\ngeometry bohr\nHg 0 0 0\nHe 0 0 6\nend\n")
     refused("io: the output", path -> bsse_from_input(path; output = path), pair)
     refused("embedding: fragment 1 has multiplicity 2, and its method asks for a restricted reference", bsse_from_input, "fragment_multiplicities 2 2\nfragment_charges 1 -1\n" * pair)
@@ -113,6 +114,7 @@ end
 # The result and the log are those of the library call; the numbers are compared as two runs of one computation.
 @testitem "embedding input: bsse" setup = [EmbeddingInputs] begin
     using QuantumEngine.Embedding: bsse_from_input, counterpoise
+    using QuantumEngine.Dispersion: dispersion_energy, d3_parameters
     using QuantumEngine.Input: parse_input
     text = "run_mode bsse\nfragments 0,1;2,3\n" * H2_PAIR
     in_file(text) do path
@@ -125,12 +127,24 @@ end
         @test abs(value("Corrected Binding Energy") - res.corrected) <= 5.0e-13
         @test read(path, String) == text
         @test sort(readdir(dirname(path))) == ["run.inp", "run.log"]
+        # The D3 energy has no basis set and ghosts take no part in it, so it leaves the counterpoise correction as it is and adds the D3 energy of
+        # the pair minus those of its fragments to the interaction energy. The bounds are the rounding of sums of energies of a few Ha.
+        write(path, "dispersion true\n" * text)
+        with = bsse_from_input(path)
+        mol = molecule(parse_input(path).input)
+        E_d(atoms) = dispersion_energy(d3_parameters(:hf, Float64), Molecule(mol.atoms[atoms]))
+        added = E_d(1:4) - E_d(1:2) - E_d(3:4)
+        @test added < -1.0e-6
+        @test isapprox(with.correction, res.correction; atol = 64 * eps())
+        @test isapprox(with.raw - res.raw, added; atol = 64 * eps())
+        @test isapprox(with.corrected - res.corrected, added; atol = 64 * eps())
     end
 end
 
 # With one method for both layers the two runs of the model system cancel, and the ONIOM energy is that of the molecule.
 @testitem "embedding input: one method" setup = [EmbeddingInputs] begin
     using QuantumEngine.Embedding: oniom_from_input, ONIOMResult
+    using QuantumEngine.Dispersion: dispersion_energy, d3_parameters
     using QuantumEngine.Input: parse_input, modified
     using QuantumEngine.IO: Logger
     using QuantumEngine.SCF: scf_from_input
@@ -147,6 +161,11 @@ end
         @test occursin("--- ONIOM Energy Components ---", log)
         @test abs(parse(Float64, match(r"^Final ONIOM Energy:\s+(\S+) Ha$"m, log)[1]) - res.energy) <= 5.0e-13
         @test sort(readdir(dirname(path))) == ["run.inp", "run.log"]
+        # With dispersion every layer has the D3 energy of its own atoms, so that of the molecule remains.
+        write(path, "dispersion true\n" * read(path, String))
+        E_d = dispersion_energy(d3_parameters(:hf, Float64), mol)
+        @test E_d < -1.0e-6
+        @test isapprox(oniom_from_input(path).energy - res.energy, E_d; atol = 8 * eps(abs(E)))
     end
 end
 
