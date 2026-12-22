@@ -185,3 +185,24 @@ end
     @test a.hessian == b.hessian
     @test_throws NotImplemented hessian(evaluator(options()), Fixtures.h2())
 end
+
+# The methods of a solvated builder and evaluator that a run of a restricted Hartree–Fock energy does not reach.
+@testitem "solvation: passed through or refused" setup = [Fixtures, FDHessian, SolvatedGradients] begin
+    using .SolvatedGradients: options, evaluator
+    using QuantumEngine.Gradients: GradientWorkspace, unsolvated
+    using QuantumEngine.SCF: fock_builder, exact_exchange, on_iteration!, HartreeFock, PackedJK, RIJK, RestrictedReference, WithField, WithSolvation
+    using QuantumEngine.Vibrations: hessian
+    using StaticArrays: SVector
+    mol = Fixtures.h2()
+    bs = build_basis(mol, "sto-3g")
+    Z = zeros(2, 2)
+    in_field = WithSolvation(WithField(HartreeFock(PackedJK()), SVector(0.0, 0.0, 0.1)), options())
+    b = fock_builder(in_field, RestrictedReference(), bs, mol, Z, Z; nworkers = 1, memory_limit_bytes = 10^7)
+    @test exact_exchange(b) == 1
+    @test isnothing(on_iteration!(b, (Z,), Z, 1))
+    @test_throws "not a FieldBuilder" GradientWorkspace(mol, bs, b)
+    close(b)
+    ev = evaluator(options(); method = HartreeFock(RIJK(bs)))
+    @test unsolvated(ev).method === ev.method.method
+    @test_throws NotImplemented hessian(ev, mol)
+end

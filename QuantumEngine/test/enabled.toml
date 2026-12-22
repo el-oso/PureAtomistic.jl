@@ -390,6 +390,7 @@ items = [
     "solvation gradient: uhf",
     "solvation gradient: component",
     "solvation gradient: refusals",
+    "solvation: passed through or refused",
     "pcm: smooth scan",
     "pcm: response",
     "solvation input: switching",
