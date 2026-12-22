@@ -10,6 +10,10 @@ name: Mutation
 # PureXC runs only the items that each entry's `expect` names.
 on:
   workflow_dispatch:
+# actions: write lets julia-actions/cache delete the older caches of a key after it saves a new one.
+permissions:
+  contents: read
+  actions: write
 jobs:
   mutation:
     name: Mutation smoke check (${{ matrix.package }}, shard ${{ matrix.shard }})

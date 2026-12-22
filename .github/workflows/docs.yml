@@ -10,6 +10,7 @@ concurrency:
   # of pushes cannot cancel every build; other refs cancel their running build.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
+  actions: write
   contents: write
   statuses: write
   pull-requests: write

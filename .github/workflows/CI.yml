@@ -15,6 +15,11 @@ concurrency:
   # of its own, so that it neither replaces a waiting push run nor is replaced by one.
   group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+# actions: write lets julia-actions/cache delete the older caches of a key after it saves a new one;
+# the jobs read the workflow runs and the repository.
+permissions:
+  contents: read
+  actions: write
 jobs:
   # The jobs that run: for each job, the packages with a file changed since the last commit on which
   # that job passed, and those that depend on one (see .github/plan.jl). A change outside the package
