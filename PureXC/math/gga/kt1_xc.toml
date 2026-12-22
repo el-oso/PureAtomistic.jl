@@ -1,0 +1,12 @@
+format = 1
+name = "kt1_xc"
+libxc = "gga_xc_kt1"
+id = 167
+frame = "mix"
+use = ["kt1_x", "lda_c_vwn"]
+[source]
+doi = ["10.1063/1.1590634"]
+checked = "libxc"
+[result.weights]
+kt1_x = "1"
+lda_c_vwn = "1"

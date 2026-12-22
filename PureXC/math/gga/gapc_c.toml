@@ -1,0 +1,54 @@
+format = 1
+name = "gapc_c"
+libxc = "gga_c_gapc"
+id = 555
+frame = "general"
+use = ["lda_c_pw"]
+[source]
+doi = ["10.1021/ct500073b"]
+checked = "libxc"
+[params]
+beta0 = "0.066724550603149220"
+beta1 = "0.1"
+beta2 = "0.1778"
+h0 = "30"
+u1 = "0.04953"
+u2 = "1.07924"
+u3 = "0.07928"
+ulog = "0.031091"
+ugap = "0.23878"
+p1 = "0.0471985"
+p2 = "1.49676"
+p3 = "0.00179054"
+plog = "0.015545"
+pgap = "0.064535"
+[params.arrays]
+useries = ["-0.02504", "0.007026", "-0.001268", "0.0001136", "-0.000003841"]
+pseries = ["-0.0324091", "0.00999978", "-0.00193483", "0.000179118", "-0.00000615798"]
+[define]
+beta = "beta0 * (1 + beta1 * rs) / (1 + beta2 * rs)"
+tu = "cbrt(sqrt(pi / 3)) * x * n^(1//6) / 4"
+tp = "cbrt(2) * tu"
+eu = "lda_c_pw(rs, 0)"
+du = "u1 * rs^(3//2) / (1 + sqrt(rs) * (u2 + u3 * sqrt(rs) + u1 * rs))"
+ddu = "rs^3 * poly(rs, useries)"
+gu = "ugap / rs^2"
+c2u = "(2 * eu * du - gu * ddu) / (2 * (gu * du - eu^2))"
+c3u = "(eu * ddu - 2 * du^2) / (2 * (gu * du - eu^2))"
+c1u = "-gu * c3u"
+Hu = "(h0 + ulog * rs * log(rs) * tu^2 / beta) / (h0 + tu^2)"
+Gu = "beta * tu^2 * Hu / (c1u - c2u * eu)"
+epsu = "(eu + c1u * Gu) / (1 + c2u * Gu + c3u * Gu^2)"
+ep = "lda_c_pw(rs, 1)"
+dp = "p1 * rs^(3//2) / (1 + sqrt(rs) * (p2 + p3 * sqrt(rs) + p1 * rs))"
+ddp = "rs^3 * poly(rs, pseries)"
+gp = "pgap / rs^2"
+c2p = "(2 * ep * dp - gp * ddp) / (2 * (gp * dp - ep^2))"
+c3p = "(ep * ddp - 2 * dp^2) / (2 * (gp * dp - ep^2))"
+c1p = "-gp * c3p"
+Hp = "(h0 + plog * rs * log(rs) * tp^2 / beta) / (h0 + tp^2)"
+Gp = "beta * tp^2 * Hp / (2 * (c1p - c2p * ep))"
+epsp = "(ep + c1p * Gp) / (1 + c2p * Gp + c3p * Gp^2)"
+fz = "((1 + zeta)^(4//3) + (1 - zeta)^(4//3) - 2) / (2^(4//3) - 2)"
+[result]
+energy_per_particle = "epsu + fz * (epsp - epsu)"

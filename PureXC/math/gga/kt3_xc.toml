@@ -1,0 +1,24 @@
+format = 1
+name = "kt3_xc"
+libxc = "gga_xc_kt3"
+id = 587
+frame = "mix"
+use = ["slater_x", "optx_x", "lyp_c"]
+[source]
+doi = ["10.1063/1.1784777"]
+checked = "libxc"
+[params]
+alpha = "1.092"
+beta = "0.864409"
+epsilon = "0.925452"
+o1 = "1.05151"
+o2 = "1.43169"
+[component.grad]
+of = "kt1_x"
+gamma = "-0.004"
+delta = "0.1"
+[result.weights]
+slater_x = "alpha - 1 - epsilon * o1 / o2"
+optx_x = "epsilon / o2"
+grad = "1"
+lyp_c = "beta"

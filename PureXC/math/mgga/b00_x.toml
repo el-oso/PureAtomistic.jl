@@ -1,0 +1,17 @@
+format = 1
+name = "b00_x"
+libxc = "mgga_x_b00"
+id = 284
+frame = "general"
+use = ["br89_1_x"]
+[source]
+doi = ["10.1063/1.480951"]
+checked = "libxc"
+[constants]
+ctf = "(3//10) * (6 * pi^2)^(2//3)"
+[params]
+a_t = "0.928"
+[spin]
+w_s = "(ctf - y_s) / (ctf + y_s)"
+[result]
+spin_energy = "br89_1_x_s * (1 + a_t * w_s * (1 - w_s^2)^2)"

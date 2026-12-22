@@ -1,0 +1,22 @@
+format = 1
+name = "vmt84_pbe_x"
+libxc = "gga_x_vmt84_pbe"
+id = 69
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.3701132"]
+checked = "libxc"
+[params]
+mu = "0.2195149727645171"
+alpha = "0.000074"
+[define]
+Fvmt = "1 + mu * s^2 * exp(-alpha * s^2) / (1 + mu * s^2)"
+h = "-expm1(-alpha * s^4)"
+F = "Fvmt + h / s^2 - h"
+[result]
+enhancement = "F"
+[variant.vmt84_ge_x]
+libxc = "gga_x_vmt84_ge"
+id = 68
+mu = "10//81"
+alpha = "0.000023"

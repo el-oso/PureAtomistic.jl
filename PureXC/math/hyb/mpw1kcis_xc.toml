@@ -1,0 +1,20 @@
+format = 1
+name = "mpw1kcis_xc"
+libxc = "hyb_mgga_xc_mpw1kcis"
+id = 566
+frame = "mix"
+use = ["mpw91_x", "kcis_c"]
+[source]
+doi = ["10.1021/jp045141s"]
+checked = "libxc"
+[params]
+a0 = "0.15"
+[result.weights]
+mpw91_x = "1 - a0"
+kcis_c = "1"
+[exact_exchange]
+alpha = "a0"
+[variant.mpwkcis1k_xc]
+libxc = "hyb_mgga_xc_mpwkcis1k"
+id = 567
+a0 = "0.41"

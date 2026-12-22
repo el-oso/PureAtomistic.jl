@@ -1,0 +1,15 @@
+format = 1
+name = "jk_x"
+libxc = "mgga_x_jk"
+id = 256
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevA.51.3571"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+[params]
+beta = "0.0586"
+gamma = "6"
+[result]
+spin_enhancement_x = "1 + beta * x_s^4 / (cx * (1 + gamma * beta * x_s * asinh(x_s)) * (3 * x_s^2 - 2 * u_s))"

@@ -1,0 +1,19 @@
+format = 1
+name = "lm_c"
+libxc = "gga_c_lm"
+id = 137
+frame = "general"
+use = ["vbh_c"]
+[source]
+doi = ["10.1103/PhysRevLett.47.446", "10.1088/0031-8949/32/4/024"]
+checked = "libxc"
+[constants]
+J = "pi / (16 * (3 * pi^2)^(4//3))"
+[params]
+f = "0.15"
+[define]
+d = "sqrt(((1 + zeta)^(5//3) + (1 - zeta)^(5//3)) / 2)"
+F = "sqrt(3) * f * cbrt(sqrt(pi / 3)) * x * n^(1//6)"
+local_part = "7 * (x_a^2 * (1 + zeta)^(4//3) + x_b^2 * (1 - zeta)^(4//3)) / (9 * 2^(5//3))"
+[result]
+energy_per_particle = "vbh_c + J * cbrt(n) * (2 * exp(-F) * x^2 / d - local_part)"

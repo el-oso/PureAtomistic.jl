@@ -1,0 +1,43 @@
+format = 1
+name = "js18_x"
+libxc = "hyb_mgga_x_js18"
+id = 705
+frame = "general"
+use = ["tm_x"]
+external = ["a0", "omega"]
+[source]
+doi = ["10.1039/C8CP00333E"]
+checked = "libxc"
+[params]
+a0 = "0.1"
+omega = "0.33"
+lambda = "0.6866"
+beta = "79.873"
+[spin]
+p_s = "s_s^2"
+yl_s = "(2 * lambda - 1)^2 * p_s"
+trel_s = "alpha_s + 5 * p_s / 3"
+f0_s = "(1 + 700 * yl_s / 27 + beta * yl_s^2)^(1//10)"
+zc_s = "min(z_s, 1)"
+w_s = "(zc_s^2 + 3 * zc_s^3) / (1 + zc_s^3)^2"
+qt_s = "9 * (alpha_s - 1) / 20 + 2 * p_s / 3"
+fsc_s = "(1 + 10 * ((10//81 + 50 * p_s / 729) * p_s + 146 * qt_s^2 / 2025 - 73 * qt_s / 405 * (3 * zc_s / 5) * (1 - zc_s)))^(1//10)"
+G_s = "3 * (lambda^2 - lambda + 1//2) * (trel_s - 1 - 5 * p_s / 27) - (trel_s - 1) + 140 * yl_s / 27"
+a_loc_s = "omega / (2 * cbrt(6 * pi^2 * n_s))"
+a_dme_s = "a_loc_s / f0_s"
+jloc_s = "1 - 8 * a_loc_s / 3 * (sqrt(pi) * erf(1 / (2 * a_loc_s)) - a_loc_s + 2 * a_loc_s * (1 - 2 * a_loc_s^2) * expm1(-1 / (4 * a_loc_s^2)))"
+ed_s = "exp(-1 / (4 * a_dme_s^2))"
+rd_s = "sqrt(pi) * erf(1 / (2 * a_dme_s))"
+j1_s = "1 - 8 * a_dme_s / 3 * (rd_s - a_dme_s + 2 * a_dme_s * (1 - 2 * a_dme_s^2) * expm1(-1 / (4 * a_dme_s^2)))"
+j2_s = "1 + 24 * a_dme_s^2 * ((20 * a_dme_s^2 - 64 * a_dme_s^4) * ed_s - 3 - 36 * a_dme_s^2 + 64 * a_dme_s^4 + 10 * a_dme_s * rd_s)"
+j3_s = "1 + 8 * a_dme_s / 7 * ((-8 * a_dme_s + 256 * a_dme_s^3 - 576 * a_dme_s^5 + 3840 * a_dme_s^7 - 122880 * a_dme_s^9) * ed_s + 24 * a_dme_s^3 * (-35 + 224 * a_dme_s^2 - 1440 * a_dme_s^4 + 5120 * a_dme_s^6) + 2 * (60 * a_dme_s^2 - 2) * rd_s)"
+dme_s = "j1_s / f0_s^2 + 7 * G_s * j2_s / (9 * f0_s^4) + 245 * yl_s * j3_s / (54 * f0_s^4)"
+Fnear_s = "w_s * dme_s + (1 - w_s) * jloc_s * fsc_s"
+[result]
+energy_per_particle = "tm_x"
+spin_enhancement_x = "-a0 * Fnear_s"
+[exact_exchange]
+alpha = "0"
+beta = "a0"
+omega = "omega"
+kind = "erf"

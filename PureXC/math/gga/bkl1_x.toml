@@ -1,0 +1,24 @@
+format = 1
+name = "bkl1_x"
+libxc = "gga_x_bkl1"
+id = 338
+frame = "gga_x"
+[source]
+doi = []
+checked = "libxc"
+[params]
+mu = "0.2195149727645171"
+kappa = "0.8040"
+weight = "0.98"
+slow = "0.01"
+fast = "2.5"
+[define]
+v = "mu * s^2 / kappa"
+F = "1 + weight * kappa * (exp(-slow * v) - exp(-fast * v))"
+[result]
+enhancement = "F"
+[variant.bkl2_x]
+libxc = "gga_x_bkl2"
+id = 339
+weight = "0.96"
+fast = "0.5"

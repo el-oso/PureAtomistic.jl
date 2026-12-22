@@ -1,0 +1,18 @@
+format = 1
+name = "bc95_c"
+libxc = "mgga_c_bc95"
+id = 240
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1063/1.470829"]
+checked = "libxc"
+[params]
+c_ss = "0.038"
+c_os = "0.0031"
+[spin]
+epar_s = "lda_c_pw_mod_s * alpha_s / (1 + c_ss * x_s^2)^2"
+[define]
+eopp = "(n * lda_c_pw_mod - lda_c_pw_mod_a - lda_c_pw_mod_b) / (1 + c_os * (x_a^2 + x_b^2))"
+[result]
+energy_per_volume = "epar_a + epar_b + eopp"

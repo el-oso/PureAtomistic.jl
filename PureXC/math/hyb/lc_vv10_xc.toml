@@ -1,0 +1,31 @@
+format = 1
+name = "lc_vv10_xc"
+libxc = "hyb_gga_xc_lc_vv10"
+id = 469
+frame = "mix"
+use = ["pbe_c"]
+external = ["b", "C", "a_far", "a_near", "omega"]
+[source]
+doi = ["10.1063/1.3521275"]
+checked = "libxc"
+[params]
+b = "6.3"
+C = "0.0089"
+a_far = "1"
+a_near = "-1"
+omega = "0.45"
+[component.near]
+of = "hjs_pbe_x"
+omega = "omega"
+[result.weights]
+near = "-a_near"
+pbe_c = "1"
+[exact_exchange]
+alpha = "a_far"
+beta = "a_near"
+omega = "omega"
+kind = "erf"
+[nonlocal]
+kind = "vv10"
+b = "b"
+C = "C"

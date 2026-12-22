@@ -1,0 +1,16 @@
+format = 1
+name = "ccalda_c"
+libxc = "mgga_c_ccalda"
+id = 388
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevResearch.4.023061"]
+checked = "libxc"
+[params]
+c = "10000"
+[define]
+iso = "(tau - tau_w) / tau_tf"
+fiso = "(1 + c) * iso / (1 + c * iso)"
+[result]
+energy_per_particle = "lda_c_pw_mod * (1 - fiso * tau_w / tau * zeta^2)"

@@ -1,0 +1,16 @@
+format = 1
+name = "b0kcis_xc"
+libxc = "hyb_mgga_xc_b0kcis"
+id = 563
+frame = "mix"
+use = ["b88_x", "kcis_c"]
+[source]
+doi = ["10.1063/1.1521432"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+[result.weights]
+b88_x = "1 - a0"
+kcis_c = "1"
+[exact_exchange]
+alpha = "a0"

@@ -1,0 +1,38 @@
+format = 1
+name = "tau_hcth_x"
+libxc = "mgga_x_tau_hcth"
+id = 205
+frame = "mgga_x"
+[source]
+doi = ["10.1063/1.1476309"]
+checked = "libxc"
+[constants]
+ctf = "(3//10) * (6 * pi^2)^(2//3)"
+[params]
+a0 = "0"
+gamma_x = "0.004"
+[params.arrays]
+cl = ["1.10734", "-1.0534", "6.3491", "-2.5531"]
+cnl = ["0.00110", "-0.3041", "6.9543", "-0.7235"]
+[define]
+u = "gamma_x * x_s^2 / (1 + gamma_x * x_s^2)"
+w = "(ctf - y_s) / (ctf + y_s)"
+F = "poly(u, cl) + poly(u, cnl) * w * (1 - w^2)^2"
+[result]
+enhancement = "F"
+[exact_exchange]
+alpha = "a0"
+[variant.bmk_x]
+libxc = "hyb_mgga_x_bmk"
+id = 279
+doi = ["10.1063/1.1774975"]
+checked = "libxc"
+a0 = "0.42"
+cl = ["0.474302", "2.77701", "-11.4230", "11.7167"]
+cnl = ["-0.192212", "4.73936", "-26.6188", "22.4891"]
+[variant.hyb_tau_hcth_x]
+libxc = "hyb_mgga_x_tau_hcth"
+id = 282
+a0 = "0.15"
+cl = ["0.86735", "0.3008", "1.2208", "0.1574"]
+cnl = ["-0.00230", "-0.2849", "5.4146", "-10.909"]

@@ -1,0 +1,16 @@
+format = 1
+name = "pw86b95_xc"
+libxc = "hyb_mgga_xc_pw86b95"
+id = 442
+frame = "mix"
+use = ["pw86_x", "bc95_c"]
+[source]
+doi = ["10.1063/1.470829"]
+checked = "libxc"
+[params]
+a0 = "0.29"
+[result.weights]
+pw86_x = "1 - a0"
+bc95_c = "1"
+[exact_exchange]
+alpha = "a0"
