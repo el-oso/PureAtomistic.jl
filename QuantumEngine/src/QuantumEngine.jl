@@ -64,6 +64,8 @@ export SCFOptions, AbstractReference, RestrictedReference, UnrestrictedReference
 
 public Errors, Units, System, IO, Dispersion, Input, Basis, Integrals, DFT, Solvation, SCF, Correlation, Gradients, Geometry, Vibrations, Analysis, Response, Dynamics, Embedding
 
+include("precompile.jl")
+
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"

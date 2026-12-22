@@ -8,7 +8,10 @@ git log --oneline -1
 PATH="$PATH:$HOME/.julia/bin"
 files=$(git diff --name-only --diff-filter=d origin/main -- '*.jl') || echo "no origin/main in this clone: the formatting is not checked"
 [ -z "$files" ] || runic --check $files || exit 4
-julia --project=QuantumEngine/test -e 'using Pkg; Pkg.instantiate()' || exit 3
+julia --project=QuantumEngine/test -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()' || {
+    echo "If the manifest holds a version outside a [compat] bound, Pkg.update([\"<that package>\"]) in QuantumEngine/test repairs it."
+    exit 3
+}
 export QUANTUMENGINE_CHECKS=1
 export QUANTUMENGINE_TEST_ITEMS="$(printf '%s\n' \
     "Aqua" \

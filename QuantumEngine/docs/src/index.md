@@ -2,7 +2,7 @@
 
 QuantumEngine is a quantum-chemistry program in pure Julia, under the MIT license: a rewrite of the
 Rust program `quantum_engine`, whose outputs serve as its test oracle. It requires Julia 1.13 or
-later. Its dependencies are LinearAlgebra, Parsers, Printf, PureTaylor, PureXC, StaticArrays,
+later. Its dependencies are LinearAlgebra, Parsers, PrecompileTools, Printf, PureTaylor, PureXC, StaticArrays,
 StrictMode and TypeContracts, and their closure holds no `_jll` package and no artifact outside the standard libraries (see
 [Dependencies](dependencies.md)). YAML input is read by the caller into a dictionary for
 `parse_dict`; YAML.jl is a test-only dependency.
@@ -51,9 +51,9 @@ The work proceeds in steps, in this order.
 | 05 DFT | grids, Kohn–Sham, functionals | in progress |
 | 06 gradients and the evaluator | analytic nuclear gradients and an energy-and-force evaluator | in progress |
 | 06b D3 dispersion and ESP/DDAPC charges | dispersion correction and fitted atomic charges | planned |
-| 07a geometry optimization and NEB | minima and reaction paths | planned |
+| 07a geometry optimization and NEB | minima and reaction paths | done |
 | 08 Hessian and vibrations | second derivatives and frequencies | planned |
-| 07b transition states and IRC | saddle points and reaction coordinates | planned |
+| 07b transition states and IRC | saddle points and reaction coordinates | done |
 | 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | done |
 | 10 TDDFT and spectroscopy | excited states, spectra, Raman | planned |
 | 10b double-hybrid gradient | the gradient of double-hybrid functionals | planned |
@@ -65,6 +65,30 @@ The work proceeds in steps, in this order.
 | 16 GPU | GPU backends | planned |
 | 17 command line | a command-line program | planned |
 | 18–25 further methods | range-separated and nonlocal DFT; EDIIS, ADIIS and ADMM; ECP, ZORA and SOC; TDDFT gradients; coupled cluster; CASSCF and DLPNO; NMR, VCD and ROA; DMFT and IQA | planned |
+
+## Installation time and the first calculation
+
+Julia compiles a function when it is first called. While the package is installed, a precompile workload (`src/precompile.jl`) runs the
+energy, the gradient and the optimization of H₂ in STO-3G with Hartree–Fock, so that the first run of an input file does not wait for the compiler.
+An input file chooses its method, reference and J/K path at run time, so the other functionals, unrestricted runs and RI-J with RI-K are compiled as well.
+Seconds on a Linux host with its clock held at 2 GHz (H₂, STO-3G, `grid 0`; a fresh process for each first call):
+
+| | precompile QuantumEngine | cache | `using QuantumEngine` | first energy | first gradient | first optimization |
+|:--|--:|--:|--:|--:|--:|--:|
+| with the workload | 211 | 179 MB | 1.8 | 1.5 | 0.01 | 0.01 |
+| without | 47 | 38 MB | 1.3 | 162 | 239 | 240 |
+
+With the workload the first energy or optimization with PBE, B3LYP, `uhf` or RI-J with RI-K takes at most 1.5 s. The 1.5 s of an energy go to the function that the caller passes to
+`scf_from_input`: its type is new to the compiler. Frequencies, transition states, reaction
+paths and the correlated methods are not in the workload; their first run compiles what it needs.
+Precompiling with the workload takes 4.5 GiB of memory, without it 1.7 GiB.
+
+To switch the workload off, put this in `LocalPreferences.toml` next to the `Project.toml` of the environment that has QuantumEngine as a dependency:
+
+```toml
+[QuantumEngine]
+precompile_workload = false
+```
 
 ## Example
 

@@ -12,6 +12,7 @@ package.
 | LinearAlgebra | `1.13` | none: a standard library, already in the closure through StaticArrays | Artifacts, Libdl; the standard-library `_jll` packages CompilerSupportLibraries_jll, OpenBLAS_jll and libblastrampoline_jll | none outside the standard libraries |
 | Printf | `1.11` | none: a standard library (version 1.11.0 in Julia 1.13), already in the closure through StrictMode and StaticArrays | Unicode | none |
 | Parsers | `3` | Parsers 3.0.6, PrecompileTools 1.4.0, Preferences 1.6.1 | Dates, Printf, TOML, Unicode | none |
+| PrecompileTools | `1.3` | PrecompileTools 1.4.0, Preferences 1.6.1 (already in the closure through StrictMode) | Dates, Printf, TOML, Unicode | none |
 | TypeContracts | `0.14.7` | TypeContracts 0.14.7 (already in the closure through StrictMode) | Base64, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, StyledStrings | none |
 | PureTaylor | `0.2` (workspace member) | PureTaylor 0.2.0, StrictMode 0.5.26, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
 | PureXC | `0.1` (workspace member) | PureXC 0.1.0, PureTaylor 0.2.0, StrictMode 0.5.26, PrecompileTools 1.4.0, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
@@ -25,6 +26,8 @@ have no `!`, so `:noalloc` is not checked on them.
 
 Parsers also converts the number text of a JSON input (`Parsers.parsefloat`, which gives ±Inf beyond
 the `Float64` range and 0.0 below it); the JSON reader itself is the package's own (`IO.parse_json_value`).
+
+PrecompileTools runs the workload of `src/precompile.jl` while the package is precompiled ([Installation time and the first calculation](@ref)).
 
 TypeContracts states the method contract of `Integrals.AbstractIntegralEngine{T}` and checks at
 precompile time that `MDEngine` satisfies it. Resolved alone in a fresh environment at 0.14.7, its
