@@ -38,6 +38,7 @@ use quantum_engine::dft::density_eval::eval_density;
 use quantum_engine::dft::grid::{DftGrid, GridPoint, get_grid_params};
 use quantum_engine::dft::vxc::{XcMethod, build_vxc, build_vxc_uhf};
 use quantum_engine::basis::shell::Shell;
+use quantum_engine::dispersion::d3::{calculate_dispersion_energy, calculate_dispersion_grad};
 use quantum_engine::dynamics::analysis::{compute_vacf, compute_vdos};
 use quantum_engine::dynamics::bomd::{MdOptions, run_bomd};
 use quantum_engine::gradients::dft_xc::grad_xc_rks;
@@ -194,6 +195,8 @@ const ALL_KERNELS: &[&str] = &[
     "tddft",
     "polarizability",
     "raman",
+    "d3_energy",
+    "d3_gradient",
 ];
 
 const RI_KERNELS: &[&str] = &[
@@ -277,6 +280,10 @@ const SOLVATION_KERNELS: &[&str] = &["g_total", "hessian_total"];
 /// read a restricted result from `--density-file`, as `ANALYSIS_KERNELS` do.
 const CORRELATION_KERNELS: &[&str] = &["drpa", "bws2", "ccsd_t_total", "ccsd_triples", "ri_mo3", "mp2_density", "g_mp2"];
 const RESPONSE_KERNELS: &[&str] = &["tddft", "polarizability", "raman"];
+
+/// The functional of `d3_energy` and `d3_gradient`, which work on the geometry alone: the one the oracle's optimizer
+/// always passes (`optimization/optimizer.rs:140-142`).
+const D3_FUNCTIONAL: &str = "pbe";
 
 /// The states of `tddft`: the CLI's default (`runners/mod.rs:202`).
 const TD_STATES: usize = 10;
@@ -1811,6 +1818,16 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
         "scf_pcm" | "pcm_setup" | "pcm_first" | "pcm_iter" | "g_pcm" | "sasa" | "cds_gradient" => solvation_kernel(kernel, st, args),
         "md_total" | "vacf" | "vdos" => dynamics_kernel(kernel, st, args),
         "homa" => analysis_kernel(kernel, st, args),
+        // The D3 energy and its gradient of the geometry; `count` is the number of atom pairs.
+        "d3_energy" => {
+            let (a, b, e) = time_calls(reps, || calculate_dispersion_energy(&st.atoms, D3_FUNCTIONAL));
+            (a, b, st.atoms.len() * (st.atoms.len() - 1) / 2, vec![e])
+        }
+        "d3_gradient" => {
+            let (a, b, g) = time_calls(reps, || calculate_dispersion_grad(&st.atoms, D3_FUNCTIONAL));
+            add_field("gradient", json_gradient(&g));
+            (a, b, st.atoms.len() * (st.atoms.len() - 1) / 2, vec![g.iter().flatten().map(|x| x * x).sum::<f64>()])
+        }
         k if ANALYSIS_KERNELS.contains(&k) => analysis_kernel(k, st, args),
         k if CORRELATION_KERNELS.contains(&k) => correlation_kernel(k, st, args),
         k if RESPONSE_KERNELS.contains(&k) => response_kernel(k, st, args),
@@ -1861,7 +1878,7 @@ fn scf_step_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize,
         "eigen" => {
             let f_ortho = sc.x.transpose() * f_n * &sc.x;
             let (a, b, (vals, _)) = time_calls(reps, || faer_symmetric_eigen_dmatrix(&f_ortho));
-            (a, b, 0, vec![vals.iter().map(|x| x * x).sum()])
+            (a, b, 0, vec![vals.iter().map(|x| x * x).sum::<f64>()])
         }
         "roothaan_x" => {
             let (a, b, (_, eps)) = time_calls(reps, || faer_solve_roothaan(f_n, &sc.x));

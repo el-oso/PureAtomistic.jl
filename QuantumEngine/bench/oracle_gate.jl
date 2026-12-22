@@ -36,7 +36,7 @@
 # entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf|dft|gradients|geometry|vibrations|dynamics|solvation|analysis|correlation|response] [--oracle-only] [--mac]
+#         [--groups integrals|scf|dft|gradients|geometry|vibrations|dynamics|solvation|analysis|correlation|response|dispersion] [--oracle-only] [--mac]
 #         [--kernels k1,k2] [--process-timeout <s>] [--list]
 #
 # `--kernels` keeps only the groups that hold one of the named kernels. With `--oracle-only`, `--groups` takes several
@@ -1824,7 +1824,7 @@ analysis_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (ker
 # and the `oo`, `ov` and `vv` tensors) run in 6-31G with def2-SVP-JKFIT and the oracle's frozen core. The oracle's input runs dRPA on
 # PBE0 orbitals; its cell takes the Hartree-Fock ones, whose energies carry no grid. `mp2_density` and `g_mp2`, which contains it, are
 # the oracle's conventional all-electron MP2 gradient, and `opt_total` with `correlation = "mp2"` its MP2 optimization of H2 from
-# 1.40 bohr. There is no benzene CCSD row: its serial loops would take about half an hour per run in STO-3G. Rows are
+# 1.40 bohr, the one with `functional = "b2plyp"` its double-hybrid optimization from the same start. There is no benzene CCSD row: its serial loops would take about half an hour per run in STO-3G. Rows are
 # (kernels, case, auxiliary set, settings).
 const CORRELATION_KERNELS = ("drpa", "bws2", "ccsd_t_total", "ccsd_triples", "ri_mo3", "mp2_density", "g_mp2")
 const CORRELATION_CONVERGENCE = 1.0e-10
@@ -1833,6 +1833,7 @@ const CORRELATION_THREADS = (4, 1)
 correlation_settings(basis; multiplicity = 1) = (; basis, multiplicity, scf_convergence = CORRELATION_CONVERGENCE)
 const CORRELATION_ROWS = (
     (("opt_total",), "h2_140", nothing, merge(correlation_settings("6-31g"), (; correlation = "mp2"))),
+    (("opt_total",), "h2_140", nothing, merge(correlation_settings("6-31g"), (; functional = "b2plyp", grid_level = 1))),
     (("mp2_density", "g_mp2"), "h2_140", nothing, correlation_settings("6-31g")),
     (("drpa",), "water", CORRELATION_AUX, correlation_settings("6-31g")), (("bws2",), "water", CORRELATION_AUX, correlation_settings("6-31g")),
     (("bws2",), "o2", CORRELATION_AUX, correlation_settings("6-31g"; multiplicity = 3)),
@@ -1841,6 +1842,12 @@ const CORRELATION_ROWS = (
     (("mp2_density", "g_mp2"), "water", nothing, correlation_settings("sto-3g")),
 )
 correlation_runs() = [gate_run(case, aux, threads, kernels; dft = s) for (kernels, case, aux, s) in CORRELATION_ROWS for threads in CORRELATION_THREADS]
+
+# The dispersion group (`--groups dispersion`): the oracle's D3 energy and gradient of a geometry with PBE's parameters, no SCF. The basis
+# set serves the harness's setup only.
+const DISPERSION_KERNELS = ("d3_energy", "d3_gradient")
+const DISPERSION_THREADS = (4, 1)
+dispersion_runs() = [gate_run(case, nothing, threads, DISPERSION_KERNELS; dft = (; basis = "sto-3g")) for case in ("benzene", "tetraglycine") for threads in DISPERSION_THREADS]
 
 # The response groups (`--groups response`), one kernel each; `drive` times only the oracle arm. `tddft` is the excited-state solve on
 # a converged SCF, 10 states, by the method `td`: `tda`, `rpa`, `spin_flip` or `triplet` (`solve_tddft_triplets`); the processes of a
@@ -1892,7 +1899,7 @@ run_basis(run) = isnothing(run.dft) ? "6-31g" : get(run.dft, :basis, "6-31g")
 # The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
 const NO_QE_ARM = (
     DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS..., DYNAMICS_KERNELS..., SOLVATION_KERNELS..., ANALYSIS_KERNELS...,
-    CORRELATION_KERNELS..., RESPONSE_KERNELS...,
+    CORRELATION_KERNELS..., RESPONSE_KERNELS..., DISPERSION_KERNELS...,
 )
 
 # The geometry runs `measure` times.
@@ -2786,7 +2793,8 @@ function group_runs(name)
     name == "analysis" && return analysis_runs()
     name == "correlation" && return correlation_runs()
     name == "response" && return response_runs(mktempdir())
-    throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients, geometry, vibrations, dynamics, solvation, analysis, correlation or response, got $name"))
+    name == "dispersion" && return dispersion_runs()
+    throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients, geometry, vibrations, dynamics, solvation, analysis, correlation, response or dispersion, got $name"))
 end
 
 # Prints the harness arguments of every oracle run of `runs` with a kernel that is not cached.

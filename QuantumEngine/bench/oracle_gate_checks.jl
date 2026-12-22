@@ -91,10 +91,10 @@ end
         # take the rows' arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF
         # settings of their reference.
         @test QE_DFT_ROW_KERNELS == ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_nuc", "g_xc_rks", "g_xc_uks", "g_total")
-        @test all(in((QE_DFT_ROW_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS..., DYNAMICS_KERNELS..., SOLVATION_KERNELS..., ANALYSIS_KERNELS..., CORRELATION_KERNELS..., RESPONSE_KERNELS...)), NO_QE_ARM)
+        @test all(in((QE_DFT_ROW_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS..., DYNAMICS_KERNELS..., SOLVATION_KERNELS..., ANALYSIS_KERNELS..., CORRELATION_KERNELS..., RESPONSE_KERNELS..., DISPERSION_KERNELS...)), NO_QE_ARM)
         # 15 vibrations runs: the 30 cache entries of the release and native builds.
         @test length(vibrations_runs()) == 15
-        @test length.((dynamics_runs(), solvation_runs(), analysis_runs(), correlation_runs())) == (10, 10, 37, 28)
+        @test length.((dynamics_runs(), solvation_runs(), analysis_runs(), correlation_runs(), dispersion_runs())) == (10, 10, 37, 30, 4)
         # `response_runs` reads a Hessian cached for the CPU it runs on, so its rows are counted instead.
         @test length(RESPONSE_ROWS) * length(RESPONSE_THREADS) == 22
         # The grid and XC matrix rows: the grid takes its level only, the XC rows the SCF settings of

@@ -195,7 +195,7 @@ function measure_correlation(args)
         cell_lines = [l for l in lines if l["kernel"] == cell.kernel && l["case"] == case && l["threads"] == threads]
         mine = [l for l in cell_lines if haskey(l, "samples_ns")]
         isempty(mine) && continue
-        run = only(r for r in runs if r.case == case && r.threads == threads && cell.oracle in r.kernels)
+        run = only(r for r in runs if r.case == case && r.threads == threads && cell.oracle in r.kernels && !haskey(r.dft, :functional))
         ref = Dict(b => only(l for l in oracle_part(run, oracle[(run, b)], cell.oracle).entry["lines"] if get(l, "kernel", "") == cell.oracle) for b in BUILDS)
         build = argmin(b -> pooled_median([ref[b]]), collect(BUILDS))
         t_qe, t_or = pooled_median(mine), pooled_median([ref[build]])
