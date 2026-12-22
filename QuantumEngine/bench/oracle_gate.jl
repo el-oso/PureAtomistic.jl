@@ -203,8 +203,15 @@ const IRC_VARIANTS = ((kernel = "irc_total_exact", gated = true), (kernel = "irc
 const QE_TS_KERNELS = Tuple(v.kernel for v in (TS_VARIANTS..., IRC_VARIANTS...))
 const TS_ENERGY_TOL = 1.0e-6
 
+# The variants of `qtaim_total`: the whole analysis with the oracle's partition, like for like, and with the default one,
+# which is what users run. Both are gated.
+const QTAIM_VARIANTS = ((kernel = "qtaim_total_grid_bader", gated = true), (kernel = "qtaim_total_near_grid", gated = true))
+const QE_QTAIM_KERNELS = Tuple(v.kernel for v in QTAIM_VARIANTS)
+# The arms' bond, ring and cage points agree within this distance (bohr).
+const CP_POSITION_TOL = 1.0e-3
+
 # The variants of each whole-run oracle kernel and the tolerance of its final energies.
-const WHOLE_VARIANTS = Dict("opt_total" => OPT_VARIANTS, "neb_total" => NEB_VARIANTS, "ts_total" => TS_VARIANTS, "irc_total" => IRC_VARIANTS)
+const WHOLE_VARIANTS = Dict("opt_total" => OPT_VARIANTS, "neb_total" => NEB_VARIANTS, "ts_total" => TS_VARIANTS, "irc_total" => IRC_VARIANTS, "qtaim_total" => QTAIM_VARIANTS)
 
 # The QuantumEngine kernels of the geometry rows `measure` times against the oracle's cache.
 const QE_GEOMETRY_KERNELS = ("lindh", "ric_build", "ric_backtransform", "constraint_step")
@@ -222,7 +229,7 @@ const MD_ENERGY_TOL = 1.0e-7
 const QE_SOLVATION_KERNELS = ("scf_pcm", "pcm_setup", "pcm_first", "pcm_iter", "g_pcm", "sasa", "cds_gradient")
 
 # The analysis kernels with a QuantumEngine arm (`analysis_kernel`).
-const QE_ANALYSIS_KERNELS = ("cube_total", "density_grid", "homa")
+const QE_ANALYSIS_KERNELS = ("cube_total", "density_grid", "homa", "elf_total", QE_QTAIM_KERNELS...)
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
 # from an xyz file of `oracle_cases` in 6-31G.
@@ -359,6 +366,9 @@ const TOL_CHECK = 1.0e-8 + 2 * 1.28e-9
 # themselves also differ: by up to 1.9e-6 at 50 grid points of water/6-31G, where QuantumEngine's changes by 1.3e-9
 # under tighter SCF tolerances. In the sum both average out: the arms differ by 2.2e-8 (water) and 1.2e-8 (benzene).
 const TOL_CUBE = 1.0e-7
+# `elf_total` sums the damped ELF, whose values at the oracle's 50 stored points differ between the arms by up to 1e-5
+# relative (water), as the densities do (see above); 1e-6 is the parity tolerance of the ELF.
+const TOL_ELF = 1.0e-6
 const TOL_NELEC = 1.0e-10
 
 # The rows whose oracle `check` disagrees with an independent reference, one entry per row of
@@ -885,6 +895,20 @@ function dynamics_kernel(kernel::AbstractString, mol, basisname, args, threads::
     return mn, md, length(spectrum), (; check = sum(x -> max(x, 0.0)^2, spectrum))
 end
 
+# The whole analysis the oracle's `run_qtaim_analysis` makes: density, basins, their properties, the localization and
+# delocalization indices, the Lagrangians, the critical points and the bond paths.
+function qtaim(scf, mol, bs, resolution, method::Symbol, threads::Int)
+    g = Analysis.cube_grid(mol; resolution)
+    f = Analysis.evaluate_density(scf, bs, g; tau = true, nworkers = threads)
+    partition = Analysis.basins(only(f.rho), g, mol; method, nworkers = threads)
+    properties = Analysis.basin_properties(f, partition, mol, bs; nworkers = threads)
+    indices = Analysis.delocalization_indices(scf, bs, partition; nworkers = threads)
+    lagrangian = Analysis.basin_lagrangian(scf, bs, partition; nworkers = threads)
+    points = Analysis.critical_points(scf, bs, mol; resolution, nworkers = threads).points
+    paths = Analysis.bond_paths(points, Analysis.DensityAt(scf, bs), mol)
+    return (; f, partition, properties, indices, lagrangian, points, paths)
+end
+
 """
     analysis_kernel(kernel, mol, bs, resolution, scf_convergence, threads, reps) -> (min_ns, median_ns, count, checks)
 
@@ -892,7 +916,9 @@ Time the QuantumEngine kernel `kernel` of `QE_ANALYSIS_KERNELS` with the harness
 the one ring of `mol` for its bonds, which are found untimed; `count` is the number of bonds. The others work on the RHF density converged
 untimed at `energy_tol = scf_convergence`. `cube_total`: the density on 40³ points at the margin 5 bohr and
 its cube file; the check is the sum of the values read back from the file. `density_grid`: the density on the
-topology grid at the spacing `resolution`, built untimed; the check is `Σ ρ h³`. `count` is the number of points.
+topology grid at the spacing `resolution`, built untimed; the check is `Σ ρ h³`. `elf_total`: density, damped ELF and its
+basins; the check is `Σ ELF h³`. `count` is the number of points. `QE_QTAIM_KERNELS`: `qtaim` with one partition; `count` is the
+number of critical points, `points` the positions of those that are no attractors, and the check the electrons at the points of all basins.
 """
 function analysis_kernel(kernel::AbstractString, mol, bs, resolution, scf_convergence, threads::Int, reps::Int)
     if kernel == "homa"
@@ -915,6 +941,23 @@ function analysis_kernel(kernel::AbstractString, mol, bs, resolution, scf_conver
         local ρ
         mn, md = time_calls(() -> (ρ = only(Analysis.evaluate_density(scf, bs, g; nworkers = threads).rho)), reps)
         return mn, md, length(ρ), (; check = sum(ρ) * prod(g.step))
+    elseif kernel == "elf_total"
+        local field
+        mn, md = time_calls(reps) do
+            g = Analysis.cube_grid(mol; resolution, margin = 4.0)
+            f = Analysis.evaluate_density(scf, bs, g; derivatives = 1, tau = true, nworkers = threads)
+            field = Analysis.elf(f; damping = 0.002)
+            Analysis.elf_basins(field, f, g, mol, bs, Analysis.core_radii(mol, bs); nworkers = threads)
+        end
+        return mn, md, length(field), (; check = sum(field) * resolution^3)
+    elseif kernel in QE_QTAIM_KERNELS
+        method = kernel == "qtaim_total_near_grid" ? :near_grid : :grid_bader
+        local q
+        mn, md = time_calls(() -> (q = qtaim(scf, mol, bs, resolution, method, threads)), reps)
+        points = [x for p in q.points if p.kind !== :nacp for x in p.position]
+        # The oracle counts the electrons of the points that belong to an atom.
+        assigned = sum(only(q.f.rho)[q.partition.labels .> 0]) * prod(q.partition.grid.step)
+        return mn, md, length(q.points), (; check = assigned, points, electrons = q.properties.total)
     end
     throw(ArgumentError("bench: unknown analysis kernel $kernel"))
 end
@@ -1959,6 +2002,10 @@ function ts_problems(kernel, ks)
     return problems
 end
 
+# The positions of the bond, ring and cage points of a `qtaim_total` line of either arm.
+saddle_points(l) = haskey(l, "points") ? [l["points"][k:(k + 2)] for k in 1:3:length(l["points"])] :
+    [c["position"] for c in l["critical_points"] if c["signature"] > -3]
+
 function guard_group(lines, case, nocc, threads; overridden = ())
     # The QuantumEngine arm runs the geometry and NEB kernels with one BLAS thread (`_arm`), the others with `threads`.
     qe_kernels_seen = [l["kernel"] for l in lines if haskey(l, "kernel") && l["arm"] == "qe"]
@@ -2006,6 +2053,16 @@ function guard_group(lines, case, nocc, threads; overridden = ())
                 )
                 continue
             end
+            if kernel == "qtaim_total"
+                # The oracle's list lacks attractors at nuclei, so only the other points are compared.
+                x, y = saddle_points(ref), saddle_points(l)
+                length(x) == length(y) && all(p -> any(q -> sqrt(sum(abs2, p .- q)) <= CP_POSITION_TOL, y), x) || push!(
+                    problems, "qtaim_total: $(ref["arm"])/$(ref["build"]) has $(length(x)) bond, ring and cage points, $(l["arm"])/$(l["build"]) $(length(y)), or their positions differ",
+                )
+                relclose(l["check"], ref["check"], TOL_CHECK) ||
+                    push!(problems, "qtaim_total electrons: $(ref["arm"])/$(ref["build"]) $(ref["check"]), $(l["arm"])/$(l["build"]) $(l["check"])")
+                continue
+            end
             if kernel == "neb_total"
                 l["count"] == ref["count"] || push!(problems, "neb_total count: $(ref["count"]) against $(l["count"]) images")
                 abs(l["check"] - ref["check"]) <= NEB_ENERGY_TOL || push!(
@@ -2024,7 +2081,7 @@ function guard_group(lines, case, nocc, threads; overridden = ())
             ((kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS || haskey(ORACLE_STAND_IN, kernel) || kernel in overridden) && continue
             for key in ("check", "check_j", "check_k")
                 haskey(ref, key) || continue
-                relclose(l[key], ref[key], kernel == "cube_total" ? TOL_CUBE : TOL_CHECK) || push!(
+                relclose(l[key], ref[key], kernel == "cube_total" ? TOL_CUBE : kernel == "elf_total" ? TOL_ELF : TOL_CHECK) || push!(
                     problems,
                     "$kernel $key: $(ref["arm"])/$(ref["build"]) $(ref[key]), $(l["arm"])/$(l["build"]) $(l[key])",
                 )
@@ -2821,7 +2878,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., "qtaim_total", QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
