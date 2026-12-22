@@ -4,7 +4,8 @@
     hessian(ev::Evaluator{T}, mol::Molecule; response_tol = 1e-8, response_maxiter = 50, dipole::Bool = true) -> HessianResult{T}
 
 The nuclear Hessian of the Hartree–Fock or Kohn–Sham energy of `ev` at `mol` (restricted for a singlet,
-unrestricted otherwise), with its energy, gradient and atomic polar tensor, by implicit
+unrestricted otherwise), in a solvent for a [`WithSolvation`](@ref QuantumEngine.SCF.WithSolvation)
+method, with its energy, gradient and atomic polar tensor, by implicit
 differentiation of the converged SCF. The basis set and the method are built on `mol` as `ev(mol)`
 builds them, and the SCF runs from the default guess with `ev.options`. With `P` the total density,
 `W` the energy-weighted density and `x`, `y` nuclear coordinates,
@@ -20,8 +21,13 @@ residual `response_tol`, in at most `response_maxiter` iterations. Every derivat
 centers). A restricted reference has one channel, holding the totals. The returned Hessian is
 `(H + Hᵀ)/2`.
 
+A solvent adds [`solvation_hessian!`](@ref QuantumEngine.Solvation.solvation_hessian!) to the terms at fixed
+densities, [`solvation_fock_derivative!`](@ref QuantumEngine.Solvation.solvation_fock_derivative!) to every `F_σ^x`,
+and the response of its surface charges to the coupled-perturbed equations. In a hard cavity the set of surface
+points is held fixed.
+
 With `dipole`, `apt[k, x] = Z_a δ_{k, axis(x)} − tr(P^x D_k) − tr(P D_k^x)` for `x` on atom `a`, the
-derivative of the dipole about the origin; otherwise `apt` is `0 × 0`. `hr.residual` and
+derivative of the dipole of the solute about the origin, without that of the surface charges; otherwise `apt` is `0 × 0`. `hr.residual` and
 `hr.iterations` are the largest final relative residual and iteration count of the response solves.
 
 The `3N` perturbations are processed in blocks of `b` coordinates, `b` the block of
@@ -30,6 +36,8 @@ The `3N` perturbations are processed in blocks of `b` coordinates, `b` the block
 limit on its own (`ResponseWorkspace`), and the Hessian holds `P^y`, `W^y` and two sets of perturbed
 matrices of `b` coordinates, at most `(4 + 6N) b nao²` values with `N` spin channels; so the peak is
 up to about three times `ev.memory_limit_bytes`. The block size changes the time, not the result.
+A solvent with `n` surface points adds its integrals, kept when they fit the same limit and else computed on one
+thread in every use, and `n² + 9N n` values.
 
 The exchange-correlation kernel, the perturbed matrices and the response are used in turn but held
 open together, and each worker pool keeps its threads while open; so `ev.nworkers` is split between
@@ -70,10 +78,11 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
     finally
         close(st)
     end
-    return _scf_hessian(ev, mol, bs, st.builder, scf, tol, maxiter, dipole)
+    return _scf_hessian(ev, mol, bs, _serial_continuum(st.builder), scf, tol, maxiter, dipole)
 end
 
 _check_scf_hessian(::HartreeFock{<:Union{PackedJK, DirectJK}}) = nothing
+_check_scf_hessian(m::WithSolvation) = _check_scf_hessian(m.method)
 function _check_scf_hessian(m::KohnSham{<:XCSpec, <:Union{PackedJK, DirectJK}})
     c = pt2(m.spec)
     (iszero(c[1]) && iszero(c[2])) || throw(
@@ -81,9 +90,6 @@ function _check_scf_hessian(m::KohnSham{<:XCSpec, <:Union{PackedJK, DirectJK}})
     )
     return nothing
 end
-# A solvated method with the inert model is its method.
-_check_scf_hessian(m::WithSolvation) = m.options.model === :none ? _check_scf_hessian(m.method) :
-    throw(NotImplemented("11-solvation §Hessian", "the Hessian of a method in a solvent is not available yet"))
 # The methods without an SCF Hessian, each named by a fixed string.
 _check_scf_hessian(m::HartreeFock) = _refuse_scf_hessian(_jk_label(m.jk, "HartreeFock"))
 _check_scf_hessian(m::KohnSham) = _refuse_scf_hessian(_jk_label(m.jk, "KohnSham"))
@@ -111,6 +117,14 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     finally
         close(hws)
     end
+    solvent = _solvation_derivatives(builder, P, ev.nworkers)
+    for sd in solvent
+        try
+            solvation_hessian!(H, sd, bs, P)
+        finally
+            close(sd)
+        end
+    end
     src = _xc_second_source(builder)
     wx, wp, wr = _hessian_workers(ev.nworkers, src)
     xc = _xc_second(src, bs, mol, wx)
@@ -131,7 +145,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
             # of every block `xs`, recomputed for the blocks other than `ys`.
             for ys in _blocks(n3, b)
                 ny = length(ys)
-                _perturbed!(By, pws, eng, bs, mol, scf.density, ys, ax, xc)
+                _perturbed!(By, pws, eng, bs, mol, scf.density, ys, ax, xc, solvent)
                 Fy, Sy = _leading(By.F, ny), view(By.S, :, :, 1:ny)
                 Pv, Wv = _leading(Py, ny), _leading(Wy, ny)
                 Q = _ov_buffers(scf, ny)
@@ -145,7 +159,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
                 perturbed_density!(Pv, rws, U, Sy)
                 energy_weighted_derivative!(Wv, rws, Pv, Fy)
                 for xs in _blocks(n3, b)
-                    Bxs = xs == ys ? By : _perturbed!(Bx, pws, eng, bs, mol, scf.density, xs, ax, xc)
+                    Bxs = xs == ys ? By : _perturbed!(Bx, pws, eng, bs, mol, scf.density, xs, ax, xc, solvent)
                     _add_response!(H, Bxs, xs, Pv, Wv, ys)
                 end
                 dipole && _add_apt_density!(apt, Pv, Dk, ys)
@@ -188,11 +202,15 @@ _ov_buffers(scf::SCFResult{R, 2, T}, nx::Int) where {R, T} = (_ov(scf, 1, scf.n_
 _ov(scf::SCFResult{R, N, T}, σ::Int, nocc::Int, nx::Int) where {R, N, T} =
     zeros(T, size(scf.mo_coefficients[σ], 2) - nocc, nocc, nx)
 
-function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, bs, mol, densities::NTuple{N}, xs::UnitRange{Int}, ax::T, xc) where {T, N}
+function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, bs, mol, densities::NTuple{N}, xs::UnitRange{Int}, ax::T, xc, solvent) where {T, N}
     nx = length(xs)
     S, h = view(B.S, :, :, 1:nx), view(B.h, :, :, 1:nx)
     F = _leading(B.F, nx)
     perturbed_one_electron!(S, h, pws, bs, mol; coords = xs)
+    # The solvent's matrix is the same for each spin, as the core Hamiltonian is.
+    for sd in solvent
+        solvation_fock_derivative!(h, sd, bs; coords = xs)
+    end
     fock_derivative!(F, pws, eng, densities; exx = ax, coords = xs)
     # An explicit loop: a broadcast between two views has an unaliasing copy path, an allocation.
     for Fs in F, k in axes(h, 3), j in axes(h, 2), i in axes(h, 1)
@@ -207,6 +225,7 @@ end
 # The exchange-correlation term of the builder, none for Hartree–Fock.
 _xc_second_source(::Union{HFBuilder, RIBuilder}) = nothing
 _xc_second_source(b::KSBuilder) = b.xc
+_xc_second_source(b::SolvationBuilder) = _xc_second_source(b.inner)
 _xc_second(::Nothing, bs, mol, nworkers::Int) = nothing
 _xc_second(t::XCTerm, bs, mol, nworkers::Int) =
     XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol; nworkers)
@@ -341,12 +360,6 @@ function _energy_gradient(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult) wh
     finally
         close(gws)
     end
-end
-
-# The Hessian of a solvated energy is not built; an evaluator with the inert solvation model is that of its method.
-function hessian(ev::Evaluator{T, <:WithSolvation}, mol::Molecule; response_tol::Real = 1.0e-8, response_maxiter::Int = 50, dipole::Bool = true) where {T}
-    _check_scf_hessian(ev.method)
-    return hessian(unsolvated(ev), mol; response_tol, response_maxiter, dipole)
 end
 
 # The response solve with the keyword that bounds it named in the error of a solve that stops short.

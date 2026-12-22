@@ -25,10 +25,12 @@ using ..Integrals: Integrals, MDEngine, HessianWorkspace, ERIHessianWorkspace, e
     nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!
 using ..SCF: AbstractMethod, WithSolvation, HartreeFock, PackedJK, DirectJK, RIJ, RIK, RIJK, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
     resume_scf, DefaultGuess, ResponseWorkspace, response_rhs!, solve_response!, perturbed_density!, energy_weighted_derivative!
-using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, XCTerm, exact_exchange
+using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, SolvationBuilder, XCTerm, exact_exchange
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
-using ..Gradients: _method_for, unsolvated
+using ..Gradients: _method_for
+using ..SCF: _serial_continuum, _solvation_derivatives
+using ..Solvation: solvation_hessian!, solvation_fock_derivative!
 using ..Geometry: Geometry, Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
 using ..Input: Input
 using ..IO: check_outputs, fmt_fixed, fmt_int, fmt_str, log_path, output_base

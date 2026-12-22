@@ -60,6 +60,7 @@
 "src/integrals/packed.jl" = ["packed_tests.jl"]
 "src/integrals/perturbed.jl" = ["integrals_perturbed_tests.jl"]
 "src/integrals/potential.jl" = ["integrals_potential_tests.jl"]
+"src/integrals/potential_derivatives.jl" = ["solvation_hessian_tests.jl"]
 "src/integrals/properties.jl" = ["properties_tests.jl"]
 "src/integrals/ri.jl" = ["ri_tests.jl"]
 "src/integrals/second_contract.jl" = ["integrals_second_contract_tests.jl"]
@@ -91,6 +92,7 @@
 "src/solvation/cpcm.jl" = ["solvation_cpcm_tests.jl"]
 "src/solvation/fock.jl" = ["solvation_fock_tests.jl", "solvation_gradient_tests.jl"]
 "src/solvation/gradient.jl" = ["solvation_gradient_tests.jl"]
+"src/solvation/hessian.jl" = ["solvation_hessian_tests.jl"]
 "src/solvation/smd.jl" = ["solvation_smd_tests.jl"]
 "src/system/System.jl" = ["dft_density_tests.jl", "system_tests.jl"]
 "src/units/Units.jl" = ["units_tests.jl"]
@@ -3178,6 +3180,55 @@ file = "src/solvation/smd.jl"
 find = "x *= ifelse(l == m, one(T), f[l])"
 replace = "x *= f[l]"
 expect = "surface areas: gradient"
+
+[[mutation]]
+name = "potential-derivative-point-stays"
+file = "src/integrals/potential_derivatives.jl"
+find = "job.dv[3(c - 1) + ax, n] -= dP"
+replace = "job.dv[3(c - 1) + ax, n] -= 0"
+expect = "potential derivatives: moving points"
+
+[[mutation]]
+name = "potential-hessian-mixed-block"
+file = "src/integrals/potential_derivatives.jl"
+find = "e[x, 3 + l] += a * b * PP - a * PR + b * RP"
+replace = "e[x, 3 + l] += a * b * PP - a * PR"
+expect = "potential derivatives: moving points"
+
+[[mutation]]
+name = "solvation-hessian-relaxation-dropped"
+file = "src/solvation/hessian.jl"
+find = "for (i, x) in zip(eachindex(H), sd.relaxation)"
+replace = "for (i, x) in zip(eachindex(H), zero(sd.relaxation))"
+expect = "solvation hessian: fixed density"
+
+[[mutation]]
+name = "solvation-hessian-pair-second-derivative-dropped"
+file = "src/solvation/hessian.jl"
+find = "8 * coefficient(a, (2,)) * (d * d')"
+replace = "4 * coefficient(a, (2,)) * (d * d')"
+expect = "solvation hessian: fixed density"
+
+[[mutation]]
+name = "solvation-hessian-switching-square-dropped"
+file = "src/solvation/hessian.jl"
+find = "l2 = 2 * coefficient(w, (2,)) / f - l1^2"
+replace = "l2 = 2 * coefficient(w, (2,)) / f"
+expect = "solvation hessian: fixed density"
+
+[[mutation]]
+name = "solvation-fock-derivative-charges-fixed"
+file = "src/solvation/hessian.jl"
+find = "sd.work[i] = -sd.dq[i, x]"
+replace = "sd.work[i] = zero(T)"
+expect = "solvation hessian: fixed density"
+
+[[mutation]]
+name = "response-solvent-dropped"
+file = "src/scf/response.jl"
+find = "solvation_response!(view(rws.J, :, :, k), b.pcm[1], b.bs, P, b.ws[1])"
+replace = "nothing"
+expect = "solvation hessian: response operator"
 
 [[mutation]]
 name = "newton-solvent-response-dropped"

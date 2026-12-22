@@ -61,12 +61,6 @@ function Evaluator(
     )
 end
 
-# `ev` without its solvation decorator; the two share the density of the previous call.
-unsolvated(ev::Evaluator{T, <:WithSolvation}) where {T} = Evaluator{T, typeof(ev.method.method)}(
-    ev.method.method, ev.basis_name, ev.aux_basis, ev.options, ev.nworkers, ev.memory_limit_bytes, ev.symbols, ev.charge,
-    ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations,
-)
-
 # The method of the evaluator on `mol`: the density-fitted paths on an auxiliary basis set built there.
 _jk_for(jk::Union{PackedJK, DirectJK}, ::Molecule, ::String, ::Type) = jk
 _jk_for(jk::RIJ, mol::Molecule, aux::String, ::Type{T}) where {T} = RIJ(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)

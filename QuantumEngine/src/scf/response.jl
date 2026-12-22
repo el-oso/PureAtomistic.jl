@@ -23,7 +23,7 @@
 
 The buffers of the coupled-perturbed response of the converged restricted or unrestricted
 Hartree–Fock or Kohn–Sham result `scf` with the Fock builder `builder` of its run (an
-[`HFBuilder`](@ref), an [`RIBuilder`](@ref) or a [`KSBuilder`](@ref), or one of the same method and
+[`HFBuilder`](@ref), an [`RIBuilder`](@ref), a [`KSBuilder`](@ref) or a [`SolvationBuilder`](@ref) of one of them, or one of the same method and
 basis), and for a functional the kernel workspace `xc`, an
 [`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace) of the functional, the grid and the
 basis of the run: the occupied orbitals `C_o` and the
@@ -39,7 +39,9 @@ exact J and K a `JKResponseWorkspace` of
 and the exact K; on `RIK` the exact J and the fitted K of `ri_exchange_density!`; on `RIJK` both
 fitted. The exact-exchange fraction `c_x` is `exact_exchange(builder)`. A Kohn–Sham builder adds
 [`xc_kernel_contract!`](@ref QuantumEngine.DFT.xc_kernel_contract!) at the density of `scf`; its J and K
-are those of the builder's inner Hartree–Fock or RI builder.
+are those of the builder's inner Hartree–Fock or RI builder. A [`SolvationBuilder`](@ref) adds the reaction field of the
+surface charges that the first-order density induces,
+[`solvation_response!`](@ref QuantumEngine.Solvation.solvation_response!), to J.
 
 Memory. The densities of a block of `m` perturbations, their J and K, take `3 N m nao² sizeof(T)`
 bytes, and the `JKResponseWorkspace` `(2 nworkers + 1) N m nao² sizeof(T)` more; the iteration
@@ -93,7 +95,7 @@ ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; k
     throw(ArgumentError("scf: the response takes a restricted or unrestricted result, not a restricted open-shell one"))
 
 function ResponseWorkspace(
-        scf::SCFResult{R, N, T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nrhs::Int, memory_limit_bytes::Int,
+        scf::SCFResult{R, N, T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}, SolvationBuilder{T}}; nrhs::Int, memory_limit_bytes::Int,
         nworkers::Int = 1, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing,
     ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
     _check_response_xc(builder, xc, scf)
@@ -145,6 +147,7 @@ _response_has_jk(::HFBuilder) = true
 _response_has_jk(::RIBuilder{T, <:Union{RIJ, RIK}}) where {T} = true
 _response_has_jk(::RIBuilder{T, <:RIJK}) where {T} = false
 _response_has_jk(b::KSBuilder) = _response_has_jk(b.hf)
+_response_has_jk(b::SolvationBuilder) = _response_has_jk(b.inner)
 
 # The integral source of the exact J and K.
 _response_source(b::HFBuilder{T, <:JKWorkspace}) where {T} = b.jk.eng
@@ -152,10 +155,12 @@ _response_source(b::HFBuilder{T, <:PackedJKWorkspace}) where {T} = b.jk.store
 _response_source(b::RIBuilder{T, <:Union{RIJ, RIK}}) where {T} = b.ctx.eng
 _response_source(::RIBuilder{T, <:RIJK}) where {T} = nothing
 _response_source(b::KSBuilder) = _response_source(b.hf)
+_response_source(b::SolvationBuilder) = _response_source(b.inner)
 
 # The number of basis functions of the builder.
 _response_nao(b::Union{HFBuilder, RIBuilder}) = size(b.H, 1)
 _response_nao(b::KSBuilder) = _response_nao(b.hf)
+_response_nao(b::SolvationBuilder) = _response_nao(b.inner)
 
 _response_jk_workspace(::AbstractFockBuilder, ::Nothing, n::Int, m::Int, nworkers::Int) = nothing
 _response_jk_workspace(::AbstractFockBuilder, src, n::Int, m::Int, nworkers::Int) =
@@ -168,6 +173,7 @@ function _check_response_context(b::RIBuilder{<:AbstractFloat, <:Union{RIJK, RIK
     return nothing
 end
 _check_response_context(b::KSBuilder) = _check_response_context(b.hf)
+_check_response_context(b::SolvationBuilder) = _check_response_context(b.inner)
 
 # The kernel workspace `xc` is given exactly when the builder has an exchange-correlation term; a
 # Kohn–Sham result is answered only by such a builder.
@@ -177,6 +183,8 @@ function _check_response_xc(b::Union{HFBuilder, RIBuilder}, xc, scf::SCFResult)
     isnothing(xc) || throw(ArgumentError("scf: a Hartree–Fock builder takes no exchange-correlation kernel workspace"))
     return nothing
 end
+_check_response_xc(b::SolvationBuilder, xc, scf::SCFResult) = _check_response_xc(b.inner, xc, scf)
+
 function _check_response_xc(b::KSBuilder, xc, scf::SCFResult)
     if isnothing(b.xc)
         return _check_response_xc(b.hf, xc, scf)
@@ -205,6 +213,22 @@ end
 
 # J and K of the leading `m` densities of `rws.D` into `rws.J` and `rws.K`, by the builder's path.
 _response_jk!(rws::ResponseWorkspace, b::KSBuilder, m::Int) = _response_jk!(rws, b.hf, m)
+# The solvent responds to the density summed over the spins, so its response is added to the J of one spin: the
+# operator takes the sum of both.
+function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::Int) where {T, N}
+    _response_jk!(rws, b.inner, m)
+    isempty(b.pcm) && return nothing
+    nd = m ÷ N
+    P, D = b.P, rws.D
+    for k in 1:nd
+        fill!(P, zero(T))
+        for σ in 1:N, j in axes(P, 2), i in axes(P, 1)
+            P[i, j] += D[i, j, _slot(σ, k, nd)]
+        end
+        solvation_response!(view(rws.J, :, :, k), b.pcm[1], b.bs, P, b.ws[1])
+    end
+    return nothing
+end
 function _response_jk!(rws::ResponseWorkspace, ::HFBuilder, m::Int)
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
     jk_response!(J, K, rws.jkr, rws.src, D)

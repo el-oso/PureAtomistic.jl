@@ -70,6 +70,10 @@ _gaussian_coulomb(ζ::T, r2) where {T} = 2ζ / sqrt(T(π)) * _boys0(ζ^2 * r2)
 
 _joint_exponent(a::T, b::T) where {T} = a * b / sqrt(a^2 + b^2)
 
+# Whether Gaussian charges of the exponents `a` and `b` at squared distance `r2` differ from point charges:
+# whether the argument of erf is below `ERF_ONE`, without a root or a division, since most pairs are far apart.
+_overlap(a::T, b::T, r2::T) where {T} = a^2 * b^2 * r2 < ERF_ONE^2 * (a^2 + b^2)
+
 # The diagonal entry `A_jj`.
 _self_interaction(cavity::Cavity{T}, j::Int) where {T} =
     _is_smooth(cavity) ? cavity.zeta[j] * sqrt(2 / T(π)) / cavity.F[j] : T(HARD_SELF_FACTOR) * sqrt(4 * T(π) / cavity.areas[j])
@@ -118,7 +122,8 @@ function _smooth_column!(A::Matrix{T}, cavity::Cavity{T}, j::Int) where {T}
     s = _point(cavity.points, j)
     ζ = cavity.zeta[j]
     for i in (j + 1):size(A, 1)
-        A[i, j] = _gaussian_coulomb(_joint_exponent(cavity.zeta[i], ζ), sum(abs2, _point(cavity.points, i) - s))
+        r2 = sum(abs2, _point(cavity.points, i) - s)
+        A[i, j] = _overlap(cavity.zeta[i], ζ, r2) ? _gaussian_coulomb(_joint_exponent(cavity.zeta[i], ζ), r2) : inv(sqrt(r2))
     end
     A[j, j] = _self_interaction(cavity, j)
     return nothing

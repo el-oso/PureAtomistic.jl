@@ -145,6 +145,21 @@ function _state_builder(
     return _solvation_builder(inner, bs, mol, pcm, ws)
 end
 
+# `b` with a point workspace that needs no worker tasks, for use after its pools were closed.
+# ponytail: above the memory limit the Hessian computes the point integrals on one thread in each use; share the
+# pool of the response, and contract a block of densities in one pass, if such runs matter.
+function _serial_continuum(b::SolvationBuilder{T, B}) where {T, B}
+    (isempty(b.ws) || b.ws[1].in_core || b.ws[1].nworkers == 1) && return b
+    return SolvationBuilder{T, B}(b.inner, b.bs, b.mol, b.pcm, [solvation_workspace(b.pcm[1], b.bs; memory_limit_bytes = 0)], b.P, b.G)
+end
+_serial_continuum(b::AbstractFockBuilder) = b
+
+# The solvent's terms of the second derivatives of the energy at the total density `P`: none for a builder without a
+# solvent. They keep `nworkers − 1` threads until they are closed.
+_solvation_derivatives(b::SolvationBuilder{T}, P::Matrix{T}, nworkers::Int) where {T} =
+    [SolvationDerivatives(pcm, b.bs, P, b.mol, ws; nworkers) for (pcm, ws) in zip(b.pcm, b.ws)]
+_solvation_derivatives(::AbstractFockBuilder{T}, ::Matrix{T}, ::Int) where {T} = SolvationDerivatives{T}[]
+
 _densities(b::SolvationBuilder) = _densities(b.inner)
 
 function Base.close(b::SolvationBuilder)

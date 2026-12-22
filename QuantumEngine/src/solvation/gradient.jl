@@ -10,19 +10,21 @@ const ERF_ONE = 6
 # erf(x) = 2x/√π F₀(x²) from the table of the Boys function. `Special.erf` computes in double-double for the last ulp,
 # which the switching function does not need.
 _erf(x::T) where {T <: AbstractFloat} = abs(x) > ERF_ONE ? copysign(one(T), x) : 2 / sqrt(T(π)) * x * boys(0, x^2)
-_erf_series(x::T) where {T} = (_erf(x), 2 / sqrt(T(π)) * fast_exp(-x^2))
+_erf_series(x::T, ::Val{1}) where {T} = (_erf(x), 2 / sqrt(T(π)) * fast_exp(-x^2))
+_erf_series(x::T, ::Val{2}) where {T} = ((e, d) = _erf_series(x, Val(1)); (e, d, -x * d))
 
-# The series of erf and of the Boys function F₀ (dF_m/dt = −F_{m+1}) of a first-order Taylor number.
-function _erf(a::Taylor{N, 1, M, T}) where {N, M, T}
+# The series of erf and of the Boys function F₀ (dF_m/dt = −F_{m+1}) of a Taylor number.
+function _erf(a::Taylor{N, K, M, T}) where {N, K, M, T}
     x = value(a)
     abs(x) > ERF_ONE && return copysign(one(T), x) * one(a)
-    return compose(a, _erf_series(x), one(T))
+    return compose(a, _erf_series(x, Val(K)), one(T))
 end
 
-_boys0_series(x::T) where {T} = (boys(0, x), -boys(1, x))
+_boys0_series(x::T, ::Val{1}) where {T} = (boys(0, x), -boys(1, x))
+_boys0_series(x::T, ::Val{2}) where {T} = (boys(0, x), -boys(1, x), boys(2, x) / 2)
 
 _boys0(x::AbstractFloat) = boys(0, x)
-_boys0(a::Taylor{N, 1, M, T}) where {N, M, T} = compose(a, _boys0_series(value(a)), one(T))
+_boys0(a::Taylor{N, K, M, T}) where {N, K, M, T} = compose(a, _boys0_series(value(a), Val(K)), one(T))
 
 # The factor `_outside(ζ, R, r)` and its derivative along the distance `r`.
 function _outside_slope(ζ::T, R::T, r::T) where {T}
@@ -30,14 +32,14 @@ function _outside_slope(ζ::T, R::T, r::T) where {T}
     return value(w), coefficient(w, (1,))
 end
 
-# The derivative along `d = s_i − s_j` of `A_ij`, by a series in `|d|²`. Gaussian charges further apart than `ERF_ONE`
-# of their widths act as points.
-function _pair_derivative(cavity::Cavity{T}, i::Int, j::Int, d::SVector{3, T}) where {T}
-    r2 = variable(Val(1), Val(1), Val(1), sum(abs2, d))
-    ζ = _is_smooth(cavity) ? _joint_exponent(cavity.zeta[i], cavity.zeta[j]) : T(Inf)
-    a = ζ^2 * value(r2) < ERF_ONE^2 ? _gaussian_coulomb(ζ, r2) : inv(sqrt(r2))
-    return 2 * coefficient(a, (1,)) * d
-end
+# The entry `A_ij` as a series, for `r2` the series of the squared distance of its points.
+_pair_series(cavity::Cavity, i::Int, j::Int, r2::Taylor) =
+    _is_smooth(cavity) && _overlap(cavity.zeta[i], cavity.zeta[j], value(r2)) ?
+    _gaussian_coulomb(_joint_exponent(cavity.zeta[i], cavity.zeta[j]), r2) : inv(sqrt(r2))
+
+# The derivative along `d = s_i − s_j` of `A_ij`.
+_pair_derivative(cavity::Cavity, i::Int, j::Int, d::SVector{3}) =
+    2 * coefficient(_pair_series(cavity, i, j, variable(Val(1), Val(1), Val(1), sum(abs2, d))), (1,)) * d
 
 @inline function _add_row!(G::AbstractMatrix, a::Int, x::SVector{3})
     o1, o2 = firstindex(G, 1) - 1, firstindex(G, 2) - 1

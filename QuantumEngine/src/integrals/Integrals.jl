@@ -32,7 +32,8 @@ and the first-order perturbed matrices on a `PerturbedWorkspace`, by PureTaylor 
 `perturbed_one_electron!` (`S^x`, `h^x`), `fock_derivative!` (`G^x` at fixed densities, on an
 engine or an `RIContext`) and `dipole_derivative!`; and the electrostatic potential
 of a density at many points `potential!` on a `PotentialWorkspace`, with its adjoint `potential_fock!`, its
-derivative along the points `field!` and along the basis functions `potential_gradient!`.
+derivative along the points `field!` and along the basis functions `potential_gradient!`, and the first and second
+derivatives for points that move with the atoms, on a `PotentialDerivativeWorkspace`.
 A `JKWorkspace`, `OneElectronWorkspace`, `PackedJKWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
@@ -46,7 +47,7 @@ using TypeContracts: @contract, @verify, Self
 using ..Basis: BasisSet, Shell, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
 using ..Errors: @msg, NotImplemented
 using ..System: Atom, Molecule
-using PureTaylor: Taylor, coefficient, value
+using PureTaylor: Taylor, coefficient, value, variable
 
 include("boys_table.jl")
 include("boys.jl")
@@ -68,6 +69,7 @@ include("second_contract.jl")
 include("jk_response.jl")
 include("perturbed.jl")
 include("potential.jl")
+include("potential_derivatives.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -90,6 +92,7 @@ export one_electron_hessian_contract!, nuclear_repulsion_hessian!
 export JKResponseWorkspace, jk_response!, ri_exchange_density!
 export PerturbedWorkspace, perturbed_one_electron!, dipole_derivative!, fock_derivative!
 export PotentialWorkspace, compute_integrals!, potential!, potential_fock!, field!, potential_gradient!
+export PotentialDerivativeWorkspace, potential_derivative!, potential_fock_derivative!, potential_hessian!
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 

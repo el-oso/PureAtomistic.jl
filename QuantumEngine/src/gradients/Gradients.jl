@@ -53,9 +53,6 @@ public mp2_evaluator, mp2_energy_gradient, cross_workspace_bytes
 # input paths of `Geometry`.
 public _check_gradient_input
 
-# The evaluator of the method inside a solvation decorator, for `Vibrations`.
-public unsolvated
-
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"

@@ -41,8 +41,8 @@ using Random: Xoshiro
 # spin contamination with `S` as a matrix and a view. A function of its own, so that each call compiles
 # for concrete argument types.
 # The populations and the dipole moment of the result `r` on `bs` and `mol`, with `S`, `S½` and the
-# dipole matrices as matrices and views, and their errors. A function of its own, so that each call
-# compiles for concrete argument types.
+# dipole matrices as matrices and views, and their errors. A function of its own, called through
+# `invokelatest`, so that each call is inferred and compiled for concrete argument types only.
 function population_run(r, S::Matrix{T}, bs, mol) where {T}
     SCFm = QuantumEngine.SCF
     n = size(S, 1)
@@ -3532,6 +3532,34 @@ end
 
 # The solvated Fock builders and runs, restricted and unrestricted, hard and smooth, with the integrals in
 # core and not, serial and threaded, on matrices and views, and the inert model, in Float64 and Float32.
+# The response of a solvated run on the density-fitted paths, and the solvated Hessian of H2 and H3, Hartree–Fock and LDA,
+# with the point integrals in core and not. Called as `solvation_derivatives_run` is.
+function solvated_response_run(::Type{T}) where {T}
+    S = QuantumEngine.SCF
+    Sol = QuantumEngine.Solvation
+    hf = S.HartreeFock(S.PackedJK())
+    lda = S.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:lda), T), S.PackedJK(); grid = QuantumEngine.DFT.grid_level_spec(1))
+    h2 = Molecule([Atom("H", [0, 0, 0]), Atom("H", [0, 0, 1.4])])
+    h2p = Molecule(h2.atoms; charge = 1, multiplicity = 2)
+    h3 = Molecule([Atom("H", [0, 0, z]) for z in (0, 2.7, 5.4)]; multiplicity = 2)
+    bs = QuantumEngine.build_basis(h2, "sto-3g", T)
+    solvent = S.SolvationOptions(; model = :cpcm, cavity = Sol.CavityOptions(; order = 110, switching = :iswig))
+    for path in (S.RIJ(bs), S.RIK(bs), S.RIJK(bs)), (ref, m) in ((S.RestrictedReference(), h2), (S.UnrestrictedReference(), h2p))
+        st = S.SCFState(ref, m, bs, S.WithSolvation(S.HartreeFock(path), solvent); options = S.SCFOptions{T}())
+        r = S.resume_scf(st)
+        rws = S.ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 10^7)
+        A = ntuple(_ -> ones(T, 2, 2, 1), length(r.density))
+        S.response_apply!(map(zero, A), rws, A)
+        close(rws)
+        close(st)
+    end
+    for memory_limit_bytes in (10^7, 4000), m in (h2, h3), inner in (hf, lda)
+        ev = QuantumEngine.Gradients.Evaluator(S.WithSolvation(inner, solvent), "sto-3g"; scf_options = S.SCFOptions{T}(; max_iterations = 200), memory_limit_bytes)
+        QuantumEngine.Vibrations.hessian(ev, m; response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
+    end
+    return nothing
+end
+
 function workload_solvated_scf()
     S = QuantumEngine.SCF
     Sol = QuantumEngine.Solvation
@@ -3541,8 +3569,7 @@ function workload_solvated_scf()
         # A threaded one-electron workspace takes a molecule in Float64.
         mol64 = Molecule([Atom(a.symbol, Float64.(a.position)) for a in mol.atoms])
         bs = QuantumEngine.build_basis(mol, "sto-3g", T)
-        inert = QuantumEngine.Gradients.Evaluator(S.WithSolvation(hf, S.SolvationOptions()), "sto-3g"; scf_options = S.SCFOptions{T}(; max_iterations = 30))
-        QuantumEngine.Vibrations.hessian(inert, mol; response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
+        Base.invokelatest(solvated_response_run, T)
         SH = (QuantumEngine.Integrals.overlap(bs), QuantumEngine.Integrals.core_hamiltonian(bs, mol))
         for switching in (:none, :iswig), (ref, N) in ((S.RestrictedReference(), 1), (S.UnrestrictedReference(), 2))
             o = S.SolvationOptions(; model = :cpcm, cavity = Sol.CavityOptions(; order = 26, switching))
@@ -3602,6 +3629,23 @@ end
 
 # The cavities and surface charges of `Solvation`, hard and smooth, with each choice of radii, on a
 # vector and a view of the potential, serial and threaded, in Float64 and Float32.
+# The derivatives of the solvent's terms on the water of `workload_solvation`. A function of its own, so that each call
+# compiles for concrete argument types.
+function solvation_derivatives_run(::Type{T}, pcm, bs, ws) where {T}
+    Sol = QuantumEngine.Solvation
+    mol = Molecule([Atom("O", [0, 0, 0]), Atom("H", [0, 0, 1.8]), Atom("H@", [0, 1.8, 0])])
+    P = ones(T, bs.nao, bs.nao)
+    sd = Sol.SolvationDerivatives(pcm, bs, P, mol, ws; nworkers = 2)
+    for H in (zeros(T, 9, 9), view(zeros(T, 9, 9), :, :))
+        Sol.solvation_hessian!(H, sd, bs, P)
+    end
+    close(sd)
+    F = zeros(T, bs.nao, bs.nao, 9)
+    Sol.solvation_fock_derivative!(F, sd, bs)
+    Sol.solvation_fock_derivative!(view(F, :, :, 1:2), sd, bs; coords = 4:5)
+    return nothing
+end
+
 function workload_solvation()
     Sol = QuantumEngine.Solvation
     for T in (Float64, Float32)
@@ -3618,6 +3662,7 @@ function workload_solvation()
             Sol.surface_area_gradient!(view(zeros(T, 3, 3), :, :), view(areas, :), mol, view(T[3, 2, 2], :), aws)
             bs = QuantumEngine.build_basis(mol, "sto-3g", T)
             ws = Sol.solvation_workspace(pcm, bs; memory_limit_bytes = 0)
+            Base.invokelatest(solvation_derivatives_run, T, pcm, bs, ws)
             for a in (identity, A -> view(A, axes(A)...))
                 P, F = a(ones(T, bs.nao, bs.nao)), a(zeros(T, bs.nao, bs.nao))
                 Sol.solvation_fock!(F, pcm, bs, P, mol, ws)

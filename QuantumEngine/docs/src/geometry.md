@@ -397,7 +397,7 @@ the input's `output` or `<input>.log`) and the band is `<name>.neb.xyz`, one fra
 
 [`ts_from_input`](@ref QuantumEngine.Vibrations.ts_from_input) and
 [`irc_from_input`](@ref QuantumEngine.Vibrations.irc_from_input) run the inputs with `run ts` and `run irc`. They belong to
-`Vibrations`, whose exact Hessian both start from; it is available to an input with Hartree–Fock, no density fitting and no solvent, and any other
+`Vibrations`, whose exact Hessian both start from; it is available to an input with Hartree–Fock and no density fitting, in a solvent or not, and any other
 method throws `NotImplemented` before any SCF unless `hessian = :model` is asked for. `ts_from_input` takes the input's
 `max_iterations` as the number of steps, as the oracle does, and writes the log and the frames `optimize_from_input` writes.
 `irc_from_input` takes `irc_step_size`, `irc_max_points` and `irc_direction` and writes the oracle's `<name>_irc_path.xyz` and

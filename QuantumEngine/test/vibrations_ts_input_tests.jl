@@ -63,8 +63,6 @@ end
         # No exact Hessian with density fitting: refused before any output is opened.
         @test_throws NotImplemented ts_from_input(file("ri.inp", "run ts\ndensity_fitting true\n" * body))
         @test_throws NotImplemented irc_from_input(file("ripath.inp", "run irc\ndensity_fitting true\n" * body))
-        # Nor in a solvent.
-        @test_throws "the Hessian of a method in a solvent is not available yet" ts_from_input(file("wet.inp", "run ts\nsolvation pcm\nepsilon 4\n" * body))
         # A misspelled `hessian` leaves the files of an earlier run alone.
         log = file("ts.log", "earlier run\n")
         @test_throws "vibrations: hessian must be :exact or :model, got :lindh" ts_from_input(ts; hessian = :lindh)
@@ -74,6 +72,6 @@ end
         @test_throws "would overwrite the input file" ts_from_input(ts; output = ts)
         mol = file("a_irc_path.xyz", "3\nh3\nH 0 0 0\nH 0 0 1\nH 0 0 2\n")
         @test_throws "would overwrite the input file" irc_from_input(mol; output = joinpath(dir, "a.log"))
-        @test sort(readdir(dir)) == ["a_irc_path.xyz", "held.inp", "path.inp", "ri.inp", "ripath.inp", "ts.inp", "ts.log", "wet.inp"]
+        @test sort(readdir(dir)) == ["a_irc_path.xyz", "held.inp", "path.inp", "ri.inp", "ripath.inp", "ts.inp", "ts.log"]
     end
 end

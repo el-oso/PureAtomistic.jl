@@ -505,7 +505,12 @@ QuantumEngine.Integrals.potential!
 QuantumEngine.Integrals.potential_fock!
 QuantumEngine.Integrals.field!
 QuantumEngine.Integrals.potential_gradient!
+QuantumEngine.Integrals.PotentialDerivativeWorkspace
+QuantumEngine.Integrals.potential_derivative!
+QuantumEngine.Integrals.potential_fock_derivative!
+QuantumEngine.Integrals.potential_hessian!
 Base.close(::QuantumEngine.Integrals.PotentialWorkspace)
+Base.close(::QuantumEngine.Integrals.PotentialDerivativeWorkspace)
 ```
 
 Threaded workspaces and direct density-fitting contexts keep their worker threads until `close`.
@@ -537,6 +542,10 @@ QuantumEngine.Solvation.solvation_workspace
 QuantumEngine.Solvation.solvation_fock!
 QuantumEngine.Solvation.solvation_response!
 QuantumEngine.Solvation.solvation_gradient!
+QuantumEngine.Solvation.SolvationDerivatives
+QuantumEngine.Solvation.solvation_hessian!
+QuantumEngine.Solvation.solvation_fock_derivative!
+Base.close(::QuantumEngine.Solvation.SolvationDerivatives)
 QuantumEngine.Solvation.surface_areas
 QuantumEngine.Solvation.AreaWorkspace
 QuantumEngine.Solvation.surface_area_gradient!

@@ -202,7 +202,8 @@ end
 
 # The packed sums `P_μν + P_νμ` (and `P_μμ`) of `P`, whose contraction with a packed symmetric matrix
 # is the trace of the product.
-function _pack_density!(job::_PotentialJob{T}, P::AbstractMatrix) where {T}
+function _pack_density!(job, P::AbstractMatrix)
+    T = eltype(job.p)
     nao = job.bs.nao
     _check_potential_matrix(P, "P", nao)
     o1, o2 = firstindex(P, 1) - 1, firstindex(P, 2) - 1
@@ -376,7 +377,7 @@ function _unrolled_R!(s::_PotentialScratch{T}, ::Val{L}, p::T, PC::SVector{3, T}
     return nothing
 end
 
-_job_point(job::_PotentialJob{T}, i::Int) where {T} = SVector{3, T}(job.points[1, i], job.points[2, i], job.points[3, i])
+_job_point(job, i::Int) = SVector(job.points[1, i], job.points[2, i], job.points[3, i])
 
 # The position of the AO pair `(μ, ν)`, `μ ≥ ν`, in a packed matrix.
 _packed(μ::Int, ν::Int) = μ * (μ - 1) ÷ 2 + ν
