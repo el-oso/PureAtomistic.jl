@@ -339,7 +339,8 @@ Apple M6 check (clocks not pinnable, run alone through the job queue;
 ### The methods beyond MP2
 
 `bench/correlation_gate.jl measure` times the cells below on the Linux gate host, clock locked at 2000 MHz before and after, against the stored runs of both builds of the oracle; the
-faster build counts (`bench/results/correlation_gate_2026-12-22.json`, with every sample; the package is that of aab0a0b0a). One warm process per thread count, seven rounds, medians of per-call times. 6-31G with def2-SVP-JKFIT and the
+faster build counts (`bench/results/correlation_gate_2026-12-22.json`, with every sample; the package is that of aab0a0b0a). The `opt_mp2` rows are of e7590c6a4
+(`bench/results/correlation_gate_2026-12-22_opt_mp2.json`). One warm process per thread count, seven rounds, medians of per-call times. 6-31G with def2-SVP-JKFIT and the
 default frozen core where nothing else is said, on the converged Hartree–Fock result built untimed. Every cell but `ccsd_triples` and the optimization contains the fitted integrals.
 
 | Cell | Case | Work | Threads | QuantumEngine (ms) | Oracle (ms) | Speed-up |
@@ -388,15 +389,17 @@ default frozen core where nothing else is said, on the converged Hartree–Fock 
 | `g_mp2` | H2 | MP2 gradient, frozen core | 4 | 1.032 | 38.4 | 37.22 |
 | `g_mp2` | water | the same, STO-3G | 1 | 13.3 | 64314 | 4843 |
 | `g_mp2` | water | the same, STO-3G | 4 | 12.9 | 65301 | 5060 |
-| `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 1 | 44.8 | 116.3 | 2.60 |
-| `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 4 | 45.4 | 90.4 | 1.99 |
-| `opt_mp2_evaluation` | H2 | one energy and gradient of it | 1 | 14.9 | 58.2 | 3.89 |
-| `opt_mp2_evaluation` | H2 | one energy and gradient of it | 4 | 15.1 | 45.2 | 2.99 |
+| `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 1 | 19.8 | 116.3 | 5.87 |
+| `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 4 | 19.8 | 90.4 | 4.57 |
+| `opt_mp2_evaluation` | H2 | one energy and gradient of it | 1 | 6.606 | 58.2 | 8.80 |
+| `opt_mp2_evaluation` | H2 | one energy and gradient of it | 4 | 6.596 | 45.2 | 6.85 |
 
 - CCSD is gated twice, on the total time and per iteration, because the oracle solves other equations and takes another number of steps. The iteration's time is the total less the
   integrals and the triples, divided by the number of iterations.
 - The oracle's gradient cells correlate every electron with conventional integrals, and their density is wrong, so the ratios compare the time to a gradient and
   not the same work ([Parity with the oracle](parity.md)). QuantumEngine is timed with its default frozen core and with every electron correlated.
+- Benzene in 6-31G, integrals, CCSD (15 iterations) and (T) with 15 active occupied and 45 virtual orbitals: 6.96 s at 1 thread and 2.21 s at 4, medians of seven calls, 157 and
+  161 MB above the package (`bench/results/correlation_benzene_ccsd_2026-12-22.jsonl`). The oracle was not run on this case.
 - `opt_mp2` runs in QuantumEngine's default set, def2-universal-jkfit, and ends 6.2e-6 Ha below the oracle's energy. The two fitting sets
   differ by 5.2e-7 Ha for H2 at 1.4 bohr. The oracle follows a gradient that is not the derivative of its energy; how much of the rest that explains is not measured.
 
@@ -415,8 +418,8 @@ the Julia runtime and all compiled code, peaked at 1.05 to 1.19 GB:
 | `ccsd_t_total` | water | 4 | 1.4 | 13.7 |
 | `ccsd_t_total` | methane | 1 | 1.8 | 10.9 |
 | `ccsd_t_total` | methane | 4 | 2.3 | 11.6 |
-| `opt_mp2` | H2 | 1 | 3.8 | 12.0 |
-| `opt_mp2` | H2 | 4 | 3.8 | 11.6 |
+| `opt_mp2` | H2 | 1 | 3.7 | 12.0 |
+| `opt_mp2` | H2 | 4 | 3.7 | 11.6 |
 
 ## References
 

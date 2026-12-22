@@ -1,0 +1,16 @@
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 1, "round": 1, "samples_ns": [6920113816], "check": -0.5629487915390542, "count": 15, "e_triples": -0.021666898967600087}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 1, "round": 2, "samples_ns": [6976616353], "check": -0.5629487915390542, "count": 15, "e_triples": -0.021666898967600087}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 1, "round": 3, "samples_ns": [6956917690], "check": -0.5629487915390542, "count": 15, "e_triples": -0.021666898967600087}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 1, "round": 4, "samples_ns": [6923535068], "check": -0.5629487915390542, "count": 15, "e_triples": -0.021666898967600087}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 1, "round": 5, "samples_ns": [7012130924], "check": -0.5629487915390542, "count": 15, "e_triples": -0.021666898967600087}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 1, "round": 6, "samples_ns": [6847313541], "check": -0.5629487915390542, "count": 15, "e_triples": -0.021666898967600087}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 1, "round": 7, "samples_ns": [6976862144], "check": -0.5629487915390542, "count": 15, "e_triples": -0.021666898967600087}
+{"kernel": "ccsd_t_total", "case": "benzene", "threads": 1, "memory_above_package_bytes": 156585984}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 4, "round": 1, "samples_ns": [2191033507], "check": -0.562948791539071, "count": 15, "e_triples": -0.02166689896760152}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 4, "round": 2, "samples_ns": [2223048706], "check": -0.562948791539071, "count": 15, "e_triples": -0.02166689896760152}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 4, "round": 3, "samples_ns": [2220390778], "check": -0.562948791539071, "count": 15, "e_triples": -0.02166689896760152}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 4, "round": 4, "samples_ns": [2248407172], "check": -0.562948791539071, "count": 15, "e_triples": -0.02166689896760152}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 4, "round": 5, "samples_ns": [2161143132], "check": -0.562948791539071, "count": 15, "e_triples": -0.02166689896760152}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 4, "round": 6, "samples_ns": [2210556850], "check": -0.562948791539071, "count": 15, "e_triples": -0.02166689896760152}
+{"kernel": "ccsd_t_total", "case": "benzene", "basis": "6-31g", "threads": 4, "round": 7, "samples_ns": [2172016899], "check": -0.562948791539071, "count": 15, "e_triples": -0.02166689896760152}
+{"kernel": "ccsd_t_total", "case": "benzene", "threads": 4, "memory_above_package_bytes": 161427456}
