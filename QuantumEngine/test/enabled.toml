@@ -3,6 +3,14 @@
 # (QUANTUMENGINE_ALL_TESTS=1) bypass the list. An item is added back only when the coverage gate
 # names a gap it closes and it fits the 10 s item budget under CI conditions.
 items = [
+    "drpa: closed form",
+    "drpa: rhf equals uhf",
+    "drpa: small systems",
+    "drpa: errors",
+    "bws2: one pair",
+    "bws2: rhf equals uhf",
+    "bws2: small systems and errors",
+    "exact factors: mp2",
     "Aqua",
     "Float32 flows through",
     "Libxc is not a dependency",

@@ -87,7 +87,16 @@ function ri_mo_integrals(
     for b in blocks
         b in (:ov, :oo, :vv) || throw(ArgumentError(@msg("correlation: unknown block $(string(b)); the blocks are :ov, :oo and :vv")))
     end
-    no, nv, f = Int(nocc), Int(nvir), frozen.n_frozen
+    Co, Cv = _split_orbitals(T, C, Int(nocc), Int(nvir), frozen)
+    ov = :ov in blocks ? ri_mo_tensor(ctx, Cv, Co) : Array{T, 3}(undef, 0, 0, 0)
+    oo = :oo in blocks ? ri_mo_tensor(ctx, Co, Co) : Array{T, 3}(undef, 0, 0, 0)
+    vv = :vv in blocks ? ri_mo_tensor(ctx, Cv, Cv) : Array{T, 3}(undef, 0, 0, 0)
+    return MOIntegrals{T, Array{T, 3}}(ov, oo, vv)
+end
+
+# The active occupied and the virtual columns of `C`, copied in linear order into `Matrix{T}`s.
+function _split_orbitals(::Type{T}, C::AbstractMatrix, no::Int, nv::Int, frozen::FrozenCore) where {T}
+    f = frozen.n_frozen
     (no >= 0 && nv >= 0) || throw(ArgumentError(@msg("correlation: nocc and nvir must be ≥ 0, got $(no) and $(nv)")))
     _check_frozen(f, no)
     m, n = size(C)
@@ -95,11 +104,7 @@ function ri_mo_integrals(
         throw(DimensionMismatch(@msg("correlation: C has $(n) orbitals, fewer than nocc + nvir = $(no + nv)")))
     Cm = copyto!(Matrix{T}(undef, m, n), C)
     Co = Cm[:, (f + 1):no]
-    Cv = Cm[:, (no + 1):(no + nv)]
-    ov = :ov in blocks ? ri_mo_tensor(ctx, Cv, Co) : Array{T, 3}(undef, 0, 0, 0)
-    oo = :oo in blocks ? ri_mo_tensor(ctx, Co, Co) : Array{T, 3}(undef, 0, 0, 0)
-    vv = :vv in blocks ? ri_mo_tensor(ctx, Cv, Cv) : Array{T, 3}(undef, 0, 0, 0)
-    return MOIntegrals{T, Array{T, 3}}(ov, oo, vv)
+    return Co, Cm[:, (no + 1):(no + nv)]
 end
 
 function _check_frozen(f::Int, nocc::Int)
@@ -157,9 +162,24 @@ function MP2Workspace{T}(mo::NTuple{2, MOIntegrals{T, A}}; nworkers::Int = 1) wh
     return _mp2_workspace(T, A, (size(a.ov, 2), size(b.ov, 2)), (size(a.ov, 1), size(b.ov, 1)), nworkers)
 end
 
-function _mp2_workspace(::Type{T}, ::Type{A}, o::NTuple{2, Int}, v::NTuple{2, Int}, nworkers::Int) where {T, A}
+# The default memory limit of the methods beyond MP2, 8 GiB.
+const CORRELATION_MEMORY_LIMIT = 8 * 2^30
+
+# Throws unless `bytes` fit `memory_limit_bytes`.
+function _check_bytes(what::String, bytes::Integer, memory_limit_bytes::Int)
+    bytes <= memory_limit_bytes ||
+        throw(ArgumentError(@msg("correlation: $(what) needs $(bytes) bytes, above memory_limit_bytes = $(memory_limit_bytes)")))
+    return nothing
+end
+
+function _check_workers(nworkers::Int)
     nworkers >= 1 || throw(ArgumentError(@msg("correlation: nworkers must be ≥ 1, got $(nworkers)")))
     nworkers > 1 && _check_nworkers(nworkers)
+    return nothing
+end
+
+function _mp2_workspace(::Type{T}, ::Type{A}, o::NTuple{2, Int}, v::NTuple{2, Int}, nworkers::Int) where {T, A}
+    _check_workers(nworkers)
     J = _MP2Job{T, A}
     vm = max(v[1], v[2])
     W = [zeros(T, vm, vm) for _ in 1:nworkers]
@@ -202,7 +222,7 @@ Throws a `DimensionMismatch` when `mo` does not have the shape `ws` was built fo
 fewer than `frozen.n_frozen + nocc_active + nvir` energies.
 """
 function mp2_energy!(ws::MP2Workspace{T, J}, mo::MOIntegrals{T}, ε::AbstractVector, frozen::FrozenCore) where {T, J}
-    _load_energies!(ws, 1, mo, ε, frozen)
+    _load_energies!(ws.eo[1], ws.ev[1], mo, ε, frozen)
     fill!(ws.acc, zero(T))
     _mp2_loop!(ws, mo.ov, mo.ov, 1, 1, 1)
     return _mp2_sums(ws)
@@ -212,8 +232,8 @@ function mp2_energy!(
         ws::MP2Workspace{T, J}, mo::NTuple{2, MOIntegrals{T}}, ε::NTuple{2, AbstractVector}, frozen::FrozenCore,
     ) where {T, J}
     a, b = mo
-    _load_energies!(ws, 1, a, ε[1], frozen)
-    _load_energies!(ws, 2, b, ε[2], frozen)
+    _load_energies!(ws.eo[1], ws.ev[1], a, ε[1], frozen)
+    _load_energies!(ws.eo[2], ws.ev[2], b, ε[2], frozen)
     fill!(ws.acc, zero(T))
     _mp2_loop!(ws, a.ov, a.ov, 1, 1, 2)
     _mp2_loop!(ws, b.ov, b.ov, 2, 2, 2)
@@ -221,9 +241,8 @@ function mp2_energy!(
     return _mp2_sums(ws)
 end
 
-# Copies the active occupied and the virtual energies of spin `s` into the workspace.
-function _load_energies!(ws::MP2Workspace, s::Int, mo::MOIntegrals, ε::AbstractVector, frozen::FrozenCore)
-    eo, ev = ws.eo[s], ws.ev[s]
+# Copies the active occupied and the virtual energies of one spin into the vectors `eo` and `ev` of a workspace.
+function _load_energies!(eo::Vector, ev::Vector, mo::MOIntegrals, ε::AbstractVector, frozen::FrozenCore)
     nv, no = size(mo.ov, 1), size(mo.ov, 2)
     (no == length(eo) && nv == length(ev)) || throw(
         DimensionMismatch(@msg("correlation: ov has $(no) occupied and $(nv) virtual orbitals, the workspace was built for $(length(eo)) and $(length(ev))"))

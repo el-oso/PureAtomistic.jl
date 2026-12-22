@@ -5,24 +5,31 @@ Correlation energies on a self-consistent field result. It holds the frozen-core
 `FrozenCore` with its default `frozen_core`, the density-fitted molecular-orbital integrals
 `MOIntegrals` built by `ri_mo_integrals`, and the second-order Møller–Plesset energy `mp2`, restricted
 and unrestricted, with its allocation-free contraction `mp2_energy!` on an `MP2Workspace`, and the
-double-hybrid energy `double_hybrid_energy` on a Kohn–Sham result.
+double-hybrid energy `double_hybrid_energy` on a Kohn–Sham result; the direct RPA energy `drpa`
+with `drpa_energy!` on a `DRPAWorkspace`; and second-order Brillouin–Wigner theory `bws2` on a `BWS2Workspace`, with its
+`BWS2Result`. `exact_mo_integrals` fills an `MOIntegrals` with factors of the four-center integrals themselves, so every
+method runs on fitted or on exact integrals.
 """
 module Correlation
 
 using StrictMode: @strict_function, @strict_policy
-using LinearAlgebra: mul!
-using ..Errors: @msg
+using LinearAlgebra: mul!, BLAS, LAPACK
+using ..Errors: @msg, NumericalError
 using ..System: Molecule
 using ..Basis: BasisSet
-using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference
+using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, EigenWorkspace, symmetric_eigen!
 using ..DFT: XCSpec, pt2
-using ..Integrals: RIContext, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers
+using ..Integrals: RIContext, PackedERI, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers
 import ..Integrals: chunk!
 
 include("mp2.jl")
 include("double_hybrid.jl")
+include("rpa.jl")
+include("bws2.jl")
+include("factors.jl")
 
 export FrozenCore, frozen_core, MOIntegrals, ri_mo_integrals, MP2Workspace, mp2_energy!, mp2, double_hybrid_energy
+export DRPAWorkspace, drpa_energy!, drpa, BWS2Workspace, BWS2Result, bws2, exact_mo_integrals
 
 @strict_function signatures = [
     (MP2Workspace{Float64, _MP2Job{Float64, Array{Float64, 3}}}, MOIntegrals{Float64, Array{Float64, 3}}, Vector{Float64}, FrozenCore),

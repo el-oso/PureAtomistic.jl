@@ -359,7 +359,7 @@ The oracle's thermochemistry has one defect:
 
 The oracle's UHF has one defect:
 
-- UHF stopping rule (`o2_ump2_631g`, `mp2_correlation`). The oracle's UHF stops when
+- UHF stopping rule (`o2_ump2_631g`, `mp2_correlation`; the BWs2 energies of `o2_bws2_631g`). The oracle's UHF stops when
   |ΔE| < `scf_convergence` (`scf/uhf.rs:291`) and tests nothing else: `conv_tol_density` is
   parsed (`input/parser.rs:179-180`) and stored (`scf/scf_cycle.rs:190`), but `uhf.rs` never reads
   it. The energy still moves late in the run: at `scf_convergence 1e-12` iterations 15, 16 and 19
@@ -434,14 +434,15 @@ are candidates. The sums over the grid agree within 1.6e-10 relative.
 
 The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has three:
 
+
 - MP2 gradient. `gradients/mp2.rs:41-320` correlates every orbital with conventional integrals, where the energy
   (`correlation/mp2.rs`) freezes the core and is fitted, and its one-particle density blocks are a factor 4 too small, so it is
   not the derivative of the energy the optimizer adds it to. The results of `h2_mp2_631g_opt` are `defects`, and the
   `check` of the `g_mp2` rows is no reference. It also breaks symmetry: on the oxygen of planar water in STO-3G it is
   (−0.0171, 0.0091, 0.0069) Ha/bohr, where the first two components must vanish.
 - BWs2. The pair equation of `correlation/bws2.rs:189-290` changes under a rotation of degenerate occupied orbitals, so the
-  energy is not size-consistent for identical fragments, against the module's header. `water_bws2_631g` and `o2_bws2_631g` are
-  references for QuantumEngine's `variant = :pair` only.
+  energy is not size-consistent for identical fragments, against the module's header. `water_bws2_631g` is a reference for QuantumEngine's
+  `variant = :pair` only; the energies of `o2_bws2_631g` stand on the unconverged UHF orbitals above.
 - dRPA of an open shell. `correlation/rpa.rs:19-21` reads the α orbitals only and applies the closed-shell factor. No capture has it.
 
 Its excited-state code (`docs/src/response.md`) has seven; the energies of TDA with LDA and of spin-flip TDA on Hartree–Fock are right:

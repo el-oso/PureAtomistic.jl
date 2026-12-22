@@ -557,6 +557,15 @@ QuantumEngine.Correlation.mp2_energy!
 QuantumEngine.Correlation.mp2
 QuantumEngine.Correlation.double_hybrid_energy
 Base.close(::QuantumEngine.Correlation.MP2Workspace)
+QuantumEngine.Correlation.DRPAWorkspace
+QuantumEngine.Correlation.drpa_energy!
+QuantumEngine.Correlation.drpa
+Base.close(::QuantumEngine.Correlation.DRPAWorkspace)
+QuantumEngine.Correlation.BWS2Workspace
+QuantumEngine.Correlation.BWS2Result
+QuantumEngine.Correlation.bws2
+Base.close(::QuantumEngine.Correlation.BWS2Workspace)
+QuantumEngine.Correlation.exact_mo_integrals
 ```
 
 ## Geometry

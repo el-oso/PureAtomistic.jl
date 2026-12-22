@@ -841,13 +841,22 @@ source = "examples/o2_triplet.inp geometry: method bws2, basis 6-31g"
 command = "run"
 extract = ["bws2", "total_energy"]
 exports = []
-tolerance = {bws2_bw2 = "bws2.energy", bws2_correlation = "bws2.energy", bws2_max_shift = "bws2.energy", bws2_mp2 = "mp2.energy", total_energy = "uhf.energy"}
+tolerance = {total_energy = "uhf.energy"}
 basis_file = "6-31g.gbs"
 bws2_bw2 = -0.2387464364
 bws2_correlation = -0.2379670858
 bws2_max_shift = 0.018567945
 bws2_mp2 = -0.2387464364
 total_energy = -149.545553685562
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.o2_bws2_631g.defects]
+bws2_bw2 = "an unrestricted run has no global Brillouin-Wigner energy; the line repeats the MP2 energy (correlation/bws2.rs:295-483)"
+bws2_correlation = "on the orbitals of a UHF that stops on the energy change alone (scf/uhf.rs:291): 2.29e-6 Ha below QuantumEngine's pair energies on converged orbitals, as its MP2 energy is 3.81e-6 Ha below, docs/src/parity.md"
+bws2_max_shift = "as bws2_correlation"
+bws2_mp2 = "as mp2_correlation of o2_ump2_631g: the UHF stops before its orbitals converge"
 
 [case.o2_bws2_631g.sha256]
 log = "46477a17f9ccfddd8b65d6e52048e52aeecb03110761c5a922080262e7be4817"

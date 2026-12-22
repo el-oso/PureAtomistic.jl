@@ -16,6 +16,9 @@
 "src/basis/geometry.jl" = ["basis_geometry_tests.jl"]
 "src/basis/types.jl" = ["basis_geometry_tests.jl"]
 "src/correlation/mp2.jl" = ["correlation_mp2_tests.jl"]
+"src/correlation/rpa.jl" = ["correlation_rpa_tests.jl"]
+"src/correlation/bws2.jl" = ["correlation_bws2_tests.jl"]
+"src/correlation/factors.jl" = ["correlation_factors_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/dft/density.jl" = ["analysis_grid_tests.jl"]
@@ -1714,6 +1717,64 @@ file = "src/correlation/mp2.jl"
 find = "for c in axes(ws.acc, 2)"
 replace = "for c in 1:1"
 expect = "mp2: determinism"
+
+# Direct RPA, Brillouin–Wigner theory, exact factors, CCSD, (T) and the MP2 gradient of Correlation.
+
+[[mutation]]
+name = "drpa-restricted-factor"
+file = "src/correlation/rpa.jl"
+find = "s = job.nspin == 1 ? T(4) : T(2)"
+replace = "s = job.nspin == 1 ? T(2) : T(2)"
+expect = "drpa: closed form|drpa: rhf equals uhf"
+
+[[mutation]]
+name = "drpa-log-det"
+file = "src/correlation/rpa.jl"
+find = "return 2 * ld - tr"
+replace = "return ld - tr"
+expect = "drpa: closed form"
+
+[[mutation]]
+name = "drpa-frequency-weight"
+file = "src/correlation/rpa.jl"
+find = "T[2 * w[k] / (1 - t[k])^2 for k in eachindex(t)]"
+replace = "T[2 * w[k] / (1 - t[k]) for k in eachindex(t)]"
+expect = "drpa: closed form"
+
+[[mutation]]
+name = "bws2-shift-normalization"
+file = "src/correlation/bws2.jl"
+find = "H[q] = F[q] + W[q] / 2"
+replace = "H[q] = F[q] + W[q]"
+expect = "bws2: one pair|bws2: size consistency"
+
+[[mutation]]
+name = "bws2-w-symmetrization"
+file = "src/correlation/bws2.jl"
+find = "R[i, j] = R[j, i] = (R[i, j] + R[j, i]) / 2"
+replace = "R[i, j] = R[j, i] = R[i, j]"
+expect = "bws2: trace"
+
+[[mutation]]
+name = "bws2-pair-multiplicity"
+file = "src/correlation/bws2.jl"
+find = "g = kind == _RESTRICTED_PAIR && !diagonal ? T(2) : one(T)"
+replace = "g = one(T)"
+expect = "bws2: trace|bws2: rhf equals uhf"
+
+[[mutation]]
+name = "bws2-newton-step"
+file = "src/correlation/bws2.jl"
+find = "ds = (s - f) / (1 + g)"
+replace = "ds = (s + f) / (1 + g)"
+expect = "bws2: one pair|bws2: trace"
+
+[[mutation]]
+name = "exact-factors-scale"
+file = "src/correlation/factors.jl"
+find = "s = sqrt(λ[col])"
+replace = "s = λ[col]"
+expect = "exact factors: integrals|exact factors: mp2"
 
 [[mutation]]
 name = "sad-subshell-unspread"

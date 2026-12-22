@@ -62,3 +62,11 @@ basis = "kind (c): a measured margin. The potential energies of the captured tra
 [md.position]
 value = 1e-6
 basis = "kind (c): a measured margin. The positions of the captured trajectories differ by at most 3.5e-7 bohr; the row is 1e-6, below the displacement `δF t² / (2 m)` of a gradient difference of 2e-7 Ha/bohr over each run (8.4e-6 bohr for water, 2.3e-4 for H2), in bohr"
+
+[bws2.energy]
+value = 1e-8
+basis = "kind (c): a measured margin. QuantumEngine's `variant = :pair` on water/6-31G differs from the oracle's printed pair energy, global Brillouin-Wigner energy and largest shift by 8.5e-11, 2.7e-10 and 5.6e-10 Ha; the row is 1e-8"
+
+[rpa.energy]
+value = 5e-5
+basis = "kind (c): a measured margin. The direct RPA energy of water/6-31G on QuantumEngine's PBE0 orbitals lies 1.04e-5 Ha below the oracle's, whose PBE0 orbitals come from the defective gradient correction listed in the case's `defects`; on Hartree-Fock orbitals the two programs are compared to 1e-8 (`drpa: oracle`). The row is 5e-5"

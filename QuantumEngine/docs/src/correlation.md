@@ -1,8 +1,15 @@
 # Correlation
 
 `QuantumEngine.Correlation` computes correlation energies on a converged self-consistent field
-result. It holds the RI-MP2 energy, restricted and unrestricted, and the data its later methods
-read: the frozen core and the density-fitted MO integrals.
+result: RI-MP2, the PT2 term of double hybrids, the direct RPA and size-consistent
+second-order Brillouin–Wigner theory. All of them read the same three-index MO integrals, density-fitted or
+exact, with a frozen core.
+
+| Method | Function | References |
+|---|---|---|
+| RI-MP2 | `mp2` | restricted, unrestricted |
+| direct RPA | `drpa` | restricted, unrestricted |
+| BW-s2 | `bws2` | restricted, unrestricted |
 
 ```julia
 using QuantumEngine
@@ -75,6 +82,85 @@ same fitting set, as against 6.5e-7 Ha for B2PLYP; the test suite compares B2PLY
 measured bounds. Against NWChem on the matched grid the B2PLYP total agrees to 1.6e-8 Ha and
 DSD-PBEP86 to 2.2e-7 Ha (its Kohn–Sham part); mPW2PLYP has no NWChem reference and is pinned.
 
+## Direct RPA
+
+`drpa(scf, mo; frozen, nquad = 20)` is the direct random-phase approximation on the orbitals of a converged run, Hartree–Fock or
+Kohn–Sham (X. Ren, P. Rinke, C. Joas, M. Scheffler, J. Mater. Sci. 47, 7447 (2012), doi:10.1007/s10853-012-6570-4, arXiv:1203.5536, the equation for `E_c^RPA` as a
+trace over `ln(1 − χ⁰v) + χ⁰v`):
+
+```
+E_c = 1/(2π) ∫₀^∞ dω [ln det(1 + Π(iω)) − tr Π(iω)],
+Π_PQ(iω) = Σ_ia s Δ_ia/(Δ_ia² + ω²) B^P_ia B^Q_ia,   Δ_ia = ε_a − ε_i,
+```
+
+with `s = 4` for a restricted reference and `s = 2`, summed over both spins, for an unrestricted one. The correlation energy goes with the
+exact-exchange energy of the same orbitals.
+
+- Quadrature: `nquad` Gauss–Legendre points `t` with `ω = (1 + t)/(1 − t)`, the oracle's grid. In STO-3G the energies of H2 and water
+  differ by 5.9e-14 and 2.1e-13 Ha from the closed form `½ Σ_n (Ω_n − A_nn)`, `Ω_n²` the eigenvalues of `Δ^½ (Δ + 4K) Δ^½` and
+  `A = Δ + 2K`, which has no frequency grid. For water/6-31G 60 points change the energy by 1.7e-12 Ha. With the 1s orbital of the heavy atom
+  correlated, whose gaps near 20 Ha widen the range of frequencies, the error at 20 points is 6.6e-9 Ha (H3O+ and NH3+ in STO-3G) and 4e-12 at 40. The default stays at 20.
+- Per frequency: the rows of the `(ia|P)` matrix are scaled by `√(s Δ/(Δ² + ω²))` in blocks of 512 and added to `Π` by symmetric rank-k
+  updates, `nocc nvir naux²` flops; then `ln det(1 + Π) = 2 Σ ln L_PP` from a Cholesky factorization. The frequencies are shared
+  among the workers, and their integrands are added in order, so the result does not depend on the number of workers.
+- Memory: the `ov` block, and per worker `naux²` and `512 naux` numbers.
+
+Water/6-31G on Hartree–Fock orbitals agrees with the oracle's cell to 1e-8 Ha. The input `method rpa` runs on PBE0 orbitals, where the
+oracle's own orbitals carry its gradient defect ([Parity with the oracle](parity.md)); there the two differ by 1.04e-5 Ha.
+
+## Second-order Brillouin–Wigner theory
+
+`bws2(scf, mo; frozen, variant = :bws2)` is the size-consistent BW-s2 of K. Carter-Fenk and M. Head-Gordon, J. Chem. Phys. 158, 234108
+(2023), doi:10.1063/5.0150033, arXiv:2303.06271v2: MP2 whose occupied Fock block is `F + ½W[t]`, with `W` built from the amplitudes themselves.
+
+1. Diagonalize `F + ½W = U ε̃ Uᵀ` and rotate the occupied index of `B` with `U`.
+2. `t_ij^ab = (ia|jb)/(ε̃_i + ε̃_j − ε_a − ε_b)` in that basis.
+3. `W = ½(X + Xᵀ)`, rotated back, with `X_ij = Σ_kab (2t_ik^ab − t_ik^ba)(ja|kb)` for a restricted reference, and
+   `X_ij = Σ_{k∈σ} Σ_ab (t_ik^ab − t_ik^ba)(ja|kb) + Σ_{k∈σ'} Σ_ab t_ik^ab (ja|kb)` for spin `σ` of an unrestricted one.
+4. Repeat until no element of `W` changes by more than `tol`. `E = tr W` restricted, `2E = tr W^α + tr W^β` unrestricted.
+
+**Normalization.** The paper requires `tr W = E` and that a two-electron system is given its second-order Brillouin–Wigner energy, so that the shift of a single doubly occupied orbital is its pair energy. Its definition
+of `W` with unrestricted sums over spin orbitals has the trace `4E`; the closed-shell sums above have both properties, and per spin
+they are a quarter of the spin-orbital sum `Σ_kab [t_ik^ab (jk‖ab) + t_jk^ab (ik‖ab)]`. The test suite checks that H2 in a minimal basis gives the root of
+`E = K²/(D + E)`, and that two H2 molecules without interaction give twice one of them at any rotation of their degenerate orbitals.
+
+**`variant = :pair`** is the oracle's equation: each pair of canonical orbitals has its own shift, `e_ij = Σ_ab M_ab/(D_ab + e_ij)`. It is not
+invariant to a rotation of degenerate occupied orbitals: for the two H2 molecules it gives −0.0261718 Ha in localized orbitals, twice one molecule, and
+−0.0262059 Ha in orbitals rotated by 45°.
+
+Both return the MP2 energy and the energy with one global shift, `E = Σ M/(D + E)`, which is not size-consistent.
+
+Per iteration and occupied orbital `i` there are two matrix products, `(kb|ia)` for all `k`, `b` at once and the contraction of its amplitudes with `B`,
+`4 nocc nvir² naux` flops together. Memory: the `ov` block twice, and per worker `nvir² nocc`, `nvir²` and `nvir naux` numbers.
+
+| 6-31G, def2-SVP-JKFIT, frozen core | MP2 (Ha) | global BW2 | `:pair` | `:bws2` | iterations of `:bws2` |
+|---|---|---|---|---|---|
+| water | −0.1280274250 | −0.1235317178 | −0.1274857892 | −0.1267605187 | 7 |
+| O2 triplet | −0.2387426297 | −0.2213591813 | −0.2379647978 | −0.2337796281 | 8 |
+
+An unrestricted result is taken on its own orbitals, without a singles term. The paper's open-shell results use pseudocanonical restricted open-shell orbitals and a
+singles term, so they are not comparable with the O2 row.
+
+## Exact integrals
+
+`exact_mo_integrals(eri, C, nocc, nvir; frozen, memory_limit_bytes)` returns an `MOIntegrals` whose products are the four-center integrals, so
+every method runs without a fitting set through the same code. The integrals over the `np = nao(nao + 1)/2` function pairs form a
+positive semidefinite matrix `V diag(λ) Vᵀ`; `V √λ` are three-index factors with at most `np` auxiliary functions. Eigenvalues at or below
+`eps(T) · np · λ_max` are dropped. The diagonalization costs `O(np³)` operations and `4 np²` numbers, so this serves references for small
+molecules: water/6-31G has `np = 91`. The MP2 energies of water/6-31G on these factors agree with Fermi.jl's conventional ones to 1.1e-13 Ha.
+
+The error of a fitting set is the energy on the fitted integrals less the one on the exact factors, both on the same orbitals (water/6-31G, one frozen orbital):
+
+| Method | exact (Ha) | oracle's def2-SVP-JKFIT, 44 functions | def2-universal-jkfit, 133 functions |
+|---|---|---|---|
+| MP2 | −0.1278137662 | −2.6e-4 | +6.9e-6 |
+| dRPA | −0.1370912473 | +1.4e-3 | +1.6e-5 |
+| BW-s2 | −0.1265511577 | −2.6e-4 | +6.8e-6 |
+| CCSD | −0.1344712635 | +3.7e-4 | +4.9e-6 |
+| (T) | −0.0009849201 | −7.5e-6 | +6.7e-8 |
+
+An input without `aux_basis` uses def2-universal-jkfit. Both sets are made for Coulomb and exchange matrices, not for correlation energies.
+
 ## Differences from the oracle
 
 | | oracle (`correlation/mp2.rs`, 8871d5f1) | QuantumEngine |
@@ -87,7 +173,7 @@ DSD-PBEP86 to 2.2e-7 Ha (its Kohn–Sham part); mPW2PLYP has no NWChem reference
 ## The oracle's post-HF code
 
 What the oracle at commit 8871d5f1 does beyond RI-MP2, and how QuantumEngine treats each part: "same", "differs", or "defect" (a
-row under "Known oracle defects" in [Parity with the oracle](parity.md)). None of these methods is written here yet. Line
+row under "Known oracle defects" in [Parity with the oracle](parity.md)). Line
 numbers are of that commit.
 
 | Oracle code | What it does | QuantumEngine |

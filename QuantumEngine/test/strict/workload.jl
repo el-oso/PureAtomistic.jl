@@ -625,6 +625,22 @@ function correlation_run(::Type{T}, mol) where {T}
     end
     Co.mp2(ru, mos; frozen = fc)
     Co.double_hybrid_energy(ru, spec, mos; frozen = fc)
+    for w in 1:min(2, Threads.nthreads(:default))
+        Co.drpa(r, mo; frozen = fc, nworkers = w)
+        Co.drpa(ru, mos; frozen = fc, nquad = 4, nworkers = w)
+        ws = Co.DRPAWorkspace{T}(mo, 4; nworkers = w)
+        Co.drpa_energy!(ws, mo, view(r.mo_energies[1], :), fc)
+        close(ws)
+        for variant in (:bws2, :pair)
+            Co.bws2(r, mo; frozen = fc, variant, nworkers = w)
+            Co.bws2(ru, mos; frozen = fc, variant, nworkers = w)
+        end
+    end
+    eri = QuantumEngine.Integrals.PackedERI(QuantumEngine.Integrals.MDEngine(bs); memory_limit_bytes = 10^8)
+    Co.exact_mo_integrals(eri, C, n, bs.nao - n; frozen = fc, memory_limit_bytes = 10^8)
+    Co.exact_mo_integrals(eri, view(C, :, :), n, bs.nao - n; memory_limit_bytes = 10^8)
+    hyd = Molecule([Atom("H", [0.0, 0.0, 0.0])]; multiplicity = 2)
+    ro = SCFm.run_scf(SCFm.RestrictedOpenReference(), hyd, build_basis(hyd, "sto-3g", T), SCFm.HartreeFock(SCFm.PackedJK()); options = o)
     aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc)
     SCFm.correlation_energy(r, (0.27, 0.27), mol, bs, aux, 1)
     SCFm.correlation_energy(ru, (1.0, 1.0), cation, bs, aux, 1)
@@ -640,11 +656,18 @@ function correlation_run(::Type{T}, mol) where {T}
             () -> Co.mp2_energy!(Co.MP2Workspace{T}(Co.ri_mo_integrals(ctx, C, n, 1)), mo, r.mo_energies[1], fc),
             () -> Co.mp2(r, mo; frozen = Co.FrozenCore(0)),
             () -> Co.mp2(r, mo; frozen = Co.FrozenCore(n)),
+            () -> Co.drpa(ro, mo; frozen = fc),
+            () -> Co.DRPAWorkspace{T}(mo, 0),
+            () -> Co.drpa_energy!(Co.DRPAWorkspace{T}(mo), mo, -r.mo_energies[1], fc),
+            () -> Co.bws2(ro, mo; frozen = fc),
+            () -> Co.bws2(r, mo; frozen = fc, variant = :none),
+            () -> Co.bws2(r, mo; frozen = fc, maxiter = 1),
+            () -> Co.exact_mo_integrals(eri, C, n, 1; memory_limit_bytes = 1),
         )
         try
             f()
         catch e
-            e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            e isa Union{ArgumentError, DimensionMismatch, NumericalError} || rethrow()
         end
     end
     return nothing

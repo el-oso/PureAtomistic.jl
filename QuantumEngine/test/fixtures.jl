@@ -110,6 +110,18 @@
     end
 
     """
+        nh3_cation() -> Molecule{Float64}
+
+    The ammonia radical cation, a doublet, distorted so that no symmetry element is left: test values in bohr, not an optimized structure.
+    """
+    nh3_cation() = Molecule(
+        [
+            Atom("N", [0.05, -0.03, 0.12]), Atom("H", [1.85, 0.1, -0.2]), Atom("H", [-0.8, 1.7, -0.35]), Atom("H", [-1.05, -1.5, 0.3]),
+        ];
+        charge = 1, multiplicity = 2,
+    )
+
+    """
         h_atom()) -> Molecule{Float64}
 
     The hydrogen atom at the origin, a doublet (one α electron).
