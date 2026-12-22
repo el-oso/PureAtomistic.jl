@@ -15,7 +15,7 @@ result: RI-MP2), `Gradients` (analytic nuclear gradients), `Geometry` (geometry 
 `Vibrations` (the Hessian, harmonic analysis, thermochemistry and infrared intensities), `Analysis`
 (the density and its derivatives on grids, and Gaussian cube files), `Response` (excited states, their
 natural transition orbitals and spectra), `Dynamics` (molecular dynamics, run by PureAtomistic) and `Embedding` (energies
-composed of several runs: counterpoise-corrected interaction energies).
+composed of several runs: counterpoise-corrected interaction energies and the two-layer ONIOM method).
 """
 module QuantumEngine
 

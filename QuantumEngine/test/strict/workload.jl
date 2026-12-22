@@ -3819,9 +3819,58 @@ function workload_response(io)
     return nothing
 end
 
+# An energy and gradient of springs between consecutive atoms, as a layer of the ONIOM evaluator.
+struct EmbeddingSprings{T}
+    k::T
+end
+function (m::EmbeddingSprings{T})(mol) where {T}
+    G = zeros(T, 3, length(mol.atoms))
+    E = zero(T)
+    for i in 2:length(mol.atoms)
+        d = mol.atoms[i].position - mol.atoms[i - 1].position
+        E += m.k * sum(abs2, d) / 2
+        for c in 1:3
+            G[c, i] += m.k * d[c]
+            G[c, i - 1] -= m.k * d[c]
+        end
+    end
+    return E, G
+end
+
+# The ONIOM evaluator over model layers and over Hartree-Fock, its partition with cut bonds, and the errors.
+function workload_oniom(io, ::Type{T}) where {T}
+    Em, G = QuantumEngine.Embedding, QuantumEngine.Gradients
+    lg = QuantumEngine.IO.Logger(io, devnull)
+    chain = Molecule([Atom(s, T[2.7i, 0.3 * isodd(i), 0]) for (i, s) in enumerate(("C", "C", "O", "C"))])
+    p = Em.ONIOMPartition(chain, [2]; logger = lg)
+    Em.ONIOMPartition(chain, 2:3)
+    ev = Em.ONIOMEvaluator(EmbeddingSprings{T}(0.3), EmbeddingSprings{T}(0.2), EmbeddingSprings{T}(0.2), p)
+    ev(chain)
+    Em.oniom_gradient!(zeros(T, 3, 4), p, zeros(T, 3, 3), zeros(T, 3, 3))
+    pair = Molecule([Atom("H", T[x, 0, z]) for x in (0, 5) for z in (-0.7, 0.7)])
+    layer() = G.Evaluator(QuantumEngine.SCF.HartreeFock(QuantumEngine.SCF.PackedJK()), "sto-3g"; scf_options = QuantumEngine.SCF.SCFOptions{T}())
+    Em.ONIOMEvaluator(layer(), layer(), layer(), Em.ONIOMPartition(pair, [1, 2]))(pair)
+    failing(mol) = mol.multiplicity == 1 ? throw(QuantumEngine.SCFNotConverged("no")) : (zero(T), zeros(T, 3, length(mol.atoms)))
+    for f in (
+            () -> Em.ONIOMPartition(chain, Int[]), () -> Em.ONIOMPartition(chain, [9]), () -> Em.ONIOMPartition(chain, [1, 1]),
+            () -> Em.ONIOMPartition(chain, [1]), () -> ev(pair), () -> Em.oniom_gradient!(zeros(T, 3, 3), p, zeros(T, 3, 3), zeros(T, 3, 3)),
+            () -> Em.oniom_gradient!(zeros(T, 3, 4), p, zeros(T, 3, 2), zeros(T, 3, 3)), () -> Em.ONIOMEvaluator(failing, failing, failing, p)(chain),
+        )
+        try
+            f()
+        catch err
+            err isa Union{ArgumentError, DimensionMismatch, QuantumEngine.SCFNotConverged} || rethrow()
+            showerror(io, err)
+        end
+    end
+    return nothing
+end
+
 # The counterpoise energies of a pair of hydrogen molecules with charges and a guess per atom, and the errors.
 function workload_embedding(io)
     Em, In = QuantumEngine.Embedding, QuantumEngine.Input
+    workload_oniom(io, Float64)
+    workload_oniom(io, Float32)
     atoms = [Atom("H", [x, 0.0, z]) for x in (0.0, 4.0) for z in (-0.7, 0.7)]
     inp = In.InputFile(;
         atoms, basis = "sto-3g", point_charges = [PointCharge(0.5, SVector(0.0, 3.0, 1.0))], guess = :sad, guess_charges = zeros(Int, 4), guess_spins = zeros(Int, 4),

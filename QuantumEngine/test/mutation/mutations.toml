@@ -36,6 +36,7 @@
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
 "src/dft/xc_second.jl" = ["dft_xc_second_tests.jl", "dft_xc_potential_gradient_tests.jl"]
+"src/embedding/oniom.jl" = ["embedding_oniom_tests.jl"]
 "src/embedding/counterpoise.jl" = ["embedding_counterpoise_tests.jl"]
 "src/dynamics/input.jl" = ["dynamics_input_tests.jl"]
 "src/dynamics/potential.jl" = ["dynamics_link_tests.jl"]
@@ -1718,6 +1719,36 @@ file = "src/embedding/counterpoise.jl"
 find = "a : Atom(a.symbol * \"@\", a.position) for"
 replace = "a : Atom(a.symbol, a.position) for"
 expect = "counterpoise: h2 dimer"
+
+# ONIOM.
+
+[[mutation]]
+name = "oniom-link-weights-exchanged"
+file = "src/embedding/oniom.jl"
+find = "        G[o1 + c, o2 + l.model] += (1 - l.g) * d\n        G[o1 + c, o2 + l.real] += l.g * d\n"
+replace = "        G[o1 + c, o2 + l.model] += l.g * d\n        G[o1 + c, o2 + l.real] += (1 - l.g) * d\n"
+expect = "oniom: chain rule"
+
+[[mutation]]
+name = "oniom-low-model-sign"
+file = "src/embedding/oniom.jl"
+find = "return T(E_high) + T(E_real) - T(E_low), G"
+replace = "return T(E_high) + T(E_real) + T(E_low), G"
+expect = "oniom: identities"
+
+[[mutation]]
+name = "oniom-host-index"
+file = "src/embedding/oniom.jl"
+find = "G[o1 + c, o2 + i] += Gh[h1 + c, h2 + k] - Gl[l1 + c, l2 + k]"
+replace = "G[o1 + c, o2 + k] += Gh[h1 + c, h2 + k] - Gl[l1 + c, l2 + k]"
+expect = "oniom: chain rule|oniom: identities"
+
+[[mutation]]
+name = "oniom-link-position"
+file = "src/embedding/oniom.jl"
+find = "R_M + T(l.g) * (R_R - R_M)"
+replace = "R_R + T(l.g) * (R_M - R_R)"
+expect = "oniom: links|oniom: chain rule"
 
 # The restricted open-shell effective Fock operator and the energy-weighted density.
 

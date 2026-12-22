@@ -804,4 +804,9 @@ QuantumEngine.Embedding
 QuantumEngine.Embedding.counterpoise
 QuantumEngine.Embedding.CounterpoiseResult
 QuantumEngine.Embedding.Fragment
+QuantumEngine.Embedding.ONIOMEvaluator
+QuantumEngine.Embedding.ONIOMPartition
+QuantumEngine.Embedding.LinkAtom
+QuantumEngine.Embedding.model_molecule
+QuantumEngine.Embedding.oniom_gradient!
 ```

@@ -240,6 +240,8 @@ items = [
     "hubbard: builder",
     "hubbard: input stage",
     "hubbard: with a field",
+    "oniom: chain rule",
+    "oniom: errors",
     "input types: every oracle alias maps",
     "input types: other words",
     "input: unbuilt F12, ZORA and ONIOM",

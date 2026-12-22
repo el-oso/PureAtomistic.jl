@@ -47,6 +47,53 @@ Interaction energies in Ha, each run converged to 1e-10 Ha (the items "counterpo
 | the same | MP2/6-31G | −0.012810 | 0.002926 | −0.009884 |
 | LiF at 2.955 bohr from Li⁺ and F⁻ | RHF/6-31G | −0.335228 | 0.034430 | −0.300798 |
 
+## Two-layer ONIOM
+
+ONIOM treats a part of a molecule, the model system, at a high level and the whole molecule at a low one
+(L. W. Chung et al., "The ONIOM Method and Its Applications", Chem. Rev. 115, 5678 (2015), eq. (20)):
+
+`E = E_high,model + E_low,real − E_low,model`.
+
+```julia
+using QuantumEngine, QuantumEngine.Embedding, QuantumEngine.Geometry, QuantumEngine.Gradients
+using QuantumEngine.SCF: HartreeFock, KohnSham, PackedJK
+using QuantumEngine.DFT: resolve_functional
+
+mol = molecule(parse_input("molecule.inp").input)
+using QuantumEngine.IO: Logger
+partition = ONIOMPartition(mol, [2, 3]; logger = Logger(stdout, devnull))   # the model atoms; warnings go to the logger
+high = Evaluator(KohnSham(resolve_functional(Val(:pbe0), Float64), PackedJK()), "6-31g")
+low() = Evaluator(HartreeFock(PackedJK()), "6-31g")
+oniom = ONIOMEvaluator(high, low(), low(), partition)
+E, G = oniom(mol)                                               # Ha, Ha/bohr
+oniom.energies                                                  # the three parts
+optimize(oniom, mol)
+```
+
+[`ONIOMEvaluator`](@ref QuantumEngine.Embedding.ONIOMEvaluator) takes three evaluators `(mol) -> (E, G)` and is one itself, so geometry
+optimizations, bands and molecular dynamics take it as they take a single method. The two low-level evaluators are separate
+objects: each starts its self-consistent field from its own last density.
+
+**Link atoms.** A bond between a model atom `M` and an atom `R` outside is closed by a hydrogen at
+
+`R_L = R_M + g (R_R − R_M)`, `g = (r_M + r_H)/(r_M + r_R)`
+
+(eq. (19)). The article gives no values of `g`; the ratio of the covalent radii of Cordero et al.
+([`covalent_radius`](@ref QuantumEngine.Units.covalent_radius)) is the oracle's choice. A bond is one between atoms closer than 1.2 times the sum
+of their radii. The links are found once, in [`ONIOMPartition`](@ref QuantumEngine.Embedding.ONIOMPartition), and hold for the run: a link
+that came and went with the distance would make the energy discontinuous. The position of a link is linear in
+those of its two atoms, so its share of the gradient goes to `M` with the weight `1 − g` and to `R` with `g` (eqs. (22) and (23)).
+
+**Where to cut.** The rule sees distances and no bond orders, so the choice of the model atoms is the user's. After section 2.1.5 of the
+article: ideally an sp³ C–C single bond is cut; polar bonds such as C–O and Si–O and conjugated bonds should be avoided; not more than one
+bond of an atom should be cut (a warning names the atoms); and the cut should be three bonds away from a reaction. The methanol of the
+tests cuts a C–O bond: it checks the arithmetic and is no example of a good partition.
+
+**What acts on the layers.** The external point charges act on all three runs, on the link atoms too. In the difference `E_high,model − E_low,model` their
+action on the links cancels only as far as the two methods agree on the density there. The model system does not feel the
+charges of the atoms outside it (mechanical embedding). Layers in a solvent throw `NotImplemented`: a separate cavity for the model
+system, link atoms included, has no published basis.
+
 ## The oracle's code
 
 This section records what the oracle's embedding code does at 8871d5f1, the commit of every stored
