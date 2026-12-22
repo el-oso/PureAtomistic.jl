@@ -396,21 +396,99 @@ end
 # numerical Hessian restarts each displaced SCF from the reference density and stops on |ΔE| < 1e-10;
 # the same procedure on the evaluator's gradient moves the bend to 2170.49 cm⁻¹ only, so the cause is
 # not established (parity.md).
-@testitem "water rhf: oracle frequencies" setup = [Fixtures, FDHessian, SCFHessianCheck, WaterHessian, OracleHarness] begin
+@testitem "water rhf: frequencies" setup = [Fixtures, FDHessian, SCFHessianCheck, WaterHessian, OracleHarness] begin
     using QuantumEngine.Vibrations: analyze
-    using .OracleHarness: reference_vector, tolerance
-    case = "water_rhf_sto3g_freq"
     mol = WaterHessian.MOL
     va = analyze(WaterHessian.RESULT, mol; average_masses = true)
     ev = m -> WaterHessian.evaluator(; scf_options = SCFHessianCheck.TIGHT)(m)
     Hfd = FDHessian.fd_hessian(ev, mol; h = 1.0e-3)[1]
     vfd = analyze((Hfd .+ Hfd') ./ 2, mol; average_masses = true)
-    ref = reference_vector(case, "frequencies")
-    tol = tolerance(case, "frequencies")
-    println("water rhf frequencies: ", va.frequencies_cm, ", FD ", vfd.frequencies_cm, ", capture ", ref)
-    @test length(va.frequencies_cm) == length(ref)
+    tol = OracleHarness.tolerance("h2_rhf_sto3g_freq", "frequencies")
+    println("water rhf frequencies: ", va.frequencies_cm, ", FD ", vfd.frequencies_cm)
+    @test length(va.frequencies_cm) == 3
     @test all(abs.(va.frequencies_cm .- vfd.frequencies_cm) .<= tol)
-    @test_broken all(abs.(va.frequencies_cm .- ref) .<= tol)
+end
+
+# The oracle's stored Hessians (the `hessian_total` records of `bench/results/oracle_cache`) and what a common translation
+# and a rotation of all atoms leave of a Hessian.
+@testmodule RigidInvariance begin
+    using QuantumEngine
+    using QuantumEngine.IO: parse_json_value, JSONValue
+
+    member(v::JSONValue, k) = v.items[findfirst(==(k), v.keys)]
+
+    # The Hessians of `case`/STO-3G Hartree–Fock, one per build and thread count, in the C-PCM or in the gas phase.
+    function stored(case; solvated)
+        dir = joinpath(pkgdir(QuantumEngine), "bench", "results", "oracle_cache")
+        found = Matrix{Float64}[]
+        for file in readdir(dir; join = true)
+            text = read(file, String)
+            occursin("\"hessian_total\"", text) && occursin("\"$case\"", text) || continue
+            r = parse_json_value(text)
+            ("solvation" in member(r, "key").keys) == solvated || continue
+            rows = member(last(member(r, "lines").items), "hessian").items
+            push!(found, [x.items[j].num for x in rows, j in eachindex(rows)])
+        end
+        return found
+    end
+
+    # The largest `|Σ_b H[a i, b j]|`: zero for the derivative of any gradient that depends on the geometry alone.
+    translation(H) = maximum(abs(sum(H[i, j:3:end])) for i in axes(H, 1), j in 1:3)
+
+    # `RᵀHR` for the rotation `R` of the atoms at `X` about the x axis through `c`, and `RᵀR`. At a geometry of gradient `G`
+    # an exact Hessian gives `Σ_a (y_a G_ya + z_a G_za)`, zero at a stationary point.
+    function rotation(H, X, c)
+        R = vec(vcat(zeros(1, size(X, 2)), c[3] .- X[3:3, :], X[2:2, :] .- c[2]))
+        return R' * H * R, R' * R
+    end
+    rotation_of_gradient(G, X, c) = sum(G[2:3, :] .* (X[2:3, :] .- c[2:3]))
+end
+
+# The oracle's gas-phase Hessian of water is not that of a function of the geometry: moving or turning the whole molecule
+# changes its gradient by more than the frequency tolerance, carried to the lightest atom, allows. Its frequencies are
+# therefore a defect of the capture (`parity.md`). Its Hessians of H2 and of water in the C-PCM pass the same test.
+@testitem "water rhf: oracle hessian invariance" setup = [Fixtures, RigidInvariance, WaterHessian, OracleHarness] begin
+    using QuantumEngine.Vibrations: analyze, masses
+    using LinearAlgebra: Symmetric
+    using .RigidInvariance: stored, translation, rotation, rotation_of_gradient
+    using .OracleHarness: reference_vector, tolerance
+    mol = WaterHessian.MOL
+    m = masses(mol; average = true)
+    X = [a.position[k] for k in 1:3, a in mol.atoms]
+    c = X * m ./ sum(m)
+    τ = tolerance("h2_rhf_sto3g_freq", "eigenvalues") * minimum(m)
+    gas, solvated, h2 = stored("water_min"; solvated = false), stored("water_min"; solvated = true), stored("h2_min"; solvated = false)
+    @test length(gas) == length(solvated) == length(h2) == 4
+    for H in gas
+        rot, RR = rotation(H, X, c)
+        println("oracle water: translation ", translation(H), ", rotation ", rot, " against ", τ, " and ", τ * RR)
+        @test translation(H) > τ && rot > τ * RR
+        # The capture is the spectrum of this matrix, to its printed digits.
+        va = analyze(Symmetric((H + H') / 2), mol; average_masses = true)
+        @test all(abs.(va.frequencies_cm .- reference_vector("water_rhf_sto3g_freq", "frequencies")) .<= 6.0e-5)
+    end
+    @test all(H -> translation(H) < τ / 100, solvated) && all(H -> translation(H) < τ / 100, h2)
+    # QuantumEngine's. The rotation leaves the term of the small gradient at the fixture (-1.1e-6, equal to 5e-11).
+    hr = WaterHessian.RESULT
+    H = Matrix(hr.hessian)
+    bound = (64 * eps() + 3 * hr.residual) * maximum(abs, H)
+    rot, RR = rotation(H, X, c)
+    g = rotation_of_gradient(hr.gradient, X, c)
+    println("QuantumEngine water: translation ", translation(H), ", rotation ", rot, ", that of the gradient ", g, ", bound ", bound)
+    @test translation(H) <= bound
+    @test abs(rot) < τ * RR / 100 && abs(rot - g) <= abs(g) / 100
+end
+
+# The gradient of the fixture's method against differences of the SCF energy alone, at the fixture and off the minimum, where
+# it is not small: the finite differences of the gradient in the items above cannot see an error of the gradient itself.
+@testitem "water rhf: gradient against energies" setup = [Fixtures, TwoElectron, HFGrad, DirFD, WaterHessian] begin
+    using QuantumEngine.SCF: CoreGuess
+    for (mol, name) in ((WaterHessian.MOL, "at the minimum"), (DirFD.displaced(WaterHessian.MOL, DirFD.direction(WaterHessian.MOL), 0.1), "0.1 bohr off"))
+        res, scf = HFGrad.hf_gradient(mol, :packed; basis = "sto-3g")
+        run(m, guess) = HFGrad.run_hf(m, :packed; basis = "sto-3g", guess)[1]
+        r = DirFD.report("water sto-3g " * name, DirFD.fd_directional(mol, permutedims(res.total), scf, run, CoreGuess()))
+        @test r.ratio <= 1 && r.worst <= 1.0e-6
+    end
 end
 
 # The asymmetry of the Hessian before it is averaged with its transpose. Measured: 0.93 eps ‖H‖ against 1e3.

@@ -3606,7 +3606,7 @@ name = "scf-hessian-weighted-density-dropped"
 file = "src/vibrations/scf.jl"
 find = "bs, mol, P, _weighted_total(scf))"
 replace = "bs, mol, P, zero(P))"
-expect = "water rhf: (oracle frequencies|rigid motions)|h2 rhf: one mode"
+expect = "water rhf: (frequencies|rigid motions)|h2 rhf: one mode"
 
 [[mutation]]
 name = "scf-hessian-apt-density-sign"

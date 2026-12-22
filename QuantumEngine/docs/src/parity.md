@@ -402,25 +402,36 @@ The oracle's thermochemistry has one defect:
   thermochemistry is checked against the same formulas in BigFloat and against the oracle's other
   printed terms instead.
 
-The oracle's numerical Hessian differs from QuantumEngine's by more than the frequency tolerance, with a plausible cause that is not proven:
+The oracle's numerical Hessian has one defect:
 
-- Frequencies of `water_rhf_sto3g_freq` (and `water_rhf_sto3g_spectroscopy`, which holds the same table). `hessian` of
-  water RHF/STO-3G at the case geometry gives 2169.851, 4139.638 and 4390.676 cm⁻¹ with the standard
-  atomic weights, against the oracle's 2175.9902, 4141.0987 and 4391.0278: −6.14, −1.46 and
-  −0.35 cm⁻¹, above the 1 cm⁻¹ `frequency.cm1` row for the first two. Every fully converged path agrees
-  with that: central differences of QuantumEngine's own gradient at h = 1e-3 and 5e-4 and at SCF
-  tolerances of 1e-10 and 1e-12 give the analytic frequencies to 0.002 cm⁻¹. The oracle's displaced
-  SCFs restart from the reference density (`vibrations/hessian.rs:134-140`) and stop on |ΔE| < 1e-10
-  alone (`scf/scf_cycle.rs:516,598`). Energy-only stops from the reference density on
-  QuantumEngine's gradient span the bend from 2170 to 2197 cm⁻¹ (2170.49 at 1e-10; 2173.29 one
-  iteration earlier; 2178.28 without DIIS), which contains the capture's 2175.99; no path is shown to
-  give the capture's three values, and the oracle's iteration counts are not captured. The item "water
-  rhf: oracle frequencies" asserts the analytic frequencies against the finite differences of the
-  tight gradient at 1 cm⁻¹ and marks the comparison with the capture `@test_broken`. Other captures:
-  `h2_rhf_sto3g_freq` agrees to 0.005 cm⁻¹, the C-PCM water capture to 0.003 cm⁻¹, and
-  `water_pbe_631g_spectroscopy` (PBE, whose gradient has a recorded oracle defect) differs by −3.61,
-  +1.65 and −3.63 cm⁻¹. The oracle's numerical frequencies already differ between platforms by
-  4 cm⁻¹ (above).
+- Invariance of the gas-phase Hessian (`water_rhf_sto3g_freq`, and `water_rhf_sto3g_spectroscopy`, which holds the same
+  table). Proven: the oracle's gas-phase water Hessian violates translational (1.47e-3 Ha/bohr²) and rotational (5.3e-3
+  Ha/rad²) invariance by more than the frequency tolerance, and its capture is the spectrum of that matrix; QuantumEngine's
+  Hessian satisfies both and equals the derivative of its gradient. Not proven: that the early energy stop is the cause,
+  nor that the defect accounts for −6.14, −1.46 and −0.35 cm⁻¹.
+  - The differences: `hessian` of water RHF/STO-3G at the case geometry gives 2169.851, 4139.638 and 4390.676 cm⁻¹ with
+    the standard atomic weights, the oracle 2175.9902, 4141.0987 and 4391.0278. Central differences of
+    QuantumEngine's own gradient at h = 1e-3 and 5e-4 and at SCF tolerances of 1e-10 and 1e-12 give the analytic
+    frequencies to 0.002 cm⁻¹.
+  - The translational residual is the largest entry of `Σ_b H[a i, b j]`, zero for the derivative of any gradient that depends
+    on the geometry alone. The four stored records of the oracle (two builds, 1 and 4 threads) agree to 1e-12 in it. Water in
+    PBE/6-31G leaves 1.48e-3 Ha/bohr², water RHF/STO-3G in the C-PCM 5.5e-7 and H2 3e-13.
+  - The rotational residual is `RᵀHR` for the rotation `R` in the molecular plane about the center of mass. At a geometry
+    that is not an exact minimum an exact Hessian leaves a term with the gradient, `Σ_a (y_a G_ya + z_a G_za)`, here −1.1e-6 Ha/rad²,
+    which QuantumEngine's residual equals to 5e-11.
+  - Entry by entry the two Hessians differ by up to 1.0e-3 Ha/bohr² (O yy) and 9.0e-4 (H zz), and agree within 5e-6 on O zz. For O
+    displaced along z, the zz entries before the oracle's symmetrization follow from its diagonal, the zero sum of a row and the mirror
+    plane; they agree with QuantumEngine's to 5e-7.
+  - The early stop: the displaced SCFs restart from the reference density (`vibrations/hessian.rs:134-140`) and stop once
+    |ΔE| < 1e-10, whatever the change of the density (`scf/scf_cycle.rs:516,598`). Energy-only stops from the reference density on
+    QuantumEngine's gradient span the bend from 2170 to 2197 cm⁻¹, which contains the capture's 2175.99; no path is shown to
+    give the capture's three values, and the oracle's iteration counts are not captured.
+  - The tests: "water rhf: oracle hessian invariance" holds the residuals of the stored Hessians and of QuantumEngine's, "water
+    rhf: frequencies" the analytic frequencies against finite differences at 1 cm⁻¹, and "water rhf: gradient against energies" the
+    gradient behind both against differences of the SCF energy. The captured frequencies are a listed defect and not compared.
+  - Other captures: `h2_rhf_sto3g_freq` agrees to 0.005 cm⁻¹, the C-PCM water capture to 0.003 cm⁻¹, and
+    `water_pbe_631g_spectroscopy` (PBE, whose gradient has a recorded oracle defect) differs by −3.61, +1.65 and
+    −3.63 cm⁻¹. The oracle's numerical frequencies already differ between platforms by 4 cm⁻¹ (above).
 
 The oracle's UHF has one defect:
 

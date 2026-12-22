@@ -2968,7 +2968,7 @@ source = "QuantumEngine test Fixtures.water_rhf_sto3g_min(): run_mode freq, scf_
 command = "run"
 extract = ["frequencies", "thermo"]
 exports = []
-tolerance = {eigenvalues = "frequency.eigenvalue", frequencies = "frequency.cm1", s_elec = "thermo.entropy", s_trans = "thermo.entropy", s_vib = "thermo.entropy", zpe = "thermo.hartree"}
+tolerance = {s_elec = "thermo.entropy", s_trans = "thermo.entropy", s_vib = "thermo.entropy", zpe = "thermo.hartree"}
 basis_file = "sto-3g.gbs"
 eigenvalues = [0.179187, 0.648967, 0.729666]
 enthalpy = -74.938201
@@ -2986,7 +2986,9 @@ zpe = 0.024395
 # The value stays as captured and tolerance() throws for it. It is compared only where the defect
 # is reproduced or re-captured, such as the live re-capture check (equality).
 [case.water_rhf_sto3g_freq.defects]
+eigenvalues = "the squares of the wrong frequencies"
 enthalpy = "the enthalpy holds the internal energy's linear-rotor term"
+frequencies = "the numerical Hessian behind them is not translationally invariant: its entries, summed over the atoms, leave 1.47e-3 Ha/bohr² (parity.md, Known oracle defects)"
 gibbs = "the free energy holds the linear-rotor terms of internal_energy and s_total"
 internal_energy = "the thermal energy holds the linear rotor's RT for water's 3RT/2 (vibrations/thermo.rs:69, s_rot)"
 s_rot = "the oracle calls a molecule linear when its smallest principal moment is below 1e-45 kg m² (vibrations/thermo.rs:67) and then uses the linear-rotor formula with the largest moment (:68); water's moments are near 1e-47 kg m², so its rotational entropy is the linear rotor's (parity.md, Known oracle defects)"
