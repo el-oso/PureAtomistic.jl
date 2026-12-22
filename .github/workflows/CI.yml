@@ -380,13 +380,49 @@ jobs:
         run: julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
         run: julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl
+  # Compiles everything the QuantumEngine test job and its gate job load, with the flags of the test step, and saves the compiled files
+  # under the cache name that both of them restore: the shards then compile nothing. The one item it runs only loads the package
+  # and the test environment.
+  quantumengine-compile:
+    name: Compile (QuantumEngine)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_shards != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
+          include-matrix: 'false'
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_CHECKS: '1'
+          QUANTUMENGINE_TEST_ITEMS: 'optimize from input: files'
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'auto'
+          coverage: 'true'
+      - name: Compile the coverage checker
+        run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
   # QuantumEngine runs as one job per shard of the suite (QE_SHARD, `SHARDS` in
   # QuantumEngine/test/shards.jl): the per-push suite is the allowlist QuantumEngine/test/enabled.toml,
   # so there is one shard holding every test file. Each job uploads the .cov files of its processes, and the job below merges
   # them and applies the coverage gate.
   coverage-quantumengine-shard:
     name: Coverage (QuantumEngine shard ${{ matrix.shard }})
-    needs: plan
+    needs: [plan, quantumengine-compile]
     if: needs.plan.outputs.quantumengine_shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -403,6 +439,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
+          include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: julia-actions/julia-buildpkg@v1
@@ -444,6 +482,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
+          include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: actions/download-artifact@v8
