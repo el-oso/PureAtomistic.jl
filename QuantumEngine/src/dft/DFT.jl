@@ -61,7 +61,7 @@ public density!
 public _shell_list!
 
 # The memory of an `XCSecondWorkspace`; `Correlation` checks it against its limit before it makes one.
-public xc_second_bytes
+public xc_second_bytes, _kernel_rows
 
 # The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
 # from this tuple.

@@ -3774,11 +3774,18 @@ replace = "c = triplet ? T(2) : T(2)"
 expect = "stability: running builder of a restricted result"
 
 [[mutation]]
-name = "response-triplet-kernel-half-density"
-file = "src/scf/response.jl"
-find = "Dβ[i, j, k] = -D[i, j, k]"
-replace = "Dβ[i, j, k] = D[i, j, k]"
+name = "xc-triplet-kernel-sum-of-spins"
+file = "src/dft/xc_second.jl"
+find = "t.v2rho2[1, p] = (o.v2rho2[1, p] - o.v2rho2[2, p]) / 2"
+replace = "t.v2rho2[1, p] = (o.v2rho2[1, p] + o.v2rho2[2, p]) / 2"
 expect = "tda: triplet kernel"
+
+[[mutation]]
+name = "xc-kept-kernel-of-another-density"
+file = "src/dft/xc_second.jl"
+find = "    _copy_through_axes!(job.P, P)\n    job.kind[2] = 0\n"
+replace = "    _copy_through_axes!(job.P, P)\n"
+expect = "xc kernel contract: triplet and kept kernel"
 
 [[mutation]]
 name = "dh-gradient-potential-term-dropped"

@@ -32,7 +32,7 @@ The response of the converged Hartree–Fock or Kohn–Sham result `scf` of `mol
 coupled-perturbed equations solved to the relative residual `tol` for the three components together
 ([`solve_response!`](@ref QuantumEngine.SCF.solve_response!)). `builder` is the Fock builder of the run (closed before when it is
 threaded). For a result in a solvent the reaction field follows the density, and the response is that of the molecule in the solvent.
-The kernel workspace of a Kohn–Sham result and nine to fifteen matrices of the density's size are held beside `memory_limit_bytes`.
+`memory_limit_bytes` counts the kernel that a Kohn–Sham result keeps at the grid points; the rest of its kernel workspace and nine to fifteen matrices of the density's size are held beside it.
 Throws `NotImplemented` for a double hybrid, whose PT2 term the response does not hold, the errors of [`ResponseOperator`](@ref) and of `solve_response!`: `SCFNotConverged` when the solve stops at
 `maxiter`, a `NumericalError` when the result is not a minimum.
 """

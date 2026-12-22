@@ -46,7 +46,7 @@ end
 _on_slot(f::F, xc::XCSecondSum) where {F} = _on_slot(f, xc.slots, xc.which, 1)
 _on_slot(f::F, ::Tuple{}, which::Int, k::Int) where {F} = throw(ArgumentError(@msg("scf: no exchange-correlation slot $(which)")))
 function _on_slot(f::F, slots::Tuple, which::Int, k::Int) where {F}
-    which == k && return f(only(first(slots)))
+    which == k && return f(first(slots)[1])
     return _on_slot(f, Base.tail(slots), which, k + 1)
 end
 
@@ -114,8 +114,6 @@ struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, 
     D::Array{T, 3}
     J::Array{T, 3}
     K::Array{T, 3}
-    Dβ::Array{T, 3}
-    Vβ::Array{T, 3}
     M::Matrix{T}
     Y::NTuple{N, Matrix{T}}
     Z::NTuple{N, Matrix{T}}
@@ -130,8 +128,8 @@ struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, 
     bnorm::Vector{T}
     rz::Vector{T}
     active::Vector{Int}
-    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, Dβ, Vβ, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active) where {T, N, B, S, W, X} =
-        new{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, Dβ, Vβ, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active)
+    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active) where {T, N, B, S, W, X} =
+        new{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active)
 end
 
 ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; kw...) =
@@ -169,9 +167,7 @@ function _response_workspace(
     nov = sum(map(*, no, nv))
     w = _response_has_jk(builder) ? 2nworkers + 1 : 0
     s = sizeof(T)
-    # The β densities and potentials of the triplet kernel.
-    kernel = triplet && !isnothing(xc)
-    per = ((3 + w) * N + (kernel ? 2 : 0)) * n * n * s
+    per = (3 + w) * N * n * n * s
     # A packed store has a second set of matrices for one or two densities.
     fixed = (5 * nrhs * nov + (_response_packed(builder) ? min(N * nrhs, 2) * w * n * n : 0)) * s
     nblock = min(nrhs, (memory_limit_bytes - fixed) ÷ per)
@@ -188,8 +184,8 @@ function _response_workspace(
     src = _response_source(builder)
     jkr = _response_jk_workspace(builder, src, n, m, nworkers)
     return ResponseWorkspace{T, N, typeof(builder), typeof(src), typeof(jkr), typeof(xc)}(
-        builder, src, jkr, xc, triplet, map(D -> triplet ? D ./ 2 : copy(D), P), exact_exchange(builder), nrhs, nblock, Co, Cv, εo, Δε, FCo,
-        zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, kernel ? m : 0), zeros(T, n, n, kernel ? m : 0), zeros(T, n, n),
+        builder, src, jkr, xc, triplet, map(copy, P), exact_exchange(builder), nrhs, nblock, Co, Cv, εo, Δε, FCo,
+        zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n),
         map(k -> zeros(T, n, k), no), map(k -> zeros(T, n, k), no), map(k -> zeros(T, k, k), no),
         map((a, b) -> zeros(T, a, b), nv, no), map((a, b) -> zeros(T, a, b), nv, no),
         vo3(), vo3(), vo3(), vo3(), vo3(), zeros(T, nrhs), zeros(T, nrhs), zeros(Int, nrhs),
@@ -241,10 +237,18 @@ _xc_term(::Union{HFBuilder, RIBuilder}) = nothing
 _xc_term(b::KSBuilder) = b.xc
 _xc_term(b::SolvationBuilder) = _xc_term(b.inner)
 
-# The kernel workspace of that term on the grid of the run, for `nmax` density matrices per pass.
-_kernel_workspace(::Nothing, bs, mol, nworkers::Int, nmax::Int) = nothing
-_kernel_workspace(t::XCTerm, bs, mol, nworkers::Int, nmax::Int) =
-    XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol; nworkers, nmax)
+# The kernel workspace of that term on the grid of the run, for `nmax` density matrices per pass, and the bytes of `limit` that are left for the
+# response. The kernel of `keep` spins is kept at the grid points when it takes at most half of the limit; otherwise each product evaluates it.
+_kernel_workspace(::Nothing, bs, mol, nworkers::Int, nmax::Int, keep::Int, limit::Int) = nothing, limit
+function _kernel_workspace(t::XCTerm, bs, mol, nworkers::Int, nmax::Int, keep::Int, limit::Int)
+    k, left = _kept_kernel(t.ws, keep, limit)
+    return XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol, Val(:kernel); nworkers, nmax, keep = k), left
+end
+function _kept_kernel(ws::XCWorkspace, keep::Int, limit::Int)
+    weights = ws.job.grid.weights
+    bytes = _kernel_rows(ws.family, keep) * sizeof(weights)
+    return bytes <= limit ÷ 2 ? (keep, limit - bytes) : (0, limit)
+end
 
 # The workers of the kernel and of the integrals: two pools keep `nworkers − 1` threads together.
 _kernel_workers(::Nothing, nworkers::Int) = (0, nworkers)
@@ -358,18 +362,8 @@ end
 _response_xc!(::ResponseWorkspace, ::Nothing, nd::Int) = nothing
 _response_xc!(rws::ResponseWorkspace, xc::XCSecondSum, nd::Int) = _on_slot(w -> _response_xc!(rws, w, nd), xc)
 function _response_xc!(rws::ResponseWorkspace{T, N}, xc::XCSecondWorkspace, nd::Int) where {T, N}
-    if rws.triplet
-        # `D/2` and `−D/2`; the density block is not read after this.
-        D, Dβ, P = rws.D, rws.Dβ, rws.P[1]
-        for k in 1:nd, j in axes(D, 2), i in axes(D, 1)
-            D[i, j, k] /= 2
-            Dβ[i, j, k] = -D[i, j, k]
-        end
-        xc_kernel_contract!(
-            view(rws.K, :, :, 1:nd), view(rws.Vβ, :, :, 1:nd), xc, P, P, view(D, :, :, 1:nd), view(Dβ, :, :, 1:nd),
-        )
-    elseif N == 1
-        xc_kernel_contract!(view(rws.K, :, :, 1:nd), xc, rws.P[1], view(rws.D, :, :, 1:nd))
+    if N == 1
+        xc_kernel_contract!(view(rws.K, :, :, 1:nd), xc, rws.P[1], view(rws.D, :, :, 1:nd); triplet = rws.triplet)
     else
         a, b = 1:nd, (nd + 1):(2nd)
         xc_kernel_contract!(

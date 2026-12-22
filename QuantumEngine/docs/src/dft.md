@@ -868,7 +868,10 @@ perturbed density, its gradient and, for a meta-GGA, its kinetic-energy density 
 `σ¹ = 2∇ρ·∇ρ¹` and the second derivatives of `e` in `(ρ, σ, τ)`, and the gradient term gains
 `2 v_σ ∇ρ¹`. The spin form `xc_kernel_contract!(Vα, Vβ, ws, Pα, Pβ, Dα, Dβ)` uses the spin-resolved
 derivatives. A pass over the grid evaluates the AOs and the functional once per batch and contracts
-`nmax` densities (or `nmax ÷ 2` spin pairs); more densities take more passes. On water (LDA, PBE, TPSS)
+`nmax` densities (or `nmax ÷ 2` spin pairs); more densities take more passes. A workspace made with `keep = 1` (closed shell)
+or `keep = 2` (two spins) stores the kernel at every grid point (7 or 24 numbers for a GGA) and evaluates the functional again only when the
+density matrix changes, as the iterations of the linear response and of the stability analysis use it. With `triplet = true` a closed-shell density moves the two spins
+in opposite directions; the second derivatives are then the differences along the α and the β density, and one potential is formed, that of β being its negative. On water (LDA, PBE, TPSS)
 and the OH radical (PBE, TPSS, unrestricted) each `V_k` agrees with central differences of the potential
 matrix along `D_k` within the bound of the three-step Richardson reference.
 
