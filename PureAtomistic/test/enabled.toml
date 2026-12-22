@@ -50,6 +50,7 @@ items = [
     "extxyz: written bytes",
     "trajectory: round trip, layout and memory mapping",
     "run_md matches a hand-built simulation",
+    "potentials regrow the neighbor list when a configuration outgrows it",
     "copy_state! round-trips Array, OffsetArray and view systems",
     # Generic-array inputs (the Float32 variants of the integrator and the potentials run inside
     # the items above).
