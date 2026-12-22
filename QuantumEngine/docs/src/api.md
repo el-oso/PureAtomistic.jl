@@ -665,6 +665,10 @@ QuantumEngine.Analysis.basins
 QuantumEngine.Analysis.BasinProperties
 QuantumEngine.Analysis.basin_properties
 QuantumEngine.Analysis.delocalization_indices
+QuantumEngine.Analysis.elf
+QuantumEngine.Analysis.core_radii
+QuantumEngine.Analysis.ELFBasin
+QuantumEngine.Analysis.elf_basins
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!

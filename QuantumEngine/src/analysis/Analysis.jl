@@ -7,8 +7,9 @@ kinetic-energy density on such a grid or at any points, `evaluate_density`, whic
 `DensityFields`; the same quantities of the total density at a few points at a time without
 allocation, `DensityAt`; Gaussian cube files, `write_cube` and `read_cube`; the critical points of the
 density, `critical_points`, with the bond paths through them, `bond_paths`; and the partition of a grid into the
-basins of a field, `grid_partition`, or of the atoms, `basins`, with the integrals over them, `basin_properties`, and
-the localization and delocalization indices, `delocalization_indices`.
+basins of a field, `grid_partition`, or of the atoms, `basins`, with the integrals over them, `basin_properties`,
+the localization and delocalization indices, `delocalization_indices`; and the electron localization function, `elf`, with
+its basins, `elf_basins`, and the core radii of the atoms, `core_radii`.
 """
 module Analysis
 
@@ -16,15 +17,15 @@ using StaticArrays: SMatrix, SVector, setindex
 using StrictMode: @strict_policy
 import ..Integrals: chunk!
 using ..Integrals: ChunkWorkers, run_chunks!
-using ..Errors: @msg, InputError
+using ..Errors: @msg, InputError, NumericalError
 using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM
 using LinearAlgebra: Symmetric, dot, eigen, eigvals, mul!, norm
 using Printf: Printf
 using ..System: Atom, Molecule
 using ..IO: fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
-using ..Basis: BasisSet
+using ..Basis: BasisSet, ao_range
 using ..DFT: AOBatch, evaluate_aos!, density_fields!, shell_extents, _shell_list!
-using ..SCF: SCFResult
+using ..SCF: SCFResult, atomic_densities
 
 include("grid.jl")
 include("density.jl")
@@ -32,6 +33,7 @@ include("cube.jl")
 include("reactivity.jl")
 include("topology.jl")
 include("basins.jl")
+include("elf.jl")
 
 export CubeGrid, cube_grid, gridpoint
 export DensityFields, evaluate_density, DensityAt
@@ -39,6 +41,7 @@ export write_cube, read_cube
 export homa, RingHOMA
 export CriticalPoint, critical_points, poincare_hopf, hydrogen_bond_energy, BondPath, bond_paths
 export grid_partition, BasinPartition, basins, BasinProperties, basin_properties, delocalization_indices
+export elf, core_radii, ELFBasin, elf_basins
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

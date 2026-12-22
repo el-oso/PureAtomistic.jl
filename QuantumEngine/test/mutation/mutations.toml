@@ -8,6 +8,7 @@
 "src/analysis/basins.jl" = ["analysis_basins_tests.jl"]
 "src/analysis/cube.jl" = ["analysis_cube_tests.jl"]
 "src/analysis/density.jl" = ["analysis_grid_tests.jl"]
+"src/analysis/elf.jl" = ["analysis_elf_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
 "src/analysis/topology.jl" = ["analysis_topology_tests.jl"]
@@ -2973,3 +2974,17 @@ file = "src/scf/newton.jl"
 find = "_accumulate!(ws.J[σ], b.G)"
 replace = "_accumulate!(ws.J[σ], zero(b.G))"
 expect = "newton: hessian in a solvent"
+
+[[mutation]]
+name = "elf-spin-factor"
+file = "src/analysis/elf.jl"
+find = "n, t = s * ρ[i], s * τ[i]"
+replace = "n, t = ρ[i], s * τ[i]"
+expect = "elf: uniform gas"
+
+[[mutation]]
+name = "elf-basins-core-radius"
+file = "src/analysis/elf.jl"
+find = "return best > 0 && norm("
+replace = "return best > 0 && 2 * norm("
+expect = "elf: basin kinds"

@@ -3218,6 +3218,9 @@ function workload_analysis(io)
                 An.basin_properties(fields, p, mol)
                 An.delocalization_indices(scf, bs, p; nworkers = n)
             end
+            values = An.elf(fields)
+            An.elf(fields; damping = 0.002)
+            An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, zeros(T, 2); nworkers = nw)
         end
         P = T[0.6 0.6; 0.6 0.6]
         b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
@@ -3238,6 +3241,10 @@ function workload_analysis(io)
         An.read_cube(IOBuffer("a\nb\n-1 0 0 0\n1 1 0 0\n1 0 1 0\n1 0 0 1\n1 1 0 0 0\n1 1\n2.5\n"))
         hex = Molecule([Atom(k == 1 ? "N" : k == 2 ? "B" : "C", T[1.4 * cos(k * pi / 3), 1.4 * sin(k * pi / 3), 0] .* T(1.9)) for k in 1:6])
         cc = Molecule([Atom("C", T[1.4 * cos(k * pi / 3), 1.4 * sin(k * pi / 3), 0] .* T(1.9)) for k in 1:6])
+        radii = zeros(T, 2)
+        let li2 = Molecule([Atom("Li", T[0, 0, 0]), Atom("Li", T[0, 0, 5])])
+            An.core_radii(li2, build_basis(li2, "sto-3g", T))
+        end
         An.homa(hex)
         An.homa(cc)
         An.homa(cc; bonds = [(k, mod1(k + 1, 6)) for k in 1:6])
@@ -3266,13 +3273,18 @@ function workload_analysis(io)
                 () -> An.basin_properties(An.evaluate_density((P .* T(1.0e-3),), bs, g; tau = true), p, mol),
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p; memory_limit_bytes = 1),
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
+                () -> An.elf(An.evaluate_density((P,), bs, g)), () -> An.elf(fields; damping = 0),
+                () -> An.elf(An.DensityFields{T, 1}(fields.rho, fields.grad, fields.hess, (zero(ρ),))),
+                () -> An.elf_basins(ρ[1:2], fields, g, mol, radii), () -> An.elf_basins(ρ, An.evaluate_density((P,), bs, X), g, mol, radii),
+                () -> An.elf_basins(ρ, fields, g, mol, radii; rho_floor = -1), () -> An.elf_basins(ρ, fields, g, mol, radii[1:1]), () -> An.elf_basins(ρ, fields, g, Molecule([Atom("H", T[99, 0, 0])]), radii[1:1]),
+                () -> An.core_radii(Molecule([Atom("K", T[0, 0, 0])]), bs), () -> An.core_radii(Molecule([Atom("Li", T[0, 0, 0])]), bs),
                 () -> An.homa(cc; bonds = [(1, 7)]), () -> An.homa(cc; bonds = [(2, 2)]), () -> An.homa(cc; bonds = [(1, 2, 3)]),
                 () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("H@", T[1, 0, 0])]); bonds = [(1, 2)]),
             )
             try
                 f()
             catch e
-                e isa Union{ArgumentError, DimensionMismatch, InputError} || rethrow()
+                e isa Union{ArgumentError, DimensionMismatch, InputError, QuantumEngine.NumericalError} || rethrow()
                 showerror(io, e)
             end
         end

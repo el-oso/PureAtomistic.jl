@@ -1,9 +1,10 @@
 # Real-space analysis
 
 QuantumEngine finds the critical points of the density with their bond paths, divides the density into
-atomic basins with their integrals and the localization and delocalization indices, and computes HOMA;
-the other analyses of the density in real space (ELF, NCI, IGMH, the dual descriptor) are not
-written yet. This page records the oracle's analysis code and the data captured from it.
+atomic basins with their integrals and the localization and delocalization indices, and computes the
+electron localization function (ELF) with its basins and HOMA; the other analyses of the density in
+real space (NCI, IGMH, the dual descriptor) are not written yet. This page records the oracle's
+analysis code and the data captured from it.
 
 ## The oracle's analysis code
 
@@ -29,7 +30,7 @@ that commit.
 | `analysis/qtaim.rs:540-557` | Poincaré–Hopf sum with every nucleus counted as an attractor | Same count from the points found |
 | `analysis/aim.rs:133-362`, `:366-525`, `:527-728` | The `.ext`, `.int`, `.sum` and `.sumviz` reports; `aimqb` runs the whole analysis twice | Same layouts from one analysis |
 | `io/cube.rs:7-87` | Cube file: `{:5} {:12.6}` header, values `{:13.5e} `, six per line, a line break after each z run | Same bytes in the header |
-| `analysis/elf.rs:166-198` | ELF, 0 for ρ < 1e-10, times `1 − exp(−(ρ/0.002)²)` | Same field; the damping is an option |
+| `analysis/elf.rs:166-198` | ELF, 0 for ρ < 1e-10 and for D_h < 1e-12 (ρ below about 3.4e-8), times `1 − exp(−(ρ/0.002)²)`; the closed-shell formula on the one density matrix given, also for an open shell | Differs: 0 for ρ < 1e-10 only; one field per spin for an open shell; the damping is an option. Same formula for a closed shell |
 | `analysis/elf.rs:207-430` | "Basins" as fixed spheres and distance rules | Not ported: basins from the partition of the ELF field |
 | `analysis/nci.rs:73-83`, `:305-327` | Reduced gradient and sign(λ₂)ρ with gradient and Hessian by differences of ρ (1e-4 bohr) | Same definitions, analytic derivatives |
 | `analysis/nci.rs:329-425` | Classes below −0.01, within ±0.01 and above 0.01 of sign(λ₂)ρ | Same |
