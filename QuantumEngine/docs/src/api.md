@@ -618,4 +618,7 @@ QuantumEngine.Gradients.two_electron_gradient!
 QuantumEngine.Dynamics
 QuantumEngine.Dynamics.EvaluatorPotential
 QuantumEngine.Dynamics.molecule_system
+QuantumEngine.Dynamics.MDOptions
+QuantumEngine.Dynamics.run_md
+QuantumEngine.Dynamics.MDStepError
 ```

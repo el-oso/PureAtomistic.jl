@@ -45,6 +45,7 @@ items = [
     "velocity_spectrum!: BigFloat",
     "velocity_spectrum!: peak",
     "extxyz: bitwise round trip",
+    "extxyz: written bytes",
     "trajectory: round trip, layout and memory mapping",
     "run_md matches a hand-built simulation",
     "copy_state! round-trips Array, OffsetArray and view systems",

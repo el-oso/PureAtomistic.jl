@@ -3058,6 +3058,29 @@ function workload_dynamics(io)
                 showerror(io, err)
             end
         end
+        for thermostat in (:nve, :nhc, :csvr, :berendsen)
+            Dy.run_md(ev, mol; options = Dy.MDOptions(; nsteps = 2, thermostat))
+        end
+        still = zeros(T, 3, 2)
+        mktempdir() do dir
+            Dy.run_md(ev, mol; options = Dy.MDOptions(; nsteps = 1, thermostat = :nve, trajectory_path = joinpath(dir, "a.xyz")), velocities = still)
+        end
+        for f in (
+                () -> Dy.run_md(ev, ghost),
+                () -> Dy.run_md(m -> error("no energy"), mol; options = Dy.MDOptions(; nsteps = 1)),
+                () -> Dy.run_md(ev, mol; velocities = still .+ 1),
+                () -> Dy.run_md(ev, mol; velocities = zeros(T, 3, 3)),
+                () -> Dy.MDOptions(; thermostat = :nose_hoover),
+                () -> Dy.MDOptions(; thermostat = :none),
+                () -> Dy.MDOptions(; dt_fs = 0),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch, Dy.MDStepError, NotImplemented} || rethrow()
+                showerror(io, err)
+            end
+        end
     end
     return nothing
 end

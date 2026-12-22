@@ -45,6 +45,22 @@
     end
 end
 
+@testitem "extxyz: written bytes" tags = [:io] setup = [IOHelpers] begin
+    using PureAtomistic.IO
+    f = Frame(
+        ["Cu", "H"], [0.0 1.5; 0.25 -2.0; 1.0e-7 3.0]; forces = [1.0 2.0; 3.0 4.0; 5.0 6.0], velocities = [0.1 0.2; 0.3 0.4; 0.5 0.6],
+        cell = [4.0 0.0 0.0; 0.0 5.0 0.0; 0.0 0.0 6.0], stress = [1.0 0.0 0.0; 0.0 1.0 0.0; 0.0 0.0 1.0], pbc = (true, false, true),
+        energy = -1.25, time = 0.5, extras = ["tag" => "x1", "config" => "bulk fcc"]
+    )
+    @test IOHelpers.extxyz_string([f]) == """
+        2
+        Lattice="4.0 0.0 0.0 0.0 5.0 0.0 0.0 0.0 6.0" Properties=species:S:1:pos:R:3:forces:R:3:velocities:R:3 energy=-1.25 stress="1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0" pbc="T F T" Time=0.5 tag=x1 config="bulk fcc"
+        Cu 0.0 0.25 1.0e-7 1.0 3.0 5.0 0.1 0.3 0.5
+        H 1.5 -2.0 3.0 2.0 4.0 6.0 0.2 0.4 0.6
+        """
+    @test IOHelpers.extxyz_string([Frame(["H"], zeros(3, 1))]) == "1\nProperties=species:S:1:pos:R:3 pbc=\"F F F\"\nH 0.0 0.0 0.0\n"
+end
+
 @testitem "extxyz: bitwise round trip" tags = [:io] setup = [IOHelpers] begin
     using PureAtomistic.IO, Random
     rng = MersenneTwister(7)

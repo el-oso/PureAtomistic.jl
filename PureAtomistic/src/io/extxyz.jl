@@ -90,12 +90,22 @@ function _check_token(what, s)
     return s
 end
 
+# One value per `print`: a call with arguments of several types boxes them.
+function _write_key(io::Base.IO, key::AbstractString)
+    print(io, ' ')
+    print(io, key)
+    print(io, '=')
+    return nothing
+end
+
 function _write_value(io::Base.IO, key::AbstractString, value::AbstractString)
     (occursin('"', value) || occursin('\n', value) || occursin('\r', value)) &&
         throw(ArgumentError(lazy"extxyz: value of '$key' must not contain a quote or a line break"))
-    print(io, ' ', key, '=')
+    _write_key(io, key)
     if isempty(value) || _has_space(value)
-        print(io, '"', value, '"')
+        print(io, '"')
+        print(io, value)
+        print(io, '"')
     else
         print(io, value)
     end
@@ -114,7 +124,8 @@ function _write_numbers(io::Base.IO, a::AbstractMatrix)
 end
 
 function _write_array_value(io::Base.IO, key::AbstractString, a::AbstractMatrix)
-    print(io, ' ', key, "=\"")
+    _write_key(io, key)
+    print(io, '"')
     _write_numbers(io, a)
     print(io, '"')
     return nothing
@@ -132,7 +143,8 @@ function write_extxyz(io::Base.IO, frame::Frame)
     n = length(frame.species)
     has_f = !isempty(frame.forces)
     has_v = !isempty(frame.velocities)
-    println(io, n)
+    print(io, n)
+    print(io, '\n')
     first_field = true
     if !isempty(frame.cell)
         print(io, "Lattice=\"")
@@ -140,35 +152,44 @@ function write_extxyz(io::Base.IO, frame::Frame)
         print(io, '"')
         first_field = false
     end
-    print(io, first_field ? "" : " ", "Properties=species:S:1:pos:R:3")
+    first_field || print(io, ' ')
+    print(io, "Properties=species:S:1:pos:R:3")
     has_f && print(io, ":forces:R:3")
     has_v && print(io, ":velocities:R:3")
     isnan(frame.energy) || (print(io, " energy="); print(io, Float64(frame.energy)))
     isempty(frame.stress) || _write_array_value(io, "stress", frame.stress)
     isempty(frame.virial) || _write_array_value(io, "virial", frame.virial)
-    print(io, " pbc=\"", frame.pbc[1] ? 'T' : 'F', ' ', frame.pbc[2] ? 'T' : 'F', ' ', frame.pbc[3] ? 'T' : 'F', '"')
+    print(io, " pbc=\"")
+    for (k, periodic) in enumerate(frame.pbc)
+        k > 1 && print(io, ' ')
+        print(io, periodic ? 'T' : 'F')
+    end
+    print(io, '"')
     isnan(frame.time) || (print(io, " Time="); print(io, Float64(frame.time)))
     for (k, v) in frame.extras
         _check_token("key", k)
         _write_value(io, k, v)
     end
-    println(io)
+    print(io, '\n')
     for j in 1:n
         print(io, _check_token("species name", frame.species[j]))
         for i in 1:3
-            print(io, ' ', Float64(frame.positions[i, j]))
+            print(io, ' ')
+            print(io, Float64(frame.positions[i, j]))
         end
         if has_f
             for i in 1:3
-                print(io, ' ', Float64(frame.forces[i, j]))
+                print(io, ' ')
+                print(io, Float64(frame.forces[i, j]))
             end
         end
         if has_v
             for i in 1:3
-                print(io, ' ', Float64(frame.velocities[i, j]))
+                print(io, ' ')
+                print(io, Float64(frame.velocities[i, j]))
             end
         end
-        println(io)
+        print(io, '\n')
     end
     return nothing
 end
