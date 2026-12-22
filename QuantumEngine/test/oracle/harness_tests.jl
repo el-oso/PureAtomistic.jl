@@ -61,7 +61,7 @@ end
             "h2_rhf_sto3g_freq", "water_rhf_sto3g_freq", "water_rhf_sto3g_spectroscopy",
             "water_rhf_631g_pcm_1e10", "water_rhf_631g_pcm302_1e10", "oh_uhf_631g_pcm_1e10", "water_pbe_631g_pcm_1e10",
             "water_rhf_631g_smd_1e10", "water_rhf_sto3g_pcm_freq", "water_rhf_631g_aimqb", "benzene_rhf_sto3g_aimqb",
-            "water_dimer_rhf_sto3g_aimqb", "water_rhf_631g_cube",
+            "water_dimer_rhf_sto3g_aimqb", "water_dimer_rhf_sto3g_bsse_1e10", "water_rhf_631g_cube",
             "water_rpa_631g", "water_ccsd_1e10", "water_bws2_631g", "o2_bws2_631g", "h2_mp2_631g_opt", "water_tda_lda_sto3g",
             "water_tda_pbe0_631g", "water_rpa_lda_sto3g", "o2_sf_631g", "water_pbe_631g_spectroscopy",
         ]

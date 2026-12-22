@@ -567,6 +567,9 @@ The oracle's embedding code at 8871d5f1 (`docs/src/embedding.md`) has these defe
   without its second-order term because `scf_dispatch` has none (`oniom/mod.rs:239-241`).
 - ONIOM model indices. An index out of range is skipped when the model atoms are built
   (`oniom/mod.rs:162-166`) but used by the gradient loop (`:86-90`).
+- ONIOM energy with a gradient-corrected layer. It holds the AO screening of "Kohn–Sham residuals against the oracle": the capture of
+  methanol (B3LYP:RHF/6-31G, `oniom.methanol_b3lyp_rhf_631g`) lies 4.0e-5 Ha above ours, and 3.5e-8 Ha when our E_xc is
+  evaluated with the same screening (item "oniom oracle: methanol").
 - ONIOM optimization. It ignores the constraints, returns `converged: true` with 0 steps whatever
   happened, panics when an evaluation fails, and runs its final SCF with the input's own method
   (`runners/geom_opt.rs:30-81`).

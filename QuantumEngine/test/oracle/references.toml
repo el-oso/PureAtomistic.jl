@@ -1555,6 +1555,38 @@ stdout = "588577a9946b864a063ed00f4b3e5c237eebc70a253ec7918f5d903e343ed379"
 sum = "e57a64a65d34e353dbde8b3b2fc20732003020d49654b303f332a144b594595f"
 sumviz = "f2ded826fc240467ae01c7c70bdcd4ce9b1761a8477b553cd5c6fe3a8ff9dc29"
 
+[case.water_dimer_rhf_sto3g_bsse_1e10]
+input = '''
+title Water Dimer BSSE Test
+method rhf
+basis sto-3g
+run_mode bsse
+scf_convergence 1e-10
+max_iterations 100
+
+geometry angstrom
+  O  0.0000  0.0000  0.0000
+  H  0.7570  0.5860  0.0000
+  H -0.7570  0.5860  0.0000
+  O  0.0000  0.0000  2.9000
+  H  0.7570  0.5860  2.9000
+  H -0.7570  0.5860  2.9000
+end
+
+fragments 0,1,2 ; 3,4,5
+'''
+source = "derived from tests/fixtures/h2o_dimer_bsse.inp: scf_convergence 1e-10, max_iterations 100, without nbo"
+command = "run"
+extract = ["bsse_energies"]
+exports = []
+tolerance = {bsse_energies = "hf.energy"}
+basis_file = "sto-3g.gbs"
+bsse_energies = [-149.922432174219, -74.963209721652, -74.962946680936, -74.963209721652, -74.962946680936]
+
+[case.water_dimer_rhf_sto3g_bsse_1e10.sha256]
+log = "7d0417273f7cc1f7dac07f9494783ad9265f2be4f7362166042a6f71d8b682f4"
+stdout = "4138c7c1eea57e81bec9e1af1df70bab368f7af0a5f56f440d23571a6989d6e5"
+
 [case.water_dsdpbep86_631g_1e10]
 input = '''
 # Water DSD-PBEP86/6-31G
@@ -3920,6 +3952,8 @@ xyz = "water"
 
 [oniom.methanol_b3lyp_rhf_631g]
 basis = "6-31g"
+energy = -115.38763401880148
+gradient = [0.032154317430581496, -0.0029579210019201056, -1.5667327944177887e-16, -0.018587377648523806, 0.016091163943471862, -1.0176071559076564e-15, -0.009916372530201972, -0.012517687064475619, 5.77078554786846e-17, -0.008056060133105322, -0.0075899543040783835, -7.806606267551187e-16, 0.002202746441558767, 0.0034871992134849483, 0.003586225374623442, 0.0022027464415601133, 0.003487199213486336, -0.0035862253746174466]
 grid_level = 1
 high = "b3lyp"
 low = "rhf"

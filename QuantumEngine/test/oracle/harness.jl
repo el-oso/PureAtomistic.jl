@@ -567,6 +567,27 @@
     """
     bws2(log::AbstractString, key::AbstractString) = _float(_last_match(_BWS2_ROWS[key], log, "BWs2 $key")[1])
 
+    """
+        bsse_energies(log) -> Vector{Float64}
+
+    The energies of the runs of a `run_mode bsse` input in the oracle's order, each from the last `SCF iter` line of
+    its cycle: the complex, then every fragment in the basis set of the complex and in its own.
+    """
+    function bsse_energies(log::AbstractString)
+        energies, last_energy = Float64[], NaN
+        for line in eachline(IOBuffer(log))
+            if startswith(line, "Starting SCF Cycle")
+                isnan(last_energy) || push!(energies, last_energy)
+                last_energy = NaN
+            end
+            m = match(r"^SCF iter\s+\d+\s+E =\s*(\S+)", line)
+            isnothing(m) || (last_energy = _float(m[1]))
+        end
+        isnan(last_energy) || push!(energies, last_energy)
+        length(energies) >= 5 && isodd(length(energies)) || error("oracle log: $(length(energies)) SCF cycles, a counterpoise run has 2n + 1")
+        return energies
+    end
+
     # The rows of a table: from the last line that holds `title` to the first line after it that starts with `╚`,
     # the captures of `row` as numbers.
     function _table(log::AbstractString, title::AbstractString, row::Regex)
@@ -947,6 +968,7 @@
         key in ("ccsd_triples", "ccsd_iterations", "rpa_correlation", "raman_activities", "polarizability", "tda_energies", "oscillator_strengths", "spin_flip_energies", "spin_flip_s2") &&
             return String(key)
         haskey(_BWS2_ROWS, key) && return "bws2"
+        key == "bsse_energies" && return "bsse_energies"
         key == "fallback_total_energy" && return "total_energy"
         key in ("opt_energy", "opt_gnorm", "opt_first_gnorm") && return "opt_steps"
         key == "opt_geometry" && return "final_geometry"
@@ -976,6 +998,7 @@
         key == "ccsd_iterations" && return ccsd_iterations(stdout)
         key == "rpa_correlation" && return rpa_correlation(log)
         haskey(_BWS2_ROWS, key) && return bws2(log, key)
+        key == "bsse_energies" && return bsse_energies(log)
         key == "raman_activities" && return raman_activities(log)
         key == "polarizability" && return polarizability(log)
         key == "tda_energies" && return tda_energies(log)
