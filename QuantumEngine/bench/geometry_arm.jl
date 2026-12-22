@@ -11,7 +11,8 @@
 #   ts_total           the transition-state search on H3 from the exact Hessian (`ts_total_exact`) or the Lindh model
 #                      (`ts_total_model`)
 #   irc_total          the reaction path from the H3 saddle in both directions, step 0.1, from the exact Hessian
-#                      (`irc_total_exact`) or the Lindh model (`irc_total_model`), a new evaluator per branch
+#                      (`irc_total_exact`, and `irc_total_points` with the oracle's three points per branch) or the Lindh
+#                      model (`irc_total_model`), a new evaluator per branch
 #   constraint_step    the constraint rows, the constrained quasi-Newton step from the inverse Lindh
 #                      Hessian (range-space solve) and the restore onto the constraints (10 iterations, 1e-6) of the geometry displaced by
 #                      0.02 sin(k + 1) bohr, with the gradient 0.01 cos(k + 1)
@@ -229,11 +230,11 @@ module GeometryArm
         return saddle_point(counted(ev, c), timed_hessian(ev, c), mol; hessian = kind, options), c
     end
 
-    "The reaction path from `mol` in both directions at `irc`'s defaults, the oracle's: `(result, count)`."
-    function irc_path(mol::Molecule, basis::String, conv::Float64, workers::Int, kind::Symbol)
+    "The reaction path from `mol` in both directions at `irc`'s defaults, the oracle's, but `max_points`: `(result, count)`."
+    function irc_path(mol::Molecule, basis::String, conv::Float64, workers::Int, kind::Symbol, max_points::Int)
         c = RunCount(0, 0)
         make() = counted(ts_evaluator(basis, conv, workers), c)
-        return irc(make(), timed_hessian(ts_evaluator(basis, conv, workers), c), mol; hessian = kind, branch_evaluator = make), c
+        return irc(make(), timed_hessian(ts_evaluator(basis, conv, workers), c), mol; hessian = kind, max_points, branch_evaluator = make), c
     end
 
     @strict_policy (:typestable, :noboxing)
@@ -260,7 +261,7 @@ function geometry_arm_signatures()
         (LindhState, (M,)), (ric_build, (M,)), (BackTransformState, (M,)), (ConstraintState, (M, String)),
         (GeometryArm.constraints, (M, String)), (GeometryArm.constraint_check, (ConstraintState,)),
         (neb_serial, (M, M, String, Float64, Int)), (neb_images, (M, M, String, Float64)),
-        (ts_search, (M, String, Float64, Int, Symbol)), (irc_path, (M, String, Float64, Int, Symbol)),
+        (ts_search, (M, String, Float64, Int, Symbol)), (irc_path, (M, String, Float64, Int, Symbol, Int)),
     ]
     return checked, outputs
 end

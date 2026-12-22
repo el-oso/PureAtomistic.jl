@@ -560,7 +560,8 @@ const H3_TS_ENERGY = -1.5471221048
         println(v.kernel, ": ", Dict(k => row[k] for k in ("check", "count", "evaluations", "reason", "hessian_ns", "median_ns")))
         @test row["kernel"] == v.kernel && abs(row["check"] - H3_TS_ENERGY) <= TS_ENERGY_TOL
         @test row["evaluations"] >= row["count"] && row["maxrss_bytes"] > 0
-        @test (row["hessian_ns"] > 0) == endswith(v.kernel, "_exact")
+        @test (row["hessian_ns"] > 0) != endswith(v.kernel, "_model")
+        v.kernel == "irc_total_points" && @test row["count"] == IRC_ORACLE_EVALUATIONS
         v.kernel == "ts_total_exact" && @test row["reason"] == "converged"
     end
     mk(arm, kernel, e; kw...) = Dict{String, Any}("arm" => arm, "build" => "x", "aux" => nothing, "kernel" => kernel, "count" => 1, "check" => e, (String(k) => v for (k, v) in kw)...)

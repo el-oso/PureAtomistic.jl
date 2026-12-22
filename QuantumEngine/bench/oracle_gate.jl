@@ -199,7 +199,10 @@ const NEB_ENERGY_TOL = 2.0e-4
 # The search may not end more than `TS_ENERGY_TOL` above the oracle's end point; the two transition-state energies of
 # `irc_total` agree within it. The gated path also needs a speed-up above 1 per evaluation (`per_evaluation`): the paths have different lengths.
 const TS_VARIANTS = ((kernel = "ts_total_exact", gated = true), (kernel = "ts_total_model", gated = false))
-const IRC_VARIANTS = ((kernel = "irc_total_exact", gated = true), (kernel = "irc_total_model", gated = false))
+# The oracle's path stops after three points per branch, above the transition state, so its total is not the time of a path to
+# the minima, as that of `irc_total_exact` is; `irc_total_points` takes the oracle's number of points on the same
+# reaction path, for a total over equal path lengths, and is reported.
+const IRC_VARIANTS = ((kernel = "irc_total_exact", gated = true), (kernel = "irc_total_points", gated = false), (kernel = "irc_total_model", gated = false))
 const QE_TS_KERNELS = Tuple(v.kernel for v in (TS_VARIANTS..., IRC_VARIANTS...))
 const TS_ENERGY_TOL = 1.0e-6
 
@@ -1306,7 +1309,8 @@ function _arm(args, io::IO = stdout)
             # The whole search or path per sample, the evaluators built in each call.
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             tmol = Molecule(mol.atoms; multiplicity = parse(Int, getopt(args, "multiplicity", "1")))
-            kind = endswith(kernel, "_exact") ? :exact : :model
+            kind = endswith(kernel, "_model") ? :model : :exact
+            max_points = kernel == "irc_total_points" ? (IRC_ORACLE_EVALUATIONS - 1) ÷ 2 : 30
             hess = Int[]
             if startswith(kernel, "ts")
                 local sres, sc
@@ -1315,7 +1319,7 @@ function _arm(args, io::IO = stdout)
                 checks = (; check = sres.energy, iterations = sres.steps, evaluations = sc.evaluations, reason = String(sres.reason))
             else
                 local pres, pc
-                mn, md = time_calls(() -> ((pres, pc) = irc_path(tmol, basisname, conv, threads, kind); push!(hess, pc.hessian_ns)), reps)
+                mn, md = time_calls(() -> ((pres, pc) = irc_path(tmol, basisname, conv, threads, kind, max_points); push!(hess, pc.hessian_ns)), reps)
                 count = length(pres.s)
                 checks = (; check = pres.energies[pres.ts_index], evaluations = pc.evaluations, reason = join(pres.reasons, ','), energies = pres.energies)
             end
