@@ -11,7 +11,7 @@
     end
 end
 
-@testitem "analysis input: h2" setup = [AnalysisInputs] begin
+@testitem "analysis input: reports" tags = [:checks] setup = [AnalysisInputs] begin
     using QuantumEngine.Analysis: analysis_from_input, read_cube, write_ext
     A = AnalysisInputs
     mktempdir() do dir
@@ -30,6 +30,23 @@ end
     end
 end
 
+# The calculation and the cube file, without the analysis, whose functions the items on the reports run.
+@testitem "analysis input: h2" setup = [AnalysisInputs] begin
+    using QuantumEngine.Analysis: analysis_from_input, read_cube
+    A = AnalysisInputs
+    mktempdir() do dir
+        r = analysis_from_input(A.input(dir, "export_cube true\n"); what = (), output = joinpath(dir, "c.log"))
+        @test isempty(r.analysis) && r.files == [joinpath(dir, "c.cube")]
+        # The energy of the captured report test/oracle/captured/h2_qtaim.stdout.
+        @test r.summary.energy ≈ -1.116714325176 atol = 1.0e-9
+        cube = read_cube(only(r.files))
+        @test cube.grid.n == (40, 40, 40)
+        @test sum(cube.data) * prod(cube.grid.step) ≈ 2 atol = 0.05
+        log = read(joinpath(dir, "c.log"), String)
+        @test occursin("Total Energy:       -1.1167143", log) && occursin("Wrote " * only(r.files), log)
+    end
+end
+
 @testitem "analysis input: options" tags = [:checks] setup = [AnalysisInputs] begin
     using QuantumEngine.Analysis: analysis_from_input
     A = AnalysisInputs
@@ -42,26 +59,29 @@ end
         r = analysis_from_input(A.input(dir); resolution = 0.3, margin = 1.5, what = (:int,), partition = :grid_bader)
         @test occursin("Warning: analysis: the raw sum over the grid holds", read(joinpath(dir, "h2.log"), String))
         @test occursin("electrons are missing", read(joinpath(dir, "h2.int"), String))
-        # Only the cube file.
-        r = analysis_from_input(A.input(dir, "export_cube true\n"); what = (), output = joinpath(dir, "c.log"))
-        @test isempty(r.analysis) && r.files == [joinpath(dir, "c.cube")]
+        # A refusal comes before the calculation, which opens the log.
+        @test_throws "closer than 3.75 bohr" analysis_from_input(A.input(dir; name = "small.inp"); margin = 1.5)
+        @test !isfile(joinpath(dir, "small.log"))
     end
 end
 
 @testitem "analysis input: errors" setup = [AnalysisInputs] begin
-    using QuantumEngine.Analysis: analysis_from_input
+    using QuantumEngine.Analysis: _checked_input
     A = AnalysisInputs
+    # The checks alone: a call of `analysis_from_input` compiles the whole calculation.
+    check(path; resolution = 0.3, margin = 4.5, what = (:qtaim,), partition = nothing) = _checked_input(path, nothing, resolution, margin, what, partition, 1)
     mktempdir() do dir
-        @test_throws "analysis: unknown report :elf; the reports are qtaim, ext, int, sum, sumviz" analysis_from_input(A.input(dir); what = (:elf,))
-        @test_throws "analysis: the partition method must be :near_grid or :grid_bader, got :grid" analysis_from_input(A.input(dir); partition = :grid)
-        @test_throws "analysis: the resolution of a grid must be finite and positive, got 0.0" analysis_from_input(A.input(dir); resolution = 0)
-        @test_throws "analysis: the nucleus of atom 1 is closer than 3.75 bohr to the edge of the grid" analysis_from_input(A.input(dir); margin = 1.5)
-        @test_throws "an effective core potential is requested" analysis_from_input(A.input(dir, "ecp def2\n"))
-        @test_throws "not implemented (13-analysis): the density of a method with a correlation energy" analysis_from_input(A.input(dir; method = "mp2"))
-        @test_throws "use bader_method grid" analysis_from_input(A.input(dir, "smearing 300\n"))
-        @test_throws "would overwrite the input file" analysis_from_input(A.input(dir; name = "h2.sum"))
-        # Every check is before the calculation, which opens the log.
-        @test !isfile(joinpath(dir, "h2.log"))
+        @test_throws "analysis: unknown report :elf; the reports are qtaim, ext, int, sum, sumviz" check(A.input(dir); what = (:elf,))
+        @test_throws "analysis: the partition method must be :near_grid or :grid_bader, got :grid" check(A.input(dir); partition = :grid)
+        @test_throws "analysis: the resolution of a grid must be finite and positive, got 0.0" check(A.input(dir); resolution = 0)
+        @test_throws "analysis: the nucleus of atom 1 is closer than 3.75 bohr to the edge of the grid" check(A.input(dir); margin = 1.5)
+        @test_throws "an effective core potential is requested" check(A.input(dir, "ecp def2\n"))
+        @test_throws "not implemented (13-analysis): the density of a method with a correlation energy" check(A.input(dir; method = "mp2"))
+        @test_throws "use bader_method grid" check(A.input(dir, "smearing 300\n"))
+        @test_throws "would overwrite the input file" check(A.input(dir; name = "h2.sum"))
+        # The keyword of the input counts when the argument is not given.
+        @test check(A.input(dir, "bader_method grid\n")).method === :grid_bader
+        @test check(A.input(dir, "bader_method grid\n"); partition = :near_grid).method === :near_grid
         for lenient in (false, true)
             @test_throws "input: <string>:1: unknown value `henkelman` for `bader_method`; accepted: near_grid, grid" parse_inp("bader_method henkelman\n" * A.h2(); lenient)
         end

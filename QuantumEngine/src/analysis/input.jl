@@ -33,30 +33,11 @@ function analysis_from_input(
         what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
-    _check_what(what, (:qtaim, REPORT_FILES...))
-    inp = Input.parse_input(path).input
-    method = something(partition, inp.bader_method)
-    _check_method(method)
-    logfile = log_path(path, isnothing(output) ? inp.output : String(output))
-    base = output_base(logfile)
+    nw, mem = Int(nworkers), Int(memory_limit_bytes)
+    (; inp, mol, bs, method, logfile, base) = _checked_input(path, output, resolution, margin, what, partition, nw)
     # The file name of `base`, read by bytes: `basename` boxes in the error of its bounds check.
     name = String(SubString(base, something(findlast(is_path_separator, codeunits(base)), 0) + 1))
-    check_outputs(path, (logfile, base * ".ext", base * ".int", base * ".sum", base * ".sumviz", base * ".cube"))
-    mol = Input.molecule(inp)
-    SCF._check_input_built(inp)
-    if !isempty(what)
-        SCF._is_correlated(inp) &&
-            throw(NotImplemented("13-analysis", "the density of a method with a correlation energy is requested; only that of its orbitals is built"))
-        method === :near_grid && !iszero(inp.smearing) &&
-            throw(ArgumentError("analysis: the localization index of the near-grid partition needs orbitals that are empty or full, but the input has a smearing; use bader_method grid"))
-    end
-    bs = build_basis(mol, inp.basis)
-    analysis, files, nw, mem = DensityAnalysis{Float64, Float64, typeof(mol)}[], String[], Int(nworkers), Int(memory_limit_bytes)
-    if !isempty(what)
-        # The errors of the grid and of the corrected populations do not depend on the calculation.
-        box = cube_grid(mol; resolution, margin)
-        method === :near_grid && _integration_errors(mol, bs, box, nw)
-    end
+    analysis, files = DensityAnalysis{Float64, Float64, typeof(mol)}[], String[]
     summary = open(logfile, "w") do log
         logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
         s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem) do scf
@@ -79,4 +60,31 @@ function analysis_from_input(
         return s
     end
     return (; summary, analysis, files)
+end
+
+# The input file, its molecule and basis, the partition method, the log file and that name without its extension, after every check
+# that `analysis_from_input` makes before the calculation.
+function _checked_input(path::AbstractString, output, resolution::Real, margin::Real, what::Tuple{Vararg{Symbol}}, partition, nworkers::Int)
+    _check_what(what, (:qtaim, REPORT_FILES...))
+    inp = Input.parse_input(path).input
+    method = something(partition, inp.bader_method)
+    _check_method(method)
+    logfile = log_path(path, isnothing(output) ? inp.output : String(output))
+    base = output_base(logfile)
+    check_outputs(path, (logfile, base * ".ext", base * ".int", base * ".sum", base * ".sumviz", base * ".cube"))
+    mol = Input.molecule(inp)
+    SCF._check_input_built(inp)
+    if !isempty(what)
+        SCF._is_correlated(inp) &&
+            throw(NotImplemented("13-analysis", "the density of a method with a correlation energy is requested; only that of its orbitals is built"))
+        method === :near_grid && !iszero(inp.smearing) &&
+            throw(ArgumentError("analysis: the localization index of the near-grid partition needs orbitals that are empty or full, but the input has a smearing; use bader_method grid"))
+    end
+    bs = build_basis(mol, inp.basis)
+    if !isempty(what)
+        # The errors of the grid and of the corrected populations do not depend on the calculation.
+        box = cube_grid(mol; resolution, margin)
+        method === :near_grid && _integration_errors(mol, bs, box, nworkers)
+    end
+    return (; inp, mol, bs, method, logfile, base)
 end

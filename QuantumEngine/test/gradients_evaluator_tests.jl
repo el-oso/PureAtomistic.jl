@@ -147,9 +147,12 @@ end
     @test EvalRef.same(hessian(four, h2).hessian, hessian(one, h2).hessian)
     # The run of an input logs a smaller number than it was given.
     inp = QuantumEngine.Input.parse_inp("basis sto-3g\nmethod rhf\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "h2.inp").input
-    log = IOBuffer()
-    SCF.scf_from_input(r -> nothing, inp, h2, bs, Logger(devnull, log; verbosity = Normal); nworkers = 4)
-    @test occursin("scf: 1 of at most 4 workers: the basis set has 2 shells\n", String(take!(log)))
+    # The log is a file, as in a run, so that this and "analysis input: h2" compile the input path once.
+    text = mktemp() do path, log
+        SCF.scf_from_input(r -> nothing, inp, h2, bs, Logger(devnull, log; verbosity = Normal); nworkers = 4)
+        read(path, String)
+    end
+    @test occursin("scf: 1 of at most 4 workers: the basis set has 2 shells\n", text)
 end
 
 @testitem "evaluator: warm start" setup = [Fixtures, HFGrad, EvalRef] begin

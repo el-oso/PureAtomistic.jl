@@ -2895,7 +2895,7 @@ name = "analysis-input-method-ignored"
 file = "src/analysis/input.jl"
 find = "something(partition, inp.bader_method)"
 replace = "something(partition, :near_grid)"
-expect = "analysis input: h2"
+expect = "analysis input: errors"
 
 [[mutation]]
 name = "analysis-input-correlated"
