@@ -70,3 +70,11 @@ basis = "kind (c): a measured margin. QuantumEngine's `variant = :pair` on water
 [rpa.energy]
 value = 5e-5
 basis = "kind (c): a measured margin. The direct RPA energy of water/6-31G on QuantumEngine's PBE0 orbitals lies 1.04e-5 Ha below the oracle's, whose PBE0 orbitals come from the defective gradient correction listed in the case's `defects`; on Hartree-Fock orbitals the two programs are compared to 1e-8 (`drpa: oracle`). The row is 5e-5"
+
+[tda.spin_flip]
+value = 5e-5
+basis = "kind (b): half a unit of the oracle's printed digit (`{:14.4}`), in eV. QuantumEngine's energies differ from the capture by up to 3.3e-4 eV, cause not established (item 'spin flip: oracle', `docs/src/parity.md`)"
+
+[polarizability.au]
+value = 1e-4
+basis = "kind (a): half a unit of the oracle's printed digit (`{:.4}`), 5e-5 a₀³, and as much again for the step error of its central differences of the dipole at ±0.001 a.u."

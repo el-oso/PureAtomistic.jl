@@ -3771,6 +3771,67 @@ function workload_solvation()
     return nothing
 end
 
+# The excited states, the polarizability and `⟨S²⟩` of `Response` in `T`: Hartree–Fock on an exact and a fitted path and a
+# hybrid functional, restricted (`h2`) and unrestricted (its triplet), by each method and solver, and the errors.
+function response_states_run(::Type{T}, h2, triplet) where {T}
+    Re, SCFm, DFTm = QuantumEngine.Response, QuantumEngine.SCF, QuantumEngine.DFT
+    lg = QuantumEngine.IO.Logger(devnull, devnull)
+    R, U = SCFm.RestrictedReference(), SCFm.UnrestrictedReference()
+    bs = build_basis(h2, "6-31g", T)
+    aux = build_basis(h2, "oracle-def2-svp-jkfit", T; paths = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")])
+    pbe0 = SCFm.KohnSham(DFTm.resolve_functional(Val(:pbe0), T), SCFm.PackedJK(); grid = DFTm.grid_level_spec(0))
+    for m in (SCFm.HartreeFock(SCFm.PackedJK()), SCFm.HartreeFock(SCFm.DirectJK()), SCFm.HartreeFock(SCFm.RIJK(aux)), pbe0), (ref, mol) in ((R, h2), (U, triplet))
+        st = SCFm.SCFState(ref, mol, bs, m; options = SCFm.SCFOptions{T}())
+        r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+        b = st.builder
+        for method in (ref === R ? (:tda, :rpa) : (:tda, :rpa, :spin_flip)), solver in (:davidson, :dense), triplets in (ref === R ? (false, true) : (false,))
+            e = Re.tddft(r, b, mol, bs; options = Re.TDOptions{T}(; nstates = 2, method, solver, triplets), logger = lg)
+            method === :spin_flip && Re.spin_square(e[1], r, QuantumEngine.Integrals.overlap(bs))
+        end
+        Re.polarizability(r, b, mol, bs)
+        # The stability of a Kohn–Sham result; `stability_run` covers Hartree–Fock.
+        m === pbe0 && SCFm.stability(r, mol, bs, m; nroots = 1)
+        for f in (
+                () -> Re.tddft(r, b, mol, bs; options = Re.TDOptions{T}(; method = :spin_flip, triplets = true, solver = :dense), memory_limit_bytes = 8),
+                () -> Re.tddft(r, b, mol, bs; options = Re.TDOptions{T}(; triplets = true, solver = :dense), memory_limit_bytes = 8),
+                () -> Re.tddft(r, b, mol, bs; options = Re.TDOptions{T}(; max_iter = 1, nstates = 1, tol = eps(T)^2)),
+                () -> Re.ResponseOperator(r, b, mol, bs; nmax = 0),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch, NumericalError} || rethrow()
+            end
+        end
+        close(st)
+    end
+    far = Molecule([Atom("H", T[0, 0, -3]), Atom("H", T[0, 0, 3])])
+    SCFm.run_scf_follow(far, build_basis(far, "sto-3g", T), pbe0; logger = lg)
+    SCFm.run_scf(U, h2, bs, pbe0; stability = :check, logger = lg)
+    # A space larger than the seeds, a restart, and an unstable reference.
+    water = Molecule([Atom("O", T[0, 0, 0.2217]), Atom("H", T[0, 1.4309, -0.8867]), Atom("H", T[0, -1.4309, -0.8867])])
+    bw, bf = build_basis(water, "sto-3g", T), build_basis(far, "sto-3g", T)
+    for (mol, b) in ((water, bw), (far, bf))
+        st = SCFm.SCFState(R, mol, b, SCFm.HartreeFock(SCFm.PackedJK()); options = SCFm.SCFOptions{T}())
+        r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+        for solver in (:auto, :davidson, :dense)
+            try
+                Re.tddft(r, st.builder, mol, b; options = Re.TDOptions{T}(; nstates = 1, method = :rpa, triplets = true, solver))
+            catch e
+                e isa NumericalError || rethrow()
+            end
+        end
+        mol === water || continue
+        op = Re.ResponseOperator(r, st.builder, mol, b; nmax = 4)
+        Re._paired_davidson(op, 1, sqrt(eps(T)), 200, 6)
+        close(op)
+    end
+    ev = QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(SCFm.PackedJK()), "sto-3g"; scf_options = SCFm.SCFOptions{T}())
+    Re.polarizability(ev, h2)
+    Re.polarizability(ev, triplet)
+    return nothing
+end
+
 # The excited-state analysis of `Response` in both precisions: natural transition orbitals of restricted,
 # unrestricted, spin-flip and full-response amplitudes made by hand, the spectra and their text.
 function workload_response(io)
@@ -3792,6 +3853,7 @@ function workload_response(io)
         for (e, scf) in ((s, r), (rpa, r), (pair, u), (flip, t))
             Re.nto(e, scf, bs, h2)
         end
+        response_states_run(T, h2, triplet)
         for broadening in (:gaussian, :lorentzian)
             Re.uv_spectrum([s], T[80, 90]; broadening)
             Re.ecd_spectrum([s], T[80, 90]; broadening, width = 10)

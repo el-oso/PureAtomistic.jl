@@ -1,8 +1,62 @@
 # Excited states and spectroscopy
 
-TDDFT, the static polarizability and Raman activities are not written yet. `QuantumEngine.Response` holds the type of an excited
-state and what is computed from one: natural transition orbitals and spectra. The page also records the oracle's code for excited
-states and the data captured from it.
+`QuantumEngine.Response` computes excited states of a converged Hartree–Fock or Kohn–Sham result, what follows from them (natural
+transition orbitals, spectra) and the static polarizability. Raman activities are not written yet. The page also records the
+oracle's code for excited states and the data captured from it.
+
+## Excitation energies
+
+[`tddft`](@ref QuantumEngine.Response.tddft)`(scf, builder, mol, bs; options)` returns the lowest states as a vector of
+[`Excitation`](@ref QuantumEngine.Response.Excitation), with the options [`TDOptions`](@ref QuantumEngine.Response.TDOptions). Per spin `σ` and
+trial vector `X_σ` (`n_virtual × n_occupied`), with `S_σ = C_v X_σ C_oᵀ + h.c.` and `N_σ = C_v X_σ C_oᵀ − h.c.`,
+
+    (A + B) X = (ε_a − ε_i) X + C_vᵀ G_σ[S] C_o
+    (A − B) X = (ε_a − ε_i) X − c_x C_vᵀ K[N_σ] C_o
+
+where `G` is the response of the Fock matrix: Coulomb, exchange with the functional's fraction `c_x`, and the full second derivative
+of the functional (density, gradient and kinetic-energy density). For a singlet of a closed shell `S_α = S_β`. For a triplet
+`S_β = −S_α`, so the Coulomb term vanishes and the kernel is that of a spin density. All new trial vectors of an iteration go through
+the integrals together, one pass for each of the two products (the second only with exact exchange), and once over the grid.
+
+| `method` | Equation | Solver |
+|---|---|---|
+| `:tda` | `A X = ω X`, `A` half the sum of the two products; configuration interaction singles on Hartree–Fock | [`davidson`](@ref QuantumEngine.SCF.davidson) |
+| `:rpa` | `(A − B)(A + B)(X + Y) = ω² (X + Y)` | one subspace for `X + Y` and `X − Y` |
+| `:spin_flip` | `δ_ij δ_ab (ε_a^β − ε_i^α) − c_x (ij\|ab)` from a high-spin reference | `davidson` |
+
+`solver = :dense` builds the matrices and diagonalizes them. The full linear response needs a stable reference: when `A + B` or `A − B`
+has an eigenvalue that is not positive, in the subspace of the iteration or in the whole space with `:dense`, it throws and names the instability. The collinear kernel of a functional does not couple spin-flip
+pairs, so a functional without exact exchange needs `spin_flip_exchange`. [`spin_square`](@ref QuantumEngine.Response.spin_square) gives `⟨S²⟩` of a
+spin-flip state from the determinants that `S₊` reaches, with the overlap of the α and β orbitals.
+
+The oscillator strength is `f = ⅔ ω |μ|²` with `μ = √2 Σ X_ia ⟨i|r|a⟩`; the rotatory strength is in the length form,
+`R = (1/2c) μ · (√2 Σ X_ia ⟨i|r × ∇|a⟩)`, in atomic units ([`ROTATORY_CGS`](@ref QuantumEngine.Response.ROTATORY_CGS) converts), with the origin at zero, on
+which it depends for approximate wave functions.
+
+What the tests compare:
+
+| Item | Against | Result |
+|---|---|---|
+| `tda: crawford`, `rpa: crawford` | all 40 published roots of each method for water/STO-3G, in the basis-set digits they were computed with | 5e-11 Ha |
+| `tda: operator`, `tda: operator, paths and open shell` | the matrices from two-electron integrals, on every J/K path, and for the water cation | below 1e-12 and 1e-10 Ha |
+| `tda: oracle` | the oracle's own matrix rebuilt on our orbitals, and for LDA our states | LDA: 4.3e-7 Ha for the matrix, 2.9e-6 Ha for our states, bound 3.1e-6; PBE0: 6.5e-4 Ha against a bound of 7e-6, a broken test, cause not established |
+| `tda: degenerate`, `rpa: degenerate` | a dense diagonalization of the same matrices, methane | 4e-15 and 9e-15 Ha |
+| `tda: triplet kernel` | central differences of the Fock matrix along a spin density, LDA, PBE and PBE0 | 2e-12 |
+| `rpa: sums over states` | the Thomas–Reiche–Kuhn sum in the basis, and the trace of the static polarizability | 1e-10 and 1e-8, relative |
+| `tda: rotatory definition` | `Im(⟨0\|μ̂\|n⟩ · ⟨n\|m̂\|0⟩)` with Hermitian matrices | 1e-9, relative |
+| `spin flip: dense` | the matrix from molecular-orbital integrals, OH on every J/K path | 1e-10 Ha |
+| `spin flip: h2 triplet` | the four states of H2/STO-3G in closed form, with `⟨S²⟩` | 1e-10 Ha |
+| `spin flip: oracle` | ten states of O2/6-31G | 3.3e-4 eV, cause not established ([Parity with the oracle](parity.md)); marked broken |
+
+Methane is not compared with the published roots, which differ from ours by up to 1.4e-7 Ha. The kinetic-energy integrals of carbon published with
+them, which depend on the basis-set data of carbon alone, differ from ours by 2e-6 Ha, so those data are not the same; which digits differ is not known.
+
+## Static polarizability
+
+[`polarizability`](@ref QuantumEngine.Response.polarizability) solves the coupled-perturbed equations of a uniform field for its three components together
+([`cphf_electric`](@ref QuantumEngine.Response.cphf_electric)): `(A + B) U^i = −C_vᵀ D_i C_o`, `α_ij = −tr(P^j D_i)`. The basis does not move with the field, so no
+overlap derivative enters. It agrees with central differences of the self-consistent dipole moment within their error, at most 2e-7 a₀³ for water (Hartree–Fock,
+LDA, PBE0), its cation, distorted H3O+ and NH3+, and OH (`polarizability: finite field`). A double hybrid is refused: its PT2 term has a response of its own. The π hole of OH turns freely about the axis, so only the response along the axis is compared.
 
 ## Natural transition orbitals
 
@@ -39,7 +93,7 @@ What the oracle at commit 8871d5f1 does, and how QuantumEngine treats each part:
 | `scf/tddft.rs:278-352` | Closed-shell singlets: `A = Δε + 2(ia\|jb) − c_x (ij\|ab) + 2K_xc`; for `rpa` the matrix `B` is `A` without `Δε` | TDA same for LDA; `B` is a defect: its exchange integral is `(ib\|ja)` |
 | `scf/tddft.rs:355-372` | `rpa`: the product `(A − B)(A + B)`, which is not symmetric, goes to a symmetric eigensolver; negative squares are dropped | Defect |
 | `dft/kernel.rs:15-120` | The kernel holds the second density derivative only, on 50 × 110 points per atom | Same for LDA on the SCF grid; defect for a gradient-dependent functional |
-| `scf/tddft.rs:396` | Rotatory strength with the magnetic factor `−1/(2c)`, in atomic units under a cgs heading | Defect in sign and unit, once QuantumEngine's test of the definition confirms it |
+| `scf/tddft.rs:396` | Rotatory strength with the magnetic factor `−1/(2c)`, in atomic units under a cgs heading | Defect in sign and unit: "tda: rotatory definition" derives both from the operators |
 | `scf/tddft.rs:450-532` | Triplets: `Δε − c_x (ij\|ab)` | Defect for a functional: no kernel |
 | `runners/spectroscopy.rs:59-61` | `run tddft` with Hartree–Fock hands the solver a functional of ID 0 | Differs: CIS is a case of its own |
 | `runners/spectroscopy.rs:244` | `run_mode spectroscopy` with Hartree–Fock takes the LDA kernel and no exchange | Defect |

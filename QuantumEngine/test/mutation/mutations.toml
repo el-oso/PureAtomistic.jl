@@ -75,6 +75,8 @@
 "src/io/logger.jl" = ["logger_tests.jl"]
 "src/io/container.jl" = ["io_container_tests.jl"]
 "src/io/format.jl" = ["format_tests.jl"]
+"src/response/operator.jl" = ["response_tda_tests.jl", "response_polarizability_tests.jl"]
+"src/response/polarizability.jl" = ["response_polarizability_tests.jl"]
 "src/scf/workers.jl" = ["gradients_evaluator_tests.jl"]
 "src/scf/checkpoint.jl" = ["scf_checkpoint_tests.jl"]
 "src/scf/decorators.jl" = ["scf_input_tests.jl"]
@@ -3732,8 +3734,29 @@ replace = "w.coef[5, p] = zero(T)"
 expect = "xc potential gradient: matrices"
 
 [[mutation]]
+name = "field-response-right-hand-side-sign"
+file = "src/response/polarizability.jl"
+find = "Q[σ][:, :, i] = .-("
+replace = "Q[σ][:, :, i] = .+("
+expect = "polarizability: h2 closed form"
+
+[[mutation]]
+name = "field-response-fock-without-dipole"
+file = "src/response/polarizability.jl"
+find = "view(F[σ], :, :, i) .+= D[i]"
+replace = "view(F[σ], :, :, i) .+= 0 .* D[i]"
+expect = "polarizability: h2 closed form"
+
+[[mutation]]
 name = "stability-triplet-running-builder-coulomb"
 file = "src/scf/stability.jl"
 find = "c = triplet ? zero(T) : T(2)"
 replace = "c = triplet ? T(2) : T(2)"
 expect = "stability: running builder of a restricted result"
+
+[[mutation]]
+name = "response-triplet-kernel-half-density"
+file = "src/scf/response.jl"
+find = "Dβ[i, j, k] = -D[i, j, k]"
+replace = "Dβ[i, j, k] = D[i, j, k]"
+expect = "tda: triplet kernel"

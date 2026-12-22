@@ -757,6 +757,15 @@ See [Excited states and spectroscopy](response.md) for the definitions.
 QuantumEngine.Response
 QuantumEngine.Response.TDOptions
 QuantumEngine.Response.Excitation
+QuantumEngine.Response.ResponseOperator
+Base.close(::QuantumEngine.Response.ResponseOperator)
+QuantumEngine.SCF.products!(::AbstractMatrix, ::QuantumEngine.Response.ResponseOperator, ::AbstractMatrix)
+QuantumEngine.Response.tddft
+QuantumEngine.Response.spin_square
+QuantumEngine.Response.ROTATORY_CGS
+QuantumEngine.Response.cphf_electric
+QuantumEngine.Response.FieldResponse
+QuantumEngine.Response.polarizability
 QuantumEngine.Response.nto
 QuantumEngine.Response.NTOResult
 QuantumEngine.Response.broaden

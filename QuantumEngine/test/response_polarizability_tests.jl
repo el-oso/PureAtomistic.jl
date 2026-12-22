@@ -1,0 +1,198 @@
+# The static polarizability of `Response` against central differences of the dipole moment in a field, the
+# oracle's finite-field values, the closed form of H2/STO-3G and an atom.
+
+@testmodule PolarRef begin
+    using QuantumEngine
+    using QuantumEngine.SCF: SCFOptions, WithField, run_scf, dipole_moment
+    using QuantumEngine.Integrals: dipole
+    using StaticArrays: SVector
+
+    export fd_polarizability
+
+    """
+        fd_polarizability(fd, ref, mol, bs, method; h = 2e-3, along = 1:3) -> (R, bound)
+
+    The columns `along` of `∂μ_i/∂E_j` by central differences of the converged dipole moment in the fields `±h`, `±2h` and `±4h`, with `fd = (fd_reference, rounding_scale)` and
+    the run-to-run spread of the dipole moment between two self-consistent field tolerances as its error.
+    """
+    function fd_polarizability(fd, ref, mol, bs, method; h = 2.0e-3, along = 1:3)
+        fd_reference, rounding_scale = fd
+        D = dipole(bs)
+        opts(e) = SCFOptions(; energy_tol = e, commutator_tol = 100e, density_tol = 100e, max_iterations = 300)
+        μ(f, e) = collect(dipole_moment(run_scf(ref, mol, bs, WithField(method, SVector{3}(f)); options = opts(e)), D, mol))
+        unit(j) = Float64.(1:3 .== j)
+        diff(s) = reduce(hcat, [(μ(s * unit(j), 1.0e-11) - μ(-s * unit(j), 1.0e-11)) / 2s for j in along])
+        δ = maximum(maximum(abs, μ(h * unit(j), 1.0e-11) - μ(h * unit(j), 1.0e-12)) for j in along)
+        return fd_reference(diff(h), diff(2h), diff(4h), max(δ, rounding_scale(mol, bs.nao)[2] * eps()), h)
+    end
+end
+
+# Closed and open shells, with and without exact exchange, within the bound of the finite differences and 1e-4 a₀³. The distorted H3O+ and
+# NH3+ have no symmetry element, so every element of their matrices is tested. The solve to a relative residual of 1e-10 leaves the matrix
+# symmetric to well below 1e-8.
+@testitem "polarizability: finite field" tags = [:checks] setup = [Fixtures, FDHessian, PolarRef, TDARef] begin
+    using QuantumEngine.SCF: HartreeFock, KohnSham, PackedJK, RestrictedReference, UnrestrictedReference
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
+    using QuantumEngine.Response: cphf_electric, polarizability, _polarizability
+    using QuantumEngine.Integrals: dipole
+    fd = (FDHessian.fd_reference, FDHessian.rounding_scale)
+    water = Fixtures.water()
+    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    # The hole in the π shell of OH turns freely about the axis, so its response is defined for a field along the axis alone.
+    oh = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.8324])]; multiplicity = 2)
+    R, U = RestrictedReference(), UnrestrictedReference()
+    for (mol, ref, basis, xc, along) in (
+            (water, R, "6-31g", nothing, 1:3), (water, R, "sto-3g", :lda, 1:3), (water, R, "sto-3g", :pbe0, 1:3),
+            (cation, U, "sto-3g", nothing, 1:3), (cation, U, "sto-3g", :pbe0, 1:3),
+            (Fixtures.h3o_plus(), R, "sto-3g", :pbe0, 1:3), (Fixtures.nh3_cation(), U, "sto-3g", nothing, 1:3), (oh, U, "6-31g", nothing, 3:3),
+        )
+        r, b, _, bs = run = converged(mol; basis, xc, ref)
+        method = isnothing(xc) ? HartreeFock(PackedJK()) : KohnSham(resolve_functional(Val(xc), Float64), PackedJK(); grid = grid_level_spec(1))
+        ref_α, bound = fd_polarizability(fd, ref, mol, bs, method; along)
+        # The unsymmetrized matrix of the response.
+        α = _polarizability(cphf_electric(run...; tol = 1.0e-10), dipole(bs))
+        println("polarizability: ", ref, " ", xc, " ", basis, ", largest difference ", maximum(abs, α[:, along] - ref_α), ", bound ", maximum(bound))
+        @test all(abs.(α[:, along] - ref_α) .<= bound)
+        @test maximum(abs, α[:, along] - ref_α) <= 1.0e-4
+        @test maximum(abs, α - α') <= 1.0e-8
+        @test polarizability(run...; tol = 1.0e-10) ≈ (α + α') / 2
+        length(mol.atoms) == 4 && @test minimum(abs, [α[1, 2], α[1, 3], α[2, 3]]) > 1.0e-3
+    end
+end
+
+# The two-level system: `U = −d/(A + B)`, `α_zz = 4 d²/(A + B)`, `A + B = ε_u − ε_g + 3(gu|gu) − (gg|uu)`, `d = ⟨g|z|u⟩`.
+@testitem "polarizability: h2 closed form" setup = [Fixtures, TDARef] begin
+    using QuantumEngine.Response: cphf_electric, polarizability
+    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv, dipole
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: HartreeFock, PackedJK
+    r, b, mol, bs = run = converged(Fixtures.h2())
+    C, ε = r.mo_coefficients[1], r.mo_energies[1]
+    g, u, eng = C[:, 1:1], C[:, 2:2], MDEngine(bs)
+    K, J, d = only(mo_eri_ovov(eng, g, u)), only(mo_eri_oovv(eng, g, u)), only(g' * dipole(bs)[3] * u)
+    sum_AB = ε[2] - ε[1] + 3K - J
+    α = polarizability(run...)
+    @test α[3, 3] ≈ 4d^2 / sum_AB rtol = 1.0e-12
+    @test maximum(abs, α - [0 0 0; 0 0 0; 0 0 α[3, 3]]) <= 1.0e-14
+    fr = cphf_electric(run...)
+    @test only(fr.U[1][:, :, 3]) ≈ -d / sum_AB rtol = 1.0e-12
+    # The first-order Fock matrix is the derivative of the orbital equation: its virtual–occupied block balances `Δε U`.
+    @test only(u' * fr.F[1][:, :, 3] * g) ≈ -(ε[2] - ε[1]) * only(fr.U[1][:, :, 3]) rtol = 1.0e-10
+    ev = Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = TDARef.TIGHT)
+    @test polarizability(ev, mol) ≈ α rtol = 1.0e-9
+end
+
+# The oracle's six self-consistent fields at ±0.001 a.u., printed with four decimals.
+@testitem "polarizability: oracle" setup = [Fixtures, OracleHarness, TDARef] begin
+    using QuantumEngine.Response: polarizability
+    using .OracleHarness: reference_vector, tolerance
+    case = "water_rhf_sto3g_spectroscopy"
+    α = polarizability(converged(Fixtures.water_rhf_sto3g_min())...)
+    ref = reshape(reference_vector(case, "polarizability"), 3, 3)
+    println("polarizability: oracle ", case, ", largest difference ", maximum(abs, α - ref))
+    @test maximum(abs, α - ref) <= tolerance(case, "polarizability")
+end
+
+# PBE water: all three components against finite fields within their bound, and against the oracle, whose values differ by (−5.4e-3, −5.1e-4,
+# −9.4e-4) a₀³ in x, y and z. The oracle drops AOs of small value together with their gradients (docs/src/parity.md, "Kohn–Sham
+# residuals against the oracle"), which changes its exchange-correlation energy by δ. The energy in a field is stationary in the density,
+# so to first order in δ the polarizability changes by `−∂²δ/∂F²`, taken here by second differences of δ on our converged densities at the
+# fields 0 and ±0.01, not by a self-consistent run with the oracle's rule. That gives (−4.1e-3, −5.4e-4, −9.7e-4): y and z agree with the oracle
+# after it to 4e-5. In x 1.3e-3 stay; the cause is not established.
+@testitem "polarizability: oracle, pbe" tags = [:checks] setup = [Fixtures, FDHessian, OracleHarness, PolarRef, TDARef, Screen] begin
+    using QuantumEngine.Response: polarizability
+    using QuantumEngine.SCF: run_scf, RestrictedReference, WithField, KohnSham, PackedJK
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
+    using StaticArrays: SVector
+    using .OracleHarness: reference_vector, tolerance
+    case = "water_pbe_631g_spectroscopy"
+    s = 1 / 0.529177210903
+    mol = Molecule([Atom("O", zeros(3)), Atom("H", s .* [0.75701483610432152, 0.0, 0.58593220669305246]), Atom("H", s .* [-0.75701483610432152, 0.0, 0.58593220669305246])])
+    r, _, _, bs = run = converged(mol; basis = "6-31g", xc = :pbe)
+    α = polarizability(run...; tol = 1.0e-10)
+    m = KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK(); grid = grid_level_spec(1))
+    R, bound = fd_polarizability((FDHessian.fd_reference, FDHessian.rounding_scale), RestrictedReference(), mol, bs, m)
+    println("polarizability: oracle, pbe: largest difference to finite fields ", maximum(abs, α - R), ", bound ", maximum(bound))
+    @test all(abs.(α - R) .<= bound)
+    ref = reshape(reference_vector(case, "polarizability"), 3, 3)
+    function δ(F)
+        rF = iszero(F) ? r : run_scf(RestrictedReference(), mol, bs, WithField(m, SVector{3}(F)); options = TIGHT)
+        return Screen.exc(mol, :pbe, rF; screen = true) - Screen.exc(mol, :pbe, rF; screen = false)
+    end
+    h = 0.01
+    δ0 = δ(zeros(3))
+    shift = [-(δ(h .* (1:3 .== k)) - 2δ0 + δ(-h .* (1:3 .== k))) / h^2 for k in 1:3]
+    gap = [ref[k, k] - α[k, k] for k in 1:3]
+    println("polarizability: oracle, pbe: oracle − ours ", gap, ", from the screening ", shift)
+    tol = tolerance(case, "polarizability")
+    @test all(abs.(gap .- shift)[2:3] .<= tol)
+    @test_broken abs(gap[1] - shift[1]) <= tol
+    @test all(abs(ref[i, j] - α[i, j]) <= tol for i in 1:3 for j in 1:3 if i != j)
+end
+
+# A closed-shell atom is isotropic; a basis of s functions alone could not respond.
+@testitem "polarizability: atom" setup = [TDARef] begin
+    using QuantumEngine.Response: polarizability
+    using LinearAlgebra: I
+    α = polarizability(converged(Molecule([Atom("He", [0.0, 0.0, 0.0])]); basis = "def2-svp")...)
+    @test α[1, 1] > 0.1
+    @test α ≈ α[1, 1] * I atol = 1.0e-10
+end
+
+# What the response does not take is refused, through the evaluator before its self-consistent field.
+@testitem "polarizability: errors" setup = [Fixtures, TDARef] begin
+    using QuantumEngine.Response: ResponseOperator, cphf_electric, polarizability
+    using QuantumEngine.Errors: SCFNotConverged
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnShamWord, PackedJK
+    h2 = Fixtures.h2()
+    run = converged(h2)
+    @test_throws SCFNotConverged cphf_electric(converged(Fixtures.water())...; maxiter = 1)
+    @test_throws "above memory_limit_bytes = 100" cphf_electric(run...; memory_limit_bytes = 100)
+    # The operator of a Kohn–Sham result holds the kernel of its functional, which a limit too small for the response closes.
+    ks = converged(h2; xc = :lda)
+    op = ResponseOperator(ks...; nmax = 1)
+    @test op.rws.xc isa QuantumEngine.DFT.XCSecondWorkspace && iszero(op.rws.cx)
+    close(op)
+    @test_throws "above memory_limit_bytes = 100" ResponseOperator(ks...; nmax = 1, memory_limit_bytes = 100)
+    # One iteration would end the self-consistent field with another error.
+    o = SCFOptions(; max_iterations = 1)
+    @test_throws "(KohnShamWord) is not built" polarizability(Evaluator(KohnShamWord(1, PackedJK()), "sto-3g"; scf_options = o), h2)
+    smeared = SCFOptions(; max_iterations = 1, smearing = :fermi_dirac, smearing_width = 0.01)
+    @test_throws "no smearing" polarizability(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = smeared), h2)
+end
+
+# A double hybrid is refused by every response to its builder, and by the evaluator before a self-consistent field that one iteration
+# would end with another error.
+@testitem "response: double hybrid" tags = [:checks] setup = [Fixtures, TDARef] begin
+    using QuantumEngine.Response: cphf_electric, polarizability, tddft
+    using QuantumEngine.Errors: NotImplemented
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: SCFOptions, KohnSham, PackedJK
+    using QuantumEngine.DFT: resolve_functional
+    run = converged(Fixtures.h2(); xc = :b2plyp)
+    ev = Evaluator(KohnSham(resolve_functional(Val(:b2plyp), Float64), PackedJK()), "sto-3g"; scf_options = SCFOptions(; max_iterations = 1))
+    @test_throws "has a PT2 term, whose part of the response is not built" polarizability(ev, Fixtures.h2())
+    @test_throws NotImplemented cphf_electric(run...)
+    @test_throws NotImplemented tddft(run...)
+end
+
+# Two workers give the matrix of one to the residual of the solve, for the integrals alone and with the grid, and Float32 gives that of
+# Float64 to its own residual √eps/2 and the rounding of the integrals.
+@testitem "polarizability: workers and float32" tags = [:checks] setup = [Fixtures, TDARef] begin
+    using QuantumEngine.Response: polarizability
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: HartreeFock, PackedJK, SCFOptions
+    using Base.Threads: nthreads
+    for xc in (nothing, :pbe0)
+        run = converged(Fixtures.water(); xc)
+        a = polarizability(run...; tol = 1.0e-10)
+        @test polarizability(run...; tol = 1.0e-10, nworkers = min(2, nthreads())) ≈ a rtol = 1.0e-9
+    end
+    h2 = Molecule([Atom("H", Float32[0, 0, 0]), Atom("H", Float32[0, 0, 1.4])])
+    single = polarizability(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = SCFOptions{Float32}()), h2)
+    double = polarizability(converged(Molecule([Atom("H", zeros(3)), Atom("H", [0.0, 0.0, 1.4])]))...)
+    println("polarizability: float32, relative difference ", maximum(abs, single - double) / double[3, 3])
+    @test eltype(single) === Float32
+    @test single ≈ double rtol = 4 * sqrt(eps(Float32))
+end

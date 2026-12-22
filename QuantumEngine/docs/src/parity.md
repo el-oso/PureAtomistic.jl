@@ -328,6 +328,19 @@ A captured quantity whose value is wrong is stored as captured and listed in its
 table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the
 defect is reproduced or re-captured, such as the live re-capture check (`==`). Two defects of the
 `[case]` captures at 8871d5f1 are listed: the UHF stopping rule (first) and the AO screening (second).
+
+Two response captures differ from ours by more than their tolerance. Neither difference is explained in full, so neither capture is listed as a defect:
+
+- The spin-flip energies of `o2_sf_631g` lie 2.9e-4 to 3.3e-4 eV below ours (in the six decimals of its CSV file), all ten states alike. Cause not established. The oracle's
+  orbital energies are not converged at the setting of that run: between its captures at 1e-10 and 1e-12 (`o2_uhf_631g_1e10`,
+  `o2_uhf_631g_1e12`) the valence and virtual ones move by up to 1.2e-5 Ha, 3.3e-4 eV. Our own run under the oracle's stopping rule moves the excitation
+  energies by 5e-6 eV only. The item "spin flip: oracle" is `@test_broken`.
+- The PBE polarizability of `water_pbe_631g_spectroscopy` differs from ours by (−5.4e-3, −5.1e-4, −9.4e-4) a₀³ in x, y and z. The AO screening
+  accounts for (−4.1e-3, −5.4e-4, −9.7e-4): the second difference, in fields of ±0.01, of the change it makes in E_xc on our converged
+  densities, which is the shift to first order; no self-consistent run with the screening was made. With it y and z agree to 4e-5. In x 1.3e-3
+  remain, cause not established (`@test_broken`). Ours agrees with finite fields in all three components
+  ("polarizability: oracle, pbe").
+
 A `[gradient]` case whose captured gradient is wrong carries a `defect` string with what is wrong.
 
 The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defects:
@@ -519,7 +532,9 @@ Its excited-state code (`docs/src/response.md`) has seven; the energies of TDA w
 
 - Hartree–Fock in `run_mode spectroscopy` takes the LDA kernel and no exchange (`runners/spectroscopy.rs:244`): the excitation
   energies and strengths of `water_rhf_sto3g_spectroscopy` are no CIS values and are listed in its `defects`.
-- Gradient-dependent functionals keep the density part of the kernel only (`dft/kernel.rs`): `water_tda_pbe0_631g`.
+- Gradient-dependent functionals keep the density part of the kernel only (`dft/kernel.rs`): `water_tda_pbe0_631g`. That matrix, rebuilt
+  on our orbitals, gives energies 1.9e-4 to 6.5e-4 Ha below the oracle's, where the two grids explain 7e-6; the cause of the rest is not
+  established (`tda: oracle`, a broken test). The same rebuild for LDA agrees to 4.3e-7 Ha.
 - Full response sends the non-symmetric product `(A − B)(A + B)` to a symmetric eigensolver, and `B` holds the exchange
   integral of `A` (`scf/tddft.rs:318-372`): `water_rpa_lda_sto3g`.
 - Open-shell TDA has no coupling of the spins, no exchange and no kernel, and reports 0.01 for every oscillator strength
@@ -556,6 +571,9 @@ The oracle's embedding code at 8871d5f1 (`docs/src/embedding.md`) has these defe
 - The energy in a field. The oracle adds `+F·r` to the core Hamiltonian (`scf/scf_cycle.rs:346-358`)
   and has no term `−F·Σ_A Z_A R_A`, so its energy is not that of the molecule in the field; the
   open-shell cycles do not read the field (`scf/scf_cycle.rs:327-331`).
+
+The published configuration-interaction roots of methane (Crawford, `docs/src/response.md`) are not compared: they differ from ours by up to
+1.4e-7 Ha, and the published kinetic-energy integrals of carbon by 2e-6 Ha; which data differ is not known.
 
 The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
 compared again at the parity tolerance of their case:

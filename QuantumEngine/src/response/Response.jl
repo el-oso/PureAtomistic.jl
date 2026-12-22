@@ -2,30 +2,41 @@
     QuantumEngine.Response
 
 Excited states and response properties of a converged self-consistent field result. It holds the
-options `TDOptions` and the excited state `Excitation`; the natural transition orbitals of a state,
+options `TDOptions` and the excited state `Excitation`; the matrices of the linear response as an operator on trial
+vectors, `ResponseOperator`, the excited states `tddft` and the `⟨S²⟩` of a spin-flip state, `spin_square`; the response to a uniform electric field `cphf_electric`, with its
+`FieldResponse`, and the static `polarizability`; the natural transition orbitals of a state,
 `nto` with its `NTOResult`; the spectra `uv_spectrum` and `ecd_spectrum` of a list of states and the
 line broadening `broaden` they use; the photoelectron lines `koopmans_pes`; and the text output
 `write_spectrum_csv`.
 """
 module Response
 
-using LinearAlgebra: LAPACK, dot
-using StaticArrays: SVector
+using LinearAlgebra: Diagonal, I, LAPACK, Symmetric, UpperTriangular, cholesky, dot, eigen, issuccess, mul!, norm
+using StaticArrays: SMatrix, SVector
 using StrictMode: @strict_policy
-using ..Errors: @msg
-using ..Units: HARTREE_TO_EV
+using ..Errors: @msg, NotImplemented, NumericalError
+using ..Units: AU_TO_DEBYE, BOHR_TO_METER, HARTREE_TO_EV, HARTREE_TO_JOULE, PLANCK_H, SPEED_OF_LIGHT
 using ..System: Molecule
-using ..IO: fmt_fixed
-using ..Basis: BasisSet
-using ..Integrals: dipole
-using ..DFT: AOBatch, MolecularGrid, ao_values, build_grid, evaluate_aos!, grid_level_spec
-using ..SCF: SCFResult
+using ..IO: Logger, Silent, fmt_fixed, log_warning
+using ..Basis: BasisSet, build_basis
+using ..Integrals: angular_momentum, dipole, jk_response!, ri_exchange_density!
+using ..DFT: AOBatch, MolecularGrid, ao_values, build_grid, evaluate_aos!, grid_level_spec, XCSpec, pt2
+using ..SCF: SCF, AbstractFockBuilder, HFBuilder, KSBuilder, RIBuilder, ResponseWorkspace, SCFResult, SolvationBuilder, davidson,
+    orbital_difference_product!, orbital_sum_product!, perturbed_density!, products!, response_apply!, solve_response!
+using ..SCF: _append!, _max_subspace, _seed_subspace, _check_response_context, _kernel_workers, _kernel_workspace, _xc_term, _response_jk_workspace, _response_source, RIJ, RIJK, RIK, exact_exchange
+using ..SCF: AbstractMethod, KohnSham, KohnShamWord, WithSolvation, XCTerm, run_workers, HartreeFock, RestrictedReference, SCFState, UnrestrictedReference, resume_scf
+using ..Gradients: Evaluator, _method_for, _with_workers
 
+include("operator.jl")
+include("rpa.jl")
 include("excitations.jl")
+include("spinflip.jl")
 include("nto.jl")
 include("spectra.jl")
+include("polarizability.jl")
 
-export TDOptions, Excitation
+export TDOptions, Excitation, ResponseOperator, tddft, spin_square, ROTATORY_CGS
+export cphf_electric, FieldResponse, polarizability
 export nto, NTOResult
 export broaden, uv_spectrum, ecd_spectrum, koopmans_pes, write_spectrum_csv, UV_EV_NM
 
