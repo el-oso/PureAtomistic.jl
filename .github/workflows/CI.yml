@@ -98,8 +98,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureTaylor
@@ -128,8 +128,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
@@ -159,8 +159,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -216,8 +216,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -269,8 +269,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
@@ -319,8 +319,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
@@ -356,8 +356,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: actions/download-artifact@v8
         with:
           pattern: purexc-cov-*
@@ -403,8 +403,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -444,8 +444,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
-          save-always: false
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
       - uses: actions/download-artifact@v8
         with:
           pattern: quantumengine-cov-*
