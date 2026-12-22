@@ -926,15 +926,17 @@ function ri_three_center_gradient!(
     return G
 end
 
-# Worker `c` of `w` runs the fixed chunks `v` with `mod(v − 1, w) + 1 == c`, each into `acc[v]`.
+# Worker `c` of `w` runs the fixed chunks `v` with `mod(v − 1, w) + 1 == c`, each into `acc[v]`, in one pass over the columns of the
+# weight: a pass per chunk would read every column once for each chunk.
 function chunk!(job::_ThreeCenterGradJob{T}, phase::Int, c::Int) where {T}
-    s = job.scratch[c]
-    for v in c:job.nworkers:_GRAD_CHUNKS
-        A = fill!(job.acc[v], zero(T))
-        for x in job.shells, a in eachindex(job.eng.basis.shells), b in 1:a
-            mod(pair_index(a, b) - 1, _GRAD_CHUNKS) + 1 == v || continue
-            _ri3_triple!(A, s, job.eng, job.aux, job.weight, a, b, x, job.c0)
-        end
+    s, w = job.scratch[c], job.nworkers
+    for v in c:w:_GRAD_CHUNKS
+        fill!(job.acc[v], zero(T))
+    end
+    for x in job.shells, a in eachindex(job.eng.basis.shells), b in 1:a
+        v = mod(pair_index(a, b) - 1, _GRAD_CHUNKS) + 1
+        mod(v - 1, w) + 1 == c || continue
+        _ri3_triple!(job.acc[v], s, job.eng, job.aux, job.weight, a, b, x, job.c0)
     end
     return nothing
 end
