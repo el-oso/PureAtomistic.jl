@@ -115,9 +115,9 @@ Modified: `src/QuantumEngine.jl`, `src/dft/{DFT,density}.jl` (density Hessian; `
 
 **Files:** `docs/src/{analysis,parity}.md`, `bench/oracle_harness/src/main.rs`, `bench/oracle_gate.jl`, `bench/oracle_cases/water_dimer.xyz`, `test/oracle/{capture.jl,harness.jl,references.toml}`, `bench/results/oracle_cache/`.
 
-- [ ] **Step 1 (any agent, now): the record** from E1 with file and line, each item "same", "differs" or "defect". Commit `Record the oracle's analysis code`.
-- [ ] **Step 2 (any agent, now): harness and gate code**, compiled by the coordinator, each kernel on the converged RHF density of the case, silent writer, a fresh temporary directory for the files a kernel writes: `cube_total` (`write_cube`, 40³, margin 5); `density_grid` (`eval_density` on the topology grid); `qtaim_total` (`run_qtaim_analysis`); `aimqb_total` (`run_aimqb`); `elf_total`, `nci_total`, `igmh_total`, `dual_total`, `homa` (benzene's 12 bonds). Extra fields: atom populations, `λ`, `δ`, critical points; per-class NCI volumes and populations; ELF at 50 fixed points; condensed Fukui indices. `--resolution` sets the spacing. `capture.jl` gains the commands `aimint` and `aimqb`; the cube export is stored as its header and every 97th value.
-- [ ] **Step 3 (coordinator, part of the one combined oracle run, after the user approves): O13.** RHF, `scf_convergence 1e-10`:
+- [x] **Step 1 (any agent, now): the record** from E1 with file and line, each item "same", "differs" or "defect". Commit `Record the oracle's analysis code`.
+- [x] **Step 2 (any agent, now): harness and gate code**, compiled by the coordinator, each kernel on the converged RHF density of the case, silent writer, a fresh temporary directory for the files a kernel writes: `cube_total` (`write_cube`, 40³, margin 5); `density_grid` (`eval_density` on the topology grid); `qtaim_total` (`run_qtaim_analysis`); `aimqb_total` (`run_aimqb`); `elf_total`, `nci_total`, `igmh_total`, `dual_total`, `homa` (benzene's 12 bonds). Extra fields: atom populations, `λ`, `δ`, critical points; per-class NCI volumes and populations; ELF at 50 fixed points; condensed Fukui indices. `--resolution` sets the spacing. `capture.jl` gains the commands `aimint` and `aimqb`; the cube export is stored as its header and every 97th value.
+- [x] **Step 3 (coordinator, part of the one combined oracle run, after the user approves): O13.** RHF, `scf_convergence 1e-10`:
 
 | Key | Input | Exercises (checked with QE's density, E3) |
 |---|---|---|
@@ -127,6 +127,8 @@ Modified: `src/QuantumEngine.jl`, `src/dft/{DFT,density}.jl` (density Hessian; `
 | `water_rhf_631g_cube` | `export_cube true` | the density cube |
 
   Cells, 1 and 4 threads, both builds: `cube_total`, `density_grid`, `qtaim_total`, `aimqb_total`, `elf_total`, `nci_total`, `igmh_total`, `dual_total` for water (6-31G, 0.15) and benzene (STO-3G, 0.30); `nci_total` and `igmh_total` also for the water dimer; `homa` at 1 thread. Output values of the dimer's NCI and IGMH runs are the captures of Tasks 5 and 6.
+
+Task 0: complete (2026-12-22; 0d52b5981, 9d06012b9, b012751f8): the record, the harness kernels, the captures and the cells of O13. `dual_total` has the oracle's fixed spacing of 0.20 bohr. The dimer is one fragment for the oracle, so its `δg_inter` is 0, and every IGMH pair integral is the last pair's: neither tests Task 6. Three hydrogens of the dimer hold no grid point at 0.30 bohr, so its basins do not test Task 9. The density cube holds every 97th value.
 
 ### Task 1: Grids, the density evaluator, cube files
 

@@ -114,9 +114,9 @@ Modified: `src/QuantumEngine.jl`, `src/dft/data/lebedev_orbits.jl` (order 14), `
 
 **Files:** `docs/src/{solvation,parity}.md`, `bench/oracle_harness/src/main.rs`, `bench/oracle_gate.jl`, `test/oracle/{references.toml,capture_gradients.jl}`, `bench/results/oracle_cache/`.
 
-- [ ] **Step 1 (any agent, now): the record** from E1 with file and line, each item "same", "differs" or "defect". Commit `Record the oracle's solvation code`.
-- [ ] **Step 2 (any agent, now): harness and gate code**, compiled by the coordinator. `scf_pcm` (one `scf_dispatch` with `SolvationModel::PCM(PcmOptions::default())`); `pcm_setup` (`PcmState::new`); `pcm_first` (`update_charges` on a fresh state, which computes the integrals) and `pcm_iter` (`update_charges` and `fock_contribution` on a warm state), both on the harness's guess density; `g_pcm` (`compute_pcm_gradient` on the same state, `gradient` in the line); `sasa` and `cds_gradient` (`compute_sasa`, `compute_smd_cds_gradient`, water, probe 0.4 Å). `hessian_total` takes the solvation options. `oracle_gate.jl` gains the group `solvation`; `capture_gradients.jl` gains the key `solvation = "pcm"` and the component `solvation`.
-- [ ] **Step 3 (coordinator, part of the one combined oracle run, after the user approves): O11.** Captures, 6-31G unless the row says otherwise, `scf_convergence 1e-10`, grid 110, `epsilon 78.39` given explicitly:
+- [x] **Step 1 (any agent, now): the record** from E1 with file and line, each item "same", "differs" or "defect". Commit `Record the oracle's solvation code`.
+- [x] **Step 2 (any agent, now): harness and gate code**, compiled by the coordinator. `scf_pcm` (one `scf_dispatch` with `SolvationModel::PCM(PcmOptions::default())`); `pcm_setup` (`PcmState::new`); `pcm_first` (`update_charges` on a fresh state, which computes the integrals) and `pcm_iter` (`update_charges` and `fock_contribution` on a warm state), both on the harness's guess density; `g_pcm` (`compute_pcm_gradient` on the same state, `gradient` in the line); `sasa` and `cds_gradient` (`compute_sasa`, `compute_smd_cds_gradient`, water, probe 0.4 Å). `hessian_total` takes the solvation options. `oracle_gate.jl` gains the group `solvation`; `capture_gradients.jl` gains the key `solvation = "pcm"` and the component `solvation`.
+- [x] **Step 3 (coordinator, part of the one combined oracle run, after the user approves): O11.** Captures, 6-31G unless the row says otherwise, `scf_convergence 1e-10`, grid 110, `epsilon 78.39` given explicitly:
 
 | Key | Input | Exercises |
 |---|---|---|
@@ -129,6 +129,8 @@ Modified: `src/QuantumEngine.jl`, `src/dft/data/lebedev_orbits.jl` (order 14), `
 | `gradient.water_rhf_631g_pcm`, `gradient.oh_uhf_631g_pcm` | harness `g_total` with PCM | the gradient |
 
   Cells, 1 and 4 threads, both builds: `scf_pcm` water; `hessian_total` with PCM, `water_min` RHF/STO-3G; `pcm_setup`, `pcm_first`, `pcm_iter`, `g_pcm` water and benzene; `sasa`, `cds_gradient` water and benzene at 1 thread.
+
+Task 0: complete (2026-12-22; bc94351a4, 9d06012b9, b012751f8): the record, the harness kernels, the captures and the cells of O11. In `[gradient.*_pcm]` the solvent's part is `solvation_gradient`; `solvation` names the model.
 
 ### Task 1: Cavity and surface-charge equations
 
