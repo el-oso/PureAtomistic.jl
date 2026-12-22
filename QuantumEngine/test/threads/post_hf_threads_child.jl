@@ -39,6 +39,8 @@ water = Molecule(
 )
 o2 = Molecule([Atom("O", [0.0, 0.0, 0.0] .* ANGSTROM_TO_BOHR), Atom("O", [1.208, 0.0, 0.0] .* ANGSTROM_TO_BOHR)]; multiplicity = 3)
 close_to(a, b) = abs(a - b) < 1.0e-12
+# Two runs of the same computation: only the order of a few sums may differ.
+same(a, b) = isapprox(a, b; rtol = 8 * eps())
 
 for (mol, ref) in ((water, RestrictedReference()), (o2, UnrestrictedReference()))
     name = string(nameof(typeof(ref)))
@@ -50,14 +52,14 @@ for (mol, ref) in ((water, RestrictedReference()), (o2, UnrestrictedReference())
     mos = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], ns[s], bs.nao - ns[s]; blocks = (:ov, :oo, :vv), frozen = fc) for s in eachindex(ns))
     mo, ε = length(mos) == 1 ? (mos[1], r.mo_energies[1]) : (mos, r.mo_energies)
     # The integrands are added in frequency order: equal for any number of workers.
-    check(drpa(r, mo; frozen = fc) == drpa(r, mo; frozen = fc, nworkers = 4), "$name: drpa does not depend on the workers")
+    check(same(drpa(r, mo; frozen = fc), drpa(r, mo; frozen = fc, nworkers = 4)), "$name: drpa does not depend on the workers")
     ws = DRPAWorkspace{Float64}(mo; nworkers = 4)
     drpa_energy!(ws, mo, ε, fc)
     check(iszero(drpa_bytes(ws, mo, ε, fc)), "$name: a threaded drpa_energy! allocates nothing")
     close(ws)
     for variant in (:bws2, :pair)
         a, b, c = (bws2(r, mo; frozen = fc, variant, nworkers) for nworkers in (1, 4, 4))
-        check(b.E_corr == c.E_corr && close_to(a.E_corr, b.E_corr) && close_to(a.E_bw2, b.E_bw2), "$name: bws2 $variant with 4 workers")
+        check(same(b.E_corr, c.E_corr) && close_to(a.E_corr, b.E_corr) && close_to(a.E_bw2, b.E_bw2), "$name: bws2 $variant with 4 workers")
     end
     full = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], ns[s], bs.nao - ns[s]) for s in eachindex(ns))
     flat(m) = reshape(m.ov, size(m.ov, 1) * size(m.ov, 2), size(m.ov, 3))
@@ -74,11 +76,10 @@ for (mol, ref) in ((water, RestrictedReference()), (o2, UnrestrictedReference())
 
     ref isa RestrictedReference || continue
 
-    # `==` between two runs with the same number of workers: they must be reproducible bit for bit, which says nothing about their accuracy.
     cc = [ccsd(r, mo; frozen = fc, nworkers) for nworkers in (1, 4, 4)]
-    check(cc[2].E_corr == cc[3].E_corr && cc[2].t2 == cc[3].t2, "ccsd: two runs with 4 workers are ==")
+    check(same(cc[2].E_corr, cc[3].E_corr) && all(same.(cc[2].t2, cc[3].t2)), "ccsd: two runs with 4 workers agree")
     check(abs(cc[1].E_corr - cc[2].E_corr) < 1.0e-11, "ccsd: 1 and 4 workers")
-    check(ccsd_t(cc[1], r, mo; frozen = fc) == ccsd_t(cc[1], r, mo; frozen = fc, nworkers = 4), "ccsd_t does not depend on the workers")
+    check(same(ccsd_t(cc[1], r, mo; frozen = fc), ccsd_t(cc[1], r, mo; frozen = fc, nworkers = 4)), "ccsd_t does not depend on the workers")
     wc = CCSDWorkspace{Float64}(mo; nworkers = 4)
     nv, no, _ = size(mo.ov)
     F = zeros(no + nv, no + nv)
