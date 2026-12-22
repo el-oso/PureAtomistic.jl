@@ -1,0 +1,138 @@
+[[missing]]
+name = "ms2_rev_x"
+libxc = "mgga_x_ms2_rev"
+reason = "required reference files do not exist in regression/mgga_x (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "revscan0_x"
+libxc = "hyb_mgga_x_revscan0"
+reason = "required reference files do not exist in regression/hyb_mgga_x (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "lgap_k"
+libxc = "gga_k_lgap"
+reason = "required reference files do not exist in regression/gga_k (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "rmsb86bl_x"
+libxc = "mgga_x_rmsb86bl"
+reason = "required reference files do not exist in regression/mgga_x (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "rmspbel_x"
+libxc = "mgga_x_rmspbel"
+reason = "required reference files do not exist in regression/mgga_x (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "rmsrpbel_x"
+libxc = "mgga_x_rmsrpbel"
+reason = "required reference files do not exist in regression/mgga_x (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "revscan_vv10_c"
+libxc = "mgga_c_revscan_vv10"
+reason = "required reference files do not exist in regression/mgga_c (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "scan_vv10_c"
+libxc = "mgga_c_scan_vv10"
+reason = "required reference files do not exist in regression/mgga_c (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "scanl_rvv10_c"
+libxc = "mgga_c_scanl_rvv10"
+reason = "required reference files do not exist in regression/mgga_c (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "scanl_vv10_c"
+libxc = "mgga_c_scanl_vv10"
+reason = "required reference files do not exist in regression/mgga_c (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "sfat_x"
+libxc = "gga_x_sfat"
+reason = "required reference files are only in the disabled directory of regression/gga_x: BrOH+.pol.1"
+
+[[missing]]
+name = "edmggah_xc"
+libxc = "hyb_mgga_xc_edmggah"
+reason = "required reference files are only in the disabled directory of regression/hyb_mgga_xc: BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0"
+
+[[missing]]
+name = "br89_explicit_1_x"
+libxc = "mgga_x_br89_explicit_1"
+reason = "required reference files are only in the disabled directory of regression/mgga_x: BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "prhg07_2d_x"
+libxc = "mgga_x_2d_prhg07"
+reason = "required reference files are only in the disabled directory of regression/mgga_x: BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "prhg07_prp10_2d_x"
+libxc = "mgga_x_2d_prhg07_prp10"
+reason = "required reference files are only in the disabled directory of regression/mgga_x: BrOH.unpol.1 BrOH+.pol.1"
+
+[[missing]]
+name = "htbs_x"
+libxc = "gga_x_htbs"
+reason = "required reference files are only in the disabled directory of regression/gga_x: BrOH.unpol.1 BrOH+.pol.1"
+
+[[missing]]
+name = "pbepow_x"
+libxc = "gga_x_pbepow"
+reason = "required reference files do not exist in regression/gga_x (nor in its disabled directory): BrOH+.pol.1"
+
+[[missing]]
+name = "lp96_k"
+libxc = "lda_k_lp96"
+reason = "required reference files do not exist in regression/lda_k (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "edmgga_x"
+libxc = "mgga_x_edmgga"
+reason = "required reference files are only in the disabled directory of regression/mgga_x: BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0"
+
+[[missing]]
+name = "cam_qtp_01_xc"
+libxc = "hyb_gga_xc_cam_qtp_01"
+reason = "required reference files are only in the disabled directory of regression/hyb_gga_xc: BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "cam_qtp_02_xc"
+libxc = "hyb_gga_xc_cam_qtp_02"
+reason = "required reference files are only in the disabled directory of regression/hyb_gga_xc: BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "lc_qtp_xc"
+libxc = "hyb_gga_xc_lc_qtp"
+reason = "required reference files are only in the disabled directory of regression/hyb_gga_xc: BrOH+.pol.0 BrOH+.pol.1"
+
+[[missing]]
+name = "camy_blyp_xc"
+libxc = "hyb_gga_xc_camy_blyp"
+reason = "required reference files are only in the disabled directory of regression/hyb_gga_xc: BrOH+.pol.1"
+
+[[missing]]
+name = "lcy_blyp_xc"
+libxc = "hyb_gga_xc_lcy_blyp"
+reason = "required reference files are only in the disabled directory of regression/hyb_gga_xc: BrOH.unpol.1 BrOH+.pol.1"
+
+[[missing]]
+name = "exponential_1d_x"
+libxc = "lda_x_1d_exponential"
+reason = "required reference files do not exist in regression/lda_x (nor in its disabled directory): BrOH.unpol.0 BrOH.unpol.1 BrOH+.pol.0 BrOH+.pol.1"
+
+[disabled]
+gga_c = ["gga_c_am05.H.pol.1", "gga_c_am05.H.pol.2", "gga_c_am05.Li.pol.2", "gga_c_am05.Li.unpol.2", "gga_c_bmk.H.pol.1", "gga_c_cs1.H.pol.1", "gga_c_ft97.H.pol.0", "gga_c_ft97.H.pol.1", "gga_c_gam.H.pol.1", "gga_c_gapc.Li.pol.1", "gga_c_gapc.Li.unpol.1", "gga_c_hcth_a.H.pol.1", "gga_c_hyb_tau_hcth.H.pol.1", "gga_c_lyp.H.pol.0", "gga_c_lyp.H.pol.1", "gga_c_n12.H.pol.1", "gga_c_n12_sx.H.pol.1", "gga_c_op_b88.H.pol.1", "gga_c_op_g96.H.pol.1", "gga_c_op_pbe.H.pol.0", "gga_c_op_pbe.H.pol.1", "gga_c_op_pw91.H.pol.0", "gga_c_op_pw91.H.pol.1", "gga_c_op_xalpha.H.pol.0", "gga_c_op_xalpha.H.pol.1", "gga_c_regtpss.H.pol.1", "gga_c_tau_hcth.H.pol.1", "gga_c_tm_lyp.H.pol.0", "gga_c_tm_lyp.H.pol.1"]
+gga_k = ["gga_k_meyer.Li.pol.1"]
+gga_x = ["gga_x_gam.H.pol.1", "gga_x_gg99.H.pol.0", "gga_x_gg99.H.pol.1", "gga_x_htbs.BrOH+.pol.1", "gga_x_htbs.BrOH+.unpol.1", "gga_x_htbs.BrOH.pol.1", "gga_x_htbs.BrOH.unpol.1", "gga_x_htbs.Li.pol.1", "gga_x_htbs.Li.unpol.1", "gga_x_kgg99.H.pol.0", "gga_x_kgg99.H.pol.1", "gga_x_lb.H.pol.2", "gga_x_lb.Li.pol.2", "gga_x_lb.Li.unpol.2", "gga_x_lc2gau.BrOH+.pol.1", "gga_x_lc2gau.BrOH.pol.1", "gga_x_lc2gau.BrOH.unpol.1", "gga_x_n12.H.pol.1", "gga_x_pbepow.Li.pol.1", "gga_x_pbepow.Li.unpol.1", "gga_x_sfat.BrOH+.pol.1", "gga_x_sfat.BrOH+.unpol.1", "gga_x_sfat.BrOH.pol.1", "gga_x_sfat.Li.pol.1", "gga_x_sfat.Li.unpol.1"]
+gga_xc = ["gga_xc_b97_d.H.pol.1", "gga_xc_b97_gga1.H.pol.1", "gga_xc_edf1.H.pol.0", "gga_xc_edf1.H.pol.1", "gga_xc_hcth_120.H.pol.1", "gga_xc_hcth_147.H.pol.1", "gga_xc_hcth_407.H.pol.1", "gga_xc_hcth_407p.H.pol.1", "gga_xc_hcth_93.H.pol.1", "gga_xc_hcth_p14.H.pol.1", "gga_xc_hcth_p76.H.pol.1", "gga_xc_hle16.H.pol.1", "gga_xc_kt3.H.pol.0", "gga_xc_kt3.H.pol.1", "gga_xc_lb07.H.pol.0", "gga_xc_lb07.H.pol.1", "gga_xc_mohlyp.H.pol.0", "gga_xc_mohlyp.H.pol.1", "gga_xc_mohlyp2.H.pol.0", "gga_xc_mohlyp2.H.pol.1", "gga_xc_mpwlyp1w.H.pol.0", "gga_xc_mpwlyp1w.H.pol.1", "gga_xc_oblyp_d.H.pol.0", "gga_xc_oblyp_d.H.pol.1", "gga_xc_opwlyp_d.H.pol.0", "gga_xc_opwlyp_d.H.pol.1", "gga_xc_pbelyp1w.H.pol.0", "gga_xc_pbelyp1w.H.pol.1", "gga_xc_xlyp.H.pol.0", "gga_xc_xlyp.H.pol.1"]
+hyb_gga_x = ["hyb_gga_x_lc2gau.Li.pol.1", "hyb_gga_x_n12_sx.H.pol.1"]
+hyb_gga_xc = ["hyb_gga_xc_b1lyp.H.pol.0", "hyb_gga_xc_b1lyp.H.pol.1", "hyb_gga_xc_b2plyp.H.pol.0", "hyb_gga_xc_b2plyp.H.pol.1", "hyb_gga_xc_b3lyp.H.pol.0", "hyb_gga_xc_b3lyp.H.pol.1", "hyb_gga_xc_b3lyp5.H.pol.0", "hyb_gga_xc_b3lyp5.H.pol.1", "hyb_gga_xc_b3lyp_mcm1.H.pol.0", "hyb_gga_xc_b3lyp_mcm1.H.pol.1", "hyb_gga_xc_b3lyp_mcm2.H.pol.0", "hyb_gga_xc_b3lyp_mcm2.H.pol.1", "hyb_gga_xc_b3lyps.H.pol.0", "hyb_gga_xc_b3lyps.H.pol.1", "hyb_gga_xc_b5050lyp.H.pol.0", "hyb_gga_xc_b5050lyp.H.pol.1", "hyb_gga_xc_b97.H.pol.1", "hyb_gga_xc_b97_1.H.pol.1", "hyb_gga_xc_b97_1p.H.pol.1", "hyb_gga_xc_b97_2.H.pol.1", "hyb_gga_xc_b97_3.H.pol.1", "hyb_gga_xc_b97_k.H.pol.1", "hyb_gga_xc_bhandh.H.pol.0", "hyb_gga_xc_bhandh.H.pol.1", "hyb_gga_xc_bhandhlyp.H.pol.0", "hyb_gga_xc_bhandhlyp.H.pol.1", "hyb_gga_xc_blyp35.H.pol.0", "hyb_gga_xc_blyp35.H.pol.1", "hyb_gga_xc_cam_b3lyp.H.pol.0", "hyb_gga_xc_cam_b3lyp.H.pol.1", "hyb_gga_xc_cam_b3lyp.Li.pol.1", "hyb_gga_xc_cam_pbeh.H.pol.1", "hyb_gga_xc_cam_qtp_00.H.pol.0", "hyb_gga_xc_cam_qtp_00.H.pol.1", "hyb_gga_xc_cam_qtp_00.Li.pol.1", "hyb_gga_xc_cam_qtp_01.BrOH+.pol.0", "hyb_gga_xc_cam_qtp_01.BrOH+.pol.1", "hyb_gga_xc_cam_qtp_01.BrOH+.unpol.0", "hyb_gga_xc_cam_qtp_01.BrOH+.unpol.1", "hyb_gga_xc_cam_qtp_01.H.pol.0", "hyb_gga_xc_cam_qtp_01.H.pol.1", "hyb_gga_xc_cam_qtp_01.Li.pol.1", "hyb_gga_xc_cam_qtp_01.Li.unpol.1", "hyb_gga_xc_cam_qtp_02.BrOH+.pol.0", "hyb_gga_xc_cam_qtp_02.BrOH+.pol.1", "hyb_gga_xc_cam_qtp_02.BrOH+.unpol.0", "hyb_gga_xc_cam_qtp_02.BrOH+.unpol.1", "hyb_gga_xc_cam_qtp_02.H.pol.0", "hyb_gga_xc_cam_qtp_02.H.pol.1", "hyb_gga_xc_cam_qtp_02.Li.pol.1", "hyb_gga_xc_cam_qtp_02.Li.unpol.1", "hyb_gga_xc_camy_b3lyp.H.pol.0", "hyb_gga_xc_camy_b3lyp.H.pol.1", "hyb_gga_xc_camy_blyp.BrOH+.pol.1", "hyb_gga_xc_camy_blyp.BrOH+.unpol.1", "hyb_gga_xc_camy_blyp.H.pol.0", "hyb_gga_xc_camy_blyp.H.pol.1", "hyb_gga_xc_camy_blyp.Li.pol.1", "hyb_gga_xc_camy_blyp.Li.unpol.1", "hyb_gga_xc_edf2.H.pol.0", "hyb_gga_xc_edf2.H.pol.1", "hyb_gga_xc_kmlyp.H.pol.0", "hyb_gga_xc_kmlyp.H.pol.1", "hyb_gga_xc_lc_blyp.BrOH+.pol.1", "hyb_gga_xc_lc_blyp.BrOH.pol.1", "hyb_gga_xc_lc_blyp.H.pol.0", "hyb_gga_xc_lc_blyp.H.pol.1", "hyb_gga_xc_lc_blyp.Li.pol.1", "hyb_gga_xc_lc_blyp.Li.unpol.1", "hyb_gga_xc_lc_qtp.BrOH+.pol.0", "hyb_gga_xc_lc_qtp.BrOH+.pol.1", "hyb_gga_xc_lc_qtp.BrOH+.unpol.0", "hyb_gga_xc_lc_qtp.BrOH+.unpol.1", "hyb_gga_xc_lc_qtp.H.pol.0", "hyb_gga_xc_lc_qtp.H.pol.1", "hyb_gga_xc_lc_qtp.Li.pol.1", "hyb_gga_xc_lc_qtp.Li.unpol.1", "hyb_gga_xc_lc_vv10.H.pol.1", "hyb_gga_xc_lc_wpbe08_whs.H.pol.1", "hyb_gga_xc_lc_wpbe_whs.H.pol.1", "hyb_gga_xc_lc_wpbeh_whs.H.pol.1", "hyb_gga_xc_lc_wpbesol_whs.H.pol.1", "hyb_gga_xc_lcy_blyp.BrOH+.pol.1", "hyb_gga_xc_lcy_blyp.BrOH+.unpol.1", "hyb_gga_xc_lcy_blyp.BrOH.pol.1", "hyb_gga_xc_lcy_blyp.BrOH.unpol.1", "hyb_gga_xc_lcy_blyp.H.pol.0", "hyb_gga_xc_lcy_blyp.H.pol.1", "hyb_gga_xc_lcy_blyp.Li.pol.1", "hyb_gga_xc_lcy_blyp.Li.unpol.1", "hyb_gga_xc_lrc_wpbe.H.pol.1", "hyb_gga_xc_mb3lyp_rc04.H.pol.0", "hyb_gga_xc_mb3lyp_rc04.H.pol.1", "hyb_gga_xc_mpw1lyp.H.pol.0", "hyb_gga_xc_mpw1lyp.H.pol.1", "hyb_gga_xc_mpw3lyp.H.pol.0", "hyb_gga_xc_mpw3lyp.H.pol.1", "hyb_gga_xc_mpwlyp1m.H.pol.0", "hyb_gga_xc_mpwlyp1m.H.pol.1", "hyb_gga_xc_o3lyp.H.pol.0", "hyb_gga_xc_o3lyp.H.pol.1", "hyb_gga_xc_qtp17.H.pol.0", "hyb_gga_xc_qtp17.H.pol.1", "hyb_gga_xc_rcam_b3lyp.H.pol.0", "hyb_gga_xc_rcam_b3lyp.H.pol.1", "hyb_gga_xc_rcam_b3lyp.Li.pol.1", "hyb_gga_xc_revb3lyp.H.pol.0", "hyb_gga_xc_revb3lyp.H.pol.1", "hyb_gga_xc_sb98_1a.H.pol.1", "hyb_gga_xc_sb98_1b.H.pol.1", "hyb_gga_xc_sb98_1c.H.pol.1", "hyb_gga_xc_sb98_2a.H.pol.1", "hyb_gga_xc_sb98_2b.H.pol.1", "hyb_gga_xc_sb98_2c.H.pol.1", "hyb_gga_xc_src1_blyp.H.pol.0", "hyb_gga_xc_src1_blyp.H.pol.1", "hyb_gga_xc_src2_blyp.H.pol.0", "hyb_gga_xc_src2_blyp.H.pol.1", "hyb_gga_xc_tuned_cam_b3lyp.H.pol.0", "hyb_gga_xc_tuned_cam_b3lyp.H.pol.1", "hyb_gga_xc_tuned_cam_b3lyp.Li.pol.1", "hyb_gga_xc_wb97.H.pol.1", "hyb_gga_xc_wb97.Li.pol.1", "hyb_gga_xc_wb97.Li.unpol.1", "hyb_gga_xc_wb97x.H.pol.1", "hyb_gga_xc_wb97x_d.H.pol.1", "hyb_gga_xc_wb97x_v.H.pol.1", "hyb_gga_xc_wc04.H.pol.0", "hyb_gga_xc_wc04.H.pol.1", "hyb_gga_xc_wp04.H.pol.0", "hyb_gga_xc_wp04.H.pol.1", "hyb_gga_xc_x3lyp.H.pol.0", "hyb_gga_xc_x3lyp.H.pol.1"]
+hyb_mgga_x = ["hyb_mgga_x_m11.H.pol.1", "hyb_mgga_x_mn12_sx.H.pol.1", "hyb_mgga_x_mn15.H.pol.1", "hyb_mgga_x_revm11.H.pol.1"]
+hyb_mgga_xc = ["hyb_mgga_xc_b0kcis.H.pol.1", "hyb_mgga_xc_b86b95.H.pol.1", "hyb_mgga_xc_b88b95.H.pol.1", "hyb_mgga_xc_b94_hyb.H.pol.0", "hyb_mgga_xc_b94_hyb.H.pol.1", "hyb_mgga_xc_b98.H.pol.1", "hyb_mgga_xc_bb1k.H.pol.1", "hyb_mgga_xc_edmggah.BrOH+.pol.0", "hyb_mgga_xc_edmggah.BrOH.pol.0", "hyb_mgga_xc_edmggah.BrOH.pol.1", "hyb_mgga_xc_edmggah.BrOH.unpol.0", "hyb_mgga_xc_edmggah.BrOH.unpol.1", "hyb_mgga_xc_edmggah.H.pol.0", "hyb_mgga_xc_edmggah.H.unpol.0", "hyb_mgga_xc_edmggah.Li.pol.0", "hyb_mgga_xc_edmggah.Li.pol.1", "hyb_mgga_xc_gas22.H.pol.1", "hyb_mgga_xc_mpw1b95.H.pol.1", "hyb_mgga_xc_mpw1kcis.H.pol.1", "hyb_mgga_xc_mpwb1k.H.pol.1", "hyb_mgga_xc_mpwkcis1k.H.pol.1", "hyb_mgga_xc_pbe1kcis.H.pol.1", "hyb_mgga_xc_pw6b95.H.pol.1", "hyb_mgga_xc_pw86b95.H.pol.1", "hyb_mgga_xc_pwb6k.H.pol.1", "hyb_mgga_xc_revtpssh.H.pol.0", "hyb_mgga_xc_revtpssh.H.pol.1", "hyb_mgga_xc_revtpssh.H.unpol.0", "hyb_mgga_xc_revtpssh.H.unpol.1", "hyb_mgga_xc_tpss1kcis.H.pol.1", "hyb_mgga_xc_tpssh.H.pol.0", "hyb_mgga_xc_tpssh.H.pol.1", "hyb_mgga_xc_tpssh.H.unpol.0", "hyb_mgga_xc_tpssh.H.unpol.1", "hyb_mgga_xc_wb97m_v.H.pol.1", "hyb_mgga_xc_x1b95.H.pol.1", "hyb_mgga_xc_xb1k.H.pol.1"]
+lda_xc = ["lda_xc_bn05.Li.pol.0"]
+mgga_c = ["mgga_c_b88.H.pol.0", "mgga_c_b88.H.pol.1", "mgga_c_b94.H.pol.0", "mgga_c_b94.H.pol.1", "mgga_c_bc95.H.pol.1", "mgga_c_cc.H.pol.1", "mgga_c_ccalda.H.pol.0", "mgga_c_ccalda.H.pol.1", "mgga_c_ccalda.H.unpol.1", "mgga_c_dldf.H.pol.1", "mgga_c_kcis.H.pol.1", "mgga_c_m05.H.pol.1", "mgga_c_m05_2x.H.pol.1", "mgga_c_m06.H.pol.1", "mgga_c_m06_2x.H.pol.1", "mgga_c_m06_hf.H.pol.1", "mgga_c_m06_l.H.pol.1", "mgga_c_m06_l.H.pol.2", "mgga_c_m06_sx.H.pol.0", "mgga_c_m06_sx.H.pol.1", "mgga_c_m08_hx.H.pol.1", "mgga_c_m08_so.H.pol.1", "mgga_c_m11.H.pol.1", "mgga_c_m11_l.H.pol.1", "mgga_c_mn12_l.H.pol.1", "mgga_c_mn12_sx.H.pol.1", "mgga_c_mn15.H.pol.1", "mgga_c_mn15_l.H.pol.1", "mgga_c_pkzb.H.pol.0", "mgga_c_pkzb.H.pol.1", "mgga_c_r2scan.H.pol.1", "mgga_c_revm11.H.pol.1", "mgga_c_revscan.H.pol.1", "mgga_c_revtm.H.pol.1", "mgga_c_revtpss.H.pol.0", "mgga_c_revtpss.H.pol.1", "mgga_c_revtpss.H.unpol.0", "mgga_c_revtpss.H.unpol.1", "mgga_c_scan.H.pol.1", "mgga_c_scan_rvv10.H.pol.1", "mgga_c_scanl.H.pol.1", "mgga_c_tm.H.pol.0", "mgga_c_tm.H.pol.1", "mgga_c_tm.H.unpol.0", "mgga_c_tm.H.unpol.1", "mgga_c_tpss.H.pol.0", "mgga_c_tpss.H.pol.1", "mgga_c_tpss.H.unpol.0", "mgga_c_tpss.H.unpol.1", "mgga_c_tpss_gaussian.H.pol.1", "mgga_c_tpss_gaussian.H.unpol.1", "mgga_c_tpssloc.H.pol.1", "mgga_c_vsxc.H.pol.1"]
+mgga_x = ["mgga_x_2d_prhg07.BrOH+.pol.0", "mgga_x_2d_prhg07.BrOH+.pol.1", "mgga_x_2d_prhg07.BrOH+.unpol.0", "mgga_x_2d_prhg07.BrOH+.unpol.1", "mgga_x_2d_prhg07.BrOH.pol.0", "mgga_x_2d_prhg07.BrOH.pol.1", "mgga_x_2d_prhg07.BrOH.unpol.0", "mgga_x_2d_prhg07.BrOH.unpol.1", "mgga_x_2d_prhg07.H.pol.0", "mgga_x_2d_prhg07.H.pol.1", "mgga_x_2d_prhg07.H.unpol.0", "mgga_x_2d_prhg07.H.unpol.1", "mgga_x_2d_prhg07.Li.pol.0", "mgga_x_2d_prhg07.Li.pol.1", "mgga_x_2d_prhg07.Li.unpol.0", "mgga_x_2d_prhg07.Li.unpol.1", "mgga_x_2d_prhg07_prp10.BrOH+.pol.1", "mgga_x_2d_prhg07_prp10.BrOH+.unpol.1", "mgga_x_2d_prhg07_prp10.BrOH.pol.1", "mgga_x_2d_prhg07_prp10.BrOH.unpol.1", "mgga_x_2d_prhg07_prp10.H.pol.1", "mgga_x_2d_prhg07_prp10.H.unpol.1", "mgga_x_2d_prhg07_prp10.Li.pol.1", "mgga_x_2d_prhg07_prp10.Li.unpol.1", "mgga_x_br89_explicit_1.BrOH+.pol.0", "mgga_x_br89_explicit_1.BrOH+.pol.1", "mgga_x_br89_explicit_1.BrOH+.unpol.0", "mgga_x_br89_explicit_1.BrOH+.unpol.1", "mgga_x_br89_explicit_1.BrOH.pol.0", "mgga_x_br89_explicit_1.BrOH.pol.1", "mgga_x_br89_explicit_1.BrOH.unpol.0", "mgga_x_br89_explicit_1.BrOH.unpol.1", "mgga_x_br89_explicit_1.Li.pol.0", "mgga_x_br89_explicit_1.Li.pol.1", "mgga_x_br89_explicit_1.Li.unpol.0", "mgga_x_br89_explicit_1.Li.unpol.1", "mgga_x_edmgga.BrOH+.pol.0", "mgga_x_edmgga.BrOH.pol.0", "mgga_x_edmgga.BrOH.pol.1", "mgga_x_edmgga.BrOH.unpol.0", "mgga_x_edmgga.BrOH.unpol.1", "mgga_x_edmgga.H.pol.0", "mgga_x_edmgga.H.unpol.0", "mgga_x_edmgga.Li.pol.0", "mgga_x_edmgga.Li.pol.1", "mgga_x_m11_l.H.pol.1", "mgga_x_mbeefvdw.Li.pol.1", "mgga_x_mbeefvdw.Li.unpol.1", "mgga_x_mggac.Li.pol.1", "mgga_x_mggac.Li.unpol.1", "mgga_x_mn12_l.H.pol.1", "mgga_x_mn15_l.H.pol.1", "mgga_x_ms0.Li.pol.1", "mgga_x_ms1.Li.pol.1", "mgga_x_tb09.H.pol.2", "mgga_x_vcml.Li.pol.1"]
+mgga_xc = ["mgga_xc_b97m_v.H.pol.1", "mgga_xc_cc06.H.pol.1", "mgga_xc_hle17.BrOH+.pol.1", "mgga_xc_hle17.BrOH+.unpol.1", "mgga_xc_hle17.H.pol.0", "mgga_xc_hle17.H.pol.1", "mgga_xc_hle17.H.unpol.0", "mgga_xc_hle17.H.unpol.1", "mgga_xc_otpss_d.BrOH+.pol.1", "mgga_xc_otpss_d.BrOH+.unpol.1", "mgga_xc_otpss_d.BrOH.pol.1", "mgga_xc_otpss_d.BrOH.unpol.1", "mgga_xc_otpss_d.H.pol.0", "mgga_xc_otpss_d.H.pol.1", "mgga_xc_otpss_d.H.unpol.0", "mgga_xc_otpss_d.H.unpol.1", "mgga_xc_otpss_d.Li.pol.1", "mgga_xc_tpsslyp1w.H.pol.0", "mgga_xc_tpsslyp1w.H.pol.1", "mgga_xc_vcml_rvv10.Li.pol.1"]
