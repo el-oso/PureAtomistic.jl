@@ -318,6 +318,7 @@ items = [
     "xc second: pbe sum rules",
     "basins: brute force",
     "basins: atoms without points",
+    "basins: lagrangian",
     "elf: uniform gas",
     "elf: basin kinds",
     "elf: core radii",

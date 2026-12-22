@@ -3298,6 +3298,7 @@ function workload_analysis(io)
                 p = An.basins(sum(fields.rho), g, mol; method, nworkers = n)
                 An.basin_properties(fields, p, mol)
                 An.delocalization_indices(scf, bs, p; nworkers = n)
+                An.basin_lagrangian(scf, bs, p; nworkers = n)
             end
             values = An.elf(fields)
             An.elf(fields; damping = 0.002)
@@ -3354,6 +3355,8 @@ function workload_analysis(io)
                 () -> An.basin_properties(An.evaluate_density((P .* T(1.0e-3),), bs, g; tau = true), p, mol),
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p; memory_limit_bytes = 1),
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
+                () -> An.basin_lagrangian((P,), bs, p; memory_limit_bytes = 1), () -> An.basin_lagrangian((P, P, P), bs, p),
+                () -> An.basin_lagrangian((P,), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
                 () -> An.elf(An.evaluate_density((P,), bs, g)), () -> An.elf(fields; damping = 0),
                 () -> An.elf(An.DensityFields{T, 1}(fields.rho, fields.grad, fields.hess, (zero(ρ),))),
                 () -> An.elf_basins(ρ[1:2], fields, g, mol, radii), () -> An.elf_basins(ρ, An.evaluate_density((P,), bs, X), g, mol, radii),

@@ -393,6 +393,12 @@ function _add_overlaps!(job::_OverlapJob, w::_OverlapWorker, lane::Int, k::Int)
     return nothing
 end
 
+function _check_basis_atoms(bs::BasisSet, partition::BasinPartition)
+    all(s -> s.atom <= partition.natoms, bs.shells) ||
+        throw(DimensionMismatch(@msg("analysis: the partition is one into $(partition.natoms) atoms, but the basis has functions on more")))
+    return nothing
+end
+
 # The overlaps ∫ φ_μ φ_ν over the basin of each atom, `nao × nao × natoms`.
 function _basin_overlaps(bs::BasisSet{T}, partition::BasinPartition{G}, nworkers::Int) where {T, G}
     sums = zeros(T, bs.nao, bs.nao, partition.natoms, OVERLAP_LANES)
@@ -440,8 +446,7 @@ function delocalization_indices(
     ) where {R, N, T <: AbstractFloat}
     _check_workers(nworkers)
     natoms, nao = partition.natoms, bs.nao
-    all(s -> s.atom <= natoms, bs.shells) ||
-        throw(DimensionMismatch(@msg("analysis: the partition is one into $natoms atoms, but the basis has functions on more")))
+    _check_basis_atoms(bs, partition)
     P = map(p -> _density_matrix(p, bs), scf.density)
     need = Int128(OVERLAP_LANES + 2) * natoms * nao^2 * sizeof(T)
     need <= memory_limit_bytes ||
@@ -462,3 +467,121 @@ function delocalization_indices(
     delta = T[2 * traces[min(a, b), max(a, b)] for a in 1:natoms, b in 1:natoms]
     return (; lambda = T[traces[a, a] for a in 1:natoms], delta)
 end
+
+# The buffers of one worker: the points of a block of the grid, and up to `BLOCK_POINTS` face centers with the axis
+# each face is perpendicular to and the labels of its two sides, 0 for a point of no atom and outside the grid.
+struct _FluxWorker{T <: AbstractFloat}
+    density::_DensityWorker{T}
+    cells::Vector{Int}
+    axis::Vector{Int}
+    below::Vector{Int}
+    above::Vector{Int}
+end
+
+_FluxWorker{T}(bs::BasisSet) where {T} =
+    _FluxWorker{T}(_DensityWorker{T}(bs, 1), zeros(Int, BLOCK_POINTS), zeros(Int, BLOCK_POINTS), zeros(Int, BLOCK_POINTS), zeros(Int, BLOCK_POINTS))
+
+# `sums[a, lane]` collects -¼ of the outward flux of ∇ρ from atom `a` in the blocks `lane, lane + OVERLAP_LANES, …`.
+struct _FluxJob{T <: AbstractFloat, G <: AbstractFloat}
+    bs::BasisSet{T}
+    extents::Vector{T}
+    P::Matrix{T}
+    partition::BasinPartition{G}
+    sums::Matrix{Float64}
+    workers::Vector{_FluxWorker{T}}
+end
+
+function chunk!(job::_FluxJob, ::Int, c::Int)
+    for lane in c:length(job.workers):OVERLAP_LANES, k in lane:OVERLAP_LANES:_nblocks(job.partition.grid)
+        _add_faces!(job, job.workers[c], lane, k)
+    end
+    return nothing
+end
+
+# Adds the faces of the points of block `k` between different labels: the upper face on every axis, and the lower one at the
+# edge of the grid. So every face is visited once.
+function _add_faces!(job::_FluxJob{T, G}, w::_FluxWorker, lane::Int, k::Int) where {T, G}
+    labels, grid = job.partition.labels, job.partition.grid
+    points, index = w.density.points, w.density.index
+    m = 0
+    for p in 1:_fill_block!(points, w.cells, grid, k)
+        i = w.cells[p]
+        x = _grid_indices(grid.n, i)
+        for a in 1:3, side in (-1, 1)
+            y = x[a] + side
+            inside = 0 <= y < grid.n[a]
+            inside && side == -1 && continue
+            here = Int(labels[i])
+            there = inside ? Int(labels[_grid_number(grid.n, setindex(x, y, a))]) : 0
+            here == there && continue
+            m += 1
+            center = setindex(SVector{3, G}(x), x[a] + G(side) / 2, a)
+            _set_point!(points, index, m, i, grid.origin + center .* grid.step)
+            w.axis[m] = a
+            (w.below[m], w.above[m]) = side == 1 ? (here, there) : (there, here)
+            m == BLOCK_POINTS || continue
+            _add_flux!(job, w, lane, m)
+            m = 0
+        end
+    end
+    m > 0 && _add_flux!(job, w, lane, m)
+    return nothing
+end
+
+# Adds the flux through the `m` faces of the worker.
+function _add_flux!(job::_FluxJob, w::_FluxWorker, lane::Int, m::Int)
+    b, h = w.density.batch, job.partition.grid.step
+    _block_aos!(w.density, job.bs, job.extents, m)
+    density_fields!(w.density.hess, b, job.P, false)
+    for p in 1:m
+        a = w.axis[p]
+        flux = Float64(b.gρ[a, p]) * Float64(h[mod1(a + 1, 3)]) * Float64(h[mod1(a + 2, 3)]) / 4
+        w.below[p] > 0 && (job.sums[w.below[p], lane] -= flux)
+        w.above[p] > 0 && (job.sums[w.above[p], lane] += flux)
+    end
+    return nothing
+end
+
+"""
+    basin_lagrangian(scf::SCFResult, bs, partition::BasinPartition; nworkers = 1, memory_limit_bytes = 2^31) -> Vector
+    basin_lagrangian(Ps::NTuple{N, AbstractMatrix}, bs, partition::BasinPartition; …) -> Vector
+
+The Lagrangian `L(A) = -¼ ∫_A ∇²ρ` of the total density over the basin of every atom, in atomic units: a measure of how far the
+surface of the basin is from one of zero flux of ∇ρ, on which it is 0. The density is that of `scf`, or of the symmetric density
+matrices `Ps` (`N = 1` or 2, which are added) over the AOs of `bs`, and `partition` is its partition.
+
+By Gauss's theorem it is computed as -¼ of the flux of ∇ρ out of the basin, which is the union of the cells of its grid points:
+the analytic ∇ρ at the center of every face between two cells of different labels, a point of no atom being one of label 0, and of
+every outer face of the grid, times the area of the face. A sum of ∇²ρ over the points instead is dominated by the error at the nucleus:
+-4.7 for O in water at 0.15 bohr, where the flux gives -0.015.
+
+The surface of a basin on a grid is a staircase, so `L` is not 0. Compare it between spacings `h`. For a flat dividing
+plane `|L|` is bounded by a constant times `h`, but the single values depend on where the plane lies between two planes of
+the grid and need not fall steadily: in N2 `L` is linear in the shift of the grid along the axis and passes through 0. An atom without
+a grid point has 0.
+
+The points are evaluated in blocks of at most $(BLOCK_POINTS) on up to $(OVERLAP_LANES) of `nworkers` threads; the result is identical
+(`==`) for every number of workers. No value is stored per point or per face. Memory: `nao²` values, and in each worker
+`nao² + 5 nao $(BLOCK_POINTS)`; `memory_limit_bytes` limits their sum. About 65 kB more per worker do not depend on the size of the
+molecule, and are not counted.
+
+Throws an `ArgumentError` above the memory limit, for `nworkers` below 1 or another number of density matrices, and a
+`DimensionMismatch` when a density matrix is not `nao × nao` or a shell of `bs` is on an atom beyond the atoms of `partition`.
+"""
+function basin_lagrangian(
+        Ps::NTuple{N, AbstractMatrix}, bs::BasisSet{T}, partition::BasinPartition{G}; nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
+    ) where {N, T <: AbstractFloat, G}
+    _check_workers(nworkers)
+    _check_basis_atoms(bs, partition)
+    nw = Int(min(nworkers, OVERLAP_LANES))
+    need = ((nw + 1) * Int128(bs.nao)^2 + 5 * nw * bs.nao * BLOCK_POINTS) * sizeof(T)
+    need <= memory_limit_bytes ||
+        throw(ArgumentError(@msg("analysis: the flux of the density of $(bs.nao) AOs on $nw workers needs $need bytes, above memory_limit_bytes = $memory_limit_bytes")))
+    sums = zeros(partition.natoms, OVERLAP_LANES)
+    job = _FluxJob{T, G}(bs, shell_extents(bs), _total_density_matrix(Ps, bs), partition, sums, [_FluxWorker{T}(bs) for _ in 1:nw])
+    _run_job(job, nw)
+    return T[sum(view(sums, a, :)) for a in axes(sums, 1)]
+end
+
+basin_lagrangian(scf::SCFResult, bs::BasisSet, partition::BasinPartition; nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31) =
+    basin_lagrangian(scf.density, bs, partition; nworkers, memory_limit_bytes)

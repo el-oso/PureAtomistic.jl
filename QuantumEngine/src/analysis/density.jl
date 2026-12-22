@@ -129,6 +129,12 @@ function _density_matrix(P::AbstractMatrix, bs::BasisSet{T}) where {T}
     return copyto!(Matrix{T}(undef, bs.nao, bs.nao), P)
 end
 
+# The sum of one or two density matrices.
+function _total_density_matrix(Ps::NTuple{N, AbstractMatrix}, bs::BasisSet) where {N}
+    N in (1, 2) || throw(ArgumentError(@msg("analysis: a density has 1 (total) or 2 (α, β) density matrices, got $N")))
+    return reduce(+, map(p -> _density_matrix(p, bs), Ps))
+end
+
 _check_source(::CubeGrid) = nothing
 function _check_source(X::AbstractMatrix)
     size(X, 1) == 3 || throw(DimensionMismatch(@msg("analysis: the points must be a 3 × n matrix, got $(size(X, 1)) × $(size(X, 2))")))
@@ -230,9 +236,7 @@ struct DensityAt{T <: AbstractFloat}
 end
 
 function DensityAt(Ps::NTuple{N, AbstractMatrix}, bs::BasisSet{T}) where {N, T <: AbstractFloat}
-    N in (1, 2) || throw(ArgumentError(@msg("analysis: a density has 1 (total) or 2 (α, β) density matrices, got $N")))
-    P = reduce(+, map(p -> _density_matrix(p, bs), Ps))
-    return DensityAt{T}(bs, shell_extents(bs), P, _DensityWorker{T}(bs, 2))
+    return DensityAt{T}(bs, shell_extents(bs), _total_density_matrix(Ps, bs), _DensityWorker{T}(bs, 2))
 end
 
 DensityAt(scf::SCFResult, bs::BasisSet) = DensityAt(scf.density, bs)

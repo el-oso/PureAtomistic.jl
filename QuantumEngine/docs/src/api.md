@@ -689,6 +689,7 @@ QuantumEngine.Analysis.basins
 QuantumEngine.Analysis.BasinProperties
 QuantumEngine.Analysis.basin_properties
 QuantumEngine.Analysis.delocalization_indices
+QuantumEngine.Analysis.basin_lagrangian
 QuantumEngine.Analysis.elf
 QuantumEngine.Analysis.core_radii
 QuantumEngine.Analysis.ELFBasin

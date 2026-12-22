@@ -19,7 +19,7 @@ that commit.
 | `analysis/qtaim.rs:283-334` | Basins: each point climbs to its highest neighbor of 26, without dividing by the distance, and the end belongs to the nearest atom; points with ρ < 1e-6 are left out | Differs: the near-grid method is the default; the oracle's rule stays as `method = :grid_bader` |
 | `analysis/qtaim.rs:336-420` | Populations, volumes (all, ρ ≥ 0.001, ρ ≥ 0.002), dipoles, traceless quadrupoles, entropy; energy `−∫G` with the exact orbital kinetic energy density | Same |
 | `analysis/qtaim.rs:422-473` | `δ(A, B) = tr(P S_A P S_B)`, `λ(A) = ½ δ(A, A)` from the points with ρ > 1e-5, one in `n/200000` above 500,000 points | Same for a closed shell with every point; defect for an open shell (the total density is used) |
-| `analysis/qtaim.rs:475-498` | Lagrangian `−¼ ∫∇²ρ` with the Laplacian by differences on the grid | Not reported yet |
+| `analysis/qtaim.rs:475-498` | Lagrangian `−¼ ∫∇²ρ` with the Laplacian by differences on the grid | Differs: `basin_lagrangian`, the flux of the analytic `∇ρ` through the faces between the basins |
 | `analysis/qtaim.rs:504` | Charge `Z − N(A)`; the net charge is printed as if the molecule were neutral | Differs: the molecule's charge is reported |
 | `analysis/qtaim.rs:671-717` | Seeds: every inner point with ρ ≥ 1e-4 and `|∇ρ|² < 0.05`, and the midpoints of all pairs | Differs: the local minima of `|∇ρ|`, the nuclei and the midpoints first |
 | `analysis/qtaim.rs:719-745`, `:646-669` | Newton's method, 50 iterations, given up at a step above 0.5 bohr; Hessian by differences of the gradient (1e-4 bohr) | Differs: step length limited to 0.3 bohr, analytic Hessian |
@@ -51,6 +51,17 @@ Poincaré–Hopf sum is 1.
 | `water_rhf_631g_aimqb` | 0.15 | 3, 2, 0 | 10.0192 of 10 | O–H ρ 0.348857, ∇²ρ −1.672923; the two equivalent H hold 0.5361 and 0.5485 electrons |
 | `benzene_rhf_sto3g_aimqb` | 0.30 | 12, 12, 1 | 44.0689 of 42 | ring point ρ 0.023667; the six equivalent C hold 5.84 to 6.95 electrons |
 | `water_dimer_rhf_sto3g_aimqb` | 0.30 | 6, 5, 0 | 19.6414 of 20 | H···O ρ 0.022754, ∇²ρ 0.105995; three of the four H get no grid point at all |
+
+The Lagrangian of a basin whose surface has zero flux of `∇ρ` is 0. For O in water (RHF/6-31G, the geometry of `water_rhf_631g_aimqb`) the flux
+gives, in atomic units:
+
+| Spacing (bohr) | 0.20 | 0.15 | 0.10 | 0.075 |
+|---|---|---|---|---|
+| `:near_grid`, the default | −0.0252 | −0.0150 | −0.0131 | −0.0082 |
+| `:grid_bader`, the oracle's partition | 0.1033 | 0.1113 | 0.1185 | 0.1094 |
+
+With the oracle's partition it stays at about 0.11 at every spacing, a second and independent sign that this partition
+is biased, while that of the default falls from 0.025 to 0.008.
 
 At 0.30 bohr the basin numbers test the port of the oracle's ascent only; the critical points do not depend on the grid.
 `water_rhf_631g_cube` stores the header and every 97th value of the 40³ density cube.

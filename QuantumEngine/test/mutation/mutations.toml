@@ -3014,6 +3014,13 @@ find = "N == 1 && (traces ./= 2)"
 replace = "N == 1 && (traces ./= 4)"
 expect = "basins: h2"
 
+[[mutation]]
+name = "basins-lagrangian-box"
+file = "src/analysis/basins.jl"
+find = "inside && side == -1 && continue"
+replace = "(inside ? side == -1 : side == 1) && continue"
+expect = "basins: lagrangian"
+
 # The potential of a density at points.
 
 [[mutation]]

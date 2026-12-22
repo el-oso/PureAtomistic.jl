@@ -73,6 +73,41 @@
         end
         return vec(lap)
     end
+    # -¼ of the flux of ∇ρ through the face centers `X`, each with the area `A` and the outward normal ±e_a in `normal`.
+    flux(P, bs, X, normal, A) = [-normal[m][1] * A[m] * x[normal[m][2]] / 4 for (m, x) in enumerate(eachcol(evaluate_density((P,), bs, X; derivatives = 1, nworkers = workers()).grad[1]))]
+    # The Lagrangian of each label 1:natoms, from the six faces of the cell of every one of its points, those within a basin included
+    # only where the neighbor has another label.
+    function lagrangian(P, bs, p::BasinPartition)
+        g = p.grid
+        f = zeros(Int, g.n .+ 2)
+        f[2:(end - 1), 2:(end - 1), 2:(end - 1)] = permutedims(reshape(p.labels, reverse(g.n)), (3, 2, 1))
+        X, normal, A, atom = Vector{Float64}[], Tuple{Int, Int}[], Float64[], Int[]
+        for I in CartesianIndices(f), a in 1:3, s in (-1, 1)
+            f[I] == 0 && continue
+            e = [s * (k == a) for k in 1:3]
+            f[I + CartesianIndex(e...)] == f[I] && continue
+            push!(X, g.origin .+ (collect(Tuple(I)) .- 2 .+ e ./ 2) .* g.step)
+            push!(normal, (s, a))
+            push!(A, prod(g.step) / g.step[a])
+            push!(atom, f[I])
+        end
+        v = flux(P, bs, stack(X), normal, A)
+        return [sum(v[atom .== a]) for a in 1:p.natoms]
+    end
+    # -¼ of the flux out of the box of the cells of a grid, from its faces alone.
+    function box_flux(P, bs, g)
+        X, normal, A = Vector{Float64}[], Tuple{Int, Int}[], Float64[]
+        for a in 1:3, s in (-1, 1), c in CartesianIndices(ntuple(k -> k == a ? (1:1) : (1:g.n[k]), 3))
+            x = [k == a ? (s == 1 ? g.n[a] - 0.5 : -0.5) : c[k] - 1 for k in 1:3]
+            push!(X, g.origin .+ x .* g.step)
+            push!(normal, (s, a))
+            push!(A, prod(g.step) / g.step[a])
+        end
+        return sum(flux(P, bs, stack(X), normal, A))
+    end
+    # The partition with the points of no atom as one more region.
+    whole(p::BasinPartition{T}) where {T} = BasinPartition{T}([l == 0 ? p.natoms + 1 : l for l in p.labels], p.grid, p.method, p.natoms + 1)
+
     # The delocalization matrix of a closed shell of density `P`.
     closed_shell(P, S) = [tr(P * A * P * B) for A in S, B in S]
 
@@ -169,6 +204,78 @@ end
     @test_throws "analysis: the overlaps of 2 AOs over 2 atoms need 640 bytes, above memory_limit_bytes = 639" delocalization_indices(scf, bs, p; memory_limit_bytes = 639)
 end
 
+@testitem "basins: lagrangian" setup = [Fixtures, AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.Analysis: basin_lagrangian, basins, cube_grid, CubeGrid, evaluate_density
+    B = BasinRuns
+    mol = Fixtures.h2()
+    bs, scf = AnalysisRuns.rhf(:h2, mol, "sto-3g")
+    P = scf.density[1]
+    # Steps of three sizes, a box that cuts the density, and points of no atom inside it.
+    g = CubeGrid([-3.5, -3.0, -3.3], [0.31, 0.42, 0.37], (24, 19, 17))
+    p = basins(evaluate_density(scf, bs, g).rho[1], g, mol)
+    p.labels[1:40] .= 0
+    L = basin_lagrangian(scf, bs, p)
+    @test L isa Vector{Float64}
+    @test L ≈ B.lagrangian(P, bs, p) rtol = 1.0e-12
+    # All regions together have the surface of the box, by Gauss's theorem.
+    all_regions = basin_lagrangian(scf, bs, B.whole(p))
+    @test all_regions[1:2] == L
+    box = B.box_flux(P, bs, g)
+    println("basins: lagrangian: ", L, " box ", box, " sum minus box ", sum(all_regions) - box)
+    @test sum(all_regions) ≈ box rtol = 1.0e-11
+    @test abs(all_regions[3]) > 1.0e-9
+    # Two spin densities are added, and the number of workers does not matter.
+    @test basin_lagrangian((P / 2, P / 2), bs, p) == L
+    @test all(n -> basin_lagrangian(scf, bs, p; nworkers = n) == L, 1:min(4, Threads.nthreads(:default)))
+    need = (2 * 2^2 + 5 * 2 * 256) * 8
+    @test basin_lagrangian(scf, bs, p; memory_limit_bytes = need) == L
+    @test_throws "analysis: the flux of the density of 2 AOs on 1 workers needs $need bytes, above memory_limit_bytes = $(need - 1)" basin_lagrangian(scf, bs, p; memory_limit_bytes = need - 1)
+    @test_throws "got 3" basin_lagrangian((P, P, P), bs, p)
+    @test_throws "analysis: nworkers must be at least 1, got 0" basin_lagrangian(scf, bs, p; nworkers = 0)
+    one = basins(evaluate_density(scf, bs, g).rho[1], g, Molecule(mol.atoms[1:1]))
+    @test_throws "analysis: the partition is one into 1 atoms, but the basis has functions on more" basin_lagrangian(scf, bs, one)
+end
+
+# The expected values are those of a separate program.
+@testitem "basins: lagrangian of water" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.Analysis: basin_lagrangian, basins
+    B = BasinRuns
+    mol = B.water(1)
+    bs, scf = AnalysisRuns.rhf(:water_xz1, mol, "6-31g")
+    g, ρ = B.density(:water_xz1, mol, "6-31g", 0.15)
+    box = B.box_flux(scf.density[1], bs, g)
+    for (method, expected) in ((:near_grid, [-0.015029, 0.006913, 0.008718]), (:grid_bader, [0.111309, -0.05352, -0.057186]))
+        p = basins(ρ, g, mol; method, nworkers = B.workers())
+        L = basin_lagrangian(scf, bs, p; nworkers = B.workers())
+        println("basins: lagrangian of water: ", method, " ", L, " difference ", maximum(abs, L .- expected))
+        @test L ≈ B.lagrangian(scf.density[1], bs, p) atol = 1.0e-12
+        @test L ≈ expected atol = 1.0e-6
+        @test sum(basin_lagrangian(scf, bs, B.whole(p); nworkers = B.workers())) ≈ box atol = 1.0e-12
+    end
+end
+
+# The dividing plane of N2 against the planes of a grid that moves along the axis. At shift 0 it is midway between two of them.
+@testitem "basins: lagrangian of n2" tags = [:checks] setup = [Fixtures, AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.Analysis: CubeGrid, basin_lagrangian, basins, evaluate_density
+    B = BasinRuns
+    mol = Fixtures.n2()
+    bs, scf = AnalysisRuns.rhf(:n2, mol, "6-31g")
+    h, middle = 0.15, (mol.atoms[1].position + mol.atoms[2].position) / 2
+    shifts = [-0.4, -0.2, 0.0, 0.2, 0.4]
+    # Half the difference of the two atoms, which leaves out the flux through the box.
+    D = map(shifts) do s
+        g = CubeGrid(middle - h * [29.5, 29.5, 39.5 - s], fill(h, 3), (60, 60, 80))
+        L = basin_lagrangian(scf, bs, basins(evaluate_density(scf, bs, g; nworkers = B.workers()).rho[1], g, mol; nworkers = B.workers()); nworkers = B.workers())
+        println("basins: lagrangian of n2: shift ", s, " h: ", L)
+        (L[1] - L[2]) / 2
+    end
+    slope = sum(shifts .* D) / sum(abs2, shifts)
+    println("basins: lagrangian of n2: slope ", slope, " per h, largest deviation ", maximum(abs, D .- slope .* shifts))
+    @test abs(D[3]) < 1.0e-6
+    @test abs(slope) > 0.02
+    @test D ≈ slope .* shifts atol = 0.01 * abs(slope)
+end
+
 @testitem "basins: orientation" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
     B = BasinRuns
     for (k, near, grid) in ((1, 0.0091, 0.109), (2, 0.0054, 0.192))
@@ -214,7 +321,7 @@ end
 
 # The populations and integrals of the oracle's report test/oracle/captured/water_rhf_631g_aimqb.int, with its digits.
 @testitem "basins: oracle" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
-    using QuantumEngine.Analysis: BasinPartition, basins, basin_properties, cube_grid, delocalization_indices, evaluate_density
+    using QuantumEngine.Analysis: BasinPartition, basin_lagrangian, basins, basin_properties, cube_grid, delocalization_indices, evaluate_density
     B = BasinRuns
     mol = B.water(1)
     bs, scf = AnalysisRuns.rhf(:water_xz1, mol, "6-31g")
@@ -243,6 +350,9 @@ end
     L = [-sum(lap[p.labels .== a]) / 4 * prod(g.step) for a in 1:3]
     show_max("L", L, [1.121608e-1, -5.374845e-2, -5.754705e-2])
     @test L ≈ [1.121608e-1, -5.374845e-2, -5.754705e-2] atol = 1.0e-6
+    # The flux of the analytic gradient differs from it by the error of the differences.
+    show_max("L by the flux", basin_lagrangian(scf, bs, p), L)
+    @test basin_lagrangian(scf, bs, p) ≈ L atol = 1.0e-3 norm = v -> maximum(abs, v)
     # The oracle leaves the points with ρ ≤ 1e-5 out of the overlaps.
     inner = BasinPartition{Float64}([ρ > 1.0e-5 ? l : Int32(0) for (l, ρ) in zip(p.labels, fields.rho[1])], g, p.method, 3)
     show_max("lambda with every point", r.lambda, [8.1442, 0.12317, 0.1287])
