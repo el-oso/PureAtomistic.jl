@@ -1,7 +1,8 @@
 # Real-space analysis
 
-QuantumEngine finds the critical points of the density with their bond paths and computes HOMA; the
-other analyses of the density in real space (basins, ELF, NCI, IGMH, the dual descriptor) are not
+QuantumEngine finds the critical points of the density with their bond paths, divides the density into
+atomic basins with their integrals and the localization and delocalization indices, and computes HOMA;
+the other analyses of the density in real space (ELF, NCI, IGMH, the dual descriptor) are not
 written yet. This page records the oracle's analysis code and the data captured from it.
 
 ## The oracle's analysis code
@@ -17,7 +18,7 @@ that commit.
 | `analysis/qtaim.rs:283-334` | Basins: each point climbs to its highest neighbor of 26, without dividing by the distance, and the end belongs to the nearest atom; points with ρ < 1e-6 are left out | Differs: the near-grid method is the default; the oracle's rule stays as `method = :grid_bader` |
 | `analysis/qtaim.rs:336-420` | Populations, volumes (all, ρ ≥ 0.001, ρ ≥ 0.002), dipoles, traceless quadrupoles, entropy; energy `−∫G` with the exact orbital kinetic energy density | Same |
 | `analysis/qtaim.rs:422-473` | `δ(A, B) = tr(P S_A P S_B)`, `λ(A) = ½ δ(A, A)` from the points with ρ > 1e-5, one in `n/200000` above 500,000 points | Same for a closed shell with every point; defect for an open shell (the total density is used) |
-| `analysis/qtaim.rs:475-498` | Lagrangian `−¼ ∫∇²ρ` with the Laplacian by differences on the grid | Differs: analytic Laplacian |
+| `analysis/qtaim.rs:475-498` | Lagrangian `−¼ ∫∇²ρ` with the Laplacian by differences on the grid | Not reported yet |
 | `analysis/qtaim.rs:504` | Charge `Z − N(A)`; the net charge is printed as if the molecule were neutral | Differs: the molecule's charge is reported |
 | `analysis/qtaim.rs:671-717` | Seeds: every inner point with ρ ≥ 1e-4 and `|∇ρ|² < 0.05`, and the midpoints of all pairs | Differs: the local minima of `|∇ρ|`, the nuclei and the midpoints first |
 | `analysis/qtaim.rs:719-745`, `:646-669` | Newton's method, 50 iterations, given up at a step above 0.5 bohr; Hessian by differences of the gradient (1e-4 bohr) | Differs: step length limited to 0.3 bohr, analytic Hessian |

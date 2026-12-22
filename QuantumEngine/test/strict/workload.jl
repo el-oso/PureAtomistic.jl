@@ -3193,6 +3193,12 @@ function workload_analysis(io)
             An.bond_paths(cps, f, mol)
             An.poincare_hopf(cps)
             foreach(An.hydrogen_bond_energy, cps)
+            fields = An.evaluate_density(scf, bs, g; derivatives = 2, tau = true)
+            for method in (:near_grid, :grid_bader), n in (1, nw)
+                p = An.basins(sum(fields.rho), g, mol; method, nworkers = n)
+                An.basin_properties(fields, p, mol)
+                An.delocalization_indices(scf, bs, p; nworkers = n)
+            end
         end
         P = T[0.6 0.6; 0.6 0.6]
         b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
@@ -3200,6 +3206,10 @@ function workload_analysis(io)
         DFTm.density_hessian!(zeros(T, 6, 2), b, P)
         DFTm.density_fields!(zeros(T, 6, 2), b, P, false)
         ρ = An.evaluate_density((P,), bs, g).rho[1]
+        p = An.basins(ρ, g, mol)
+        fields = An.evaluate_density((P,), bs, g; derivatives = 2, tau = true)
+        An.grid_partition(-ρ, g, :near_grid; mask = ρ .>= T(1.0e-4))
+        An.grid_partition(view(ρ, 1:length(g)), g, :grid_bader; mask = fill(true, length(g)))
         An.write_cube(io, mol, g, ρ)
         mktempdir() do dir
             path = joinpath(dir, "h2.cube")
@@ -3229,6 +3239,14 @@ function workload_analysis(io)
                 () -> An.bond_paths(An.critical_points(An.DensityAt((P,), bs), mol; tol = 1.0e-5), An.DensityAt((P,), bs), mol; max_steps = -1),
                 () -> An.bond_paths(An.critical_points(An.DensityAt((P,), bs), mol; tol = 1.0e-5), An.DensityAt((P,), bs), Molecule([Atom("H@", T[0, 0, 0])])),
                 () -> An.critical_points(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, mol; memory_limit_bytes = 1),
+                () -> An.grid_partition(ρ, g, :other; mask = trues(length(g))), () -> An.grid_partition(ρ, g, :near_grid; mask = trues(1)),
+                () -> An.grid_partition(ρ .* T(NaN), g, :near_grid; mask = trues(length(g))), () -> An.basins(ρ[1:2], g, mol),
+                () -> An.basins(ρ, g, Molecule([Atom("H@", T[0, 0, 0])])), () -> An.BasinPartition{T}(p.labels[1:1], g, :near_grid, 2),
+                () -> An.basin_properties(fields, p, cc), () -> An.basin_properties(An.evaluate_density((P,), bs, X; tau = true), p, mol),
+                () -> An.basin_properties(An.evaluate_density((P,), bs, g), p, mol),
+                () -> An.basin_properties(An.evaluate_density((P .* T(1.0e-3),), bs, g; tau = true), p, mol),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p; memory_limit_bytes = 1),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
                 () -> An.homa(cc; bonds = [(1, 7)]), () -> An.homa(cc; bonds = [(2, 2)]), () -> An.homa(cc; bonds = [(1, 2, 3)]),
                 () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("H@", T[1, 0, 0])]); bonds = [(1, 2)]),
             )

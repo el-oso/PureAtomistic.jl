@@ -52,14 +52,18 @@ function _check_workers(nworkers::Integer)
     return nothing
 end
 
-# The chunks 1 to `nw` of `job`, each on its own thread.
-function _run_job(job::J, nw::Int) where {J}
+# The chunks 1 to `nw` of `job`, each on its own thread, in each of the `phases` one after the other.
+function _run_job(job::J, nw::Int, phases::Int = 1) where {J}
     if nw == 1
-        chunk!(job, 1, 1)
+        for phase in 1:phases
+            chunk!(job, phase, 1)
+        end
     else
         pool = ChunkWorkers{J}(nw)
         try
-            run_chunks!(pool, job, 1, nw)
+            for phase in 1:phases
+                run_chunks!(pool, job, phase, nw)
+            end
         catch err
             # The exception of the block, not the task wrapper around it.
             throw(err isa TaskFailedException ? err.task.result : err)

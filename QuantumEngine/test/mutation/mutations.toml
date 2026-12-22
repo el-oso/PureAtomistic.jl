@@ -5,6 +5,7 @@
 # [tests] maps each mutated source file to the test files (names in QuantumEngine/test/) that hold the
 # items the `expect` of its entries names; see run.jl.
 [tests]
+"src/analysis/basins.jl" = ["analysis_basins_tests.jl"]
 "src/analysis/cube.jl" = ["analysis_cube_tests.jl"]
 "src/analysis/density.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
@@ -2825,3 +2826,17 @@ file = "src/dft/xc_second.jl"
 find = "w.KZ[q + 10, ix] = wp * _dv_tau(o, 2, p, ρ1, σ1, τ1, fam)"
 replace = "w.KZ[q + 10, ix] = zero(T)"
 expect = "xc hessian fixed: unrestricted tpss"
+
+[[mutation]]
+name = "basins-correction-dropped"
+file = "src/analysis/basins.jl"
+find = "off = correction + (s - move)"
+replace = "off = s - move"
+expect = "basins: plane"
+
+[[mutation]]
+name = "basins-closed-shell-factor"
+file = "src/analysis/basins.jl"
+find = "N == 1 && (traces ./= 2)"
+replace = "N == 1 && (traces ./= 4)"
+expect = "basins: h2"
