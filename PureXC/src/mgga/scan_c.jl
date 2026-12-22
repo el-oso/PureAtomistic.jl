@@ -103,6 +103,7 @@ end
 # ε_c¹·(1 − f_c) + ε_c⁰·f_c (`_scan_switch_pair`). Near full polarization ε_c⁰ (∝ 1 − ζ¹²) is far
 # below ε_c¹, and where f_c is near 1 the form ε_c¹ + f_c·(ε_c⁰ − ε_c¹) leaves a rounding of ε_c¹.
 @inline function _scan_c_mix(c, εL, φ3, iφ3, t2, s2, rs, r, Gc, t, u, a0, X)
+    # The argument is the z of `_pbe_y` in `pbe_c.jl`: inside the domain of `fast_expm1` by the largest accepted density.
     w1 = fast_expm1(-(εL * iφ3) * c.iγ)
     β = (c.β0 * (1 + c.βa * rs)) / (1 + c.βb * rs)
     y = (4 * β) * t2 / (c.γ * w1)

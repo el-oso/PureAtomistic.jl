@@ -12,7 +12,8 @@ Modified Perdew–Wang 1991 exchange, Libxc's `gga_x_mpw91`, with the enhancemen
 per spin channel. `b`, `c` and `β` are in the number type `T`; the exponent `d` and the thresholds
 are in its value type `V` (`T` itself, or the coefficient type of a `Taylor` number type, so that
 `b`, `c` or `β` can be a series variable; a plain parameter given for a `Taylor` number type is a
-constant series), as is `C_x` = (3/4)(6/π)^(1/3). Built by [`mpw91_x`](@ref).
+constant series), as is `C_x` = (3/4)(6/π)^(1/3). `d` must be between 0 and 4, which keeps the power of p in the
+domain of `fast_exp`; it is not checked, because the constructor runs in the point loop. Built by [`mpw91_x`](@ref).
 """
 struct MPW91Exchange{T, V} <: AbstractGGA{T}
     b::T
@@ -175,9 +176,10 @@ end
     t = fast_exp((h - 1) * fast_log(max(p0, floatmin(T))))
     return compose(p, _mpw91_pow_coefficients(t, p0, h, Val(K)), one(T))
 end
+# Of a number: p·p^(d/2 − 1), whose exponent stays in the domain of `fast_exp` down to p = floatmin, as d/2·log p does not.
 @inline function _mpw91_pow(f::MPW91Exchange, p::Real)
     h = convert(typeof(p), f.d) / 2
-    return ifelse(p > 0, fast_exp(h * fast_log(max(p, floatmin(typeof(p))))), zero(p))
+    return p * fast_exp((h - 1) * fast_log(max(p, floatmin(typeof(p)))))
 end
 
 @generated function _mpw91_pow_coefficients(t::T, p0::T, h::T, ::Val{K}) where {T, K}

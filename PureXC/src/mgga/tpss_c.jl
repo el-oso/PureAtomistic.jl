@@ -125,6 +125,7 @@ end
     ε = εm + dpw
     z = -ε / (γ * φ3)
     zm = εm * -inv(γ * φm3)
+    # Each at most the z of `_pbe_y`: inside the domain of the fast exponentials by the largest accepted density.
     dz = (-dpw * φm3 + εm * dφ3) / ((γ * φ3) * φm3)
     E, Em = fast_expm1(z), fast_expm1(zm)
     dE = fast_exp(zm) * fast_expm1(dz)

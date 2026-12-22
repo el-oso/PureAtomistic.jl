@@ -417,6 +417,19 @@ end
             @test abs(PureTaylor.value(e) - PureTaylor.value(eb)) <= N_B * eps() * abs(PureTaylor.value(eb))
         end
     end
+    # Far out in Φ, where the exponent of the gradient term is −15091, −2276, −473 and −121, below the domain of `fast_exp`: the term is 0 to every digit of the
+    # energy, which is that of the uniform gas. Bound (b), as above.
+    for T in (Float64, Float32), (n, σ) in (T === Float64 ? ((1.0e-4, 1.0), (1.0e-10, 1.0e-16)) : ((1.0f-6, 1.0f-8), (1.0f-12, 4.0f-24)))
+        d, D = p86_c(T), p86_c(BigFloat)
+        rest = names[2:end]
+        v, vb = variable(Val(1), Val(1), Val(1), d.a), variable(Val(1), Val(1), Val(1), big(d.a))
+        f = PureXC.P86Correlation{typeof(v)}(v, map(x -> getfield(d, x), rest)..., d.pz, d.thresholds)
+        fb = PureXC.P86Correlation{typeof(vb)}(vb, map(x -> big(getfield(d, x)), rest)..., D.pz, PureXC._thresholds_in(BigFloat, d.thresholds))
+        e, eb = energy_density(f, n, σ), energy_density(fb, big(n), big(σ))
+        tol = N_B * eps(T) * abs(PureTaylor.value(eb))
+        @test abs(PureTaylor.value(e) - PureTaylor.value(eb)) <= tol
+        @test abs(PureTaylor.coefficient(e, (1,)) - PureTaylor.coefficient(eb, (1,))) <= tol
+    end
     @test_throws "xc: xc_derivatives needs a functional whose number type is not a Taylor" xc_derivatives(build(Float64, 1, variable(Val(1), Val(1), Val(1), 0.001667)), Val(1), 0.3, 0.1)
 end
 

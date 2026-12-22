@@ -11,6 +11,7 @@ C(n) = a + (b + α r_s + β r_s²)/(1 + γ r_s + δ r_s² + 10⁴β r_s³) and �
 value type `V` (`T` itself, or the coefficient type of a `Taylor` number type, so that a parameter
 can be a series variable; a plain parameter given for a `Taylor` number type is a constant series).
 The ε_ζ of rule 4, in f(ζ) and in d(ζ), is `thresholds.zeta`; the thresholds of `pz` are not used.
+No parameter may be negative, which would make exp(−Φ) grow out of the domain of `fast_exp`; it is not checked, because the constructor runs in the point loop.
 Built by [`p86_c`](@ref).
 """
 struct P86Correlation{T, V} <: AbstractGGA{T}
@@ -197,11 +198,13 @@ end
 
 # The gradient term in the form its Φ selects: (E1) where Φ ≤ 50; exp(L) above, L = ln σ_tot + ln C
 # − ln d − (4/3) ln n − Φ (spec section 7, Limits, form 2 with M = 0). The array path forms the
-# term with its scaling 2^(−M) in `_p86_scaled`.
+# term with its scaling 2^(−M) in `_p86_scaled`. σ has no upper limit, so L has no lower one: below the domain of `fast_exp`
+# the term is 0 to every digit of the energy. The derivatives in the density and σ, to which the term can be the only contribution, come from `_p86_scaled`.
 @inline function _p86_term_either(p)
     R = typeof(value(p.Φ))
     value(p.Φ) <= _p86_phi_split(R) && return p.g * (p.K * fast_exp(-p.Φ))
-    return fast_exp(_p86_log_term(p))
+    L, D = _p86_log_term(p), _seed_exp_bound(R)
+    return ifelse(value(L) < -D, zero(L), fast_exp(_raise(L, -D)))
 end
 
 # L = ln T of the gradient term: ln σ_tot + ln C + ln(1/d) + 4 ln m − Φ, m = n^(−1/3).

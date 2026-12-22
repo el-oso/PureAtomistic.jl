@@ -189,7 +189,8 @@ end
 end
 
 # t² = (σ·q)·q/φ² with q = n^(−7/6)·√c, z = −ε_c/(γφ³), E = e^z − 1, e^(−z), e^(−z) − 1, whether
-# z > 1, 1/E (from e^(−z) where z > 1) and y = A·t² = (β/γ)·(1/E)·t² of `_pbe_H`, at φ² and φ³.
+# z > 1, 1/E (from e^(−z) where z > 1) and y = A·t² = (β/γ)·(1/E)·t² of `_pbe_H`, at φ² and φ³. z grows as ln n: with the published γ it is at most 92.1
+# in Float64 and 12.7 in Float32 at the largest accepted density, inside the domain of `fast_exp`; another γ must be at least 0.005.
 @inline function _pbe_y(f::PBECorrelation, n, φ2, φ3, σ, ε)
     R = typeof(value(n))
     c = _pbe_c_t2_coefficient(R)
@@ -544,7 +545,7 @@ end
     σ > st || return st
     ε = convert(R, eps())
     γφ3 = convert(R, value(f.γ)) * φ^3
-    z = -ε / γφ3
+    z = -ε / γφ3    # inside the domain of `fast_expm1` by the largest accepted density, as in `_pbe_y`
     y = convert(R, value(f.β)) / convert(R, value(f.γ)) / fast_expm1(z) * (σ / st)
     y > 1 || return st
     B = convert(R, value(f.B))

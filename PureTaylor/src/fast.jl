@@ -172,7 +172,8 @@ end
 """
     fast_exp(x)
 
-`eˣ`. Domain: `|x| ≤ 700` for `Float64`, `|x| ≤ 85` for `Float32`. Other `Real`s use Base's `exp`.
+`eˣ`. Domain: `|x| ≤ 700` for `Float64`, `|x| ≤ 85` for `Float32`, unchecked. Outside it the result can be wrong
+without an error, of any size and sign, so the caller bounds `x`, or takes `exp`. Other `Real`s use Base's `exp`.
 """
 @inline function fast_exp(x::_FastFloat)
     p, twok = _exp_reduce(x)
@@ -183,8 +184,8 @@ fast_exp(x::Real) = exp(x)
 """
     fast_expm1(x)
 
-`eˣ - 1`, accurate for small `x`. Domain: `|x| ≤ 700` for `Float64`, `|x| ≤ 85` for `Float32`. Other
-`Real`s use Base's `expm1`.
+`eˣ - 1`, accurate for small `x`. Domain: `|x| ≤ 700` for `Float64`, `|x| ≤ 85` for `Float32`, unchecked. Outside it
+the result can be wrong without an error, as that of [`fast_exp`](@ref). Other `Real`s use Base's `expm1`.
 """
 @inline function fast_expm1(x::T) where {T <: _FastFloat}
     # eˣ - 1 = 2ᵏ·expm1(r) + (2ᵏ - 1).
@@ -315,7 +316,7 @@ with `1 + value(a)` normal for `Float32` and `Float64`, unchecked.
     fast_exp(a::Taylor)
 
 The series of `eᵃ`, with its value from the scalar `fast_exp`. Domain: `|value(a)| ≤ 700` for
-`Float64`, `|value(a)| ≤ 85` for `Float32`, unchecked.
+`Float64`, `|value(a)| ≤ 85` for `Float32`, unchecked: outside it every coefficient can be wrong without an error.
 """
 # Inlined, like `*` (arith.jl). On the point loop of PureXC, `pbe_c` with these two hints, against
 # without them, takes (ns per point) 23% longer at order 0 in Float64 and 4% to 8% less at orders 0
@@ -328,7 +329,7 @@ The series of `eᵃ`, with its value from the scalar `fast_exp`. Domain: `|value
 
 The series of `eᵃ - 1`, with its value from the scalar `fast_expm1` and the higher coefficients from
 the scalar `fast_exp`. Domain: `|value(a)| ≤ 700` for `Float64`, `|value(a)| ≤ 85` for `Float32`,
-unchecked.
+unchecked: outside it every coefficient can be wrong without an error.
 """
 # Inlined together with `fast_exp`, for the measured trade-off stated there.
 @inline fast_expm1(a::Taylor) = _exp_taylor(a, fast_expm1(value(a)), fast_exp(value(a)))

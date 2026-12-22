@@ -388,6 +388,18 @@ end
             @test abs(PureTaylor.value(e) - PureTaylor.value(eb)) <= 1000 * eps() * abs(PureTaylor.value(eb))
         end
     end
+    # Without a gradient σ is raised to its floor, where d/2·log p is below the domain of `fast_exp` (except in Float64 at n = 1); against BigFloat with the same
+    # floor. Bound (b): 1000 eps, that of the points above.
+    for (T, ns) in ((Float32, (1.0f0, 1.0f-3, 1.0f-6)), (Float64, (1.0, 2.0e47))), n in ns
+        d = mpw91_x(T)
+        v, vb = variable(Val(1), Val(1), Val(1), d.b), variable(Val(1), Val(1), Val(1), big(d.b))
+        e = energy_density(PureXC.MPW91Exchange{typeof(v)}(v, d.c, d.d, d.β, d.thresholds), n, zero(T))
+        fb = PureXC.MPW91Exchange{typeof(vb)}(vb, big(d.c), big(d.d), big(d.β), PureXC._thresholds_in(BigFloat, d.thresholds))
+        eb = energy_density(fb, big(n), big(0.0))
+        value, slope = PureTaylor.value(eb), PureTaylor.coefficient(eb, (1,))
+        @test abs(PureTaylor.value(e) - value) <= 1000 * eps(T) * abs(value)
+        @test abs(PureTaylor.coefficient(e, (1,)) - slope) <= 1000 * eps(T) * (abs(slope) + abs(value))
+    end
     @test_throws "xc: xc_derivatives needs a functional whose number type is not a Taylor" xc_derivatives(build(1, variable(Val(1), Val(1), Val(1), 0.00426)), Val(1), 0.3, 0.1)
 end
 

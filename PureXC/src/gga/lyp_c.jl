@@ -8,7 +8,8 @@ Lee–Yang–Parr correlation, Libxc's `gga_c_lyp`, with the parameters `a`, `b`
 number type `T` and the thresholds in its value type (`T` itself, or the coefficient type of a
 `Taylor` number type, so that a parameter can be a series variable). A plain parameter given for a
 `Taylor` number type is a constant series. The `ε_ζ` of the thresholds is stored and not used: the
-energy has no factor (1 ± ζ)^p (rule 4 of the spec). Built by [`lyp_c`](@ref PureXC.lyp_c).
+energy has no factor (1 ± ζ)^p (rule 4 of the spec). `c` must not be negative, which would make
+exp(−c·n^(−1/3)) grow out of the domain of `fast_exp`; it is not checked, because the constructor runs in the point loop. Built by [`lyp_c`](@ref PureXC.lyp_c).
 """
 struct LYPCorrelation{T, V} <: AbstractGGA{T}
     a::T
