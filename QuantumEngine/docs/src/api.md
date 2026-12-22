@@ -658,6 +658,10 @@ QuantumEngine.Vibrations.ir_intensities
 QuantumEngine.Vibrations.IR_KM_PER_MOL
 QuantumEngine.Vibrations.ts_from_input
 QuantumEngine.Vibrations.irc_from_input
+QuantumEngine.Vibrations.freq_from_input
+QuantumEngine.Vibrations.write_frequency_table
+QuantumEngine.Vibrations.write_thermo_report
+QuantumEngine.Vibrations.write_ir_table
 ```
 
 ## Real-space analysis

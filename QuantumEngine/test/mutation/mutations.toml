@@ -92,6 +92,7 @@
 "src/units/Units.jl" = ["units_tests.jl"]
 "src/vibrations/analysis.jl" = ["vibrations_analysis_tests.jl"]
 "src/vibrations/hessian.jl" = ["vibrations_hessian_tests.jl"]
+"src/vibrations/input.jl" = ["vibrations_input_tests.jl"]
 "src/vibrations/ir.jl" = ["vibrations_ir_tests.jl"]
 "src/vibrations/scf.jl" = ["vibrations_scf_tests.jl"]
 "src/vibrations/thermo.jl" = ["vibrations_thermo_tests.jl"]
@@ -3145,3 +3146,82 @@ file = "src/analysis/elf.jl"
 find = "return best > 0 && norm("
 replace = "return best > 0 && 2 * norm("
 expect = "elf: basin kinds"
+
+# The frequency input path and the oracle's tables.
+
+[[mutation]]
+name = "freq-table-labels-swapped"
+file = "src/vibrations/input.jl"
+find = "return ν < 0 ? \"Im    \" : \"Vib   \""
+replace = "return ν < 0 ? \"Vib   \" : \"Im    \""
+expect = "tables: oracle bytes"
+
+[[mutation]]
+name = "freq-table-imaginary-threshold"
+file = "src/vibrations/input.jl"
+find = "ν[i] < -MODE_TR_CM1 && (nimag += 1)"
+replace = "ν[i] < 0 && (nimag += 1)"
+expect = "tables: oracle bytes"
+
+[[mutation]]
+name = "freq-thermo-kcal-dropped"
+file = "src/vibrations/input.jl"
+find = "fmt_fixed(E * THERMO_KCAL_PER_HARTREE, 12, 3)"
+replace = "fmt_fixed(E, 12, 3)"
+expect = "tables: oracle bytes"
+
+[[mutation]]
+name = "freq-thermo-pressure-in-pa"
+file = "src/vibrations/input.jl"
+find = "fmt_fixed(th.pressure / ATM_PA, 10, 2), \" atm   "
+replace = "fmt_fixed(th.pressure, 10, 2), \" atm   "
+expect = "tables: oracle bytes"
+
+[[mutation]]
+name = "freq-ir-keeps-low-modes"
+file = "src/vibrations/input.jl"
+find = "(iszero(vib[i]) || ν[i] < MODE_TR_CM1) && continue"
+replace = "iszero(vib[i]) && continue"
+expect = "tables: oracle bytes"
+
+[[mutation]]
+name = "freq-scf-tolerance-loosened"
+file = "src/vibrations/input.jl"
+find = "const FREQ_SCF_TOL = 1.0e-10"
+replace = "const FREQ_SCF_TOL = 1.0e-6"
+expect = "freq from input: h2"
+
+[[mutation]]
+name = "freq-masses-not-averaged"
+file = "src/vibrations/input.jl"
+find = "analyze(hr, at; average_masses = true)"
+replace = "analyze(hr, at; average_masses = false)"
+expect = "freq from input: h2"
+
+[[mutation]]
+name = "freq-symmetry-number-ignored"
+file = "src/vibrations/input.jl"
+find = "P_atm = inp.pressure, symmetry_number = inp.symmetry_number)"
+replace = "P_atm = inp.pressure, symmetry_number = 1.0)"
+expect = "freq from input: h2"
+
+[[mutation]]
+name = "freq-optimization-steps-ignored"
+file = "src/vibrations/input.jl"
+find = "max_steps = inp.max_iterations, grad_tol = 5.0e-4"
+replace = "max_steps = 100, grad_tol = 5.0e-4"
+expect = "freq from input: errors"
+
+[[mutation]]
+name = "freq-unconverged-optimization-continues"
+file = "src/vibrations/input.jl"
+find = "res.converged ||"
+replace = "true ||"
+expect = "freq from input: errors"
+
+[[mutation]]
+name = "freq-optfreq-log-truncated"
+file = "src/vibrations/input.jl"
+find = "open(logfile, optfreq ? \"a\" : \"w\") do io"
+replace = "open(logfile, \"w\") do io"
+expect = "freq from input: h2"

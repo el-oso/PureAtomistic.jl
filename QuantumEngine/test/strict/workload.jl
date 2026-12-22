@@ -3218,6 +3218,49 @@ function workload_vibrations(io, water)
     return nothing
 end
 
+# The tables of the frequency run in Float64 and Float32, and the run of `freq` and `optfreq` inputs with their
+# errors.
+function workload_frequency_input()
+    Vb = QuantumEngine.Vibrations
+    for T in (Float64, Float32)
+        ν = T[-1200, 30, 1500, 3650]
+        va = Vb.VibrationalAnalysis{T}(ν, zeros(T, 9, 4), ones(T, 4), ones(T, 3), false, zeros(T, 5), Symmetric(zeros(T, 9, 9)))
+        th = Vb.Thermochemistry{T}(298.15, 101325, -0.02, -74.9, -74.8, -74.95, (trans = T(144), rot = T(28), vib = T(0.003), elec = T(0), total = T(173)))
+        io = IOBuffer()
+        Vb.write_frequency_table(io, va)
+        Vb.write_thermo_report(io, th)
+        Vb.write_ir_table(io, va, T[1, 2, 3, 4])
+        try
+            Vb.write_ir_table(io, va, T[1])
+        catch err
+            err isa DimensionMismatch || rethrow()
+            showerror(io, err)
+        end
+    end
+    mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        text = "run_mode freq\nsymmetry_number 2\ngeometry bohr\nH 0 0 -0.673\nH 0 0 0.673\nend\nbasis sto-3g\nmethod hf\n"
+        write(path, text)
+        Vb.freq_from_input(path)
+        Vb.freq_from_input(path; output = joinpath(dir, "b.log"), nworkers = 2)
+        write(path, replace(text, "run_mode freq" => "run_mode optfreq\nmax_iterations 30"))
+        Vb.freq_from_input(path)
+        stalled = replace(text, "run_mode freq" => "run_mode optfreq\nmax_iterations 4", "0.673" => "0.9")
+        for (changed, kw) in (
+                (text, (; output = path)), (replace(text, "run_mode freq" => "run_mode single_point"), (;)),
+                (replace(text, "method hf" => "method mp2"), (;)), (replace(text, "method hf" => "method hf\ndensity_fitting true"), (;)), (stalled, (;)),
+            )
+            write(path, changed)
+            try
+                Vb.freq_from_input(path; kw...)
+            catch err
+                err isa Union{ArgumentError, QuantumEngine.Errors.NotImplemented, QuantumEngine.Errors.OptimizationFailed} || rethrow()
+            end
+        end
+    end
+    return nothing
+end
+
 # The grids, the density evaluators and the cube files of `Analysis` in Float64 and Float32, with the
 # errors.
 function workload_analysis(io)
@@ -3550,6 +3593,7 @@ function run_workload()
     part("8", workload_part_8, Integrals, SCFm, d, data, io, lg, m, w, water)
     part("geometry", workload_geometry, io, water)
     part("vibrations", workload_vibrations, io, water)
+    part("frequency_input", workload_frequency_input)
     part("analysis", workload_analysis, io)
     part("geometry_input", workload_geometry_input)
     part("dynamics", workload_dynamics, io)

@@ -29,9 +29,11 @@ using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, XCTerm, exact_exchange
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _method_for, unsolvated
-using ..Geometry: Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
+using ..Geometry: Geometry, Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
 using ..Input: Input
-using ..IO: check_outputs, log_path, output_base
+using ..IO: check_outputs, fmt_fixed, fmt_int, fmt_str, log_path, output_base
+using ..Errors: OptimizationFailed
+using ..SCF: SCF, SCFOptions
 
 include("types.jl")
 include("masses.jl")
@@ -50,6 +52,7 @@ export analyze, FREQ_CM1
 export thermochemistry
 export ir_intensities, IR_KM_PER_MOL
 export ts_from_input, irc_from_input
+export freq_from_input, write_frequency_table, write_thermo_report, write_ir_table
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

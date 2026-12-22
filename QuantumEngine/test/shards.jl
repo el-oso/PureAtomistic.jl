@@ -24,7 +24,7 @@ const SHARDS = [
             "scf_input_tests.jl", "scf_newton_tests.jl", "scf_options_tests.jl", "scf_orthogonal_tests.jl", "scf_population_tests.jl", "scf_response_tests.jl", "scf_restart_tests.jl",
             "scf_rhf_tests.jl", "scf_ri_tests.jl", "scf_rohf_tests.jl", "scf_roks_tests.jl", "scf_sad_tests.jl", "scf_smearing_tests.jl",
             "scf_stability_tests.jl", "scf_stabilize_tests.jl", "scf_threads_tests.jl", "scf_uhf_tests.jl", "second_derivatives_tests.jl",
-            "shards_tests.jl", "solvation_cavity_tests.jl", "solvation_cpcm_tests.jl", "solvation_fock_tests.jl", "solvation_gradient_tests.jl", "solvation_input_tests.jl", "solvation_oracle_tests.jl", "solvation_smd_tests.jl", "solvents_tests.jl", "special_tests.jl", "strict_tests.jl", "system_tests.jl", "trim_tests.jl", "units_tests.jl", "vibrations_analysis_tests.jl", "vibrations_hessian_tests.jl", "vibrations_ir_tests.jl", "vibrations_thermo_tests.jl", "vibrations_types_tests.jl",
+            "shards_tests.jl", "solvation_cavity_tests.jl", "solvation_cpcm_tests.jl", "solvation_fock_tests.jl", "solvation_gradient_tests.jl", "solvation_input_tests.jl", "solvation_oracle_tests.jl", "solvation_smd_tests.jl", "solvents_tests.jl", "special_tests.jl", "strict_tests.jl", "system_tests.jl", "trim_tests.jl", "units_tests.jl", "vibrations_analysis_tests.jl", "vibrations_hessian_tests.jl", "vibrations_input_tests.jl", "vibrations_ir_tests.jl", "vibrations_thermo_tests.jl", "vibrations_types_tests.jl",
             "vendored_tests.jl", "vibrations_probe_tests.jl", "vibrations_scf_tests.jl", "vibrations_ts_input_tests.jl", "xyz_tests.jl", "yaml_tests.jl",
         ],
     ),

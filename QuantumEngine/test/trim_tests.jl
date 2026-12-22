@@ -1027,3 +1027,16 @@
         optimize_bfgs_constrained(TrimQuad, Mol, CS64),
     )
 end
+
+# The frequency run of an input file, validated on its own: its SCF, Hessian and optimization roots are
+# not among the entry points of the block above.
+@testitem "TrimCheck: freq_from_input" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            freq_kw(path, output, nworkers) = QuantumEngine.Vibrations.freq_from_input(path; output, nworkers)
+        end,
+        freq_kw(String, String, Int),
+    )
+end
