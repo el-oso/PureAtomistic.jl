@@ -144,10 +144,7 @@ end
         @test_throws "geometry: neb_from_input needs a product_geometry block" neb_from_input(path)
         @test_throws "geometry: nworkers must be at least 1" optimize_from_input(path; nworkers = 0)
     end
-end
-
-@testitem "optimize from input: keeps its input" begin
-    using QuantumEngine.Geometry: optimize_from_input
+    # No file of a run replaces its input.
     mktempdir() do dir
         # A molecule file is an input; the trajectory has the log's name with the extension `.xyz`.
         path, text = joinpath(dir, "m.xyz"), "2\nh2\nH 0 0 0\nH 0 0 0.8\n"

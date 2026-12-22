@@ -205,7 +205,7 @@ end
 
 @testitem "cp: atom" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: critical_points, bond_paths, DensityAt, poincare_hopf
-    for (name, mol, run) in ((:h, Fixtures.h_atom(), AnalysisRuns.uhf), (:ne, Molecule([Atom("Ne", [0.1, -0.2, 0.3])]), AnalysisRuns.rhf))
+    for (name, mol, run) in ((:h, Fixtures.h_atom(), AnalysisRuns.uhf), (:ne_shifted, Molecule([Atom("Ne", [0.1, -0.2, 0.3])]), AnalysisRuns.rhf))
         bs, scf = run(name, mol, "sto-3g")
         r = critical_points(scf, bs, mol)
         p = only(r.points)
