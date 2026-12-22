@@ -1,0 +1,25 @@
+format = 1
+name = "mvs_x"
+libxc = "mgga_x_mvs"
+id = 257
+frame = "mgga_x"
+[source]
+doi = ["10.1073/pnas.1423145112"]
+checked = "libxc"
+[params]
+e1 = "-1.6665"
+c1 = "0.7438"
+k0 = "0.174"
+b = "0.0233"
+a0 = "0"
+[define]
+f = "(1 - alpha) / ((1 + e1 * alpha^2)^2 + c1 * alpha^4)^(1//4)"
+F = "(1 + k0 * f) / (1 + b * s^4)^(1//8)"
+[result]
+enhancement = "(1 - a0) * F"
+[exact_exchange]
+alpha = "a0"
+[variant.mvsh_x]
+libxc = "hyb_mgga_x_mvsh"
+id = 474
+a0 = "0.25"

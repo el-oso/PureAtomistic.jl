@@ -1,0 +1,32 @@
+format = 1
+name = "rppscan_c"
+libxc = "mgga_c_rppscan"
+id = 649
+frame = "general"
+use = ["scan_e0_c"]
+[source]
+doi = ["10.1063/5.0073623"]
+checked = "libxc"
+[constants]
+b1c = "0.0285764"
+b2c = "0.0889"
+b3c = "0.125541"
+chi = "0.12802585262625815"
+Gz = "2.363"
+[params]
+c2c = "1.5"
+dc = "0.7"
+eta = "0.001"
+[params.arrays]
+cf = ["1", "-0.64", "-0.4352", "-1.535685604549", "3.061560252175", "-1.915710236206", "0.516884468372", "-0.051848879792"]
+[define]
+ar = "(tau - tau_w) / (tau_tf_a + tau_tf_b + eta * tau_w)"
+f = "ifelse(ar <= 5//2, poly(min(ar, 5//2), cf), -dc * exp(c2c / (1 - max(ar, 5//2))))"
+e0lda = "-b1c / (1 + b2c * sqrt(rs) + b3c * rs)"
+Gc = "(1 - Gz * (((1 + zeta)^(4//3) + (1 - zeta)^(4//3)) / 2 - 1)) * (1 - zeta^12)"
+w0 = "expm1(-e0lda / b1c)"
+ginf = "1 / (1 + 4 * chi * s^2)^(1//4)"
+H0 = "b1c * log(1 + w0 * (1 - ginf))"
+e0 = "(e0lda + H0) * Gc"
+[result]
+energy_per_particle = "scan_e0_c + f * (e0 - scan_e0_c)"

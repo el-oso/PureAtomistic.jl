@@ -1,0 +1,17 @@
+format = 1
+name = "ecmv92_x"
+libxc = "gga_x_ecmv92"
+id = 215
+frame = "gga_x"
+[source]
+doi = ["10.1007/BF01436696"]
+checked = "libxc"
+[params]
+a1 = "27.8428"
+a2 = "11.7683"
+b1 = "27.5026"
+b2 = "5.7728"
+[define]
+F = "(1 + a1 * s^2 + a2 * s^4) / (1 + b1 * s^2 + b2 * s^4)"
+[result]
+enhancement = "F"

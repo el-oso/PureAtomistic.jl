@@ -1,0 +1,30 @@
+format = 1
+name = "ms2b_x"
+libxc = "mgga_x_ms2b"
+id = 300
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevB.99.041119"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+[params]
+kappa = "0.504"
+c = "0.14607"
+b = "(27 * 4 - 9) / 64"
+[define]
+F1 = "1 + kappa - kappa^2 / (kappa + mu * s^2)"
+F0 = "1 + kappa - kappa^2 / (kappa + mu * s^2 + c)"
+beta = "alpha / (alpha + 5 * s^2 / 3 + 1)"
+f = "(1 - (2 * beta)^2)^3 / (1 + (2 * beta)^3 + b * (2 * beta)^6)"
+F = "F1 + f * (F0 - F1)"
+[result]
+enhancement = "F"
+[variant.ms2bs_x]
+libxc = "mgga_x_ms2bs"
+id = 301
+doi = []
+checked = "libxc"
+kappa = "0.6263"
+c = "0.12268"
+b = "4.3011"

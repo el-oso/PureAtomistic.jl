@@ -1,0 +1,33 @@
+format = 1
+name = "lak_x"
+libxc = "mgga_x_lak"
+id = 342
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevLett.133.136402"]
+checked = "libxc"
+[constants]
+h0 = "1.174"
+mua = "-(97 + 3 * h0 + sqrt((3 * h0)^2 + 74166 * h0 - 64175)) / 1200"
+nua = "(73 - 50 * mua) / 5000"
+mus = "(10 + 60 * mua) / 81"
+nus = "-(1606 - 50 * mua) / 18225"
+bx = "4.9479"
+ax = "1.1"
+ad = "5"
+c1 = "mua / (h0 - 1)"
+c2 = "(mua + nua) / (h0 - 1)"
+[define]
+lo = "min(alpha, 1//2)"
+hi = "max(alpha, 1//2)"
+flo = "1 - (2 / pi) * atan(2 * lo / (pi * (lo - 1) * (c1 + c2 * lo * (lo - 1))))"
+fhi = "(2 / pi) * atan((pi / 2) * (c1 * (hi - 1) / hi + c2 * (hi - 1)^2))"
+fx = "ifelse(alpha < 1//2, flo, fhi)"
+dg = "exp(-bx / sqrt(s))"
+hge = "1 + mus * s^2 + nus * s^4 + h0 * dg"
+vk = "ax^2 / (s^2 * (1 + s^2))"
+h1 = "ax * exp(-vk) - hge * expm1(-vk)"
+gd = "-expm1(-ad^2 / s^2)"
+F = "h0 * (1 - dg) + (1 - fx) * (h1 - h0) * gd"
+[result]
+enhancement = "F"

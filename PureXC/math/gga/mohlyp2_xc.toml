@@ -1,0 +1,22 @@
+format = 1
+name = "mohlyp2_xc"
+libxc = "gga_xc_mohlyp2"
+id = 195
+frame = "general"
+use = ["lyp_c"]
+[source]
+doi = ["10.1021/ct800568m"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+[params]
+a1 = "1.05151"
+a2 = "1.8497564"
+gx = "0.006"
+wc = "0.5"
+[spin]
+v_s = "gx * x_s^2 / (1 + gx * x_s^2)"
+Fx_s = "a1 + (a2 / cx) * v_s^2"
+[result]
+spin_enhancement_x = "Fx_s"
+energy_per_particle = "wc * lyp_c"

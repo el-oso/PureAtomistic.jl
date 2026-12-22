@@ -1,0 +1,43 @@
+format = 1
+name = "revscan_c"
+libxc = "mgga_c_revscan"
+id = 582
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1021/acs.jctc.8b00072"]
+checked = "libxc"
+[constants]
+gamma = "(1 - log(2)) / pi^2"
+beta0 = "0.066724550603149220"
+ba = "0.1"
+bb = "0.1778"
+b1c = "0.030197"
+b2c = "0.06623"
+b3c = "0.16672"
+chi = "0.12802585262625815"
+Gz = "2.363"
+[params]
+c1c = "1.131"
+c2c = "1.7"
+dc = "1.37"
+[define]
+al = "(tau - tau_w) / (tau_tf_a + tau_tf_b)"
+lo = "min(al, 999//1000)"
+hi = "max(al, 1001//1000)"
+f = "ifelse(al < 1, exp(-c1c * lo / (1 - lo)), -dc * exp(c2c / (1 - hi)))"
+e0lda = "-b1c / (1 + b2c * sqrt(rs) + b3c * rs)"
+Gc = "(1 - Gz * (((1 + zeta)^(4//3) + (1 - zeta)^(4//3)) / 2 - 1)) * (1 - zeta^12)"
+w0 = "expm1(-e0lda / b1c)"
+y0 = "chi * s^2"
+ginf = "1 / (2 * (1 + 8 * y0)^(1//4)) + 1 / (2 * (1 + 80 * y0^2)^(1//8))"
+H0 = "b1c * log(1 + w0 * (1 - ginf))"
+e0 = "(e0lda + H0) * Gc"
+beta = "beta0 * (1 + ba * rs) / (1 + bb * rs)"
+w1 = "expm1(-lda_c_pw_mod / (gamma * phi^3))"
+y1 = "beta * t^2 / (gamma * w1)"
+g1 = "1 / (2 * (1 + 8 * y1)^(1//4)) + 1 / (2 * (1 + 80 * y1^2)^(1//8))"
+H1 = "gamma * phi^3 * log(1 + w1 * (1 - g1))"
+e1 = "lda_c_pw_mod + H1"
+[result]
+energy_per_particle = "e1 + f * (e0 - e1)"

@@ -1,0 +1,16 @@
+format = 1
+name = "lgap_ge_k"
+libxc = "gga_k_lgap_ge"
+id = 633
+frame = "gga_k"
+[source]
+doi = ["10.1103/PhysRevB.95.115153"]
+checked = "libxc"
+[params]
+mu1 = "0.0131"
+mu2 = "0.18528"
+mu3 = "0.0262"
+[define]
+F = "1 + mu1 * s + mu2 * s^2 + mu3 * s^3"
+[result]
+enhancement = "F"

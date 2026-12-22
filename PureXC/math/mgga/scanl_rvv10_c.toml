@@ -1,0 +1,15 @@
+format = 1
+name = "scanl_rvv10_c"
+libxc = "mgga_c_scanl_rvv10"
+id = 703
+frame = "mix"
+use = ["scanl_c"]
+[source]
+doi = ["10.1103/PhysRevA.96.052512", "10.1103/PhysRevB.98.115161", "10.1103/PhysRevX.6.041005"]
+checked = "libxc"
+[result.weights]
+scanl_c = "1"
+[nonlocal]
+kind = "rvv10"
+b = "15.7"
+C = "0.0093"

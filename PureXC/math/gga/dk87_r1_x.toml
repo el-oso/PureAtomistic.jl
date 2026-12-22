@@ -1,0 +1,25 @@
+format = 1
+name = "dk87_r1_x"
+libxc = "gga_x_dk87_r1"
+id = 111
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.452230"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+bg = "7 / (432 * pi * cbrt(6 * pi^2) * cx)"
+[params]
+a1 = "0.861504"
+b1 = "0.044286"
+nu = "1.0"
+[define]
+F = "1 + bg * x_s^2 * (1 + a1 * x_s^nu) / (1 + b1 * x_s^2)"
+[result]
+enhancement = "F"
+[variant.dk87_r2_x]
+libxc = "gga_x_dk87_r2"
+id = 112
+a1 = "0.861213"
+b1 = "0.042076"
+nu = "0.98"

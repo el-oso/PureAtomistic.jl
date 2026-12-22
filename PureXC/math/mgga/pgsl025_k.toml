@@ -1,0 +1,15 @@
+format = 1
+name = "pgsl025_k"
+libxc = "mgga_k_pgsl025"
+id = 220
+frame = "general"
+[source]
+doi = ["10.1021/acs.jpclett.8b01926"]
+checked = "libxc"
+[params]
+mu = "40 / 27"
+beta = "0.25"
+[spin]
+F_s = "(5//3) * s_s^2 + exp(-mu * s_s^2) + beta * q_s^2"
+[result]
+spin_enhancement_k = "F_s"

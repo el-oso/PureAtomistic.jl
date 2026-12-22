@@ -1,0 +1,15 @@
+format = 1
+name = "beefvdw_xc"
+libxc = "gga_xc_beefvdw"
+id = 286
+frame = "mix"
+use = ["beefvdw_x", "lda_c_pw_mod", "pbe_c"]
+[source]
+doi = ["10.1103/PhysRevB.85.235149"]
+checked = "libxc"
+[params]
+ac = "0.6001664769"
+[result.weights]
+beefvdw_x = "1"
+lda_c_pw_mod = "ac"
+pbe_c = "1 - ac"

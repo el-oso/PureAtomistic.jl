@@ -1,0 +1,31 @@
+format = 1
+name = "msb86bl_x"
+libxc = "mgga_x_msb86bl"
+id = 765
+frame = "mgga_x"
+[source]
+doi = ["10.1021/acs.jpca.9b02914"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+[params]
+kappa = "0.804"
+c = "0.08809161"
+b = "1.0"
+eta = "0.0"
+[define]
+u1 = "mu * s^2"
+u0 = "mu * s^2 + c"
+F1 = "1 + u1 / (1 + u1 / kappa)^(4//5)"
+F0 = "1 + u0 / (1 + u0 / kappa)^(4//5)"
+ar = "alpha / (1 + 5 * eta * s^2 / 3)"
+f = "(1 - ar^2)^3 / (1 + ar^3 + b * ar^6)"
+F = "F1 + f * (F0 - F1)"
+[result]
+enhancement = "F"
+[variant.rmsb86bl_x]
+libxc = "mgga_x_rmsb86bl"
+id = 766
+doi = ["10.1021/acs.jpcc.4c01110"]
+checked = "libxc"
+eta = "0.001"

@@ -1,0 +1,13 @@
+format = 1
+name = "chachiyo_x"
+libxc = "gga_x_chachiyo"
+id = 298
+frame = "gga_x"
+[source]
+doi = ["10.3390/molecules25153485"]
+checked = "libxc"
+[define]
+x = "4 * pi * s / 9"
+F = "(3 * x^2 + pi^2 * log(1 + x)) / ((3 * x + pi^2) * log(1 + x))"
+[result]
+enhancement = "F"

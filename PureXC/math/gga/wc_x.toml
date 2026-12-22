@@ -1,0 +1,19 @@
+format = 1
+name = "wc_x"
+libxc = "gga_x_wc"
+id = 118
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.73.235116"]
+checked = "libxc"
+[constants]
+mug = "10//81"
+[params]
+kappa = "0.8040"
+mu = "0.2195149727645171"
+[define]
+c = "(146//2025) * (4//9) - (73//405) * (2//3) + (mu - mug)"
+x = "mug * s^2 + (mu - mug) * s^2 * exp(-s^2) + log(1 + c * s^4)"
+F = "1 + kappa - kappa^2 / (kappa + x)"
+[result]
+enhancement = "F"

@@ -1,0 +1,18 @@
+format = 1
+name = "hltapw_c"
+libxc = "mgga_c_hltapw"
+id = 699
+frame = "general"
+use = ["lda_c_pw"]
+[source]
+doi = ["10.1021/acs.jctc.0c01147"]
+checked = "libxc"
+[params]
+nu = "0.5"
+[spin]
+m_s = "n_s * (tau_s / tau_tf_s)^(3 * nu / 5)"
+[define]
+rm = "cbrt(3 / (4 * pi * (m_a + m_b)))"
+zm = "(m_a - m_b) / (m_a + m_b)"
+[result]
+energy_per_particle = "lda_c_pw(rm, zm)"

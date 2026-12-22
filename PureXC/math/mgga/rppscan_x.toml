@@ -1,0 +1,33 @@
+format = 1
+name = "rppscan_x"
+libxc = "mgga_x_rppscan"
+id = 648
+frame = "mgga_x"
+[source]
+doi = ["10.1063/5.0073623"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+b2 = "sqrt(5913//405000)"
+b1 = "(511//13500) / (2 * b2)"
+b3 = "1//2"
+a1 = "4.9479"
+h0x = "1.174"
+[params]
+c2x = "0.8"
+dx = "1.24"
+k1 = "0.065"
+eta = "0.001"
+[params.arrays]
+cf = ["1", "-0.667", "-0.4445555", "-0.663086601049", "1.451297044490", "-0.887998041597", "0.234528941479", "-0.023185843322"]
+[define]
+p = "s^2"
+ar = "alpha / (1 + 5 * eta * p / 3)"
+f = "ifelse(ar <= 5//2, poly(min(ar, 5//2), cf), -dx * exp(c2x / (1 - max(ar, 5//2))))"
+b4 = "mu^2 / k1 - 1606//18225 - b1^2"
+x = "mu * p + b4 * p^2 * exp(-b4 * p / mu) + (b1 * p + b2 * (1 - ar) * exp(-b3 * (1 - ar)^2))^2"
+h1x = "1 + k1 - k1^2 / (k1 + x)"
+gx = "1 - exp(-a1 / sqrt(s))"
+F = "(h1x + f * (h0x - h1x)) * gx"
+[result]
+enhancement = "F"

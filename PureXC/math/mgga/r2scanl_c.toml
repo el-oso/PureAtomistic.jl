@@ -1,0 +1,15 @@
+format = 1
+name = "r2scanl_c"
+libxc = "mgga_c_r2scanl"
+id = 719
+frame = "general"
+use = ["pc07_opt_k"]
+[source]
+doi = ["10.1103/PhysRevB.102.121109", "10.1021/acs.jpclett.0c02405", "10.1021/acs.jpclett.0c03077"]
+checked = "libxc"
+[component.orbital]
+of = "r2scan_c"
+tau_a = "pc07_opt_k_a"
+tau_b = "pc07_opt_k_b"
+[result]
+energy_per_particle = "orbital"

@@ -1,0 +1,17 @@
+format = 1
+name = "lgap_k"
+libxc = "gga_k_lgap"
+id = 620
+frame = "gga_k"
+[source]
+doi = ["10.1103/PhysRevB.95.115153"]
+checked = "libxc"
+[params]
+kappa = "0.8"
+mu1 = "0.016375000000000000000"
+mu2 = "0.23173407031250000000"
+mu3 = "0.036536516531615524505"
+[define]
+F = "1 + kappa * (1 - exp(-(mu1 * s + mu2 * s^2 + mu3 * s^3)))"
+[result]
+enhancement = "F"
