@@ -1049,6 +1049,38 @@ function analysis_kernel(kernel::AbstractString, mol, bs, resolution, scf_conver
     throw(ArgumentError("bench: unknown analysis kernel $kernel"))
 end
 
+# The call of a kernel function from `_arm`. `invokelatest` keeps the function out of the inference of `_arm`, which would otherwise compile the code
+# of every kernel to run one. The timer runs inside `f`, whose calls stay typed.
+run_kernel(f, args...) = Base.invokelatest(f, args...)
+
+# The input of a driver kernel on `mol` with the settings of `args`.
+gate_driver_input(args, mol) = driver_input(
+    Molecule(mol.atoms; mol.charge), String(getopt(args, "basis", "6-31g")), parse(Float64, getopt(args, "scf-convergence", nothing)),
+    parse(Int, getopt(args, "grid-level", "1")),
+)
+
+"""
+    bsse_kernel(args, mol, threads, reps) -> (min_ns, median_ns, corrected)
+    oniom_kernel(args, mol, threads, reps) -> (min_ns, median_ns, energy)
+
+One call of the driver per sample, its basis sets, integrals and SCFs included, and the oracle's check: the corrected interaction
+energy, and the ONIOM energy of a call that also computes the gradient.
+"""
+function bsse_kernel(args, mol, threads::Int, reps::Int)
+    inp, fragments = gate_driver_input(args, mol), index_groups(String(getopt(args, "fragments", nothing)))
+    e = Ref(NaN)
+    mn, md = time_calls(() -> (e[] = bsse_corrected(inp, fragments, threads)), reps)
+    return mn, md, e[]
+end
+
+function oniom_kernel(args, mol, threads::Int, reps::Int)
+    inp, model = gate_driver_input(args, mol), only(index_groups(String(getopt(args, "oniom-model", nothing))))
+    high, low = String(getopt(args, "oniom-high", nothing)), String(getopt(args, "oniom-low", nothing))
+    e = Ref(NaN)
+    mn, md = time_calls(() -> (e[] = oniom_energy(inp, high, low, model, threads)), reps)
+    return mn, md, e[]
+end
+
 function _arm(args, io::IO = stdout)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
@@ -1386,20 +1418,20 @@ function _arm(args, io::IO = stdout)
                 checks = (; check = E)
             end
         elseif kernel in QE_GEOMETRY_KERNELS
-            mn, md, count, checks = geometry_kernel(kernel, mol, getopt(args, "constraints", ""), reps)
+            mn, md, count, checks = run_kernel(geometry_kernel, kernel, mol, getopt(args, "constraints", ""), reps)
         elseif kernel in QE_VIB_KERNELS
-            mn, md, count, checks = vibrations_kernel(kernel, mol, reps)
+            mn, md, count, checks = run_kernel(vibrations_kernel, kernel, mol, reps)
         elseif kernel in QE_HESSIAN_KERNELS
-            mn, md, count, checks = hessian_kernel(kernel, mol, basisname, args, threads, reps)
+            mn, md, count, checks = run_kernel(hessian_kernel, kernel, mol, basisname, args, threads, reps)
         elseif kernel in QE_DYNAMICS_KERNELS
-            mn, md, count, checks = dynamics_kernel(kernel, mol, basisname, args, threads, reps)
+            mn, md, count, checks = run_kernel(dynamics_kernel, kernel, mol, basisname, args, threads, reps)
         elseif kernel in QE_SOLVATION_KERNELS
             conv = parse(Float64, getopt(args, "scf-convergence", "1e-10"))
-            mn, md, count, checks = solvation_kernel(kernel, mol, bs, P, g.S, g.H, conv, threads, reps)
+            mn, md, count, checks = run_kernel(solvation_kernel, kernel, mol, bs, P, g.S, g.H, conv, threads, reps)
         elseif kernel in QE_ANALYSIS_KERNELS || kernel in QE_QTAIM_KERNELS
             resolution = parse(Float64, getopt(args, "resolution", "0"))
             conv = parse(Float64, getopt(args, "scf-convergence", "1e-10"))
-            mn, md, count, checks = analysis_kernel(kernel, mol, bs, resolution, conv, threads, reps)
+            mn, md, count, checks = run_kernel(analysis_kernel, kernel, mol, bs, resolution, conv, threads, reps)
         elseif kernel in QE_OPT_KERNELS
             # The whole `optimize` call per sample; the evaluator is built in each call, so no density
             # guess carries over between samples. The variants differ in optimizer and stopping rule.
@@ -1484,19 +1516,7 @@ function _arm(args, io::IO = stdout)
             )
             checks = (; check = double ? dh.E_total : r.energy, iterations = r.iterations, jk = jkname)
         elseif kernel in ("bsse_total", "oniom_total")
-            # One call of the driver, its basis sets, integrals and SCFs included. The checks are the oracle's: the corrected
-            # interaction energy, and the ONIOM energy of a call that also computes the gradient.
-            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
-            dinp = driver_input(Molecule(mol.atoms; mol.charge), String(getopt(args, "basis", "6-31g")), conv, parse(Int, getopt(args, "grid-level", "1")))
-            local e
-            if kernel == "bsse_total"
-                fragments = index_groups(String(getopt(args, "fragments", nothing)))
-                mn, md = time_calls(() -> (e = bsse_corrected(dinp, fragments, threads)), reps)
-            else
-                high, low = String(getopt(args, "oniom-high", nothing)), String(getopt(args, "oniom-low", nothing))
-                model = only(index_groups(String(getopt(args, "oniom-model", nothing))))
-                mn, md = time_calls(() -> (e = oniom_energy(dinp, high, low, model, threads)), reps)
-            end
+            mn, md, e = run_kernel(kernel == "bsse_total" ? bsse_kernel : oniom_kernel, args, mol, threads, reps)
             checks = (; check = e)
         elseif kernel in QE_EMBEDDING_KERNELS
             # One whole restricted SCF per call, as `scf_rhf` below, on the molecule of `embedding_molecule` with its Hamiltonian
