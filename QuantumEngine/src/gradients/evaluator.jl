@@ -184,13 +184,14 @@ Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the fun
 its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
 for every input whose energy this gradient does not differentiate: an MP2 method, a double hybrid
 (`"10 §10b double-hybrid gradient"`), an electric field, a Hubbard U, a restricted open-shell reference and
-what `scf_from_input` does not build (a dispersion correction among them); all of them throw before the SCF
-runs and no file is written.
+what `scf_from_input` does not build (a dispersion correction among them), and an `ArgumentError` when `output` is
+the input file; all of them throw before the SCF runs and no file is written.
 """
 function gradient_from_input(
         path::AbstractString; output::AbstractString, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
     )
     inp = Input.parse_input(path).input
+    check_outputs(path, (String(output),))
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)
     r = inp.method.reference

@@ -654,6 +654,8 @@ function workload_part_1()
     foreach(IOm.verbosity_from_input, (0, 1, 2))
     IOm.log_path("dir/h2.inp", nothing)
     IOm.log_path("h2.inp", "h2_test")
+    IOm.check_outputs(@__FILE__, ("none.log", "none.xyz"))
+    IOm.check_outputs(@__FILE__, ("none.log",))
     IOm.output_base("dir/h2.log")
     # The Molden data types in Float64 and Float32, written with and without beta orbitals and read
     # back, through the default and the `source` keyword; then a reader error, rendered.

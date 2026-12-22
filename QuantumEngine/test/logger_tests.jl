@@ -138,3 +138,27 @@ end
     @test isempty([p for p in paths if !Throws.raises("io: path has no file name", () -> output_base(p))])
     @test log_path("dir/", "out.log") == "out.log"
 end
+
+@testitem "logger: outputs of a run" begin
+    using QuantumEngine.IO: check_outputs
+    mktempdir() do dir
+        input, other = joinpath(dir, "a.inp"), joinpath(dir, "b.log")
+        write(input, "text")
+        write(other, "old")
+        @test isnothing(check_outputs(input, (other, joinpath(dir, "new.xyz"))))
+        link = joinpath(dir, "link.xyz")
+        symlink(input, link)
+        same = (input, link, joinpath(dir, ".", "a.inp"), joinpath(dir, "..", basename(dir), "a.inp"))
+        for name in same
+            @test_throws "io: the output $name would overwrite the input file $input" check_outputs(input, (other, name))
+        end
+        # The input may be named by a link or a relative path as well.
+        @test_throws "would overwrite the input file" check_outputs(link, (input,))
+        cd(dir) do
+            @test_throws "would overwrite the input file" check_outputs("a.inp", (input,))
+            @test_throws "would overwrite the input file" check_outputs(input, ("a.inp",))
+        end
+        @test_throws "io: two outputs of the run have the name $other" check_outputs(input, (other, link * "x", other))
+        @test read(input, String) == "text" && read(other, String) == "old"
+    end
+end

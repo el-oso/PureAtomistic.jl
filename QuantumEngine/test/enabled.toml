@@ -217,6 +217,7 @@ items = [
     "lebedev: any floating-point type",
     "lebedev: built once",
     "logger: levels",
+    "logger: outputs of a run",
     "logger: paths",
     "logger: tables and lines",
     "logger: verbosity mapping",

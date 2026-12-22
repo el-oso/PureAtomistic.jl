@@ -34,7 +34,7 @@ export XYZFrame, read_xyz, write_xyz, read_pdb, read_cif
 export Verbosity, Silent, Low, Normal, High, verbosity_from_input, Logger, log_print, log_success,
     log_warning, log_error, log_heading, log_section, print_atom_table, print_total_energy,
     report_optimization_step
-public input_line, is_decimal_int, reject_or_warn, parse_coordinate, is_path_separator, fmt_fixed, fmt_exp, fmt_int, fmt_str, FORMAT_PRECISIONS, log_path, output_base
+public input_line, is_decimal_int, reject_or_warn, parse_coordinate, is_path_separator, fmt_fixed, fmt_exp, fmt_int, fmt_str, FORMAT_PRECISIONS, log_path, output_base, check_outputs
 public MoldenShell, MoldenOrbitals, MoldenData, write_molden, read_molden
 public JSONKind, JSONValue, parse_json_value
 public QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_groups, qchk_datasets, qchk_attributes

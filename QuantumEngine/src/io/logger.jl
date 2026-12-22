@@ -201,3 +201,21 @@ log_path(input_path::AbstractString, output::Union{Nothing, String}) =
 `ArgumentError` when `log_path` has no file name.
 """
 output_base(log_path::AbstractString) = _without_extension(log_path)
+
+"""
+    check_outputs(input::AbstractString, outputs::NTuple{N, String}) -> nothing
+
+Refuse to write the files `outputs` of a run of the file `input` when one of them is `input` itself, under
+any name (links and relative paths are resolved), or when two of them have one name: throws an
+`ArgumentError`. A run calls it before it computes or opens anything.
+"""
+function check_outputs(input::AbstractString, outputs::NTuple{N, String}) where {N}
+    for (k, file) in enumerate(outputs)
+        ispath(file) && samefile(file, input) &&
+            throw(ArgumentError(@msg("io: the output $(file) would overwrite the input file $(input); name another output")))
+        for j in 1:(k - 1)
+            file == outputs[j] && throw(ArgumentError(@msg("io: two outputs of the run have the name $(file)")))
+        end
+    end
+    return nothing
+end

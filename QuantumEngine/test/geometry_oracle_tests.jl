@@ -146,6 +146,26 @@ end
     end
 end
 
+@testitem "optimize from input: keeps its input" begin
+    using QuantumEngine.Geometry: optimize_from_input
+    mktempdir() do dir
+        # A molecule file is an input; the trajectory has the log's name with the extension `.xyz`.
+        path, text = joinpath(dir, "m.xyz"), "2\nh2\nH 0 0 0\nH 0 0 0.8\n"
+        write(path, text)
+        inp = joinpath(dir, "a.inp")
+        input = "basis sto-3g\nmethod rhf\ngeometry\nH 0 0 0\nH 0 0 0.8\nend\n"
+        write(inp, input)
+        link = joinpath(dir, "link.log")
+        symlink(inp, link)
+        @test_throws "would overwrite the input file" optimize_from_input(path)
+        @test_throws "would overwrite the input file" optimize_from_input(inp; output = inp)
+        @test_throws "would overwrite the input file" optimize_from_input(inp; output = link)
+        @test_throws "would overwrite the input file" cd(() -> optimize_from_input(inp; output = joinpath(".", "a.inp")), dir)
+        @test read(path, String) == text && read(inp, String) == input
+        @test sort(readdir(dir)) == ["a.inp", "link.log", "m.xyz"]
+    end
+end
+
 @testitem "neb from input" setup = [GeometryInput, OracleHarness] begin
     using QuantumEngine.Geometry: neb_from_input
     mktempdir() do dir

@@ -299,6 +299,7 @@ QuantumEngine.IO.print_total_energy
 QuantumEngine.IO.report_optimization_step
 QuantumEngine.IO.log_path
 QuantumEngine.IO.output_base
+QuantumEngine.IO.check_outputs
 ```
 
 ## Structured-input node kinds

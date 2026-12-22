@@ -33,7 +33,7 @@ using ..Errors: @msg, OptimizationFailed
 using ..Input: Input, ConstraintKind, FreezeAtom, FreezeBond, FreezeAngle
 using ..System: Atom, Molecule, basis_element
 using ..Units: BOHR_TO_ANGSTROM
-using ..IO: Logger, Silent, fmt_exp, fmt_fixed, fmt_int, log_path, output_base, write_xyz
+using ..IO: Logger, Silent, check_outputs, fmt_exp, fmt_fixed, fmt_int, log_path, output_base, write_xyz
 using ..SCF: SCF, DirectJK, EigenWorkspace, HartreeFock, KohnShamWord, PackedJK, RIJ, RIJK, RIK, symmetric_eigen!
 using ..Gradients: Gradients, Evaluator
 using ..Basis: BasisSet, build_basis

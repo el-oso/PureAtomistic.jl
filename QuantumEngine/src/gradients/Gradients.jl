@@ -18,7 +18,7 @@ using LinearAlgebra: mul!
 using ..Errors: @msg, NotImplemented
 import ..Input
 using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_EV
-using ..IO: Logger, Silent
+using ..IO: Logger, Silent, check_outputs
 using ..System: Molecule, nalpha
 using ..Basis: BasisSet, ncart, build_basis
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!

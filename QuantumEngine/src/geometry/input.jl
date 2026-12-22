@@ -71,7 +71,8 @@ QuantumEngine.Gradients.gradient_from_input).
 
 The log, one [`write_opt_line`](@ref) per step, goes to the file named by the input's `output` setting or
 `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with the extension
-`.xyz`; the oracle writes the same log and no trajectory.
+`.xyz`; the oracle writes the same log and no trajectory. A run
+whose log or trajectory would overwrite the input file throws an `ArgumentError` before it starts.
 """
 function optimize_from_input(
         path::AbstractString; output::Union{Nothing, AbstractString} = nothing, optimizer = RICOptimizer{Float64}(),
@@ -83,6 +84,7 @@ function optimize_from_input(
     constraints = Constraint{Float64}[Constraint(c, mol) for c in inp.constraints]
     logfile = _log_file(path, inp, output)
     trajectory = output_base(logfile) * ".xyz"
+    check_outputs(path, (logfile, trajectory))
     mem = Int(memory_limit_bytes)
     return open(logfile, "w") do log
         open(trajectory, "w") do traj
@@ -104,7 +106,8 @@ starts from the density of its image's previous step; an open-shell band turns t
 (`newton_below = 1e-2`). Throws an `ArgumentError` when the input has no `product_geometry` block.
 
 The final band is written to the log file's base name with the extension `.neb.xyz`, one frame per image
-with the comment `NEB Image E=<energy>`, as the oracle writes it.
+with the comment `NEB Image E=<energy>`, as the oracle writes it. A band file that would overwrite the input
+file throws an `ArgumentError` before the run.
 """
 function neb_from_input(
         path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1,
@@ -116,12 +119,14 @@ function neb_from_input(
     product = Molecule(inp.product_atoms; charge = inp.charge, multiplicity = inp.multiplicity)
     nimages = inp.neb_images
     nimages >= 3 || throw(ArgumentError(@msg("geometry: a band needs at least 3 images, got $(nimages)")))
+    band = output_base(_log_file(path, inp, output)) * ".neb.xyz"
+    check_outputs(path, (band,))
     newton = inp.multiplicity > 1 ? NEB_NEWTON_BELOW : 0.0
     mem = Int(memory_limit_bytes)
     res = _with_input_evaluator(inp, Int(nworkers), mem, newton) do make
         evaluators = [make() for _ in 1:(nimages - 2)]
         neb(evaluators, reactant, product; nimages, k = inp.neb_k, climbing = inp.climbing_image, memory_limit_bytes = mem)
     end
-    _write_band(output_base(_log_file(path, inp, output)) * ".neb.xyz", reactant, res)
+    _write_band(band, reactant, res)
     return res
 end

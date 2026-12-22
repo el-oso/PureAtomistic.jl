@@ -199,6 +199,8 @@ end
         write(inp_path, text * "dispersion true\n")
         @test_throws "a dispersion correction is requested" gradient_from_input(inp_path; output = out)
         @test !isfile(out)
+        @test_throws "would overwrite the input file" gradient_from_input(inp_path; output = inp_path)
+        @test read(inp_path, String) == text * "dispersion true\n"
     end
 end
 
