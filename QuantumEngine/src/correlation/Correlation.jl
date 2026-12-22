@@ -18,7 +18,7 @@ using ..Errors: @msg, NumericalError, NotImplemented
 using ..System: Molecule
 using ..IO: Logger, Normal, fmt_fixed, log_print
 import ..Input
-using ..Basis: BasisSet, build_basis
+using ..Basis: BasisFile, BasisSet, build_basis
 using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, EigenWorkspace, symmetric_eigen!, DIIS, extrapolate!,
     HartreeFock, WithSolvation, DefaultGuess, ResponseWorkspace, SCFState, resume_scf, response_apply!, solve_response!
 using ..DFT: XCSpec, pt2

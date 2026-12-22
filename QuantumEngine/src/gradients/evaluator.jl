@@ -230,11 +230,11 @@ of `QuantumEngine.Correlation`, which sits above `Gradients`.
 function mp2_evaluator end
 
 """
-    mp2_energy_gradient(mol, bs, scf::SCFResult, builder, aux_basis::String; frozen = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
+    mp2_energy_gradient(mol, bs, scf::SCFResult, builder, aux::BasisSet; frozen = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
         -> (; energy, gradient, correlation_energy, dropped, path)
 
 The energy of the converged Hartree–Fock result `scf` plus its density-fitted MP2 energy and the [`GradientResult`](@ref) of the sum, on the J/K path of
-`builder`, whose workers have stopped. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
+`builder`, whose workers have stopped, fitted in `aux`. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
 """
 function mp2_energy_gradient end
 
@@ -280,7 +280,7 @@ function _input_method(ref, jk, plan, inp, mol, bs, scf, output, nworkers, memor
     if inp.method.kind === Input.MP2
         builder = _gradient_builder(HartreeFock(jk), ref, bs, mol, zeros(eltype(scf.density[1]), bs.nao, bs.nao), nworkers, memory_limit_bytes, nocc)
         close(builder)
-        r = mp2_energy_gradient(mol, bs, scf, builder, something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT); nworkers, memory_limit_bytes)
+        r = mp2_energy_gradient(mol, bs, scf, builder, plan.aux[1]; nworkers, memory_limit_bytes)
         _write_forces(output, mol, r.energy, r.gradient.total)
         return r.gradient
     end

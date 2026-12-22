@@ -97,7 +97,7 @@ end
 The energy and gradient of Hartree–Fock plus RI-MP2 as an evaluator: `mev(mol)` returns `(E, G)`, the total energy in Ha and its gradient in Ha/bohr
 (`3 × natom`), so an [`Evaluator`](@ref QuantumEngine.Gradients.Evaluator) can be replaced by it in the optimizers, the nudged elastic band and the dynamics. `ev` gives the
 Hartree–Fock method with its J/K path, the basis set, the SCF options and the resources; its starting density is kept from call to call. `frozen` is
-the [`FrozenCore`](@ref), or `nothing` for the default of each molecule, and `aux_basis` the fitting set of the correlation, built on every molecule.
+the [`FrozenCore`](@ref), or `nothing` for the default of each molecule, and `aux_basis` the fitting set of the correlation, whose file the constructor reads and which is placed on every molecule.
 `mev.correlation_energy`, `mev.dropped` and `mev.ev.iterations` describe the last call: the MP2 energy, the metric eigenvalues dropped
 ([`dropped_metric_eigenvalues`](@ref)) and the SCF iterations. The orbital response is solved to a relative residual of 1e-8 (Float64).
 
@@ -106,7 +106,7 @@ Throws `NotImplemented` for a Kohn–Sham evaluator, whose correlation gradient 
 mutable struct MP2Evaluator{T <: AbstractFloat, E <: Evaluator{T}}
     const ev::E
     const frozen::Union{Nothing, FrozenCore}
-    const aux_basis::String
+    const aux_basis::BasisFile
     correlation_energy::T
     dropped::Int
 end
@@ -115,7 +115,7 @@ function MP2Evaluator(ev::Evaluator{T}; frozen::Union{Nothing, FrozenCore} = not
     ev.method isa WithSolvation && throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
     ev.method isa HartreeFock ||
         throw(NotImplemented("10 §10b double-hybrid gradient", "the MP2 gradient on Kohn-Sham orbitals is not built"))
-    return MP2Evaluator{T, typeof(ev)}(ev, frozen, String(aux_basis), zero(T), 0)
+    return MP2Evaluator{T, typeof(ev)}(ev, frozen, BasisFile(aux_basis), zero(T), 0)
 end
 
 Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux_basis)
@@ -149,7 +149,7 @@ function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess
         # The workspaces of the density and of the gradient need the threads that the builder's workers hold.
         close(st)
     end
-    r = Gradients.mp2_energy_gradient(mol, bs, scf, st.builder, mev.aux_basis; mev.frozen, ev.nworkers, ev.memory_limit_bytes)
+    r = Gradients.mp2_energy_gradient(mol, bs, scf, st.builder, build_basis(mol, mev.aux_basis, T); mev.frozen, ev.nworkers, ev.memory_limit_bytes)
     _remember(ev, mol, r.path, scf, store)
     mev.correlation_energy = r.correlation_energy
     mev.dropped = r.dropped
@@ -157,10 +157,10 @@ function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess
 end
 
 function Gradients.mp2_energy_gradient(
-        mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder, aux_basis::String; frozen::Union{Nothing, FrozenCore} = nothing, nworkers::Int = 1,
+        mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder, aux::BasisSet{T}; frozen::Union{Nothing, FrozenCore} = nothing, nworkers::Int = 1,
         memory_limit_bytes::Int = 512_000_000,
     ) where {T}
-    ctx = RIContext(bs, build_basis(mol, aux_basis, T); deriv_order = 1, max_occupied = 0, memory_limit_bytes, nworkers)
+    ctx = RIContext(bs, aux; deriv_order = 1, max_occupied = 0, memory_limit_bytes, nworkers)
     dropped = dropped_metric_eigenvalues(ctx)
     ws = MP2GradientWorkspace(scf, builder, ctx, mol; frozen = isnothing(frozen) ? frozen_core(mol) : frozen, memory_limit_bytes, response_workers = nworkers)
     try

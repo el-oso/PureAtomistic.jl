@@ -481,5 +481,5 @@ end
     @test_throws "correlation: the MP2 density is not defined on a restricted open-shell result" MP2GradientWorkspace(ro, builder, ctx, h)
     ks = Evaluator(KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe), Float64), PackedJK()), "sto-3g")
     @test_throws NotImplemented MP2Evaluator(ks)
-    @test Gradients.mp2_evaluator(ev.ev, "sto-3g").aux_basis == "sto-3g"
+    @test Gradients.mp2_evaluator(ev.ev, "sto-3g").aux_basis.name == "sto-3g"
 end
