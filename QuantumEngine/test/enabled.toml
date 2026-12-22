@@ -358,4 +358,5 @@ items = [
     "ks word: an unknown word is refused",
     "basis: data types",
     "md input: run",
+    "mutation entries: each find occurs exactly once",
 ]

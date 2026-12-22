@@ -18,7 +18,7 @@ const SHARDS = [
             "gradients_one_electron_tests.jl", "gradients_result_tests.jl", "gradients_two_electron_tests.jl", "harness_tests.jl", "hermite_tests.jl", "integrals_jk_response_tests.jl", "integrals_perturbed_tests.jl", "integrals_second_contract_tests.jl",
             "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl", "inputs_tests.jl", "io_container_tests.jl", "jk_tests.jl",
             "jk_threads_tests.jl", "json_scanner_tests.jl", "json_tests.jl", "juliac_tests.jl", "layers_tests.jl", "lenient_tests.jl", "live_tests.jl",
-            "logger_tests.jl", "mo_tests.jl", "molden_tests.jl", "one_electron_tests.jl", "oracle_boys_tests.jl", "oracle_lebedev_tests.jl",
+            "logger_tests.jl", "mo_tests.jl", "molden_tests.jl", "mutation_finds_tests.jl", "one_electron_tests.jl", "oracle_boys_tests.jl", "oracle_lebedev_tests.jl",
             "packed_tests.jl", "pdb_tests.jl", "properties_tests.jl", "quality_tests.jl", "references_tests.jl", "response_references.jl", "ri_tests.jl",
             "scf_checkpoint_tests.jl", "scf_diis_tests.jl", "scf_eigen_tests.jl", "scf_fallback_tests.jl", "scf_float32_tests.jl", "scf_fock_tests.jl",
             "scf_input_tests.jl", "scf_newton_tests.jl", "scf_options_tests.jl", "scf_orthogonal_tests.jl", "scf_population_tests.jl", "scf_response_tests.jl", "scf_restart_tests.jl",

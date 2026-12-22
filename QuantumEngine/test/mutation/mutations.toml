@@ -393,7 +393,7 @@ expect = "packed: matches direct J/K"
 [[mutation]]
 name = "ri-invsqrt-keeps-all"
 file = "src/integrals/ri.jl"
-find = 'λ[k] > RI_INVSQRT_CUTOFF && (s[k] = 1 / sqrt(λ[k]))'
+find = 'λ[k] > cutK && (s[k] = 1 / sqrt(λ[k]))'
 replace = 'λ[k] >= 0 && (s[k] = 1 / sqrt(λ[k]))'
 expect = "ri: metric"
 
@@ -2181,8 +2181,8 @@ expect = "ric: step caps"
 [[mutation]]
 name = "ric-armijo-accept-first-trial"
 file = "src/geometry/ric.jl"
-find = "(E <= E0 + T(1.0e-4) * α * dot_gp || α < T(1.0e-4)) && break"
-replace = "true && break"
+find = "(E <= E0 + T(1.0e-4) * α * dot_gp || α < T(1.0e-4)) && return E, G, α"
+replace = "true && return E, G, α"
 expect = "ric: line search"
 
 # The constraint rows, the range-space step and the restore.
@@ -2732,8 +2732,8 @@ expect = "md input: run"
 [[mutation]]
 name = "xc-vx-weight-term-dropped"
 file = "src/dft/xc_second.jl"
-find = "wx = w.Wd[p, x]"
-replace = "wx = zero(T)"
+find = "wx = w.Wd[p, x]\n            gx, gy, gz = b.gρ[1, p], b.gρ[2, p], b.gρ[3, p]"
+replace = "wx = zero(T)\n            gx, gy, gz = b.gρ[1, p], b.gρ[2, p], b.gρ[3, p]"
 expect = "xc potential derivative: fd"
 
 [[mutation]]
