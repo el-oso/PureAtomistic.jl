@@ -63,7 +63,7 @@ end
 # What other files need to know of a converted file.
 struct Info
     needs::Int                            # the inputs it takes: SIGMA | LAPL | TAU
-    form::Symbol                          # :functional, :xc, :hybrid or :potential
+    form::Symbol                          # :functional, :sum (a `MathMix`) or :potential
     reduced::Bool                         # an energy of n_α, n_β, σ and τ alone
 end
 const SIGMA = 1

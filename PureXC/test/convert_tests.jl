@@ -153,10 +153,11 @@ end
 
 @testitem "converter: meta-GGAs, the Laplacian and replaced inputs" setup = [ConvertSupport] begin
     using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of, agree
-    loaded(
+    out = loaded(
         [
             ("mgga", "t_m_x", header("t_m_x", "mgga_x_t", "mgga_x") * "[result]\nenhancement = \"1 + s^2 / (1 + alpha^2)\"\n"),
             ("mgga", "t_l_k", header("t_l_k", "mgga_k_t", "general") * "[result]\nspin_enhancement_k = \"1 + 5 * s_s^2 / 3 + 20 * q_s / 9\"\n"),
+            ("mgga", "t_lt_k", header("t_lt_k", "mgga_k_t2", "general") * "[result]\nspin_energy = \"tau_s + tau_w_s + lapl_s\"\n"),
             ("mgga", "t_r_x", header("t_r_x", "mgga_x_t2", "general", "use = [\"t_l_k\"]\n") * "[component.m]\nof = \"t_m_x\"\ntau_a = \"t_l_k_a\"\ntau_b = \"t_l_k_b\"\n[result]\nenergy_per_particle = \"m\"\n"),
         ],
     )
@@ -184,6 +185,20 @@ end
     @test all(j -> o.vrho[1, j] == derivatives_of(k, 1, ρ[j], σ[j], lapl[j], tau[j]).vrho, 1:2)
     @test_throws ArgumentError derivatives_of(k, 1, n, g, t)
     @test_throws ArgumentError derivatives_of(k, 1, n, g, NaN, t)
+    # The formulas of `t_l_k` and `t_r_x` have no τ: any τ gives the same result, at a σ above 8nτ too, and in the
+    # array layer. `t_lt_k` takes τ, and the cap with it.
+    big_g = 5.0
+    for f in (k, r), τ in (0.0, 1.0e-3, -1.0, NaN, Inf)
+        @test derivatives_of(f, 2, n, big_g, l, τ) === derivatives_of(f, 2, n, big_g, l, t)
+        @test derivatives_of(f, 1, (n, n / 2), (big_g, 0.0, g), (l, l), (τ, t)) === derivatives_of(f, 1, (n, n / 2), (big_g, 0.0, g), (l, l), (t, t))
+    end
+    @test derivatives_of(k, 1, n, big_g, l, 0.0).e ≈ ctf * cbrt(big(n))^5 + big_g / (8 * n) + big(l) / 6 rtol = 1.0e-13
+    Base.invokelatest(xc_evaluate!, o, k, Val(1), ρ, σ, lapl, [NaN, -1.0])
+    @test all(j -> o.vrho[1, j] == derivatives_of(k, 1, ρ[j], σ[j], lapl[j], t).vrho, 1:2)
+    c = get_functional(:t_lt_k)
+    @test derivatives_of(c, 0, n, big_g, l, 0.1).e ≈ 0.1 + 0.1 + l rtol = 1.0e-13
+    @test_throws ArgumentError derivatives_of(c, 1, n, g, l, NaN)
+    @test occursin("inputs = :laplacian)", out["generated.jl"]) && occursin("inputs = :laplacian_tau)", out["generated.jl"])
 end
 
 @testitem "converter: mixes, exact exchange, parameters and potentials" setup = [ConvertSupport] begin
@@ -197,14 +212,14 @@ end
         ],
     )
     h = get_functional(:t_h_xc)
-    @test h isa XC && exx_fraction(h) ≈ 0.25
+    @test h isa PureXC.MathMix && h.semilocal isa XC && exx_fraction(h) ≈ 0.25
     @test energy_of(h, 0.3, 0.1) ≈ 0.75 * energy_density(pbe_x(), 0.3, 0.1) + energy_density(pbe_c(), 0.3, 0.1)
     @test exx_fraction(get_functional(:t_h_xc; a0 = 0.5)) ≈ 0.5
     @test_throws ArgumentError get_functional(:t_h_xc; b = 1.0)
     @test_throws ArgumentError get_functional(:t_h_xc; a0 = NaN)
     @test_throws ArgumentError get_functional(:t_nothing)
     s = get_functional(:t_s_xc; omega = 0.3)
-    @test s isa PureXC.RangeSeparatedHybrid
+    @test s isa PureXC.MathMix
     x = exact_exchange(s)
     @test (x.omega, x.short_range, x.long_range) == (0.3, 0.0, 1.0)
     @test energy_of(s, 0.3, 0.1) ≈ energy_of(get_functional(:t_a_x; omega = 0.3), 0.3, 0.1) + energy_density(pbe_c(), 0.3, 0.1)
@@ -213,6 +228,31 @@ end
     @test Base.invokelatest(xc_potential, v, (n, 0.0), (g, 0.0, 0.0))[1] ≈ -cbrt(n) * (1 + sqrt(g) / cbrt(n)^4)
     @test iszero(Base.invokelatest(xc_potential, v, (n, 0.0), (g, 0.0, 0.0))[2])
     @test_throws ArgumentError Base.invokelatest(xc_potential, v, n)
+end
+
+# `math/FORMAT.md`: a component gives its semilocal part only.
+@testitem "converter: exact exchange and nonlocal terms of components are not inherited" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, energy_of
+    exact = "[exact_exchange]\nalpha = \"1//10\"\n"
+    vv10_ = "[nonlocal]\nkind = \"vv10\"\nb = \"6\"\nC = \"1//100\"\n"
+    mix(name, use, more) = ("hyb", name, header(name, "hyb_gga_xc_t", "mix", "use = [\"$use\"]\n") * "[result.weights]\n$use = \"1\"\n" * more)
+    loaded(
+        [
+            mix("t_in_xc", "pbe_x", replace(exact, "1//10" => "1//4") * vv10_),
+            mix("t_none_xc", "t_in_xc", ""), mix("t_own_xc", "t_in_xc", exact),
+            mix("t_b3_xc", "b3lyp", exact), mix("t_wb_xc", "wb97m_v", ""), mix("t_m_xc", "m062x_x", vv10_),
+        ],
+    )
+    inner = get_functional(:t_in_xc)
+    @test exx_fraction(inner) ≈ 0.25 && nonlocal_term(inner) isa PureXC.VV10Correlation && nlc_parameters(inner) == (6.0, 0.01)
+    for (name, fraction, has_term) in ((:t_none_xc, 0.0, false), (:t_own_xc, 0.1, false), (:t_b3_xc, 0.1, false), (:t_wb_xc, 0.0, false), (:t_m_xc, 0.0, true))
+        f = get_functional(name)
+        @test exx_fraction(f) ≈ fraction
+        @test length(exact_exchange_terms(f)) == !iszero(fraction)
+        @test isnothing(nonlocal_term(f)) == !has_term && (nlc_parameters(f) == (0.0, 0.0)) == !has_term
+    end
+    # The semilocal part of the component is there in full.
+    @test energy_of(get_functional(:t_b3_xc), 0.3, 0.1) ≈ energy_density(b3lyp(), 0.3, 0.1)
 end
 
 @testitem "converter: calls from a channel and from a called file, and names at zero polarization" setup = [ConvertSupport] begin

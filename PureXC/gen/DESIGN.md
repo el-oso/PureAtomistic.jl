@@ -16,7 +16,7 @@ spin, seeds, drivers, the Laplacian, potentials, and the functions the formulas 
 | `_math_total(f, p, a, b)` | the rest of the energy per volume, once for ζ = 0 and once polarized |
 | `_math_value(f, args...)` | the result of a short frame at given arguments, only if another file calls it |
 | `_math_potential`, `_math_potential_of` | a potential per channel or for both spins |
-| `_math_shape`, `kind`, `_math_exchange_terms`, `nonlocal_term` | traits, exact exchange, nonlocal term |
+| `_math_shape`, `kind`, `_math_uses_tau`, `_math_exchange_terms`, `nonlocal_term` | traits, exact exchange, nonlocal term |
 
 A user reaches a functional by `math_functional(Val(:name), T; omega = …)`, where only the names in `external` are
 accepted. The table is `MATH_FUNCTIONALS`.
@@ -35,8 +35,8 @@ together and picks the driver:
 | `_JointTotal` | `lda_c`, any other total energy | one series in all inputs |
 | `_ChannelsAndTotal` | `general` with both parts | one series in all inputs, as `wb97x_d` |
 
-`mix` becomes an `XC` of its components where they are all LDAs and GGAs or all meta-GGAs. Otherwise (a meta-GGA beside a
-GGA, a Laplacian) it is one joint functional.
+`mix` becomes a `MathMix`, which holds an `XC` of the components, where they are all LDAs and GGAs or all meta-GGAs.
+Otherwise (a meta-GGA beside a GGA, a Laplacian) it is one joint functional.
 
 - **Restricted.** The total part is generated a second time with ζ = 0 and both channels equal folded into the
   expressions, so the closed-shell code has no spin factors.
@@ -44,6 +44,12 @@ GGA, a Laplacian) it is one joint functional.
   (`_zeta_parts`). Non-integer and negative powers and logarithms of `1 ± zeta` use the factor kept at or above ε_ζ.
 - **Thresholds.** n_thr = 1e-15, σ_thr = n_thr^(4/3), ε_ζ = eps(Float64), τ_thr = 1e-20 and σ ≤ 8nτ, the rules of the
   hand-written functionals. A file with `[thresholds]` is refused.
+- **The cap σ ≤ 8nτ** applies only where the formula takes τ, in its own expressions or through a component that receives
+  the caller's τ. The converter knows it from the inputs met while it lowers the file (`State.needs`); a component whose τ
+  is replaced does not count, its replacement does. For a functional of the Laplacian it writes the trait
+  `_math_uses_tau`. Where that is `Val(false)` (SCAN-L, most kinetic functionals) the caller's τ is ignored completely:
+  not checked, not used as a bound, with zero derivatives. The table gives such a functional the inputs `:laplacian`, the
+  others `:laplacian_tau`.
 - **Float32.** Parameters are held in Float64 and every order is evaluated in Float64 (`_float32_max_order` = −1).
 
 ## Variants, parameters, arrays
@@ -64,7 +70,8 @@ its own point. A component with parameters is rebuilt from those of the function
 ## Exact exchange and nonlocal correlation
 
 `exact_exchange_terms(f)` gives each term as (α, β, ω) with its kind, and `exact_exchange` and `exx_fraction` give the
-older forms where they exist. A range-separated `mix` is a `RangeSeparatedHybrid`: the `XC` and its terms. `vv10` is
+older forms where they exist. A `MathMix` holds the terms and the nonlocal term of its own file. Those of its components
+are not inherited (`math/FORMAT.md`): an `XC`, which adds them up, is used for the semilocal sum only. `vv10` is
 the `VV10Correlation` that `nonlocal_term` returns. For `rvv10` the semilocal part is generated and `nonlocal_term`
 throws.
 

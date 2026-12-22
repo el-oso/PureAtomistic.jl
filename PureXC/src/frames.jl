@@ -90,11 +90,14 @@ function _math_constants end
 # `_math_total(f, p, a, b)`: the energy per volume at the point p that is not a sum over the channels, with
 # the results a and b of `_math_channel`. `_math_value(f, args...)`: the result of a short frame at given
 # inputs. `_math_potential(f, s)` and `_math_potential(f, p)`: a potential. `_math_shape(f)`: see below.
+# `_math_uses_tau(f)`: of a functional of the Laplacian, `Val(true)` where the formula takes τ, itself or
+# through a component that receives the τ of the caller, else `Val(false)`.
 function _math_channel end
 function _math_total end
 function _math_value end
 function _math_potential end
 function _math_shape end
+function _math_uses_tau end
 
 # BigFloat is the number type in which the generated decimals are given beside Float64; every other type
 # converts them.
@@ -168,8 +171,12 @@ end
 
 The functional of the math file or variant `name` (a `Symbol`, for example `Val(:rpbe_x)`) in the number type
 `T`, generated from `PureXC/math/` by `PureXC/gen/convert.jl`. The keywords are the external parameters of the
-file, such as `omega`; any other name throws an `ArgumentError`. A weighted sum of functionals is an
-[`XC`](@ref) where its terms allow one, inside a [`RangeSeparatedHybrid`](@ref) where it is range-separated.
+file, such as `omega`; any other name throws an `ArgumentError`. A weighted sum of functionals is a
+[`MathMix`](@ref) where its terms allow an [`XC`](@ref).
+
+A functional that takes the Laplacian is evaluated at (ρ, σ, lapl, τ). Where its formula has no τ (`inputs` is
+`:laplacian` in [`MATH_FUNCTIONALS`](@ref)), the τ given is ignored completely: it is not checked, σ is not bounded
+by 8nτ, and every derivative with respect to τ is zero.
 """
 @inline function math_functional(v::Val, ::Type{T} = Float64; kw...) where {T}
     T <: Taylor && _throw_math_taylor(T)
@@ -221,39 +228,43 @@ exact_exchange(f::Union{MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, M
 exx_fraction(f::Union{MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, MathLaplacian{name, T}}) where {name, T} = _fraction(exact_exchange_terms(f), T)
 
 """
-    RangeSeparatedHybrid(semilocal, terms)
+    MathMix(semilocal, terms, nlc)
 
-A weighted sum `semilocal` of functionals together with the range-separated exact exchange `terms`
-([`exact_exchange_terms`](@ref)) a caller adds. The evaluation functions act on `semilocal`; no output includes
-the exact exchange. It cannot be a term of an `XC`.
+A functional of the frame `mix`: the weighted sum `semilocal` of its components, the exact exchange `terms`
+([`exact_exchange_terms`](@ref)) and the nonlocal correlation `nlc` (or `nothing`) that a caller adds. Both are
+those of the mix alone: the exact exchange and the nonlocal term of a component are not inherited, whatever its
+type. The evaluation functions act on `semilocal`, so no output includes them. It cannot be a term of an `XC`.
 """
-struct RangeSeparatedHybrid{T, F <: AbstractFunctional{T}, X <: Tuple} <: AbstractFunctional{T}
+struct MathMix{T, F <: AbstractFunctional{T}, X <: Tuple, N} <: AbstractFunctional{T}
     semilocal::F
     terms::X
-    RangeSeparatedHybrid(semilocal::AbstractFunctional{T}, terms::Tuple) where {T} = new{T, typeof(semilocal), typeof(terms)}(semilocal, terms)
+    nlc::N
+    MathMix(semilocal::AbstractFunctional{T}, terms::Tuple, nlc) where {T} =
+        new{T, typeof(semilocal), typeof(terms), typeof(nlc)}(semilocal, terms, nlc)
 end
-family(f::RangeSeparatedHybrid) = family(f.semilocal)
-kind(f::RangeSeparatedHybrid) = kind(f.semilocal)
-exact_exchange_terms(f::RangeSeparatedHybrid) = f.terms
-exact_exchange(f::RangeSeparatedHybrid{T}) where {T} = _operator(f.terms, T)
-exx_fraction(f::RangeSeparatedHybrid{T}) where {T} = _fraction(f.terms, T)
-nonlocal_term(f::RangeSeparatedHybrid) = nonlocal_term(f.semilocal)
-_with_number_type(f::RangeSeparatedHybrid, ::Type{S}) where {S} = RangeSeparatedHybrid(_with_number_type(f.semilocal, S), map(t -> _exchange_in(S, t), f.terms))
+family(f::MathMix) = family(f.semilocal)
+kind(f::MathMix) = kind(f.semilocal)
+exact_exchange_terms(f::MathMix) = f.terms
+exact_exchange(f::MathMix{T}) where {T} = _operator(f.terms, T)
+exx_fraction(f::MathMix{T}) where {T} = _fraction(f.terms, T)
+nonlocal_term(f::MathMix) = f.nlc
+_with_number_type(f::MathMix, ::Type{S}) where {S} =
+    MathMix(_with_number_type(f.semilocal, S), map(t -> _exchange_in(S, t), f.terms), _nlc_in_number_type(f.nlc, S))
 _exchange_in(::Type{S}, t::AttenuatedExchange{kind}) where {S, kind} = AttenuatedExchange{kind, S}(t.alpha, t.beta, t.omega)
-_float32_max_order(::Type{<:RangeSeparatedHybrid{T, F}}) where {T, F} = _float32_max_order(F)
-xc_derivatives(f::RangeSeparatedHybrid, k::Val, x::Vararg{Any, N}) where {N} = xc_derivatives(f.semilocal, k, x...)
-xc_outputs(f::RangeSeparatedHybrid, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} = xc_outputs(f.semilocal, k, ρ, x...)
-xc_evaluate!(out::NamedTuple, f::RangeSeparatedHybrid, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} =
+_float32_max_order(::Type{<:MathMix{T, F}}) where {T, F} = _float32_max_order(F)
+xc_derivatives(f::MathMix, k::Val, x::Vararg{Any, N}) where {N} = xc_derivatives(f.semilocal, k, x...)
+xc_outputs(f::MathMix, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} = xc_outputs(f.semilocal, k, ρ, x...)
+xc_evaluate!(out::NamedTuple, f::MathMix, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} =
     xc_evaluate!(out, f.semilocal, k, ρ, x...)
 
-nlc_parameters(f::RangeSeparatedHybrid) = nlc_parameters(f.semilocal)
+nlc_parameters(f::MathMix{T}) where {T} = _math_nlc(f.nlc, T)
 nlc_parameters(f::Union{MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, MathLaplacian{name, T}}) where {name, T} = _math_nlc(nonlocal_term(f), T)
 _math_nlc(::Nothing, ::Type{T}) where {T} = (zero(T), zero(T))
 _math_nlc(t::NonlocalCorrelation, ::Type) = nlc_parameters(t)
 
 # The functional that a weighted sum takes as its term.
 @inline _math_semilocal(f::AbstractFunctional) = f
-@inline _math_semilocal(f::RangeSeparatedHybrid) = f.semilocal
+@inline _math_semilocal(f::MathMix) = f.semilocal
 
 @noinline _throw_no_rvv10() = throw(ArgumentError("xc: nonlocal_term: PureXC has no rVV10 kernel; the semilocal part of the functional is complete"))
 
@@ -449,8 +460,18 @@ end
 @inline _energy_density(f::MathGGA, ρ::Tuple, σ::Tuple) = _math_energy_at(f, ρ, σ, nothing, nothing)
 @inline _energy_density(f::MathMGGA, ρ, σ, τ) = _math_energy_at(f, ρ, σ, nothing, τ)
 @inline _energy_density(f::MathMGGA, ρ::Tuple, σ::Tuple, τ::Tuple) = _math_energy_at(f, ρ, σ, nothing, τ)
-@inline _energy_density(f::MathLaplacian, ρ, σ, l, τ) = _math_energy_at(f, ρ, σ, l, τ)
-@inline _energy_density(f::MathLaplacian, ρ::Tuple, σ::Tuple, l::Tuple, τ::Tuple) = _math_energy_at(f, ρ, σ, l, τ)
+@inline _energy_density(f::MathLaplacian, ρ, σ, l, τ) = _math_energy_at(f, ρ, σ, l, _math_formula_tau(f, τ))
+@inline _energy_density(f::MathLaplacian, ρ::Tuple, σ::Tuple, l::Tuple, τ::Tuple) = _math_energy_at(f, ρ, σ, l, _math_formula_tau(f, τ))
+# The τ of the formula: `nothing`, and with it no cap σ ≤ 8nτ, where the formula has none.
+@inline _math_formula_tau(f::MathLaplacian, τ) = _math_formula_tau(_math_uses_tau(f), τ)
+@inline _math_formula_tau(::Val{true}, τ) = τ
+@inline _math_formula_tau(::Val{false}, τ) = nothing
+# The τ that is checked and seeded: zero where the formula has none, whatever the caller gave.
+@inline _given_tau(::AbstractLaplacianMGGA, τ) = τ
+@inline _given_tau(f::MathLaplacian, τ) = _given_tau(_math_uses_tau(f), τ)
+@inline _given_tau(::Val{true}, τ) = τ
+@inline _given_tau(::Val{false}, τ::Real) = zero(τ)
+@inline _given_tau(::Val{false}, τ::Tuple) = map(zero, τ)
 
 # Zero below n_thr: the total density (strict), or for a sum over the channels a restricted channel at n_thr.
 @inline _math_cutoff(f, ρ::Real) = _math_cutoff(_math_shape(f), f.thresholds.density, ρ)
@@ -492,7 +513,7 @@ end
 @inline _component_energy(c::XC, p::MathPoint) = _component_sum(c.terms, p)
 @inline _component_sum(t::Tuple{Any}, p) = t[1][1] * _component_energy(t[1][2], p)
 @inline _component_sum(t::Tuple, p) = _component_sum((t[1],), p) + _component_sum(Base.tail(t), p)
-@inline _component_energy(c::RangeSeparatedHybrid, p::MathPoint) = _component_energy(c.semilocal, p)
+@inline _component_energy(c::MathMix, p::MathPoint) = _component_energy(c.semilocal, p)
 
 # The energy per particle of the component c at the point p.
 @inline _component_per_particle(c, p::MathPoint) = _component_energy(c, p) / p.n
@@ -514,7 +535,7 @@ end
 for F in (:MathLDA, :MathGGA, :MathMGGA, :MathLaplacian)
     @eval @inline _component_single(c::$F, s::MathChannel) = _math_single_energy(_math_shape(c), c, s)
 end
-@inline _component_single(c::RangeSeparatedHybrid, s::MathChannel) = _component_single(c.semilocal, s)
+@inline _component_single(c::MathMix, s::MathChannel) = _component_single(c.semilocal, s)
 @inline _component_single(c::XC, s::MathChannel) = _component_single_sum(c.terms, s)
 @inline _component_single_sum(t::Tuple{Any}, s) = t[1][1] * _component_single(t[1][2], s)
 @inline _component_single_sum(t::Tuple, s) = _component_single_sum((t[1],), s) + _component_single_sum(Base.tail(t), s)
@@ -608,7 +629,7 @@ end
 @inline _math_inputs(::MathLDA, v) = (v[1], nothing, nothing, nothing)
 @inline _math_inputs(::MathGGA, v) = (v[1], v[2], nothing, nothing)
 @inline _math_inputs(::MathMGGA, v) = (v[1], v[2], nothing, v[3])
-@inline _math_inputs(::MathLaplacian, v) = (v[1], v[2], v[3], v[4])
+@inline _math_inputs(f::MathLaplacian, v) = (v[1], v[2], v[3], _math_formula_tau(f, v[4]))
 
 # Polarized: a sum over the channels is differentiated channel by channel and the derivatives merged (as
 # `pbe_x` and `tpss_x`), a function of the total σ and τ in those variables (as `p86_c` and `scan_c`), any
@@ -679,14 +700,14 @@ end
 
 @inline function _derivatives_at(f::MathLaplacian, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
     R = _result_type(f, ρ, σ, l, τ)
-    x = (convert(R, ρ), convert(R, σ), convert(R, l), convert(R, τ))
+    x = (convert(R, ρ), convert(R, σ), convert(R, l), convert(R, _given_tau(f, τ)))
     s = _math_seeds(f, x...)
     d = derivatives(_energy_density(f, _seed(Val(K), x, s)...), map(inv, s))
     return _outputs_laplacian(Val(K), Val(1), Val(1), Val(1), Val(1), _math_cut_all(d, _math_cutoff(f, x[1])))
 end
 @inline function _derivatives_at(f::MathLaplacian, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real})
     R = _result_type(f, ρ, σ, l, τ)
-    r, g, t = _mgga_point(R, ρ, σ, τ)
+    r, g, t = _mgga_point(R, ρ, σ, _given_tau(f, τ))
     return _math_derivatives(_math_shape(f), f, k, r, g, (convert(R, l[1]), convert(R, l[2])), t)
 end
 @inline function _math_derivatives(::_ChannelSum, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
@@ -705,14 +726,14 @@ end
 @inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) =
     _mirror_entries(r, isequal(ρ[1], ρ[2]) & isequal(σ[1], σ[3]) & isequal(l[1], l[2]) & isequal(τ[1], τ[2]))
 
-# The input checks of a meta-GGA, and a finite Laplacian.
+# The input checks of a meta-GGA, and a finite Laplacian; τ is checked where the formula has it (`_given_tau`).
 @inline _laplacian_ok(l::Real) = isfinite(l)
 @inline _laplacian_ok(l::Tuple) = isfinite(l[1]) & isfinite(l[2])
 function _check_inputs(f::AbstractLaplacianMGGA, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
     _check_nonnegative(ρ, :ρ)
     _check_nonnegative(σ, :σ)
     _check_finite(l, :lapl)
-    _check_nonnegative(τ, :τ)
+    _check_nonnegative(_given_tau(f, τ), :τ)
     return _check_laplacian_density(Val(K), convert(_domain_type(f, (ρ, σ, l, τ)), ρ))
 end
 function _check_inputs(f::AbstractLaplacianMGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) where {K}
@@ -723,8 +744,9 @@ function _check_inputs(f::AbstractLaplacianMGGA, ::Val{K}, ρ::NTuple{2, Real}, 
     _check_nonnegative(σ[3], :σββ)
     _check_finite(l[1], :lα)
     _check_finite(l[2], :lβ)
-    _check_nonnegative(τ[1], :τα)
-    _check_nonnegative(τ[2], :τβ)
+    t = _given_tau(f, τ)
+    _check_nonnegative(t[1], :τα)
+    _check_nonnegative(t[2], :τβ)
     _sigma_ab_bounded(σ) || _throw_input(lazy"xc: σαβ = $(σ[2]) exceeds √(σαα·σββ) for σαα = $(σ[1]), σββ = $(σ[3])")
     return _check_laplacian_density(Val(K), _total_density(_domain_type(f, (ρ..., σ..., l..., τ...)), ρ))
 end
@@ -742,12 +764,13 @@ function _check_laplacian_density(::Val{K}, n::R) where {K, R}
 end
 @inline function _inputs_ok(f::AbstractLaplacianMGGA, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
     R = _domain_type(f, (ρ, σ, l, τ))
-    return _nonnegative_ok(ρ) & _nonnegative_ok(σ) & _laplacian_ok(l) & _nonnegative_ok(τ) & !(convert(R, ρ) > _gga_density_max(R, Val(K)))
+    return _nonnegative_ok(ρ) & _nonnegative_ok(σ) & _laplacian_ok(l) & _nonnegative_ok(_given_tau(f, τ)) & !(convert(R, ρ) > _gga_density_max(R, Val(K)))
 end
 @inline function _inputs_ok(f::AbstractLaplacianMGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) where {K}
     R = _domain_type(f, (ρ..., σ..., l..., τ...))
+    t = _given_tau(f, τ)
     signs = _nonnegative_ok(ρ[1]) & _nonnegative_ok(ρ[2]) & _nonnegative_ok(σ[1]) & isfinite(σ[2]) & _nonnegative_ok(σ[3]) &
-        _laplacian_ok(l) & _nonnegative_ok(τ[1]) & _nonnegative_ok(τ[2])
+        _laplacian_ok(l) & _nonnegative_ok(t[1]) & _nonnegative_ok(t[2])
     return signs & _sigma_ab_bounded(σ) & !(_total_density(R, ρ) > _gga_density_max(R, Val(K)))
 end
 

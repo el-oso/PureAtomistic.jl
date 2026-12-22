@@ -36,7 +36,7 @@ end
 # The smallest check that the package holds what the index says: one functional per kind of input.
 @testitem "generated functionals: one of each kind of input is finite" setup = [GeneratedSupport] begin
     using .GeneratedSupport: EVALUATED, POINTS, inputs, functional
-    for kind_ in (:lda, :gga, :mgga, :laplacian)
+    for kind_ in (:lda, :gga, :mgga, :laplacian, :laplacian_tau)
         i = findfirst(r -> r.inputs === kind_, EVALUATED)
         isnothing(i) && continue
         r = EVALUATED[i]

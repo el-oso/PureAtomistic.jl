@@ -535,8 +535,8 @@ function total_energy!(st::State, c::Context)::Int
     return result_sum!(st, c, [("energy_per_particle", :n), ("energy_per_volume", :none)])
 end
 
-# Whether the result of a mix is an `XC` of its components: all are LDAs and GGAs or all meta-GGAs, none takes the
-# Laplacian, and the nonlocal term, if any, is one PureXC has.
+# Whether the result of a mix is a sum of its components (`MathMix`): all are LDAs and GGAs or all meta-GGAs, none
+# takes the Laplacian, and the nonlocal term, if any, is one PureXC has.
 function is_sum(st::State)::Bool
     st.file.frame === :mix || return false
     needs = Int[component_info(st, k).needs for k in st.file.components]
@@ -546,7 +546,7 @@ function is_sum(st::State)::Bool
 end
 
 struct_name(needs::Int)::String = has_input(needs, LAPL) ? "MathLaplacian" : has_input(needs, TAU) ? "MathMGGA" : has_input(needs, SIGMA) ? "MathGGA" : "MathLDA"
-inputs_name(needs::Int)::String = has_input(needs, LAPL) ? "laplacian" : has_input(needs, TAU) ? "mgga" : has_input(needs, SIGMA) ? "gga" : "lda"
+inputs_name(needs::Int)::String = has_input(needs, LAPL) ? (has_input(needs, TAU) ? "laplacian_tau" : "laplacian") : has_input(needs, TAU) ? "mgga" : has_input(needs, SIGMA) ? "gga" : "lda"
 
 # `:exchange`, `:correlation`, `:exchange_correlation` or `:kinetic`, from the public name.
 function kind_name(st::State)::String
@@ -579,19 +579,17 @@ function channel_function(st::State, energy::Int, type::String)::String
     return function_text(st, c, "_math_channel(_f::$type{:$(st.file.name)}, _s::MathChannel)", body, string("(; ", join(fields, ", "), ')'), copy(e.used), string('_', st.file.name, "_channel"))
 end
 
-# The exact-exchange terms of the file as a tuple of `AttenuatedExchange`, and whether one is range-separated.
-function exchange_text(st::State, e::Emitter)::Tuple{String, Bool}
+# The exact-exchange terms of the file as a tuple of `AttenuatedExchange`.
+function exchange_text(st::State, e::Emitter)::String
     c = Context(:numbers)
     out = String[]
-    separated = false
     for name in sorted_keys(st.file.doc)
         (name == "exact_exchange" || startswith(name, "exact_exchange.")) || continue
         t = texts(st.file.doc, name)
         x = String[ref(e, lower_text!(st, c, get(t, k, "0"), true)).s for k in ("alpha", "beta", "omega")]
-        separated |= haskey(t, "beta")
         push!(out, string("AttenuatedExchange{:", get(t, "kind", "erf"), ", _T}(", join(x, ", "), ')'))
     end
-    return isempty(out) ? "()" : string('(', join(out, ", "), ",)"), separated
+    return isempty(out) ? "()" : string('(', join(out, ", "), ",)")
 end
 
 function nonlocal_text(st::State, e::Emitter)::String
@@ -625,7 +623,7 @@ function component_constructor(st::State, e::Emitter, k::Component, T::String)::
 end
 
 # `_math_construct` of the file: the values derived from the parameters, the components, and the functional.
-function construct_function(st::State, type::String, sum::Bool)::Tuple{String, Symbol}
+function construct_function(st::State, type::String, sum::Bool)::String
     e = Emitter(st, Context(:numbers), true)
     lines = String[]
     derived = Symbol[]
@@ -635,7 +633,6 @@ function construct_function(st::State, type::String, sum::Bool)::Tuple{String, S
         e.names[i] = name
         push!(derived, name)
     end
-    form = :functional
     result = if sum
         weights = texts(st.file.doc, "result.weights")
         terms = String[]
@@ -643,12 +640,9 @@ function construct_function(st::State, type::String, sum::Bool)::Tuple{String, S
             w = argument(e, lower_text!(st, e.c, weights[String(k.alias)], true))
             push!(terms, string('(', w, ", _math_semilocal(", component_constructor(st, e, k, "_T"), "))"))
         end
-        x, separated = exchange_text(st, e)
         n = nonlocal_text(st, e)
-        alpha = haskey(st.file.doc, "exact_exchange") && !separated ? ref(e, lower_text!(st, e.c, texts(st.file.doc, "exact_exchange")["alpha"], true)).s : "0"
-        form = separated ? :hybrid : :xc
-        s = string("XC((", join(terms, ", "), ",); exx = ", alpha, isempty(n) ? "" : string(", nlc = ", n), ')')
-        separated ? string("RangeSeparatedHybrid(", s, ", ", x, ')') : s
+        # The exact exchange and the nonlocal term are those of this file; the sum holds the semilocal parts alone.
+        string("MathMix(XC((", join(terms, ", "), ",)), ", exchange_text(st, e), ", ", isempty(n) ? "nothing" : n, ')')
     else
         components = String[string(k.alias, " = ", component_constructor(st, e, k, "_P")) for k in st.file.components if k.alias in st.used_components]
         q = isempty(derived) ? "_q" : string("(; _q..., ", join(derived, ", "), ')')
@@ -662,7 +656,7 @@ function construct_function(st::State, type::String, sum::Bool)::Tuple{String, S
         print(io, "    ", indented(l), '\n')
     end
     print(io, "    return ", result, "\nend\n")
-    return String(take!(io)), form
+    return String(take!(io))
 end
 
 # A number as literals: the decimal nearest to it in Float64, and in 256 bits its own decimals or all its digits.
@@ -752,7 +746,7 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
     print(io, "# Written by gen/convert.jl from math/", file.path, ".toml. Not to be edited: change the math file or its hints and\n# run the converter.\n\n")
     if haskey(st.result, "spin_potential") || haskey(st.result, "potential")
         body = potential_text!(st)
-        construct, _ = construct_function(st, "MathPotential", false)
+        construct = construct_function(st, "MathPotential", false)
         print(io, numbers_text(st), '\n', construct, '\n', body)
         return String(take!(io)), Info(st.needs[], :potential, false)
     end
@@ -760,9 +754,9 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
         for k in file.components
             st.needs[] |= component_info(st, k).needs
         end
-        construct, form = construct_function(st, "", true)
+        construct = construct_function(st, "", true)
         print(io, numbers_text(st), '\n', construct)
-        return String(take!(io)), Info(st.needs[], form, false)
+        return String(take!(io)), Info(st.needs[], :sum, false)
     end
     energy = channel_energy!(st)
     polarized, restricted = Context(:polarized), Context(:restricted)
@@ -781,13 +775,18 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
     reduced = !has_channel && !st.joint[] && !has_input(st.needs[], LAPL)
     shape = iszero(total) ? "_ChannelSum" : has_channel ? "_ChannelsAndTotal" : reduced && st.needs[] > 0 ? "_ReducedTotal" : "_JointTotal"
     push!(functions, "_math_shape(::$type{:$name}) = $shape()\nkind(::$type{:$name}) = :$(kind_name(st))\n")
+    if type == "MathLaplacian"
+        tau = has_input(st.needs[], TAU)
+        note = tau ? "" : "# The formula takes the Laplacian and no τ: the τ of the caller is ignored completely, σ is not bounded by 8nτ.\n"
+        push!(functions, "$(note)_math_uses_tau(::MathLaplacian{:$name}) = Val($tau)\n")
+    end
     e = Emitter(st, Context(:numbers), false)
-    x, _ = exchange_text(st, e)
+    x = exchange_text(st, e)
     x == "()" || push!(functions, trait_function(st, "_math_exchange_terms", type, x, copy(e.used)))
     empty!(e.used)
     n = nonlocal_text(st, e)
     isempty(n) || push!(functions, trait_function(st, "nonlocal_term", type, n, copy(e.used)))
-    construct, _ = construct_function(st, type, false)
+    construct = construct_function(st, type, false)
     print(io, numbers_text(st), '\n', construct)
     for f in functions
         print(io, '\n', f)
@@ -904,7 +903,7 @@ function index_text(library::Library, out::Dict{String, String})::String
     for p in paths
         print(io, "include(\"", p, ".jl\")\n")
     end
-    print(io, "\n\"\"\"\n    MATH_FUNCTIONALS\n\nThe functionals generated from `PureXC/math/`: the `name` that [`math_functional`](@ref) takes, the public Libxc\nname and number, the math `file`, and the `inputs` (`:lda`, `:gga`, `:mgga`, `:laplacian`, or `:potential` for one\nevaluated by [`xc_potential`](@ref)).\n\"\"\"\n")
+    print(io, "\n\"\"\"\n    MATH_FUNCTIONALS\n\nThe functionals generated from `PureXC/math/`: the `name` that [`math_functional`](@ref) takes, the public Libxc\nname and number, the math `file`, and the `inputs`: `:lda`, `:gga`, `:mgga`; `:laplacian_tau` for (ρ, σ, lapl, τ);\n`:laplacian` for the same call where the formula has no τ, so that the τ given is ignored completely; or `:potential`\nfor one evaluated by [`xc_potential`](@ref).\n\"\"\"\n")
     print(io, "const MATH_FUNCTIONALS = NamedTuple{(:name, :libxc, :id, :file, :inputs), Tuple{Symbol, String, Int, Symbol, Symbol}}[\n")
     for p in paths
         f = library.files[basename(p)]

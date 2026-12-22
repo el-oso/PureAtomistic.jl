@@ -62,7 +62,7 @@ wb97m_v
 ExactExchange
 exact_exchange_terms
 PureXC.AttenuatedExchange
-PureXC.RangeSeparatedHybrid
+PureXC.MathMix
 math_functional
 MATH_FUNCTIONALS
 xc_potential
