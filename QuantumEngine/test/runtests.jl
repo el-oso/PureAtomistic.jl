@@ -97,14 +97,14 @@ const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = f
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
 
 # The per-push suite runs only the items named in test/enabled.toml. QUANTUMENGINE_TEST_ITEMS (the
-# mutation runner), QUANTUMENGINE_NIGHTLY=1 and QUANTUMENGINE_ALL_TESTS=1 (a full local run) bypass the
-# list. An enabled name that no item carries is an error after the run.
+# mutation runner), QUANTUMENGINE_TEST_FILES and QUANTUMENGINE_ONLY (every item of the selected files, listed
+# or not), QUANTUMENGINE_NIGHTLY=1 and QUANTUMENGINE_ALL_TESTS=1 (a full local run) bypass the list. An enabled name that no item carries is an error after the run.
 # QUANTUMENGINE_NOT_ENABLED=1 (with ALL_TESTS) runs the items that are not on the list: the nightly job runs
 # those, and takes the coverage of the listed items from the last per-push run.
 const ALL_TESTS = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
 const NOT_ENABLED = get(ENV, "QUANTUMENGINE_NOT_ENABLED", "") == "1"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
-const ALLOWLIST_ACTIVE = !(ALL_TESTS || NIGHTLY || !isempty(ITEMS))
+const ALLOWLIST_ACTIVE = !(ALL_TESTS || NIGHTLY || !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY))
 
 # QE_SHARD=k (1 to `length(SHARDS)`, `test/shards.jl`) runs only the items of the test files of shard k:
 # CI runs one job per shard. Unset runs all shards. An item of a file that is in no shard is an error.
