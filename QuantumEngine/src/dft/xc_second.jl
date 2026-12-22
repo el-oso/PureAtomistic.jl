@@ -2,10 +2,6 @@
 # perturbed density matrices, the nuclear derivative of the potential matrix and the nuclear Hessian
 # of the energy.
 
-# Second-order Taylor numbers in the six coordinates of two nuclei (the Becke pair factors) and
-# third-order ones in the three coordinates of a point (the AO third derivatives).
-const _Taylor6B{T} = Taylor{6, 2, 63, T, 28}
-
 # The buffers of one worker: an `_XCWorker` whose PureXC outputs are of order 2 and whose batch has
 # AO second derivatives (its batch, derivative blocks `B`, `Bβ`, block `M`, τ weights and gradient
 # block are used as `xc_energy_potential!` uses them; its `V`, `Vβ` and `energy` are empty), the
@@ -18,8 +14,12 @@ const _Taylor6B{T} = Taylor{6, 2, 63, T, 28}
 # (`slot`, 0 on the host), the weight derivatives `Wd` (`point × 3natom`), the first-order densities
 # `Z` and their kernel images `KZ` (`5 point × 3natom`), the first-order energy densities `E`, the
 # products `Q`, the Hessian terms of the batch `Hb` and their sums `H` (`3natom × 3natom × 3`), the
-# Becke workspace and the pair factors `pt` with their first (`pg`) and second (`ph`) derivatives in
-# the coordinates of the pair, and the scratch of the weight's second derivatives.
+# Becke workspace and its per-point buffers: the unit vectors `nu` from the atoms to the point and the inverses
+# `nd` of their distances, the pair factors `pt`, the gradients `pg` of μ in the coordinates of each
+# pair, the logarithmic derivatives `lam` and `kap` of the factors with respect to μ, the cell products
+# `cellP`, the active cells `ci` with their weights `uc` and logarithmic gradients `G` (and the scaled
+# copy `GM`, which also holds two further columns), and the first (`dw`, `dS`) and second (`S2`)
+# derivatives of the host's weight.
 struct _XCSecondWorker{T <: AbstractFloat, W <: _XCWorker{T}}
     base::W
     r1::Matrix{T}
@@ -49,17 +49,20 @@ struct _XCSecondWorker{T <: AbstractFloat, W <: _XCWorker{T}}
     Hb::Array{T, 3}
     H::Array{T, 3}
     bw::BeckeWorkspace{T}
+    nu::Matrix{T}
+    nd::Vector{T}
     pt::Matrix{T}
     pg::Array{T, 3}
-    ph::Array{T, 4}
+    lam::Matrix{T}
+    kap::Matrix{T}
     cellP::Vector{T}
-    L::Matrix{T}
-    PL::Matrix{T}
+    uc::Vector{T}
+    ci::Vector{Int}
+    G::Matrix{T}
+    GM::Matrix{T}
     dS::Vector{T}
-    dPH::Vector{T}
     dw::Vector{T}
     S2::Matrix{T}
-    P2H::Matrix{T}
 end
 
 # What a chunk reads: the functional, the grid, the basis, the molecule, private copies of the
@@ -206,8 +209,9 @@ function _xc_second_worker(::Type{T}, f, nao::Int, max_batch::Int, nmax::Int, na
         zeros(Int, nat), zeros(Int, nat), zeros(Int, nao),
         zeros(T, mb, n3), zeros(T, 10mb, n3), zeros(T, 10mb, n3), zeros(T, mb, n3), zeros(T, n3, n3),
         zeros(T, n3, n3, 3), zeros(T, n3, n3, 3), BeckeWorkspace{T}(nat),
-        zeros(T, nat, nat), zeros(T, 6, nat, nat), zeros(T, 6, 6, nat, nat), zeros(T, nat), zeros(T, nat, n3), zeros(T, nat, n3),
-        zeros(T, n3), zeros(T, n3), zeros(T, n3), zeros(T, n3, n3), zeros(T, n3, n3),
+        zeros(T, 3, nat), zeros(T, nat), zeros(T, nat, nat), zeros(T, 6, nat, nat), zeros(T, nat, nat), zeros(T, nat, nat), zeros(T, nat),
+        zeros(T, nat), zeros(Int, nat), zeros(T, n3, nat + 2), zeros(T, n3, nat + 2),
+        zeros(T, n3), zeros(T, n3), zeros(T, n3, n3),
     )
 end
 
@@ -902,145 +906,207 @@ end
 # The coordinate `3(A − 1) + k` of column `ix = 3(ia − 1) + k` of the batch's atoms.
 _global_coordinate(w::_XCSecondWorker, ix::Int) = (ia = (ix - 1) ÷ 3 + 1; 3(w.atoms[ia] - 1) + ix - 3(ia - 1))
 
-# A full-mask second-order Taylor number in six variables: `x` plus variable `i`.
-_var6(::Type{S}, x::T, i::Int) where {T, S <: _Taylor6B{T}} =
-    S(ntuple(j -> j == 1 ? x : (j == 1 + i ? one(T) : zero(T)), Val(28)))
-
-# The Becke factor `t_AB` (`A < B`) at the fixed point of `w.bw` as a second-order Taylor number in the
-# coordinates of A (variables 1:3) and B (4:6), with smoothing 3 and the size adjustment, as the grid
-# weights: its value in `w.pt[A, B]` (and `t_BA = (1 + s)/2` in `w.pt[B, A]`), its first derivatives
-# in `w.pg[:, A, B]` and its second in `w.ph[:, :, A, B]`.
-function _becke_pair_series!(w::_XCSecondWorker{T}, A::Int, B::Int) where {T}
+# The Becke factor `t_AB = (1 − s)/2` of the pair `A < B` at the fixed point of `w.bw`: `s` is the
+# smoothing (three steps) of `ν = μ + a_AB (1 − μ²)` with `μ = (d_A − d_B)/R_AB`, evaluated as a
+# second-order Taylor number in the one variable μ. Stores `t_AB` in `w.pt[A, B]` and `t_BA = (1 + s)/2`
+# in `w.pt[B, A]`; for each of the two cells the logarithmic derivatives with respect to μ,
+# `λ = ∂ln t/∂μ` in `w.lam` and `κ = ∂²ln t/∂μ²` in `w.kap` (at `[A, B]` for the cell of A, at `[B, A]`
+# for the cell of B; 0 where the factor is 0, which the cell then never reads); and the gradient of μ in
+# the six coordinates of A and B in `w.pg[:, A, B]`. With `n_A = (x − X_A)/d_A` and
+# `m = (X_A − X_B)/R`, `∇μ = (∇(d_A − d_B) − μ ∇R)/R` where `∇(d_A − d_B) = (−n_A, n_B)` and
+# `∇R = (m, −m)`.
+function _becke_pair!(w::_XCSecondWorker{T}, A::Int, B::Int) where {T}
     bw = w.bw
-    S = _Taylor6B{T}
-    xa1, xa2, xa3 = _var6(S, bw.pos[1, A], 1), _var6(S, bw.pos[2, A], 2), _var6(S, bw.pos[3, A], 3)
-    xb1, xb2, xb3 = _var6(S, bw.pos[1, B], 4), _var6(S, bw.pos[2, B], 5), _var6(S, bw.pos[3, B], 6)
-    ua1, ua2, ua3 = bw.pt[1] - xa1, bw.pt[2] - xa2, bw.pt[3] - xa3
-    ub1, ub2, ub3 = bw.pt[1] - xb1, bw.pt[2] - xb2, bw.pt[3] - xb3
-    e1, e2, e3 = xa1 - xb1, xa2 - xb2, xa3 - xb3
-    da = sqrt(ua1 * ua1 + ua2 * ua2 + ua3 * ua3)
-    db = sqrt(ub1 * ub1 + ub2 * ub2 + ub3 * ub3)
-    R = sqrt(e1 * e1 + e2 * e2 + e3 * e3)
-    μ = (da - db) / R
-    s = μ + bw.a[A, B] * (1 - μ * μ)
+    iR = bw.iR[A, B]
+    μ = (bw.d[A] - bw.d[B]) / bw.R[A, B]  # as the grid weights, so a factor rounds to 0 at the same points
+    x = variable(Val(1), Val(2), Val(1), μ)
+    s = x + bw.a[A, B] * (1 - x * x)
     for _ in 1:3
-        s = s * (3 - s * s) / 2
+        s = s * (3 - s * s) * T(0.5)
     end
-    t = (1 - s) / 2
-    w.pt[A, B] = value(t)
-    w.pt[B, A] = (1 + value(s)) / 2
-    for i in 1:6
-        w.pg[i, A, B] = coefficient(t, ntuple(v -> Int(v == i), Val(6)))
+    t = (1 - s) * T(0.5)
+    tab, tba = value(t), (1 + value(s)) * T(0.5)
+    dt, d2t = t.c[2], 2 * t.c[3]
+    w.pt[A, B] = tab
+    w.pt[B, A] = tba
+    if iszero(tab)
+        w.lam[A, B] = zero(T)
+        w.kap[A, B] = zero(T)
+    else
+        it = inv(tab)
+        w.lam[A, B] = dt * it
+        w.kap[A, B] = d2t * it - (dt * it)^2
     end
-    for j in 1:6, i in 1:6
-        w.ph[i, j, A, B] = (i == j ? 2 : 1) * coefficient(t, ntuple(v -> Int(v == i) + Int(v == j), Val(6)))
+    if iszero(tba)
+        w.lam[B, A] = zero(T)
+        w.kap[B, A] = zero(T)
+    else
+        it = inv(tba)
+        w.lam[B, A] = -dt * it
+        w.kap[B, A] = -d2t * it - (dt * it)^2
+    end
+    for q in 1:3
+        m = (bw.pos[q, A] - bw.pos[q, B]) * iR
+        w.pg[q, A, B] = (-w.nu[q, A] - μ * m) * iR
+        w.pg[3 + q, A, B] = (w.nu[q, B] + μ * m) * iR
     end
     return nothing
 end
 
-# The factor `t_CB` of atom C against B and its derivatives: `_gc` with respect to `X_C`, `_gb` to
-# `X_B`, `_hcc`, `_hcb`, `_hbb` the second, from the pair data of `min(C, B)` (`t_BA = 1 − t_AB`).
-_tcb(w::_XCSecondWorker, C::Int, B::Int) = w.pt[C, B]
-_gc(w::_XCSecondWorker, C::Int, B::Int, q::Int) = C < B ? w.pg[q, C, B] : -w.pg[3 + q, B, C]
-_gb(w::_XCSecondWorker, C::Int, B::Int, q::Int) = C < B ? w.pg[3 + q, C, B] : -w.pg[q, B, C]
-_hcc(w::_XCSecondWorker, C::Int, B::Int, q::Int, r::Int) = C < B ? w.ph[q, r, C, B] : -w.ph[3 + q, 3 + r, B, C]
-_hcb(w::_XCSecondWorker, C::Int, B::Int, q::Int, r::Int) = C < B ? w.ph[q, 3 + r, C, B] : -w.ph[3 + q, r, B, C]
-_hbb(w::_XCSecondWorker, C::Int, B::Int, q::Int, r::Int) = C < B ? w.ph[3 + q, 3 + r, C, B] : -w.ph[q, r, B, C]
-
-# `M += c Σ_B ∂²(ln t_CB)` in the coordinates of C and B: the blocks (C, C), (C, B), (B, C), (B, B) of
-# `(h/t − g gᵀ/t²)` for each factor of C.
-function _add_log_second!(M::Matrix{T}, w::_XCSecondWorker{T}, C::Int, c::T) where {T}
+# `M += κ ∇μ ∇μᵀ + λ ∇∇μ` in the six coordinates of the pair `A < B`, `∇∇μ` in closed form:
+# `∇∇μ = (∇∇(d_A − d_B) − μ ∇∇R − ∇R ∇μᵀ − ∇μ ∇Rᵀ)/R` with `∇∇d_A = (I − n_A n_Aᵀ)/d_A` in the
+# coordinates of A, `∇∇d_B` likewise in those of B and `∇∇R = ±(I − m mᵀ)/R` (plus in the blocks AA and
+# BB, minus in AB). The 3 × 3 blocks are written with the vectors `p`, `q` that carry `κ` and `λ`, so
+# each entry is a few products.
+function _becke_pair_add!(M::Matrix{T}, w::_XCSecondWorker{T}, A::Int, B::Int, κ::T, λ::T) where {T}
     bw = w.bw
-    for B in 1:bw.natoms
-        (B == C || bw.R[C, B] < T(BECKE_SAME_SITE)) && continue
-        it = inv(_tcb(w, C, B))
-        for r in 1:3, q in 1:3
-            gcq, gbq = _gc(w, C, B, q), _gb(w, C, B, q)
-            gcr, gbr = _gc(w, C, B, r), _gb(w, C, B, r)
-            M[3(C - 1) + q, 3(C - 1) + r] += c * (_hcc(w, C, B, q, r) - gcq * gcr * it) * it
-            v = c * (_hcb(w, C, B, q, r) - gcq * gbr * it) * it
-            M[3(C - 1) + q, 3(B - 1) + r] += v
-            M[3(B - 1) + r, 3(C - 1) + q] += v
-            M[3(B - 1) + q, 3(B - 1) + r] += c * (_hbb(w, C, B, q, r) - gbq * gbr * it) * it
+    iR = bw.iR[A, B]
+    μ = (bw.d[A] - bw.d[B]) * iR
+    e3 = λ * iR
+    e2 = e3 * μ * iR
+    ea = e3 * w.nd[A]
+    eb = e3 * w.nd[B]
+    m = ((bw.pos[1, A] - bw.pos[1, B]) * iR, (bw.pos[2, A] - bw.pos[2, B]) * iR, (bw.pos[3, A] - bw.pos[3, B]) * iR)
+    ga = (w.pg[1, A, B], w.pg[2, A, B], w.pg[3, A, B])
+    gb = (w.pg[4, A, B], w.pg[5, A, B], w.pg[6, A, B])
+    na = (w.nu[1, A], w.nu[2, A], w.nu[3, A])
+    nb = (w.nu[1, B], w.nu[2, B], w.nu[3, B])
+    pa = (κ * ga[1] - e3 * m[1], κ * ga[2] - e3 * m[2], κ * ga[3] - e3 * m[3])
+    qa = (e2 * m[1] - e3 * ga[1], e2 * m[2] - e3 * ga[2], e2 * m[3] - e3 * ga[3])
+    pb = (κ * gb[1] + e3 * m[1], κ * gb[2] + e3 * m[2], κ * gb[3] + e3 * m[3])
+    qb = (e2 * m[1] + e3 * gb[1], e2 * m[2] + e3 * gb[2], e2 * m[3] + e3 * gb[3])
+    oa, ob = 3(A - 1), 3(B - 1)
+    for q in 1:3, r in 1:3
+        vab = ga[q] * pb[r] - m[q] * qb[r] + (q == r ? e2 : zero(T))
+        M[oa + q, ob + r] += vab
+        M[ob + r, oa + q] += vab
+        r < q && continue
+        δ = q == r ? one(T) : zero(T)
+        vaa = ga[q] * pa[r] + m[q] * qa[r] - ea * na[q] * na[r] + δ * (ea - e2)
+        vbb = gb[q] * pb[r] + m[q] * qb[r] + eb * nb[q] * nb[r] - δ * (eb + e2)
+        M[oa + q, oa + r] += vaa
+        M[ob + q, ob + r] += vbb
+        if q != r
+            M[oa + r, oa + q] += vaa
+            M[ob + r, ob + q] += vbb
         end
     end
     return nothing
 end
 
-# The Becke weight of the host `H` at the fixed point of `w.bw` (loaded by `_becke_load_point!` after
-# `_becke_point!`) and its first (`w.dw`) and second (`w.S2`) derivatives with respect to every
-# nuclear coordinate, the point held. Each cell product `P_C = Π_B t_CB` has
-# `∂P_C = P_C L_C` and `∂²P_C = P_C (L_C L_Cᵀ + ∂L_C)`, `L_C = Σ_B ∂ln t_CB`, from the pair factors in
-# Taylor form; with `S = Σ_C P_C`, `w = P_H/S` gives `∂²w = (∂²P_H − w ∂²S − ∂w ∂Sᵀ − ∂S ∂wᵀ)/S`. A
-# cell product with a factor that is exactly 0 is 0 with its derivatives: the factor's contact with
-# 0 is of order 8 (three smoothing steps), so where it rounds to 0 its derivatives are below the
-# rounding of the others. Returns the weight; 0 (with zero derivatives) where `S` is below the
-# normalization floor.
+# Column `j` of `w.G` ← the gradient `L_C = Σ_B ∂ln t_CB` of the logarithm of the cell product of `C`, in
+# the coordinates of every atom.
+function _becke_cell_gradient!(w::_XCSecondWorker{T}, j::Int, C::Int) where {T}
+    bw = w.bw
+    for x in axes(w.G, 1)
+        w.G[x, j] = zero(T)
+    end
+    for B in 1:bw.natoms
+        (B == C || bw.R[C, B] < T(BECKE_SAME_SITE)) && continue
+        l = w.lam[C, B]
+        ic, ib, a, b = C < B ? (0, 3, C, B) : (3, 0, B, C)
+        for q in 1:3
+            w.G[3(C - 1) + q, j] += l * w.pg[ic + q, a, b]
+            w.G[3(B - 1) + q, j] += l * w.pg[ib + q, a, b]
+        end
+    end
+    return nothing
+end
+
+# The distances `bw.d`, their inverses `w.nd` and the unit vectors `w.nu` from the atoms to the fixed
+# point of `w.bw`.
+function _becke_atom_vectors!(w::_XCSecondWorker{T}) where {T}
+    bw = w.bw
+    for A in 1:bw.natoms
+        dx, dy, dz = bw.pt[1] - bw.pos[1, A], bw.pt[2] - bw.pos[2, A], bw.pt[3] - bw.pos[3, A]
+        d = sqrt(dx * dx + dy * dy + dz * dz)
+        iszero(d) && throw(ArgumentError(@msg("dft: a grid point lies on nucleus $A, where the Becke weight has no second derivative")))
+        bw.d[A] = d
+        w.nd[A] = inv(d)
+        w.nu[1, A] = dx * w.nd[A]
+        w.nu[2, A] = dy * w.nd[A]
+        w.nu[3, A] = dz * w.nd[A]
+    end
+    return nothing
+end
+
+# The Becke weight of the host `H` at the fixed point of `w.bw` (loaded by `_becke_load_point!`) and its
+# first (`w.dw`) and second (`w.S2`) derivatives with respect to every nuclear coordinate, the point
+# held. With the cell products `P_C = Π_B t_CB` and `S = Σ_C P_C`, the logarithmic gradients
+# `L_C = ∇ln P_C` (the columns of `w.G`) and `u_C = P_C (δ_CH − w)`, `w = P_H/S`:
+#
+#     ∇w   = Σ_C u_C L_C / S,
+#     ∇∇w  = [Σ_C u_C (L_C L_Cᵀ + ∇∇ln P_C) − (Lᵀu)(LᵀP)ᵀ/S − (LᵀP)(Lᵀu)ᵀ/S] / S,
+#
+# and `∇∇ln P_C = Σ_B (κ ∇μ∇μᵀ + λ ∇∇μ)` over the pairs of C. The terms with `L` are one matrix
+# product `G M ᵀ` over the active cells and the two vectors `Lᵀu`, `LᵀP`; the pair terms are added
+# pair by pair with the coefficients `Σ u_C κ_C`, `Σ u_C λ_C` of the two cells of the pair. A cell is
+# active when `P_C > ε² S`: below that its derivatives, which fall off as a power of `P_C` below 1,
+# change no entry beyond rounding. A pair with no active cell is skipped. Returns the weight; 0
+# (with zero derivatives) where `S` is below the normalization floor.
 function _becke_second!(w::_XCSecondWorker{T}, H::Int) where {T}
     bw = w.bw
     n = bw.natoms
     n3 = 3n
-    for A in 1:n
-        if iszero(bw.d[A])
-            throw(ArgumentError(@msg("dft: a grid point lies on nucleus $A, where the Becke weight has no second derivative")))
-        end
-    end
+    _becke_atom_vectors!(w)
     for A in 1:(n - 1), B in (A + 1):n
         bw.R[A, B] < T(BECKE_SAME_SITE) && continue
-        _becke_pair_series!(w, A, B)
+        _becke_pair!(w, A, B)
     end
-    fill!(w.L, zero(T))
-    fill!(w.dS, zero(T))
-    fill!(w.P2H, zero(T))
     total = zero(T)
-    PH = zero(T)
     for C in 1:n
         PC = one(T)
         for B in 1:n
             (B == C || bw.R[C, B] < T(BECKE_SAME_SITE)) && continue
-            PC *= _tcb(w, C, B)
+            PC *= w.pt[C, B]
         end
         w.cellP[C] = PC
-        iszero(PC) && continue
         total += PC
-        for B in 1:n
-            (B == C || bw.R[C, B] < T(BECKE_SAME_SITE)) && continue
-            it = inv(_tcb(w, C, B))
-            for q in 1:3
-                w.L[C, 3(C - 1) + q] += _gc(w, C, B, q) * it
-                w.L[C, 3(B - 1) + q] = _gb(w, C, B, q) * it
-            end
-        end
-        for x in 1:n3
-            w.dS[x] += PC * w.L[C, x]
-        end
-        if C == H
-            PH = PC
-            for y in 1:n3, x in 1:n3
-                w.P2H[x, y] = PC * w.L[C, x] * w.L[C, y]
-            end
-            _add_log_second!(w.P2H, w, C, PC)
-        end
     end
     if total < T(BECKE_MIN_SUM)
         fill!(w.dw, zero(T))
         fill!(w.S2, zero(T))
         return zero(T)
     end
-    for x in 1:n3, C in 1:n
-        w.PL[C, x] = w.cellP[C] * w.L[C, x]
-    end
-    mul!(w.S2, transpose(w.L), w.PL)
-    for C in 1:n
-        iszero(w.cellP[C]) || _add_log_second!(w.S2, w, C, w.cellP[C])
-    end
-    wH = PH / total
     is = inv(total)
-    for x in 1:n3
-        w.dw[x] = (PH * w.L[H, x] - wH * w.dS[x]) * is
+    wH = w.cellP[H] * is
+    cut = eps(T)^2 * total
+    k = 0
+    for C in 1:n
+        if w.cellP[C] > cut
+            k += 1
+            w.ci[k] = C
+            w.uc[C] = w.cellP[C] * ((C == H ? one(T) : zero(T)) - wH)
+            _becke_cell_gradient!(w, k, C)
+        else
+            w.uc[C] = zero(T)
+        end
     end
-    for y in 1:n3, x in 1:n3
-        w.S2[x, y] = (w.P2H[x, y] - wH * w.S2[x, y] - w.dw[x] * w.dS[y] - w.dS[x] * w.dw[y]) * is
+    fill!(w.dw, zero(T))
+    fill!(w.dS, zero(T))
+    for j in 1:k
+        C = w.ci[j]
+        u, pc = w.uc[C], w.cellP[C]
+        for x in 1:n3
+            g = w.G[x, j]
+            w.dw[x] += u * g
+            w.dS[x] += pc * g
+            w.GM[x, j] = is * u * g
+        end
+    end
+    for x in 1:n3
+        w.G[x, k + 1] = w.dw[x]
+        w.G[x, k + 2] = w.dS[x]
+        w.GM[x, k + 1] = -is * is * w.dS[x]
+        w.GM[x, k + 2] = -is * is * w.dw[x]
+        w.dw[x] *= is
+    end
+    mul!(w.S2, view(w.G, :, 1:(k + 2)), transpose(view(w.GM, :, 1:(k + 2))))
+    for A in 1:(n - 1), B in (A + 1):n
+        bw.R[A, B] < T(BECKE_SAME_SITE) && continue
+        uA, uB = w.uc[A], w.uc[B]
+        (iszero(uA) && iszero(uB)) && continue
+        _becke_pair_add!(w.S2, w, A, B, is * (uA * w.kap[A, B] + uB * w.kap[B, A]), is * (uA * w.lam[A, B] + uB * w.lam[B, A]))
     end
     return wH
 end
@@ -1052,6 +1118,7 @@ function _hessian_weights!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, r::UnitR
     bw = w.bw
     grid = job.grid
     n3 = 3 * bw.natoms
+    lo, hi = 3h - 2, 3h
     for (p, ip) in enumerate(r)
         for x in 1:n3
             w.Wd[p, x] = zero(T)
@@ -1059,16 +1126,17 @@ function _hessian_weights!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, r::UnitR
         wp = grid.weights[ip]
         iszero(wp) && continue
         _becke_load_point!(bw, grid.points, ip)
-        _becke_point!(bw, 3, true)
         wH = _becke_second!(w, h)
         iszero(wH) && throw(ArgumentError(@msg("dft: grid point $ip has a nonzero weight but the Becke weight of its host $h is 0")))
         c = wp / wH
         ce = c * o.e[1, p]
         for y in 1:n3
-            (y - 1) ÷ 3 + 1 == h && continue
+            lo <= y <= hi && continue
             w.Wd[p, y] = c * w.dw[y]
-            for x in 1:n3
-                (x - 1) ÷ 3 + 1 == h && continue
+            for x in 1:(lo - 1)
+                w.Hb[x, y, 3] += ce * w.S2[x, y]
+            end
+            for x in (hi + 1):n3
                 w.Hb[x, y, 3] += ce * w.S2[x, y]
             end
         end
@@ -1307,17 +1375,18 @@ point moving with its host atom and the Becke weights following the nuclei, as i
   values, first, second and third derivatives (the third, which `∇ρ^{xy}` and `τ^{xy}` need, from the
   AOs evaluated on third-order Taylor numbers);
 - the cross terms `Σ_p (w_p^x e^y + w_p^y e^x)`, with the first derivatives of the Becke weights;
-- the weight second derivatives `Σ_p w_p^{xy} e_p`, with the second derivatives of each Becke pair
-  factor in the six coordinates of its two nuclei by PureTaylor.
+- the weight second derivatives `Σ_p w_p^{xy} e_p`, from the logarithmic derivatives of the Becke cell
+  products: each pair factor as a second-order PureTaylor number in the one variable `μ_AB`, and the
+  closed-form first and second derivatives of `μ_AB` in the coordinates of its two nuclei.
 
 For a meta-GGA, `τ` enters each kind of term. Per point the derivatives are taken along the atoms
 other than the host with the point held; the host's rows and columns follow from the translational
 sum rule (each term is unchanged when all nuclei move together), so the rows of each term sum to
 zero up to rounding. The three terms are left in `ws.hessian[:, :, 1]`, `[:, :, 2]` and `[:, :, 3]`.
 The batches are split over the workers and reduced in worker order, so the result is the same in
-every run at a fixed number of workers. Per point the weight terms cost `O(natom³)` (the cell
-products' second derivatives) and the others `O(natom²)` plus the AO products. Throws a
-`DimensionMismatch` for a `P` that is not `nao × nao` or an `H` that is not `3natom × 3natom`.
+every run at a fixed number of workers. Per point the weight terms cost `O(natom²)` for the pairs and
+`O(natom²)` for each cell whose product is not negligible, and the others `O(natom²)` plus the AO products.
+Throws a `DimensionMismatch` for a `P` that is not `nao × nao` or an `H` that is not `3natom × 3natom`.
 """
 function xc_hessian_fixed!(H::AbstractMatrix, ws::XCSecondWorkspace, P::AbstractMatrix)
     job = ws.job

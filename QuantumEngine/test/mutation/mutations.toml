@@ -3341,3 +3341,32 @@ file = "src/vibrations/scf.jl"
 find = "solve_response!(U, rws, Q; tol, maxiter)"
 replace = "solve_response!(U, rws, Q; tol)"
 expect = "scf hessian: failures"
+
+# The Becke weight second derivatives from the logarithmic derivatives of the cell products.
+[[mutation]]
+name = "becke-second-pair-cross-term-dropped"
+file = "src/dft/xc_second.jl"
+find = "vab = ga[q] * pb[r] - m[q] * qb[r] + (q == r ? e2 : zero(T))"
+replace = "vab = ga[q] * pb[r] + (q == r ? e2 : zero(T))"
+expect = "becke second: pair factors and μ derivatives"
+
+[[mutation]]
+name = "becke-second-kappa-square-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.kap[A, B] = d2t * it - (dt * it)^2"
+replace = "w.kap[A, B] = d2t * it"
+expect = "becke second: pair factors and μ derivatives"
+
+[[mutation]]
+name = "becke-second-cross-product-scale"
+file = "src/dft/xc_second.jl"
+find = "w.GM[x, k + 1] = -is * is * w.dS[x]"
+replace = "w.GM[x, k + 1] = -is * w.dS[x]"
+expect = "becke second: weight derivatives against the six-variable series"
+
+[[mutation]]
+name = "becke-second-host-weight-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.uc[C] = w.cellP[C] * ((C == H ? one(T) : zero(T)) - wH)"
+replace = "w.uc[C] = w.cellP[C] * (C == H ? one(T) : zero(T))"
+expect = "becke second: weight derivatives against the six-variable series"

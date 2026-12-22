@@ -601,3 +601,105 @@ end
     println("xc hessian fixed unrestricted tpss: max |H − R| / bound = $(maximum(abs.(H .- R) ./ bound))")
     @test all(abs.(H .- R) .<= bound)
 end
+
+@testmodule BeckeSecondCheck begin
+    using QuantumEngine
+    using QuantumEngine: build_basis
+    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCSecondWorkspace, BeckeWorkspace, _becke_refresh!,
+        _becke_inverse_distances!, _becke_load_point!, _becke_point!, _becke_atom_vectors!, _becke_pair!, _becke_pair_add!, _becke_second!
+    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "becke_second_series.jl"))
+
+    # A worker of `mol` in `T`, the series worker for the same nuclei and the level-1 grid.
+    function setup(mol, ::Type{T}) where {T}
+        bs = build_basis(mol, "sto-3g", T)
+        grid = build_grid(mol, bs, grid_level_spec(1), T)
+        ws = XCSecondWorkspace{T}(resolve_functional(Val(:lda), T), grid, bs, mol)
+        w = ws.job.workers[1]
+        _becke_refresh!(w.bw, mol)
+        _becke_inverse_distances!(w.bw)
+        ref = BeckeSecondSeries.Work{T}(BeckeWorkspace{T}(length(mol.atoms)))
+        _becke_refresh!(ref.bw, mol)
+        return (; ws, w, ref, grid)
+    end
+
+    # Every `stride`-th grid point with a nonzero weight.
+    sample(grid, stride) = [ip for ip in 1:stride:length(grid.weights) if !iszero(grid.weights[ip])]
+
+    # The weight and its derivatives at `ip` from the series reference and from `_becke_second!`.
+    function both(c, ip)
+        h = c.grid.atom_of_point[ip]
+        _becke_load_point!(c.ref.bw, c.grid.points, ip)
+        _becke_point!(c.ref.bw, 3, true)
+        wr = BeckeSecondSeries.weight_second!(c.ref, h)
+        _becke_load_point!(c.w.bw, c.grid.points, ip)
+        wn = _becke_second!(c.w, h)
+        return h, wr, wn
+    end
+
+    # The 6 × 6 block of `M` in the coordinates of atoms `A` and `B`.
+    block(M, A, B) = M[vcat((3A - 2):3A, (3B - 2):3B), vcat((3A - 2):3A, (3B - 2):3B)]
+end
+
+@testitem "becke second: weight derivatives against the six-variable series" tags = [:checks] setup = [Fixtures, BeckeSecondCheck] begin
+    using QuantumEngine.DFT: _becke_second!, _becke_load_point!
+    using StrictModeTest: test_signatures
+    # Measured relative to the largest value: 1.0e-15 (Float64) and 6.0e-7 (Float32); pinned at 1e-12 and 1e-5.
+    for (T, tol) in ((Float64, 1.0e-12), (Float32, 1.0e-5))
+        c = BeckeSecondCheck.setup(Fixtures.water_dimer(), T)
+        pts = BeckeSecondCheck.sample(c.grid, 389)
+        errs = zeros(T, 3)
+        scale = zeros(T, 3)
+        for ip in pts
+            h, wr, wn = BeckeSecondCheck.both(c, ip)
+            iszero(wr) && (@test iszero(wn); continue)
+            errs .= max.(errs, T[abs(wn - wr), maximum(abs, c.w.dw .- c.ref.dw), maximum(abs, c.w.S2 .- c.ref.S2)])
+            scale .= max.(scale, T[abs(wr), maximum(abs, c.ref.dw), maximum(abs, c.ref.S2)])
+        end
+        println("becke second $(T): $(length(pts)) points, max |Δ| (w, ∇w, ∇∇w) = $(Float64.(errs)), max |value| = $(Float64.(scale))")
+        @test all(errs .<= tol .* scale)
+        sigs = Any[(_becke_second!, (typeof(c.w), Int))]
+        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+        # A point on a nucleus has no second derivative.
+        _becke_load_point!(c.w.bw, reshape(T.(c.w.bw.pos[:, 1]), 3, 1), 1)
+        @test_throws "a grid point lies on nucleus 1" _becke_second!(c.w, 1)
+        close(c.ws)
+    end
+end
+
+@testitem "becke second: pair factors and μ derivatives against PureTaylor" setup = [Fixtures, BeckeSecondCheck] begin
+    using QuantumEngine.DFT: _becke_atom_vectors!, _becke_pair!, _becke_pair_add!, _becke_load_point!
+    Series = BeckeSecondCheck.BeckeSecondSeries
+    c = BeckeSecondCheck.setup(Fixtures.water_dimer(), Float64)
+    n = length(Fixtures.water_dimer().atoms)
+    errs = zeros(5)
+    scale = zeros(5)
+    g, H = zeros(6), zeros(6, 6)
+    for ip in BeckeSecondCheck.sample(c.grid, 4001), A in 1:(n - 1), B in (A + 1):n
+        _becke_load_point!(c.w.bw, c.grid.points, ip)
+        _becke_atom_vectors!(c.w)
+        _becke_pair!(c.w, A, B)
+        _becke_load_point!(c.ref.bw, c.grid.points, ip)
+        Series._becke_pair_series!(c.ref, A, B)
+        Series.series_derivatives!(g, H, Series.mu_series(c.ref.bw, A, B))
+        # ∇μ and ∇∇μ against the series in μ.
+        M = zeros(3n, 3n)
+        _becke_pair_add!(M, c.w, A, B, 0.0, 1.0)
+        Mg = zeros(3n, 3n)
+        _becke_pair_add!(Mg, c.w, A, B, 1.0, 0.0)
+        # The factor and its first and second derivatives with the logarithmic derivatives of the cell A and B.
+        t = c.w.pt[A, B]
+        M2 = zeros(3n, 3n)
+        _becke_pair_add!(M2, c.w, A, B, t * (c.w.kap[A, B] + c.w.lam[A, B]^2), t * c.w.lam[A, B])
+        errs .= max.(
+            errs, [
+                maximum(abs, c.w.pg[:, A, B] .- g), maximum(abs, BeckeSecondCheck.block(M, A, B) .- H), maximum(abs, BeckeSecondCheck.block(Mg, A, B) .- g * g'),
+                abs(t - c.ref.pt[A, B]) + abs(c.w.pt[B, A] - c.ref.pt[B, A]), maximum(abs, BeckeSecondCheck.block(M2, A, B) .- c.ref.ph[:, :, A, B]),
+            ]
+        )
+        scale .= max.(scale, [maximum(abs, g), maximum(abs, H), maximum(abs, g * g'), 1.0, maximum(abs, c.ref.ph[:, :, A, B])])
+    end
+    println("becke second pair factors: max |Δ| (∇μ, ∇∇μ, ∇μ∇μᵀ, t, ∇∇t) = $errs, max |value| = $scale")
+    # Measured relative 6.5e-13 (the second derivative of mu, of order 2e3); pinned at 1e-9.
+    @test all(errs .<= 1.0e-9 .* scale)
+    close(c.ws)
+end

@@ -878,8 +878,9 @@ of the exchange-correlation energy at a fixed density matrix. As in the gradient
 with their host atoms and the Becke weights with the nuclei. Each has three kinds of terms: the AO
 derivatives (the Hessian needs AO third derivatives, taken from the AOs evaluated on third-order
 PureTaylor numbers), the kernel along the first-order density, and the Becke weights (the Hessian's
-weight second derivatives come from each pair factor of the Becke cell products as a second-order
-PureTaylor number in the six coordinates of its two nuclei). Per point the derivatives are taken along
+weight second derivatives come from the logarithmic derivatives of the Becke cell products: each pair
+factor as a second-order PureTaylor number in the one variable `μ_AB`, and the closed-form derivatives of
+`μ_AB` in the coordinates of its two nuclei). Per point the derivatives are taken along
 the atoms other than the host with the point held, and the host's from the translational sum rule. On
 water (LDA, PBE, TPSS; STO-3G, grid level 1) they agree with central differences of the potential matrix
 and of `xc_gradient!` on displaced molecules with the grid rebuilt, within the bound of the three-step
@@ -888,10 +889,10 @@ puts the Hessian more than ten times that bound away. The spin forms `xc_potenti
 and `xc_hessian_fixed!(H, ws, Pα, Pβ)` agree with the same differences on the OH radical (PBE, TPSS) and give the
 restricted results for `Pα = Pβ = P/2`.
 
-The first call in a session spends about 50 s compiling (water, STO-3G, PBE, in a fresh process; the
-same calls take about a second once compiled). It compiles, per element type `T` and functional: the
+The first call in a fresh process adds no measurable compile time to `xc_hessian_fixed!` (water, 6-31G,
+PBE, grid level 1: 0.47 s first call, 0.47 s once compiled). Per element type `T` and functional it covers: the
 order-2 PureXC evaluation, the AO values on order-3 PureTaylor numbers in three variables (GGA and
-meta-GGA), and the Becke pair factors on `Taylor{6, 2, 63, T, 28}`. These are the types a precompile
+meta-GGA), and the Becke pair factors on `Taylor{1, 2, 1, T, 3}`. These are the types a precompile
 workload would have to cover.
 
 ```@docs
