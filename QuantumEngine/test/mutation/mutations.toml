@@ -2079,6 +2079,13 @@ replace = "job.eng, (job.dens[1], job.dens[1]), job.pmax"
 expect = "derivatives: eri_gradient_contract! workers"
 
 [[mutation]]
+name = "three-center-gradient-block-offset"
+file = "src/integrals/derivatives.jl"
+find = "job.weight, a, b, x, job.c0)"
+replace = "job.weight, a, b, x, 0)"
+expect = "derivatives: ri_three_center_gradient! workers"
+
+[[mutation]]
 name = "stability-rohf-closed-open-index"
 file = "src/scf/stability.jl"
 find = 'ws.Z[p, q] + u.Hκ[2][p, q - nc]'

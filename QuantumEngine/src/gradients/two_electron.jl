@@ -3,14 +3,14 @@
 
 """
     RIGradientWorkspace{T,C}
-    RIGradientWorkspace(ctx::RIContext{T}, nocc_max::Integer; memory_limit_bytes::Integer = 512_000_000)
+    RIGradientWorkspace(ctx::RIContext{T}, nocc_max::Integer; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000)
 
 The buffers of the density-fitted two-electron gradient on the context `ctx`, which must be built
 with `deriv_order = 1`: the packed density and the fit vectors `γ` and `d`, the two-center weight
 `Γ2`, the exchange metric `V^{-1}` (`Vinvhalf²`, the pseudo-inverse of the exchange fit) and, for each
 of two spin channels, the orbital pair integrals `R` and the fitted pairs `D = R V^{-1}`
 (`nocc_max² × naux`), the scaled occupied orbitals (`nao × nocc_max`) and the weight block
-of the three-center derivative.
+of the three-center derivative, which runs on `nworkers` workers (at most 24). `close` stops them and closes the context.
 
 The weight block holds the columns of a block of consecutive auxiliary shells, the widest blocks that
 fit `memory_limit_bytes` together with the other buffers (and with the packed three-center tensor of
@@ -21,8 +21,9 @@ depend on the block widths except through summation order.
 Throws an `ArgumentError` for a `ctx` with `deriv_order = 0`, `nocc_max < 0`, and a
 `memory_limit_bytes` that cannot hold the buffers and one auxiliary shell, naming the bytes needed.
 """
-struct RIGradientWorkspace{T <: AbstractFloat, C <: RIContext{T}}
+struct RIGradientWorkspace{T <: AbstractFloat, C <: RIContext{T}, W <: ThreeCenterGradientWorkspace{T}}
     ctx::C
+    three::W
     eri::ERIWorkspace{T}
     nocc_max::Int
     blocks::Vector{UnitRange{Int}}
@@ -80,7 +81,7 @@ function _ri_blocks(aux::BasisSet, maxcols::Int)
     return blocks, cols
 end
 
-function RIGradientWorkspace(ctx::RIContext{T}, nocc_max::Integer; memory_limit_bytes::Integer = 512_000_000) where {T <: AbstractFloat}
+function RIGradientWorkspace(ctx::RIContext{T}, nocc_max::Integer; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000) where {T <: AbstractFloat}
     ctx.eng.pairs.deriv_order == 1 ||
         throw(ArgumentError("gradients: the RI gradient needs an RIContext built with deriv_order = 1"))
     nocc_max >= 0 || throw(ArgumentError(@msg("gradients: nocc_max must be ≥ 0, got $(nocc_max)")))
@@ -100,8 +101,9 @@ function RIGradientWorkspace(ctx::RIContext{T}, nocc_max::Integer; memory_limit_
     r3() = zeros(T, nocc, nocc, naux)
     R3 = (r3(), r3())
     D3 = (r3(), r3())
-    return RIGradientWorkspace{T, typeof(ctx)}(
-        ctx, ERIWorkspace(ctx.eng, aux), nocc, blocks, cols,
+    three = ThreeCenterGradientWorkspace(ctx; nworkers = min(Int(nworkers), _GRAD_CHUNKS))
+    return RIGradientWorkspace{T, typeof(ctx), typeof(three)}(
+        ctx, three, ERIWorkspace(ctx.eng, aux), nocc, blocks, cols,
         ctx.in_core ? zeros(T, 0, 0) : zeros(T, np, wmax), zeros(T, np, wmax), zeros(T, np), zeros(T, naux), zeros(T, naux),
         zeros(T, naux), zeros(T, naux, naux), nocc > 0 ? zeros(T, naux, naux) : zeros(T, 0, 0),
         R3, map(x -> reshape(x, n2, naux), R3), D3, map(x -> reshape(x, n2, naux), D3),
@@ -109,17 +111,23 @@ function RIGradientWorkspace(ctx::RIContext{T}, nocc_max::Integer; memory_limit_
     )
 end
 
-Base.close(ws::RIGradientWorkspace) = close(ws.ctx)
+function Base.close(ws::RIGradientWorkspace)
+    close(ws.three)
+    close(ws.ctx)
+    return nothing
+end
 
 """
     TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}; nworkers = 1)
-    TwoElectronGradientWorkspace(b::RIBuilder{T}, bs::BasisSet{T}; nworkers = 1, memory_limit_bytes = 512_000_000)
+    TwoElectronGradientWorkspace(b::RIBuilder{T}, bs::BasisSet{T}; a_x = 1, nworkers = 1, memory_limit_bytes = 512_000_000)
 
 The workspace of [`two_electron_gradient!`](@ref) for the J/K path of the Fock builder `b` of the
 SCF run on `bs`: an engine with first derivatives and its `ERIGradientWorkspace` for the exact part
 (all of `PackedJK` and `DirectJK`, the exact K of `RIJ`, the exact J of `RIK`), and for the three RI
 paths an [`RIGradientWorkspace`](@ref) on a context with first derivatives over the builder's
-auxiliary basis set and its `max_occupied`. The exact part runs on `nworkers` workers (at most 24). `close` stops them and closes the context.
+auxiliary basis set and its `max_occupied`. One part runs on `nworkers` workers (at most 24): the exact part where the path has one at the exchange fraction `a_x`,
+else the three-center derivative. An in-core context builds its integrals on `nworkers` workers as well, before that part's workers start.
+`close` stops the workers and closes the context.
 """
 struct TwoElectronGradientWorkspace{T <: AbstractFloat, P <: AbstractJKPath, X, R}
     path::P
@@ -134,7 +142,7 @@ function TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}; nworkers
 end
 
 function TwoElectronGradientWorkspace(
-        b::RIBuilder{T}, bs::BasisSet{T}; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
+        b::RIBuilder{T}, bs::BasisSet{T}; a_x::Real = 1, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
     ) where {T <: AbstractFloat}
     # The tensor is held in core only when it fits together with the gradient buffers; otherwise the
     # context recomputes its integrals per block.
@@ -143,9 +151,12 @@ function TwoElectronGradientWorkspace(
     np = bs.nao * (bs.nao + 1) ÷ 2
     need = _ri_fixed_bytes(T, bs.nao, naux, nocc, true) + widemul(np, sizeof(T)) * widest_shell(b.path.aux)
     limit = need <= memory_limit_bytes ? Int(memory_limit_bytes) : 0
-    ctx = RIContext(bs, b.path.aux; relative_cutoff = b.path.relative_cutoff, deriv_order = 1, max_occupied = 0, memory_limit_bytes = limit)
-    ri = RIGradientWorkspace(ctx, nocc; memory_limit_bytes)
-    exact = b.path isa Union{RIJ, RIK} ? ERIGradientWorkspace(ctx.eng; nworkers = min(Int(nworkers), _GRAD_CHUNKS)) : nothing
+    # An in-core context builds its tensor on workers that it stops; a direct one would keep them.
+    w = min(Int(nworkers), _GRAD_CHUNKS)
+    ctx = RIContext(bs, b.path.aux; nworkers = limit > 0 ? w : 1, relative_cutoff = b.path.relative_cutoff, deriv_order = 1, max_occupied = 0, memory_limit_bytes = limit)
+    exact_part = b.path isa RIK || (b.path isa RIJ && !iszero(a_x))
+    ri = RIGradientWorkspace(ctx, nocc; nworkers = exact_part ? 1 : w, memory_limit_bytes)
+    exact = b.path isa Union{RIJ, RIK} ? ERIGradientWorkspace(ctx.eng; nworkers = exact_part ? w : 1) : nothing
     return TwoElectronGradientWorkspace{T, typeof(b.path), typeof(exact), typeof(ri)}(b.path, exact, ri)
 end
 
@@ -372,7 +383,7 @@ function _weight_pass!(G::AbstractMatrix{T}, ws::RIGradientWorkspace{T}, do_j::B
                 end
             end
         end
-        ri_three_center_gradient!(G, ws.ctx, Γ; shells = ws.blocks[b])
+        ri_three_center_gradient!(G, ws.three, ws.Gblk; shells = ws.blocks[b])
     end
     return nothing
 end

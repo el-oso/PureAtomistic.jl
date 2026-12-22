@@ -84,7 +84,7 @@ export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, RI_RELATIVE_CUTOFF, AbstractRICont
 export ri_coulomb!, ri_exchange!
 export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
 export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGradientWorkspace, eri_gradient_contract!
-export ri_three_center_gradient!, ri_two_center_gradient!
+export ThreeCenterGradientWorkspace, ri_three_center_gradient!, ri_two_center_gradient!
 export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
 export ERIHessianWorkspace, eri_hessian_contract!, RIHessianWorkspace, ri_hessian_contract!
@@ -183,6 +183,8 @@ public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 @strict_function signatures = [
     (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
     (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+    (Matrix{Float64}, ThreeCenterGradientWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, ThreeCenterGradientWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
 ] ri_three_center_gradient!
 @strict_function signatures = [
     (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),

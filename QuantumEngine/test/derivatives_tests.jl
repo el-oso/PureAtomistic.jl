@@ -339,6 +339,33 @@ end
     end
 end
 
+@testitem "derivatives: ri_three_center_gradient! workers" setup = [Fixtures] begin
+    using QuantumEngine.Integrals: RIContext, ThreeCenterGradientWorkspace, ri_three_center_gradient!
+    mol = Fixtures.water()
+    bs, aux = build_basis(mol, "6-31g", Float64), build_basis(mol, "def2-universal-jkfit", Float64)
+    ctx = RIContext(bs, aux; deriv_order = 1)
+    Γ = [1 / (1 + abs(i - 2j)) for i in axes(ctx.B, 1), j in axes(ctx.B, 2)]
+    reference = ri_three_center_gradient!(zeros(3, 3), ctx, Γ)
+    one = ThreeCenterGradientWorkspace(ctx)
+    serial = ri_three_center_gradient!(zeros(3, 3), one, Γ)
+    close(one)
+    @test maximum(abs, serial - reference) < 1.0e-12 * maximum(abs, reference)
+    # A block of shells reads the leading columns of the weight.
+    s, c = 3:4, aux.shells[3].ao_offset
+    cols = (c + 1):aux.shells[5].ao_offset
+    part = ri_three_center_gradient!(zeros(3, 3), ctx, Γ[:, cols]; shells = s)
+    @test maximum(abs, ri_three_center_gradient!(zeros(3, 3), one, Γ[:, (c + 1):end]; shells = s) - part) < 1.0e-12 * maximum(abs, part)
+    @test_throws "integrals: Γ is" ri_three_center_gradient!(zeros(3, 3), one, Γ[:, 1:2])
+    @test_throws "integrals: shells 0:1 are not auxiliary shells" ri_three_center_gradient!(zeros(3, 3), one, Γ; shells = 0:1)
+    @test_throws "integrals: nworkers must be in 1:24, got 0" ThreeCenterGradientWorkspace(ctx; nworkers = 0)
+    for w in 2:min(4, Threads.nthreads(:default))
+        ws = ThreeCenterGradientWorkspace(ctx; nworkers = w)
+        @test ri_three_center_gradient!(zeros(3, 3), ws, Γ) == serial
+        close(ws)
+        @test_throws ArgumentError ri_three_center_gradient!(zeros(3, 3), ws, Γ)
+    end
+end
+
 @testitem "derivatives: errors" setup = [Fixtures] begin
     using QuantumEngine.Integrals: OneElectronWorkspace, overlap_gradient!, kinetic_gradient!,
         nuclear_attraction_gradient!, MDEngine, ERIGradientWorkspace, eri_gradient_contract!, RIContext,

@@ -161,8 +161,8 @@ of the SCF energy; against the oracle's capture it differs by 4.4e-4 Ha/bohr (PB
 spec) has no XC term and its gradient equals the Hartree–Fock gradient of the same result (`==`). With
 a functional, the `nworkers` threads are shared between the worker pool of the exchange-correlation term (`cld(nworkers + 1, 2)`
 workers) and that of one other term (the rest), so that the two pools together hold `nworkers - 1` threads; without one the other
-term has them all. That term is the solvation term in a solvent, else the exact four-center contraction when the J/K path has one
-(at most 24 workers), else the one-electron terms. The terms run one after the other.
+term has them all. That term is the solvation term in a solvent, else the exact four-center contraction when the J/K path has one,
+else the three-center derivative of the density fit (at most 24 workers). The terms run one after the other.
 Results are equal across runs at a fixed `nworkers`; two worker counts differ by rounding (9.1e-14
 Ha/bohr between one and two workers on water PBE).
 

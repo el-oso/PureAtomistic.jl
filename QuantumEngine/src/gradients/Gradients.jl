@@ -23,7 +23,7 @@ using ..System: Molecule, nalpha
 using ..Basis: BasisFile, BasisSet, ncart, build_basis
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!
 using ..Integrals: PotentialWorkspace, ERIGradientWorkspace, _GRAD_CHUNKS, ERIWorkspace, MDEngine, PackedJKWorkspace, RIContext, eri_gradient_contract!,
-    ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
+    ThreeCenterGradientWorkspace, ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
 using PureXC: pt2_fractions
 using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
 using ..Solvation: CPCM, solvation_gradient!

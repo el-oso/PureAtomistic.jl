@@ -819,9 +819,7 @@ function ri_three_center_gradient!(
     eng, aux = ctx.eng, ctx.aux
     nao = eng.basis.nao
     np = nao * (nao + 1) ÷ 2
-    (isempty(shells) || (first(shells) >= 1 && last(shells) <= length(aux.shells))) ||
-        throw(ArgumentError(@msg("integrals: shells $(first(shells)):$(last(shells)) are not auxiliary shells 1:$(length(aux.shells))")))
-    c0, ncol = _block_columns(aux, shells)
+    c0, ncol = _check_aux_shells(aux, shells)
     m, n = size(Γ)
     (m == np && n == ncol) ||
         throw(DimensionMismatch(@msg("integrals: Γ is $(m)×$(n), the basis sets need $(np)×$(ncol)")))
@@ -835,6 +833,117 @@ function ri_three_center_gradient!(
         _release_ri!(ctx)
     end
     return G
+end
+
+# The chunk job of a threaded `ri_three_center_gradient!`: the engine, the auxiliary set, the workers' scratch, the gradient accumulators of
+# the fixed chunks, the packed weight with the auxiliary shells and the function offset of its columns, and the number of workers.
+struct _ThreeCenterGradJob{T, E}
+    eng::E
+    aux::BasisSet{T}
+    scratch::Vector{_DerivScratch{T}}
+    acc::Vector{Matrix{T}}
+    weight::Matrix{T}
+    shells::UnitRange{Int}
+    c0::Int
+    nworkers::Int
+    _ThreeCenterGradJob{T, E}(eng, aux, scratch, acc, weight, shells, c0, nworkers) where {T, E} =
+        new{T, E}(eng, aux, scratch, acc, weight, shells, c0, nworkers)
+end
+
+"""
+    ThreeCenterGradientWorkspace{T<:AbstractFloat,E}
+    ThreeCenterGradientWorkspace(ctx::RIContext{T}; nworkers::Int = 1) -> ThreeCenterGradientWorkspace{T}
+
+Scratch of [`ri_three_center_gradient!`](@ref) on `nworkers` workers for the basis sets of `ctx`, which must be built with
+`deriv_order = 1`: the derivative scratch of each worker and a gradient (`natom × 3`) for each of 24 fixed chunks. Chunk `v` takes the
+orbital shell pairs `(a, b)` with `mod(pair_index(a, b) − 1, 24) + 1 == v` and every auxiliary shell, and the chunks are added in the order
+`1:24`, so the result is `==` for every worker count. The workers keep `nworkers − 1` threads until `close(ws)` or until `ws` is garbage
+collected; one workspace serves one call at a time.
+
+Throws an `ArgumentError` for a `ctx` with `deriv_order = 0`, for `nworkers` outside `1:24`, and for `nworkers` above the threads
+that are free.
+"""
+struct ThreeCenterGradientWorkspace{T <: AbstractFloat, E <: MDEngine{T}}
+    eng::E
+    aux::BasisSet{T}
+    nworkers::Int
+    scratch::Vector{_DerivScratch{T}}
+    acc::Vector{Matrix{T}}
+    workers::Union{Nothing, ChunkWorkers{_ThreeCenterGradJob{T, E}}}
+    ThreeCenterGradientWorkspace{T, E}(eng, aux, nworkers, scratch, acc, workers) where {T, E} =
+        new{T, E}(eng, aux, nworkers, scratch, acc, workers)
+end
+
+function ThreeCenterGradientWorkspace(ctx::RIContext{T, E}; nworkers::Int = 1) where {T <: AbstractFloat, E}
+    _check_ri_deriv(ctx)
+    1 <= nworkers <= _GRAD_CHUNKS ||
+        throw(ArgumentError(@msg("integrals: nworkers must be in 1:$(_GRAD_CHUNKS), got $(nworkers)")))
+    nworkers > 1 && _check_nworkers(nworkers)
+    bs, aux = ctx.eng.basis, ctx.aux
+    natom = max(_top_atom(bs), _top_atom(aux))
+    scratch = [_ri_deriv_scratch(T, bs, aux, 1) for _ in 1:nworkers]
+    acc = [zeros(T, natom, 3) for _ in 1:_GRAD_CHUNKS]
+    workers = nworkers > 1 ? ChunkWorkers{_ThreeCenterGradJob{T, E}}(nworkers) : nothing
+    return ThreeCenterGradientWorkspace{T, E}(ctx.eng, aux, nworkers, scratch, acc, workers)
+end
+
+"""
+    close(ws::ThreeCenterGradientWorkspace) -> nothing
+
+Stop the workers of a threaded `ThreeCenterGradientWorkspace` and free their threads; every later call on `ws` throws an
+`ArgumentError`. Closing a closed or a serial workspace does nothing.
+"""
+function Base.close(ws::ThreeCenterGradientWorkspace)
+    workers = ws.workers
+    isnothing(workers) || close(workers)
+    return nothing
+end
+
+"""
+    ri_three_center_gradient!(G::AbstractMatrix{T}, ws::ThreeCenterGradientWorkspace{T}, Γ::Matrix{T};
+                              shells::UnitRange{Int} = 1:length(ws.aux.shells)) -> G
+
+The same sum on the workers of `ws`, for a `Γ` that holds the columns of `shells` in its leading columns; further columns are not read.
+"""
+function ri_three_center_gradient!(
+        G::AbstractMatrix{T}, ws::ThreeCenterGradientWorkspace{T, E}, Γ::Matrix{T}; shells::UnitRange{Int} = 1:length(ws.aux.shells)
+    ) where {T <: AbstractFloat, E}
+    c0, ncol = _check_aux_shells(ws.aux, shells)
+    np = ws.eng.basis.nao * (ws.eng.basis.nao + 1) ÷ 2
+    (size(Γ, 1) == np && size(Γ, 2) >= ncol) ||
+        throw(DimensionMismatch(@msg("integrals: Γ is $(size(Γ, 1))×$(size(Γ, 2)), the basis sets need $(np)×$(ncol)")))
+    _check_G(G, ws.eng.basis, ws.aux)
+    w = ws.nworkers
+    job = _ThreeCenterGradJob{T, E}(ws.eng, ws.aux, ws.scratch, ws.acc, Γ, shells, c0, w)
+    if w == 1
+        chunk!(job, 1, 1)
+    else
+        run_chunks!(ws.workers::ChunkWorkers, job, 1, w)
+    end
+    for A in ws.acc
+        _add_block!(G, A)
+    end
+    return G
+end
+
+# Worker `c` of `w` runs the fixed chunks `v` with `mod(v − 1, w) + 1 == c`, each into `acc[v]`.
+function chunk!(job::_ThreeCenterGradJob{T}, phase::Int, c::Int) where {T}
+    s = job.scratch[c]
+    for v in c:job.nworkers:_GRAD_CHUNKS
+        A = fill!(job.acc[v], zero(T))
+        for x in job.shells, a in eachindex(job.eng.basis.shells), b in 1:a
+            mod(pair_index(a, b) - 1, _GRAD_CHUNKS) + 1 == v || continue
+            _ri3_triple!(A, s, job.eng, job.aux, job.weight, a, b, x, job.c0)
+        end
+    end
+    return nothing
+end
+
+# The offset of the first function of the auxiliary shells `shells` and their number of functions; throws for shells outside `aux`.
+function _check_aux_shells(aux::BasisSet, shells::UnitRange{Int})
+    (isempty(shells) || (first(shells) >= 1 && last(shells) <= length(aux.shells))) ||
+        throw(ArgumentError(@msg("integrals: shells $(first(shells)):$(last(shells)) are not auxiliary shells 1:$(length(aux.shells))")))
+    return _block_columns(aux, shells)
 end
 
 # The terms of the shell pair `(a, b)`, `a ≥ b`, and the auxiliary shell `c` added into `G`.

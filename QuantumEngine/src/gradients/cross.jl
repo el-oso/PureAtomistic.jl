@@ -177,7 +177,7 @@ function _fitted_cross!(
                 _add_packed_weight!(view(Γ, :, k), ri.M, -2 * a_x)
             end
         end
-        ri_three_center_gradient!(G, ctx, Γ; shells = ri.blocks[b])
+        ri_three_center_gradient!(G, ri.three, ri.Gblk; shells = ri.blocks[b])
     end
     ri_two_center_gradient!(G, ctx, Γ2)
     return G

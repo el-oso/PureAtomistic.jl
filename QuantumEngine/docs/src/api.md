@@ -470,6 +470,8 @@ QuantumEngine.Integrals.nuclear_attraction_gradient!
 QuantumEngine.Integrals.ERIGradientWorkspace
 QuantumEngine.Integrals.eri_gradient_contract!
 QuantumEngine.Integrals.ri_three_center_gradient!
+QuantumEngine.Integrals.ThreeCenterGradientWorkspace
+Base.close(::QuantumEngine.Integrals.ThreeCenterGradientWorkspace)
 QuantumEngine.Integrals.ri_two_center_gradient!
 ```
 

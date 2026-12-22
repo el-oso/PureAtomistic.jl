@@ -1747,6 +1747,11 @@ function workload_part_5(B, atom, d, gdir, io)
         end
         rig = Integrals.RIContext(bs, aux; deriv_order = 1)
         Integrals.ri_three_center_gradient!(G, rig, fill(T(0.01), np, aux.nao))
+        for w in 1:min(2, Threads.nthreads(:default))
+            tws = Integrals.ThreeCenterGradientWorkspace(rig; nworkers = w)
+            Integrals.ri_three_center_gradient!(G, tws, fill(T(0.01), np, aux.nao))
+            close(tws)
+        end
         Integrals.ri_two_center_gradient!(G, rig, fill(T(0.01), aux.nao, aux.nao))
         for f in (
                 () -> Integrals.ERIGradientWorkspace(eng), () -> Integrals.ri_two_center_gradient!(G, ric, zeros(T, 1, 1)),
