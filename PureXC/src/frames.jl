@@ -127,8 +127,9 @@ struct _ChannelsAndTotal end
 @inline _math_in(::Type{P}, x::Real) where {P} = convert(P, x)
 @inline _math_in(::Type{P}, x::Int) where {P} = x
 @inline _math_in(::Type{P}, x::NTuple{N, Any}) where {P, N} = ntuple(i -> _math_in(P, x[i]), Val(N))
-@inline _math_in(::Type{P}, x::NamedTuple{names}) where {P, names} =
-    NamedTuple{names}(ntuple(i -> _math_in(P, getfield(x, i)), Val(length(names))))
+@generated function _math_in(::Type{P}, x::NamedTuple{names}) where {P, names}
+    return CodeGen._math_in(names)
+end
 @inline _math_in(::Type{P}, f::AbstractFunctional) where {P} = _number_type(f) === P ? f : _with_number_type(f, P)
 
 for F in (:MathLDA, :MathGGA)
@@ -327,8 +328,8 @@ const _MathRestricted = MathPoint{A, B, N, <:MathUnpolarized} where {A, B, N}
 @inline _math_scaled(::Nothing, ::Int) = nothing
 @inline _math_plus(x, y) = x + y
 @inline _math_plus(::Nothing, ::Nothing) = nothing
-@inline _math_entry(x::Tuple, i::Int) = x[i]
-@inline _math_entry(::Nothing, ::Int) = nothing
+@inline _math_entry(x::Tuple, ::Val{i}) where {i} = x[i]
+@inline _math_entry(::Nothing, ::Val) = nothing
 
 # σ raised to its floor and τ to τ_thr, then σ lowered to 8nτ (rules 3 and 4 of `mgga/mgga_rules.jl`).
 @inline _math_floors(t::Thresholds, tt, n, ::Nothing, ::Nothing) = (nothing, nothing)
@@ -364,8 +365,8 @@ end
 end
 
 @inline function _math_polarized(t::Thresholds, tt, ρ, σ, l, τ)
-    a = _math_one_channel(t, tt, ρ[1], _math_entry(σ, 1), _math_entry(l, 1), _math_entry(τ, 1))
-    b = _math_one_channel(t, tt, ρ[2], _math_entry(σ, 3), _math_entry(l, 2), _math_entry(τ, 2))
+    a = _math_one_channel(t, tt, ρ[1], _math_entry(σ, Val(1)), _math_entry(l, Val(1)), _math_entry(τ, Val(1)))
+    b = _math_one_channel(t, tt, ρ[2], _math_entry(σ, Val(3)), _math_entry(l, Val(2)), _math_entry(τ, Val(2)))
     return _math_point(t, a, b, _math_sigma_ab(t, σ, a, b, τ))
 end
 
@@ -610,8 +611,8 @@ end
 @inline _math_seeds(f, ρ::Real, σ, l, τ) = _math_present(_math_channel_seeds(f, ρ, σ, l, τ))
 @inline _math_seeds(f, ρ::Tuple, σ, l, τ) = _math_seeds(_math_shape(f), f, ρ, σ, l, τ)
 @inline function _math_seeds(::_ChannelSum, f, ρ::NTuple{2, R}, σ, l, τ) where {R}
-    a = _math_channel_seeds(f, ρ[1], _math_entry(σ, 1), _math_entry(l, 1), _math_entry(τ, 1))
-    b = _math_channel_seeds(f, ρ[2], _math_entry(σ, 3), _math_entry(l, 2), _math_entry(τ, 2))
+    a = _math_channel_seeds(f, ρ[1], _math_entry(σ, Val(1)), _math_entry(l, Val(1)), _math_entry(τ, Val(1)))
+    b = _math_channel_seeds(f, ρ[2], _math_entry(σ, Val(3)), _math_entry(l, Val(2)), _math_entry(τ, Val(2)))
     ab = _math_cross_seed(σ, _seed_minimum(R))
     return _math_present((a[1], b[1], a[2], ab, b[2], a[3], b[3], a[4], b[4]))
 end
@@ -620,9 +621,9 @@ end
 @inline function _math_seeds(::Any, f, ρ::NTuple{2, R}, σ, l, τ) where {R}
     m = _seed_minimum(R)
     sa, sb, n = _math_density_seeds(f, ρ)
-    g(i) = _math_sigma_seed(_math_entry(σ, i), n, m)
-    t = _math_tau_seed(_math_plus(_math_entry(τ, 1), _math_entry(τ, 2)), n, m)
-    return _math_present((sa, sb, g(1), g(2), g(3), _math_lapl_seed(_math_entry(l, 1), n, m), _math_lapl_seed(_math_entry(l, 2), n, m), t, t))
+    g(i::Val) = _math_sigma_seed(_math_entry(σ, i), n, m)
+    t = _math_tau_seed(_math_plus(_math_entry(τ, Val(1)), _math_entry(τ, Val(2))), n, m)
+    return _math_present((sa, sb, g(Val(1)), g(Val(2)), g(Val(3)), _math_lapl_seed(_math_entry(l, Val(1)), n, m), _math_lapl_seed(_math_entry(l, Val(2)), n, m), t, t))
 end
 # The entries of a tuple that are not `nothing`.
 @inline _math_present(::Tuple{}) = ()

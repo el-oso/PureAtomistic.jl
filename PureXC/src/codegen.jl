@@ -14,7 +14,7 @@ using StrictMode: @strict_policy
 # The entry points PureXC's generators and macros call, qualified as `CodeGen._name`. They are not
 # part of PureXC's API.
 public _seed, _outputs, _outputs_laplacian, _laplacian_merge, _outputs_in, _mirrored, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
-    _store_all_dense, _store_round_robin_dense, _outputs_like, _interleave, _marked,
+    _store_all_dense, _store_round_robin_dense, _outputs_like, _math_in, _interleave, _marked,
     _tpss_c_chain, _m06_c_scaled, _scan_c_merge, _tpss_x_merge, _p86_expand,
     _p86_shifted_derivatives, _pbe_x_merge, _pbe_x_embed, _pbe_c_mu_series, _lyp_finite,
     _lyp_all_finite, _mpw91_pow_coefficients, _mpw91_h_scaled, _b88_phi, _b88_h_centered,
@@ -105,6 +105,9 @@ function _laplacian_merge(K)
 end
 
 _outputs_in(names) = :(NamedTuple{names}($(Expr(:tuple, (:(_output_in(R, r.$n)) for n in names)...))))
+
+# Each entry of the `NamedTuple` x converted by itself: its entries differ in type.
+_math_in(names) = :(NamedTuple{names}($(Expr(:tuple, (:(_math_in(P, x.$n)) for n in names)...))))
 
 # The entry of a polarized output field that mirrors each entry under α↔β. A field named
 # `v[j]rho[a]sigma[b]lapl[c]tau[d]` is a tuple over the product of the multisets of its groups (ρ, ∇²ρ

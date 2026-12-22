@@ -143,6 +143,7 @@ function check(r, io_entries, io_findings)
     t0 = time()
     path = joinpath(MATH, "rows", "$(r.name).toml")
     reference = isfile(path) ? TOML.parsefile(path) : Dict{String, Any}()
+    new_instances(METHODS)                 # those of the 256-bit evaluation before this one
     f = math_functional(Val(r.name), Float64)
     Base.cumulative_compile_timing(true)
     c0 = Base.cumulative_compile_time_ns()[1]
