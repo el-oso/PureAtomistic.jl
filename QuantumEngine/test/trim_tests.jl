@@ -215,7 +215,7 @@
             const OEG64 = OneElectronGradientWorkspace{Float64, typeof(boys!), BasisSet{Float64}}
             const OEG32 = OneElectronGradientWorkspace{Float32, typeof(boys!), BasisSet{Float32}}
             using QuantumEngine.Gradients: TwoElectronGradientWorkspace, RIGradientWorkspace, two_electron_gradient!
-            const RIGW64 = RIGradientWorkspace{Float64, Ctx64}
+            const RIGW64 = RIGradientWorkspace{Float64, Ctx64, QuantumEngine.Integrals.ThreeCenterGradientWorkspace{Float64, Eng}}
             const TEW_D64 = TwoElectronGradientWorkspace{Float64, DirectJK, GWS64, Nothing}
             const TEW_P64 = TwoElectronGradientWorkspace{Float64, PackedJK, GWS64, Nothing}
             const TEW_D32 = TwoElectronGradientWorkspace{Float32, DirectJK, GWS32, Nothing}
