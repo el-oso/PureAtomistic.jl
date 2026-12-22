@@ -11,11 +11,14 @@ Hamiltonian `H`, the orthogonalizer `X = S^{-1/2}` and `Shalf = S^{1/2}`, the nu
 `Vnn`, an `EigenWorkspace`, the `DIIS` of all channels together, the [`Stabilizer`](@ref), and
 per channel the input density `P` of the next iteration, the output density `Pnew`, the Fock
 matrix `F` of the last input density (unmixed), the DIIS extrapolation `Fx`, the mixed Fock matrix
-`Fp` (the previous mixed Fock matrix of the mixing schedule, `H` before the first iteration), the
-DIIS error `err`, the orbitals `C`, energies `ε` and occupations `occ`. `history` holds one
+`Fp` (the previous mixed Fock matrix of the mixing schedule; before the first iteration `H`, or the
+first Fock matrix itself in a restart), the DIIS error `err`, the orbitals `C`, energies `ε` and
+occupations `occ`. `history` holds one
 [`IterationRecord`](@ref) per iteration of [`resume_scf`](@ref); `iter` is the number of
-iterations taken, `energy_old` the energy of the last one, `entropy` the entropy term of the
-occupations of `P`, `components` the energy terms of the last iteration, and `energy_tol`,
+iterations taken, `restart` whether the run starts from a given [`DensityGuess`](@ref) near its solution
+(judged in the first iteration by [`scf_step!`](@ref)), `energy_old` the energy of the last one,
+`entropy` the entropy term of the occupations of `P`, `components` the energy terms of the last
+iteration, and `energy_tol`,
 `commutator_tol` and `density_tol` the thresholds in effect: the options' values, or with
 `auto_tolerances` `FLOOR_MULTIPLE` times the floors, set after the first iteration (zero before).
 `floor_inputs` holds the quantities of the first iteration the floors are computed from (its
@@ -52,6 +55,7 @@ mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: Abst
     const ε::NTuple{N, Vector{T}}
     const occ::NTuple{N, Vector{T}}
     const spherical::_SphericalAtom{T}
+    restart::Bool
     const history::Vector{IterationRecord{T}}
     iter::Int
     energy_old::T
@@ -229,7 +233,7 @@ function _new_state(
     builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, maxocc, boys, boys_eri, logger)
     return _assemble_state(
         builder, ref, options, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, R, SC,
-        C, ε, occ, spherical, history, 0, z, entropy, comps, tols[1], tols[2], tols[3], (z, z, z, z), false,
+        C, ε, occ, spherical, start.kind === DENSITY_GUESS, history, 0, z, entropy, comps, tols[1], tols[2], tols[3], (z, z, z, z), false,
     )
 end
 
@@ -238,11 +242,11 @@ end
 # the caller is not a single type; dispatching on the builder here makes each type its own call.
 function _assemble_state(
         builder::B, ref::R, options::SCFOptions{T}, na, nb, nelec::NTuple{N, Int}, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx,
-        Fp, err, FP, FPS, FR, Rm, SC, C, ε, occ, spherical, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
+        Fp, err, FP, FPS, FR, Rm, SC, C, ε, occ, spherical, restart, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
     ) where {T, R, N, B}
     return SCFState{T, R, N, B}(
         ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, Rm, SC,
-        C, ε, occ, spherical, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
+        C, ε, occ, spherical, restart, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
     )
 end
 
@@ -469,6 +473,46 @@ function _occupy!(P, C, ε, occ, ws::EigenWorkspace{T}, nelec, o) where {T}
     return entropy
 end
 
+# The start-up iterations of the mixing schedule: `mix!` and the density mixing treat the 0-based
+# iterations 0 to 2 apart from the later ones, and DIIS starts at `diis_start`.
+const STARTUP_ITERATIONS = 3
+
+# A run from a given density is a restart when the commutator norm of its first iteration is below this
+# value. One step of 0.5 to 2 fs away the norm is 1e-3 to 0.8 (water and OH in STO-3G); water in 6-31G
+# stretched to twice its bond lengths gives 1.0 to 5.7 and takes the start-up schedule of a cold start.
+# No smaller value keeps out the restarts from a distant geometry that end in a higher state: for H3 their
+# norms are 0.016 to 0.082, and those of the harmless restarts within 0.6 bohr reach 0.16.
+const RESTART_MAX_ERROR = 1.0
+
+# Judges `st.restart` in the first iteration, whose commutator norm is `err`.
+function _judge_restart!(st::SCFState{T}, err::T) where {T}
+    st.iter == 0 && (st.restart &= err < T(RESTART_MAX_ERROR))
+    return nothing
+end
+
+# The position of the 0-based iteration `st.iter` in that schedule. The schedule leads a rough guess
+# towards the solution by mixing in the core Hamiltonian and earlier matrices; a restart is close to its
+# solution and would lose it, so it starts after the start-up iterations.
+_schedule_position(st::SCFState) = st.restart ? st.iter + STARTUP_ITERATIONS : st.iter
+
+# When the plain iteration shrinks the error by a factor ρ per step, the DIIS solution of two pairs has
+# `Σ|c_i| = (1 + ρ)/(1 − ρ)`, above the limit of 4 for ρ > 0.6: a slowly converging run then never
+# extrapolates. Large coefficients are safe once the error is small, where the iteration is linear, but
+# they also hold a cold start at a saddle point that the slow iteration leaves. So the limit is raised
+# only while the newest error norm is below `DIIS_NEAR_ERROR`, in a restart from its first iteration and
+# in a cold start from the 0-based iteration `DIIS_RELEASE_ITERATION`. 24 is the lowest value at which no
+# case of the measured set that converges under the limit 4 ends in another state (at 23 one does); a larger
+# value only delays the slow runs, of which NO/6-31G already needs about the default 50 iterations. See
+# docs/src/scf.md, "DIIS near convergence", before changing it.
+const DIIS_NEAR_ERROR = 1.0e-2
+const DIIS_RELEASE_ITERATION = 24
+const DIIS_NEAR_COEFFICIENT_SUM = 1.0e3
+
+function _max_coefficient_sum(st::SCFState{T}) where {T}
+    near = _newest_error_norm(st.diis) < T(DIIS_NEAR_ERROR)
+    return T(near && (st.restart || st.iter >= DIIS_RELEASE_ITERATION) ? DIIS_NEAR_COEFFICIENT_SUM : DIIS_MAX_COEFFICIENT_SUM)
+end
+
 """
     scf_step!(st::SCFState{T, R, N}) -> IterationRecord{T}
 
@@ -487,6 +531,12 @@ of an unrestricted one (`N = 2`, 1 electron per orbital).
 3. With `diis = :cdiis` the Fock matrices and errors of all channels are pushed onto the state's
    DIIS as one pair, and from iteration `diis_start[1]` (restricted) or `diis_start[2]`
    (unrestricted) on `extrapolate!` is tried, giving every channel the same coefficients.
+   Its limit on `Σ|c_i|` is 4, raised to 1000 while the newest error norm is below 1e-2 in a restart,
+   and in any run from iteration 24 on.
+
+A restart (`st.restart`: a run from a given `DensityGuess` whose first commutator norm is below 1) takes the start rule of step 3 and the
+mixing rules of steps 4 and 5 as they are at iteration `iter + 3`, after the start-up: its input
+density is close to the solution, and mixing in `H` would lose it.
 
 Then for each channel σ in turn:
 
@@ -538,18 +588,22 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
     for σ in 1:N
         err2 += _commutator!(st.err[σ], st.F[σ], st.P[σ], st.S, st.FP, st.FPS)
     end
+    _judge_restart!(st, sqrt(err2))
+    pos = _schedule_position(st)
+    # The matrix before the first of a restart is that first one, not the core Hamiltonian.
+    iter == 0 && st.restart && foreach(copyto!, st.Fp, st.F)
     attempted, used = false, false
     if o.diis === :cdiis
         push!(st.diis, st.F, st.err)
-        if iter >= start
+        if pos >= start
             attempted = true
-            used = extrapolate!(st.Fx, st.diis)
+            used = extrapolate!(st.Fx, st.diis, _max_coefficient_sum(st))
         end
     end
     for σ in 1:N
         P, Pn, F, Fx, Fp = st.P[σ], st.Pnew[σ], st.F[σ], st.Fx[σ], st.Fp[σ]
         C, ε, occ = st.C[σ], st.ε[σ], st.occ[σ]
-        _mix!(st.reference, Fp, used ? Fx : F, st.H, iter, attempted, used, d)
+        _mix!(st.reference, Fp, used ? Fx : F, st.H, pos, attempted, used, d)
         if iter > 0 && !iszero(shift)
             copyto!(Fx, Fp)
             level_shift!(Fx, st.Shalf, P, shift, st.ws)
@@ -562,7 +616,7 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
         for k in eachindex(P, Pn)
             dP = max(dP, abs(Pn[k] - P[k]))
         end
-        mixP = (stab.sign_flips >= 2 || iter < 3) && !used
+        mixP = (stab.sign_flips >= 2 || pos < STARTUP_ITERATIONS) && !used
         for k in eachindex(P, Pn)
             P[k] = mixP ? half * Pn[k] + half * P[k] : Pn[k]
         end
@@ -598,16 +652,20 @@ function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
     rohf_fock!(FR, st.R, st.F[1], st.F[2], C, st.SC, nc, no, o.rohf_canonicalization, st.ws)
     rohf_gradient!(e, st.R, nc, no)
     err2 = _sum_squares(e)
+    _judge_restart!(st, sqrt(err2))
+    pos = _schedule_position(st)
     attempted, used = false, false
     if o.diis === :cdiis
         push!(st.diis, FR, _rohf_diis_error!(st.R, e, st.Shalf, C, st.FP, st.FPS))
-        if iter >= _diis_start(o, st.reference)
+        if pos >= _diis_start(o, st.reference)
             attempted = true
-            used = extrapolate!(st.Fx[1], st.diis)
+            used = extrapolate!(st.Fx[1], st.diis, _max_coefficient_sum(st))
         end
     end
     Fx, Fp = st.Fx[1], st.Fp[1]
-    _mix!(st.reference, Fp, used ? Fx : FR, st.H, iter, attempted, used, d)
+    # The matrix before the first of a restart is that first one, not the core Hamiltonian.
+    iter == 0 && st.restart && copyto!(Fp, FR)
+    _mix!(st.reference, Fp, used ? Fx : FR, st.H, pos, attempted, used, d)
     # The shift of the effective Fock matrix, +s on the virtual and +s/2 on the open orbitals, is
     # s/2 times the virtual projector of each spin: `Pnew` still holds the densities of `C`.
     if iter > 0 && !iszero(shift)
@@ -622,7 +680,7 @@ function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
     copyto!(st.ε[2], ε)
     dP = zero(T)
     half = T(0.5)
-    mixP = (stab.sign_flips >= 2 || iter < 3) && !used
+    mixP = (stab.sign_flips >= 2 || pos < STARTUP_ITERATIONS) && !used
     for σ in 1:2
         P, Pn = st.P[σ], st.Pnew[σ]
         _occupy_channel!(st.occ[σ], ε, C, st, σ, 1)

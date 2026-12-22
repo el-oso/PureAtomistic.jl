@@ -178,9 +178,11 @@ function _evaluate_image(E::Vector{T}, Gs::Vector{Matrix{T}}, evaluator, mol::Mo
     return nothing
 end
 
-# One evaluator, called on the images of `r` in order.
-function _evaluate_images(E, Gs, evaluator, mol, images, r::UnitRange{Int})
-    for i in r
+# One evaluator, called on the images of `r` in ascending order when `ascending` and in descending order
+# otherwise.
+function _evaluate_images(E, Gs, evaluator, mol, images, r::UnitRange{Int}, ascending::Bool)
+    for j in eachindex(r)
+        i = r[ascending ? j : end + 1 - j]
         _evaluate_image(E, Gs, evaluator, mol, images, i)
     end
     return nothing
@@ -188,7 +190,8 @@ end
 
 # One evaluator per interior image: the interior images of `r` run as tasks, each with its own
 # evaluator; the endpoints run before them, the first on the first evaluator and the last on the last.
-function _evaluate_images(E, Gs, evaluators::AbstractVector, mol, images, r::UnitRange{Int})
+# Every evaluator then stays at its image, so the order does not matter.
+function _evaluate_images(E, Gs, evaluators::AbstractVector, mol, images, r::UnitRange{Int}, ::Bool)
     n = length(images)
     first(r) == 1 && _evaluate_image(E, Gs, evaluators[firstindex(evaluators)], mol, images, 1)
     last(r) == n && _evaluate_image(E, Gs, evaluators[lastindex(evaluators)], mol, images, n)
@@ -241,16 +244,18 @@ function _neb(evaluator, reactant::Molecule{T}, product::Molecule{T}, nimages::I
     forces = [zeros(T, 3, natom) for _ in 1:nimages]
     done = false
     steps = 0
+    # The direction alternates, so an evaluator that restarts from its last density always goes to the same
+    # image or a neighbor, never from one end of the band to the other.
     while !done && steps < options.max_steps
         steps += 1
-        _evaluate_images(E, Gs, evaluator, reactant, images, steps == 1 ? (1:nimages) : (2:(nimages - 1)))
+        _evaluate_images(E, Gs, evaluator, reactant, images, steps == 1 ? (1:nimages) : (2:(nimages - 1)), isodd(steps))
         ci = _climbing_index(E)
         for i in 2:(nimages - 1)
             neb_force!(forces[i], i, images, E, Gs, T(k), climbing && i == ci)
         end
         done = _advance_images!(images, forces, options) < options.force_tol
     end
-    _evaluate_images(E, Gs, evaluator, reactant, images, 1:nimages)
+    _evaluate_images(E, Gs, evaluator, reactant, images, 1:nimages, iseven(steps))
     return NEBResult{T}(images, E, _highest_index(E), done, steps)
 end
 
@@ -266,10 +271,12 @@ evaluates the interior images (the first step also the endpoints), takes their f
 when `climbing`), and moves them by steepest descent as `options` says. The energies of the
 returned band are evaluated at its final geometry.
 
-`evaluator(mol) -> (E, G)` is called on each image in order, where `G` is the `3 × natom` gradient
-in Ha/bohr. With a vector of `nimages − 2` evaluators, one per interior image, the interior images
-are evaluated as tasks (the endpoints before them, on the first and last evaluator), and the result
-`==` that of the serial form for evaluators that do not depend on their call history. The evaluators
+`evaluator(mol) -> (E, G)` is called on the images in ascending order in the first step, in descending
+order in the next, and so on, so that an evaluator that starts from its last density
+([`Gradients.Evaluator`](@ref QuantumEngine.Gradients.Evaluator)) finds it at a neighboring image. `G` is
+the `3 × natom` gradient in Ha/bohr. With a vector of `nimages − 2` evaluators, one per interior image,
+the interior images are evaluated as tasks (the endpoints before them, on the first and last evaluator),
+and the result `==` that of the serial form for evaluators that do not depend on their call history. The evaluators
 must not share mutable state. An exception thrown by an evaluator reaches the caller unwrapped. Throws an `ArgumentError` for a negative `k` and, from [`interpolate_images`](@ref),
 for invalid endpoints, and when the band would exceed `memory_limit_bytes`.
 """

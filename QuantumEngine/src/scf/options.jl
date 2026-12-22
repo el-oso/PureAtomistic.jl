@@ -10,7 +10,9 @@
 The options of a self-consistent field run in the floating-point type `T`, `Float64` or `Float32`
 (the types with tolerance floors; any other `T` throws).
 
-- `max_iterations`: the most iterations a run takes (≥ 1).
+- `max_iterations`: the most iterations a run takes (≥ 1). DIIS near convergence acts in a cold start from the
+  25th iteration on, so a smaller value leaves it out; the run then throws `SCFNotConverged` where a
+  slowly converging one would have gone on.
 - `energy_tol`, `commutator_tol`, `density_tol`: the convergence thresholds on `|ΔE|` (Ha), on
   `‖FPS − SPF‖` and on `max|ΔP|`, each positive. For `Float64` an omitted one takes its default:
   `energy_tol = 1e-6`, `commutator_tol = min(100 energy_tol, 1e-5)` and
@@ -21,8 +23,9 @@ The options of a self-consistent field run in the floating-point type `T`, `Floa
   value throws.
 - `converge_all`: a run converges when all three criteria hold.
 - `diis`: `:cdiis`, `:none`, `:ediis` or `:adiis`.
-- `diis_subspace` (≥ 2): the most Fock matrices DIIS keeps; `diis_start`: the first iteration at
-  which DIIS extrapolates, for a restricted and an unrestricted reference (each ≥ 0).
+- `diis_subspace` (≥ 2): the most Fock matrices DIIS keeps; `diis_start`: the first iteration (0-based) at
+  which DIIS extrapolates, for a restricted and an unrestricted reference (each ≥ 0); a restart from a
+  `DensityGuess` near its solution counts from 3 (see [`scf_step!`](@ref)).
 - `damping` in `[0, 1)`: the weight of the previous Fock matrix; `level_shift` (≥ 0, Ha): the
   shift of the virtual orbitals.
 - `auto_stabilize`, `robust`: the stabilizer and the robust start.

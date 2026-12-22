@@ -244,7 +244,9 @@ steps, stopping when the largest interior force component is below 1e-3 Ha/bohr
 images, endpoints included, are evaluated at the final geometry; the result names the image of
 highest energy.
 
-The first step also evaluates the endpoints; they do not move. Given a vector of `nimages − 2`
+The first step also evaluates the endpoints; they do not move. One evaluator visits the images in ascending
+order in the first step, in descending order in the next, and so on, so that a self-consistent field
+restarted from the previous call starts at a neighboring image. Given a vector of `nimages − 2`
 evaluators, one per interior image, the interior images of each step run as tasks and the result is
 `==` that of one evaluator, provided an evaluator's result does not depend on its call history.
 An evaluator that warm-starts a self-consistent field from its previous call gives results within

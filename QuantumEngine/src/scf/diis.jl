@@ -147,15 +147,21 @@ end
 # ‖e‖_F of the error in ring column j.
 _error_norm(d::DIIS, j::Int) = d.scale[j] * sqrt(d.G[j, j])
 
+# ‖e‖_F of the newest stored error.
+_newest_error_norm(d::DIIS) = _error_norm(d, _slot(d, d.count))
+
+# The largest `Σ|c_i|` of an extrapolation, the oracle's constant.
+const DIIS_MAX_COEFFICIENT_SUM = 4
+
 """
-    extrapolate!(F, d::DIIS{T}) -> Bool
+    extrapolate!(F, d::DIIS{T}, max_sum::T = T(4)) -> Bool
 
 The DIIS extrapolation of the stored pairs into `F`: for one channel a matrix, for `d.channels`
 channels a tuple of that many, each `d.nao × d.nao` and written through its axes. With `m ≥ 2`
 pairs, oldest first, it solves `[B −1; −1ᵀ 0][c; λ] = [0; −1]`, `B_ij = ⟨e_i, e_j⟩_F` summed over
 the channels, with `max(1e-7, 8 eps(T)) · max(|B_11|, 1e-12)` added to its diagonal, by
 partial-pivot LU, and writes `F = Σ c_i F_i` in every channel and returns `true` when
-`Σ|c_i| ≤ 4`. Otherwise (`Σ|c_i| > 4`, not a number, or an exactly zero pivot) the oldest pair is
+`Σ|c_i| ≤ max_sum`. Otherwise (a larger sum, not a number, or an exactly zero pivot) the oldest pair is
 dropped and the solve repeated; with fewer than two pairs it returns `false` and `F` is not
 written. Only the stored pairs' Fock matrices enter the sum. `B` is formed in units of `s²`, `s`
 the largest stored error's scale or 1 if that is smaller, which in exact arithmetic leaves `c`
@@ -169,9 +175,9 @@ Throws an `ArgumentError` when the number of matrices is not `d.channels`, a `Di
 when a matrix is not `d.nao × d.nao`, and an `ArgumentError` when `Base.mightalias` finds one
 sharing memory with `d.F`, `d.E` or `d.out`.
 """
-extrapolate!(F, d::DIIS) = _extrapolate!(_channel_tuple(F), d)
+extrapolate!(F, d::DIIS{T}, max_sum::T = T(DIIS_MAX_COEFFICIENT_SUM)) where {T} = _extrapolate!(_channel_tuple(F), d, max_sum)
 
-function _extrapolate!(F::NTuple{N, AbstractMatrix}, d::DIIS{T}) where {N, T}
+function _extrapolate!(F::NTuple{N, AbstractMatrix}, d::DIIS{T}, max_sum::T) where {N, T}
     _check_channels(d, N, "extrapolate!")
     n = d.nao
     for c in 1:N
@@ -211,7 +217,7 @@ function _extrapolate!(F::NTuple{N, AbstractMatrix}, d::DIIS{T}) where {N, T}
             for k in 1:m
                 sabs += abs(rhs[k])
             end
-            if sabs <= 4
+            if sabs <= max_sum
                 for k in 1:m
                     d.c[_slot(d, k)] = rhs[k]
                 end

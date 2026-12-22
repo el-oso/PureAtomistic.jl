@@ -77,19 +77,20 @@ The oracle's convergence stabilizer after the energy `E` of the 0-based iteratio
 that of the iteration before. It triggers on
 
 - an energy jump: with DIIS on (`options.diis ≠ :none`), from iteration 6 on (`iter > 5`) and
-  `|E_old| > 1e-10`, the relative change `|E − E_old| / |E_old|` above
-  `min(options.diis_reset_threshold, 0.01)`;
+  `|E_old| > 1e-10`, a rise of the energy with `(E − E_old) / |E_old|` above
+  `min(options.diis_reset_threshold, 0.01)`; a fall, however large, is progress and does not trigger;
 - an oscillation: `stab.sign_flips ≥ 2` from iteration 6 on.
 
 A trigger keeps the newest 4 pairs of every DIIS in `diis` when `sign_flips > 3` and the newest 6
 otherwise (`reset!`), sets `sign_flips` to 0, counts one jump (every trigger) and, for an
 oscillation, one oscillation, raises `stab.damping` by 0.15 up to 0.9 and, when `options.robust`,
-more than 2 jumps or any oscillation, `stab.shift` by 0.1 Ha up to 2.0 Ha. Allocates nothing.
+more than 2 jumps or any oscillation, `stab.shift` by 0.1 Ha up to 2.0 Ha. Neither is lowered again: some
+restricted open-shell Kohn–Sham runs oscillate anew without them. Allocates nothing.
 """
 function stabilize!(
         stab::Stabilizer{T}, diis::NTuple{N, DIIS{T}}, E::T, E_old::T, iter::Int, o::SCFOptions{T},
     ) where {N, T}
-    jump = (iter > 5 && abs(E_old) > T(STAB_MIN_E_OLD)) ? abs(E - E_old) / abs(E_old) : zero(T)
+    jump = (iter > 5 && abs(E_old) > T(STAB_MIN_E_OLD)) ? (E - E_old) / abs(E_old) : zero(T)
     jumping = o.diis !== :none && jump > min(o.diis_reset_threshold, T(STAB_JUMP_MAX))
     oscillating = stab.sign_flips >= 2 && iter > 5
     (jumping || oscillating) || return stab

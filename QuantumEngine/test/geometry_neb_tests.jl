@@ -259,6 +259,13 @@ end
     res = neb(counted, R, P; options = opts)
     @test res.steps == 3
     @test calls[] == 7 + 2 * 5 + 7
+    # The direction alternates: every call is at the image of the call before or a neighbor of it.
+    for steps in 1:3
+        visited = Float64[]
+        neb(mol -> (push!(visited, mol.atoms[2].position[3]); model(mol)), R, P; options = NEBOptions{Float64}(; max_steps = steps))
+        path = abs(P.atoms[2].position[3] - R.atoms[2].position[3])
+        @test maximum(abs, diff(visited)) < 2 * path / 6
+    end
     # An evaluator that returns the same gradient array on every call gives the same band.
     function reusing()
         buf = zeros(3, 3)

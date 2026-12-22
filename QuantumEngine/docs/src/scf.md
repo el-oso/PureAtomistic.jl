@@ -230,7 +230,8 @@ drops the oldest pair while more than `subspace` are stored, or more than 3 with
 norm above `20 min_err`. [`extrapolate!`](@ref QuantumEngine.SCF.extrapolate!)`(F, d)` needs two
 pairs; it solves `[B −1; −1ᵀ 0][c; λ] = [0; −1]` with `B_ij = ⟨e_i, e_j⟩_F` and
 `max(1e-7, 8 eps(T)) · max(|B_11|, 1e-12)` added to the diagonal (the oracle's `1e-7` in Float64) by
-partial-pivot LU, and writes `F = Σ c_i F_i` when `Σ|c_i| ≤ 4`. A larger sum, or an exactly zero
+partial-pivot LU, and writes `F = Σ c_i F_i` when `Σ|c_i| ≤ 4` (the default of its argument `max_sum`,
+which a run raises near convergence, see below). A larger sum, or an exactly zero
 pivot, drops the oldest pair and repeats the solve. The oracle's solver (faer's partial-pivot LU)
 has no zero-pivot test; what it returns for an exactly singular matrix has not been checked. The
 errors are stored divided by a power of two near their largest entry and `B` is formed in units of
@@ -238,6 +239,49 @@ the largest one's scale; the `extrapolate!` docstring lists the scales checked a
 (a largest scale above `2^511` with a much smaller oldest error) where the regularization vanishes.
 A pushed `F` or `e` with an entry that is not finite in `T` throws a `NumericalError`.
 [`reset!`](@ref QuantumEngine.SCF.reset!)`(d, keep)` keeps the newest `keep` pairs.
+
+### DIIS near convergence
+
+The oracle's limit `Σ|c_i| ≤ 4` rejects DIIS where it is needed most. When the plain iteration shrinks
+the error by a factor `ρ` per step, `e_2 = ρ e_1`, the solution of two pairs is `c = (−ρ, 1)/(1 − ρ)`, so
+`Σ|c_i| = (1 + ρ)/(1 − ρ)`, which is above 4 for `ρ > 0.6`. Every extrapolation of such a run is
+rejected, one pair is left, and the run goes on at the plain rate: `ρ = 0.82` for OH/STO-3G restarted
+from the density of a neighboring geometry, about 0.99 for NO/6-31G from the default guess.
+
+`scf_step!` therefore raises the limit to 1000 while the norm of the newest error is below 1e-2, in a
+restart (a run from a `DensityGuess`) from its first iteration and in every other run from the 0-based
+iteration 24 on. Both conditions are needed. Large coefficients far from the solution, or early in a
+cold start, can settle a run on a saddle point of the unrestricted energy that the plain iteration
+leaves: with the limit raised to 100 at any error, 22 of the 61 cases of the first set below that converge
+under the limit 4 end up to 0.30 Ha higher; with the limit raised below an error of 1e-2 from the start,
+3 of them do (0.05 to 0.07 Ha); from iteration 24 on, none.
+
+Bent and stretched H3, UHF/STO-3G from the default guess, `energy_tol = 1e-10`, at most 50 iterations.
+The first set chose the iteration 24, the lowest of 20 to 25 at which no case that converged before ends
+in another state: at 23 one of the 61 does. At 25 one more geometry does not converge in 50 iterations. NO/6-31G
+stays a case at the limit, 48 to 51 iterations at any of these values; CN/6-31G takes 38. The other two sets
+were run only with the choice made. "Before" is the limit 4 throughout, with
+a stabilizer that counts a fall of the energy as a jump:
+
+| geometries | not converged before | not converged now | converged before: energy changed | converged before: more iterations |
+|---|---|---|---|---|
+| 120 | 59 | 4 | 0 of 61 | 0 |
+| 400 | 180 | 8 | 0 of 220 | 1 |
+| 400 | 199 | 15 | 0 of 201 | 2 |
+
+With `max_iterations` of 24 or less the raised limit never acts in a cold start, and a slowly converging
+run throws `SCFNotConverged` as it does under the limit 4; a restart has the raised limit from its first
+iteration.
+
+The largest coefficients amplify rounding, which matters in `Float32` first. The 120 geometries in
+`Float32` at the automatic tolerances: 29 do not converge under the limit 4, 2 with the raised one, and
+none of the 91 others changes its energy by more than 1e-4 Ha or takes more iterations.
+
+A converged run is a stationary point, not always the lowest one. Of the 411 runs that converge only
+now, 67 lie above the lowest energy found from three starting guesses with `stability = :follow` (of the
+482 that converged before, 86 do). [`stability`](@ref QuantumEngine.SCF.stability) reports 50 of the 67
+as unstable; the other 17 are local minima of their own, 3e-4 to 0.021 Ha above the lowest, which a
+stability analysis cannot tell from it.
 
 ## Fock builders
 
@@ -383,15 +427,35 @@ agree at the default 6).
 
 [`scf_step!`](@ref QuantumEngine.SCF.scf_step!)`(st)` is one iteration and allocates nothing: the
 Fock matrix of the input density and its energy, the DIIS error `FPS − SPF`, the DIIS push and,
-from iteration `diis_start` (0-based), the extrapolation, the mixing (for a restricted run the
+from iteration `diis_start` (0-based; a restart counts from 3, see below), the extrapolation, the mixing (for a restricted run the
 oracle's RHF schedule, [`mix!`](@ref QuantumEngine.SCF.mix!): `½F + ½H` at iteration 0,
 `0.7F + 0.3F_prev` at 1 and 2, `½F + ½F_prev` after them, a used extrapolation as it is, and a
-failed one mixed twice; for an unrestricted run none, see "Unrestricted runs"), the Roothaan
+failed one mixed twice; for an unrestricted run none, see "Unrestricted runs"; a restart takes the
+schedule as it is from iteration 3 on, see below), the Roothaan
 solve of the mixed Fock matrix, the occupations, the density and the three criteria. The
 next input density is `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and the extrapolation was
 not used. The sign flips of ΔE are counted in the [`Stabilizer`](@ref QuantumEngine.SCF.Stabilizer)
 by the oracle's rule. Damping, the level shift and the stabilizer change this path as described
 under "Level shift, damping and the stabilizer".
+
+The iterations 0 to 2 of the schedule lead a rough guess towards the solution. A run from a
+`DensityGuess` (a geometry step, a dynamics step, a checkpoint, a followed instability) starts near it,
+and the schedule would throw the density away: at step 41 of a water trajectory the first commutator
+norm is 5.7e-3 and the second, after `½F + ½H`, 0.88. A run from a given density whose first commutator norm is below 1 is a restart: it starts at iteration 3 of
+the schedule (also for `diis_start`), with the first Fock matrix itself in the place of `F_prev`; leaving out only the mixing with
+`H` is not enough (water/STO-3G then fails at the first restart). Over 200 steps of 0.5 fs, water/STO-3G
+takes 10.4 iterations per step on average and at most 12, against 16 from the default guess.
+
+How far the given density may be from the solution, measured on the 120 H3 geometries of "DIIS near
+convergence" (UHF/STO-3G), each restarted from the density of a displaced copy and compared with the
+schedule that starts at iteration 0 and the limit 4: with displacements up to 0.02, 0.1, 0.3 and 0.6 bohr
+per coordinate none of the 366 runs that converged changes its energy, and the runs that fail fall from
+108 to 5. With 1 bohr 2 of 87 end in a higher state, and from the density of an unrelated geometry 5 of 83;
+[`stability`](@ref QuantumEngine.SCF.stability) reports all 7 as unstable. The first commutator norm does not tell them apart: theirs is 0.016 to 0.082,
+and that of the restarts within 0.6 bohr reaches 0.16. The steps of `saddle_point` are at most 0.3 bohr long, and
+`neb` goes from image to neighboring image; the internal-coordinate optimizer allows a bend or torsion of 0.5
+rad per step, which moves an atom 2 bohr from its axis by about 1 bohr. A run from the density of a very
+different geometry is a choice of the starting state, and `stability = :follow` checks it.
 
 [`resume_scf`](@ref QuantumEngine.SCF.resume_scf)`(st; logger, cancel)` runs the iterations: it
 checks `cancel` before each, logs one line per iteration at `Normal`, evaluates the floors after the
@@ -1163,8 +1227,8 @@ configured `options.damping > 0.9` is lowered to 0.9 by the first trigger. This 
 Unrestricted share the oracle's UHF stabilizer (`uhf.rs:215-289`):
 
 - It triggers on an energy jump, with DIIS on, from iteration 6 (0-based `iter > 5`) and
-  `|E_old| > 1e-10`, when the relative change `|E − E_old| / |E_old|` exceeds
-  `min(diis_reset_threshold, 0.01)`; or on an oscillation, `sign_flips ≥ 2` from iteration 6.
+  `|E_old| > 1e-10`, when the energy rises by more than `min(diis_reset_threshold, 0.01) |E_old|`;
+  or on an oscillation, `sign_flips ≥ 2` from iteration 6.
 - A trigger keeps the newest 4 pairs of every DIIS (both spins under Unrestricted) when
   `sign_flips > 3`, otherwise the newest 6, and sets `sign_flips` to 0.
 - Each trigger counts one jump (`jumps`, the oracle's `n_jumps`, which counts every trigger, an
@@ -1173,11 +1237,15 @@ Unrestricted share the oracle's UHF stabilizer (`uhf.rs:215-289`):
   oscillation condition holds). The level shift rises by 0.1 Ha up to 2.0 Ha on a trigger when
   `robust`, after it `jumps > 2` or `oscillations > 0`: the first oscillation trigger and every
   later trigger raise the shift, and jumps alone raise it from the third.
+- A fall of the energy does not trigger, however large. Counted as a jump, the falls of a bent H3
+  (UHF/STO-3G), more than 1% of its small energy in many iterations, raise the damping to 0.9, and the run
+  does not converge in 50 iterations; it takes 28 otherwise.
+- The damping and the shift are never lowered again. Halving them in every quiet iteration, or after
+  3, 5 or 10 quiet ones, was measured: a restricted open-shell PBE run of H2O⁺ then oscillates anew and does
+  not converge in 200 iterations, nor, up to 5, one of OH.
 
 Differences from the oracle's UHF, each changing the path only:
 
-- The oracle's jump is the signed relative change (`uhf.rs:215-219`), so only a rise in energy
-  triggers; QuantumEngine takes its magnitude.
 - The oracle's `set_max_vecs` (`uhf.rs:273-274`) also lowers the DIIS capacity for later pushes;
   `reset!` keeps the newest pairs and the subspace stays `diis_subspace`.
 - The stabilizer's shift adds to `level_shift` and is capped on its own; the oracle raises
