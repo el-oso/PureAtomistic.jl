@@ -113,6 +113,11 @@ QuantumEngine is that of the benchmark process, which holds Julia and all compil
 given: its stored value is `ru_maxrss`, which on Linux a process takes over from the one that starts it, here the
 measuring Julia process.
 
+The benzene Hessian adds 59 MB at 1 thread and 95 MB at 4 to the loaded and compiled package, the peak of one call above the
+process before it, while the whole process, with the Julia runtime and all compiled code, peaked at 1.33 to 1.41 GB
+(`bench/hessian_memory.jl`, `bench/results/hessian_memory_benzene_2026-12-22.jsonl`, measured on another machine than the
+times). The script fails above 100 MB.
+
 The parts of the water PBE/6-31G* Hessian, medians of 5 calls (`bench/results/hessian_ks_phases_2026-12-22.json`):
 
 | Part | 1 thread | 4 threads |
