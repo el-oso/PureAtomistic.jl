@@ -3360,6 +3360,12 @@ function workload_analysis(io)
             An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, bs, zeros(T, 2); nworkers = nw)
             An.hirshfeld_charges(scf, bs, mol; grid = DFTm.AtomicGridSpec(10, 26), nworkers = nw)
             An.hirshfeld_charges(scf, bs, mol; grid = Dict(1 => DFTm.AtomicGridSpec(10, 26)))
+            for partition in (:near_grid, :grid_bader)
+                a = An.analyze_density(scf, bs, mol; resolution = T(0.6), partition, nworkers = nw)
+                foreach(f -> f(io, a), (An.write_ext, An.write_int, An.write_sum, An.write_sumviz))
+                foreach(format -> An.report(a; format), (:markdown, :csv, :json))
+                mktempdir(dir -> (An.write_reports(joinpath(dir, "a"), a); An.write_reports(joinpath(dir, "b"), a; what = (:ext,))))
+            end
             if ref isa SCFm.RestrictedReference
                 S = QuantumEngine.Integrals.overlap(bs)
                 An.condensed_fukui(scf, S, bs, mol)
@@ -3400,7 +3406,10 @@ function workload_analysis(io)
         An.homa(cc)
         An.homa(cc; bonds = [(k, mod1(k + 1, 6)) for k in 1:6])
         An.homa(cc; bonds = [[1, 2], [2, 3]])
+        whole = An.analyze_density(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, mol; resolution = T(0.6))
         for f in (
+                () -> An.report(whole; format = :other), () -> An.write_reports("a", whole; what = (:other,)),
+                () -> An.analyze_density(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, Molecule([Atom("H", T[0, 0, 0])]; multiplicity = 2)),
                 () -> An.CubeGrid{T}(T[0, 0, 0], T[1, 0, 1], (1, 1, 1)), () -> An.gridpoint(g, 0),
                 () -> An.cube_grid(mol; resolution = 0), () -> An.cube_grid(mol, (1, 1, 1)),
                 () -> An.evaluate_density((P,), bs, g; memory_limit_bytes = 1), () -> An.evaluate_density((P,), bs, X; memory_limit_bytes = 1),

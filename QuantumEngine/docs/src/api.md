@@ -726,6 +726,14 @@ QuantumEngine.Analysis.write_nci_files
 QuantumEngine.Analysis.FreeAtoms
 QuantumEngine.Analysis.hirshfeld_weights!
 QuantumEngine.Analysis.hirshfeld_charges
+QuantumEngine.Analysis.DensityAnalysis
+QuantumEngine.Analysis.analyze_density
+QuantumEngine.Analysis.write_reports
+QuantumEngine.Analysis.write_ext
+QuantumEngine.Analysis.write_int
+QuantumEngine.Analysis.write_sum
+QuantumEngine.Analysis.write_sumviz
+QuantumEngine.Analysis.report
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!
