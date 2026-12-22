@@ -178,6 +178,48 @@ end
     end
 end
 
+# In Float32 the second derivatives of B88 overflow in the far tail of the density.
+@testitem "xc kernel contract: float32" setup = [Fixtures, XCSecondCheck] tags = [:checks] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.SCF: total_density
+    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCSecondWorkspace, xc_kernel_contract!, _drop_overflow!
+    using PureXC: xc_evaluate!
+    mol = Fixtures.water()
+    bs, grid, r = XCSecondCheck.setup_rhf(mol)
+    P = total_density(r)
+    D = XCSecondCheck.perturbations(r.mo_coefficients[1], r.n_alpha)
+    bs32 = build_basis(mol, "sto-3g", Float32)
+    grid32 = build_grid(mol, bs32, grid_level_spec(1), Float32)
+    for method in (:pbe, :blyp)
+        K = XCSecondCheck.kernel(method, grid, bs, mol, P, D)
+        ws = XCSecondWorkspace(resolve_functional(Val(method), Float32), grid32, bs32, mol)
+        K32 = xc_kernel_contract!(zeros(Float32, size(D)), ws, Float32.(P), Float32.(D))
+        close(ws)
+        d = maximum(abs, K32 - K) / maximum(abs, K)
+        println("xc kernel contract float32 $(method): max |K32 − K| / max |K| = $(d)")
+        @test d < 1.0e-4
+    end
+    # One point of the tail, `ρ = 2.6e-15` and `|∇ρ| = 1e-14`, beside an ordinary one: the second derivative itself is above the largest Float32.
+    ρ, σ = [2.6e-15, 0.1], [1.0e-28, 0.01]
+    out(T) = (; e = zeros(T, 1, 2), vrho = zeros(T, 1, 2), vsigma = zeros(T, 1, 2), v2rho2 = zeros(T, 1, 2), v2rhosigma = zeros(T, 1, 2), v2sigma2 = zeros(T, 1, 2))
+    o, o32 = out(Float64), out(Float32)
+    xc_evaluate!(o, resolve_functional(Val(:blyp)).functional, Val(2), ρ, σ)
+    xc_evaluate!(o32, resolve_functional(Val(:blyp), Float32).functional, Val(2), Float32.(ρ), Float32.(σ))
+    println("xc second float32: v2sigma2 of BLYP in the tail $(o.v2sigma2[1]) and $(o32.v2sigma2[1])")
+    @test floatmax(Float32) < o.v2sigma2[1] < 0.01 / sqrt(σ[1])^3
+    @test !isfinite(o32.v2sigma2[1])
+    second = (:v2rho2, :v2rhosigma, :v2sigma2)
+    kept, kept32 = deepcopy(o), deepcopy(o32)
+    _drop_overflow!(o, Val(:gga))
+    _drop_overflow!(o32, Val(:gga))
+    for k in second
+        @test isapprox(o[k], kept[k]; rtol = 8 * eps())
+        @test iszero(o32[k][1]) && isapprox(o32[k][2], kept32[k][2]; rtol = 8 * eps(Float32))
+        # Class (c): one ordinary point in each type.
+        @test isapprox(o32[k][2], o[k][2]; rtol = 1.0e-4)
+    end
+end
+
 @testitem "xc kernel contract: errors" setup = [Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.System: Atom, Molecule
@@ -475,11 +517,14 @@ end
     # Restricted PBE on the skewed water: one workspace for the kernel contraction, the potential
     # derivative, its trace with a density and the Hessian, each against one column of its finite-difference reference (the trace against the matrices), with
     # the translational sum rules and the main argument errors.
-    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_potential_gradient!, xc_hessian_fixed!
+    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_potential_gradient!, xc_hessian_fixed!, xc_second_bytes
     mol, P = XCDerivCheck.water(Fixtures.water())
-    bs, grid = XCDerivCheck.setup(mol, 1)
+    bs, grid = XCDerivCheck.setup(mol, 0)
     n, n3, npts = bs.nao, 3 * length(mol.atoms), length(grid.weights)
     ws = XCSecondWorkspace(resolve_functional(Val(:pbe), Float64), grid, bs, mol)
+    # The count of the bytes the workspace holds beside the grid, the basis set and the molecule.
+    held = Base.summarysize(ws) - Base.summarysize((grid, bs, mol))
+    @test 0.95 * held < xc_second_bytes(Float64, n, length(mol.atoms), grid.max_batch; nworkers = 1, nmax = 8) < 1.1 * held
     # The kernel along one symmetric perturbation; measured max |K − R| / bound 7.1e-6.
     D = reshape([0.1 * (sin(i + 2j) + sin(j + 2i)) for i in 1:n, j in 1:n], n, n, 1)
     K = similar(D)
@@ -503,8 +548,8 @@ end
     s = maximum(k -> maximum(abs, sum(Vx[:, :, k:3:n3]; dims = 3)), 1:3)
     println("xc second pbe potential derivative: max translational sum = $(s)")
     @test s <= 1.0e-12 * maximum(abs, Vx)
-    V0, _ = XCDerivCheck.vxc(mol, :pbe, 1, P)
-    Rv, bv = XCDerivCheck.fd(FDHessian.fd_reference, h -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, 5, h), :pbe, 1, P)[1], npts * eps() * maximum(abs, V0), 1.0e-3)
+    V0, _ = XCDerivCheck.vxc(mol, :pbe, 0, P)
+    Rv, bv = XCDerivCheck.fd(FDHessian.fd_reference, h -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, 5, h), :pbe, 0, P)[1], npts * eps() * maximum(abs, V0), 1.0e-3)
     println("xc second pbe potential derivative: coordinate 5, max |Vx − R| / bound = $(maximum(abs.(Vx[:, :, 5] .- Rv) ./ bv))")
     @test all(abs.(Vx[:, :, 5] .- Rv) .<= bv)
     # The spin form at Pα = Pβ = P/2 gives the restricted slices in each spin (class (c)); measured
@@ -536,7 +581,7 @@ end
     println("xc second pbe hessian: max row sum = $(r), max |H| = $(maximum(abs, H))")
     @test r <= 1.0e-12 * maximum(abs, H)
     @test maximum(abs, H .- H') <= 1.0e-12 * maximum(abs, H)
-    Rh, bh = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 1; xs = 5:5)
+    Rh, bh = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 0; xs = 5:5)
     println("xc second pbe hessian: column 5, max |H − R| / bound = $(maximum(abs.(H[:, 5:5] .- Rh) ./ bh))")
     @test all(abs.(H[:, 5:5] .- Rh) .<= bh)
     # The spin form at Pα = Pβ = P/2 gives the restricted Hessian (class (c)); measured 7.8e-16,

@@ -911,7 +911,11 @@ trace is the derivative of `xc_gradient!` along `D`, the terms of that function 
 once with the coefficients changed by the kernel. On water and the OH radical (LDA, PBE, the semilocal part of
 B2PLYP, TPSS) it equals the traces with the matrices of `xc_potential_derivative!` for a random symmetric `D` to
 rounding, and central differences of `xc_gradient!` along a response density within the bound of the three-step
-Richardson reference.
+Richardson reference. One call takes 1.5 to 1.8 times that of `xc_gradient!` on water and 1.3 to 1.4 times on benzene (6-31G, grid level 1, one thread; PBE, B3LYP,
+TPSS; `bench/results/xc_potential_gradient_2026-12-22.jsonl`).
+
+In Float32 the second derivatives of a functional can pass the largest number in the far tail of the density: `v2sigma2` of B88 is about `0.003/|∇ρ|³` and does so below
+`|∇ρ| ≈ 2e-14`, at points that hold 1e-13 of the electrons of water. All second derivatives of such a point are set to 0.
 
 ```@docs
 QuantumEngine.DFT.xc_potential_derivative!

@@ -276,10 +276,39 @@ end
 # The columns `1:n` of each PureXC output.
 _kernel_views(out::NamedTuple, n::Int) = map(a -> view(a, :, 1:n), out)
 
-_xc_eval2!(outv, f, b::AOBatch, ::Val{:lda}, s::Val) = xc_evaluate!(outv, f, Val(2), batch_rho(b, s))
-_xc_eval2!(outv, f, b::AOBatch, ::Val{:gga}, s::Val) = xc_evaluate!(outv, f, Val(2), batch_rho(b, s), batch_sigma(b, s))
-_xc_eval2!(outv, f, b::AOBatch, ::Val{:mgga}, s::Val) =
+# PureXC's derivatives up to order 2 at the points of the batch, for the family `fam` and one density or two (`s`).
+function _xc_eval2!(outv, f, b::AOBatch, fam::Val, s::Val)
+    _xc_order2!(outv, f, b, fam, s)
+    _drop_overflow!(outv, fam)
+    return nothing
+end
+_xc_order2!(outv, f, b::AOBatch, ::Val{:lda}, s::Val) = xc_evaluate!(outv, f, Val(2), batch_rho(b, s))
+_xc_order2!(outv, f, b::AOBatch, ::Val{:gga}, s::Val) = xc_evaluate!(outv, f, Val(2), batch_rho(b, s), batch_sigma(b, s))
+_xc_order2!(outv, f, b::AOBatch, ::Val{:mgga}, s::Val) =
     xc_evaluate!(outv, f, Val(2), batch_rho(b, s), batch_sigma(b, s), batch_tau(b, s))
+
+_second_outputs(o, ::Val{:lda}) = (o.v2rho2,)
+_second_outputs(o, ::Val{:gga}) = (o.v2rho2, o.v2rhosigma, o.v2sigma2)
+_second_outputs(o, ::Val{:mgga}) = (o.v2rho2, o.v2rhosigma, o.v2rhotau, o.v2sigma2, o.v2sigmatau, o.v2tau2)
+
+# In the tail of a density `v2sigma2` of B88 is about `0.003/|∇ρ|³`, which passes the largest Float32, 3.4e38, below `|∇ρ| ≈ 2e-14`, at densities of a few 1e-15.
+# PureXC then returns an infinity, and its product with a first-order density of 0 is NaN. The second derivatives of such a point are set to 0: these
+# points hold 1e-13 of the electrons of water. Every second-order term reads the outputs of `_xc_eval2!`. In Float64 the same gradient gives 1e39, far below the largest number.
+_drop_overflow!(o, fam::Val) = _drop_overflow!(_second_outputs(o, fam), eltype(o.e))
+_drop_overflow!(::Tuple, ::Type{Float64}) = nothing
+function _drop_overflow!(second::Tuple, ::Type{T}) where {T}
+    for p in axes(first(second), 2)
+        finite = true
+        for v in second, i in axes(v, 1)
+            finite &= isfinite(v[i, p])
+        end
+        finite && continue
+        for v in second, i in axes(v, 1)
+            v[i, p] = zero(T)
+        end
+    end
+    return nothing
+end
 
 # `ρ¹`, `∇ρ¹` and, for a meta-GGA, `τ¹` of the perturbed density matrix `D` into the row `s` of the
 # worker's buffers. `D` is any symmetric matrix, so its density is not clipped.

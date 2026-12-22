@@ -3784,3 +3784,10 @@ file = "src/correlation/mp2_density.jl"
 find = "ct = (T(c[1]), T(c[2]))"
 replace = "ct = (T(c[2]), T(c[1]))"
 expect = "dh gradient: dsd"
+
+[[mutation]]
+name = "xc-kernel-overflow-kept"
+file = "src/dft/xc_second.jl"
+find = "        finite && continue\n"
+replace = "        continue\n"
+expect = "xc kernel contract: float32"
