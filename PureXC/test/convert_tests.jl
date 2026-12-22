@@ -11,7 +11,7 @@
     header(name, libxc, frame, more = "") = "format = 1\nname = \"$name\"\nlibxc = \"$libxc\"\nid = 1\nframe = \"$frame\"\n$more$SOURCE"
 
     # The files (family, name, text) and hints (name, text) converted together.
-    function converted(files, hints = ())
+    function converted(files, hints = (), names = String[])
         mktempdir() do dir
             root, hint_dir = joinpath(dir, "math"), joinpath(dir, "hints")
             mkpath(hint_dir)
@@ -22,7 +22,7 @@
             for (name, text) in hints
                 write(joinpath(hint_dir, name * ".toml"), text)
             end
-            return convert_all(root, hint_dir)
+            return convert_all(root, hint_dir, names)
         end
     end
     # The same, with the generated methods defined in PureXC.
@@ -362,9 +362,28 @@ end
     @test refused(lda("n + x_big"), "undefined name")
     # An integer beyond Int64.
     @test isempty(converted(lda("-n^(1//3) * poly(n, 1, -1//51090942171709440000)"))[2])
+    # Chosen files come with those they refer to and nothing else.
+    three = vcat(lda("n"), [("lda", "t_u_c", header("t_u_c", "lda_c_t", "lda_c", "use = [\"t_e_x\"]\n") * "[result]\nenergy_per_particle = \"t_e_x(rs) * zeta^2\"\n"), ("lda", "t_o_x", header("t_o_x", "lda_x_t", "lda_x") * "[result]\nenergy_per_particle = \"n\"\n")])
+    chosen, failures = converted(three, (), ["t_u_c"])
+    @test isempty(failures) && sort!(collect(keys(chosen))) == ["generated.jl", "lda/t_e_x.jl", "lda/t_u_c.jl"]
+    @test converted(three, (), ["t_none"])[2] == ["t_none: no math file or variant has this name"]
     # A special function of a number is a constant.
     @test isempty(converted(lda("-n^(1//3) * erf(1//2)"))[2])
     @test refused([("lda", "t_e_x", replace(lda("n")[1][3], "[result]" => "[thresholds]\nn_min = \"1e-10\"\n[result]"))], "[thresholds]")
+end
+
+@testitem "converter: StrictMode signatures" tags = [:checks] setup = [ConvertSupport] begin
+    using StrictModeTest
+    using .ConvertSupport: ConvertMath
+    C = ConvertMath
+    signatures = Tuple[
+        (C.convert_all, (String, String, Vector{String})), (C.convert_file, (C.MathFile, C.Library)),
+        (C.result_value, (C.Library, String, String, Dict{Symbol, BigFloat})), (C.main, (Vector{String},)),
+        (C.find_series!, (C.Emitter, Vector{Int})), (C.statements!, (C.Emitter, Vector{Int})),
+        (C.select!, (C.Graph, Symbol, Int, Int, Int, Int)), (C.call!, (C.Graph, Symbol, Int)),
+    ]
+    fs = test_signatures(signatures; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
 # The committed files are those the converter writes from the committed math files and hints.

@@ -1139,18 +1139,23 @@ function index_text(library::Library, out::Dict{String, String})::String
 end
 
 """
-    convert_all(root, hints) -> (files, failures)
+    convert_all(root, hints, names = String[]) -> (files, failures)
 
 The generated files of the math files below `root`, by their paths relative to `src/generated/`, and one message
-per math file that is not generated.
+per math file that is not generated. `names`, where given, are the files or variants to generate, with the files they
+refer to.
 """
-function convert_all(root::String, hints::String)::Tuple{Dict{String, String}, Vector{String}}
+function convert_all(root::String, hints::String, names::Vector{String} = String[])::Tuple{Dict{String, String}, Vector{String}}
     return setprecision(BigFloat, 512) do
         library, failures = read_library(root, hints)
         out = Dict{String, String}()
         active = Set{String}()
-        for name in sorted_keys(library.files)
-            convert_one!(out, failures, library, name, active)
+        for name in (isempty(names) ? sorted_keys(library.files) : names)
+            if haskey(library.owner, name)
+                convert_one!(out, failures, library, library.owner[name], active)
+            else
+                push!(failures, "$name: no math file or variant has this name")
+            end
         end
         out["generated.jl"] = index_text(library, out)
         return out, sort!(failures)
@@ -1198,9 +1203,10 @@ end
 
 function main(args::Vector{String})::Int
     check = args == ["--check"]
-    check || isempty(args) || (println("usage: convert.jl [--check]"); return 2)
+    names = check ? String[] : args
+    any(a -> startswith(a, "-"), names) && (println("usage: convert.jl [--check | NAME...]"); return 2)
     dir = joinpath(@__DIR__, "..", "src", "generated")
-    files, failures = convert_all(joinpath(@__DIR__, "..", "math"), joinpath(@__DIR__, "hints"))
+    files, failures = convert_all(joinpath(@__DIR__, "..", "math"), joinpath(@__DIR__, "hints"), names)
     for f in failures
         println(f)
     end

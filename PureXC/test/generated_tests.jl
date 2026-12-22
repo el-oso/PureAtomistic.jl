@@ -115,41 +115,92 @@ end
 end
 
 # The stored reference values of `math/rows/` (layout: `gen/DESIGN.md`). A functional without a file is listed, not
-# failed; the energy is per particle there and per volume here.
+# failed; the energy is per particle there and per volume here. A potential has its values under `vrho`. An output that
+# a functional here does not have (∇²ρ of a meta-GGA) is zero there, and a reference that is not a number is left out.
 @testitem "generated functionals: reference rows" tags = [:exhaustive] setup = [GeneratedSupport] begin
     using TOML
-    using .GeneratedSupport: EVALUATED, inputs, functional, entries
+    using .GeneratedSupport: ROWS, inputs, functional, entries
     dir = joinpath(pkgdir(PureXC), "math", "rows")
-    numbers(v) = [parse(Float64, s) for s in v]
+    numbers(v) = [lstrip(s, '-') == "nan" ? NaN : parse(Float64, s) for s in v]
     chunk(v, n, j) = n == 1 ? v[j] : Tuple(v[((j - 1) * n + 1):(j * n)])
+    # The outputs of the functional f of the row r at the point p, with the energy per particle.
+    function outputs(r, f, p)
+        r.inputs === :potential && return Dict("vrho" => collect(entries(xc_potential(f, p...))))
+        o = xc_derivatives(f, Val(2), inputs(r, p)...)
+        d = Dict(string(k) => collect(entries(o[k])) for k in keys(o))
+        d["e"] ./= sum(entries(p[1]))
+        return d
+    end
     missing_rows = String[]
-    if isfile(joinpath(dir, "points.toml"))
-        points = TOML.parsefile(joinpath(dir, "points.toml"))
-        for r in EVALUATED
-            path = joinpath(dir, string(r.name, ".toml"))
-            isfile(path) || (push!(missing_rows, string(r.name)); continue)
-            reference = TOML.parsefile(path)
-            f = functional(r, Float64)
-            for (set, widths) in (("closed", (1, 1, 1, 1)), ("open", (2, 3, 2, 2)))
-                haskey(reference, set) || continue
-                x = [numbers(points[set][k]) for k in ("rho", "sigma", "lapl", "tau")]
-                for j in 1:(length(x[1]) ÷ widths[1])
-                    p = inputs(r, ntuple(i -> chunk(x[i], widths[i], j), 4))
-                    o = xc_derivatives(f, Val(2), p...)
-                    for (key, values) in reference[set]
-                        got = collect(entries(o[Symbol(key)]))
-                        key == "e" && (got ./= sum(entries(p[1])))
-                        n = length(got)
-                        want = numbers(values)[((j - 1) * n + 1):(j * n)]
-                        close = maximum(abs, got .- want) <= 1.0e-6 * maximum(abs, want)
-                        close || println(r.name, " ", set, " point ", j, " ", key, ": ", got, " against ", want)
-                        @test close
-                    end
+    points = TOML.parsefile(joinpath(dir, "points.toml"))
+    for r in ROWS
+        path = joinpath(dir, string(r.name, ".toml"))
+        isfile(path) || (push!(missing_rows, string(r.name)); continue)
+        reference = TOML.parsefile(path)
+        f = functional(r, Float64)
+        for (set, widths) in (("closed", (1, 1, 1, 1)), ("open", (2, 3, 2, 2)))
+            haskey(reference, set) || continue
+            x = [numbers(points[set][k]) for k in ("rho", "sigma", "lapl", "tau")]
+            npoints = length(x[1]) ÷ widths[1]
+            for j in 1:npoints
+                o = outputs(r, f, ntuple(i -> chunk(x[i], widths[i], j), 4))
+                for (key, values) in reference[set]
+                    n = length(values) ÷ npoints
+                    want = numbers(values)[((j - 1) * n + 1):(j * n)]
+                    (any(isnan, want) || (!haskey(o, key) && all(iszero, want))) && continue
+                    got = get(o, key, fill(NaN, n))
+                    close = length(got) == n && maximum(abs, got .- want) <= 1.0e-6 * maximum(abs, want)
+                    close || println(r.name, " ", set, " point ", j, " ", key, ": ", got, " against ", want)
+                    @test close
                 end
             end
         end
     end
     isempty(missing_rows) || println("no reference rows: ", join(missing_rows, ", "))
+end
+
+# The functions of `src/frames.jl`, `src/attenuation.jl` and `src/lda/erf_attenuation.jl` that the generated files call,
+# at the types of a polarized and a restricted point.
+@testitem "generated functionals: StrictMode signatures of the runtime" tags = [:checks] begin
+    using PureTaylor: variable
+    using StrictModeTest
+    type_of(x) = x isa Type ? Type{x} : typeof(x)
+    signatures = Tuple[]
+    add!(f, x...) = push!(signatures, (f, map(type_of, x)))
+    of_zeta(z) = (z.up * z.um, z.zeta * z.zeta)
+    pw = lda_c_pw()
+    for k in 0:2
+        v(i, x) = variable(Val(5), Val(k), Val(i), x)
+        t = PureXC._math_thresholds(Float64)
+        ρ, σ = (v(1, 0.3), v(2, 0.1)), (v(3, 0.05), v(4, 0.02), v(5, 0.04))
+        p = PureXC._math_polarized(t, nothing, ρ, σ, nothing, nothing)
+        r = PureXC._math_restricted(t, nothing, ρ[1], σ[2], nothing, nothing)
+        y = p.a.sigma * p.a.n
+        ga, gb = PureXC._component_same(pw, p.a.n), PureXC._component_same(pw, p.b.n)
+        add!(PureXC._math_polarized, t, nothing, ρ, σ, nothing, nothing)
+        add!(PureXC._math_restricted, t, nothing, ρ[1], σ[2], nothing, nothing)
+        add!(PureXC._component_same, pw, p.a.n)
+        add!(PureXC._component_channel_of, p.a, ga)
+        add!(PureXC._component_opposite, pw, p, ga, gb)
+        add!(PureXC._component_opposite, pw, r, ga, ga)
+        add!(PureXC._component_value, pw, y, p.z)
+        add!(PureXC._math_through, PureXC._b88_h, y)
+        add!(PureXC._math_through, of_zeta, p.z)
+        add!(PureXC._math_poly, y, (1.0, 2.0, 3.0))
+        add!(PureXC._math_rpow, y, Val(-4), Val(3))
+        add!(PureXC._math_rpow0, y, Val(5), Val(2))
+        add!(PureXC._math_pow, y, 0.3)
+        add!(PureXC._math_exp, y)
+        add!(PureXC._math_expm1, y)
+        add!(PureXC._math_select, true, y, 1.0)
+        add!(PureXC._math_max, y, 1.0)
+        for f in (PureXC.attenuation_erf, PureXC.attenuation_j2, PureXC.attenuation_j3, PureXC.attenuation_yukawa)
+            add!(f, y)
+            add!(f, 0.3)
+        end
+    end
+    fs = test_signatures(signatures; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
 # The two math files with a hand-written counterpart in every order.

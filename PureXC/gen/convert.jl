@@ -3,6 +3,7 @@
 #
 #     julia --project=PureXC/test PureXC/gen/convert.jl            # writes src/generated/
 #     julia --project=PureXC/test PureXC/gen/convert.jl --check    # writes nothing
+#     julia --project=PureXC/test PureXC/gen/convert.jl NAME...    # only these files and those they refer to
 #
 # The exit status is 1 if a file is not converted, or with --check if src/generated/ differs.
 #
@@ -1279,8 +1280,9 @@ end
 # The zero of `root` in numbers, by bisection to the precision in force. An infinite end is replaced as in
 # `_math_root_value`; an end where the expression has no value has the sign opposite to that of the other.
 function root_number!(st::State, c::Context, x::Expr, own::Bool, lo::Int, hi::Int)::Int
-    g, v = st.g, x.args[2]
-    v isa Symbol || return fail(st, "the first argument of `root` is a name")
+    g, unknown = st.g, x.args[2]
+    unknown isa Symbol || return fail(st, "the first argument of `root` is a name")
+    v = unknown::Symbol
     function h(y::BigFloat)::BigFloat
         c.bound[v] = number!(g, y)
         i = lower!(st, c, x.args[5], own)
