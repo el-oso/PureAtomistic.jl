@@ -80,7 +80,7 @@ include(joinpath(@__DIR__, "geometry_arm.jl"))
 include(joinpath(@__DIR__, "solvation_arm.jl"))
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
-using QuantumEngine: DFT, Analysis, Dynamics, Units
+using QuantumEngine: DFT, Analysis, Dynamics, Units, Vibrations
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, eri_shell_quartet!,
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor,
@@ -223,6 +223,9 @@ const QE_GEOMETRY_KERNELS = ("lindh", "ric_build", "ric_backtransform", "constra
 
 # The QuantumEngine kernels of the vibrations rows `measure` times against the oracle's cache.
 const QE_VIB_KERNELS = ("frequencies", "thermo")
+
+# The whole Hessian calls of the vibrations rows (`hessian_kernel`): the SCF, the gradient and the response in each call.
+const QE_HESSIAN_KERNELS = ("hessian_total", "freq_ir_total")
 
 # The dynamics kernels of the QuantumEngine arm (`dynamics_kernel`). The last energies of the arms' `md_total` runs
 # agree within `MD_ENERGY_TOL` (Ha), the row `md.energy` of `test/oracle/tolerances.toml`, not within `TOL_CHECK`:
@@ -861,6 +864,42 @@ function vibrations_kernel(kernel::AbstractString, mol, reps::Int)
 end
 
 """
+    hessian_kernel(kernel, mol, basisname, args, threads, reps) -> (min_ns, median_ns, count, checks)
+
+Time the QuantumEngine kernel `kernel` of `QE_HESSIAN_KERNELS` on `mol`, the evaluator of `--method`,
+`--grid-level` and `--scf-convergence` built in each call (Hartree-Fock without a method). The oracle's
+`hessian_total` starts from the converged SCF of its setup; this call includes the SCF and the gradient.
+`hessian_total`: `Vibrations.hessian` without the polar tensor, `count` is 3N and the check Σ H²
+(Ha²/bohr⁴). `freq_ir_total`: `hessian` with the polar tensor, `analyze` with the average masses and
+`ir_intensities`; `count` is the number of modes, vibrations and rigid motions, and the check the sum of
+the intensities (km/mol).
+"""
+function hessian_kernel(kernel::AbstractString, mol, basisname, args, threads::Int, reps::Int)
+    conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+    smol = Molecule(mol.atoms; multiplicity = parse(Int, getopt(args, "multiplicity", "1")))
+    fname = getopt(args, "method", "")
+    method() = isempty(fname) ? HartreeFock(PackedJK()) :
+        KohnSham(DFT.resolve_functional(Val(Symbol(fname)), Float64), PackedJK(); grid = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1"))))
+    evaluator() = Evaluator(method(), basisname; scf_options = SCFOptions(energy_tol = conv, nworkers = threads), nworkers = threads)
+    if kernel == "hessian_total"
+        local hr
+        mn, md = time_calls(() -> (hr = Vibrations.hessian(evaluator(), smol; dipole = false)), reps)
+        return mn, md, size(hr.hessian, 1), (; check = sum(abs2, hr.hessian), energy = hr.energy, jk = "packed")
+    elseif kernel == "freq_ir_total"
+        local va, ir
+        function run_freq_ir()
+            hr = Vibrations.hessian(evaluator(), smol)
+            va = analyze(hr, smol; average_masses = true)
+            ir = Vibrations.ir_intensities(hr, va)
+            return nothing
+        end
+        mn, md = time_calls(run_freq_ir, reps)
+        return mn, md, length(va.frequencies_cm) + length(va.tr_eigenvalues), (; check = sum(ir), jk = "packed")
+    end
+    throw(ArgumentError("bench: unknown hessian kernel $kernel"))
+end
+
+"""
     dynamics_kernel(kernel, mol, basisname, args, threads, reps) -> (min_ns, median_ns, count, checks)
 
 Time the QuantumEngine kernel `kernel` of `QE_DYNAMICS_KERNELS` with the harness's inputs. `md_total`: one
@@ -1003,8 +1042,8 @@ function _arm(args, io::IO = stdout)
     blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k in QE_QTAIM_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
-        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
+        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k in QE_QTAIM_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_HESSIAN_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in QE_HESSIAN_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
 
@@ -1331,6 +1370,8 @@ function _arm(args, io::IO = stdout)
             mn, md, count, checks = geometry_kernel(kernel, mol, getopt(args, "constraints", ""), reps)
         elseif kernel in QE_VIB_KERNELS
             mn, md, count, checks = vibrations_kernel(kernel, mol, reps)
+        elseif kernel in QE_HESSIAN_KERNELS
+            mn, md, count, checks = hessian_kernel(kernel, mol, basisname, args, threads, reps)
         elseif kernel in QE_DYNAMICS_KERNELS
             mn, md, count, checks = dynamics_kernel(kernel, mol, basisname, args, threads, reps)
         elseif kernel in QE_SOLVATION_KERNELS
@@ -1757,6 +1798,40 @@ const VIBRATIONS_ROWS = (
 
 # The runs of the vibrations groups.
 vibrations_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s, ts) in VIBRATIONS_ROWS for threads in ts]
+
+# The benzene RHF/6-31G `hessian_total` rows, timed on the QuantumEngine arm alone: the oracle has no cell for them.
+# Its central-difference Hessian is 72 gradients, each after its own SCF, so 72 times the oracle's `g_total` call
+# without the SCF (659.2 s at 1 thread, 206.0 s at 4, one release-build call recorded in `docs/src/gradients.md`) bounds its
+# time from below. `derived_hessian_cells` reports that bound; it is not a gated cell.
+const DERIVED_HESSIAN_SETTINGS = (; basis = "6-31g", multiplicity = 1, scf_convergence = VIBRATIONS_CONVERGENCE)
+const DERIVED_HESSIAN_GRADIENT_S = Dict(1 => 659.2, 4 => 206.0)
+const DERIVED_HESSIAN_GRADIENTS = 72
+derived_hessian_runs() = [gate_run("benzene", nothing, t, ("hessian_total",); dft = DERIVED_HESSIAN_SETTINGS) for t in (1, 4)]
+derived_hessian_run(run) = run.case == "benzene" && run.kernels == ("hessian_total",)
+
+"""
+    derived_hessian_cells(runs, qe_lines) -> Vector
+
+The cells of the `derived_hessian_runs` among `runs` from QuantumEngine's lines `qe_lines[run]`: the pooled
+median `t_qe_ns`, the oracle's derived lower bound `t_oracle_bound_ns` and `speedup_bound = t_oracle_bound_ns / t_qe_ns`,
+the QuantumEngine peak resident memory; the oracle's memory is not recorded.
+"""
+function derived_hessian_cells(runs, qe_lines)
+    table = []
+    for run in runs
+        qe = [l for l in qe_lines[run] if get(l, "kernel", "") == "hessian_total"]
+        t_qe = pooled_median(qe)
+        bound = DERIVED_HESSIAN_GRADIENTS * DERIVED_HESSIAN_GRADIENT_S[run.threads] * 1.0e9
+        push!(
+            table, (
+                case = run.case, aux = nothing, kernel = "hessian_total", threads = run.threads, derived = true, gated = false, t_qe_ns = t_qe,
+                t_oracle_bound_ns = bound, speedup = nothing, speedup_bound = bound / t_qe, samples_qe = sum(l -> length(l["samples_ns"]), qe),
+                maxrss_qe_bytes = maximum(l -> l["maxrss_bytes"], qe), maxrss_oracle_bytes = nothing, check = first(qe)["check"], energy = first(qe)["energy"],
+            ),
+        )
+    end
+    return table
+end
 
 # The dynamics groups (`--groups dynamics`), one kernel each; `drive` times only the oracle arm. `md_total` is one
 # `run_bomd` in RHF/STO-3G with drift removal, 0.5 fs: H2 at rest from ±0.75 bohr on z (`h2_stretched`) for 100 steps and water
@@ -2921,7 +2996,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., "qtaim_total", "aimqb_total", QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_HESSIAN_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., "qtaim_total", "aimqb_total", QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -2930,7 +3005,7 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs(); analysis_runs(); qe_solvation_runs()],
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); derived_hessian_runs(); dynamics_runs(); analysis_runs(); qe_solvation_runs()],
         functional
     )
     isempty(selected) &&
@@ -2949,7 +3024,8 @@ function measure(args)
         "scf_uhf" in kernels || (kernels = [String.(kernels); "scf_uhf"])
     end
     only_runs = filter(qe_only, selected)
-    runs = filter(!qe_only, selected)
+    derived_runs = filter(derived_hessian_run, selected)
+    runs = filter(r -> !qe_only(r) && !derived_hessian_run(r), selected)
     oracle = oracle_entries(runs)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if isnothing(oracle[(run, b)].entry)]
     isempty(missing) || throw(missing_entries_error(missing))
@@ -2965,6 +3041,7 @@ function measure(args)
     only_table, only_failed = qe_only_cells(only_runs, qe_lines)
     append!(table, only_table)
     append!(failed_guards, only_failed)
+    append!(table, derived_hessian_cells(derived_runs, qe_lines))
     for row in table
         println(json_line(row))
     end
