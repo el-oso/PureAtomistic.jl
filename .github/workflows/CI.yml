@@ -240,13 +240,6 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
-      # Temporary probe: why the restored compiled cache is rebuilt. Prints the CPU and the reasons Julia
-      # rejects cache files while it precompiles the test environment with the flags of the test run.
-      - name: Probe the compiled cache
-        continue-on-error: true
-        run: |
-          grep -m1 "model name" /proc/cpuinfo
-          JULIA_DEBUG=loading julia --code-coverage=@$GITHUB_WORKSPACE/${{ matrix.package }} --check-bounds=yes --depwarn=yes --inline=yes --project=${{ matrix.package }}/test -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' 2>&1 | grep -E "Rejecting|Precompiling for configuration" | sed -E "s/^.*(Rejecting)/\1/" | cut -c1-400 | sort | uniq -c | sort -rn | head -n 60
       - uses: julia-actions/julia-runtest@v1
         env:
           # The PureTaylor accuracy items split their samples over the threads.
@@ -366,13 +359,6 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
-      # Temporary probe: why the restored compiled cache is rebuilt. Prints the CPU and the reasons Julia
-      # rejects cache files while it precompiles the test environment with the flags of the test run.
-      - name: Probe the compiled cache
-        continue-on-error: true
-        run: |
-          grep -m1 "model name" /proc/cpuinfo
-          JULIA_DEBUG=loading julia --code-coverage=@$GITHUB_WORKSPACE/QuantumEngine --check-bounds=yes --depwarn=yes --inline=yes --project=QuantumEngine/test -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' 2>&1 | grep -E "Rejecting|Precompiling for configuration" | sed -E "s/^.*(Rejecting)/\1/" | cut -c1-400 | sort | uniq -c | sort -rn | head -n 60
       # QuantumEngine runs its :checks gate items only when its variable is set.
       - uses: julia-actions/julia-runtest@v1
         env:
