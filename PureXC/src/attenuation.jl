@@ -6,26 +6,33 @@
 # y = 1/(4a²) (erfc) or y = 1/a² (Yukawa), without the terms of the closed form that cancel. The
 # hints of `gen/hints/` call `attenuation_erf`, `attenuation_yukawa`, `attenuation_j2` and `attenuation_j3`.
 
-# The series coefficients in 256-bit BigFloat, rounded once to Float64 and Float32 at load. With
+# The series coefficients in the BigFloat precision in force. With
 # B_n = (−1)ⁿ/n! (exp(−y)) and E_n = B_n/(2n + 1) (√π·erf(x)/(2x), x² = y), the powers of 1/y of the closed
 # forms cancel and J₂ = 6·Σ_{n≥2} β_n·y^(n−1), J₃ = (8/7)·Σ_{n≥1} γ_n·yⁿ. The Yukawa factor is
 # −(8/3)·Σ_{n≥1} (−1)ⁿ·(1/(2n + 1) + 1/(4(n + 2)) − 3/(4(n + 1)))·yⁿ, for y < 1.
+_exp_coefficient(n::Int) = big(-1)^n / factorial(big(n))
+_erf_coefficient(n::Int) = _exp_coefficient(n) / (2n + 1)
+function _j2_coefficient(j::Int)
+    n = j + 1
+    return 6 * (5 * _exp_coefficient(n + 1) - 4 * _exp_coefficient(n + 2) + 10 * _erf_coefficient(n))
+end
+function _j3_coefficient(n::Int)
+    b = -2 * _exp_coefficient(n + 1) + 16 * _exp_coefficient(n + 2) - 9 * _exp_coefficient(n + 3) + 15 * _exp_coefficient(n + 4) - 120 * _exp_coefficient(n + 5)
+    return 8 * (b - 4 * _erf_coefficient(n) + 30 * _erf_coefficient(n + 1)) / 7
+end
+_yukawa_coefficient(n::Int) = -8 * (big(-1)^n * (1 / big(2n + 1) + 1 / big(4 * (n + 2)) - 3 / big(4 * (n + 1)))) / 3
+
+# Those of the polynomials in Float64 and Float32, formed in 256 bits and rounded once at load.
 const _ATTENUATION_SERIES_EXACT = setprecision(BigFloat, 256) do
-    B(n) = big(-1)^n / factorial(big(n))
-    E(n) = B(n) / (2n + 1)
-    β(n) = 5 * B(n + 1) - 4 * B(n + 2) + 10 * E(n)
-    γ(n) = -2 * B(n + 1) + 16 * B(n + 2) - 9 * B(n + 3) + 15 * B(n + 4) - 120 * B(n + 5) - 4 * E(n) + 30 * E(n + 1)
-    δ(n) = big(-1)^n * (1 / big(2n + 1) + 1 / big(4 * (n + 2)) - 3 / big(4 * (n + 1)))
-    (
-        j2 = ntuple(n -> 6 * β(n + 1), Val(28)), j3 = ntuple(n -> 8 * γ(n) / 7, Val(28)),
-        yukawa = ntuple(n -> -8 * δ(n) / 3, Val(30)),
-    )
+    (j2 = ntuple(_j2_coefficient, Val(28)), j3 = ntuple(_j3_coefficient, Val(28)), yukawa = ntuple(_yukawa_coefficient, Val(30)))
 end
 const _ATTENUATION_SERIES_FLOAT64 = map(t -> map(Float64, t), _ATTENUATION_SERIES_EXACT)
 const _ATTENUATION_SERIES_FLOAT32 = map(t -> map(Float32, t), _ATTENUATION_SERIES_EXACT)
-@inline _attenuation_series(::Type{R}) where {R} = map(t -> map(x -> convert(R, x), t), _ATTENUATION_SERIES_EXACT)
 @inline _attenuation_series(::Type{Float64}) = _ATTENUATION_SERIES_FLOAT64
 @inline _attenuation_series(::Type{Float32}) = _ATTENUATION_SERIES_FLOAT32
+@inline _j2_table(::Type{R}) where {R} = _attenuation_series(R).j2
+@inline _j3_table(::Type{R}) where {R} = _attenuation_series(R).j3
+@inline _yukawa_table(::Type{R}) where {R} = _attenuation_series(R).yukawa
 
 # √π·erf(x)/x and exp(−x²) for x at or above the switch 5/3 of `_attenuation`.
 @inline _erf_over_x(x, ix) = sqrt(convert(typeof(value(x)), π)) * _erf_large(x) * ix
@@ -40,7 +47,7 @@ const _ATTENUATION_SERIES_FLOAT32 = map(t -> map(Float32, t), _ATTENUATION_SERIE
     closed = 1 + 6 * i * ((i * (5 - 4 * i)) * _gauss_series(xe) - 3 + i * (4 * i - 9) + 5 * _erf_over_x(xe, ix))
     xs = ifelse(big, zero(x), x)
     y = xs * xs
-    return ifelse(big, closed, y * _horner4(_attenuation_series(R).j2, y))
+    return ifelse(big, closed, y * _attenuation_sum(_j2_table, _j2_coefficient, y, R))
 end
 
 # J₃ at x = 1/(2a), i = 1/x²:
@@ -56,7 +63,7 @@ end
     closed = 1 + (b * _gauss_series(xe) + p + (15 * i - 2) * _erf_over_x(xe, ix)) * (convert(R, 8) / 7)
     xs = ifelse(big, zero(x), x)
     y = xs * xs
-    return ifelse(big, closed, y * _horner4(_attenuation_series(R).j3, y))
+    return ifelse(big, closed, y * _attenuation_sum(_j3_table, _j3_coefficient, y, R))
 end
 
 # The Yukawa factor at x = 1/a, y = x²: 1 − (8/3)·[atan(x)/x + (1 − (1/y + 3)·ln(1 + y))/(4y)] for x > 13/25, the
@@ -71,7 +78,7 @@ end
     closed = 1 - (fast_atan(xe) * ix + (i / 4) * (1 - (i + 3) * fast_log1p(xe * xe))) * (convert(R, 8) / 3)
     xs = ifelse(big, zero(x), x)
     y = xs * xs
-    return ifelse(big, closed, y * _horner4(_attenuation_series(R).yukawa, y))
+    return ifelse(big, closed, y * _attenuation_sum(_yukawa_table, _yukawa_coefficient, y, R))
 end
 
 # g(c/a) for a ≥ 0, and 1 with every derivative zero at a = 0 (ω = 0, no attenuation).

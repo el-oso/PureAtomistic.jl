@@ -399,5 +399,19 @@ end
             end
             @test isone(f(0.0))
         end
+        # In BigFloat each function has the precision in force on both sides of its switch: 256 bits against the
+        # closed form in 1024.
+        for (f, g) in ((PureXC.attenuation_erf, j1), (PureXC.attenuation_j2, j2), (PureXC.attenuation_j3, j3), (PureXC.attenuation_yukawa, y))
+            for a in (big"0.01", big"0.299", big"0.301", big"1", big"1.92", big"1.93", big"5")
+                u = f(variable(Val(1), Val(4), Val(1), a))
+                v = setprecision(() -> g(variable(Val(1), Val(4), Val(1), BigFloat(a))), BigFloat, 1024)
+                @test f(a) ≈ v.c[1] rtol = big"1e-68"
+                @test all(i -> isapprox(u.c[i], v.c[i]; rtol = big"1e-62"), 1:5)
+            end
+        end
+        for x in (big"1.67", big"2.5", big"6")
+            e = setprecision(() -> 1 - erf(BigFloat(x)), BigFloat, 1024)
+            @test PureXC._erfc_large(x) ≈ e rtol = big"1e-70"
+        end
     end
 end

@@ -50,6 +50,8 @@ Otherwise (a meta-GGA beside a GGA, a Laplacian) it is one joint functional.
   `_math_uses_tau`. Where that is `Val(false)` (SCAN-L, most kinetic functionals) the caller's τ is ignored completely:
   not checked, not used as a bound, with zero derivatives. The table gives such a functional the inputs `:laplacian`, the
   others `:laplacian_tau`.
+- **BigFloat** is the reference: decimals to 256 bits, and special functions, attenuation functions, roots and
+  integrals with as many terms or steps as the precision in force asks for.
 - **Float32.** Parameters are held in Float64 and every order is evaluated in Float64 (`_float32_max_order` = −1).
 
 ## Variants, parameters, arrays
