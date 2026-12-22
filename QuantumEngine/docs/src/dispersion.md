@@ -32,7 +32,8 @@ With `r` the distance of the atoms A and B, `R` 4/3 of the sum of their covalent
 The energy is the two-body one over all pairs, without a cutoff and without the three-body term. An atom whose coordination number is far above every reference, such as lanthanum inside a C₈₀
 cage, has weights whose plain formula is 0/0; the smallest squared distance to a reference is taken out of the exponents, which leaves the ratio unchanged.
 
-The derivatives in the distance and in the coordination number come from Taylor series of one variable (`PureTaylor`), and one more sweep over the pairs carries `∂E/∂CN` to the positions. The Hessian is
+The derivatives in the distance and in the coordination number come from Taylor series of one variable (`PureTaylor`), and one more sweep over the pairs carries `∂E/∂CN` to the positions. `D3Workspace{T}(mol; hessian = true)` holds the buffers of the Hessian, which the energy and
+the gradient do not need. The Hessian is
 the gradient on positions that carry a first-order Taylor series, one coordinate at a time.
 
 ## Data and parameters

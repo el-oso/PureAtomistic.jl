@@ -3881,8 +3881,8 @@ expect = "d3: metals in a cage"
 [[mutation]]
 name = "d3-coordination-pull-one-atom"
 file = "src/dispersion/d3.jl"
-find = "(ws.pull[i] + ws.pull[j]) * slope / r"
-replace = "ws.pull[i] * slope / r"
+find = "(ws.pull[i] + ws.pull[j]) * ws.neighbor_slopes[pair]"
+replace = "ws.pull[i] * ws.neighbor_slopes[pair]"
 expect = "d3 gradient: published"
 
 [[mutation]]
@@ -3909,6 +3909,6 @@ expect = "dispersion: evaluator"
 [[mutation]]
 name = "dispersion-hessian-left-out"
 file = "src/vibrations/scf.jl"
-find = "    foreach(d3 -> dispersion_hessian!(H, D3Workspace{T}(mol), d3, mol), ev.dispersion)\n"
+find = "    foreach(d3 -> dispersion_hessian!(H, D3Workspace{T}(mol; hessian = true), d3, mol), ev.dispersion)\n"
 replace = ""
 expect = "dispersion: hessian job"

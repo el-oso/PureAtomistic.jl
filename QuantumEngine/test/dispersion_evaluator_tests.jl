@@ -200,7 +200,7 @@ end
     mol = QuantumEngine.Input.molecule(parse_inp(text).input)
     ev(; kw...) = D3Run.evaluator(QuantumEngine.SCF.HartreeFock(QuantumEngine.SCF.PackedJK()); kw...)
     with, without = hessian(ev(; dispersion = true), mol), hessian(ev(), mol)
-    H = dispersion_hessian!(zeros(9, 9), D3Workspace{Float64}(mol), d3_parameters(:hf), mol)
+    H = dispersion_hessian!(zeros(9, 9), D3Workspace{Float64}(mol; hessian = true), d3_parameters(:hf), mol)
     E, G = D3Run.alone(:hf, mol)
     println("dispersion hessian: max |ΔH − D3| $(maximum(abs, with.hessian - without.hessian - H)), max |D3| $(maximum(abs, H))")
     # Class (b): the same operations up to one more addition per element.

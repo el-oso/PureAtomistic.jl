@@ -14,7 +14,7 @@
     end
     # The Hessian of one of them: symmetric, and a translation of the whole molecule has no force. Class (b): sums over the pairs.
     mol = D3Cases.molecule(D3Cases.entry("ethyne"))
-    H = dispersion_hessian!(zeros(12, 12), D3Workspace{Float64}(mol), d3_parameters(:pbe), mol)
+    H = dispersion_hessian!(zeros(12, 12), D3Workspace{Float64}(mol; hessian = true), d3_parameters(:pbe), mol)
     tol = 256 * eps() * maximum(abs, H)
     @test maximum(abs, H - H') < tol && maximum(abs, sum(H[:, k:3:end]; dims = 2)[y] for k in 1:3, y in 1:12) < tol < 1.0e-12
 end
@@ -89,7 +89,7 @@ end
 @testitem "d3 hessian: fd" setup = [FDHessian, D3FD] tags = [:checks] begin
     using QuantumEngine.Dispersion: d3_parameters, dispersion_hessian!, D3Workspace
     mol, d3 = D3FD.FORMAMIDE, d3_parameters(:b2plyp)
-    H = dispersion_hessian!(zeros(18, 18), D3Workspace{Float64}(mol), d3, mol)
+    H = dispersion_hessian!(zeros(18, 18), D3Workspace{Float64}(mol; hessian = true), d3, mol)
     δ = 64 * eps() * maximum(abs, D3FD.gradient(d3, mol))
     # The error of the reference is its truncation, which the bound estimates by the same difference, so their ratio is close to 1: 0.79 at this step.
     w = map(1:18) do x
@@ -108,7 +108,7 @@ end
     using QuantumEngine.Dispersion: d3_parameters, D3Workspace, dispersion_energy!, dispersion_gradient!, dispersion_hessian!
     using OffsetArrays: OffsetArray
     mol = D3FD.FORMAMIDE
-    d3, ws = d3_parameters(:pbe), D3Workspace{Float64}(mol)
+    d3, ws = d3_parameters(:pbe), D3Workspace{Float64}(mol; hessian = true)
     E, G, H = dispersion_energy!(ws, d3, mol), zeros(3, 6), zeros(18, 18)
     dispersion_gradient!(G, ws, d3, mol)
     dispersion_hessian!(H, ws, d3, mol)
@@ -117,12 +117,16 @@ end
     dispersion_gradient!(GO, ws, d3, mol)
     dispersion_hessian!(HO, ws, d3, mol)
     @test same(parent(GO), G) && same(parent(HO), H)
+    # A workspace holds nothing of its last positions.
+    moved = Molecule([Atom(a.symbol, a.position .* 1.1) for a in mol.atoms])
+    Gm, Gn = zeros(3, 6), zeros(3, 6)
+    @test same(dispersion_gradient!(Gm, ws, d3, moved), dispersion_gradient!(Gn, D3Workspace{Float64}(moved), d3, moved)) && same(Gm, Gn) && !same(Gm, G)
     # Both add to what they are given.
     dispersion_gradient!(G, ws, d3, mol)
     @test same(G, 2 .* parent(GO))
     # A ghost atom has no gradient and no Hessian and changes neither of the others.
     ghost = Molecule([mol.atoms[1]; Atom("Bq-C", [1.0, 1.0, 1.0]); mol.atoms[2:6]])
-    wg, Gg, Hg = D3Workspace{Float64}(ghost), zeros(3, 7), zeros(21, 21)
+    wg, Gg, Hg = D3Workspace{Float64}(ghost; hessian = true), zeros(3, 7), zeros(21, 21)
     dispersion_gradient!(Gg, wg, d3, ghost)
     dispersion_hessian!(Hg, wg, d3, ghost)
     real, x = [1; 3:7], [1:3; 7:21]
@@ -130,7 +134,8 @@ end
     @test same(Hg[x, x], H) && all(iszero, Hg[4:6, :]) && all(iszero, Hg[:, 4:6])
     @test_throws "dispersion: G must be 3 × 6, got 6 × 3" dispersion_gradient!(zeros(6, 3), ws, d3, mol)
     @test_throws "dispersion: H must be 18 × 18, got 3 × 3" dispersion_hessian!(zeros(3, 3), ws, d3, mol)
-    d32, w32 = d3_parameters(:pbe, Float32), D3Workspace{Float32}(mol)
+    @test_throws "dispersion: the Hessian needs a D3Workspace made with hessian = true" dispersion_hessian!(H, D3Workspace{Float64}(mol), d3, mol)
+    d32, w32 = d3_parameters(:pbe, Float32), D3Workspace{Float32}(mol; hessian = true)
     G32, H32 = zeros(Float32, 3, 6), zeros(Float32, 18, 18)
     E32 = dispersion_gradient!(G32, w32, d32, mol)
     dispersion_hessian!(H32, w32, d32, mol)
