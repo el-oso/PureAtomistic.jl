@@ -1,0 +1,3 @@
+[define]
+om = "ifelse(alpha < 1//2, (2 / pi) * atan(2 * lo / (pi * (lo - 1) * (c1 + c2 * lo * (lo - 1)))), 1 - fhi)"
+F = "-h0 * expm1(-bx / sqrt(s)) + om * (h1 - h0) * gd"
