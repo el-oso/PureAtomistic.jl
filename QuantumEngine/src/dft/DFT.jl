@@ -13,7 +13,8 @@ not exported: their energy errors exceed 1e-6 Eh on part of the reference set, `
 their shell lists; and the nuclear gradient of the exchange-correlation energy at a fixed density,
 restricted and unrestricted (`XCGradientWorkspace`, `xc_gradient!`); and the exchange-correlation
 kernel contracted with perturbed density matrices (`XCSecondWorkspace`, `xc_kernel_contract!`), the nuclear
-derivative of the potential matrix (`xc_potential_derivative!`) and the nuclear Hessian of the
+derivative of the potential matrix (`xc_potential_derivative!`), its trace with a second density matrix
+(`xc_potential_gradient!`) and the nuclear Hessian of the
 exchange-correlation energy (`xc_hessian_fixed!`) at a fixed density.
 """
 module DFT
@@ -51,7 +52,7 @@ export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
 export kinetic_energy_density!, density_fields!, density_hessian!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
 export XCGradientWorkspace, xc_gradient!
-export XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_hessian_fixed!
+export XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_potential_gradient!, xc_hessian_fixed!
 
 # `density!` is public but not exported: `SCF` exports a function of that name.
 public density!

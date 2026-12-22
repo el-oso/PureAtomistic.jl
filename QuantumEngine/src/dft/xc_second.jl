@@ -19,7 +19,8 @@
 # pair, the logarithmic derivatives `lam` and `kap` of the factors with respect to μ, the cell products
 # `cellP`, the active cells `ci` with their weights `uc` and logarithmic gradients `G` (and the scaled
 # copy `GM`, which also holds two further columns), and the first (`dw`, `dS`) and second (`S2`)
-# derivatives of the host's weight.
+# derivatives of the host's weight. For the gradient of the potential: the per-point numbers `c` of the
+# Becke term and the accumulators `Gb` and `Gw` of the basis and weight terms (`natom × 3`).
 struct _XCSecondWorker{T <: AbstractFloat, W <: _XCWorker{T}}
     base::W
     r1::Matrix{T}
@@ -63,6 +64,9 @@ struct _XCSecondWorker{T <: AbstractFloat, W <: _XCWorker{T}}
     dS::Vector{T}
     dw::Vector{T}
     S2::Matrix{T}
+    c::Vector{T}
+    Gb::Matrix{T}
+    Gw::Matrix{T}
 end
 
 # What a chunk reads: the functional, the grid, the basis, the molecule, private copies of the
@@ -70,7 +74,7 @@ end
 # densities or coordinates of the current block, the copies `D` of the densities (restricted:
 # `D[1:nd]`; unrestricted: α in `D[1:nd]`, β in `D[nd+1:2nd]`), the coordinate `cs[j]` of slot `j`
 # (`3(atom − 1) + k`), the atom of each AO, what a chunk computes (`mode[1]`: 1 the kernel, 2 the
-# potential derivative, 3 the Hessian) and the workers; chunk `c` of `n` takes the batches
+# potential derivative, 3 the Hessian, 4 the potential derivative traced with a density) and the workers; chunk `c` of `n` takes the batches
 # `c, c + n, c + 2n, …`, a fixed split.
 struct _XCSecondJob{T <: AbstractFloat, F, B <: BasisSet, M <: Molecule, W <: _XCSecondWorker{T}}
     f::F
@@ -91,8 +95,8 @@ end
 """
     XCSecondWorkspace{T}(spec::XCSpec, grid::MolecularGrid{T}, bs, mol; nworkers = 1, nmax = 8)
 
-The workspace of [`xc_kernel_contract!`](@ref), [`xc_potential_derivative!`](@ref) and
-[`xc_hessian_fixed!`](@ref) for the functional of `spec` (family `:lda`, `:gga` or `:mgga`) on
+The workspace of [`xc_kernel_contract!`](@ref), [`xc_potential_derivative!`](@ref),
+[`xc_potential_gradient!`](@ref) and [`xc_hessian_fixed!`](@ref) for the functional of `spec` (family `:lda`, `:gga` or `:mgga`) on
 `grid`, the grid the SCF integrated on, for the basis `bs` of the molecule `mol`. Each worker holds
 an [`AOBatch`](@ref) with second derivatives, the order-2 PureXC outputs of a batch, and
 `m = max(nmax, 2)` accumulators of `nao × nao`; the job holds `m` copies of perturbed density
@@ -111,7 +115,8 @@ shell centered on its atom; each batch of `grid` holds the points of one atom (a
 [`build_grid`](@ref) makes them). With `nworkers > 1` it starts a pool of `nworkers - 1` worker
 tasks that `close` stops, and each worker needs a thread of its own.
 
-After [`xc_hessian_fixed!`](@ref) its three terms are in `ws.hessian[:, :, t]` (`3N × 3N`).
+After [`xc_hessian_fixed!`](@ref) its three terms are in `ws.hessian[:, :, t]` (`3N × 3N`), and after
+[`xc_potential_gradient!`](@ref) its two in `ws.gradient[:, :, t]` (`N × 3`).
 """
 struct XCSecondWorkspace{T <: AbstractFloat, J <: _XCSecondJob{T}}
     spec::XCSpec
@@ -120,6 +125,7 @@ struct XCSecondWorkspace{T <: AbstractFloat, J <: _XCSecondJob{T}}
     nworkers::Int
     nmax::Int
     hessian::Array{T, 3}
+    gradient::Array{T, 3}
 end
 
 function XCSecondWorkspace{T}(
@@ -146,7 +152,7 @@ function XCSecondWorkspace{T}(
         f, grid, bs, mol, zeros(T, nao, nao), zeros(T, nao, nao), [1], [0], D, zeros(Int, max(nm, 2)), ao_atom, [1], workers,
     )
     pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
-    return XCSecondWorkspace{T, typeof(job)}(spec, job, pool, nw, nm, zeros(T, 3nat, 3nat, 3))
+    return XCSecondWorkspace{T, typeof(job)}(spec, job, pool, nw, nm, zeros(T, 3nat, 3nat, 3), zeros(T, nat, 3, 2))
 end
 
 XCSecondWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet, mol::Molecule; nworkers::Integer = 1, nmax::Integer = 8) where {T} =
@@ -212,6 +218,7 @@ function _xc_second_worker(::Type{T}, f, nao::Int, max_batch::Int, nmax::Int, na
         zeros(T, 3, nat), zeros(T, nat), zeros(T, nat, nat), zeros(T, 6, nat, nat), zeros(T, nat, nat), zeros(T, nat, nat), zeros(T, nat),
         zeros(T, nat), zeros(Int, nat), zeros(T, n3, nat + 2), zeros(T, n3, nat + 2),
         zeros(T, n3), zeros(T, n3), zeros(T, n3, n3),
+        zeros(T, mb), zeros(T, nat, 3), zeros(T, nat, 3),
     )
 end
 
@@ -228,12 +235,15 @@ function chunk!(job::_XCSecondJob{T}, ::Int, c::Int) where {T}
     mode = job.mode[1]
     if mode == 3
         fill!(w.H, zero(T))
+    elseif mode == 4
+        fill!(w.Gb, zero(T))
+        fill!(w.Gw, zero(T))
     else
         for k in 1:(job.spin[1] * job.nd[1])
             fill!(w.acc[k], zero(T))
         end
     end
-    if mode != 1
+    if mode == 2 || mode == 3
         _becke_refresh!(w.bw, job.mol)
         _becke_inverse_distances!(w.bw)
     end
@@ -242,6 +252,8 @@ function chunk!(job::_XCSecondJob{T}, ::Int, c::Int) where {T}
             job.spin[1] == 1 ? _kernel_batch!(w, job, ib) : _kernel_batch_spin!(w, job, ib)
         elseif mode == 2
             job.spin[1] == 1 ? _vx_batch!(w, job, ib) : _vx_batch_spin!(w, job, ib)
+        elseif mode == 4
+            job.spin[1] == 1 ? _vgradient_batch!(w, job, ib) : _vgradient_batch_spin!(w, job, ib)
         else
             job.spin[1] == 1 ? _hessian_batch!(w, job, ib) : _hessian_batch_spin!(w, job, ib)
         end
@@ -1714,4 +1726,232 @@ function xc_hessian_fixed!(H::AbstractMatrix, ws::XCSecondWorkspace{T}, Pα::Abs
     _copy_through_axes!(job.Pβ, Pβ)
     job.spin[1] = 2
     return _hessian_run!(H, ws)
+end
+
+# `ρ¹`, `∇ρ¹` and, for a meta-GGA, `τ¹` of the density matrix `D` whose products `X = Dφ` and
+# `Xj = D ∂_jφ` are given, into the row `s` of the worker's buffers.
+function _product_density!(w::_XCSecondWorker{T}, b::AOBatch{T}, X::Matrix{T}, Xj::Array{T, 3}, s::Int, fam::Val) where {T}
+    _density_pass!(view(w.r1, s, :), view(w.g1, :, s, :), b, X)
+    _product_tau!(w, b, Xj, s, fam)
+    return nothing
+end
+_product_tau!(::_XCSecondWorker, ::AOBatch, ::Array, ::Int, ::Union{Val{:lda}, Val{:gga}}) = nothing
+function _product_tau!(w::_XCSecondWorker{T}, b::AOBatch{T}, Xj::Array{T, 3}, s::Int, ::Val{:mgga}) where {T}
+    for p in 1:b.npts
+        t = zero(T)
+        for c in 1:3, μ in 1:b.nφ
+            t += b.∇φ[μ, p, c] * Xj[μ, p, c]
+        end
+        w.t1[s, p] = t / 2
+    end
+    return nothing
+end
+
+# The basis and τ terms of `xc_gradient!` with the coefficients in `w.coef` and the products `X`, `Xj`.
+function _gradient_terms!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, X::Matrix{T}, Xj::Array{T, 3}, r::UnitRange{Int}, fam::Val) where {T}
+    b = w.base.batch
+    hosts = job.grid.atom_of_point
+    _xc_basis_term!(w.Gb, b, X, Xj, w.coef, job.ao_atom, hosts, r)
+    _xc_tau_term!(w.Gb, b, Xj, w.coef, job.ao_atom, hosts, r, fam)
+    return nothing
+end
+
+# The Becke term with the per-point numbers `w.c`.
+function _gradient_weights!(w::_XCSecondWorker, job::_XCSecondJob, r::UnitRange{Int})
+    grid = job.grid
+    becke_weight_gradient_contract!(
+        w.Gw, job.mol, view(grid.points, :, r), view(grid.atom_of_point, r), view(w.c, 1:length(r)), w.bw,
+    )
+    return nothing
+end
+
+# `tr(D V_xc^x)` of the batch `ib` for every nuclear coordinate, closed shell, `D = job.D[1]`: the
+# derivative of the terms of `xc_gradient!` along `D`. The basis and τ terms are linear in the
+# coefficients and in the products, so there are two of each: the coefficients
+# `w (v_ρ, 2 v_σ ∇ρ, v_τ)` with the products of `D`, and their changes
+# `w (δv_ρ, 2 (δv_σ ∇ρ + v_σ ∇ρ¹), δv_τ)` with those of `P`. The energy density of the Becke term
+# changes by `v_ρ ρ¹ + v_σ σ¹ + v_τ τ¹`, `σ¹ = 2∇ρ·∇ρ¹`.
+function _vgradient_batch!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, ib::Int) where {T}
+    base = w.base
+    b = base.batch
+    grid = job.grid
+    r = grid.batches[ib]
+    evaluate_aos!(b, job.bs, grid.points, r, grid.shell_lists[ib]; derivatives = 2)
+    density!(b, job.P)
+    fam = Val(family(job.f))
+    _tau!(b, job.P, fam)
+    n = b.npts
+    o = _kernel_views(base.out, n)
+    _xc_eval2!(o, job.f, b, fam, Val(1))
+    _second_products!(w.Xβ, w.Xjβ, b, job.D[1])
+    _product_density!(w, b, w.Xβ, w.Xjβ, 1, fam)
+    for p in 1:n
+        wp = grid.weights[first(r) + p - 1]
+        vs = 2 * wp * _vsigma(o, p, fam)
+        w.coef[1, p] = wp * o.vrho[1, p]
+        for c in 1:3
+            w.coef[1 + c, p] = vs * b.gρ[c, p]
+        end
+        w.coef[5, p] = wp * _vtau(o, 1, p, fam)
+    end
+    _gradient_terms!(w, job, w.Xβ, w.Xjβ, r, fam)
+    for p in 1:n
+        wp = grid.weights[first(r) + p - 1]
+        ρ1 = (w.r1[1, p],)
+        σ1 = (2 * (b.gρ[1, p] * w.g1[1, 1, p] + b.gρ[2, p] * w.g1[2, 1, p] + b.gρ[3, p] * w.g1[3, 1, p]),)
+        τ1 = (_tau1(w, 1, p, fam),)
+        vs = _vsigma(o, p, fam)
+        ds = _dv_sigma(o, 1, p, ρ1, σ1, τ1, fam)
+        w.c[p] = wp * (o.vrho[1, p] * ρ1[1] + vs * σ1[1] + _vtau(o, 1, p, fam) * τ1[1])
+        w.coef[1, p] = wp * _dv_rho(o, 1, p, ρ1, σ1, τ1, fam)
+        for c in 1:3
+            w.coef[1 + c, p] = 2 * wp * (ds * b.gρ[c, p] + vs * w.g1[c, 1, p])
+        end
+        w.coef[5, p] = wp * _dv_tau(o, 1, p, ρ1, σ1, τ1, fam)
+    end
+    _second_products!(w.X, w.Xj, b, job.P)
+    _gradient_terms!(w, job, w.X, w.Xj, r, fam)
+    _gradient_weights!(w, job, r)
+    return nothing
+end
+
+# The same for separate spin densities, `D = (job.D[1], job.D[2])`, summed over the spins. The
+# coefficients of `∇φ` of spin `s` are `w (2 v_σss ∇ρs + v_σαβ ∇ρs')`, and `σ¹` is that of
+# `_kernel_batch_spin!`.
+function _vgradient_batch_spin!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, ib::Int) where {T}
+    base = w.base
+    b = base.batch
+    grid = job.grid
+    r = grid.batches[ib]
+    evaluate_aos!(b, job.bs, grid.points, r, grid.shell_lists[ib]; derivatives = 2)
+    density!(b, job.P, job.Pβ)
+    fam = Val(family(job.f))
+    _tau!(b, job.P, job.Pβ, fam)
+    n = b.npts
+    o = _kernel_views(base.outu, n)
+    _xc_eval2!(o, job.f, b, fam, Val(2))
+    for s in 1:2
+        _second_products!(w.Xβ, w.Xjβ, b, job.D[s])
+        _product_density!(w, b, w.Xβ, w.Xjβ, s, fam)
+        for p in 1:n
+            wp = grid.weights[first(r) + p - 1]
+            vaa, vab, vbb = _vsigma3(o, p, fam)
+            vss = s == 1 ? vaa : vbb
+            w.coef[1, p] = wp * o.vrho[s, p]
+            for c in 1:3
+                w.coef[1 + c, p] = wp * (2 * vss * b.gρs[c, s, p] + vab * b.gρs[c, 3 - s, p])
+            end
+            w.coef[5, p] = wp * _vtau(o, s, p, fam)
+        end
+        _gradient_terms!(w, job, w.Xβ, w.Xjβ, r, fam)
+    end
+    for s in 1:2
+        for p in 1:n
+            wp = grid.weights[first(r) + p - 1]
+            ρ1 = (w.r1[1, p], w.r1[2, p])
+            σaa, σab, σbb = zero(T), zero(T), zero(T)
+            for c in 1:3
+                σaa += 2 * b.gρs[c, 1, p] * w.g1[c, 1, p]
+                σab += w.g1[c, 1, p] * b.gρs[c, 2, p] + b.gρs[c, 1, p] * w.g1[c, 2, p]
+                σbb += 2 * b.gρs[c, 2, p] * w.g1[c, 2, p]
+            end
+            σ1 = (σaa, σab, σbb)
+            τ1 = (_tau1(w, 1, p, fam), _tau1(w, 2, p, fam))
+            vaa, vab, vbb = _vsigma3(o, p, fam)
+            vss = s == 1 ? vaa : vbb
+            dss = _dv_sigma(o, s == 1 ? 1 : 3, p, ρ1, σ1, τ1, fam)
+            dab = _dv_sigma(o, 2, p, ρ1, σ1, τ1, fam)
+            w.c[p] = wp * (
+                o.vrho[1, p] * ρ1[1] + o.vrho[2, p] * ρ1[2] + vaa * σaa + vab * σab + vbb * σbb +
+                    _vtau(o, 1, p, fam) * τ1[1] + _vtau(o, 2, p, fam) * τ1[2]
+            )
+            w.coef[1, p] = wp * _dv_rho(o, s, p, ρ1, σ1, τ1, fam)
+            for c in 1:3
+                w.coef[1 + c, p] = wp * (
+                    2 * (dss * b.gρs[c, s, p] + vss * w.g1[c, s, p]) + dab * b.gρs[c, 3 - s, p] + vab * w.g1[c, 3 - s, p]
+                )
+            end
+            w.coef[5, p] = wp * _dv_tau(o, s, p, ρ1, σ1, τ1, fam)
+        end
+        _second_products!(w.X, w.Xj, b, s == 1 ? job.P : job.Pβ)
+        _gradient_terms!(w, job, w.X, w.Xj, r, fam)
+    end
+    _gradient_weights!(w, job, r)
+    return nothing
+end
+
+# The run of the chunks; the two terms, reduced in worker order, are left in `ws.gradient` and added to `G`.
+function _vgradient_run!(G::AbstractMatrix, ws::XCSecondWorkspace{T}) where {T}
+    ws.job.mode[1] = 4
+    _run_job!(ws)
+    o1, o2 = firstindex(G, 1) - 1, firstindex(G, 2) - 1
+    for k in 1:3, a in axes(ws.gradient, 1)
+        s, sw = zero(T), zero(T)
+        for w in ws.job.workers
+            s += w.Gb[a, k]
+            sw += w.Gw[a, k]
+        end
+        ws.gradient[a, k, 1] = s
+        ws.gradient[a, k, 2] = sw
+        G[o1 + a, o2 + k] += s + sw
+    end
+    return G
+end
+
+"""
+    xc_potential_gradient!(G, ws::XCSecondWorkspace, P, D) -> G
+
+Add to `G` (`natom × 3`, as in [`xc_gradient!`](@ref)) the derivative of the exchange-correlation
+potential matrix at the closed-shell density matrix `P` (the total), traced with a second density
+matrix: `G[a, k] += tr(D ∂V_xc[P]/∂X_{a,k})`, `P` and `D` held fixed. It equals the trace of `D` with
+each matrix of [`xc_potential_derivative!`](@ref), in one pass over the grid and without forming the
+matrices. Because `V_xc = ∂E_xc/∂P`, it is also the derivative of `xc_gradient!` along `D`, and it is
+computed as such: with `X^P = Pφ`, `X^D = Dφ` and `ρ¹`, `∇ρ¹`, `τ¹` the density of `D`,
+
+- the basis and τ terms of `xc_gradient!` with its own coefficients and the products `X^D`;
+- the same terms with `X^P` and the changed coefficients `δv_ρ`, `2 (δv_σ ∇ρ + v_σ ∇ρ¹)` and `δv_τ`,
+  `δv` the kernel along `(ρ¹, σ¹ = 2∇ρ·∇ρ¹, τ¹)` as in [`xc_kernel_contract!`](@ref);
+- the Becke weight term with `v_ρ ρ¹ + v_σ σ¹ + v_τ τ¹` in the place of the energy density.
+
+After a call the first two are in `ws.gradient[:, :, 1]` and the third in `ws.gradient[:, :, 2]`. `D`
+is any symmetric matrix; its density is not clipped. The rows of `G` sum to zero up to rounding, the
+batches are split over the workers and reduced in worker order, so the result is the same in every
+run at a fixed number of workers, and nothing is allocated. `P`, `D` and `G` are read and written
+through their axes. Throws a `DimensionMismatch` for a `P` or `D` that is not `nao × nao` or a `G`
+that is not `natom × 3`.
+"""
+function xc_potential_gradient!(G::AbstractMatrix, ws::XCSecondWorkspace, P::AbstractMatrix, D::AbstractMatrix)
+    job = ws.job
+    nao = size(job.P, 1)
+    _check_square(P, nao, "the density matrix")
+    _check_square(D, nao, "the second density matrix")
+    _check_gradient_sizes(G, size(ws.gradient, 1))
+    _copy_through_axes!(job.P, P)
+    _copy_through_axes!(job.D[1], D)
+    job.spin[1] = 1
+    return _vgradient_run!(G, ws)
+end
+
+"""
+    xc_potential_gradient!(G, ws::XCSecondWorkspace, Pα, Pβ, Dα, Dβ) -> G
+
+The same for separate spin density matrices: adds `Σ_σ tr(D_σ ∂V^σ_xc[Pα, Pβ]/∂X)`. With
+`Pα = Pβ = P/2` and `Dα = Dβ = D/2` it is the closed-shell result of `(P, D)`.
+"""
+function xc_potential_gradient!(
+        G::AbstractMatrix, ws::XCSecondWorkspace, Pα::AbstractMatrix, Pβ::AbstractMatrix, Dα::AbstractMatrix, Dβ::AbstractMatrix
+    )
+    job = ws.job
+    nao = size(job.P, 1)
+    _check_square(Pα, nao, "the α density matrix")
+    _check_square(Pβ, nao, "the β density matrix")
+    _check_square(Dα, nao, "the second α density matrix")
+    _check_square(Dβ, nao, "the second β density matrix")
+    _check_gradient_sizes(G, size(ws.gradient, 1))
+    _copy_through_axes!(job.P, Pα)
+    _copy_through_axes!(job.Pβ, Pβ)
+    _copy_through_axes!(job.D[1], Dα)
+    _copy_through_axes!(job.D[2], Dβ)
+    job.spin[1] = 2
+    return _vgradient_run!(G, ws)
 end

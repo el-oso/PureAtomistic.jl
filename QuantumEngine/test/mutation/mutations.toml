@@ -35,7 +35,7 @@
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
-"src/dft/xc_second.jl" = ["dft_xc_second_tests.jl"]
+"src/dft/xc_second.jl" = ["dft_xc_second_tests.jl", "dft_xc_potential_gradient_tests.jl"]
 "src/dynamics/input.jl" = ["dynamics_input_tests.jl"]
 "src/dynamics/potential.jl" = ["dynamics_link_tests.jl"]
 "src/dynamics/run.jl" = ["dynamics_run_tests.jl"]
@@ -2123,8 +2123,8 @@ expect = "xc gradient: fd at fixed density"
 [[mutation]]
 name = "xc-gradient-host-not-subtracted"
 file = "src/dft/xc_gradient.jl"
-find = "b.∇φ[μ, p, 3] * x3)\n            )\n            w.G[A, 1] += t1\n            w.G[A, 2] += t2\n            w.G[A, 3] += t3\n            s1 += t1\n            s2 += t2\n            s3 += t3\n        end\n        w.G[host, 1] -= s1"
-replace = "b.∇φ[μ, p, 3] * x3)\n            )\n            w.G[A, 1] += t1\n            w.G[A, 2] += t2\n            w.G[A, 3] += t3\n            s1 += t1\n            s2 += t2\n            s3 += t3\n        end\n        w.G[host, 1] -= zero(T)"
+find = "b.∇φ[μ, p, 3] * x3)\n            )\n            G[A, 1] += t1\n            G[A, 2] += t2\n            G[A, 3] += t3\n            s1 += t1\n            s2 += t2\n            s3 += t3\n        end\n        G[host, 1] -= s1"
+replace = "b.∇φ[μ, p, 3] * x3)\n            )\n            G[A, 1] += t1\n            G[A, 2] += t2\n            G[A, 3] += t3\n            s1 += t1\n            s2 += t2\n            s3 += t3\n        end\n        G[host, 1] -= zero(T)"
 expect = "xc gradient: fd at fixed density"
 
 [[mutation]]
@@ -3562,3 +3562,45 @@ file = "src/analysis/hirshfeld.jl"
 find = "job.electrons[a, k] += w[a, p] * x"
 replace = "job.electrons[a, k] = w[a, p] * x"
 expect = "hirshfeld: charges"
+
+[[mutation]]
+name = "xc-potential-gradient-first-order-gradient-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.coef[1 + c, p] = 2 * wp * (ds * b.gρ[c, p] + vs * w.g1[c, 1, p])"
+replace = "w.coef[1 + c, p] = 2 * wp * ds * b.gρ[c, p]"
+expect = "xc potential gradient: matrices"
+
+[[mutation]]
+name = "xc-potential-gradient-weight-term-dropped"
+file = "src/dft/xc_second.jl"
+find = "G[o1 + a, o2 + k] += s + sw"
+replace = "G[o1 + a, o2 + k] += s"
+expect = "xc potential gradient: matrices"
+
+[[mutation]]
+name = "xc-potential-gradient-cross-spin-dropped"
+file = "src/dft/xc_second.jl"
+find = "+ dab * b.gρs[c, 3 - s, p] + vab * w.g1[c, 3 - s, p]"
+replace = "+ dab * b.gρs[c, 3 - s, p]"
+expect = "xc potential gradient: spin"
+
+[[mutation]]
+name = "xc-potential-gradient-tau1-factor"
+file = "src/dft/xc_second.jl"
+find = "w.t1[s, p] = t / 2"
+replace = "w.t1[s, p] = t"
+expect = "xc potential gradient: matrices"
+
+[[mutation]]
+name = "xc-potential-gradient-becke-sigma-dropped"
+file = "src/dft/xc_second.jl"
+find = "wp * (o.vrho[1, p] * ρ1[1] + vs * σ1[1] + "
+replace = "wp * (o.vrho[1, p] * ρ1[1] + "
+expect = "xc potential gradient: matrices"
+
+[[mutation]]
+name = "xc-potential-gradient-kernel-tau-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.coef[5, p] = wp * _dv_tau(o, 1, p, ρ1, σ1, τ1, fam)"
+replace = "w.coef[5, p] = zero(T)"
+expect = "xc potential gradient: matrices"

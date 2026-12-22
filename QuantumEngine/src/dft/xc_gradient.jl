@@ -149,8 +149,8 @@ function _xc_gradient_batch!(w::_XCGradWorker{T}, job::_XCGradJob{T}, ib::Int) w
             w.coef[5, p] = wp * _vtau(outv, 1, p, fam)
         end
         _xc_products!(w, job.P)
-        _xc_basis_term!(w, job, r)
-        _xc_tau_term!(w, job, r, fam)
+        _xc_basis_term!(w.G, b, w.X, w.Xj, w.coef, job.ao_atom, grid.atom_of_point, r)
+        _xc_tau_term!(w.G, b, w.Xj, w.coef, job.ao_atom, grid.atom_of_point, r, fam)
     else
         density!(b, job.P, job.Pβ)
         _tau!(b, job.P, job.Pβ, fam)
@@ -169,8 +169,8 @@ function _xc_gradient_batch!(w::_XCGradWorker{T}, job::_XCGradJob{T}, ib::Int) w
                 w.coef[5, p] = wp * _vtau(outv, s, p, fam)
             end
             _xc_products!(w, s == 1 ? job.P : job.Pβ)
-            _xc_basis_term!(w, job, r)
-            _xc_tau_term!(w, job, r, fam)
+            _xc_basis_term!(w.G, b, w.X, w.Xj, w.coef, job.ao_atom, grid.atom_of_point, r)
+            _xc_tau_term!(w.G, b, w.Xj, w.coef, job.ao_atom, grid.atom_of_point, r, fam)
         end
     end
     for p in 1:n
@@ -186,23 +186,23 @@ end
 
 _energy_density(out, p::Int) = out.e[1, p]
 
-# Each AO of atom A adds `−2 Σ_p [c_p ∂_kφ X + Σ_j g_jp (∂_k∂_jφ X + ∂_kφ X^j)]` to A and the same,
+# Into `G` (`natom × 3`), for the points `r` of the batch `b` and the products `X = Pφ`, `Xj = P ∂_jφ`: each AO of
+# atom A adds `−2 Σ_p [c_p ∂_kφ X + Σ_j g_jp (∂_k∂_jφ X + ∂_kφ X^j)]` to A and the same,
 # negated, to the atom hosting the point; `c_p = coef[1, p]` and `g_jp = coef[1 + j, p]`.
-function _xc_basis_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r) where {T}
-    b = w.batch
-    grid = job.grid
+function _xc_basis_term!(
+        G::Matrix{T}, b::AOBatch{T}, X::Matrix{T}, Xj::Array{T, 3}, coef::Matrix{T}, ao_atom::Vector{Int}, hosts::Vector{Int}, r::UnitRange{Int},
+    ) where {T}
     m = b.nφ
-    X = w.X
     for p in 1:b.npts
-        host = grid.atom_of_point[first(r) + p - 1]
-        cr, gx, gy, gz = w.coef[1, p], w.coef[2, p], w.coef[3, p], w.coef[4, p]
+        host = hosts[first(r) + p - 1]
+        cr, gx, gy, gz = coef[1, p], coef[2, p], coef[3, p], coef[4, p]
         s1 = zero(T)
         s2 = zero(T)
         s3 = zero(T)
         for μ in 1:m
-            A = job.ao_atom[b.idx[μ]]
+            A = ao_atom[b.idx[μ]]
             x = X[μ, p]
-            x1, x2, x3 = w.Xj[μ, p, 1], w.Xj[μ, p, 2], w.Xj[μ, p, 3]
+            x1, x2, x3 = Xj[μ, p, 1], Xj[μ, p, 2], Xj[μ, p, 3]
             t1 = -2 * (
                 cr * b.∇φ[μ, p, 1] * x + gx * (b.∇∇φ[μ, p, 1] * x + b.∇φ[μ, p, 1] * x1) +
                     gy * (b.∇∇φ[μ, p, 2] * x + b.∇φ[μ, p, 1] * x2) + gz * (b.∇∇φ[μ, p, 3] * x + b.∇φ[μ, p, 1] * x3)
@@ -215,16 +215,16 @@ function _xc_basis_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r) where {T}
                 cr * b.∇φ[μ, p, 3] * x + gx * (b.∇∇φ[μ, p, 3] * x + b.∇φ[μ, p, 3] * x1) +
                     gy * (b.∇∇φ[μ, p, 5] * x + b.∇φ[μ, p, 3] * x2) + gz * (b.∇∇φ[μ, p, 6] * x + b.∇φ[μ, p, 3] * x3)
             )
-            w.G[A, 1] += t1
-            w.G[A, 2] += t2
-            w.G[A, 3] += t3
+            G[A, 1] += t1
+            G[A, 2] += t2
+            G[A, 3] += t3
             s1 += t1
             s2 += t2
             s3 += t3
         end
-        w.G[host, 1] -= s1
-        w.G[host, 2] -= s2
-        w.G[host, 3] -= s3
+        G[host, 1] -= s1
+        G[host, 2] -= s2
+        G[host, 3] -= s3
     end
     return nothing
 end
@@ -236,32 +236,32 @@ _vtau(outv, s::Int, p::Int, ::Val{:mgga}) = outv.vtau[s, p]
 # A meta-GGA's τ = ½ Σ P_μν ∇φ_μ·∇φ_ν (PureXC's convention) depends on the basis centers through ∇φ_μ,
 # whose derivative to the center of μ is −∂_k∇φ_μ: each AO of atom A adds `−Σ_j c_τ ∂_k∂_jφ_μ X^j_μ`
 # to A and the same, negated, to the host of the point, with `c_τ = coef[5, p] = w_p v_τ`.
-_xc_tau_term!(::_XCGradWorker, ::_XCGradJob, r, ::Union{Val{:lda}, Val{:gga}}) = nothing
-function _xc_tau_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r, ::Val{:mgga}) where {T}
-    b = w.batch
-    grid = job.grid
+_xc_tau_term!(::Matrix, ::AOBatch, ::Array, ::Matrix, ::Vector{Int}, ::Vector{Int}, ::UnitRange{Int}, ::Union{Val{:lda}, Val{:gga}}) = nothing
+function _xc_tau_term!(
+        G::Matrix{T}, b::AOBatch{T}, Xj::Array{T, 3}, coef::Matrix{T}, ao_atom::Vector{Int}, hosts::Vector{Int}, r::UnitRange{Int}, ::Val{:mgga},
+    ) where {T}
     for p in 1:b.npts
-        host = grid.atom_of_point[first(r) + p - 1]
-        ct = w.coef[5, p]
+        host = hosts[first(r) + p - 1]
+        ct = coef[5, p]
         s1 = zero(T)
         s2 = zero(T)
         s3 = zero(T)
         for μ in 1:b.nφ
-            A = job.ao_atom[b.idx[μ]]
-            x1, x2, x3 = w.Xj[μ, p, 1], w.Xj[μ, p, 2], w.Xj[μ, p, 3]
+            A = ao_atom[b.idx[μ]]
+            x1, x2, x3 = Xj[μ, p, 1], Xj[μ, p, 2], Xj[μ, p, 3]
             t1 = -ct * (b.∇∇φ[μ, p, 1] * x1 + b.∇∇φ[μ, p, 2] * x2 + b.∇∇φ[μ, p, 3] * x3)
             t2 = -ct * (b.∇∇φ[μ, p, 2] * x1 + b.∇∇φ[μ, p, 4] * x2 + b.∇∇φ[μ, p, 5] * x3)
             t3 = -ct * (b.∇∇φ[μ, p, 3] * x1 + b.∇∇φ[μ, p, 5] * x2 + b.∇∇φ[μ, p, 6] * x3)
-            w.G[A, 1] += t1
-            w.G[A, 2] += t2
-            w.G[A, 3] += t3
+            G[A, 1] += t1
+            G[A, 2] += t2
+            G[A, 3] += t3
             s1 += t1
             s2 += t2
             s3 += t3
         end
-        w.G[host, 1] -= s1
-        w.G[host, 2] -= s2
-        w.G[host, 3] -= s3
+        G[host, 1] -= s1
+        G[host, 2] -= s2
+        G[host, 3] -= s3
     end
     return nothing
 end
@@ -292,8 +292,7 @@ function _xc_gradient_run!(G::AbstractMatrix, ws::XCGradientWorkspace{T}, includ
     return G
 end
 
-function _check_gradient_sizes(G::AbstractMatrix, ws::XCGradientWorkspace)
-    nat = size(ws.xc, 1)
+function _check_gradient_sizes(G::AbstractMatrix, nat::Int)
     (size(G, 1) == nat && size(G, 2) == 3) ||
         throw(DimensionMismatch(@msg("dft: G must be $nat × 3, got $(size(G, 1)) × $(size(G, 2))")))
     return nothing
@@ -323,7 +322,7 @@ Throws a `DimensionMismatch` for a `P` that is not `nao × nao` or a `G` that is
 """
 function xc_gradient!(G::AbstractMatrix, ws::XCGradientWorkspace, P::AbstractMatrix; include_weight_derivative::Bool = true)
     _check_square(P, size(ws.job.P, 1), "the density matrix")
-    _check_gradient_sizes(G, ws)
+    _check_gradient_sizes(G, size(ws.xc, 1))
     _copy_through_axes!(ws.job.P, P)
     ws.job.spin[1] = 1
     return _xc_gradient_run!(G, ws, include_weight_derivative)
@@ -343,7 +342,7 @@ function xc_gradient!(
     nao = size(ws.job.P, 1)
     _check_square(Pα, nao, "the α density matrix")
     _check_square(Pβ, nao, "the β density matrix")
-    _check_gradient_sizes(G, ws)
+    _check_gradient_sizes(G, size(ws.xc, 1))
     _copy_through_axes!(ws.job.P, Pα)
     _copy_through_axes!(ws.job.Pβ, Pβ)
     ws.job.spin[1] = 2

@@ -895,8 +895,18 @@ order-2 PureXC evaluation, the AO values on order-3 PureTaylor numbers in three 
 meta-GGA), and the Becke pair factors on `Taylor{1, 2, 1, T, 3}`. These are the types a precompile
 workload would have to cover.
 
+`xc_potential_gradient!(G, ws, P, D)` adds `tr(D ∂V_xc/∂X)` for every nuclear coordinate, the term a method
+whose energy is not stationary in the Kohn–Sham orbitals (a double hybrid) adds to its gradient, with `D` its
+relaxed density. It takes one pass over the grid and forms no matrix: `V_xc` is the derivative of `E_xc`, so the
+trace is the derivative of `xc_gradient!` along `D`, the terms of that function once with the products `Dφ` and
+once with the coefficients changed by the kernel. On water and the OH radical (LDA, PBE, the semilocal part of
+B2PLYP, TPSS) it equals the traces with the matrices of `xc_potential_derivative!` for a random symmetric `D` to
+rounding, and central differences of `xc_gradient!` along a response density within the bound of the three-step
+Richardson reference.
+
 ```@docs
 QuantumEngine.DFT.xc_potential_derivative!
+QuantumEngine.DFT.xc_potential_gradient!
 QuantumEngine.DFT.xc_hessian_fixed!
 ```
 

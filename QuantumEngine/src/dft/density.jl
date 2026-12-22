@@ -30,8 +30,10 @@ function _apply_density_matrix!(b::AOBatch{T}, φ::AbstractMatrix{T}) where {T}
     return nothing
 end
 
-# ρ[p] = Σ_μ φ[μ,p] X[μ,p] and g[:, p] = 2 Σ_μ ∇φ[μ,p,:] X[μ,p] for the points in use.
-function _density_pass!(ρ::AbstractVector{T}, g::AbstractMatrix{T}, b::AOBatch{T}) where {T}
+# ρ[p] = Σ_μ φ[μ,p] X[μ,p] and g[:, p] = 2 Σ_μ ∇φ[μ,p,:] X[μ,p] for the points in use; `X = P φ` is
+# the batch's own unless given.
+_density_pass!(ρ::AbstractVector{T}, g::AbstractMatrix{T}, b::AOBatch{T}) where {T} = _density_pass!(ρ, g, b, b.X)
+function _density_pass!(ρ::AbstractVector{T}, g::AbstractMatrix{T}, b::AOBatch{T}, X::Matrix{T}) where {T}
     m = b.nφ
     for p in 1:b.npts
         s = zero(T)
@@ -39,7 +41,7 @@ function _density_pass!(ρ::AbstractVector{T}, g::AbstractMatrix{T}, b::AOBatch{
         gy = zero(T)
         gz = zero(T)
         for μ in 1:m
-            x = b.X[μ, p]
+            x = X[μ, p]
             s += b.φ[μ, p] * x
             gx += b.∇φ[μ, p, 1] * x
             gy += b.∇φ[μ, p, 2] * x

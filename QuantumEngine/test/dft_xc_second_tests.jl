@@ -150,7 +150,7 @@ end
     Dβ = XCSecondCheck.perturbations(r.mo_coefficients[2], r.n_beta)
     npts = length(grid.weights)
     # Measured max |K − R| / bound 3.4e-5 (PBE), 2.3e-5 (TPSS).
-    for method in (:pbe, :tpss)
+    for method in (:pbe, :tpss, :b2plyp, :dsd_pbep86, :mpw2plyp)
         Kα, Kβ = XCSecondCheck.kernel(method, grid, bs, mol, Pα, Pβ, Dα, Dβ)
         worst = 0.0
         for k in axes(Dα, 3)
@@ -473,9 +473,9 @@ end
 
 @testitem "xc second: pbe sum rules" setup = [Fixtures, FDHessian, XCSecondCheck, XCDerivCheck] begin
     # Restricted PBE on the skewed water: one workspace for the kernel contraction, the potential
-    # derivative and the Hessian, each against one column of its finite-difference reference, with
+    # derivative, its trace with a density and the Hessian, each against one column of its finite-difference reference (the trace against the matrices), with
     # the translational sum rules and the main argument errors.
-    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_hessian_fixed!
+    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_potential_gradient!, xc_hessian_fixed!
     mol, P = XCDerivCheck.water(Fixtures.water())
     bs, grid = XCDerivCheck.setup(mol, 1)
     n, n3, npts = bs.nao, 3 * length(mol.atoms), length(grid.weights)
@@ -514,6 +514,19 @@ end
     dV = max(maximum(abs, Vxα .- Vx), maximum(abs, Vxβ .- Vx))
     println("xc second pbe potential derivative closed shell: max |Vxσ − Vx| = $(dV)")
     @test dV <= 1.0e-12 * maximum(abs, Vx)
+    # `tr(D ∂V/∂X)` in one pass equals the traces with the matrices, both spin forms; class (b), a sum over the grid
+    # points: `npts eps` times the magnitudes of the terms.
+    G, Gs = zeros(n3 ÷ 3, 3), zeros(n3 ÷ 3, 3)
+    xc_potential_gradient!(G, ws, P, D[:, :, 1])
+    terms = dropdims(sum(abs, ws.gradient; dims = 3); dims = 3)
+    xc_potential_gradient!(Gs, ws, P ./ 2, P ./ 2, D[:, :, 1] ./ 2, D[:, :, 1] ./ 2)
+    for x in 1:n3
+        A, k = fldmod1(x, 3)
+        t = D[:, :, 1] .* Vx[:, :, x]
+        b = npts * eps() * (terms[A, k] + sum(abs, t))
+        @test abs(G[A, k] - sum(t)) <= b
+        @test abs(Gs[A, k] - sum(t)) <= b
+    end
     # The Hessian: each term's rows sum to zero over each direction (measured 1.7e-15 against
     # max |H| ≈ 0.46, pinned at 1e-12 max |H|), symmetric, and column 5 within its bound (measured
     # 8.0e-4 of it).
