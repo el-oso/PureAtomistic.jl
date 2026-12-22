@@ -119,6 +119,14 @@ The cavity surface: the van der Waals surface `VdwSurface`, the solvent-accessib
 """
 @enum PCMSurface VdwSurface SASSurface SMDSurface
 
+"""
+    PCMSwitching
+
+How the points of a solvent cavity leave where spheres overlap: `HardCut` drops the points inside another
+sphere, `ISWIG` switches their Gaussian charges off smoothly.
+"""
+@enum PCMSwitching HardCut ISWIG
+
 @doc "`VdwSurface::PCMSurface`: the van der Waals surface." VdwSurface
 @doc "`SASSurface::PCMSurface`: the solvent-accessible surface." SASSurface
 @doc "`SMDSurface::PCMSurface`: the SMD Coulomb cavity." SMDSurface
@@ -252,12 +260,13 @@ struct ONIOMSpec
 end
 
 """
-    SolvationSpec(; model, solvent, epsilon, custom_epsilon, radii_scaling, grid_order, surface, probe_radius)
+    SolvationSpec(; model, solvent, epsilon, custom_epsilon, radii_scaling, grid_order, surface, probe_radius, switching)
 
 The continuum solvation settings: the `model` (default `NoSolvation`), the named `solvent`
 (default water, as a [`Solvent`](@ref)), the PCM dielectric constant `epsilon` (78.39), the scale of the atomic radii
 `radii_scaling` (1.2), the Lebedev order of each atomic sphere `grid_order` (110), the cavity
-`surface` (`VdwSurface`) and the SMD probe radius `probe_radius` in bohr (0.40 Å). Under SMD,
+`surface` (`VdwSurface`), the SMD probe radius `probe_radius` in bohr (0.40 Å) and the switching function of the
+surface points `switching` (`HardCut`, or `ISWIG` for a smooth cavity). Under SMD,
 `custom_epsilon == true` means that `epsilon` was given and replaces the dielectric constant of
 `solvent`. PCM uses `epsilon`; SMD uses `custom_epsilon ? epsilon : solvent.epsilon`.
 """
@@ -270,6 +279,7 @@ Base.@kwdef struct SolvationSpec
     grid_order::Int = 110
     surface::PCMSurface = VdwSurface
     probe_radius::Float64 = 0.4 * ANGSTROM_TO_BOHR
+    switching::PCMSwitching = HardCut
 end
 
 """

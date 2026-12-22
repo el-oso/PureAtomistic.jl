@@ -8,6 +8,7 @@
 # Values: 30 significant digits. License: MIT, with the package.
 const LEBEDEV_DEGREE = Dict{Int, Int}(
     6 => 3,
+    14 => 5,
     26 => 7,
     38 => 9,
     50 => 11,
@@ -26,6 +27,11 @@ const LEBEDEV_ORBITS = Dict{Int, Vector{Tuple{Int, String, String, String}}}(
     # octahedral orbit structure of degree 3
     6 => [
         (1, "0.00000000000000000000000000000e+00", "0.00000000000000000000000000000e+00", "1.66666666666666666666666666667e-01"),
+    ],
+    # octahedral orbit structure of degree 5
+    14 => [
+        (1, "0.00000000000000000000000000000e+00", "0.00000000000000000000000000000e+00", "6.66666666666666666666666666667e-02"),
+        (3, "0.00000000000000000000000000000e+00", "0.00000000000000000000000000000e+00", "7.50000000000000000000000000000e-02"),
     ],
     # Lebedev & Laikov, Dokl. Math. 59(3) 477-481 (1999): degree 7
     26 => [

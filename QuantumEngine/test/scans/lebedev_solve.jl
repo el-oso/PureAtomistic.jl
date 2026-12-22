@@ -243,6 +243,7 @@ const LMITERATIONS = 1500
 # order => (degree, (n1, n2, n3, n4, n5, n6)): the numbers of orbits of each kind.
 const ROWS = Dict(
     6 => (3, (1, 0, 0, 0, 0, 0)),
+    14 => (5, (1, 0, 1, 0, 0, 0)),
     26 => (7, (1, 1, 1, 0, 0, 0)),
     38 => (9, (1, 0, 1, 0, 1, 0)),
     50 => (11, (1, 1, 1, 1, 0, 0)),
@@ -261,6 +262,7 @@ const ROWS = Dict(
 # Source of each rule's degree and orbit structure.
 const CITE = Dict(
     6 => "octahedral orbit structure of degree 3",
+    14 => "octahedral orbit structure of degree 5",
     38 => "octahedral orbit structure of degree 9",
     146 => "octahedral orbit structure of degree 19",
     26 => "Lebedev & Laikov, Dokl. Math. 59(3) 477-481 (1999): degree 7",

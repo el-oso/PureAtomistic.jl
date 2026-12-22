@@ -1,0 +1,55 @@
+"""
+    QuantumEngine.Solvation
+
+Implicit solvation by a conductor-like polarizable continuum (C-PCM). It holds the molecular cavity
+(`CavityOptions`, `Cavity`, `build_cavity`): the union of atomic spheres covered with Lebedev points,
+with a hard cut where two spheres overlap or with the smooth switching function of Lange and
+Herbert; the equations of the charges on its surface (`CPCM`, `solve_charges!`); and their coupling to a
+density: the solvent's term of the Fock matrix (`solvation_workspace`, `solvation_fock!`), its
+response to a change of the density (`solvation_response!`) and the gradient of
+the solvation energy at a fixed density (`solvation_gradient!`); and the exposed areas of a union of
+spheres with their gradient (`surface_areas`, `surface_area_gradient!` with an `AreaWorkspace`).
+"""
+module Solvation
+
+using LinearAlgebra: BlasInt, dot
+using LinearAlgebra.LAPACK: potrf!, potrs!, sytrf!, sytrs!
+using StaticArrays: SVector
+using StrictMode: @strict_function, @strict_policy
+import ..Integrals: chunk!
+using ..Integrals: ChunkWorkers, run_chunks!, boys, PotentialWorkspace, compute_integrals!, potential!, potential_fock!, field!,
+    potential_gradient!
+using PureTaylor: Taylor, variable, value, coefficient, compose, fast_exp
+using ..DFT: lebedev_orders, lebedev_rule
+using ..Errors: @msg, NotImplemented
+using ..Basis: BasisSet
+using ..System: Molecule, Atom
+using ..Units: element, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM
+
+include("cavity.jl")
+include("cpcm.jl")
+include("fock.jl")
+include("gradient.jl")
+include("smd.jl")
+
+export CavityOptions, Cavity, build_cavity
+export CPCM, solve_charges!, solvation_workspace, solvation_fock!, solvation_response!, solvation_gradient!
+export surface_areas, surface_area_gradient!, AreaWorkspace
+
+# A policy checks concrete signatures at load; these are the instantiations of the generic `!`
+# functions it checks.
+@strict_function signatures = [(CPCM{Float64}, Vector{Float64}), (CPCM{Float32}, Vector{Float32})] solve_charges!
+@strict_function signatures = [
+    (Matrix{Float64}, CPCM{Float64}, BasisSet{Float64}, Matrix{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, PotentialWorkspace{Float64}),
+    (Matrix{Float32}, CPCM{Float32}, BasisSet{Float32}, Matrix{Float32}, Molecule{Float64, Vector{Atom{Float64}}}, PotentialWorkspace{Float32}),
+] solvation_fock!
+@strict_function signatures = [
+    (Matrix{Float64}, CPCM{Float64}, BasisSet{Float64}, Matrix{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, PotentialWorkspace{Float64}),
+    (Matrix{Float32}, CPCM{Float32}, BasisSet{Float32}, Matrix{Float32}, Molecule{Float64, Vector{Atom{Float64}}}, PotentialWorkspace{Float32}),
+] solvation_gradient!
+
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
+
+end

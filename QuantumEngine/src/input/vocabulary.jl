@@ -116,6 +116,8 @@ const POPULATION_WORDS = (("mulliken", Mulliken), ("lowdin", Lowdin))
 
 const SURFACE_WORDS = (("vdw", VdwSurface), ("sas", SASSurface), ("smd", SMDSurface))
 
+const SWITCHING_WORDS = (("none", HardCut), ("iswig", ISWIG))
+
 # The word lists are built from Base functions alone at load time, so the package owns no
 # allocating function that only builds them.
 const ACCEPTED_RUN_MODES = collect(map(first, RUN_MODE_WORDS))
@@ -130,6 +132,7 @@ const ACCEPTED_COMPUTE_MODES = collect(map(first, COMPUTE_MODE_WORDS))
 const ACCEPTED_DIIS_METHODS = collect(map(first, DIIS_WORDS))
 const ACCEPTED_POPULATIONS = collect(map(first, POPULATION_WORDS))
 const ACCEPTED_SURFACES = collect(map(first, SURFACE_WORDS))
+const ACCEPTED_SWITCHINGS = collect(map(first, SWITCHING_WORDS))
 
 """
     run_mode_word(w::AbstractString) -> Union{Nothing,RunMode}
@@ -216,6 +219,13 @@ population_word(w::AbstractString) = _lookup(w, POPULATION_WORDS)
 The cavity surface `w` names (`vdw`, `sas`, `smd`), or `nothing`.
 """
 surface_word(w::AbstractString) = _lookup(w, SURFACE_WORDS)
+
+"""
+    switching_word(w::AbstractString) -> Union{Nothing,PCMSwitching}
+
+The switching function `w` names for the points of a solvent cavity (`none`, `iswig`), or `nothing`.
+"""
+switching_word(w::AbstractString) = _lookup(w, SWITCHING_WORDS)
 
 # The decimal integer spelled by the code units `lo:hi` of `s` (an optional sign when `signed`,
 # then one or more ASCII digits) when it lies in `-(limit + 1):limit`, or `nothing`.
@@ -406,3 +416,11 @@ The words [`surface_word`](@ref) accepts. The same vector is returned on every c
 be modified.
 """
 accepted_surfaces() = ACCEPTED_SURFACES
+
+"""
+    accepted_switchings() -> Vector{String}
+
+The words [`switching_word`](@ref) accepts. The same vector is returned on every call; it must not
+be modified.
+"""
+accepted_switchings() = ACCEPTED_SWITCHINGS

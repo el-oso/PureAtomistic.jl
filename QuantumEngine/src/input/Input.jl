@@ -47,6 +47,7 @@ export ComputeMode, CPU, GPU, Hybrid
 export DIISMethod, CDIIS, EDIIS
 export SolvationModel, NoSolvation, PCM, SMD
 export PCMSurface, VdwSurface, SASSurface, SMDSurface
+export PCMSwitching, HardCut, ISWIG
 export VdwKernel, D2, D3, D3BJ, B97X_D_DISP, VV10
 export TDDFTMethod, TDA, RPA_TD, SpinFlip
 export IRCDirection, Forward, Backward, Both
@@ -56,11 +57,11 @@ export InputFormat, INP, JSON_INPUT, YAML_INPUT, XYZ, PDB, CIF
 export MethodSpec, Constraint, HubbardU, ONIOMSpec, SolvationSpec, MDSpec, InputFile, ParsedInput,
     use_fock_damping
 export run_mode_word, method_word, solvation_word, vdw_kernel_word, tddft_method_word,
-    grid_word, irc_direction_word, thermostat_word, compute_mode_word, diis_word, population_word, surface_word
+    grid_word, irc_direction_word, thermostat_word, compute_mode_word, diis_word, population_word, surface_word, switching_word
 export accepted_run_modes, accepted_methods, accepted_solvation_models, accepted_solvents,
     accepted_vdw_kernels, accepted_tddft_methods, accepted_grids, accepted_irc_directions, accepted_thermostats,
-    accepted_compute_modes, accepted_diis_methods, accepted_populations, accepted_surfaces
-export Solvent, SolventRow, solvent_index, shipped_solvents, parse_solvents, check_solvents
+    accepted_compute_modes, accepted_diis_methods, accepted_populations, accepted_surfaces, accepted_switchings
+export Solvent, SolventRow, solvent_index, shipped_solvents, solvent_table, parse_solvents, check_solvents
 export parse_inp, molecule, accepted_keywords
 export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, MapNode, Node
 export parse_structured, json_node, parse_json, node, parse_dict

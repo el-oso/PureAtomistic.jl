@@ -82,6 +82,13 @@ end
     @test bondi_radius(element("O")) == 1.52
     @test bondi_radius(element("Kr")) == 2.02
     @test element("Rb").bondi_radius === nothing
+    # Van der Waals radii (Mantina et al. 2009, Table 12) of elements Bondi does not list.
+    @test element("Rb").mantina_radius == 3.03
+    @test element("B").mantina_radius == 1.92
+    @test element("Ca").mantina_radius == 2.31
+    # Every main-group element has one of the two radii, and none has both.
+    main = [z for z in 1:88 if !(21 <= z <= 30 || 39 <= z <= 48 || 57 <= z <= 80)]
+    @test all(z -> isnothing(element(z).bondi_radius) != isnothing(element(z).mantina_radius), main)
     @test bondi_radius(element("Xe")) == 2.16
     @test bondi_radius(element("Au")) == 1.66
     @test bondi_radius(element("U")) == 1.86

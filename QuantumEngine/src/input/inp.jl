@@ -40,6 +40,7 @@ const INP_KEYWORDS = (
     ("epsilon", :epsilon, 1, 1), ("dielectric", :epsilon, 1, 1),
     ("pcm_radii", :pcm_radii, 1, 1), ("radii_scaling", :pcm_radii, 1, 1),
     ("pcm_grid", :pcm_grid, 1, 1), ("smd_grid", :pcm_grid, 1, 1),
+    ("pcm_switching", :pcm_switching, 1, 1),
     ("output", :output, 1, 1), ("verbosity", :verbosity, 1, 1),
     ("export_molden", :export_molden, 1, 1), ("export_cube", :export_cube, 1, 1), ("export_wfx", :export_wfx, 1, 1),
     ("population", :population, 1, -1), ("pop_analysis", :population, 1, -1),
@@ -165,6 +166,7 @@ mutable struct _InpState
     epsilon::Float64
     radii::Float64
     grid::Int
+    switching::PCMSwitching
     seq::SolvationSpec
     oniom::Bool
     high::MethodSpec
@@ -182,7 +184,7 @@ function _InpState(source::String, lenient::Bool, warnings::Vector{InputWarning}
     return _InpState(
         source, lenient, warnings, _draft(InputFile()), false, Dict{Symbol, Int}(), :none, 0, 0, false, 0, 0,
         SVector{3, Float64}[], Int[], NoSolvation, s.solvent, s.epsilon, s.radii_scaling, s.grid_order,
-        s, false, DEFAULT_METHOD, DEFAULT_METHOD, Int[], nothing, nothing, _IndexSites(),
+        s.switching, s, false, DEFAULT_METHOD, DEFAULT_METHOD, Int[], nothing, nothing, _IndexSites(),
         convert(Vector{SolventRow}, solvents),
     )
 end
@@ -632,6 +634,8 @@ function _missing(st::_InpState, c::Symbol)
         _set_radii!(st, 1.2)
     elseif c === :pcm_grid
         _set_pcm_grid!(st, 110)
+    elseif c === :pcm_switching
+        st.switching = HardCut
     elseif c === :output
         d.output = ""
     elseif c === :vdw_kernel
@@ -671,7 +675,7 @@ function _set_solvent!(st::_InpState, x::Solvent)
     st.solvent = x
     s = st.seq
     st.seq = s.model == SMD ?
-        SolvationSpec(SMD, x, 78.39, false, s.radii_scaling, s.grid_order, s.surface, s.probe_radius) :
+        SolvationSpec(SMD, x, 78.39, false, s.radii_scaling, s.grid_order, s.surface, s.probe_radius, s.switching) :
         SolvationSpec(; model = SMD, solvent = x)
     return nothing
 end
@@ -682,7 +686,7 @@ function _set_epsilon!(st::_InpState, x::Float64)
     st.epsilon = x
     s = st.seq
     st.seq = s.model == NoSolvation ? SolvationSpec(; model = PCM, epsilon = x) :
-        SolvationSpec(s.model, s.solvent, x, s.model == SMD, s.radii_scaling, s.grid_order, s.surface, s.probe_radius)
+        SolvationSpec(s.model, s.solvent, x, s.model == SMD, s.radii_scaling, s.grid_order, s.surface, s.probe_radius, s.switching)
     return nothing
 end
 
@@ -691,7 +695,7 @@ function _set_radii!(st::_InpState, x::Float64)
     st.radii = x
     s = st.seq
     s.model == PCM &&
-        (st.seq = SolvationSpec(PCM, s.solvent, s.epsilon, s.custom_epsilon, x, s.grid_order, s.surface, s.probe_radius))
+        (st.seq = SolvationSpec(PCM, s.solvent, s.epsilon, s.custom_epsilon, x, s.grid_order, s.surface, s.probe_radius, s.switching))
     return nothing
 end
 
@@ -700,7 +704,7 @@ function _set_pcm_grid!(st::_InpState, g::Int)
     st.grid = g
     s = st.seq
     s.model == NoSolvation ||
-        (st.seq = SolvationSpec(s.model, s.solvent, s.epsilon, s.custom_epsilon, s.radii_scaling, g, s.surface, s.probe_radius))
+        (st.seq = SolvationSpec(s.model, s.solvent, s.epsilon, s.custom_epsilon, s.radii_scaling, g, s.surface, s.probe_radius, s.switching))
     return nothing
 end
 
@@ -824,6 +828,9 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
         _set_radii!(st, _float_or(st, n, kw, t, :number_fallback, 1.2))
     elseif c === :pcm_grid
         _set_pcm_grid!(st, _uint_or(st, n, kw, t, :number_fallback, 110))
+    elseif c === :pcm_switching
+        x = switching_word(t)
+        isnothing(x) ? _unknown(st, n, kw, t, accepted_switchings()) : (st.switching = x)
     elseif c === :output
         d.output = String(t)
     elseif c === :verbosity
@@ -1287,13 +1294,18 @@ function _order_warned_at(ws::Vector{InputWarning}, l::Int)
     return false
 end
 
+# `s` with another switching function; a run without a model has none.
+_with_switching(s::SolvationSpec, x::PCMSwitching) = s.model == NoSolvation ? s :
+    SolvationSpec(s.model, s.solvent, s.epsilon, s.custom_epsilon, s.radii_scaling, s.grid_order, s.surface, s.probe_radius, x)
+
 # The solvation of the input. Strict mode reads it independently of the order of the lines; lenient
 # mode takes the oracle's reading in file order, `seq`, and records an `:order_dependent` warning
 # when the two differ and no warning on a solvation line accounts for it (`_order_warned_at`).
+# `pcm_switching`, which the oracle does not have, applies to both readings alike.
 function _resolve_solvation(st::_InpState)
     _solvation_by_keyword(st)
     st.lenient || return nothing
-    s = st.seq
+    s = _with_switching(st.seq, st.switching)
     if s !== st.d.solvation
         l = 0
         warned = false
@@ -1320,16 +1332,18 @@ function _solvation_by_keyword(st::_InpState)
     l_eps = get(seen, :epsilon, 0)
     l_radii = get(seen, :pcm_radii, 0)
     l_grid = get(seen, :pcm_grid, 0)
+    l_switching = get(seen, :pcm_switching, 0)
     base = SolvationSpec()
     model = l_model != 0 ? st.solvation : l_solvent != 0 ? SMD : l_eps != 0 ? PCM : NoSolvation
     if model == NoSolvation
         if l_model != 0
-            for (l, name) in ((l_solvent, "solvent"), (l_eps, "epsilon"), (l_radii, "pcm_radii"), (l_grid, "pcm_grid"))
+            for (l, name) in ((l_solvent, "solvent"), (l_eps, "epsilon"), (l_radii, "pcm_radii"), (l_grid, "pcm_grid"), (l_switching, "pcm_switching"))
                 l == 0 || _reject(st, l, :option_without_model, @msg("`$(name)` is given with `solvation none`"))
             end
         else
             l_radii == 0 || _reject(st, l_radii, :option_without_model, "`pcm_radii` needs `solvation pcm`")
             l_grid == 0 || _reject(st, l_grid, :option_without_model, "`pcm_grid` needs `solvation pcm`")
+            l_switching == 0 || _reject(st, l_switching, :option_without_model, "`pcm_switching` needs `solvation pcm`")
         end
         return nothing
     end
@@ -1338,11 +1352,11 @@ function _solvation_by_keyword(st::_InpState)
     if model == PCM
         l_solvent == 0 || _reject(st, l_solvent, :order_dependent, "`solvent` needs `solvation smd`")
         radii = l_radii != 0 ? st.radii : base.radii_scaling
-        st.d.solvation = SolvationSpec(; model = PCM, epsilon = eps, radii_scaling = radii, grid_order = grid)
+        st.d.solvation = SolvationSpec(; model = PCM, epsilon = eps, radii_scaling = radii, grid_order = grid, st.switching)
     else
         l_radii == 0 || _reject(st, l_radii, :option_without_model, "`pcm_radii` needs `solvation pcm`")
         solvent = l_solvent != 0 ? st.solvent : base.solvent
-        st.d.solvation = SolvationSpec(; model = SMD, solvent, epsilon = eps, custom_epsilon = l_eps != 0, grid_order = grid)
+        st.d.solvation = SolvationSpec(; model = SMD, solvent, epsilon = eps, custom_epsilon = l_eps != 0, grid_order = grid, st.switching)
     end
     return nothing
 end

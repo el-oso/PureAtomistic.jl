@@ -1,21 +1,31 @@
-# One solvent per line: word[,word...] dielectric-constant. The first word names the solvent.
-# Static dielectric constants at 298.15 K, as the oracle's SMD solvent table lists them.
-water,h2o 78.36
-acetonitrile,mecn,ch3cn 35.69
-methanol,meoh,ch3oh 32.61
-ethanol,etoh 24.85
-dmso,dimethylsulfoxide 46.83
-chloroform,chcl3 4.71
-dcm,dichloromethane,ch2cl2 8.93
-toluene,phme 2.37
-benzene,phh 2.27
-thf,tetrahydrofuran 7.43
-hexane,nhexane 1.88
-cyclohexane 2.02
-acetone 20.49
-dmf,dimethylformamide 37.22
-carbontetrachloride,ccl4 2.23
-diethylether,ether,et2o 4.24
-dioxane,14dioxane 2.21
-nitrobenzene 34.82
-pyridine 12.98
+# One solvent per line: word[,word...], then its descriptors. The first word names the solvent.
+#   epsilon  static dielectric constant at 298 K
+#   n        refractive index at optical frequencies at 293 K
+#   alpha    Abraham's hydrogen bond acidity
+#   beta     Abraham's hydrogen bond basicity
+#   gamma    surface tension at the liquid-air interface at 298 K, in cal mol⁻¹ Å⁻²
+#   phi      fraction of the non-hydrogen atoms that are aromatic carbon
+#   psi      fraction of the non-hydrogen atoms that are F, Cl or Br
+# Values: the Minnesota Solvent Descriptor Database, P. Winget, D. M. Dolney, D. J. Giesen, C. J. Cramer
+# and D. G. Truhlar, version of July 9, 1999, updated January 6, 2026,
+# https://comp.chem.umn.edu/solvation/mnsddb.pdf, by whose values the SMD model is defined.
+# words                       epsilon  n       alpha  beta  gamma   phi    psi
+water,h2o                     78.355   1.3328  0.82   0.35  103.62  0.000  0.000
+acetonitrile,mecn,ch3cn       35.688   1.3442  0.07   0.32  41.25   0.000  0.000
+methanol,meoh,ch3oh           32.613   1.3288  0.43   0.47  31.77   0.000  0.000
+ethanol,etoh                  24.852   1.3611  0.37   0.48  31.62   0.000  0.000
+dmso,dimethylsulfoxide        46.826   1.4783  0.00   0.88  61.78   0.000  0.000
+chloroform,chcl3              4.7113   1.4459  0.15   0.02  38.39   0.000  0.750
+dcm,dichloromethane,ch2cl2    8.93     1.4242  0.10   0.05  39.15   0.000  0.667
+toluene,phme                  2.3741   1.4961  0.00   0.14  40.2    0.857  0.000
+benzene,phh                   2.2706   1.5011  0.00   0.14  40.62   1.000  0.000
+thf,tetrahydrofuran           7.4257   1.4050  0.00   0.48  39.44   0.000  0.000
+hexane,nhexane                1.8819   1.3749  0.00   0.00  25.75   0.000  0.000
+cyclohexane                   2.0165   1.4266  0.00   0.00  35.48   0.000  0.000
+acetone                       20.493   1.3588  0.04   0.49  33.77   0.000  0.000
+dmf,dimethylformamide         37.219   1.4305  0.00   0.74  49.56   0.000  0.000
+carbontetrachloride,ccl4      2.2280   1.4601  0.00   0.00  38.04   0.000  0.800
+diethylether,ether,et2o       4.2400   1.3526  0.00   0.41  23.96   0.000  0.000
+dioxane,14dioxane             2.2099   1.4224  0.00   0.64  47.14   0.000  0.000
+nitrobenzene                  34.809   1.5562  0.00   0.28  57.54   0.667  0.000
+pyridine                      12.978   1.5095  0.00   0.52  52.62   0.833  0.000

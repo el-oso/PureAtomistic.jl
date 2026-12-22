@@ -6,7 +6,7 @@
     using QuantumEngine, StrictModeTest
     QE = QuantumEngine
     test_layers(
-        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations, QE.Analysis, QE.Dynamics),
+        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.Solvation, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations, QE.Analysis, QE.Dynamics),
         QE.Errors => (),
         QE.Units => (),
         QE.System => (QE.Units,),
@@ -16,9 +16,10 @@
         QE.Integrals => (QE.Integrals.Special, QE.Basis, QE.System, QE.Errors),
         QE.Integrals.Special => (),
         QE.DFT => (QE.Integrals, QE.Basis, QE.System, QE.Units, QE.Errors),
-        QE.SCF => (QE.Errors, QE.DFT, QE.Integrals),
+        QE.Solvation => (QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Units, QE.Errors),
+        QE.SCF => (QE.Errors, QE.Solvation, QE.DFT, QE.Integrals),
         QE.Correlation => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Errors),
-        QE.Gradients => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Errors),
+        QE.Gradients => (QE.SCF, QE.Solvation, QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Errors),
         QE.Geometry => (QE.Gradients, QE.SCF, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Vibrations => (QE.Geometry, QE.Gradients, QE.SCF, QE.DFT, QE.Integrals, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Analysis => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),

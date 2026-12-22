@@ -21,9 +21,9 @@ const SCF_KEYS = [
     "population", "kpoints", "kpath", "use_dmft", "dmft_options", "dmft",
 ]
 const DMFT_KEYS = ["temperature", "n_matsubara", "n_bath", "u_map", "j_map"]
-const SOLVATION_KEYS = ["model", "pcm", "smd", "solvent", "grid_order", "probe_radius", "epsilon", "radii_scaling", "surface"]
-const SMD_KEYS = ["model", "pcm", "smd", "solvent", "grid_order", "probe_radius"]
-const PCM_KEYS = ["model", "pcm", "smd", "epsilon", "radii_scaling", "grid_order", "surface"]
+const SOLVATION_KEYS = ["model", "pcm", "smd", "solvent", "grid_order", "probe_radius", "epsilon", "radii_scaling", "surface", "switching"]
+const SMD_KEYS = ["model", "pcm", "smd", "solvent", "grid_order", "probe_radius", "switching"]
+const PCM_KEYS = ["model", "pcm", "smd", "epsilon", "radii_scaling", "grid_order", "surface", "switching"]
 const ONIOM_KEYS = ["high", "low", "model_atoms", "model_charge", "model_multiplicity"]
 const TDDFT_KEYS = ["num_states", "method", "soc", "triplets"]
 const EXPORT_KEYS = ["molden", "cube", "wfx"]
@@ -506,6 +506,12 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
     kind == NoSolvation && return nothing
     grid = _suint(w, _at(s, "grid_order"))
     grid_order = isnothing(grid) ? 110 : grid
+    a = _at(s, "switching")
+    switching = HardCut
+    if _sstring(w, a)
+        x = switching_word(a.node.s)
+        isnothing(x) ? _unknown_word(w, a, :yaml_unknown_value, accepted_switchings()) : (switching = x)
+    end
     if kind == SMD
         a = _at(s, "solvent")
         solvent = WATER
@@ -515,7 +521,7 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
         end
         r = _sfloat(w, _at(s, "probe_radius"))
         probe = isnothing(r) ? 0.4 * ANGSTROM_TO_BOHR : r * ANGSTROM_TO_BOHR
-        d.solvation = SolvationSpec(; model = SMD, solvent, grid_order, probe_radius = probe)
+        d.solvation = SolvationSpec(; model = SMD, solvent, grid_order, probe_radius = probe, switching)
         return nothing
     end
     e = _sfloat(w, _at(s, "epsilon"))
@@ -527,7 +533,7 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
         isnothing(x) ? _unknown_word(w, a, :yaml_unknown_surface, accepted_surfaces()) : (surface = x)
     end
     d.solvation = SolvationSpec(;
-        model = PCM, epsilon = isnothing(e) ? 78.39 : e, radii_scaling = isnothing(r) ? 1.2 : r, grid_order, surface,
+        model = PCM, epsilon = isnothing(e) ? 78.39 : e, radii_scaling = isnothing(r) ? 1.2 : r, grid_order, surface, switching,
     )
     return nothing
 end

@@ -2,21 +2,41 @@
 # may use for each, and the reader of the table file shipped in `data/solvents/solvents.txt`.
 
 """
-    Solvent(name::Symbol, epsilon::Real)
+    Solvent(name::Symbol, epsilon, n, alpha, beta, gamma, phi, psi)
 
 A solvent as a record of its properties: its `name`, the first of its words in the solvent table,
-and its static dielectric constant `epsilon`, which must exceed 1. Two solvents are equal when
-every field is equal.
+its static dielectric constant `epsilon`, which must exceed 1, and the other descriptors of the SMD
+model: the refractive index `n` (at least 1), Abraham's hydrogen-bond acidity `alpha` and basicity
+`beta`, the surface tension `gamma` in cal mol⁻¹ Å⁻², and the fractions of its non-hydrogen atoms that are
+aromatic carbon, `phi`, and F, Cl or Br, `psi`. Two solvents are equal when every field is equal. Throws
+an `ArgumentError` for a value outside its range (`alpha`, `beta` and `gamma` are finite and not
+negative, `phi` and `psi` lie between 0 and 1).
 """
 struct Solvent
     name::Symbol
     epsilon::Float64
-    function Solvent(name, epsilon)
+    n::Float64
+    alpha::Float64
+    beta::Float64
+    gamma::Float64
+    phi::Float64
+    psi::Float64
+    function Solvent(name, epsilon, n, alpha, beta, gamma, phi, psi)
         epsilon > 1 ||
             throw(ArgumentError("input: dielectric constant of `$(name)` must exceed 1, got $(epsilon)"))
-        return new(name, epsilon)
+        1 <= n < Inf || throw(ArgumentError("input: refractive index of `$(name)` must be at least 1, got $(n)"))
+        for (what, x) in (("alpha", alpha), ("beta", beta), ("gamma", gamma))
+            0 <= x < Inf || throw(ArgumentError("input: $(what) of `$(name)` must be finite and not negative, got $(x)"))
+        end
+        for (what, x) in (("phi", phi), ("psi", psi))
+            0 <= x <= 1 || throw(ArgumentError("input: $(what) of `$(name)` must be between 0 and 1, got $(x)"))
+        end
+        return new(name, epsilon, n, alpha, beta, gamma, phi, psi)
     end
 end
+
+# The descriptors of a row of the table file, in order.
+const _SOLVENT_FIELDS = ("dielectric constant", "refractive index", "alpha", "beta", "gamma", "phi", "psi")
 
 # Whether `s` is one or more bytes of a-z and 0-9.
 function _solvent_word_ok(s::AbstractString)
@@ -102,8 +122,8 @@ end
 """
     parse_solvents(text::AbstractString; source::AbstractString = "solvents") -> Vector{SolventRow}
 
-Reads a solvent table: one row per line, `word[,word...]`, whitespace, then the dielectric
-constant. Text from `#` to the end of the line, blank lines and a trailing `\\r` are ignored. A bad
+Reads a solvent table: one row per line, `word[,word...]`, whitespace, then the seven
+descriptors of [`Solvent`](@ref) in its order. Text from `#` to the end of the line, blank lines and a trailing `\\r` are ignored. A bad
 line is an `InputError` naming `source` and the line; the rows must also pass [`check_solvents`](@ref).
 """
 function parse_solvents(text::AbstractString; source::AbstractString = "solvents")
@@ -115,16 +135,20 @@ function parse_solvents(text::AbstractString; source::AbstractString = "solvents
         line = strip(first(eachsplit(raw, '#')))
         isempty(line) && continue
         fields = split(line)
-        length(fields) == 2 || throw(InputError(src, n, "solvents: expected words and a dielectric constant"))
-        t = String(fields[2])
-        eps = Parsers.tryparse(Float64, t)
-        isnothing(eps) && throw(InputError(src, n, "solvents: dielectric constant `$(t)` is not a number"))
+        length(fields) == 8 || throw(InputError(src, n, "solvents: expected words and 7 descriptors"))
+        x = Float64[]
+        for (what, field) in zip(_SOLVENT_FIELDS, view(fields, 2:8))
+            t = String(field)
+            y = Parsers.tryparse(Float64, t)
+            isnothing(y) && throw(InputError(src, n, "solvents: $(what) `$(t)` is not a number"))
+            push!(x, y)
+        end
         words = String[]
         for w in eachsplit(fields[1], ',')
             push!(words, String(w))
         end
         try
-            push!(rows, SolventRow(words, Solvent(Symbol(words[1]), eps)))
+            push!(rows, SolventRow(words, Solvent(Symbol(words[1]), x[1], x[2], x[3], x[4], x[5], x[6], x[7])))
         catch e
             e isa ArgumentError || rethrow()
             msg = e.msg::String
@@ -147,6 +171,13 @@ The rows of the table `data/solvents/solvents.txt`, in file order. The same vect
 every call; it must not be modified.
 """
 shipped_solvents() = SHIPPED_SOLVENTS
+
+"""
+    solvent_table() -> Dict{String, Solvent}
+
+The solvents of [`shipped_solvents`](@ref) by name, in a new dictionary.
+"""
+solvent_table() = Dict{String, Solvent}(String(r.solvent.name) => r.solvent for r in shipped_solvents())
 
 """
     solvent_index(w::AbstractString, solvents::AbstractVector{SolventRow} = shipped_solvents()) -> Int
