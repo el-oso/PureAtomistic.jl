@@ -251,7 +251,7 @@ The direct RPA correlation energy on the orbitals of a converged run, Hartree–
 [`drpa_energy!`](@ref) on a new [`DRPAWorkspace`](@ref) with `nquad` frequencies and `nworkers`, closed
 afterwards. `mo` is one [`MOIntegrals`](@ref) for a restricted result and the tuple of the α and β
 integrals for an unrestricted one, as for [`mp2`](@ref), whose errors it throws. An `ArgumentError` for a
-restricted open-shell result, and when the buffers, `naux² + 20 20 12 61 79 80 81 399 33 98 100 204 250 395 398 400 701_RPA_BLOCK) naux` numbers per worker, need more than `memory_limit_bytes`.
+restricted open-shell result, and when the buffers, `naux² + $(_RPA_BLOCK) naux` numbers per worker, need more than `memory_limit_bytes`.
 """
 function drpa(
         scf::SCFResult{RestrictedReference, 1, T}, mo::MOIntegrals{T}; frozen::FrozenCore, nquad::Int = 20, nworkers::Int = 1,
