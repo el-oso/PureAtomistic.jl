@@ -37,6 +37,8 @@ Base.expm1(::Taylor)
 Base.log(::Taylor)
 Base.log1p(::Taylor)
 Base.atan(::Taylor)
+Base.sin(::Taylor)
+Base.asinh(::Taylor)
 PureTaylor.compose
 ```
 
@@ -67,4 +69,17 @@ fast_log1p
 fast_exp
 fast_expm1
 fast_atan
+fast_asinh
+```
+
+## Special functions
+
+Base has none of these. They take floats and Taylor numbers; call them as `PureTaylor.erf`, and so on.
+
+```@docs
+PureTaylor.erf
+PureTaylor.expint_e1
+PureTaylor.lambertw
+PureTaylor.dilog
+PureTaylor.besseli0
 ```

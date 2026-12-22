@@ -1,0 +1,5 @@
+[spin]
+jloc_s = "attenuation_erf(a_loc_s)"
+j1_s = "attenuation_erf(a_dme_s)"
+j2_s = "attenuation_j2(a_dme_s)"
+j3_s = "attenuation_j3(a_dme_s)"

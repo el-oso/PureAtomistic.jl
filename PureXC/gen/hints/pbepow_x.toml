@@ -1,0 +1,7 @@
+[define]
+rest = "-expm1(100 * log1p(-kappa / (kappa + 100 * mu * s^2)))"
+F = "1 + mu * s^2 * rest"
+[limit.rest]
+variable = "s"
+switch = "1//100"
+series = "1 - y^100"

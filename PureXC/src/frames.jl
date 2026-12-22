@@ -175,7 +175,7 @@ file, such as `omega`; any other name throws an `ArgumentError`. A weighted sum 
 @inline function math_functional(v::Val, ::Type{T} = Float64; kw...) where {T}
     T <: Taylor && _throw_math_taylor(T)
     _math_file(v)
-    o = NamedTuple(kw)
+    o = values(kw)
     all(k -> k in _math_external(v), keys(o)) || _throw_math_parameter(keys(o), _math_external(v))
     return _math_build(v, T, o)
 end
@@ -246,6 +246,11 @@ xc_derivatives(f::RangeSeparatedHybrid, k::Val, x::Vararg{Any, N}) where {N} = x
 xc_outputs(f::RangeSeparatedHybrid, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} = xc_outputs(f.semilocal, k, ρ, x...)
 xc_evaluate!(out::NamedTuple, f::RangeSeparatedHybrid, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} =
     xc_evaluate!(out, f.semilocal, k, ρ, x...)
+
+nlc_parameters(f::RangeSeparatedHybrid) = nlc_parameters(f.semilocal)
+nlc_parameters(f::Union{MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, MathLaplacian{name, T}}) where {name, T} = _math_nlc(nonlocal_term(f), T)
+_math_nlc(::Nothing, ::Type{T}) where {T} = (zero(T), zero(T))
+_math_nlc(t::NonlocalCorrelation, ::Type) = nlc_parameters(t)
 
 # The functional that a weighted sum takes as its term.
 @inline _math_semilocal(f::AbstractFunctional) = f

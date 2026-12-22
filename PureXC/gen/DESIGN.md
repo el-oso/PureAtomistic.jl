@@ -1,0 +1,131 @@
+# From math files to functionals
+
+`gen/convert.jl` reads every file of `math/` (format: `math/FORMAT.md`) and writes one file of methods per math
+file into `src/generated/<family>/<name>.jl`, with an index `src/generated/generated.jl`. The generated files hold
+formulas and numbers alone. Everything else is written once, by hand, in `src/frames.jl`: types, threshold rules,
+spin, seeds, drivers, the Laplacian, potentials, and the functions the formulas call.
+
+## What a generated file contains
+
+| method | content |
+|---|---|
+| `_math_file`, `_math_external`, `_math_defaults` | per functional and variant: its file, settable names, parameters and arrays, in Float64 and BigFloat |
+| `_math_constants` | the numbers the formulas use, rounded once from 512 bits |
+| `_math_construct` | values derived from the parameters, the components, and the functional |
+| `_math_channel(f, s)` | energy per volume of one spin channel and the `[spin]` values the total part needs |
+| `_math_total(f, p, a, b)` | the rest of the energy per volume, once for ζ = 0 and once polarized |
+| `_math_value(f, args...)` | the result of a short frame at given arguments, only if another file calls it |
+| `_math_potential`, `_math_potential_of` | a potential per channel or for both spins |
+| `_math_shape`, `kind`, `_math_exchange_terms`, `nonlocal_term` | traits, exact exchange, nonlocal term |
+
+A user reaches a functional by `math_functional(Val(:name), T; omega = …)`, where only the names in `external` are
+accepted. The table is `MATH_FUNCTIONALS`.
+
+## Frames and types
+
+The type follows from the inputs a file and its components use: `MathLDA`, `MathGGA`, `MathMGGA`, `MathLaplacian`,
+subtypes of the package's abstract types, so that the contract of `src/contracts.jl`, the point layer, the array layer
+and `XC` serve them unchanged. The type parameter `name` is that of the file. The shape says how the energy is put
+together and picks the driver:
+
+| shape | frames | polarized derivatives |
+|---|---|---|
+| `_ChannelSum` | `lda_x`, `gga_x`, `gga_k`, `mgga_x`, `general` with spin keys only | one series per channel, merged, as `pbe_x` and `tpss_x` |
+| `_ReducedTotal` | `gga_c`, `general` of n, ζ, σ, τ | series in (n_α, n_β, σ, τ), spread, as `p86_c` and `scan_c` |
+| `_JointTotal` | `lda_c`, any other total energy | one series in all inputs |
+| `_ChannelsAndTotal` | `general` with both parts | one series in all inputs, as `wb97x_d` |
+
+`mix` becomes an `XC` of its components where they are all LDAs and GGAs or all meta-GGAs. Otherwise (a meta-GGA beside a
+GGA, a Laplacian) it is one joint functional.
+
+- **Restricted.** The total part is generated a second time with ζ = 0 and both channels equal folded into the
+  expressions, so the closed-shell code has no spin factors.
+- **ζ.** `1 ± zeta` and `1 - zeta^m` (m = 2, 4, 6, 8, 12, 16) are replaced by factors formed from the channels
+  (`_zeta_parts`). Non-integer and negative powers and logarithms of `1 ± zeta` use the factor kept at or above ε_ζ.
+- **Thresholds.** n_thr = 1e-15, σ_thr = n_thr^(4/3), ε_ζ = eps(Float64), τ_thr = 1e-20 and σ ≤ 8nτ, the rules of the
+  hand-written functionals. A file with `[thresholds]` is refused.
+- **Float32.** Parameters are held in Float64 and every order is evaluated in Float64 (`_float32_max_order` = −1).
+
+## Variants, parameters, arrays
+
+Variants of one file differ in the values of `f.params` alone and share the compiled code. A value that depends on
+parameters only, named or not, is computed in the constructor and stored beside them. Arrays are tuples: `poly` is
+Horner's rule and `legendre` its recurrence on a univariate series composed once. Arrays that hold integers ≥ 0 and
+are used as exponents only are tuples of `Int`, and their powers are products.
+
+## Components
+
+An unchanged component that PureXC has by hand (`KERNELS`) is that functional. One with changed parameters, or called
+with arguments, comes from its math file. The correlations of r_s and ζ can be called in both cases. A component's
+channel value is its energy in the gas of that channel alone, zero for a channel at or below n_thr.
+`n * c - c_a - c_b` with PW92 becomes `_component_opposite`, which does not cancel. Replaced inputs give the component
+its own point. A component with parameters is rebuilt from those of the functional that holds it.
+
+## Exact exchange and nonlocal correlation
+
+`exact_exchange_terms(f)` gives each term as (α, β, ω) with its kind, and `exact_exchange` and `exx_fraction` give the
+older forms where they exist. A range-separated `mix` is a `RangeSeparatedHybrid`: the `XC` and its terms. `vv10` is
+the `VV10Correlation` that `nonlocal_term` returns. For `rvv10` the semilocal part is generated and `nonlocal_term`
+throws.
+
+## The Laplacian
+
+`AbstractLaplacianMGGA` is a type beside `AbstractMGGA`, not below it. It has its own methods of `xc_derivatives`,
+`xc_evaluate!`, `xc_outputs` and the checks, for the inputs (ρ, σ, lapl, τ). No method of the other families changes,
+and their code stays as it is. The only shared function that is edited is the name pattern in
+`CodeGen.mirror_permutation`. The array loop is a plain loop over points.
+
+## Potentials, roots, integrals
+
+A file with `spin_potential` or `potential` gives a `MathPotential`, which is no `AbstractFunctional` and is evaluated
+by `xc_potential` at order 0 only. `root` is solved in plain numbers inside its bracket. K Newton steps on the series
+with the slope at the value then give K correct orders, with no derivative written by hand. `integral` is a
+trapezoidal rule after a doubly exponential substitution, with a fixed number of points per precision.
+
+## Hints
+
+`gen/hints/<name>.toml` changes the form of a formula, never its value. Tables `[constants]`, `[spin]`, `[define]` and
+`[result]` replace or add entries. `[limit.<entry>]` gives an expansion:
+
+```toml
+[limit.F]
+variable = "s"
+switch = "1//100"
+series = "1 + mu * s^2 - alpha * s^4"
+```
+
+The entry is the series for s < switch (`side = "above"`: for s > switch) and its own expression elsewhere, evaluated
+with the variable held at the switch, so that the branch not taken stays finite. Hints may call `attenuation_erf(a)`,
+`attenuation_yukawa(a)`, `attenuation_j2(a)` and `attenuation_j3(a)` of `src/attenuation.jl`, a = ω/(2k), which hold
+the series at large a. The converter tests compare a hinted result with the plain one in BigFloat.
+
+## Not generated
+
+The converter names the file and goes on with the others. These cases stop a file:
+
+- a component that has neither a math file nor a hand-written functional, or that is itself not generated;
+- the Airy functions, which PureTaylor does not have (no file uses them);
+- a channel value or a call of a component with replaced inputs, and a component's energy inside `[spin]`;
+- a call of a component of frame `mix`, or of `general` with other results than an energy per particle;
+- a constant that needs a function Base lacks in BigFloat and is used where a number is required;
+- `[thresholds]`; a potential from total inputs that uses `[spin]`.
+
+An `XC` cannot hold a functional of the Laplacian, and `xc_potential` has no array form.
+
+## Reference rows
+
+The nightly test compares with stored numbers, `math/rows/<name>.toml`, one file per functional or variant:
+
+```toml
+[closed]
+e = ["-0.41", "-0.12"]
+vrho = ["-0.55", "-0.31"]
+[open]
+e = ["-0.40", "-0.11"]
+vrho = ["-0.60", "-0.50", "-0.33", "-0.29"]
+```
+
+`math/rows/points.toml` holds the points once, in the same two tables with the keys `rho`, `sigma`, `lapl` and `tau`. A
+key is a list of decimal strings, the components of a point together (1, 1, 1, 1 closed; 2, 3, 2, 2 open), and in a
+functional's file in the order of the fields of `xc_derivatives`; `e` is per particle. Orders 0 and 1 are
+enough, and second derivatives are compared where given. Four closed and four open points above every threshold suffice.

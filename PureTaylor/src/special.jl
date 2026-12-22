@@ -43,7 +43,7 @@ cosh(a::Taylor{N, K, M, T}) where {N, K, M, T} = _circular_series(a, sinh(value(
 end
 
 @inline function _riccati_series(a::Taylor{N, K, M, T}, y0::T, y1::T, σ::T) where {N, K, M, T}
-    K == 0 && return compose(a, (y0,), one(T))
+    iszero(K) && return compose(a, (y0,), one(T))
     return compose(a, _riccati((y0, y1), σ, Val(K - 1)), one(T))
 end
 
@@ -71,7 +71,7 @@ end
 
 # The series of value v whose derivative has the coefficients of `_quadratic_power`, times s = ±1.
 @inline _antiderivative(a::Taylor{N, K, M, T}, v::T, s::T, q) where {N, K, M, T} =
-    compose(a, ntuple(i -> i == 1 ? v : s * q[i - 1][2] / T(i - 1), Val(K + 1)), one(T))
+    compose(a, ntuple(i -> isone(i) ? v : s * q[i - 1][2] / T(i - 1), Val(K + 1)), one(T))
 
 @inline function _asinh_series(a::Taylor{N, K, M, T}, v::T) where {N, K, M, T}
     x = value(a)
@@ -191,7 +191,7 @@ end
     x = value(a)
     g = s * 2 * exp(-x * x) / sqrt(convert(T, π))
     u = _recurrence((w, k) -> (w[2], -2 * (x * w[2] + w[1]) / T(k)), (zero(T), g), Val(K))
-    return compose(a, ntuple(i -> i == 1 ? v : u[i - 1][2] / T(i - 1), Val(K + 1)), one(T))
+    return compose(a, ntuple(i -> isone(i) ? v : u[i - 1][2] / T(i - 1), Val(K + 1)), one(T))
 end
 erf(a::Taylor{N, K, M, T}) where {N, K, M, T} = _gauss_antiderivative(a, erf(value(a)), one(T))
 erfc(a::Taylor{N, K, M, T}) where {N, K, M, T} = _gauss_antiderivative(a, erfc(value(a)), -one(T))
@@ -201,7 +201,7 @@ function erfcx(a::Taylor{N, K, M, T}) where {N, K, M, T}
     x = value(a)
     x > _ERF_SWITCH && return compose(a, _erfcx_coefficients(x, Val(K)), one(T))
     q = 2 / sqrt(convert(T, π))
-    c = _recurrence((w, k) -> (w[2], (2 * (x * w[2] + w[1]) - (k == 1 ? q : zero(T))) / T(k)), (zero(T), erfcx(x)), Val(K))
+    c = _recurrence((w, k) -> (w[2], (2 * (x * w[2] + w[1]) - (isone(k) ? q : zero(T))) / T(k)), (zero(T), erfcx(x)), Val(K))
     return compose(a, ntuple(i -> c[i][2], Val(K + 1)), one(T))
 end
 
@@ -266,7 +266,7 @@ function lambertw(x::T) where {T <: AbstractFloat}
     for _ in 1:7
         d = 1 + w
         p = w - x * exp(-w)
-        w = d == 0 ? w : w - p / (d - (w + 2) * p / (2 * d))
+        w = iszero(d) ? w : w - p / (d - (w + 2) * p / (2 * d))
     end
     return w
 end
@@ -328,10 +328,10 @@ dilog(a::Taylor) = _through(_dilog, a)
 @inline function _besseli(x, ::Val{ν}) where {ν}
     T = typeof(value(x))
     m = precision(T) ÷ 2 + ceil(Int, sqrt(2 * precision(T) * Float64(abs(value(x))))) + 2
-    s = (exp(x) + (ν == 0 ? 1 : -1) * exp(-x)) / 2
+    s = (exp(x) + (iszero(ν) ? 1 : -1) * exp(-x)) / 2
     for j in 1:(m - 1)
         c = cospi(T(j) / T(m))
-        s += exp(x * c) * (ν == 0 ? one(T) : c)
+        s += exp(x * c) * (iszero(ν) ? one(T) : c)
     end
     return s / T(m)
 end
@@ -346,7 +346,7 @@ end
     s = exp(-x) / 2
     for j in 1:ceil(Int, top / h)
         c = cosh(T(j) * h)
-        s += exp(-x * c) * (ν == 0 ? one(T) : c)
+        s += exp(-x * c) * (iszero(ν) ? one(T) : c)
     end
     return s * h
 end
