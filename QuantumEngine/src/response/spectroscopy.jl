@@ -54,13 +54,13 @@ const _SPECTRA = ("ir", "raman", "pes", "uv", "ecd")
 
 # The run by the type of the input's method, as `_tddft_run`.
 _spectroscopy_run(::AbstractMethod, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String) =
-    throw(NotImplemented("10 §input", @msg("response: the spectra of an input file are built for Hartree–Fock, not for the method $(lowercase(string(Symbol(inp.method.kind))))")))
+    throw(NotImplemented("10 §input", @msg("response: the spectra of an input file are built for Hartree–Fock and Kohn–Sham methods, not for the method $(lowercase(string(Symbol(inp.method.kind))))")))
 function _spectroscopy_run(m::WithSolvation, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
     m.options.model === :none ||
         throw(NotImplemented("10 §solvent", "response: excited states in a solvent are not built: they need the response of the solvent's electrons alone"))
     return _spectroscopy_run(m.method, ev, inp, mol, logfile)
 end
-function _spectroscopy_run(m::HartreeFock, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+function _spectroscopy_run(m::Union{HartreeFock, KohnShamWord}, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
     _check_scf_hessian(ev, mol)
     bs = build_basis(mol, ev.basis, Float64)
     method = _method_for(m, mol, ev.aux, Float64)
@@ -123,7 +123,7 @@ of `<base>`, `<base>.<kind>_peaks.csv` holds the lines and `<base>.<kind>_curve.
 oracle's layout, grids and line widths. Vibrational circular dichroism and Raman optical activity are not computed, and the log says so.
 
 The files are written when every result is there, over those of an earlier run. Throws, before anything is computed, an `ArgumentError` for another run mode, for no states, for another
-`tddft_method` than `tda`, for `tddft_triplets`, for smearing and for an output that would overwrite the input, and `NotImplemented` for `run nmr`, for `compute_soc`, for a method other than Hartree–Fock and for a
+`tddft_method` than `tda`, for `tddft_triplets`, for smearing and for an output that would overwrite the input, and `NotImplemented` for `run nmr`, for `compute_soc`, for a double hybrid, for a method other than Hartree–Fock and Kohn–Sham and for a
 solvent; and, before the self-consistent field, an `ArgumentError` when the matrices or the fitted integrals do not fit below `memory_limit_bytes`.
 """
 function spectroscopy_from_input(path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000)
