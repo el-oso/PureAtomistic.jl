@@ -1,0 +1,318 @@
+batch = 4
+files = 48
+ids = 75
+
+[[file]]
+path = "gga/pbe_c"
+functionals = [
+  { name = "pbeint_c", libxc = "gga_c_pbeint", id = 62, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "pbe_sol_c", libxc = "gga_c_pbe_sol", id = 133, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "xpbe_c", libxc = "gga_c_xpbe", id = 136, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "pbe_jrgx_c", libxc = "gga_c_pbe_jrgx", id = 138, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "rge2_c", libxc = "gga_c_rge2", id = 143, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "apbe_c", libxc = "gga_c_apbe", id = 186, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "pbefe_c", libxc = "gga_c_pbefe", id = 258, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "pbe_mol_c", libxc = "gga_c_pbe_mol", id = 272, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "pbe_gaussian_c", libxc = "gga_c_pbe_gaussian", id = 322, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "tm_pbe_c", libxc = "gga_c_tm_pbe", id = 560, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "gga/tw1_k"
+functionals = [
+  { name = "tw1_k", libxc = "gga_k_tw1", id = 187, bucket = "GGA_K_TW(4)" },
+  { name = "tw2_k", libxc = "gga_k_tw2", id = 188, bucket = "GGA_K_TW(4)" },
+  { name = "tw3_k", libxc = "gga_k_tw3", id = 189, bucket = "GGA_K_TW(4)" },
+  { name = "tw4_k", libxc = "gga_k_tw4", id = 190, bucket = "GGA_K_TW(4)" },
+]
+
+[[file]]
+path = "mgga/bj06_x"
+functionals = [
+  { name = "bj06_x", libxc = "mgga_x_bj06", id = 207, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+  { name = "tb09_x", libxc = "mgga_x_tb09", id = 208, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+  { name = "rpp09_x", libxc = "mgga_x_rpp09", id = 209, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/gdme_nv_x"
+functionals = [
+  { name = "gdme_nv_x", libxc = "mgga_x_gdme_nv", id = 687, bucket = "GDME-type" },
+  { name = "gdme_0_x", libxc = "mgga_x_gdme_0", id = 689, bucket = "GDME-type" },
+  { name = "gdme_kos_x", libxc = "mgga_x_gdme_kos", id = 690, bucket = "GDME-type" },
+]
+
+[[file]]
+path = "gga/n12_c"
+functionals = [
+  { name = "n12_sx_c", libxc = "gga_c_n12_sx", id = 79, bucket = "N12/SOGGA11-type(GGA series)" },
+  { name = "n12_c", libxc = "gga_c_n12", id = 80, bucket = "N12/SOGGA11-type(GGA series)" },
+]
+
+[[file]]
+path = "gga/n12_x"
+functionals = [
+  { name = "n12_sx_x", libxc = "hyb_gga_x_n12_sx", id = 81, bucket = "N12/SOGGA11-type(GGA series)" },
+  { name = "n12_x", libxc = "gga_x_n12", id = 82, bucket = "N12/SOGGA11-type(GGA series)" },
+]
+
+[[file]]
+path = "gga/sogga11_c"
+functionals = [
+  { name = "sogga11_c", libxc = "gga_c_sogga11", id = 152, bucket = "N12/SOGGA11-type(GGA series)" },
+  { name = "sogga11_x_c", libxc = "gga_c_sogga11_x", id = 159, bucket = "N12/SOGGA11-type(GGA series)" },
+]
+
+[[file]]
+path = "gga/sogga11_x"
+functionals = [
+  { name = "sogga11_x", libxc = "gga_x_sogga11", id = 151, bucket = "N12/SOGGA11-type(GGA series)" },
+  { name = "sogga11_x_x", libxc = "hyb_gga_x_sogga11_x", id = 426, bucket = "N12/SOGGA11-type(GGA series)" },
+]
+
+[[file]]
+path = "gga/zpbeint_c"
+functionals = [
+  { name = "zpbeint_c", libxc = "gga_c_zpbeint", id = 61, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "zpbesol_c", libxc = "gga_c_zpbesol", id = 63, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "gga/zvpbeint_c"
+functionals = [
+  { name = "zvpbeint_c", libxc = "gga_c_zvpbeint", id = 557, bucket = "PBE-correlation beta/param variants + spin corrections" },
+  { name = "zvpbesol_c", libxc = "gga_c_zvpbesol", id = 558, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "lda/lp_a_xc"
+functionals = [
+  { name = "lp_a_xc", libxc = "lda_xc_lp_a", id = 547, bucket = "LDA single" },
+  { name = "lp_b_xc", libxc = "lda_xc_lp_b", id = 548, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/br89_explicit_x"
+functionals = [
+  { name = "br89_explicit_x", libxc = "mgga_x_br89_explicit", id = 586, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+  { name = "br89_explicit_1_x", libxc = "mgga_x_br89_explicit_1", id = 602, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/br89_x"
+functionals = [
+  { name = "br89_x", libxc = "mgga_x_br89", id = 206, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+  { name = "br89_1_x", libxc = "mgga_x_br89_1", id = 214, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/pc07_k"
+functionals = [
+  { name = "pc07_k", libxc = "mgga_k_pc07", id = 543, bucket = "MGGA_K_PC07(2)" },
+  { name = "pc07_opt_k", libxc = "mgga_k_pc07_opt", id = 634, bucket = "MGGA_K_PC07(2)" },
+]
+
+[[file]]
+path = "mgga/prhg07_2d_x"
+functionals = [
+  { name = "prhg07_2d_x", libxc = "mgga_x_2d_prhg07", id = 210, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+  { name = "prhg07_prp10_2d_x", libxc = "mgga_x_2d_prhg07_prp10", id = 211, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "gga/c09x_x"
+functionals = [
+  { name = "c09x_x", libxc = "gga_x_c09x", id = 158, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/htbs_x"
+functionals = [
+  { name = "htbs_x", libxc = "gga_x_htbs", id = 191, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/oblyp_d_xc"
+functionals = [
+  { name = "oblyp_d_xc", libxc = "gga_xc_oblyp_d", id = 67, bucket = "oB97-D-style (Goerigk-Grimme o*-D)" },
+]
+
+[[file]]
+path = "gga/ol2_x"
+functionals = [
+  { name = "ol2_x", libxc = "gga_x_ol2", id = 183, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/op_b88_c"
+functionals = [
+  { name = "op_b88_c", libxc = "gga_c_op_b88", id = 87, bucket = "OP progressive(4)" },
+]
+
+[[file]]
+path = "gga/op_g96_c"
+functionals = [
+  { name = "op_g96_c", libxc = "gga_c_op_g96", id = 85, bucket = "OP progressive(4)" },
+]
+
+[[file]]
+path = "gga/op_pbe_c"
+functionals = [
+  { name = "op_pbe_c", libxc = "gga_c_op_pbe", id = 86, bucket = "OP progressive(4)" },
+]
+
+[[file]]
+path = "gga/op_pw91_c"
+functionals = [
+  { name = "op_pw91_c", libxc = "gga_c_op_pw91", id = 262, bucket = "OP progressive(4)" },
+]
+
+[[file]]
+path = "gga/op_xalpha_c"
+functionals = [
+  { name = "op_xalpha_c", libxc = "gga_c_op_xalpha", id = 84, bucket = "OP progressive(4)" },
+]
+
+[[file]]
+path = "gga/opbe_d_xc"
+functionals = [
+  { name = "opbe_d_xc", libxc = "gga_xc_opbe_d", id = 65, bucket = "oB97-D-style (Goerigk-Grimme o*-D)" },
+]
+
+[[file]]
+path = "gga/opwlyp_d_xc"
+functionals = [
+  { name = "opwlyp_d_xc", libxc = "gga_xc_opwlyp_d", id = 66, bucket = "oB97-D-style (Goerigk-Grimme o*-D)" },
+]
+
+[[file]]
+path = "gga/pbe_vwn_c"
+functionals = [
+  { name = "pbe_vwn_c", libxc = "gga_c_pbe_vwn", id = 216, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "gga/pbeloc_c"
+functionals = [
+  { name = "pbeloc_c", libxc = "gga_c_pbeloc", id = 246, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "gga/q2d_c"
+functionals = [
+  { name = "q2d_c", libxc = "gga_c_q2d", id = 47, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "gga/spbe_c"
+functionals = [
+  { name = "spbe_c", libxc = "gga_c_spbe", id = 89, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "gga/thakkar_k"
+functionals = [
+  { name = "thakkar_k", libxc = "gga_k_thakkar", id = 523, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/zvpbeloc_c"
+functionals = [
+  { name = "zvpbeloc_c", libxc = "gga_c_zvpbeloc", id = 606, bucket = "PBE-correlation beta/param variants + spin corrections" },
+]
+
+[[file]]
+path = "lda/gombas_c"
+functionals = [
+  { name = "gombas_c", libxc = "lda_c_gombas", id = 24, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/teter93_xc"
+functionals = [
+  { name = "teter93_xc", libxc = "lda_xc_teter93", id = 20, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/tih_xc"
+functionals = [
+  { name = "tih_xc", libxc = "lda_xc_tih", id = 599, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/b97m_v_xc"
+functionals = [
+  { name = "b97m_v_xc", libxc = "mgga_xc_b97m_v", id = 254, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "mgga/gdme_vt_x"
+functionals = [
+  { name = "gdme_vt_x", libxc = "mgga_x_gdme_vt", id = 691, bucket = "GDME-type" },
+]
+
+[[file]]
+path = "mgga/gea2_k"
+functionals = [
+  { name = "gea2_k", libxc = "mgga_k_gea2", id = 627, bucket = "MGGA_K_GEA(2)" },
+]
+
+[[file]]
+path = "mgga/gea4_k"
+functionals = [
+  { name = "gea4_k", libxc = "mgga_k_gea4", id = 628, bucket = "MGGA_K_GEA(2)" },
+]
+
+[[file]]
+path = "mgga/hlta_x"
+functionals = [
+  { name = "hlta_x", libxc = "mgga_x_hlta", id = 698, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/js17_2d_x"
+functionals = [
+  { name = "js17_2d_x", libxc = "mgga_x_2d_js17", id = 609, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/mbr_x"
+functionals = [
+  { name = "mbr_x", libxc = "mgga_x_mbr", id = 716, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/mbrxc_bg_x"
+functionals = [
+  { name = "mbrxc_bg_x", libxc = "mgga_x_mbrxc_bg", id = 696, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/mbrxh_bg_x"
+functionals = [
+  { name = "mbrxh_bg_x", libxc = "mgga_x_mbrxh_bg", id = 697, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/mk00_x"
+functionals = [
+  { name = "mk00_x", libxc = "mgga_x_mk00", id = 230, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/mk00b_x"
+functionals = [
+  { name = "mk00b_x", libxc = "mgga_x_mk00b", id = 243, bucket = "Becke-Roussel (BR89 hole; Laplacian + implicit solve)" },
+]
+
+[[file]]
+path = "mgga/pkzb_c"
+functionals = [
+  { name = "pkzb_c", libxc = "mgga_c_pkzb", id = 239, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/rlda_x"
+functionals = [
+  { name = "rlda_x", libxc = "mgga_x_rlda", id = 688, bucket = "mGGA misc singles" },
+]

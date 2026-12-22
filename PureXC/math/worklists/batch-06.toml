@@ -1,0 +1,341 @@
+batch = 6
+files = 52
+ids = 78
+
+[[file]]
+path = "gga/pbe_x"
+functionals = [
+  { name = "pbe_mol_x", libxc = "gga_x_pbe_mol", id = 49, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbe_tca_x", libxc = "gga_x_pbe_tca", id = 59, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbe_r_x", libxc = "gga_x_pbe_r", id = 102, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbe_sol_x", libxc = "gga_x_pbe_sol", id = 116, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "xpbe_x", libxc = "gga_x_xpbe", id = 123, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbe_jsjr_x", libxc = "gga_x_pbe_jsjr", id = 126, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbek1_vdw_x", libxc = "gga_x_pbek1_vdw", id = 140, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "apbe_x", libxc = "gga_x_apbe", id = 184, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbefe_x", libxc = "gga_x_pbefe", id = 265, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbe_mod_x", libxc = "gga_x_pbe_mod", id = 320, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "pbe_gaussian_x", libxc = "gga_x_pbe_gaussian", id = 321, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/b88_x"
+functionals = [
+  { name = "mb88_x", libxc = "gga_x_mb88", id = 149, bucket = "B88-form variants" },
+  { name = "b88_6311g_x", libxc = "gga_x_b88_6311g", id = 179, bucket = "B88-form variants" },
+  { name = "eb88_x", libxc = "gga_x_eb88", id = 271, bucket = "B88-form variants" },
+  { name = "b88m_x", libxc = "gga_x_b88m", id = 570, bucket = "B88-form variants" },
+]
+
+[[file]]
+path = "mgga/mn12_l_c"
+functionals = [
+  { name = "mn12_sx_c", libxc = "mgga_c_mn12_sx", id = 73, bucket = "MN12/MN15/CF22D-type" },
+  { name = "mn12_l_c", libxc = "mgga_c_mn12_l", id = 74, bucket = "MN12/MN15/CF22D-type" },
+  { name = "mn15_l_c", libxc = "mgga_c_mn15_l", id = 261, bucket = "MN12/MN15/CF22D-type" },
+  { name = "mn15_c", libxc = "mgga_c_mn15", id = 269, bucket = "MN12/MN15/CF22D-type" },
+]
+
+[[file]]
+path = "gga/lambda_oc2_n_x"
+functionals = [
+  { name = "lambda_oc2_n_x", libxc = "gga_x_lambda_oc2_n", id = 40, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "lambda_ch_n_x", libxc = "gga_x_lambda_ch_n", id = 44, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+  { name = "lambda_lo_n_x", libxc = "gga_x_lambda_lo_n", id = 45, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "mgga/mn12_l_x"
+functionals = [
+  { name = "mn12_l_x", libxc = "mgga_x_mn12_l", id = 227, bucket = "MN12/MN15/CF22D-type" },
+  { name = "mn15_l_x", libxc = "mgga_x_mn15_l", id = 260, bucket = "MN12/MN15/CF22D-type" },
+  { name = "mn15_x", libxc = "hyb_mgga_x_mn15", id = 268, bucket = "MN12/MN15/CF22D-type" },
+]
+
+[[file]]
+path = "gga/pw91_x"
+functionals = [
+  { name = "pw91_x", libxc = "gga_x_pw91", id = 109, bucket = "PW91-form" },
+  { name = "pw91_mod_x", libxc = "gga_x_pw91_mod", id = 316, bucket = "PW91-form" },
+]
+
+[[file]]
+path = "lda/chachiyo_lda_c"
+functionals = [
+  { name = "chachiyo_lda_c", libxc = "lda_c_chachiyo", id = 287, bucket = "LDA-C Chachiyo/Karasiev(4)" },
+  { name = "karasiev_c", libxc = "lda_c_karasiev", id = 579, bucket = "LDA-C Chachiyo/Karasiev(4)" },
+]
+
+[[file]]
+path = "lda/chachiyo_mod_c"
+functionals = [
+  { name = "chachiyo_mod_c", libxc = "lda_c_chachiyo_mod", id = 307, bucket = "LDA-C Chachiyo/Karasiev(4)" },
+  { name = "karasiev_mod_c", libxc = "lda_c_karasiev_mod", id = 308, bucket = "LDA-C Chachiyo/Karasiev(4)" },
+]
+
+[[file]]
+path = "mgga/csk1_k"
+functionals = [
+  { name = "csk1_k", libxc = "mgga_k_csk1", id = 629, bucket = "MGGA_K_CSK(4)" },
+  { name = "csk4_k", libxc = "mgga_k_csk4", id = 630, bucket = "MGGA_K_CSK(4)" },
+]
+
+[[file]]
+path = "mgga/csk_loc1_k"
+functionals = [
+  { name = "csk_loc1_k", libxc = "mgga_k_csk_loc1", id = 631, bucket = "MGGA_K_CSK(4)" },
+  { name = "csk_loc4_k", libxc = "mgga_k_csk_loc4", id = 632, bucket = "MGGA_K_CSK(4)" },
+]
+
+[[file]]
+path = "mgga/tm_x"
+functionals = [
+  { name = "tm_x", libxc = "mgga_x_tm", id = 540, bucket = "TM/regTM" },
+  { name = "revtm_x", libxc = "mgga_x_revtm", id = 693, bucket = "TM/regTM" },
+]
+
+[[file]]
+path = "gga/airy_x"
+functionals = [
+  { name = "airy_x", libxc = "gga_x_airy", id = 192, bucket = "Airy-gas(2)" },
+]
+
+[[file]]
+path = "gga/ak13_x"
+functionals = [
+  { name = "ak13_x", libxc = "gga_x_ak13", id = 56, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/b88_2d_x"
+functionals = [
+  { name = "b88_2d_x", libxc = "gga_x_2d_b88", id = 127, bucket = "B88-form variants" },
+]
+
+[[file]]
+path = "gga/bcgp_x"
+functionals = [
+  { name = "bcgp_x", libxc = "gga_x_bcgp", id = 38, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/dk_k"
+functionals = [
+  { name = "dk_k", libxc = "gga_k_dk", id = 516, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/hle16_xc"
+functionals = [
+  { name = "hle16_xc", libxc = "gga_xc_hle16", id = 545, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/lag_x"
+functionals = [
+  { name = "lag_x", libxc = "gga_x_lag", id = 193, bucket = "Airy-gas(2)" },
+]
+
+[[file]]
+path = "gga/lkt_k"
+functionals = [
+  { name = "lkt_k", libxc = "gga_k_lkt", id = 613, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/lspbe_x"
+functionals = [
+  { name = "lspbe_x", libxc = "gga_x_lspbe", id = 168, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/lsrpbe_x"
+functionals = [
+  { name = "lsrpbe_x", libxc = "gga_x_lsrpbe", id = 169, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/mpbe_x"
+functionals = [
+  { name = "mpbe_x", libxc = "gga_x_mpbe", id = 122, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/pbe1w_xc"
+functionals = [
+  { name = "pbe1w_xc", libxc = "gga_xc_pbe1w", id = 173, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/pbe_2d_x"
+functionals = [
+  { name = "pbe_2d_x", libxc = "gga_x_2d_pbe", id = 129, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/pbea_x"
+functionals = [
+  { name = "pbea_x", libxc = "gga_x_pbea", id = 121, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/pbeint_x"
+functionals = [
+  { name = "pbeint_x", libxc = "gga_x_pbeint", id = 60, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/pbepow_x"
+functionals = [
+  { name = "pbepow_x", libxc = "gga_x_pbepow", id = 539, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/pbetrans_x"
+functionals = [
+  { name = "pbetrans_x", libxc = "gga_x_pbetrans", id = 291, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/pearson_k"
+functionals = [
+  { name = "pearson_k", libxc = "gga_k_pearson", id = 511, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/pw91_c"
+functionals = [
+  { name = "pw91_c", libxc = "gga_c_pw91", id = 134, bucket = "PW91-form" },
+]
+
+[[file]]
+path = "gga/q1d_x"
+functionals = [
+  { name = "q1d_x", libxc = "gga_x_q1d", id = 734, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/q2d_x"
+functionals = [
+  { name = "q2d_x", libxc = "gga_x_q2d", id = 48, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/rge2_x"
+functionals = [
+  { name = "rge2_x", libxc = "gga_x_rge2", id = 142, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/rpbe_x"
+functionals = [
+  { name = "rpbe_x", libxc = "gga_x_rpbe", id = 117, bucket = "PBE-form kappa/mu parameter variants (exchange)" },
+]
+
+[[file]]
+path = "gga/vt84f_k"
+functionals = [
+  { name = "vt84f_k", libxc = "gga_k_vt84f", id = 619, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "hyb/dldf_x"
+functionals = [
+  { name = "dldf_x", libxc = "hyb_mgga_x_dldf", id = 36, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "hyb/mn12_sx_x"
+functionals = [
+  { name = "mn12_sx_x", libxc = "hyb_mgga_x_mn12_sx", id = 248, bucket = "MN12/MN15/CF22D-type" },
+]
+
+[[file]]
+path = "lda/lp96_k"
+functionals = [
+  { name = "lp96_k", libxc = "lda_k_lp96", id = 580, bucket = "LDA_K_TF-type" },
+]
+
+[[file]]
+path = "lda/lp_k"
+functionals = [
+  { name = "lp_k", libxc = "lda_k_lp", id = 51, bucket = "LDA_K_TF-type" },
+]
+
+[[file]]
+path = "lda/rae_x"
+functionals = [
+  { name = "rae_x", libxc = "lda_x_rae", id = 549, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/tf_k"
+functionals = [
+  { name = "tf_k", libxc = "lda_k_tf", id = 50, bucket = "LDA_K_TF-type" },
+]
+
+[[file]]
+path = "lda/yukawa_x"
+functionals = [
+  { name = "yukawa_x", libxc = "lda_x_yukawa", id = 641, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/zlp_k"
+functionals = [
+  { name = "zlp_k", libxc = "lda_k_zlp", id = 550, bucket = "LDA_K_TF-type" },
+]
+
+[[file]]
+path = "mgga/cf22d_c"
+functionals = [
+  { name = "cf22d_c", libxc = "mgga_c_cf22d", id = 341, bucket = "MN12/MN15/CF22D-type" },
+]
+
+[[file]]
+path = "mgga/cf22d_x"
+functionals = [
+  { name = "cf22d_x", libxc = "hyb_mgga_x_cf22d", id = 340, bucket = "MN12/MN15/CF22D-type" },
+]
+
+[[file]]
+path = "mgga/eel_x"
+functionals = [
+  { name = "eel_x", libxc = "mgga_x_eel", id = 326, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/mcml_x"
+functionals = [
+  { name = "mcml_x", libxc = "mgga_x_mcml", id = 644, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/regtm_x"
+functionals = [
+  { name = "regtm_x", libxc = "mgga_x_regtm", id = 626, bucket = "TM/regTM" },
+]
+
+[[file]]
+path = "mgga/revtm_c"
+functionals = [
+  { name = "revtm_c", libxc = "mgga_c_revtm", id = 694, bucket = "TM/regTM" },
+]
+
+[[file]]
+path = "mgga/rregtm_c"
+functionals = [
+  { name = "rregtm_c", libxc = "mgga_c_rregtm", id = 391, bucket = "TM/regTM" },
+]
+
+[[file]]
+path = "mgga/tm_c"
+functionals = [
+  { name = "tm_c", libxc = "mgga_c_tm", id = 251, bucket = "TM/regTM" },
+]
+
+[[file]]
+path = "mgga/vt84_x"
+functionals = [
+  { name = "vt84_x", libxc = "mgga_x_vt84", id = 541, bucket = "mGGA misc singles" },
+]

@@ -1,0 +1,316 @@
+batch = 5
+files = 49
+ids = 68
+
+[[file]]
+path = "gga/th1_xc"
+functionals = [
+  { name = "th1_xc", libxc = "gga_xc_th1", id = 154, bucket = "Tozer-Handy-type XC" },
+  { name = "th2_xc", libxc = "gga_xc_th2", id = 155, bucket = "Tozer-Handy-type XC" },
+  { name = "th3_xc", libxc = "gga_xc_th3", id = 156, bucket = "Tozer-Handy-type XC" },
+  { name = "th4_xc", libxc = "gga_xc_th4", id = 157, bucket = "Tozer-Handy-type XC" },
+  { name = "th_fl_xc", libxc = "gga_xc_th_fl", id = 196, bucket = "Tozer-Handy-type XC" },
+  { name = "th_fc_xc", libxc = "gga_xc_th_fc", id = 197, bucket = "Tozer-Handy-type XC" },
+  { name = "th_fcfo_xc", libxc = "gga_xc_th_fcfo", id = 198, bucket = "Tozer-Handy-type XC" },
+  { name = "th_fco_xc", libxc = "gga_xc_th_fco", id = 199, bucket = "Tozer-Handy-type XC" },
+]
+
+[[file]]
+path = "gga/ssb_x"
+functionals = [
+  { name = "ssb_sw_x", libxc = "gga_x_ssb_sw", id = 90, bucket = "SSB(4)+sPBE" },
+  { name = "ssb_x", libxc = "gga_x_ssb", id = 91, bucket = "SSB(4)+sPBE" },
+  { name = "ssb_d_x", libxc = "gga_x_ssb_d", id = 92, bucket = "SSB(4)+sPBE" },
+  { name = "revssb_d_x", libxc = "gga_x_revssb_d", id = 312, bucket = "SSB(4)+sPBE" },
+]
+
+[[file]]
+path = "lda/lda_c_pw"
+functionals = [
+  { name = "ob_pw_c", libxc = "lda_c_ob_pw", id = 14, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+  { name = "pw_rpa_c", libxc = "lda_c_pw_rpa", id = 25, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+  { name = "upw92_c", libxc = "lda_c_upw92", id = 683, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+  { name = "rpw92_c", libxc = "lda_c_rpw92", id = 684, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+]
+
+[[file]]
+path = "gga/ol1_k"
+functionals = [
+  { name = "ol1_k", libxc = "gga_k_ol1", id = 512, bucket = "GGA_K_OL(2)" },
+  { name = "ol2_k", libxc = "gga_k_ol2", id = 513, bucket = "GGA_K_OL(2)" },
+]
+
+[[file]]
+path = "gga/p86vwn_c"
+functionals = [
+  { name = "p86vwn_c", libxc = "gga_c_p86vwn", id = 252, bucket = "P86 variants(3)" },
+  { name = "p86vwn_ft_c", libxc = "gga_c_p86vwn_ft", id = 253, bucket = "P86 variants(3)" },
+]
+
+[[file]]
+path = "hyb/tpssh_xc"
+functionals = [
+  { name = "tpss0_xc", libxc = "hyb_mgga_xc_tpss0", id = 396, bucket = "TPSS variants" },
+  { name = "tpssh_xc", libxc = "hyb_mgga_xc_tpssh", id = 457, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "lda/epc17_c"
+functionals = [
+  { name = "epc17_c", libxc = "lda_c_epc17", id = 328, bucket = "LDA-C electron-proton epc(4)" },
+  { name = "epc17_2_c", libxc = "lda_c_epc17_2", id = 329, bucket = "LDA-C electron-proton epc(4)" },
+]
+
+[[file]]
+path = "lda/epc18_1_c"
+functionals = [
+  { name = "epc18_1_c", libxc = "lda_c_epc18_1", id = 330, bucket = "LDA-C electron-proton epc(4)" },
+  { name = "epc18_2_c", libxc = "lda_c_epc18_2", id = 331, bucket = "LDA-C electron-proton epc(4)" },
+]
+
+[[file]]
+path = "lda/lda_c_pz"
+functionals = [
+  { name = "pz_mod_c", libxc = "lda_c_pz_mod", id = 10, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+  { name = "ob_pz_c", libxc = "lda_c_ob_pz", id = 11, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+]
+
+[[file]]
+path = "gga/cs1_c"
+functionals = [
+  { name = "cs1_c", libxc = "gga_c_cs1", id = 565, bucket = "GGA single c" },
+]
+
+[[file]]
+path = "gga/gg99_x"
+functionals = [
+  { name = "gg99_x", libxc = "gga_x_gg99", id = 535, bucket = "GG99(2)" },
+]
+
+[[file]]
+path = "gga/kgg99_x"
+functionals = [
+  { name = "kgg99_x", libxc = "gga_x_kgg99", id = 544, bucket = "GG99(2)" },
+]
+
+[[file]]
+path = "gga/lg93_x"
+functionals = [
+  { name = "lg93_x", libxc = "gga_x_lg93", id = 113, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/lyp_c"
+functionals = [
+  { name = "tm_lyp_c", libxc = "gga_c_tm_lyp", id = 559, bucket = "TM-LYP/LYP variants" },
+]
+
+[[file]]
+path = "gga/optx_x"
+functionals = [
+  { name = "optx_x", libxc = "gga_x_optx", id = 110, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/p86_c"
+functionals = [
+  { name = "p86_ft_c", libxc = "gga_c_p86_ft", id = 217, bucket = "P86 variants(3)" },
+]
+
+[[file]]
+path = "gga/pbe_erf_gws_c"
+functionals = [
+  { name = "pbe_erf_gws_c", libxc = "gga_c_pbe_erf_gws", id = 657, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "gga/pbe_erf_gws_x"
+functionals = [
+  { name = "pbe_erf_gws_x", libxc = "gga_x_pbe_erf_gws", id = 655, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "gga/regtpss_c"
+functionals = [
+  { name = "regtpss_c", libxc = "gga_c_regtpss", id = 83, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "gga/vsk_k"
+functionals = [
+  { name = "vsk_k", libxc = "gga_k_vsk", id = 518, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "hyb/bn05_xc"
+functionals = [
+  { name = "bn05_xc", libxc = "hyb_lda_xc_bn05", id = 588, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "hyb/cam_lda0_xc"
+functionals = [
+  { name = "cam_lda0_xc", libxc = "hyb_lda_xc_cam_lda0", id = 178, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "hyb/erf_x"
+functionals = [
+  { name = "erf_x", libxc = "hyb_lda_x_erf", id = 653, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "hyb/hyb_pbe_erf_gws_x"
+functionals = [
+  { name = "hyb_pbe_erf_gws_x", libxc = "hyb_gga_x_pbe_erf_gws", id = 656, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "hyb/lc_tmlyp_xc"
+functionals = [
+  { name = "lc_tmlyp_xc", libxc = "hyb_mgga_xc_lc_tmlyp", id = 720, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "hyb/lda0_xc"
+functionals = [
+  { name = "lda0_xc", libxc = "hyb_lda_xc_lda0", id = 177, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "hyb/revtpssh_xc"
+functionals = [
+  { name = "revtpssh_xc", libxc = "hyb_mgga_xc_revtpssh", id = 458, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "hyb/tpss1kcis_xc"
+functionals = [
+  { name = "tpss1kcis_xc", libxc = "hyb_mgga_xc_tpss1kcis", id = 569, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "lda/mcweeny_c"
+functionals = [
+  { name = "mcweeny_c", libxc = "lda_c_mcweeny", id = 551, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/pw_erf_c"
+functionals = [
+  { name = "pw_erf_c", libxc = "lda_c_pw_erf", id = 654, bucket = "erf-GWS PBE short-range (+PW_ERF)" },
+]
+
+[[file]]
+path = "lda/vwn_1_c"
+functionals = [
+  { name = "vwn_1_c", libxc = "lda_c_vwn_1", id = 28, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+]
+
+[[file]]
+path = "lda/vwn_2_c"
+functionals = [
+  { name = "vwn_2_c", libxc = "lda_c_vwn_2", id = 29, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+]
+
+[[file]]
+path = "lda/vwn_3_c"
+functionals = [
+  { name = "vwn_3_c", libxc = "lda_c_vwn_3", id = 30, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+]
+
+[[file]]
+path = "lda/vwn_4_c"
+functionals = [
+  { name = "vwn_4_c", libxc = "lda_c_vwn_4", id = 31, bucket = "LDA-C UEG interpolation variants (PZ/PW/VWN params)" },
+]
+
+[[file]]
+path = "lda/xalpha_c"
+functionals = [
+  { name = "xalpha_c", libxc = "lda_c_xalpha", id = 6, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/ft98_x"
+functionals = [
+  { name = "ft98_x", libxc = "mgga_x_ft98", id = 319, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/hle17_xc"
+functionals = [
+  { name = "hle17_xc", libxc = "mgga_xc_hle17", id = 288, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/otpss_d_xc"
+functionals = [
+  { name = "otpss_d_xc", libxc = "mgga_xc_otpss_d", id = 64, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/pkzb_x"
+functionals = [
+  { name = "pkzb_x", libxc = "mgga_x_pkzb", id = 213, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/regtpss_x"
+functionals = [
+  { name = "regtpss_x", libxc = "mgga_x_regtpss", id = 603, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/revtpss_c"
+functionals = [
+  { name = "revtpss_c", libxc = "mgga_c_revtpss", id = 241, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/revtpss_x"
+functionals = [
+  { name = "revtpss_x", libxc = "mgga_x_revtpss", id = 212, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/rtpss_x"
+functionals = [
+  { name = "rtpss_x", libxc = "mgga_x_rtpss", id = 299, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/sa_tpss_x"
+functionals = [
+  { name = "sa_tpss_x", libxc = "mgga_x_sa_tpss", id = 542, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/tpss_c"
+functionals = [
+  { name = "tpss_gaussian_c", libxc = "mgga_c_tpss_gaussian", id = 323, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/tpss_x"
+functionals = [
+  { name = "modtpss_x", libxc = "mgga_x_modtpss", id = 245, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/tpssloc_c"
+functionals = [
+  { name = "tpssloc_c", libxc = "mgga_c_tpssloc", id = 247, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/tpsslyp1w_xc"
+functionals = [
+  { name = "tpsslyp1w_xc", libxc = "mgga_xc_tpsslyp1w", id = 242, bucket = "TPSS variants" },
+]
+
+[[file]]
+path = "mgga/vsxc_c"
+functionals = [
+  { name = "vsxc_c", libxc = "mgga_c_vsxc", id = 232, bucket = "mGGA misc singles" },
+]

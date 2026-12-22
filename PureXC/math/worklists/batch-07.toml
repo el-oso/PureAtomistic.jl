@@ -1,0 +1,307 @@
+batch = 7
+files = 45
+ids = 79
+
+[[file]]
+path = "hyb/lc_wpbe_xc"
+functionals = [
+  { name = "lrc_wpbeh_xc", libxc = "hyb_gga_xc_lrc_wpbeh", id = 465, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "lrc_wpbe_xc", libxc = "hyb_gga_xc_lrc_wpbe", id = 473, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "lc_wpbe_xc", libxc = "hyb_gga_xc_lc_wpbe", id = 478, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "lc_wpbe_whs_xc", libxc = "hyb_gga_xc_lc_wpbe_whs", id = 486, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "lc_wpbeh_whs_xc", libxc = "hyb_gga_xc_lc_wpbeh_whs", id = 487, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "lc_wpbe08_whs_xc", libxc = "hyb_gga_xc_lc_wpbe08_whs", id = 488, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "whpbe0_xc", libxc = "hyb_gga_xc_whpbe0", id = 615, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "cam_pbeh_xc", libxc = "hyb_gga_xc_cam_pbeh", id = 681, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "gga/hjs_pbe_x"
+functionals = [
+  { name = "hjs_b88_v2_x", libxc = "gga_x_hjs_b88_v2", id = 46, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "hjs_pbe_x", libxc = "gga_x_hjs_pbe", id = 525, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "hjs_pbe_sol_x", libxc = "gga_x_hjs_pbe_sol", id = 526, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "hjs_b88_x", libxc = "gga_x_hjs_b88", id = 527, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "hjs_b97x_x", libxc = "gga_x_hjs_b97x", id = 528, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+]
+
+[[file]]
+path = "mgga/m06l_c"
+functionals = [
+  { name = "m06_hf_c", libxc = "mgga_c_m06_hf", id = 234, bucket = "M05/M06-type" },
+  { name = "m06_c", libxc = "mgga_c_m06", id = 235, bucket = "M05/M06-type" },
+  { name = "revm06_l_c", libxc = "mgga_c_revm06_l", id = 294, bucket = "M05/M06-type" },
+  { name = "revm06_c", libxc = "mgga_c_revm06", id = 306, bucket = "M05/M06-type" },
+  { name = "m06_sx_c", libxc = "mgga_c_m06_sx", id = 311, bucket = "M05/M06-type" },
+]
+
+[[file]]
+path = "hyb/hse03_xc"
+functionals = [
+  { name = "hse03_xc", libxc = "hyb_gga_xc_hse03", id = 427, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "hse06_xc", libxc = "hyb_gga_xc_hse06", id = 428, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "hse12_xc", libxc = "hyb_gga_xc_hse12", id = 479, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "hse12s_xc", libxc = "hyb_gga_xc_hse12s", id = 480, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "mgga/m06l_x"
+functionals = [
+  { name = "revm06_l_x", libxc = "mgga_x_revm06_l", id = 293, bucket = "M05/M06-type" },
+  { name = "revm06_x", libxc = "hyb_mgga_x_revm06", id = 305, bucket = "M05/M06-type" },
+  { name = "m06_hf_x", libxc = "hyb_mgga_x_m06_hf", id = 444, bucket = "M05/M06-type" },
+  { name = "m06_x", libxc = "hyb_mgga_x_m06", id = 449, bucket = "M05/M06-type" },
+]
+
+[[file]]
+path = "mgga/m08_hx_c"
+functionals = [
+  { name = "m11_c", libxc = "mgga_c_m11", id = 76, bucket = "M08/M11-type" },
+  { name = "m08_so_c", libxc = "mgga_c_m08_so", id = 77, bucket = "M08/M11-type" },
+  { name = "m08_hx_c", libxc = "mgga_c_m08_hx", id = 78, bucket = "M08/M11-type" },
+  { name = "revm11_c", libxc = "mgga_c_revm11", id = 172, bucket = "M08/M11-type" },
+]
+
+[[file]]
+path = "lda/hl_c"
+functionals = [
+  { name = "hl_c", libxc = "lda_c_hl", id = 4, bucket = "LDA single" },
+  { name = "gl_c", libxc = "lda_c_gl", id = 5, bucket = "LDA single" },
+  { name = "vbh_c", libxc = "lda_c_vbh", id = 17, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/ksdt_xc"
+functionals = [
+  { name = "ksdt_xc", libxc = "lda_xc_ksdt", id = 259, bucket = "LDA-XC finite-T / param fits" },
+  { name = "corrksdt_xc", libxc = "lda_xc_corrksdt", id = 318, bucket = "LDA-XC finite-T / param fits" },
+  { name = "gdsmfb_xc", libxc = "lda_xc_gdsmfb", id = 577, bucket = "LDA-XC finite-T / param fits" },
+]
+
+[[file]]
+path = "hyb/lcy_pbe_xc"
+functionals = [
+  { name = "lcy_pbe_xc", libxc = "hyb_gga_xc_lcy_pbe", id = 467, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+  { name = "camy_pbeh_xc", libxc = "hyb_gga_xc_camy_pbeh", id = 682, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "lda/ow_c"
+functionals = [
+  { name = "ow_lyp_c", libxc = "lda_c_ow_lyp", id = 573, bucket = "LDA single" },
+  { name = "ow_c", libxc = "lda_c_ow", id = 574, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/m05_c"
+functionals = [
+  { name = "m05_c", libxc = "mgga_c_m05", id = 237, bucket = "M05/M06-type" },
+  { name = "m05_2x_c", libxc = "mgga_c_m05_2x", id = 238, bucket = "M05/M06-type" },
+]
+
+[[file]]
+path = "mgga/m05_x"
+functionals = [
+  { name = "m05_x", libxc = "hyb_mgga_x_m05", id = 438, bucket = "M05/M06-type" },
+  { name = "m05_2x_x", libxc = "hyb_mgga_x_m05_2x", id = 439, bucket = "M05/M06-type" },
+]
+
+[[file]]
+path = "mgga/m08_hx_x"
+functionals = [
+  { name = "m08_hx_x", libxc = "hyb_mgga_x_m08_hx", id = 295, bucket = "M08/M11-type" },
+  { name = "m08_so_x", libxc = "hyb_mgga_x_m08_so", id = 296, bucket = "M08/M11-type" },
+]
+
+[[file]]
+path = "mgga/m11_x"
+functionals = [
+  { name = "m11_x", libxc = "hyb_mgga_x_m11", id = 297, bucket = "M08/M11-type" },
+  { name = "revm11_x", libxc = "hyb_mgga_x_revm11", id = 304, bucket = "M08/M11-type" },
+]
+
+[[file]]
+path = "gga/cap_x"
+functionals = [
+  { name = "cap_x", libxc = "gga_x_cap", id = 270, bucket = "NCAP/CAP(3)" },
+]
+
+[[file]]
+path = "gga/ccdf_c"
+functionals = [
+  { name = "ccdf_c", libxc = "gga_c_ccdf", id = 313, bucket = "GGA single c" },
+]
+
+[[file]]
+path = "gga/ft97_a_x"
+functionals = [
+  { name = "ft97_a_x", libxc = "gga_x_ft97_a", id = 114, bucket = "FT97(4)" },
+]
+
+[[file]]
+path = "gga/ft97_b_x"
+functionals = [
+  { name = "ft97_b_x", libxc = "gga_x_ft97_b", id = 115, bucket = "FT97(4)" },
+]
+
+[[file]]
+path = "gga/ft97_c"
+functionals = [
+  { name = "ft97_c", libxc = "gga_c_ft97", id = 88, bucket = "FT97(4)" },
+]
+
+[[file]]
+path = "gga/lc94_k"
+functionals = [
+  { name = "lc94_k", libxc = "gga_k_lc94", id = 521, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/ncap_x"
+functionals = [
+  { name = "ncap_x", libxc = "gga_x_ncap", id = 180, bucket = "NCAP/CAP(3)" },
+]
+
+[[file]]
+path = "gga/ncapr_x"
+functionals = [
+  { name = "ncapr_x", libxc = "gga_x_ncapr", id = 324, bucket = "NCAP/CAP(3)" },
+]
+
+[[file]]
+path = "gga/optc_c"
+functionals = [
+  { name = "optc_c", libxc = "gga_c_optc", id = 200, bucket = "GGA single c" },
+]
+
+[[file]]
+path = "gga/revtca_c"
+functionals = [
+  { name = "revtca_c", libxc = "gga_c_revtca", id = 99, bucket = "TCA(2)" },
+]
+
+[[file]]
+path = "gga/tca_c"
+functionals = [
+  { name = "tca_c", libxc = "gga_c_tca", id = 100, bucket = "TCA(2)" },
+]
+
+[[file]]
+path = "gga/vjks_k"
+functionals = [
+  { name = "vjks_k", libxc = "gga_k_vjks", id = 519, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/wpbeh_x"
+functionals = [
+  { name = "wpbeh_x", libxc = "gga_x_wpbeh", id = 524, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "hyb/hjs_b88_xc"
+functionals = [
+  { name = "hjs_b88_xc", libxc = "hyb_gga_xc_hjs_b88", id = 431, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "hyb/hjs_b97x_xc"
+functionals = [
+  { name = "hjs_b97x_xc", libxc = "hyb_gga_xc_hjs_b97x", id = 432, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+]
+
+[[file]]
+path = "hyb/hjs_pbe_sol_xc"
+functionals = [
+  { name = "hjs_pbe_sol_xc", libxc = "hyb_gga_xc_hjs_pbe_sol", id = 430, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "hyb/hjs_pbe_xc"
+functionals = [
+  { name = "hjs_pbe_xc", libxc = "hyb_gga_xc_hjs_pbe", id = 429, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "hyb/hse_sol_xc"
+functionals = [
+  { name = "hse_sol_xc", libxc = "hyb_gga_xc_hse_sol", id = 481, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "hyb/lc_wpbesol_whs_xc"
+functionals = [
+  { name = "lc_wpbesol_whs_xc", libxc = "hyb_gga_xc_lc_wpbesol_whs", id = 489, bucket = "wPBEh/HSE/HJS/LC-wPBE (erfc-attenuated PBE exchange hole)" },
+]
+
+[[file]]
+path = "lda/lp96_c"
+functionals = [
+  { name = "lp96_c", libxc = "lda_c_lp96", id = 289, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/pmgb06_c"
+functionals = [
+  { name = "pmgb06_c", libxc = "lda_c_pmgb06", id = 590, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/wigner_c"
+functionals = [
+  { name = "wigner_c", libxc = "lda_c_wigner", id = 2, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/edmgga_x"
+functionals = [
+  { name = "edmgga_x", libxc = "mgga_x_edmgga", id = 686, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/gx_x"
+functionals = [
+  { name = "gx_x", libxc = "mgga_x_gx", id = 575, bucket = "Loos GX" },
+]
+
+[[file]]
+path = "mgga/lta_x"
+functionals = [
+  { name = "lta_x", libxc = "mgga_x_lta", id = 201, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/m06_sx_x"
+functionals = [
+  { name = "m06_sx_x", libxc = "hyb_mgga_x_m06_sx", id = 310, bucket = "M05/M06-type" },
+]
+
+[[file]]
+path = "mgga/m11_l_c"
+functionals = [
+  { name = "m11_l_c", libxc = "mgga_c_m11_l", id = 75, bucket = "M08/M11-type" },
+]
+
+[[file]]
+path = "mgga/m11_l_x"
+functionals = [
+  { name = "m11_l_x", libxc = "mgga_x_m11_l", id = 226, bucket = "M08/M11-type" },
+]
+
+[[file]]
+path = "mgga/pbe_gx_x"
+functionals = [
+  { name = "pbe_gx_x", libxc = "mgga_x_pbe_gx", id = 576, bucket = "Loos GX" },
+]
+
+[[file]]
+path = "mgga/vcml_rvv10_xc"
+functionals = [
+  { name = "vcml_rvv10_xc", libxc = "mgga_xc_vcml_rvv10", id = 652, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "mgga/vcml_x"
+functionals = [
+  { name = "vcml_x", libxc = "mgga_x_vcml", id = 651, bucket = "mGGA misc singles" },
+]

@@ -1,0 +1,501 @@
+batch = 2
+files = 81
+ids = 93
+
+[[file]]
+path = "gga/tfvw_k"
+functionals = [
+  { name = "tfvw_k", libxc = "gga_k_tfvw", id = 52, bucket = "GGA_K_TFvW-gamma" },
+  { name = "vw_k", libxc = "gga_k_vw", id = 500, bucket = "GGA_K_TFvW-gamma" },
+  { name = "ge2_k", libxc = "gga_k_ge2", id = 501, bucket = "GGA_K_TFvW-gamma" },
+  { name = "golden_k", libxc = "gga_k_golden", id = 502, bucket = "GGA_K_TFvW-gamma" },
+  { name = "yt65_k", libxc = "gga_k_yt65", id = 503, bucket = "GGA_K_TFvW-gamma" },
+  { name = "baltin_k", libxc = "gga_k_baltin", id = 504, bucket = "GGA_K_TFvW-gamma" },
+  { name = "lieb_k", libxc = "gga_k_lieb", id = 505, bucket = "GGA_K_TFvW-gamma" },
+  { name = "tfvw_opt_k", libxc = "gga_k_tfvw_opt", id = 635, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/gds08_k"
+functionals = [
+  { name = "gds08_k", libxc = "gga_k_gds08", id = 591, bucket = "GGA_K_TFvW-gamma" },
+  { name = "ghds10_k", libxc = "gga_k_ghds10", id = 592, bucket = "GGA_K_TFvW-gamma" },
+  { name = "ghds10r_k", libxc = "gga_k_ghds10r", id = 593, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/absp1_k"
+functionals = [
+  { name = "absp1_k", libxc = "gga_k_absp1", id = 506, bucket = "GGA_K_TFvW-gamma" },
+  { name = "absp2_k", libxc = "gga_k_absp2", id = 507, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/fd_lb94_x"
+functionals = [
+  { name = "fd_lb94_x", libxc = "gga_x_fd_lb94", id = 604, bucket = "van Leeuwen-Baerends potential-based" },
+  { name = "fd_revlb94_x", libxc = "gga_x_fd_revlb94", id = 605, bucket = "van Leeuwen-Baerends potential-based" },
+]
+
+[[file]]
+path = "gga/lb_x"
+functionals = [
+  { name = "lb_x", libxc = "gga_x_lb", id = 160, bucket = "van Leeuwen-Baerends potential-based" },
+  { name = "lbm_x", libxc = "gga_x_lbm", id = 182, bucket = "van Leeuwen-Baerends potential-based" },
+]
+
+[[file]]
+path = "gga/absp3_k"
+functionals = [
+  { name = "absp3_k", libxc = "gga_k_absp3", id = 277, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/absp4_k"
+functionals = [
+  { name = "absp4_k", libxc = "gga_k_absp4", id = 278, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/acgga_c"
+functionals = [
+  { name = "acgga_c", libxc = "gga_c_acgga", id = 39, bucket = "acGGA(2)" },
+]
+
+[[file]]
+path = "gga/acggap_c"
+functionals = [
+  { name = "acggap_c", libxc = "gga_c_acggap", id = 176, bucket = "acGGA(2)" },
+]
+
+[[file]]
+path = "gga/bayesian_x"
+functionals = [
+  { name = "bayesian_x", libxc = "gga_x_bayesian", id = 125, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/ev93_x"
+functionals = [
+  { name = "ev93_x", libxc = "gga_x_ev93", id = 35, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/gp85_k"
+functionals = [
+  { name = "gp85_k", libxc = "gga_k_gp85", id = 510, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/gr_k"
+functionals = [
+  { name = "gr_k", libxc = "gga_k_gr", id = 508, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/ityh_optx_x"
+functionals = [
+  { name = "ityh_optx_x", libxc = "gga_x_ityh_optx", id = 622, bucket = "ITYH/SFAT short-range GGA exchange (erf / Yukawa)" },
+]
+
+[[file]]
+path = "gga/ityh_pbe_x"
+functionals = [
+  { name = "ityh_pbe_x", libxc = "gga_x_ityh_pbe", id = 623, bucket = "ITYH/SFAT short-range GGA exchange (erf / Yukawa)" },
+]
+
+[[file]]
+path = "gga/ityh_x"
+functionals = [
+  { name = "ityh_x", libxc = "gga_x_ityh", id = 529, bucket = "ITYH/SFAT short-range GGA exchange (erf / Yukawa)" },
+]
+
+[[file]]
+path = "gga/ludena_k"
+functionals = [
+  { name = "ludena_k", libxc = "gga_k_ludena", id = 509, bucket = "GGA_K_TFvW-gamma" },
+]
+
+[[file]]
+path = "gga/meyer_k"
+functionals = [
+  { name = "meyer_k", libxc = "gga_k_meyer", id = 57, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/mpwlyp1w_xc"
+functionals = [
+  { name = "mpwlyp1w_xc", libxc = "gga_xc_mpwlyp1w", id = 174, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/rational_p_k"
+functionals = [
+  { name = "rational_p_k", libxc = "gga_k_rational_p", id = 218, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/sfat_pbe_x"
+functionals = [
+  { name = "sfat_pbe_x", libxc = "gga_x_sfat_pbe", id = 601, bucket = "ITYH/SFAT short-range GGA exchange (erf / Yukawa)" },
+]
+
+[[file]]
+path = "gga/sfat_x"
+functionals = [
+  { name = "sfat_x", libxc = "gga_x_sfat", id = 530, bucket = "ITYH/SFAT short-range GGA exchange (erf / Yukawa)" },
+]
+
+[[file]]
+path = "gga/sg4_c"
+functionals = [
+  { name = "sg4_c", libxc = "gga_c_sg4", id = 534, bucket = "SG4(2)" },
+]
+
+[[file]]
+path = "gga/sg4_x"
+functionals = [
+  { name = "sg4_x", libxc = "gga_x_sg4", id = 533, bucket = "SG4(2)" },
+]
+
+[[file]]
+path = "gga/xlyp_xc"
+functionals = [
+  { name = "xlyp_xc", libxc = "gga_xc_xlyp", id = 166, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "hyb/apbe0_xc"
+functionals = [
+  { name = "apbe0_xc", libxc = "hyb_gga_xc_apbe0", id = 607, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/apf_xc"
+functionals = [
+  { name = "apf_xc", libxc = "hyb_gga_xc_apf", id = 409, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b1lyp_xc"
+functionals = [
+  { name = "b1lyp_xc", libxc = "hyb_gga_xc_b1lyp", id = 416, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b1pw91_xc"
+functionals = [
+  { name = "b1pw91_xc", libxc = "hyb_gga_xc_b1pw91", id = 417, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b1wc_xc"
+functionals = [
+  { name = "b1wc_xc", libxc = "hyb_gga_xc_b1wc", id = 412, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3lyp3_xc"
+functionals = [
+  { name = "b3lyp3_xc", libxc = "hyb_gga_xc_b3lyp3", id = 394, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3lyp5_xc"
+functionals = [
+  { name = "b3lyp5_xc", libxc = "hyb_gga_xc_b3lyp5", id = 475, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3lyp_mcm1_xc"
+functionals = [
+  { name = "b3lyp_mcm1_xc", libxc = "hyb_gga_xc_b3lyp_mcm1", id = 461, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3lyp_mcm2_xc"
+functionals = [
+  { name = "b3lyp_mcm2_xc", libxc = "hyb_gga_xc_b3lyp_mcm2", id = 462, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3lyps_xc"
+functionals = [
+  { name = "b3lyps_xc", libxc = "hyb_gga_xc_b3lyps", id = 459, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3p86_nwchem_xc"
+functionals = [
+  { name = "b3p86_nwchem_xc", libxc = "hyb_gga_xc_b3p86_nwchem", id = 315, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3p86_xc"
+functionals = [
+  { name = "b3p86_xc", libxc = "hyb_gga_xc_b3p86", id = 403, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b3pw91_xc"
+functionals = [
+  { name = "b3pw91_xc", libxc = "hyb_gga_xc_b3pw91", id = 401, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/b5050lyp_xc"
+functionals = [
+  { name = "b5050lyp_xc", libxc = "hyb_gga_xc_b5050lyp", id = 572, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/bhandh_xc"
+functionals = [
+  { name = "bhandh_xc", libxc = "hyb_gga_xc_bhandh", id = 435, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/bhandhlyp_xc"
+functionals = [
+  { name = "bhandhlyp_xc", libxc = "hyb_gga_xc_bhandhlyp", id = 436, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/blyp35_xc"
+functionals = [
+  { name = "blyp35_xc", libxc = "hyb_gga_xc_blyp35", id = 499, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/cap0_xc"
+functionals = [
+  { name = "cap0_xc", libxc = "hyb_gga_xc_cap0", id = 477, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/case21_xc"
+functionals = [
+  { name = "case21_xc", libxc = "hyb_gga_xc_case21", id = 390, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/edmggah_xc"
+functionals = [
+  { name = "edmggah_xc", libxc = "hyb_mgga_xc_edmggah", id = 695, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "hyb/hapbe_xc"
+functionals = [
+  { name = "hapbe_xc", libxc = "hyb_gga_xc_hapbe", id = 608, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/hflyp_xc"
+functionals = [
+  { name = "hflyp_xc", libxc = "hyb_gga_xc_hflyp", id = 314, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/hpbeint_xc"
+functionals = [
+  { name = "hpbeint_xc", libxc = "hyb_gga_xc_hpbeint", id = 472, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/kmlyp_xc"
+functionals = [
+  { name = "kmlyp_xc", libxc = "hyb_gga_xc_kmlyp", id = 485, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mb3lyp_rc04_xc"
+functionals = [
+  { name = "mb3lyp_rc04_xc", libxc = "hyb_gga_xc_mb3lyp_rc04", id = 437, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mpw1k_xc"
+functionals = [
+  { name = "mpw1k_xc", libxc = "hyb_gga_xc_mpw1k", id = 405, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mpw1lyp_xc"
+functionals = [
+  { name = "mpw1lyp_xc", libxc = "hyb_gga_xc_mpw1lyp", id = 483, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mpw1pbe_xc"
+functionals = [
+  { name = "mpw1pbe_xc", libxc = "hyb_gga_xc_mpw1pbe", id = 484, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mpw1pw_xc"
+functionals = [
+  { name = "mpw1pw_xc", libxc = "hyb_gga_xc_mpw1pw", id = 418, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mpw3lyp_xc"
+functionals = [
+  { name = "mpw3lyp_xc", libxc = "hyb_gga_xc_mpw3lyp", id = 419, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mpw3pw_xc"
+functionals = [
+  { name = "mpw3pw_xc", libxc = "hyb_gga_xc_mpw3pw", id = 415, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/mpwlyp1m_xc"
+functionals = [
+  { name = "mpwlyp1m_xc", libxc = "hyb_gga_xc_mpwlyp1m", id = 453, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/o3lyp_xc"
+functionals = [
+  { name = "o3lyp_xc", libxc = "hyb_gga_xc_o3lyp", id = 404, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/opb3lyp_xc"
+functionals = [
+  { name = "opb3lyp_xc", libxc = "hyb_gga_xc_opb3lyp", id = 386, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbe0_13_xc"
+functionals = [
+  { name = "pbe0_13_xc", libxc = "hyb_gga_xc_pbe0_13", id = 456, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbe38_xc"
+functionals = [
+  { name = "pbe38_xc", libxc = "hyb_gga_xc_pbe38", id = 393, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbe50_xc"
+functionals = [
+  { name = "pbe50_xc", libxc = "hyb_gga_xc_pbe50", id = 290, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbe_2x_xc"
+functionals = [
+  { name = "pbe_2x_xc", libxc = "hyb_gga_xc_pbe_2x", id = 392, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbe_mol0_xc"
+functionals = [
+  { name = "pbe_mol0_xc", libxc = "hyb_gga_xc_pbe_mol0", id = 273, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbe_molb0_xc"
+functionals = [
+  { name = "pbe_molb0_xc", libxc = "hyb_gga_xc_pbe_molb0", id = 276, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbe_sol0_xc"
+functionals = [
+  { name = "pbe_sol0_xc", libxc = "hyb_gga_xc_pbe_sol0", id = 274, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbeb0_xc"
+functionals = [
+  { name = "pbeb0_xc", libxc = "hyb_gga_xc_pbeb0", id = 275, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/pbeh_xc"
+functionals = [
+  { name = "pbeh_xc", libxc = "hyb_gga_xc_pbeh", id = 406, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/relpbe0_xc"
+functionals = [
+  { name = "relpbe0_xc", libxc = "hyb_gga_xc_relpbe0", id = 325, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/revb3lyp_xc"
+functionals = [
+  { name = "revb3lyp_xc", libxc = "hyb_gga_xc_revb3lyp", id = 454, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/wc04_xc"
+functionals = [
+  { name = "wc04_xc", libxc = "hyb_gga_xc_wc04", id = 611, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/wp04_xc"
+functionals = [
+  { name = "wp04_xc", libxc = "hyb_gga_xc_wp04", id = 612, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "hyb/x3lyp_xc"
+functionals = [
+  { name = "x3lyp_xc", libxc = "hyb_gga_xc_x3lyp", id = 411, bucket = "global hybrids from existing pieces (B3/B1/PBE0-type)" },
+]
+
+[[file]]
+path = "lda/br78_c"
+functionals = [
+  { name = "br78_c", libxc = "lda_c_br78", id = 552, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/pk09_c"
+functionals = [
+  { name = "pk09_c", libxc = "lda_c_pk09", id = 554, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/rpa_c"
+functionals = [
+  { name = "rpa_c", libxc = "lda_c_rpa", id = 3, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/w20_c"
+functionals = [
+  { name = "w20_c", libxc = "lda_c_w20", id = 317, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/zlp_lda_xc"
+functionals = [
+  { name = "zlp_lda_xc", libxc = "lda_xc_zlp", id = 43, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/gvt4_x"
+functionals = [
+  { name = "gvt4_x", libxc = "mgga_x_gvt4", id = 204, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/mggac_x"
+functionals = [
+  { name = "mggac_x", libxc = "mgga_x_mggac", id = 711, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/zlp_xc"
+functionals = [
+  { name = "zlp_xc", libxc = "mgga_xc_zlp", id = 42, bucket = "mGGA misc singles" },
+]

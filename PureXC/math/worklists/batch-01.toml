@@ -1,0 +1,336 @@
+batch = 1
+files = 52
+ids = 73
+
+[[file]]
+path = "mgga/ms0_x"
+functionals = [
+  { name = "ms0_x", libxc = "mgga_x_ms0", id = 221, bucket = "MS/MVS-type exchange" },
+  { name = "ms1_x", libxc = "mgga_x_ms1", id = 222, bucket = "MS/MVS-type exchange" },
+  { name = "ms2_x", libxc = "mgga_x_ms2", id = 223, bucket = "MS/MVS-type exchange" },
+  { name = "ms2h_x", libxc = "hyb_mgga_x_ms2h", id = 224, bucket = "MS/MVS-type exchange" },
+  { name = "ms2_rev_x", libxc = "mgga_x_ms2_rev", id = 228, bucket = "MS/MVS-type exchange" },
+]
+
+[[file]]
+path = "hyb/r2scanh_xc"
+functionals = [
+  { name = "r2scanh_xc", libxc = "hyb_mgga_xc_r2scanh", id = 659, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+  { name = "r2scan0_xc", libxc = "hyb_mgga_xc_r2scan0", id = 660, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+  { name = "r2scan50_xc", libxc = "hyb_mgga_xc_r2scan50", id = 661, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/scan_x"
+functionals = [
+  { name = "scan0_x", libxc = "hyb_mgga_x_scan0", id = 264, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+  { name = "revscan_x", libxc = "mgga_x_revscan", id = 581, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+  { name = "revscan0_x", libxc = "hyb_mgga_x_revscan0", id = 583, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "gga/dk87_r1_x"
+functionals = [
+  { name = "dk87_r1_x", libxc = "gga_x_dk87_r1", id = 111, bucket = "DK87(2)" },
+  { name = "dk87_r2_x", libxc = "gga_x_dk87_r2", id = 112, bucket = "DK87(2)" },
+]
+
+[[file]]
+path = "gga/lgap_k"
+functionals = [
+  { name = "lgap_k", libxc = "gga_k_lgap", id = 620, bucket = "GGA_K_LGAP(2)" },
+  { name = "lgap_ge_k", libxc = "gga_k_lgap_ge", id = 633, bucket = "GGA_K_LGAP(2)" },
+]
+
+[[file]]
+path = "gga/s12g_x"
+functionals = [
+  { name = "s12g_x", libxc = "gga_x_s12g", id = 495, bucket = "Swart S12" },
+  { name = "s12h_x", libxc = "hyb_gga_x_s12h", id = 496, bucket = "Swart S12" },
+]
+
+[[file]]
+path = "hyb/cam_s12g_x"
+functionals = [
+  { name = "cam_s12g_x", libxc = "hyb_gga_x_cam_s12g", id = 646, bucket = "Swart S12" },
+  { name = "cam_s12h_x", libxc = "hyb_gga_x_cam_s12h", id = 647, bucket = "Swart S12" },
+]
+
+[[file]]
+path = "mgga/mbeef_x"
+functionals = [
+  { name = "mbeef_x", libxc = "mgga_x_mbeef", id = 249, bucket = "BEEF-Legendre" },
+  { name = "mbeefvdw_x", libxc = "mgga_x_mbeefvdw", id = 250, bucket = "BEEF-Legendre" },
+]
+
+[[file]]
+path = "mgga/ms2b_x"
+functionals = [
+  { name = "ms2b_x", libxc = "mgga_x_ms2b", id = 300, bucket = "MS/MVS-type exchange" },
+  { name = "ms2bs_x", libxc = "mgga_x_ms2bs", id = 301, bucket = "MS/MVS-type exchange" },
+]
+
+[[file]]
+path = "mgga/msb86bl_x"
+functionals = [
+  { name = "msb86bl_x", libxc = "mgga_x_msb86bl", id = 765, bucket = "MS/MVS-type exchange" },
+  { name = "rmsb86bl_x", libxc = "mgga_x_rmsb86bl", id = 766, bucket = "MS/MVS-type exchange" },
+]
+
+[[file]]
+path = "mgga/mspbel_x"
+functionals = [
+  { name = "mspbel_x", libxc = "mgga_x_mspbel", id = 761, bucket = "MS/MVS-type exchange" },
+  { name = "rmspbel_x", libxc = "mgga_x_rmspbel", id = 762, bucket = "MS/MVS-type exchange" },
+]
+
+[[file]]
+path = "mgga/msrpbel_x"
+functionals = [
+  { name = "msrpbel_x", libxc = "mgga_x_msrpbel", id = 763, bucket = "MS/MVS-type exchange" },
+  { name = "rmsrpbel_x", libxc = "mgga_x_rmsrpbel", id = 764, bucket = "MS/MVS-type exchange" },
+]
+
+[[file]]
+path = "mgga/mvs_x"
+functionals = [
+  { name = "mvs_x", libxc = "mgga_x_mvs", id = 257, bucket = "MS/MVS-type exchange" },
+  { name = "mvsh_x", libxc = "hyb_mgga_x_mvsh", id = 474, bucket = "MS/MVS-type exchange" },
+]
+
+[[file]]
+path = "mgga/mvsb_x"
+functionals = [
+  { name = "mvsb_x", libxc = "mgga_x_mvsb", id = 302, bucket = "MS/MVS-type exchange" },
+  { name = "mvsbs_x", libxc = "mgga_x_mvsbs", id = 303, bucket = "MS/MVS-type exchange" },
+]
+
+[[file]]
+path = "mgga/r2scan_c"
+functionals = [
+  { name = "r2scan_c", libxc = "mgga_c_r2scan", id = 498, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+  { name = "r2scan01_c", libxc = "mgga_c_r2scan01", id = 642, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/r2scan_x"
+functionals = [
+  { name = "r2scan_x", libxc = "mgga_x_r2scan", id = 497, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+  { name = "r2scan01_x", libxc = "mgga_x_r2scan01", id = 645, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "gga/am05_c"
+functionals = [
+  { name = "am05_c", libxc = "gga_c_am05", id = 135, bucket = "GGA single c" },
+]
+
+[[file]]
+path = "gga/beefvdw_x"
+functionals = [
+  { name = "beefvdw_x", libxc = "gga_x_beefvdw", id = 285, bucket = "BEEF-Legendre" },
+]
+
+[[file]]
+path = "gga/beefvdw_xc"
+functionals = [
+  { name = "beefvdw_xc", libxc = "gga_xc_beefvdw", id = 286, bucket = "BEEF-Legendre" },
+]
+
+[[file]]
+path = "gga/chachiyo_c"
+functionals = [
+  { name = "chachiyo_c", libxc = "gga_c_chachiyo", id = 309, bucket = "Chachiyo(2 GGA)" },
+]
+
+[[file]]
+path = "gga/chachiyo_x"
+functionals = [
+  { name = "chachiyo_x", libxc = "gga_x_chachiyo", id = 298, bucket = "Chachiyo(2 GGA)" },
+]
+
+[[file]]
+path = "gga/ecmv92_x"
+functionals = [
+  { name = "ecmv92_x", libxc = "gga_x_ecmv92", id = 215, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/llp_k"
+functionals = [
+  { name = "llp_k", libxc = "gga_k_llp", id = 522, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/mohlyp2_xc"
+functionals = [
+  { name = "mohlyp2_xc", libxc = "gga_xc_mohlyp2", id = 195, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/pbelyp1w_xc"
+functionals = [
+  { name = "pbelyp1w_xc", libxc = "gga_xc_pbelyp1w", id = 175, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/perdew_k"
+functionals = [
+  { name = "perdew_k", libxc = "gga_k_perdew", id = 517, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/scan_e0_c"
+functionals = [
+  { name = "scan_e0_c", libxc = "gga_c_scan_e0", id = 553, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "gga/wc_x"
+functionals = [
+  { name = "wc_x", libxc = "gga_x_wc", id = 118, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "hyb/gas22_xc"
+functionals = [
+  { name = "gas22_xc", libxc = "hyb_mgga_xc_gas22", id = 658, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "lda/rc04_c"
+functionals = [
+  { name = "rc04_c", libxc = "lda_c_rc04", id = 27, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/bloc_x"
+functionals = [
+  { name = "bloc_x", libxc = "mgga_x_bloc", id = 244, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/hltapw_c"
+functionals = [
+  { name = "hltapw_c", libxc = "mgga_c_hltapw", id = 699, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/lak_x"
+functionals = [
+  { name = "lak_x", libxc = "mgga_x_lak", id = 342, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/pgsl025_k"
+functionals = [
+  { name = "pgsl025_k", libxc = "mgga_k_pgsl025", id = 220, bucket = "MGGA_K_single" },
+]
+
+[[file]]
+path = "mgga/r2scanl_c"
+functionals = [
+  { name = "r2scanl_c", libxc = "mgga_c_r2scanl", id = 719, bucket = "SCAN-L deorbitalized" },
+]
+
+[[file]]
+path = "mgga/r2scanl_x"
+functionals = [
+  { name = "r2scanl_x", libxc = "mgga_x_r2scanl", id = 718, bucket = "SCAN-L deorbitalized" },
+]
+
+[[file]]
+path = "mgga/r4scan_x"
+functionals = [
+  { name = "r4scan_x", libxc = "mgga_x_r4scan", id = 650, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/rda_k"
+functionals = [
+  { name = "rda_k", libxc = "mgga_k_rda", id = 621, bucket = "MGGA_K_single" },
+]
+
+[[file]]
+path = "mgga/revscan_vv10_c"
+functionals = [
+  { name = "revscan_vv10_c", libxc = "mgga_c_revscan_vv10", id = 585, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "mgga/revscanl_x"
+functionals = [
+  { name = "revscanl_x", libxc = "mgga_x_revscanl", id = 701, bucket = "SCAN-L deorbitalized" },
+]
+
+[[file]]
+path = "mgga/rmggac_c"
+functionals = [
+  { name = "rmggac_c", libxc = "mgga_c_rmggac", id = 643, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/rppscan_c"
+functionals = [
+  { name = "rppscan_c", libxc = "mgga_c_rppscan", id = 649, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/rppscan_x"
+functionals = [
+  { name = "rppscan_x", libxc = "mgga_x_rppscan", id = 648, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/rscan_c"
+functionals = [
+  { name = "rscan_c", libxc = "mgga_c_rscan", id = 494, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/rscan_x"
+functionals = [
+  { name = "rscan_x", libxc = "mgga_x_rscan", id = 493, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/scan_c"
+functionals = [
+  { name = "revscan_c", libxc = "mgga_c_revscan", id = 582, bucket = "r-SCAN/r2SCAN etc (SCAN variants)" },
+]
+
+[[file]]
+path = "mgga/scan_rvv10_c"
+functionals = [
+  { name = "scan_rvv10_c", libxc = "mgga_c_scan_rvv10", id = 292, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "mgga/scan_vv10_c"
+functionals = [
+  { name = "scan_vv10_c", libxc = "mgga_c_scan_vv10", id = 584, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "mgga/scanl_c"
+functionals = [
+  { name = "scanl_c", libxc = "mgga_c_scanl", id = 702, bucket = "SCAN-L deorbitalized" },
+]
+
+[[file]]
+path = "mgga/scanl_rvv10_c"
+functionals = [
+  { name = "scanl_rvv10_c", libxc = "mgga_c_scanl_rvv10", id = 703, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "mgga/scanl_vv10_c"
+functionals = [
+  { name = "scanl_vv10_c", libxc = "mgga_c_scanl_vv10", id = 704, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "mgga/scanl_x"
+functionals = [
+  { name = "scanl_x", libxc = "mgga_x_scanl", id = 700, bucket = "SCAN-L deorbitalized" },
+]

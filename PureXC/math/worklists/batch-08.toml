@@ -1,0 +1,358 @@
+batch = 8
+files = 51
+ids = 100
+
+[[file]]
+path = "hyb/b97_xc"
+functionals = [
+  { name = "hcth_407p_xc", libxc = "gga_xc_hcth_407p", id = 93, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "hcth_p76_xc", libxc = "gga_xc_hcth_p76", id = 94, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "hcth_p14_xc", libxc = "gga_xc_hcth_p14", id = 95, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_gga1_xc", libxc = "gga_xc_b97_gga1", id = 96, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "hcth_93_xc", libxc = "gga_xc_hcth_93", id = 161, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "hcth_120_xc", libxc = "gga_xc_hcth_120", id = 162, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "hcth_147_xc", libxc = "gga_xc_hcth_147", id = 163, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "hcth_407_xc", libxc = "gga_xc_hcth_407", id = 164, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_d_xc", libxc = "gga_xc_b97_d", id = 170, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_1p_xc", libxc = "hyb_gga_xc_b97_1p", id = 266, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_3c_xc", libxc = "gga_xc_b97_3c", id = 327, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_xc", libxc = "hyb_gga_xc_b97", id = 407, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_1_xc", libxc = "hyb_gga_xc_b97_1", id = 408, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_2_xc", libxc = "hyb_gga_xc_b97_2", id = 410, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_k_xc", libxc = "hyb_gga_xc_b97_k", id = 413, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "b97_3_xc", libxc = "hyb_gga_xc_b97_3", id = 414, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "sb98_1a_xc", libxc = "hyb_gga_xc_sb98_1a", id = 420, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "sb98_1b_xc", libxc = "hyb_gga_xc_sb98_1b", id = 421, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "sb98_1c_xc", libxc = "hyb_gga_xc_sb98_1c", id = 422, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "sb98_2a_xc", libxc = "hyb_gga_xc_sb98_2a", id = 423, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "sb98_2b_xc", libxc = "hyb_gga_xc_sb98_2b", id = 424, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "sb98_2c_xc", libxc = "hyb_gga_xc_sb98_2c", id = 425, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+]
+
+[[file]]
+path = "hyb/cam_b3lyp_xc"
+functionals = [
+  { name = "cam_b3lyp_xc", libxc = "hyb_gga_xc_cam_b3lyp", id = 433, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "tuned_cam_b3lyp_xc", libxc = "hyb_gga_xc_tuned_cam_b3lyp", id = 434, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "cam_qtp_01_xc", libxc = "hyb_gga_xc_cam_qtp_01", id = 482, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "cam_qtp_00_xc", libxc = "hyb_gga_xc_cam_qtp_00", id = 490, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "cam_qtp_02_xc", libxc = "hyb_gga_xc_cam_qtp_02", id = 491, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "lc_qtp_xc", libxc = "hyb_gga_xc_lc_qtp", id = 492, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "rcam_b3lyp_xc", libxc = "hyb_gga_xc_rcam_b3lyp", id = 610, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "camh_b3lyp_xc", libxc = "hyb_gga_xc_camh_b3lyp", id = 614, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "mcam_b3lyp_xc", libxc = "hyb_gga_xc_mcam_b3lyp", id = 640, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "gga/b86_x"
+functionals = [
+  { name = "b86_r_x", libxc = "gga_x_b86_r", id = 41, bucket = "B86-form variants" },
+  { name = "b86_x", libxc = "gga_x_b86", id = 103, bucket = "B86-form variants" },
+  { name = "b86_mgc_x", libxc = "gga_x_b86_mgc", id = 105, bucket = "B86-form variants" },
+  { name = "optb86b_vdw_x", libxc = "gga_x_optb86b_vdw", id = 171, bucket = "B86-form variants" },
+]
+
+[[file]]
+path = "hyb/wb97_xc"
+functionals = [
+  { name = "wb97x_d3_xc", libxc = "hyb_gga_xc_wb97x_d3", id = 399, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "wb97_xc", libxc = "hyb_gga_xc_wb97", id = 463, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "wb97x_xc", libxc = "hyb_gga_xc_wb97x", id = 464, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+  { name = "wb97x_v_xc", libxc = "hyb_gga_xc_wb97x_v", id = 466, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "gga/apbe_k"
+functionals = [
+  { name = "revapbe_k", libxc = "gga_k_revapbe", id = 55, bucket = "GGA_K_PBE-like(F(s) rational)" },
+  { name = "apbe_k", libxc = "gga_k_apbe", id = 185, bucket = "GGA_K_PBE-like(F(s) rational)" },
+  { name = "tkvln_k", libxc = "gga_k_tkvln", id = 594, bucket = "GGA_K_PBE-like(F(s) rational)" },
+]
+
+[[file]]
+path = "gga/pbe3_k"
+functionals = [
+  { name = "pbe3_k", libxc = "gga_k_pbe3", id = 595, bucket = "GGA_K_PBE-like(F(s) rational)" },
+  { name = "pbe4_k", libxc = "gga_k_pbe4", id = 596, bucket = "GGA_K_PBE-like(F(s) rational)" },
+  { name = "pbe2_k", libxc = "gga_k_pbe2", id = 616, bucket = "GGA_K_PBE-like(F(s) rational)" },
+]
+
+[[file]]
+path = "lda/ehwlrg_1_1d_xc"
+functionals = [
+  { name = "ehwlrg_1_1d_xc", libxc = "lda_xc_1d_ehwlrg_1", id = 536, bucket = "LDA-C 1D/2D low-dimensional" },
+  { name = "ehwlrg_2_1d_xc", libxc = "lda_xc_1d_ehwlrg_2", id = 537, bucket = "LDA-C 1D/2D low-dimensional" },
+  { name = "ehwlrg_3_1d_xc", libxc = "lda_xc_1d_ehwlrg_3", id = 538, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "gga/apbeint_k"
+functionals = [
+  { name = "revapbeint_k", libxc = "gga_k_revapbeint", id = 53, bucket = "GGA_K_PBE-like(F(s) rational)" },
+  { name = "apbeint_k", libxc = "gga_k_apbeint", id = 54, bucket = "GGA_K_PBE-like(F(s) rational)" },
+]
+
+[[file]]
+path = "gga/b86_2d_x"
+functionals = [
+  { name = "b86_mgc_2d_x", libxc = "gga_x_2d_b86_mgc", id = 124, bucket = "B86-form variants" },
+  { name = "b86_2d_x", libxc = "gga_x_2d_b86", id = 128, bucket = "B86-form variants" },
+]
+
+[[file]]
+path = "gga/pw86_x"
+functionals = [
+  { name = "pw86_x", libxc = "gga_x_pw86", id = 108, bucket = "PW86-form variants" },
+  { name = "rpw86_x", libxc = "gga_x_rpw86", id = 144, bucket = "PW86-form variants" },
+]
+
+[[file]]
+path = "gga/wi_c"
+functionals = [
+  { name = "wi_c", libxc = "gga_c_wi", id = 148, bucket = "Wilson-Ivanov/Levy(4)" },
+  { name = "wi0_c", libxc = "gga_c_wi0", id = 153, bucket = "Wilson-Ivanov/Levy(4)" },
+]
+
+[[file]]
+path = "hyb/camy_blyp_xc"
+functionals = [
+  { name = "camy_blyp_xc", libxc = "hyb_gga_xc_camy_blyp", id = 455, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "lcy_blyp_xc", libxc = "hyb_gga_xc_lcy_blyp", id = 468, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "hyb/lc_blyp_xc"
+functionals = [
+  { name = "lc_blyp_xc", libxc = "hyb_gga_xc_lc_blyp", id = 400, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+  { name = "lc_blyp_ea_xc", libxc = "hyb_gga_xc_lc_blyp_ea", id = 625, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "lda/ml1_c"
+functionals = [
+  { name = "ml1_c", libxc = "lda_c_ml1", id = 22, bucket = "LDA single" },
+  { name = "ml2_c", libxc = "lda_c_ml2", id = 23, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/task_x"
+functionals = [
+  { name = "task_x", libxc = "mgga_x_task", id = 707, bucket = "TASK/MTASK" },
+  { name = "mtask_x", libxc = "mgga_x_mtask", id = 724, bucket = "TASK/MTASK" },
+]
+
+[[file]]
+path = "gga/bpccac_x"
+functionals = [
+  { name = "bpccac_x", libxc = "gga_x_bpccac", id = 98, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/edf1_xc"
+functionals = [
+  { name = "edf1_xc", libxc = "gga_xc_edf1", id = 165, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+]
+
+[[file]]
+path = "gga/exp4_k"
+functionals = [
+  { name = "exp4_k", libxc = "gga_k_exp4", id = 597, bucket = "GGA_K_PBE-like(F(s) rational)" },
+]
+
+[[file]]
+path = "gga/fr_b88_k"
+functionals = [
+  { name = "fr_b88_k", libxc = "gga_k_fr_b88", id = 514, bucket = "GGA_K_FR(2)" },
+]
+
+[[file]]
+path = "gga/fr_pw86_k"
+functionals = [
+  { name = "fr_pw86_k", libxc = "gga_k_fr_pw86", id = 515, bucket = "GGA_K_FR(2)" },
+]
+
+[[file]]
+path = "gga/g96_x"
+functionals = [
+  { name = "g96_x", libxc = "gga_x_g96", id = 107, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/hcth_a_c"
+functionals = [
+  { name = "hcth_a_c", libxc = "gga_c_hcth_a", id = 97, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+]
+
+[[file]]
+path = "gga/hcth_a_x"
+functionals = [
+  { name = "hcth_a_x", libxc = "gga_x_hcth_a", id = 34, bucket = "B97-type power series GGA (B97/SB98/HCTH/HJS-B97x/wB97 non-D)" },
+]
+
+[[file]]
+path = "gga/lv_rpw86_x"
+functionals = [
+  { name = "lv_rpw86_x", libxc = "gga_x_lv_rpw86", id = 58, bucket = "PW86-form variants" },
+]
+
+[[file]]
+path = "gga/lypr_c"
+functionals = [
+  { name = "lypr_c", libxc = "gga_c_lypr", id = 624, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "gga/mggac_c"
+functionals = [
+  { name = "mggac_c", libxc = "gga_c_mggac", id = 712, bucket = "GGA single c" },
+]
+
+[[file]]
+path = "gga/ncap_xc"
+functionals = [
+  { name = "ncap_xc", libxc = "gga_xc_ncap", id = 181, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/sogga_x"
+functionals = [
+  { name = "sogga_x", libxc = "gga_x_sogga", id = 150, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/w94_c"
+functionals = [
+  { name = "w94_c", libxc = "gga_c_w94", id = 561, bucket = "Wilson-Ivanov/Levy(4)" },
+]
+
+[[file]]
+path = "gga/wl_c"
+functionals = [
+  { name = "wl_c", libxc = "gga_c_wl", id = 147, bucket = "Wilson-Ivanov/Levy(4)" },
+]
+
+[[file]]
+path = "hyb/cam_o3lyp_xc"
+functionals = [
+  { name = "cam_o3lyp_xc", libxc = "hyb_gga_xc_cam_o3lyp", id = 395, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "hyb/camy_b3lyp_xc"
+functionals = [
+  { name = "camy_b3lyp_xc", libxc = "hyb_gga_xc_camy_b3lyp", id = 470, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "hyb/edf2_xc"
+functionals = [
+  { name = "edf2_xc", libxc = "hyb_gga_xc_edf2", id = 476, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "hyb/lb07_xc"
+functionals = [
+  { name = "lb07_xc", libxc = "hyb_gga_xc_lb07", id = 589, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "hyb/lc_blypr_xc"
+functionals = [
+  { name = "lc_blypr_xc", libxc = "hyb_gga_xc_lc_blypr", id = 639, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "hyb/lc_bop_xc"
+functionals = [
+  { name = "lc_bop_xc", libxc = "hyb_gga_xc_lc_bop", id = 636, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "hyb/lc_pbeop_xc"
+functionals = [
+  { name = "lc_pbeop_xc", libxc = "hyb_gga_xc_lc_pbeop", id = 637, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "hyb/pjs18_x"
+functionals = [
+  { name = "pjs18_x", libxc = "hyb_mgga_x_pjs18", id = 706, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "hyb/qtp17_xc"
+functionals = [
+  { name = "qtp17_xc", libxc = "hyb_gga_xc_qtp17", id = 460, bucket = "CAM/LC-B88-LYP range-separated hybrids" },
+]
+
+[[file]]
+path = "lda/amgb_2d_c"
+functionals = [
+  { name = "amgb_2d_c", libxc = "lda_c_2d_amgb", id = 15, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "lda/csc_1d_c"
+functionals = [
+  { name = "csc_1d_c", libxc = "lda_c_1d_csc", id = 18, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "lda/exponential_1d_x"
+functionals = [
+  { name = "exponential_1d_x", libxc = "lda_x_1d_exponential", id = 600, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "lda/gk72_c"
+functionals = [
+  { name = "gk72_c", libxc = "lda_c_gk72", id = 578, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/lda_2d_x"
+functionals = [
+  { name = "lda_2d_x", libxc = "lda_x_2d", id = 19, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "lda/loos_1d_c"
+functionals = [
+  { name = "loos_1d_c", libxc = "lda_c_1d_loos", id = 26, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "lda/prm_2d_c"
+functionals = [
+  { name = "prm_2d_c", libxc = "lda_c_2d_prm", id = 16, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "lda/sloc_x"
+functionals = [
+  { name = "sloc_x", libxc = "lda_x_sloc", id = 692, bucket = "LDA single" },
+]
+
+[[file]]
+path = "lda/soft_1d_x"
+functionals = [
+  { name = "soft_1d_x", libxc = "lda_x_1d_soft", id = 21, bucket = "LDA-C 1D/2D low-dimensional" },
+]
+
+[[file]]
+path = "mgga/dldf_c"
+functionals = [
+  { name = "dldf_c", libxc = "mgga_c_dldf", id = 37, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/lp90_xc"
+functionals = [
+  { name = "lp90_xc", libxc = "mgga_xc_lp90", id = 564, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/tlda_x"
+functionals = [
+  { name = "tlda_x", libxc = "mgga_x_tlda", id = 685, bucket = "mGGA misc singles" },
+]

@@ -1,0 +1,329 @@
+batch = 3
+files = 48
+ids = 86
+
+[[file]]
+path = "mgga/ktbm_0_x"
+functionals = [
+  { name = "ktbm_0_x", libxc = "mgga_x_ktbm_0", id = 735, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_1_x", libxc = "mgga_x_ktbm_1", id = 736, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_2_x", libxc = "mgga_x_ktbm_2", id = 737, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_3_x", libxc = "mgga_x_ktbm_3", id = 738, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_4_x", libxc = "mgga_x_ktbm_4", id = 739, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_5_x", libxc = "mgga_x_ktbm_5", id = 740, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_6_x", libxc = "mgga_x_ktbm_6", id = 741, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_7_x", libxc = "mgga_x_ktbm_7", id = 742, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_8_x", libxc = "mgga_x_ktbm_8", id = 743, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_9_x", libxc = "mgga_x_ktbm_9", id = 744, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_10_x", libxc = "mgga_x_ktbm_10", id = 745, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_11_x", libxc = "mgga_x_ktbm_11", id = 746, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_12_x", libxc = "mgga_x_ktbm_12", id = 747, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_13_x", libxc = "mgga_x_ktbm_13", id = 748, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_14_x", libxc = "mgga_x_ktbm_14", id = 749, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_15_x", libxc = "mgga_x_ktbm_15", id = 750, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_16_x", libxc = "mgga_x_ktbm_16", id = 751, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_17_x", libxc = "mgga_x_ktbm_17", id = 752, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_18_x", libxc = "mgga_x_ktbm_18", id = 753, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_19_x", libxc = "mgga_x_ktbm_19", id = 754, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_20_x", libxc = "mgga_x_ktbm_20", id = 755, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_21_x", libxc = "mgga_x_ktbm_21", id = 756, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_22_x", libxc = "mgga_x_ktbm_22", id = 757, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_23_x", libxc = "mgga_x_ktbm_23", id = 758, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_24_x", libxc = "mgga_x_ktbm_24", id = 759, bucket = "KTBM-learned-mGGA(26)" },
+  { name = "ktbm_gap_x", libxc = "mgga_x_ktbm_gap", id = 760, bucket = "KTBM-learned-mGGA(26)" },
+]
+
+[[file]]
+path = "gga/tau_hcth_c"
+functionals = [
+  { name = "bmk_c", libxc = "gga_c_bmk", id = 280, bucket = "tau-B97/HCTH meta-type" },
+  { name = "tau_hcth_c", libxc = "gga_c_tau_hcth", id = 281, bucket = "tau-B97/HCTH meta-type" },
+  { name = "hyb_tau_hcth_c", libxc = "gga_c_hyb_tau_hcth", id = 283, bucket = "tau-B97/HCTH meta-type" },
+]
+
+[[file]]
+path = "mgga/tau_hcth_x"
+functionals = [
+  { name = "tau_hcth_x", libxc = "mgga_x_tau_hcth", id = 205, bucket = "tau-B97/HCTH meta-type" },
+  { name = "bmk_x", libxc = "hyb_mgga_x_bmk", id = 279, bucket = "tau-B97/HCTH meta-type" },
+  { name = "hyb_tau_hcth_x", libxc = "hyb_mgga_x_tau_hcth", id = 282, bucket = "tau-B97/HCTH meta-type" },
+]
+
+[[file]]
+path = "gga/bkl1_x"
+functionals = [
+  { name = "bkl1_x", libxc = "gga_x_bkl1", id = 338, bucket = "GGA single x" },
+  { name = "bkl2_x", libxc = "gga_x_bkl2", id = 339, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/vmt84_pbe_x"
+functionals = [
+  { name = "vmt84_ge_x", libxc = "gga_x_vmt84_ge", id = 68, bucket = "VMT(4)" },
+  { name = "vmt84_pbe_x", libxc = "gga_x_vmt84_pbe", id = 69, bucket = "VMT(4)" },
+]
+
+[[file]]
+path = "gga/vmt_pbe_x"
+functionals = [
+  { name = "vmt_ge_x", libxc = "gga_x_vmt_ge", id = 70, bucket = "VMT(4)" },
+  { name = "vmt_pbe_x", libxc = "gga_x_vmt_pbe", id = 71, bucket = "VMT(4)" },
+]
+
+[[file]]
+path = "hyb/b88b95_xc"
+functionals = [
+  { name = "b88b95_xc", libxc = "hyb_mgga_xc_b88b95", id = 440, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+  { name = "bb1k_xc", libxc = "hyb_mgga_xc_bb1k", id = 443, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/mpw1b95_xc"
+functionals = [
+  { name = "mpw1b95_xc", libxc = "hyb_mgga_xc_mpw1b95", id = 445, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+  { name = "mpwb1k_xc", libxc = "hyb_mgga_xc_mpwb1k", id = 446, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/mpw1kcis_xc"
+functionals = [
+  { name = "mpw1kcis_xc", libxc = "hyb_mgga_xc_mpw1kcis", id = 566, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+  { name = "mpwkcis1k_xc", libxc = "hyb_mgga_xc_mpwkcis1k", id = 567, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/pw6b95_xc"
+functionals = [
+  { name = "pw6b95_xc", libxc = "hyb_mgga_xc_pw6b95", id = 451, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+  { name = "pwb6k_xc", libxc = "hyb_mgga_xc_pwb6k", id = 452, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/x1b95_xc"
+functionals = [
+  { name = "x1b95_xc", libxc = "hyb_mgga_xc_x1b95", id = 447, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+  { name = "xb1k_xc", libxc = "hyb_mgga_xc_xb1k", id = 448, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/l04_k"
+functionals = [
+  { name = "l04_k", libxc = "mgga_k_l04", id = 617, bucket = "MGGA_K_L04/L06(2)" },
+  { name = "l06_k", libxc = "mgga_k_l06", id = 618, bucket = "MGGA_K_L04/L06(2)" },
+]
+
+[[file]]
+path = "gga/am05_x"
+functionals = [
+  { name = "am05_x", libxc = "gga_x_am05", id = 120, bucket = "GGA single x" },
+]
+
+[[file]]
+path = "gga/ernzerhof_k"
+functionals = [
+  { name = "ernzerhof_k", libxc = "gga_k_ernzerhof", id = 520, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/gam_c"
+functionals = [
+  { name = "gam_c", libxc = "gga_c_gam", id = 33, bucket = "GAM(2)" },
+]
+
+[[file]]
+path = "gga/gam_x"
+functionals = [
+  { name = "gam_x", libxc = "gga_x_gam", id = 32, bucket = "GAM(2)" },
+]
+
+[[file]]
+path = "gga/gapc_c"
+functionals = [
+  { name = "gapc_c", libxc = "gga_c_gapc", id = 555, bucket = "GAP(2)" },
+]
+
+[[file]]
+path = "gga/gaploc_c"
+functionals = [
+  { name = "gaploc_c", libxc = "gga_c_gaploc", id = 556, bucket = "GAP(2)" },
+]
+
+[[file]]
+path = "gga/kt1_x"
+functionals = [
+  { name = "kt1_x", libxc = "gga_x_kt1", id = 145, bucket = "Keal-Tozer(4)" },
+]
+
+[[file]]
+path = "gga/kt1_xc"
+functionals = [
+  { name = "kt1_xc", libxc = "gga_xc_kt1", id = 167, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/kt2_xc"
+functionals = [
+  { name = "kt2_xc", libxc = "gga_xc_kt2", id = 146, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/kt3_xc"
+functionals = [
+  { name = "kt3_xc", libxc = "gga_xc_kt3", id = 587, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/lm_c"
+functionals = [
+  { name = "lm_c", libxc = "gga_c_lm", id = 137, bucket = "GGA single c" },
+]
+
+[[file]]
+path = "gga/mohlyp_xc"
+functionals = [
+  { name = "mohlyp_xc", libxc = "gga_xc_mohlyp", id = 194, bucket = "GGA_XC other combos" },
+]
+
+[[file]]
+path = "gga/pg1_k"
+functionals = [
+  { name = "pg1_k", libxc = "gga_k_pg1", id = 219, bucket = "GGA_K_single" },
+]
+
+[[file]]
+path = "gga/vv10_xc"
+functionals = [
+  { name = "vv10_xc", libxc = "gga_xc_vv10", id = 255, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "hyb/b0kcis_xc"
+functionals = [
+  { name = "b0kcis_xc", libxc = "hyb_mgga_xc_b0kcis", id = 563, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/b86b95_xc"
+functionals = [
+  { name = "b86b95_xc", libxc = "hyb_mgga_xc_b86b95", id = 441, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/b94_hyb_xc"
+functionals = [
+  { name = "b94_hyb_xc", libxc = "hyb_mgga_xc_b94_hyb", id = 398, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/b98_xc"
+functionals = [
+  { name = "b98_xc", libxc = "hyb_mgga_xc_b98", id = 598, bucket = "tau-B97/HCTH meta-type" },
+]
+
+[[file]]
+path = "hyb/br3p86_xc"
+functionals = [
+  { name = "br3p86_xc", libxc = "hyb_mgga_xc_br3p86", id = 389, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/js18_x"
+functionals = [
+  { name = "js18_x", libxc = "hyb_mgga_x_js18", id = 705, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "hyb/lc_vv10_xc"
+functionals = [
+  { name = "lc_vv10_xc", libxc = "hyb_gga_xc_lc_vv10", id = 469, bucket = "VV10-nonlocal-combos" },
+]
+
+[[file]]
+path = "hyb/pbe1kcis_xc"
+functionals = [
+  { name = "pbe1kcis_xc", libxc = "hyb_mgga_xc_pbe1kcis", id = 568, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "hyb/pw86b95_xc"
+functionals = [
+  { name = "pw86b95_xc", libxc = "hyb_mgga_xc_pw86b95", id = 442, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "lda/rel_x"
+functionals = [
+  { name = "rel_x", libxc = "lda_x_rel", id = 532, bucket = "LDA single" },
+]
+
+[[file]]
+path = "mgga/b00_x"
+functionals = [
+  { name = "b00_x", libxc = "mgga_x_b00", id = 284, bucket = "tau-B97/HCTH meta-type" },
+]
+
+[[file]]
+path = "mgga/b88_c"
+functionals = [
+  { name = "b88_c", libxc = "mgga_c_b88", id = 571, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/b94_c"
+functionals = [
+  { name = "b94_c", libxc = "mgga_c_b94", id = 397, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/bc95_c"
+functionals = [
+  { name = "bc95_c", libxc = "mgga_c_bc95", id = 240, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/cc06_xc"
+functionals = [
+  { name = "cc06_xc", libxc = "mgga_xc_cc06", id = 229, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/cc_c"
+functionals = [
+  { name = "cc_c", libxc = "mgga_c_cc", id = 387, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/ccalda_c"
+functionals = [
+  { name = "ccalda_c", libxc = "mgga_c_ccalda", id = 388, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/cs_c"
+functionals = [
+  { name = "cs_c", libxc = "mgga_c_cs", id = 72, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/jk_x"
+functionals = [
+  { name = "jk_x", libxc = "mgga_x_jk", id = 256, bucket = "mGGA misc singles" },
+]
+
+[[file]]
+path = "mgga/kcis_c"
+functionals = [
+  { name = "kcis_c", libxc = "mgga_c_kcis", id = 562, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/kcisk_c"
+functionals = [
+  { name = "kcisk_c", libxc = "mgga_c_kcisk", id = 638, bucket = "BC95/B94/KCIS-type meta correlation + hybrids" },
+]
+
+[[file]]
+path = "mgga/th_x"
+functionals = [
+  { name = "th_x", libxc = "mgga_x_th", id = 225, bucket = "mGGA misc singles" },
+]
