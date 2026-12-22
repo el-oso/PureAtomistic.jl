@@ -10,14 +10,16 @@ checked = "libxc"
 dmin = "1//1000"
 [params]
 a = "1"
+dmax = "4503599627370496"
 cp = "-0.275"
 cq = "2.895"
 [spin]
 d_s = "(cp - 5//3) * s_s^2 + cq * q_s"
-I_s = "ifelse(d_s < 0, (-expm1(-1 / max(-d_s, dmin)^a))^(1 / a), 1)"
+I_s = "ifelse(d_s < 0, ifelse(d_s < -dmax, 0, (-expm1(-1 / min(max(-d_s, dmin), dmax)^a))^(1 / a)), 1)"
 [result]
 spin_enhancement_k = "1 + 5 * s_s^2 / 3 + d_s * I_s"
 [variant.csk_loc4_k]
 libxc = "mgga_k_csk_loc4"
 id = 632
 a = "4"
+dmax = "8192"

@@ -18,7 +18,7 @@ List 06 (no corrections)
 - vt84_x: sqrt of 0 at zero gradient (derivatives); airy_x, lag_x, q2d_x: fractional powers of s at 0; airy_x: a5 and a7 terms nearly cancel
 - pbepow_x: 1 - y^100 at large s, use -expm1(100 log1p(-kappa/(kappa + 100 mu s^2))); chachiyo_x, chachiyo_c: f(zeta) and 1 - g^3 at small zeta
 - MN12 type, CF22D: large alternating sums; eel_x: essential singularity at s^2 = x0 and y = x0; csk*: at z -> 0-
-- csk4_k, csk_loc4_k: for z < -8192 Libxc returns F = 1 + 5p/3, the formula tends to 5p/3; exclude the region from the comparison
+- csk1_k, csk_loc1_k and their a = 4 variants: F jumps by 1 at z = -dmax (dmax = 2^(52/a), Libxc's cutoff, in the files); a rewritten form for z < -2 must keep this branch: for z < -dmax, F = 1 + 5p/3
 List 08 (no corrections)
 - ml1_c, ml2_c: 0/0 at |zeta| = 1, limit 0; w94_c, wl_c: singular derivatives at |zeta| = 1; w94_c: |zeta|^(5/3) at 0; task_x: exp(-c/sqrt(s)) at s = 0; g96_x: x^(3/2)
 - wb97*, pjs18_x and every use of ityh/erf_x: cancel at large a = omega/(2k); series from a = 1.35 (erf), 1.92 (Yukawa), 0.27 and 0.32 (J2, J3 of pjs18_x)

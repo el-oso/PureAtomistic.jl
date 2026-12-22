@@ -11,6 +11,6 @@ checked = "libxc"
 a0 = "0.25"
 [result.weights]
 b88_x = "1 - a0"
-kcis_c = "1"
+kcis_c = "2"
 [exact_exchange]
 alpha = "a0"
