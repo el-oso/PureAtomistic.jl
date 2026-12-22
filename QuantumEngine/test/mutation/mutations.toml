@@ -3791,3 +3791,17 @@ file = "src/dft/xc_second.jl"
 find = "        finite && continue\n"
 replace = "        continue\n"
 expect = "xc kernel contract: float32"
+
+[[mutation]]
+name = "response-orbital-exchange-half"
+file = "src/scf/response.jl"
+find = "K[i, j] = g / 2 * (K[i, j] - K2[i, j])"
+replace = "K[i, j] = g * (K[i, j] - K2[i, j])"
+expect = "stability: product is the second derivative"
+
+[[mutation]]
+name = "jk-response-small-batch-second-chunk-dropped"
+file = "src/integrals/jk_response.jl"
+find = "t += small[first + 4 * (c - 1)][μ, ν]"
+replace = "t = small[first + 4 * (c - 1)][μ, ν]"
+expect = "jk response: two workers"

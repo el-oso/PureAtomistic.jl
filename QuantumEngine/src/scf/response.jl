@@ -172,7 +172,8 @@ function _response_workspace(
     # The β densities and potentials of the triplet kernel.
     kernel = triplet && !isnothing(xc)
     per = ((3 + w) * N + (kernel ? 2 : 0)) * n * n * s
-    fixed = 5 * nrhs * nov * s
+    # A packed store has a second set of matrices for one or two densities.
+    fixed = (5 * nrhs * nov + (_response_packed(builder) ? min(N * nrhs, 2) * w * n * n : 0)) * s
     nblock = min(nrhs, (memory_limit_bytes - fixed) ÷ per)
     nblock >= 1 || throw(
         ArgumentError(@msg("scf: the response needs $(fixed + per) bytes for one perturbation, above memory_limit_bytes = $(memory_limit_bytes)"))
@@ -201,6 +202,12 @@ _response_has_jk(::RIBuilder{T, <:Union{RIJ, RIK}}) where {T} = true
 _response_has_jk(::RIBuilder{T, <:RIJK}) where {T} = false
 _response_has_jk(b::KSBuilder) = _response_has_jk(b.hf)
 _response_has_jk(b::SolvationBuilder) = _response_has_jk(b.inner)
+
+# Whether the exact J and K come from a packed store.
+_response_packed(b::HFBuilder) = b.jk isa PackedJKWorkspace
+_response_packed(::RIBuilder) = false
+_response_packed(b::KSBuilder) = _response_packed(b.hf)
+_response_packed(b::SolvationBuilder) = _response_packed(b.inner)
 
 # The integral source of the exact J and K.
 _response_source(b::HFBuilder{T, <:JKWorkspace}) where {T} = b.jk.eng
@@ -282,11 +289,12 @@ end
 @inline _slot(σ::Int, k::Int, nd::Int) = (σ - 1) * nd + k
 
 # J and K of the leading `m` densities of `rws.D` into `rws.J` and `rws.K`, by the builder's path.
-_response_jk!(rws::ResponseWorkspace, b::KSBuilder, m::Int) = _response_jk!(rws, b.hf, m)
+# With `want_K = false` `rws.K` stays as it is.
+_response_jk!(rws::ResponseWorkspace, b::KSBuilder, m::Int, want_K::Bool) = _response_jk!(rws, b.hf, m, want_K)
 # The solvent responds to the density summed over the spins, so its response is added to the J of one spin: the
 # operator takes the sum of both.
-function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::Int) where {T, N}
-    _response_jk!(rws, b.inner, m)
+function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::Int, want_K::Bool) where {T, N}
+    _response_jk!(rws, b.inner, m, want_K)
     isempty(b.pcm) && return nothing
     nd = m ÷ N
     P, D = b.stack, rws.D
@@ -304,31 +312,31 @@ function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::
     return nothing
 end
 # Without exact exchange (`cx = 0`) the paths leave `rws.K` as it was, and `_apply_block!` does not read it.
-function _response_jk!(rws::ResponseWorkspace, ::HFBuilder, m::Int)
+function _response_jk!(rws::ResponseWorkspace, ::HFBuilder, m::Int, want_K::Bool)
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    jk_response!(J, K, rws.jkr, rws.src, D; want_K = !iszero(rws.cx))
+    jk_response!(J, K, rws.jkr, rws.src, D; want_K)
     return nothing
 end
-function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJ}, m::Int) where {T}
+function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJ}, m::Int, want_K::Bool) where {T}
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    iszero(rws.cx) || jk_response!(J, K, rws.jkr, rws.src, D)
+    want_K && jk_response!(J, K, rws.jkr, rws.src, D)
     for k in 1:m
         ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
     end
     return nothing
 end
-function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIK}, m::Int) where {T}
+function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIK}, m::Int, want_K::Bool) where {T}
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
     jk_response!(J, K, rws.jkr, rws.src, D; want_K = false)
-    iszero(rws.cx) || ri_exchange_density!(K, b.ctx, D)
+    want_K && ri_exchange_density!(K, b.ctx, D)
     return nothing
 end
-function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJK}, m::Int) where {T}
+function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJK}, m::Int, want_K::Bool) where {T}
     D, K = view(rws.D, :, :, 1:m), view(rws.K, :, :, 1:m)
     for k in 1:m
         ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
     end
-    iszero(rws.cx) || ri_exchange_density!(K, b.ctx, D)
+    want_K && ri_exchange_density!(K, b.ctx, D)
     return nothing
 end
 
@@ -377,16 +385,17 @@ function _response_xc!(rws::ResponseWorkspace{T, N}, xc::XCSecondWorkspace, nd::
 end
 
 # G of the block's `nd` perturbations (densities in `rws.D`) into `rws.J`.
-function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int) where {T, N}
+function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int, has_K::Bool = false) where {T, N}
     J, K, c = rws.J, rws.K, rws.cx
+    want_K = !iszero(c) && !has_K
     n = size(J, 1)
     if rws.triplet
-        iszero(c) || _response_k!(rws, rws.builder, nd, false)
+        want_K && _response_k!(rws, rws.builder, nd, false)
         for k in 1:nd, j in 1:n, i in 1:n
             J[i, j, k] = zero(T)
         end
     else
-        _response_jk!(rws, rws.builder, N * nd)
+        _response_jk!(rws, rws.builder, N * nd, want_K)
     end
     if N == 2
         for k in 1:nd
@@ -502,12 +511,47 @@ function _project_block!(Ap::NTuple{N}, rws::ResponseWorkspace{T, N}, A::Array{T
     return nothing
 end
 
+# The most densities of a block of (A + B) products whose fitted exchange is formed from orbitals. On benzene/6-31G with
+# def2-universal-jkfit a density costs 38 ms so, against 63 ms for one density and 98, 230 for two and seven by `ri_exchange_density!`.
+const _ORBITAL_EXCHANGE = 2
+
+# The fitted K of the block's densities `g (C_v p C_oᵀ + h.c.)` into `rws.K` when the path forms K from orbitals and the block is small;
+# returns whether it did. With `A = C_o`, `B = C_v p`: `2 (A Bᵀ + B Aᵀ) = U Uᵀ − W Wᵀ` for `U = A + B` and `W = A − B`.
+_orbital_exchange!(rws::ResponseWorkspace, ::HFBuilder, p, cols, j0::Int, nd::Int, g) = false
+_orbital_exchange!(rws::ResponseWorkspace, ::RIBuilder{T, <:RIJ}, p, cols, j0::Int, nd::Int, g) where {T} = false
+_orbital_exchange!(rws::ResponseWorkspace, b::KSBuilder, p, cols, j0::Int, nd::Int, g) = !iszero(rws.cx) && _orbital_exchange!(rws, b.hf, p, cols, j0, nd, g)
+_orbital_exchange!(rws::ResponseWorkspace, b::SolvationBuilder, p, cols, j0::Int, nd::Int, g) = _orbital_exchange!(rws, b.inner, p, cols, j0, nd, g)
+function _orbital_exchange!(
+        rws::ResponseWorkspace{T, N}, b::RIBuilder{T, <:Union{RIJK, RIK}}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T,
+    ) where {T, N}
+    (N * nd <= _ORBITAL_EXCHANGE && maximum(C -> size(C, 2), rws.Co) <= b.ctx.max_occupied) || return false
+    n = size(rws.M, 1)
+    for σ in 1:N, k in 1:nd
+        A, B, U = rws.Co[σ], rws.Y[σ], rws.Z[σ]
+        mul!(B, rws.Cv[σ], view(p[σ], :, :, cols[j0 + k - 1]))
+        K, K2 = view(rws.K, :, :, _slot(σ, k, nd)), rws.M
+        for i in eachindex(U, A, B)
+            U[i] = A[i] + B[i]
+        end
+        ri_exchange!(K, b.ctx, U)
+        for i in eachindex(U, A, B)
+            U[i] = A[i] - B[i]
+        end
+        ri_exchange!(K2, b.ctx, U)
+        for j in 1:n, i in 1:n
+            K[i, j] = g / 2 * (K[i, j] - K2[i, j])
+        end
+    end
+    return true
+end
+
 # `Ap = (A + B) p` for the slices `cols[1:na]` of `p`, in blocks.
 function _orbital_product!(Ap::NTuple{N}, rws::ResponseWorkspace{T, N}, p::NTuple{N}, cols::AbstractVector{Int}, na::Int) where {T, N}
     for j0 in 1:rws.nblock:na
         nd = min(rws.nblock, na - j0 + 1)
-        _rotation_densities!(rws, p, cols, j0, nd, N == 1 ? T(2) : one(T), true)
-        _apply_block!(rws, nd)
+        g = N == 1 ? T(2) : one(T)
+        _rotation_densities!(rws, p, cols, j0, nd, g, true)
+        _apply_block!(rws, nd, _orbital_exchange!(rws, rws.builder, p, cols, j0, nd, g))
         _project_block!(Ap, rws, rws.J, p, cols, j0, nd, one(T))
     end
     return nothing

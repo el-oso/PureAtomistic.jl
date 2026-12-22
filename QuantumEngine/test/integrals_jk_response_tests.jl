@@ -244,15 +244,17 @@ end
     eng = MDEngine(bs)
     w = Threads.nthreads() >= 2 ? 2 : 1
     for src in (eng, PackedERI(eng; memory_limit_bytes = 10^6))
-        J1, K1, J2, K2 = (zeros(n, n, 3) for _ in 1:4)
-        ws1 = JKResponseWorkspace(src, n; nmax = 3)
-        jk_response!(J1, K1, ws1, src, D)
+        ws1, ws = JKResponseWorkspace(src, n; nmax = 3), JKResponseWorkspace(src, n; nmax = 3, nworkers = w)
+        # A packed store serves one and two densities by another loop than three.
+        for nd in 1:3
+            J1, K1, J2, K2 = (zeros(n, n, nd) for _ in 1:4)
+            jk_response!(J1, K1, ws1, src, D[:, :, 1:nd])
+            jk_response!(J2, K2, ws, src, D[:, :, 1:nd])
+            @test isapprox(J2, J1; rtol = 0, atol = 16eps() * maximum(abs, J1))
+            @test isapprox(K2, K1; rtol = 0, atol = 16eps() * maximum(abs, K1))
+        end
         close(ws1)
-        ws = JKResponseWorkspace(src, n; nmax = 3, nworkers = w)
-        jk_response!(J2, K2, ws, src, D)
         close(ws)
-        @test isapprox(J2, J1; rtol = 0, atol = 16eps() * maximum(abs, J1))
-        @test isapprox(K2, K1; rtol = 0, atol = 16eps() * maximum(abs, K1))
     end
 end
 

@@ -4,8 +4,8 @@
 
 # The chunk job of a call: the integral source (an `MDEngine` or a `PackedERI`), each chunk's ERI
 # workspace and quartet block (none for a packed store) and its J and K accumulators, the density
-# copy, the shell-pair maxima, the number of densities and the number of chunks. The phase picks
-# the terms: 1 J and K, 2 J alone.
+# copy, the shell-pair maxima, the matrices of a small batch on a packed store (`_small_rows!`), the number of densities and the number of
+# chunks. The phase picks the terms: 1 J and K, 2 J alone, and 3 and 4 the same for a small batch.
 struct _JKRJob{T, S}
     src::S
     eris::Vector{ERIWorkspace{T}}
@@ -14,10 +14,11 @@ struct _JKRJob{T, S}
     accK::Vector{Array{T, 3}}
     dens::Array{T, 3}
     pmax::Matrix{T}
+    small::Vector{Matrix{T}}
     nd::Int
     nworkers::Int
-    _JKRJob{T, S}(src, eris, blocks, accJ, accK, dens, pmax, nd, nworkers) where {T, S} =
-        new{T, S}(src, eris, blocks, accJ, accK, dens, pmax, nd, nworkers)
+    _JKRJob{T, S}(src, eris, blocks, accJ, accK, dens, pmax, small, nd, nworkers) where {T, S} =
+        new{T, S}(src, eris, blocks, accJ, accK, dens, pmax, small, nd, nworkers)
 end
 
 """
@@ -31,7 +32,8 @@ pass again. It holds a copy of the densities and, for each of the `nworkers` chu
 accumulator, each `nmax × nao × nao` with the density index running fastest, so that the loop over
 the densities of one integral reads and writes contiguous memory: `(2 nworkers + 1) nmax nao²
 sizeof(T)` bytes (`nmax = 36`, `nao = 1000`, one chunk, Float64: 864 MB), besides the shell-pair
-maxima and, on an engine, an [`ERIWorkspace`](@ref) and a quartet block per chunk.
+maxima and, on an engine, an [`ERIWorkspace`](@ref) and a quartet block per chunk. On a packed store a call for one or two symmetric
+densities takes the loop of [`jk!`](@ref), which is faster than the batched one there, on `min(nmax, 2) (2 nworkers + 1) nao²` values more.
 
 With `nworkers = w > 1`, a call runs on `w` chunks as a [`JKWorkspace`](@ref) or a
 [`PackedJKWorkspace`](@ref) splits its loop (shell pairs of the engine, function-pair rows of the
@@ -55,10 +57,11 @@ mutable struct JKResponseWorkspace{T <: AbstractFloat, S}
     const accK::Vector{Array{T, 3}}
     const dens::Array{T, 3}
     const pmax::Matrix{T}
+    const small::Vector{Matrix{T}}
     const workers::Union{Nothing, ChunkWorkers{_JKRJob{T, S}}}
     @atomic busy::Bool
-    JKResponseWorkspace{T, S}(src, nao, nmax, nworkers, eris, blocks, accJ, accK, dens, pmax, workers, busy) where {T, S} =
-        new{T, S}(src, nao, nmax, nworkers, eris, blocks, accJ, accK, dens, pmax, workers, busy)
+    JKResponseWorkspace{T, S}(src, nao, nmax, nworkers, eris, blocks, accJ, accK, dens, pmax, small, workers, busy) where {T, S} =
+        new{T, S}(src, nao, nmax, nworkers, eris, blocks, accJ, accK, dens, pmax, small, workers, busy)
 end
 
 function JKResponseWorkspace(eng::MDEngine{T}, nao::Int; nmax::Int, nworkers::Int = 1) where {T <: AbstractFloat}
@@ -68,12 +71,15 @@ function JKResponseWorkspace(eng::MDEngine{T}, nao::Int; nmax::Int, nworkers::In
     eris = [ERIWorkspace(L, T) for _ in 1:nworkers]
     blocks = [zeros(T, n, n, n, n) for _ in 1:nworkers]
     nsh = length(eng.basis.shells)
-    return _response_workspace(eng, nao, nmax, nworkers, eris, blocks, zeros(T, nsh, nsh))
+    return _response_workspace(eng, nao, nmax, nworkers, eris, blocks, zeros(T, nsh, nsh), Matrix{T}[])
 end
 
 function JKResponseWorkspace(store::PackedERI{T}, nao::Int; nmax::Int, nworkers::Int = 1) where {T <: AbstractFloat}
     _check_response_args(store.nao, nao, nmax, nworkers)
-    return _response_workspace(store, nao, nmax, nworkers, ERIWorkspace{T}[], Array{T, 4}[], zeros(T, 0, 0))
+    # Two density copies, then per chunk two J and two K accumulators; those of the second density are empty when no batch holds two.
+    n(i) = isodd(i) || nmax > 1 ? nao : 0
+    small = [zeros(T, n(i), n(i)) for i in 1:(4 * nworkers + 2)]
+    return _response_workspace(store, nao, nmax, nworkers, ERIWorkspace{T}[], Array{T, 4}[], zeros(T, 0, 0), small)
 end
 
 function _check_response_args(nsrc::Int, nao::Int, nmax::Int, nworkers::Int)
@@ -86,12 +92,12 @@ end
 
 function _response_workspace(
         src::S, nao::Int, nmax::Int, nworkers::Int, eris::Vector{ERIWorkspace{T}}, blocks::Vector{Array{T, 4}},
-        pmax::Matrix{T},
+        pmax::Matrix{T}, small::Vector{Matrix{T}},
     ) where {T, S}
     accJ = [zeros(T, nmax, nao, nao) for _ in 1:nworkers]
     accK = [zeros(T, nmax, nao, nao) for _ in 1:nworkers]
     workers = nworkers > 1 ? ChunkWorkers{_JKRJob{T, S}}(nworkers) : nothing
-    return JKResponseWorkspace{T, S}(src, nao, nmax, nworkers, eris, blocks, accJ, accK, zeros(T, nmax, nao, nao), pmax, workers, false)
+    return JKResponseWorkspace{T, S}(src, nao, nmax, nworkers, eris, blocks, accJ, accK, zeros(T, nmax, nao, nao), pmax, small, workers, false)
 end
 
 function _acquire_response!(ws::JKResponseWorkspace)
@@ -164,6 +170,10 @@ function jk_response!(
     want_K && (axes(K) == axes(D) || throw(DimensionMismatch(@msg("integrals: K has axes $(string(axes(K))), D has $(string(axes(D)))"))))
     _acquire_response!(ws)
     try
+        if !antisymmetric && nd <= _small_batch(ws.src)
+            _small_response!(J, K, ws, D, nd, want_K)
+            return (J, K)
+        end
         if antisymmetric
             fill!(J, zero(eltype(J)))
             want_K || return (J, K)
@@ -172,7 +182,7 @@ function jk_response!(
             _copy_batch_lower!(ws.dens, D)
         end
         _response_pmax!(ws.pmax, ws.src, ws.dens, nd)
-        job = _JKRJob{T, typeof(ws.src)}(ws.src, ws.eris, ws.blocks, ws.accJ, ws.accK, ws.dens, ws.pmax, nd, ws.nworkers)
+        job = _JKRJob{T, typeof(ws.src)}(ws.src, ws.eris, ws.blocks, ws.accJ, ws.accK, ws.dens, ws.pmax, ws.small, nd, ws.nworkers)
         phase = want_K ? 1 : 2
         w = ws.nworkers
         if w == 1
@@ -186,6 +196,69 @@ function jk_response!(
         _release_response!(ws)
     end
     return (J, K)
+end
+
+# The largest batch of symmetric densities that the loop of `jk!` serves: on a packed store of benzene/6-31G one density takes it half the
+# time of the batched loop.
+_small_batch(::MDEngine) = 0
+_small_batch(::PackedERI) = 2
+
+# A batch of one or two symmetric densities by the row loop of `jk!`: the matrices `ws.small` hold the density copies (1 and 2) and, for chunk
+# `c`, J (`4c − 1`, `4c`) and K (`4c + 1`, `4c + 2`) in their lower triangles, summed in chunk order.
+function _small_response!(J::AbstractArray, K::AbstractArray, ws::JKResponseWorkspace{T, S}, D::AbstractArray, nd::Int, want_K::Bool) where {T, S}
+    o1, o2, o3 = firstindex(D, 1) - 1, firstindex(D, 2) - 1, firstindex(D, 3) - 1
+    for k in 1:nd
+        P = ws.small[k]
+        for ν in axes(P, 2), μ in axes(P, 1)
+            i, j = μ >= ν ? (μ, ν) : (ν, μ)
+            P[μ, ν] = D[o1 + i, o2 + j, o3 + k]
+        end
+    end
+    job = _JKRJob{T, S}(ws.src, ws.eris, ws.blocks, ws.accJ, ws.accK, ws.dens, ws.pmax, ws.small, nd, ws.nworkers)
+    phase, w = want_K ? 3 : 4, ws.nworkers
+    w == 1 ? chunk!(job, phase, 1) : run_chunks!(ws.workers::ChunkWorkers{_JKRJob{T, S}}, job, phase, w)
+    for k in 1:nd
+        _sum_small!(J, ws.small, 2 + k, k, w)
+        want_K && _sum_small!(K, ws.small, 4 + k, k, w)
+    end
+    return nothing
+end
+
+# `M[:, :, k]`, symmetric, from the lower triangles of `small[first]`, `small[first + 4]`, … of the `w` chunks.
+function _sum_small!(M::AbstractArray, small::Vector{Matrix{T}}, first::Int, k::Int, w::Int) where {T}
+    o1, o2, o3 = firstindex(M, 1) - 1, firstindex(M, 2) - 1, firstindex(M, 3) - 1
+    n = size(M, 1)
+    for ν in 1:n, μ in ν:n
+        t = zero(T)
+        for c in 1:w
+            t += small[first + 4 * (c - 1)][μ, ν]
+        end
+        M[o1 + μ, o2 + ν, o3 + k] = t
+        M[o1 + ν, o2 + μ, o3 + k] = t
+    end
+    return M
+end
+
+_small_chunk!(::_JKRJob{T, <:MDEngine}, doK::Bool, c::Int) where {T} = nothing
+function _small_chunk!(job::_JKRJob{T, PackedERI{T}}, doK::Bool, c::Int) where {T}
+    s, o = job.small, 4 * c - 2
+    if job.nd == 1
+        _small_rows!((s[o + 1],), (s[o + 3],), (s[1],), job, doK, c)
+    else
+        _small_rows!((s[o + 1], s[o + 2]), (s[o + 3], s[o + 4]), (s[1], s[2]), job, doK, c)
+    end
+    return nothing
+end
+
+function _small_rows!(Js::Tuple, Ks::Tuple, Ps::Tuple, job::_JKRJob{T, PackedERI{T}}, doK::Bool, c::Int) where {T}
+    _zero!(Js)
+    if doK
+        _zero!(Ks)
+        _packed_rows!(Js, Ks, job.src.eri, job.src.nao, Ps, Val(true), c, job.nworkers)
+    else
+        _packed_rows!(Js, Ks, job.src.eri, job.src.nao, Ps, Val(false), c, job.nworkers)
+    end
+    return nothing
 end
 
 # dens[k, μ, ν] = D[μ, ν, k] read from the lower triangle of each slice, through the axes of `D`.
@@ -247,6 +320,7 @@ function _symmetrize_out!(M::AbstractArray, acc::Vector{Array{T, 3}}, nd::Int, w
 end
 
 function chunk!(job::_JKRJob{T}, phase::Int, c::Int) where {T}
+    phase > 2 && return _small_chunk!(job, phase == 3, c)
     AJ, AK, nd = job.accJ[c], job.accK[c], job.nd
     _zero_rows!(AJ, nd)
     phase == 1 && _zero_rows!(AK, nd)

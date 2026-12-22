@@ -130,20 +130,20 @@ end
         V = ntuple(_ -> zeros(n, n, 3), N)
         rws = ResponseWorkspace(r, st.builder; nrhs = 3, memory_limit_bytes = 2^30)
         response_apply!(V, rws, D)
-        for k in 1:3
-            G = RespRef.g_ref(st.builder, ntuple(σ -> D[σ][:, :, k], N))
+        Gs = [RespRef.g_ref(st.builder, ntuple(σ -> D[σ][:, :, k], N)) for k in 1:3]
+        for (k, G) in enumerate(Gs)
             for σ in 1:N
                 # Measured margin: at most 15.4 eps of the largest entry over the nine comparisons.
                 @test maximum(abs, V[σ][:, :, k] - G[σ]) <= 256 * eps() * maximum(abs, G[σ])
             end
         end
-        # One perturbation per block gives the same result: each density's J and K is its own sum.
+        # One perturbation per block, one density or one pair of spins, takes the loop of `jk!` itself, on a second set of matrices, two of each kind.
         nov = sum(((Co, Cv),) -> size(Co, 2) * size(Cv, 2), RespRef.occ_virt(r))
-        rws1 = ResponseWorkspace(r, st.builder; nrhs = 3, memory_limit_bytes = sizeof(Float64) * (5 * 3 * nov + 6 * N * n^2))
+        rws1 = ResponseWorkspace(r, st.builder; nrhs = 3, memory_limit_bytes = sizeof(Float64) * (5 * 3 * nov + 6 * N * n^2 + 6 * n^2))
         @test rws1.nblock == 1
         V1 = ntuple(_ -> zeros(n, n, 3), N)
         response_apply!(V1, rws1, D)
-        @test all(σ -> all(isapprox.(V1[σ], V[σ]; rtol = 8eps())), 1:N)
+        @test all(isapprox.(V1[σ][:, :, k], Gs[k][σ]; rtol = 8eps()) == trues(n, n) for σ in 1:N, k in 1:3)
         close(rws); close(rws1)
     end
     # The fitted paths on the density of occupied orbitals: `ri_coulomb!` and `ri_exchange!`, with the
