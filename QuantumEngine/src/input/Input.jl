@@ -67,6 +67,9 @@ export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, 
 export parse_structured, json_node, parse_json, node, parse_dict
 export input_format, parse_input
 
+# Words with a delimiter between them, for the messages and tables of `Analysis`.
+public _join
+
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"

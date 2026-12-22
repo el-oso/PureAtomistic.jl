@@ -13,7 +13,9 @@ its basins, `elf_basins`, and the core radii of the atoms, `core_radii`; and the
 `nci`, also of the density of the free atoms, `promolecular_density`, with its files, `write_nci_files`; and the
 shares of the free atoms in the density, `hirshfeld_weights!` of `FreeAtoms`, with the charges `hirshfeld_charges`; the Fukui functions of the
 frontier orbitals per atom, `condensed_fukui`, and their difference on a grid, `dual_descriptor`, with its files,
-`write_dual_files`; and the aromaticity of rings, `homa`.
+`write_dual_files`; and the aromaticity of rings, `homa`. `analyze_density` runs the critical points, the
+partition into atoms and its integrals in one call, whose `DensityAnalysis` `write_reports` writes to the files of the oracle
+(`write_ext`, `write_int`, `write_sum`, `write_sumviz`) and `report` prints.
 """
 module Analysis
 
@@ -22,11 +24,13 @@ using StrictMode: @strict_policy
 import ..Integrals: chunk!
 using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, InputError, NumericalError
-using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM
+using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, AU_TO_DEBYE, BOHR_TO_ANGSTROM, HARTREE_TO_KCAL
 using LinearAlgebra: Symmetric, dot, eigen, eigvals, mul!, norm
 using Printf: Printf
 using ..System: Atom, Molecule, nelectrons
-using ..IO: Logger, log_warning, fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
+using ..IO: Logger, log_warning, fmt_exp, fmt_fixed, fmt_int, fmt_str, input_line, is_decimal_int, parse_coordinate
+using ..IO: JSONValue, JSONNull, JSONBool, JSONInt, JSONFloat, JSONString, JSONArray, JSONObject, write_json
+import ..Input
 using ..Basis: BasisSet, ao_range
 using ..DFT: AOBatch, AtomicGridSpec, MolecularGrid, build_grid, evaluate_aos!, density_fields!, grid_level_spec, shell_extents, _shell_list!
 using ..SCF: EigenWorkspace, SCFResult, atomic_densities, lowdin_orthogonalizer!, _atom_basis
@@ -40,6 +44,7 @@ include("basins.jl")
 include("elf.jl")
 include("nci.jl")
 include("hirshfeld.jl")
+include("report.jl")
 
 export CubeGrid, cube_grid, gridpoint
 export DensityFields, evaluate_density, DensityAt
@@ -51,6 +56,7 @@ export grid_partition, BasinPartition, basins, BasinProperties, basin_properties
 export elf, core_radii, ELFBasin, elf_basins
 export nci, NCIClass, NCIResult, promolecular_density, write_nci_files
 export FreeAtoms, hirshfeld_weights!, hirshfeld_charges
+export DensityAnalysis, analyze_density, write_ext, write_int, write_sum, write_sumviz, write_reports, report
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

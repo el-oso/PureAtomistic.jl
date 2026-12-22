@@ -4,7 +4,62 @@ QuantumEngine finds the critical points of the density with their bond paths, di
 atomic basins with their integrals and the localization and delocalization indices, and computes the
 electron localization function (ELF) with its basins, the index of non-covalent interactions (NCI), the charges
 of Hirshfeld, the Fukui functions of the frontier orbitals with the dual descriptor, and HOMA; IGMH is not written yet.
-This page records the oracle's analysis code and the data captured from it.
+This page describes the functions of `QuantumEngine.Analysis`, records the oracle's analysis code, and gives the data captured from it. The
+[API page](api.md#Real-space-analysis) has the full description of each function.
+
+A report prints the electrons on the grid beside those of the molecule. It warns when more than 0.05 are missing or
+more than 0.1 are too many. A larger `margin` brings back only the electrons outside the grid. The plain sums of `:grid_bader` can also lose electrons next to the
+nuclei, or count too many there; a smaller `resolution` reduces that error. It also says when the search for critical points is incomplete.
+
+## The analysis of a result
+
+The functions take a result `scf` of `run_scf`, its basis `bs` and the molecule `mol`:
+
+```julia
+a = analyze_density(scf, bs, mol; resolution = 0.1, nworkers = 4)   # a DensityAnalysis
+a.atoms[1].charge, a.lambda[1], a.delta[1, 2]
+write_reports("water", a)              # the four files
+print(report(a))                       # one text in Markdown; format = :csv or :json
+```
+
+`analyze_density` calls these functions in turn. Each can also be called alone:
+
+| Function | What it gives | Use |
+|---|---|---|
+| `cube_grid`, `gridpoint` | a regular grid around the molecule, a `CubeGrid`, and its points | the grid of all fields below |
+| `evaluate_density`, `DensityAt` | the density with its analytic derivatives and the kinetic-energy density, on a grid or at any points; one density per spin for an open shell | the input of all analyses |
+| `write_cube`, `read_cube` | Gaussian cube files of any field on a grid | pictures, exchange with other programs |
+| `critical_points`, `poincare_hopf` | attractors, bond, ring and cage points with ρ, its curvatures and the energy densities `G`, `V`, `H` | which atoms are bonded, and the character of a bond: `∇²ρ < 0` and `H < 0` for a shared one |
+| `bond_paths` | the lines of steepest ascent from the bond points to the atoms | the bonds of the molecular graph and their lengths |
+| `hydrogen_bond_energy` | `½V` at a bond point | the estimated energy of a hydrogen bond; not for covalent bonds |
+| `basins`, `grid_partition` | the partition of the grid into atoms, or into the basins of any field | the basis of the atomic properties |
+| `basin_properties` | population, charge, volumes, dipole, quadrupole, kinetic energy and entropy of each atom | atomic charges and sizes |
+| `delocalization_indices` | `λ(A)`, the electrons localized in an atom, and `δ(A, B)`, those shared by two | `δ` as a bond order |
+| `basin_lagrangian` | `−¼ ∫∇²ρ` of each atom | the error of the surfaces between the atoms |
+
+The other analyses are not part of the reports:
+
+| Function | What it gives | Use |
+|---|---|---|
+| `elf` | the electron localization function, between 0 and 1; one field per spin for an open shell | where electrons are paired: shells, bonds, lone pairs |
+| `core_radii`, `elf_basins` | the basins of the ELF with their populations and the cores each touches | electrons in a bond or lone pair. Linear molecules have rings of basins: add up the populations of the basins that touch the same atoms |
+| `nci`, `write_nci_files` | the reduced gradient and `sign(λ₂)ρ`, the points of weak interactions in three classes, and their files | hydrogen bonds, dispersion contacts and steric clashes |
+| `promolecular_density` | the density matrix of the free atoms side by side | `nci` without a calculation of the molecule |
+| `hirshfeld_charges`, `hirshfeld_weights!` | charges, or weights at any points, from the shares of the free atoms (`FreeAtoms`) in the density | atomic charges without borders between the atoms |
+| `condensed_fukui` | the shares of each atom in the LUMO (`f⁺`) and HOMO (`f⁻`) | where a nucleophile or an electrophile attacks |
+| `dual_descriptor`, `write_dual_files` | `f⁺ − f⁻` on a grid, and cube files | the same in space: positive where a nucleophile attacks |
+| `homa` | the HOMA index of every ring from its bond lengths | aromaticity: 1 for a ring of ideal aromatic bonds |
+
+```julia
+g = cube_grid(mol; resolution = 0.1, margin = 4.0)
+f = evaluate_density(scf, bs, g; derivatives = 2, tau = true, nworkers = 4)
+field = elf(f)                                                       # closed shell; a tuple of two fields for an open one
+elf_basins(field, f, g, mol, bs, core_radii(mol, bs)).basins
+nci(f, g).classes
+write_cube("elf.cube", mol, g, field; title = "ELF")
+```
+
+Every result is identical (`==`) for every number of workers. Positions and lengths are in bohr, energies in hartree.
 
 ## The oracle's analysis code
 
@@ -23,12 +78,12 @@ that commit.
 | `analysis/qtaim.rs:504` | Charge `Z − N(A)`; the net charge is printed as if the molecule were neutral | Differs: the molecule's charge is reported |
 | `analysis/qtaim.rs:671-717` | Seeds: every inner point with ρ ≥ 1e-4 and `|∇ρ|² < 0.05`, and the midpoints of all pairs | Differs: the local minima of `|∇ρ|`, the nuclei and the midpoints first |
 | `analysis/qtaim.rs:719-745`, `:646-669` | Newton's method, 50 iterations, given up at a step above 0.5 bohr; Hessian by differences of the gradient (1e-4 bohr) | Differs: step length limited to 0.3 bohr, analytic Hessian |
-| `analysis/qtaim.rs:785-802` | Points closer than 0.01 bohr are one, sorted by density | Same |
+| `analysis/qtaim.rs:785-802` | Points closer than 0.01 bohr are one; sorted by falling density | Same distance; differs in the order: by kind (attractors, bond, ring and cage points), then by x, y and z |
 | `analysis/qtaim.rs:808-908` | Bond paths: steps of 0.07 bohr along `∇ρ`, at most 120, ending within 0.35 bohr of a nucleus; one path per seed that reaches a bond point | Differs: the midpoint rule with the same step and radius; a nucleus ends a path only when the path points toward it, and a path that turns back stops; one path per bond point |
 | `analysis/qtaim.rs:49-58` | Kinetic energy density of a critical point by Abramov's approximation, negative at a nucleus | Differs: the exact one; the approximation is kept as `G_abramov` |
 | `analysis/qtaim.rs:134-140` | Bond order `exp(1.8 (ρ − 0.25))`, without a source | Not ported |
 | `analysis/qtaim.rs:540-557` | Poincaré–Hopf sum with every nucleus counted as an attractor | Same count from the points found |
-| `analysis/aim.rs:133-362`, `:366-525`, `:527-728` | The `.ext`, `.int`, `.sum` and `.sumviz` reports; `aimqb` runs the whole analysis twice | Same layouts from one analysis |
+| `analysis/aim.rs:133-362`, `:366-525`, `:527-728` | The `.ext`, `.int`, `.sum` and `.sumviz` reports; `aimqb` runs the whole analysis twice | Same layouts from one analysis; the differences in content are rows of [Parity with the oracle](parity.md) |
 | `io/cube.rs:7-87` | Cube file: `{:5} {:12.6}` header, values `{:13.5e} `, six per line, a line break after each z run | Same bytes in the header |
 | `analysis/elf.rs:166-198` | ELF, 0 for ρ < 1e-10 and for D_h < 1e-12 (ρ below about 3.4e-8), times `1 − exp(−(ρ/0.002)²)`; the closed-shell formula on the one density matrix given, also for an open shell | Differs: 0 for ρ < 1e-10 only; one field per spin for an open shell; the damping is an option. Same formula for a closed shell |
 | `analysis/elf.rs:207-430` | "Basins" as fixed spheres and distance rules | Not ported: basins from the partition of the ELF field |

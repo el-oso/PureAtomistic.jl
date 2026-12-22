@@ -80,3 +80,15 @@ end
     @test_throws "json: invalid JSON at byte position 1001: nesting deeper than 1000" parse_json_value("["^1001)
     @test_throws JSONSyntaxError parse_json_value("["^100_000)
 end
+
+@testitem "json writer" begin
+    using QuantumEngine.IO: JSONFloat, JSONString, JSONValue, parse_json_value, write_json
+    text = "{\"a\": [null, true, false, -3, 0.1, 1.0e-300, 123456789012345678901], \"é \\\"\\\\\": \"line\\u000a\\u001f\", \"empty\": [], \"o\": {}}"
+    v = parse_json_value(text)
+    @test sprint(write_json, v) == text
+    scalar(kind, num, str) = JSONValue(kind, 0, num, str, String[], JSONValue[])
+    @test [sprint(write_json, scalar(JSONFloat, x, "")) for x in (Inf, -Inf, NaN)] == ["null", "null", "null"]
+    # A byte that is no UTF-8, and a surrogate.
+    @test sprint(write_json, scalar(JSONString, 0.0, "a\xffb")) == "\"a�b\""
+    @test parse_json_value(sprint(write_json, scalar(JSONString, 0.0, "\xed\xa0\x80"))).str |> isvalid
+end

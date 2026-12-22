@@ -342,3 +342,56 @@ function _json_string(b::Vector{UInt8}, p::Int)::Tuple{String, Int}
     end
     return String(out), p
 end
+
+"""
+    write_json(io::Base.IO, v::JSONValue) -> nothing
+
+Writes `v` as JSON text on one line, without a line break at the end. [`parse_json_value`](@ref) reads the same value back, with these exceptions: a
+`JSONFloat` that is not finite is written as `null`, and a character that is not valid Unicode as U+FFFD. Floats have the shortest
+digits that give the same `Float64`, and a `JSONBigInt` the digits it holds.
+"""
+function write_json(io::Base.IO, v::JSONValue)
+    k = v.kind
+    if k == JSONNull
+        write(io, "null")
+    elseif k == JSONBool
+        write(io, v.int == 1 ? "true" : "false")
+    elseif k == JSONInt
+        write(io, string(v.int))
+    elseif k == JSONBigInt
+        write(io, v.str)
+    elseif k == JSONFloat
+        write(io, isfinite(v.num) ? string(v.num) : "null")
+    elseif k == JSONString
+        _write_json_string(io, v.str)
+    else
+        write(io, k == JSONArray ? '[' : '{')
+        for i in eachindex(v.items)
+            i > 1 && write(io, ", ")
+            if k == JSONObject
+                _write_json_string(io, v.keys[i])
+                write(io, ": ")
+            end
+            write_json(io, v.items[i])
+        end
+        write(io, k == JSONArray ? ']' : '}')
+    end
+    return nothing
+end
+
+function _write_json_string(io::Base.IO, s::String)
+    write(io, '"')
+    for c in s
+        if c == '"' || c == '\\'
+            write(io, '\\', c)
+        elseif !isvalid(c)
+            write(io, '�')
+        elseif c < ' '
+            write(io, "\\u", string(UInt16(c); base = 16, pad = 4))
+        else
+            write(io, c)
+        end
+    end
+    write(io, '"')
+    return nothing
+end
