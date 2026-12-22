@@ -90,21 +90,37 @@ function _place_atoms!(mol::Molecule{T}, X::AbstractMatrix{T}) where {T}
     return nothing
 end
 
-# The energy of `evaluator` at `X` and its gradient into `G`.
-function _saddle_evaluate(G::Matrix{T}, evaluator, mol::Molecule{T}, X::Matrix{T}) where {T}
-    _place_atoms!(mol, X)
+# The energy of `evaluator` at the geometry of `mol` and its gradient as a new `3 × natom` matrix. The
+# user's evaluator is called here and in `saddle_point` only, so the in-place steps below take its results
+# as arguments.
+function _saddle_evaluate(evaluator, mol::Molecule{T}, natom::Int) where {T}
     res = evaluator(mol)
     E = T(res[1])
     isfinite(E) || throw(ArgumentError(@msg("geometry: the evaluator returned the energy $(Float64(E))")))
     Gr = res[2]::AbstractMatrix
-    size(Gr) == size(X) ||
-        throw(DimensionMismatch(@msg("geometry: the evaluator's gradient must be 3 × $(size(X, 2)), got $(size(Gr, 1)) × $(size(Gr, 2))")))
+    size(Gr) == (3, natom) ||
+        throw(DimensionMismatch(@msg("geometry: the evaluator's gradient must be 3 × $(natom), got $(size(Gr, 1)) × $(size(Gr, 2))")))
     r0, c0 = firstindex(Gr, 1), firstindex(Gr, 2)
-    for a in axes(G, 2), k in 1:3
+    G = Matrix{T}(undef, 3, natom)
+    for a in 1:natom, k in 1:3
         G[k, a] = Gr[r0 + k - 1, c0 + a - 1]
     end
-    return E
+    return E, G
 end
+
+# The first evaluation of a run: its energy `E` and gradient `G`.
+function _saddle_start!(run::_SaddleRun{T}, E::T, G::Matrix{T}) where {T}
+    run.E = E
+    run.evaluations = 1
+    copyto!(run.G, G)
+    for a in axes(G, 2), k in 1:3
+        run.g[3 * (a - 1) + k] = G[k, a]
+    end
+    return run
+end
+
+# The buffers of the reduced space of dimension `nz`: the P-RFO workspace and the vectors `gz`, `hz`, `wz`.
+_saddle_buffers(::Type{T}, nz::Int) where {T} = (PRFOWorkspace{T}(nz), zeros(T, nz), zeros(T, nz), zeros(T, nz))
 
 # The exact Hessian of `mol`; a missing evaluator is refused here, where the call on `Nothing` is a method of its own.
 _exact_hessian(f, mol) = f(mol)
@@ -124,17 +140,10 @@ function _load_hessian!(H::Matrix{T}, Hr::AbstractMatrix) where {T}
     return H
 end
 
-# Reduce at the current geometry: `(b, V, Z)` of `_reduced_eigen!`, the buffers refitted to the
-# reduced dimension, the gradient in the reduced space into `gz` and its projection into `Gp`.
-function _saddle_reduce(run::_SaddleRun{T}) where {T}
-    b, V, Z = _reduced_eigen!(run.rws, run.H, run.X, run.masses, run.cs)
-    nz = length(b)
-    if length(run.gz) != nz
-        run.pws = PRFOWorkspace{T}(nz)
-        run.gz = zeros(T, nz)
-        run.hz = zeros(T, nz)
-        run.wz = zeros(T, nz)
-    end
+# The gradient in the reduced space `Z` into `gz` and its projection into `Gp`; the buffers have the
+# reduced dimension.
+function _saddle_project!(run::_SaddleRun{T}, Z) where {T}
+    nz = size(Z, 2)
     for j in 1:nz
         s = zero(T)
         for i in eachindex(run.g)
@@ -149,7 +158,7 @@ function _saddle_reduce(run::_SaddleRun{T}) where {T}
     for a in axes(run.Gp, 2), k in 1:3
         run.Gp[k, a] = run.hc[3 * (a - 1) + k]
     end
-    return b, V, Z
+    return run
 end
 
 # The followed mode among the modes whose eigenvalue exceeds `τ` in magnitude (the rotations about a
@@ -215,9 +224,9 @@ function _followed_mode!(run::_SaddleRun{T}, b, V, Z, mode::Int, τ::T) where {T
     return p
 end
 
-# One P-RFO step from the current geometry: the step, the constraints restored, the evaluation at the
-# new geometry, the trust radius and the Bofill update. Returns the new energy.
-function _saddle_advance(run::_SaddleRun{T}, b, V, Z, p::Int, kick::Bool) where {T}
+# One P-RFO step from the current geometry: the step, the constraints restored, the new geometry in
+# `Xn` and the step in `s`. Returns the step length and the predicted energy change.
+function _saddle_step!(run::_SaddleRun{T}, b, V, Z, p::Int, kick::Bool) where {T}
     h, predicted = prfo_step!(run.hz, run.pws, b, V, run.gz, p, run.trust; kick)
     steplen = zero(T)
     for x in h
@@ -235,17 +244,23 @@ function _saddle_advance(run::_SaddleRun{T}, b, V, Z, p::Int, kick::Bool) where 
     for a in axes(run.X, 2), k in 1:3
         run.s[3 * (a - 1) + k] = run.Xn[k, a] - run.X[k, a]
     end
-    En = _saddle_evaluate(run.G, run.evaluator, run.mol, run.Xn)
+    return steplen, predicted
+end
+
+# The evaluation `(En, G)` at the new geometry taken into the run: the gradient change, the trust radius
+# and the Bofill update.
+function _saddle_accept!(run::_SaddleRun{T}, En::T, G::Matrix{T}, steplen::T, predicted::T) where {T}
     run.evaluations += 1
-    for a in axes(run.G, 2), k in 1:3
+    copyto!(run.G, G)
+    for a in axes(G, 2), k in 1:3
         i = 3 * (a - 1) + k
-        run.y[i] = run.G[k, a] - run.g[i]
-        run.g[i] = run.G[k, a]
+        run.y[i] = G[k, a] - run.g[i]
+        run.g[i] = G[k, a]
     end
     ratio = iszero(predicted) ? one(T) : (En - run.E) / predicted
     run.trust = _trust_update(run.trust, ratio, steplen; tmax = run.max_trust)
     bofill_update!(run.H, run.bws, run.s, run.y)
-    return En
+    return run
 end
 
 """
@@ -318,11 +333,9 @@ function saddle_point(
     isempty(cs) || restore_constraints!(run.X, cs, run.cws) ||
         throw(ArgumentError(@msg("geometry: the restore cannot move the starting geometry onto the $(length(cs)) constraints")))
     try
-        run.E = _saddle_evaluate(run.G, evaluator, tmol, run.X)
-        run.evaluations = 1
-        for a in axes(run.G, 2), k in 1:3
-            run.g[3 * (a - 1) + k] = run.G[k, a]
-        end
+        _place_atoms!(tmol, run.X)
+        E0, G0 = _saddle_evaluate(evaluator, tmol, n)
+        _saddle_start!(run, E0, G0)
         if hessian === :exact
             _load_hessian!(run.H, _exact_hessian(hessian_evaluator, tmol))
         else
@@ -339,7 +352,12 @@ function saddle_point(
     nneg = 0
     while true
         b, V, Z = try
-            _saddle_reduce(run)
+            b, V, Z = _reduced_eigen!(run.rws, run.H, run.X, run.masses, run.cs)
+            if length(run.gz) != length(b)
+                run.pws, run.gz, run.hz, run.wz = _saddle_buffers(T, length(b))
+            end
+            _saddle_project!(run, Z)
+            (b, V, Z)
         catch err
             err isa InterruptException && rethrow()
             throw(OptimizationStepError(OptimizationFailed(@msg("failed at step $(state.step + 1)")), err))
@@ -374,7 +392,11 @@ function saddle_point(
         end
         state.step > options.max_steps && break
         En = try
-            _saddle_advance(run, b, V, Z, p, kick)
+            steplen, predicted = _saddle_step!(run, b, V, Z, p, kick)
+            _place_atoms!(tmol, run.Xn)
+            En, Gn = _saddle_evaluate(evaluator, tmol, n)
+            _saddle_accept!(run, En, Gn, steplen, predicted)
+            En
         catch err
             err isa InterruptException && rethrow()
             throw(OptimizationStepError(OptimizationFailed(@msg("failed at step $(state.step + 1)")), err))
