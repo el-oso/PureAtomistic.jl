@@ -95,8 +95,9 @@ one variable, where both sides have one type, such a selection is a branch that 
 
 ## Components
 
-An unchanged component that PureXC has by hand (`KERNELS`) is that functional. One with changed parameters, or called
-with arguments, comes from its math file. The correlations of r_s and ζ can be called in both cases. A component's
+An unchanged component that PureXC has by hand (`KERNELS`) is that functional. One with changed parameters, called with
+arguments, or whose energy in the gas of one channel is used, comes from its math file; so does one that has no energy at a
+polarized point (`TERM_KERNELS`) where the file is not a sum. The correlations of r_s and ζ can be called in both cases. A component's
 channel value is its energy in the gas of that channel alone, zero for a channel at or below n_thr.
 `n * c - c_a - c_b` with PW92 becomes `_component_opposite`, which does not cancel. The energy per particle of each
 channel's fully polarized gas is formed once, in `_math_channel` (`_component_same`): the channel energies and the

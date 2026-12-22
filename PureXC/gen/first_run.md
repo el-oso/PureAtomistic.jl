@@ -3,7 +3,7 @@
 The order in which to run the converter, the runtime of the generated functionals, the hints and their tests on a new
 machine: each step uses only what the steps before it have shown to work. Go on only when a step passes. The measured
 wall times are those of a 12-core x86-64 desktop with other jobs running, Julia 1.13.5 with two threads, a memory limit of
-4 GiB; the tests with `--check-bounds=yes`. Steps 8, 10 and 11 have not been run.
+4 GiB; the tests with `--check-bounds=yes`. Step 10 has not been run.
 
 All commands start in the root of the repository, with Julia 1.13 and the default `--check-bounds` for step 10. Give every
 command a memory limit and a timeout, as for any long job on the machine; the heavy steps are 6, 9 and 11.
@@ -145,6 +145,9 @@ Proves the StrictMode signatures of `slater_x` and `pbe_x` and compares both wit
 orders 0 to 4. A generated error above ten times that of the hand kernel points to a series that passes through √σ, or to
 the seeds in `src/frames.jl`.
 
+Measured: passes; 0 StrictMode failures in 20 signatures; the largest generated error is 6e-16 for `slater_x` and 5e-14 for `pbe_x`,
+against 7e-16 and 2e-14 of the hand-written ones.
+
 ## 9. The ten against their reference rows
 
 ```sh
@@ -203,8 +206,27 @@ In groups, one process each, so that a process stays within 4 GiB: `convert.jl N
 then the tests with the same names in `PUREXC_MATH_NAMES`, first the rows and the finite outputs, then the comparison with
 BigFloat and the signatures, and orders 3 and 4 last. `convert.jl NAME...` removes the files of the group before it. Start
 with the `lda` files, then the short frames, `general`, the meta-GGAs, the files with special functions, `root` or
-`integral`, and the mixes last, whose components are then known. Extrapolated from step 9, not measured: 28 s of
-tests per file, 3.5 h for the 441 files in one process at a time, half of it orders 3 and 4; about 90 MiB more of cache files.
+`integral`, and the mixes last, whose components are then known.
+
+`gen/check_generated.jl DIR` compares every functional and variant with its rows, its 256-bit value and differences of it,
+scans its code with StrictMode and writes a line as soon as it is known; several processes share one DIR.
+`gen/explain_differences.jl NAME...` shows for a difference whether rounding of the plain formula explains it.
+
+Measured, with all 441 files in the table at once: conversion 28 s, none refused; precompiling the package 74 s; `using PureXC`
+0.25 s; the cache file 42 MB. `check_generated.jl` in three processes below 2 GiB each: 20 minutes; the tests in groups of ten
+files, three at a time: 66 minutes, 3.3 GiB. The result of each functional is a line of `gen/results/first_run.tsv`:
+
+| status | functionals and variants | meaning |
+|---|---|---|
+| `ok` | 598 | every stored entry within 1e-6 of itself, every entry of orders 0 to 2 within 1e-6 of the 256-bit value |
+| `no_rows` | 40 | the same without stored values |
+| `small` | 14 | entries differ by more than 1e-6 of themselves, but by less than 1e-15 of the energy |
+| `rounding` | 1 | `soft_1d_x`: a second derivative that is 0 has 2e-11 |
+| `off` | 16 | a stored entry differs by more than 1e-6 of itself; the generated code agrees with the 256-bit value |
+
+The scan and the proofs have no finding. Orders 3 and 4 agree with BigFloat within 1e-7 for every file with an energy. At orders 0
+to 2 two files miss the bound 1e-9 of the test: `rscan_x` with 1.2e-8 of a field, and `csk_loc4_k`, whose v2rholapl of 1e-22
+has a rounding error of 1e-16.
 
 Commit the generated files only when step 11 passes for them. A functional that still fails stays out of
 `src/generated/` and is listed in the commit message with its cause.
