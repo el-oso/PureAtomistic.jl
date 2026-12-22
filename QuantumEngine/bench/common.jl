@@ -207,11 +207,19 @@ end
     json_lines(cmd) -> Vector{Dict{String,Any}}
 
 Run `cmd` (stderr passed through), and parse every stdout line that starts with `{` as a JSON
-object. Throws if the process fails.
+object. Throws if the process fails, with the command, its exit code and the names of the variables that `cmd` sets
+differently from this process. Their values and the rest of the environment can hold secrets, and the errors of `read` and
+`run` would show them.
 """
 function json_lines(cmd::Cmd)
-    out = read(cmd, String)
-    return [to_julia(parse_json_value(l)) for l in split(out, '\n') if startswith(l, '{')]
+    env = Dict(split.(something(cmd.env, ["$k=$v" for (k, v) in ENV]), '='; limit = 2))
+    changed = [k => get(env, k, nothing) for k in union(keys(env), keys(ENV)) if get(env, k, nothing) != get(ENV, k, nothing)]
+    out = IOBuffer()
+    # Without `env` in the command, an error about starting it does not show the environment either.
+    process = withenv(() -> run(pipeline(ignorestatus(Cmd(cmd; env = nothing)); stdout = out)), changed...)
+    success(process) ||
+        error("bench: exit code $(process.exitcode), signal $(process.termsignal) from $(Cmd(cmd.exec)); variables set: $(join(first.(changed), ", "))")
+    return [to_julia(parse_json_value(l)) for l in split(String(take!(out)), '\n') if startswith(l, '{')]
 end
 
 """

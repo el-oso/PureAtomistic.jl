@@ -20,6 +20,21 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
     "arm" => arm, "build" => build, "aux" => aux, "kernel" => kernel, "count" => 0, "check" => e,
 )
 
+@testset "json_lines: an error shows no value of the environment" begin
+    env = merge(ENV, Dict("QE_CHECK_VARIABLE" => "hidden value"))
+    message(cmd) = try
+        json_lines(cmd)
+        ""
+    catch
+        sprint(showerror, current_exceptions())
+    end
+    failed, absent = message(setenv(`sh -c "exit 3"`, env)), message(setenv(`qe-check-no-such-program`, env))
+    @test occursin("exit code 3", failed) && occursin("variables set: QE_CHECK_VARIABLE", failed)
+    @test occursin("qe-check-no-such-program", absent)
+    @test !any(m -> occursin("hidden value", m) || occursin(ENV["PATH"], m), (failed, absent))
+    @test json_lines(setenv(`sh -c "printf '{\"a\": \"%s\"}\\nx\\n' \"\$QE_CHECK_VARIABLE\""`, env)) == [Dict("a" => "hidden value")]
+end
+
 @testset "oracle gate guards" begin
     rik = gate_run("water", RIK_AUX, 1, ("scf_rik",); scf = scf_settings("water", "scf_rik"))
     stand_in = oracle_run(rik)
