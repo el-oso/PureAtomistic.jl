@@ -11,12 +11,15 @@
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
+    @test occursin(r"^UNJUDGED 0$"m, out)
     declared = Dict(m[1] => m[2] for m in eachmatch(r"^POLICY (\w+) (\S+)$"m, out))
     checked = Dict(m[1] => parse.(Int, (m[2], m[3], m[4])) for m in eachmatch(r"^CHECKED (\w+) (\d+) (\d+) (\d+)$"m, out))
     for name in ("PureMLIP", "Checkpoint", "Equivariant", "Tensors", "Model")
         @test declared[name] == "typestable,noboxing"
-        # Each module's sweeps judged something under every guarantee.
-        @test all(>(0), checked[name])
+        # Each module's sweeps judged something under every guarantee that applies to it.
+        @test all(>(0), checked[name][1:2])
+        # The top module and Checkpoint compile no function whose name ends in `!`.
+        @test checked[name][3] > 0 || name in ("PureMLIP", "Checkpoint")
     end
 end
 
