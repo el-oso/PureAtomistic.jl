@@ -1,0 +1,283 @@
+# The converter of the math files, `gen/convert.jl`, on small files written here, one per feature. The generated
+# text is evaluated in PureXC under names no math file has, and its energies and derivatives are compared with a
+# hand-written functional or with the formula written out in the test.
+
+@testmodule ConvertSupport begin
+    using PureXC
+    include(joinpath(@__DIR__, "..", "gen", "convert.jl"))
+    using .ConvertMath
+
+    const SOURCE = "[source]\ndoi = []\nchecked = \"libxc\"\n"
+    header(name, libxc, frame, more = "") = "format = 1\nname = \"$name\"\nlibxc = \"$libxc\"\nid = 1\nframe = \"$frame\"\n$more$SOURCE"
+
+    # The files (family, name, text) and hints (name, text) converted together.
+    function converted(files, hints = ())
+        mktempdir() do dir
+            root, hint_dir = joinpath(dir, "math"), joinpath(dir, "hints")
+            mkpath(hint_dir)
+            for (family, name, text) in files
+                mkpath(joinpath(root, family))
+                write(joinpath(root, family, name * ".toml"), text)
+            end
+            for (name, text) in hints
+                write(joinpath(hint_dir, name * ".toml"), text)
+            end
+            return convert_all(root, hint_dir)
+        end
+    end
+    # The same, with the generated methods defined in PureXC.
+    function loaded(files, hints = ())
+        out, failures = converted(files, hints)
+        isempty(failures) || error(join(failures, "\n"))
+        # The functions of PureTaylor the files call are imported by the index.
+        imports = match(r"^using PureTaylor: .*$"m, out["generated.jl"])
+        isnothing(imports) || Base.include_string(PureXC, String(imports.match))
+        for p in sort!(collect(keys(out)))
+            p == "generated.jl" || Base.include_string(PureXC, out[p], p)
+        end
+        return out
+    end
+    get_functional(name, T = Float64; kw...) = Base.invokelatest(math_functional, Val(name), T; kw...)
+    derivatives_of(f, k, x...) = Base.invokelatest(xc_derivatives, f, Val(k), x...)
+    energy_of(f, x...) = Base.invokelatest(energy_density, f, x...)
+
+    # Whether every entry of two outputs agrees within `tol` relative to the largest entry of its field.
+    flat(x::Real) = [big(x)]
+    flat(x::Tuple) = collect(big.(x))
+    function agree(a::NamedTuple, b::NamedTuple, tol)
+        keys(a) == keys(b) || return false
+        return all(k -> maximum(abs, flat(a[k]) .- flat(b[k])) <= tol * maximum(abs, flat(b[k])), keys(a))
+    end
+end
+
+@testitem "converter: exchange frames against the hand kernels" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, derivatives_of, agree
+    out = loaded(
+        [
+            ("lda", "t_slater_x", header("t_slater_x", "lda_x_t", "lda_x") * "[constants]\nax = \"-(3//4) * cbrt(3 / pi)\"\n[define]\neps = \"ax * cbrt(n)\"\n[result]\nenergy_per_particle = \"eps\"\n"),
+            ("gga", "t_pbe_x", header("t_pbe_x", "gga_x_t", "gga_x") * "[params]\nkappa = \"0.804\"\nmu = \"0.2195149727645171\"\n[define]\nx = \"mu * s^2 / kappa\"\nF = \"1 + kappa - kappa / (1 + x)\"\n[result]\nenhancement = \"F\"\n[variant.t_pbe_sol_x]\nlibxc = \"gga_x_t2\"\nid = 2\nmu = \"10//81\"\n"),
+        ],
+        [("t_pbe_x", "[define]\nF = \"ifelse(x <= 1, 1 + mu * s^2 / (1 + x), 1 + kappa - kappa / (1 + x))\"\n")],
+    )
+    s, p = get_functional(:t_slater_x), get_functional(:t_pbe_x)
+    @test family(s) === :lda && kind(s) === :exchange && family(p) === :gga
+    for k in 0:2
+        @test agree(derivatives_of(s, k, 0.3), xc_derivatives(lda_x(), Val(k), 0.3), 1.0e-14)
+        @test agree(derivatives_of(s, k, (0.3, 0.01)), xc_derivatives(lda_x(), Val(k), (0.3, 0.01)), 1.0e-14)
+        for (n, g) in ((0.3, 0.2), (1.0e-3, 40.0))
+            @test agree(derivatives_of(p, k, n, g), xc_derivatives(pbe_x(), Val(k), n, g), 1.0e-11)
+            @test agree(derivatives_of(p, k, (n, n / 5), (g, g / 9, g / 4)), xc_derivatives(pbe_x(), Val(k), (n, n / 5), (g, g / 9, g / 4)), 1.0e-11)
+        end
+    end
+    # A variant shares the type of its file.
+    @test typeof(get_functional(:t_pbe_sol_x)) === typeof(p)
+    # Float32 holds the parameters in Float64.
+    @test derivatives_of(get_functional(:t_pbe_x, Float32), 1, 0.3f0, 0.2f0) === map(Float32, derivatives_of(p, 1, Float64(0.3f0), Float64(0.2f0)))
+end
+
+@testitem "converter: correlation frames, components, arrays and the opposite-spin part" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of, agree
+    series = "poly(gss * x_s^2 / (1 + gss * x_s^2), css)"
+    loaded(
+        [
+            ("lda", "t_c", header("t_c", "lda_c_t", "lda_c") * "[params]\na = \"0.03\"\n[result]\nenergy_per_particle = \"-a * log1p(1 / rs) * (1 - zeta^4) - a^2 * ((1 + zeta)^(4//3) + (1 - zeta)^(4//3))\"\n"),
+            ("gga", "t_gc", header("t_gc", "gga_c_t", "gga_c", "use = [\"lda_c_pw_mod\"]\n") * "[params]\ng = \"0.031\"\n[result]\nenergy_per_particle = \"lda_c_pw_mod + g * phi_^3 * log1p(t^2)\"\n[define]\nphi_ = \"((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2\"\n"),
+            ("gga", "t_b97_c", header("t_b97_c", "gga_c_t3", "general", "use = [\"lda_c_pw\"]\n") * "[params]\ngss = \"0.2\"\ngos = \"0.006\"\n[params.arrays]\ncss = [\"1.0\", \"-2.3\", \"0.4\"]\ncop = [\"0.9\", \"0.7\", \"-0.1\"]\n[spin]\ness_s = \"lda_c_pw_s * $series\"\n[define]\nxav2 = \"(x_a^2 + x_b^2) / 2\"\neos = \"n * lda_c_pw - lda_c_pw_a - lda_c_pw_b\"\n[result]\nenergy_per_volume = \"ess_a + ess_b + eos * poly(gos * xav2 / (1 + gos * xav2), cop)\"\n"),
+        ],
+    )
+    b = BigFloat
+    rs(n) = cbrt(3 / (4 * b(π) * n))
+    eps(n, z) = (a = big"0.03"; -a * log1p(1 / rs(n)) * (1 - z^4) - a^2 * (cbrt(1 + z)^4 + cbrt(1 - z)^4))
+    c = get_functional(:t_c)
+    for r in ((0.3, 0.1), (0.2, 1.0e-6), (0.25, 0.25))
+        n = b(r[1]) + b(r[2])
+        @test energy_of(c, r) ≈ n * eps(n, (b(r[1]) - b(r[2])) / n) rtol = 1.0e-13
+    end
+    @test energy_of(c, 0.5) ≈ energy_of(c, (0.25, 0.25)) rtol = 1.0e-14
+
+    g = get_functional(:t_gc)
+    r, s = (0.3, 0.1), (0.05, 0.02, 0.04)
+    n, z, st = b(r[1]) + b(r[2]), (b(r[1]) - b(r[2])) / (b(r[1]) + b(r[2])), b(s[1]) + 2 * b(s[2]) + b(s[3])
+    φ = (cbrt(1 + z)^2 + cbrt(1 - z)^2) / 2
+    t2 = b(π) * st / (16 * cbrt(3 * b(π)^2) * φ^2 * cbrt(n)^7)
+    @test energy_of(g, r, s) ≈ energy_density(lda_c_pw_mod(), r) + n * big"0.031" * φ^3 * log1p(t2) rtol = 1.0e-13
+    # σ enters by |∇n|² alone.
+    v = derivatives_of(g, 1, r, s).vsigma
+    @test v[2] ≈ 2 * v[1] && v[3] ≈ v[1]
+
+    h = get_functional(:t_b97_c)
+    pw = lda_c_pw(BigFloat)
+    ess(n, g) = n * PureXC._ueg_g1(pw, n) * (u = big"0.2" * g / cbrt(n)^8; u = u / (1 + u); 1 - big"2.3" * u + big"0.4" * u^2)
+    na, nb = b(r[1]), b(r[2])
+    ea, eb = na * PureXC._ueg_g1(pw, na), nb * PureXC._ueg_g1(pw, nb)
+    x = (b(s[1]) / cbrt(na)^8 + b(s[3]) / cbrt(nb)^8) / 2
+    u = big"0.006" * x / (1 + big"0.006" * x)
+    e = ess(na, b(s[1])) + ess(nb, b(s[3])) + (energy_density(pw, (na, nb)) - ea - eb) * (big"0.9" + big"0.7" * u - big"0.1" * u^2)
+    @test energy_of(h, r, s) ≈ e rtol = 1.0e-12
+    @test energy_of(h, 0.5, 0.2) ≈ energy_of(h, (0.25, 0.25), (0.05, 0.05, 0.05)) rtol = 1.0e-13
+end
+
+@testitem "converter: ifelse, sums over exponents, roots, integrals and limits" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of, agree
+    F(text, more = "") = header("t_f_x", "gga_x_t", "gga_x") * more * "[define]\nF = \"$text\"\n[result]\nenhancement = \"F\"\n"
+    named(name, text) = replace(text, "t_f_x" => name)
+    loaded(
+        [
+            ("gga", "t_if_x", named("t_if_x", F("ifelse(s < 1, 1 + s^2, 2 + s^4 / 3)"))),
+            ("gga", "t_sum_x", named("t_sum_x", F("sum(C * (s^2)^K, C, K)", "[params.arrays]\nC = [\"1.0\", \"0.2\", \"-0.03\"]\nK = [\"0\", \"1\", \"3\"]\n"))),
+            ("gga", "t_poly_x", named("t_poly_x", F("1 + s^2 / 5 - 3 * s^6 / 100"))),
+            ("gga", "t_root_x", named("t_root_x", F("1 + root(v, 0, inf, v * exp(v) - s^2)"))),
+            ("gga", "t_w_x", named("t_w_x", F("1 + lambertw(s^2)"))),
+            ("gga", "t_int_x", named("t_int_x", F("1 + integral(v, 0, 1, s^2 / (1 + s^2 * v)) + integral(v, 0, inf, exp(-v * (1 + s^2)))"))),
+            ("gga", "t_log_x", named("t_log_x", F("1 + log1p(s^2) + 1 / (1 + s^2)"))),
+            ("gga", "t_lim_x", named("t_lim_x", F("-expm1(-s^2) / s^2"))),
+        ],
+        [("t_lim_x", "[limit.F]\nvariable = \"s\"\nswitch = \"1//10\"\nseries = \"1 - s^2 / 2 + s^4 / 6 - s^6 / 24 + s^8 / 120\"\n")],
+    )
+    points = ((0.3, 0.01), (0.3, 2.0), (0.02, 0.01))
+    for (n, g) in points, (a, b, tol) in ((:t_sum_x, :t_poly_x, 1.0e-13), (:t_root_x, :t_w_x, 1.0e-10), (:t_int_x, :t_log_x, 1.0e-9))
+        for k in 0:3
+            @test agree(derivatives_of(get_functional(a), k, n, g), derivatives_of(get_functional(b), k, n, g), tol)
+        end
+    end
+    enhancement(f, n, g) = energy_of(f, n, g) / energy_density(lda_x(), n)
+    s2(n, g) = g / (4 * cbrt(3 * big(π)^2)^2 * cbrt(big(n))^8)
+    for (n, g) in points
+        x = s2(n, g)
+        @test enhancement(get_functional(:t_if_x), n, g) ≈ (x < 1 ? 1 + x : 2 + x^2 / 3) rtol = 1.0e-13
+        @test enhancement(get_functional(:t_lim_x), n, g) ≈ -expm1(-x) / x rtol = 1.0e-10
+    end
+    # At zero gradient the closed form of `t_lim_x` is 0/0.
+    @test enhancement(get_functional(:t_lim_x), 0.3, 0.0) ≈ 1
+end
+
+@testitem "converter: meta-GGAs, the Laplacian and replaced inputs" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of, agree
+    loaded(
+        [
+            ("mgga", "t_m_x", header("t_m_x", "mgga_x_t", "mgga_x") * "[result]\nenhancement = \"1 + s^2 / (1 + alpha^2)\"\n"),
+            ("mgga", "t_l_k", header("t_l_k", "mgga_k_t", "general") * "[result]\nspin_enhancement_k = \"1 + 5 * s_s^2 / 3 + 20 * q_s / 9\"\n"),
+            ("mgga", "t_r_x", header("t_r_x", "mgga_x_t2", "general", "use = [\"t_l_k\"]\n") * "[component.m]\nof = \"t_m_x\"\ntau_a = \"t_l_k_a\"\ntau_b = \"t_l_k_b\"\n[result]\nenergy_per_particle = \"m\"\n"),
+        ],
+    )
+    n, g, l, t = 0.3, 0.05, 0.1, 0.4
+    ctf = 3 * cbrt(3 * big(π)^2)^2 / 10
+    x = g / (4 * cbrt(3 * big(π)^2)^2 * cbrt(big(n))^8)
+    α = (t - big(g) / (8 * n)) / (ctf * cbrt(big(n))^5)
+    m = get_functional(:t_m_x)
+    @test energy_of(m, n, g, t) ≈ energy_density(lda_x(BigFloat), big(n)) * (1 + x / (1 + α^2)) rtol = 1.0e-13
+    k = get_functional(:t_l_k)
+    @test k isa PureXC.AbstractLaplacianMGGA && kind(k) === :kinetic
+    d = derivatives_of(k, 2, n, g, l, t)
+    @test d.e ≈ ctf * cbrt(big(n))^5 + big(g) / (8 * n) + big(l) / 6 rtol = 1.0e-13
+    @test d.vlapl ≈ 1 / 6 && iszero(d.vtau) && abs(d.v2lapl2) < 1.0e-14
+    @test d.vsigma ≈ 1 / (8 * n)
+    p = derivatives_of(k, 2, (n / 2, n / 2), (g / 4, g / 4, g / 4), (l / 2, l / 2), (t / 2, t / 2))
+    @test p.e ≈ d.e && p.vlapl[1] == p.vlapl[2] && length(p.v2sigmalapl) == 6
+    # The component sees the kinetic energy density of the other functional.
+    r = get_functional(:t_r_x)
+    @test energy_of(r, n, g, l, t) ≈ energy_of(m, n, g, Float64(d.e)) rtol = 1.0e-13
+    # The array layer equals the point layer.
+    ρ, σ, lapl, tau = [n, n / 2], [g, g], [l, -l], [t, t]
+    o = Base.invokelatest(xc_outputs, k, Val(1), ρ, σ, lapl, tau)
+    Base.invokelatest(xc_evaluate!, o, k, Val(1), ρ, σ, lapl, tau)
+    @test all(j -> o.vrho[1, j] == derivatives_of(k, 1, ρ[j], σ[j], lapl[j], tau[j]).vrho, 1:2)
+    @test_throws ArgumentError derivatives_of(k, 1, n, g, t)
+    @test_throws ArgumentError derivatives_of(k, 1, n, g, NaN, t)
+end
+
+@testitem "converter: mixes, exact exchange, parameters and potentials" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, energy_of, derivatives_of
+    loaded(
+        [
+            ("hyb", "t_h_xc", header("t_h_xc", "hyb_gga_xc_t", "mix", "use = [\"pbe_x\", \"pbe_c\"]\nexternal = [\"a0\"]\n") * "[params]\na0 = \"0.25\"\n[result.weights]\npbe_x = \"1 - a0\"\npbe_c = \"1\"\n[exact_exchange]\nalpha = \"a0\"\n"),
+            ("hyb", "t_s_xc", header("t_s_xc", "hyb_gga_xc_t2", "mix", "use = [\"pbe_c\"]\nexternal = [\"omega\"]\n") * "[params]\nomega = \"0.4\"\n[component.sr]\nof = \"t_a_x\"\nomega = \"omega\"\n[result.weights]\nsr = \"1\"\npbe_c = \"1\"\n[exact_exchange]\nalpha = \"1\"\nbeta = \"-1\"\nomega = \"omega\"\nkind = \"erf\"\n"),
+            ("gga", "t_a_x", header("t_a_x", "gga_x_t4", "general", "external = [\"omega\"]\n") * "[params]\nomega = \"0.2\"\n[result]\nspin_enhancement_x = \"exp(-omega * x_s^2)\"\n"),
+            ("gga", "t_v_x", header("t_v_x", "gga_x_t5", "general") * "[result]\nspin_potential = \"-cbrt(n_s) * (1 + x_s)\"\n"),
+        ],
+    )
+    h = get_functional(:t_h_xc)
+    @test h isa XC && exx_fraction(h) ≈ 0.25
+    @test energy_of(h, 0.3, 0.1) ≈ 0.75 * energy_density(pbe_x(), 0.3, 0.1) + energy_density(pbe_c(), 0.3, 0.1)
+    @test exx_fraction(get_functional(:t_h_xc; a0 = 0.5)) ≈ 0.5
+    @test_throws ArgumentError get_functional(:t_h_xc; b = 1.0)
+    @test_throws ArgumentError get_functional(:t_h_xc; a0 = NaN)
+    @test_throws ArgumentError get_functional(:t_nothing)
+    s = get_functional(:t_s_xc; omega = 0.3)
+    @test s isa PureXC.RangeSeparatedHybrid
+    x = exact_exchange(s)
+    @test (x.omega, x.short_range, x.long_range) == (0.3, 0.0, 1.0)
+    @test energy_of(s, 0.3, 0.1) ≈ energy_of(get_functional(:t_a_x; omega = 0.3), 0.3, 0.1) + energy_density(pbe_c(), 0.3, 0.1)
+    v = get_functional(:t_v_x)
+    n, g = 0.4, 0.1
+    @test Base.invokelatest(xc_potential, v, (n, 0.0), (g, 0.0, 0.0))[1] ≈ -cbrt(n) * (1 + sqrt(g) / cbrt(n)^4)
+    @test iszero(Base.invokelatest(xc_potential, v, (n, 0.0), (g, 0.0, 0.0))[2])
+    @test_throws ArgumentError Base.invokelatest(xc_potential, v, n)
+end
+
+@testitem "converter: output, refusals and repeatability" setup = [ConvertSupport] begin
+    using .ConvertSupport: ConvertMath, header, converted
+    lda(text) = [("lda", "t_e_x", header("t_e_x", "lda_x_t", "lda_x") * "[result]\nenergy_per_particle = \"$text\"\n")]
+    out, failures = converted(lda("-(3//4) * cbrt(3 * n / pi)"))
+    @test isempty(failures) && converted(lda("-(3//4) * cbrt(3 * n / pi)"))[1] == out
+    text = out["lda/t_e_x.jl"]
+    # One power of the density and one constant, rounded once: −(3/4)(3/π)^(1/3)·2^(1/3).
+    @test occursin("_math_rpow(_n_s, Val(4), Val(3))", text) && count("_math_rpow", text) == 1
+    @test occursin(repr(Float64(-3 * cbrt(6 / big(π)) / 4)), text)
+    @test occursin("(name = :t_e_x, libxc = \"lda_x_t\", id = 1, file = :t_e_x, inputs = :lda)", out["generated.jl"])
+    refused(files, part) = (f = converted(files)[2]; length(f) == 1 && startswith(f[1], "lda/t_e_x: ") && occursin(part, f[1]))
+    @test refused(lda("airyai(n)"), "has no implementation")
+    @test refused(lda("n / (1 - 1)"), "divides by zero")
+    @test refused(lda("n + x_big"), "undefined name")
+    @test refused([("lda", "t_e_x", replace(lda("n")[1][3], "[result]" => "[thresholds]\nn_min = \"1e-10\"\n[result]"))], "[thresholds]")
+end
+
+# The committed files are those the converter writes from the committed math files and hints.
+@testitem "generated files are up to date" tags = [:exhaustive] setup = [ConvertSupport] begin
+    using .ConvertSupport: ConvertMath
+    @test iszero(ConvertMath.main(["--check"]))
+end
+
+# A hinted formula has the value of the formula in the math file, both evaluated from the expressions in 512 bits.
+@testitem "hints keep the value of the formula" tags = [:exhaustive] setup = [ConvertSupport] begin
+    using .ConvertSupport: ConvertMath
+    C = ConvertMath
+    gen, math = joinpath(pkgdir(PureXC), "gen"), joinpath(pkgdir(PureXC), "math")
+    setprecision(BigFloat, 512) do
+        hinted, _ = C.read_library(math, joinpath(gen, "hints"))
+        plain, _ = C.read_library(math, joinpath(gen, "no hints"))
+        # The enhancement hints without calls of src/attenuation.jl, whose closed forms its own test holds.
+        for (name, key) in (("pbe_x", "enhancement"), ("vmt84_pbe_x", "enhancement"), ("pbepow_x", "enhancement"))
+            for s in (big"0.001", big"0.0099", big"0.0101", big"0.3", big"4", big"50")
+                x = Dict{Symbol, BigFloat}(:s => s)
+                @test C.result_value(hinted, name, key, x) ≈ C.result_value(plain, name, key, x) rtol = 1.0e-15
+            end
+        end
+        for name in ("loos_1d_c", "prm_2d_c"), rs in (big"0.1", big"3")
+            x = Dict{Symbol, BigFloat}(:rs => rs, :zeta => big(0))
+            haskey(hinted.files, name) || continue
+            @test C.result_value(hinted, name, "energy_per_particle", x) ≈ C.result_value(plain, name, "energy_per_particle", x) rtol = 1.0e-60
+        end
+    end
+end
+
+@testitem "attenuation functions: series and closed forms" begin
+    using PureTaylor: erf, variable
+    setprecision(BigFloat, 256) do
+        R(a) = sqrt(big(π)) * erf(1 / (2a))
+        B(a) = exp(-1 / (4a^2))
+        j1(a) = 1 - 8 * a / 3 * (R(a) + (2a - 4a^3) * B(a) - 3a + 4a^3)
+        j2(a) = 1 + 24 * a^2 * ((20 * a^2 - 64 * a^4) * B(a) - 3 - 36 * a^2 + 64 * a^4 + 10 * a * R(a))
+        j3(a) = 1 + 8 * a / 7 * ((-8a + 256 * a^3 - 576 * a^5 + 3840 * a^7 - 122880 * a^9) * B(a) + 24 * a^3 * (-35 + 224 * a^2 - 1440 * a^4 + 5120 * a^6) + 2 * (60 * a^2 - 2) * R(a))
+        y(a) = 1 - 8 * a / 3 * (atan(1 / a) + a / 4 * (1 - (a^2 + 3) * log1p(1 / a^2)))
+        for (f, g) in ((PureXC.attenuation_erf, j1), (PureXC.attenuation_j2, j2), (PureXC.attenuation_j3, j3), (PureXC.attenuation_yukawa, y))
+            for a in (0.01, 0.2, 0.299, 0.301, 1.0, 1.92, 1.93, 5.0, 100.0)
+                @test f(a) ≈ g(big(a)) rtol = 1.0e-10
+                # The series on both sides of a switch have the derivatives of the closed form.
+                u, v = f(variable(Val(1), Val(4), Val(1), a)), g(variable(Val(1), Val(4), Val(1), big(a)))
+                @test all(i -> isapprox(u.c[i], v.c[i]; rtol = 1.0e-7), 1:5)
+            end
+            @test isone(f(0.0))
+        end
+    end
+end

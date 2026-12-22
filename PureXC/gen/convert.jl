@@ -1,8 +1,10 @@
 # Converter of the math files of `PureXC/math/` (format: `PureXC/math/FORMAT.md`) into the Julia functionals of
 # `PureXC/src/generated/`. `gen/DESIGN.md` describes what it generates and why.
 #
-#     julia PureXC/gen/convert.jl            # writes src/generated/; exit status 1 if a file is not converted
-#     julia PureXC/gen/convert.jl --check    # writes nothing; exit status 1 if src/generated/ differs
+#     julia --project=PureXC/test PureXC/gen/convert.jl            # writes src/generated/
+#     julia --project=PureXC/test PureXC/gen/convert.jl --check    # writes nothing
+#
+# The exit status is 1 if a file is not converted, or with --check if src/generated/ differs.
 #
 # Every file passes the checker (`check_math.jl`), with its hints merged, before it is read here. An
 # expression is turned into a graph in which equal subexpressions are one node, constants are folded in
@@ -344,6 +346,9 @@ function core_divide!(g::Graph, x::Int, y::Int)::Int
     is_exact(g, x, 1) && return power!(g, y, -1, 1)
     joined = join_powers!(g, x, y, -1)
     joined > 0 && return joined
+    b, p, q = base_power(g, y)
+    # One power series of a positive input costs less than the division by it.
+    g.nodes[b].op === :leaf && g.nodes[y].op === :pow && node_sign(g, b) == 2 && return core_multiply!(g, x, power!(g, b, -p, q))
     return node!(g, :div, :none, [x, y], sign_product(node_sign(g, x), node_sign(g, y)))
 end
 
