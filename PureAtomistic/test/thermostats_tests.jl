@@ -748,3 +748,125 @@ end
         @test a.system.velocities == b.system.velocities
     end
 end
+
+# The dynamics of four atoms on springs that Molly computed; `reference/molly/README.md` says what is comparable.
+@testmodule MollyValues begin
+    using PureAtomistic
+    using PureAtomistic.Potentials, PureAtomistic.Systems
+    using TOML
+    import PureAtomistic: n_atoms, cutoff, prepare!, energy_forces!
+
+    const DATA = TOML.parsefile(joinpath(@__DIR__, "reference", "molly", "values.toml"))
+    matrix(v) = Matrix{Float64}(reduce(hcat, v))
+
+    # Springs `k_pair (r - r0)² / 2` between all pairs and `k_site[a] |x_a - s_a|² / 2` to one site per atom.
+    struct SiteSprings <: AbstractPotential
+        k_pair::Float64
+        r0::Float64
+        k_site::Vector{Float64}
+        sites::Matrix{Float64}
+        result::PotentialResult{Float64}
+    end
+    function SiteSprings()
+        m = DATA["model"]
+        return SiteSprings(m["k_pair"], m["r0"], Float64.(m["k_site"]), matrix(m["sites"]), PotentialResult{Float64}(4))
+    end
+    n_atoms(p::SiteSprings) = length(p.k_site)
+    cutoff(::SiteSprings) = 0.0
+    prepare!(::SiteSprings, positions, cell) = nothing
+    function energy_forces!(p::SiteSprings, positions, cell)
+        F, E = p.result.forces, 0.0
+        for a in axes(F, 2), c in 1:3
+            d = positions[c, a] - p.sites[c, a]
+            E += p.k_site[a] * d^2 / 2
+            F[c, a] = -p.k_site[a] * d
+        end
+        for j in axes(F, 2), i in 1:(j - 1)
+            d = ntuple(c -> positions[c, i] - positions[c, j], 3)
+            r = sqrt(sum(abs2, d))
+            E += p.k_pair * (r - p.r0)^2 / 2
+            f = -p.k_pair * (r - p.r0) / r
+            for c in 1:3
+                F[c, i] += f * d[c]
+                F[c, j] -= f * d[c]
+            end
+        end
+        p.result.energy = E
+        return nothing
+    end
+
+    function start(dt, thermostat; rng)
+        v = DATA["verlet"]
+        sys = System{Float64}(matrix(v["x0"]), matrix(v["v0"]), fill(DATA["model"]["mass"], 4), fill(17, 4), zeros(3, 3))
+        return Simulation(sys, SiteSprings(), VelocityVerlet(dt); thermostat, rng)
+    end
+end
+
+@testitem "molly: velocity verlet" setup = [MollyValues] begin
+    using PureAtomistic.Systems
+    using Random: Xoshiro
+    M = MollyValues
+    @test M.DATA["model"]["kb"] == KB_EV_PER_K && M.DATA["model"]["amu"] == AMU_IN_EV_FS2_PER_A2
+    sim = M.start(M.DATA["verlet"]["dt"], nothing; rng = Xoshiro(0))
+    for f in M.DATA["verlet"]["frames"]
+        run!(sim, f["step"] - sim.step_count)
+        @test sim.system.positions ≈ M.matrix(f["positions"]) rtol = 1.0e-10
+        @test sim.system.velocities ≈ M.matrix(f["velocities"]) rtol = 1.0e-10
+        @test sim.potential.result.energy ≈ f["potential"] rtol = 1.0e-10
+        @test kinetic_energy(sim.system) ≈ f["kinetic"] rtol = 1.0e-10
+    end
+end
+
+@testitem "molly: chain update" setup = [MollyValues] begin
+    using PureAtomistic.Systems
+    using PureAtomistic.Thermostats: Thermostats, NoseHooverChain
+    using Random: Xoshiro
+    c = MollyValues.DATA["chain"]
+    state = Float64[c["xi0"]; c["v0"]]
+    chain = NoseHooverChain(c["temperature"], c["tau"], state; removed_dof = 12 - c["n_dof"], substeps = c["n_mts"], weights = (1.0,))
+    sys = MollyValues.start(1.0, nothing; rng = Xoshiro(0)).system
+    sys.velocities .*= sqrt(c["ke_ratio"] * c["n_dof"] * KB_EV_PER_K * c["temperature"] / (2 * kinetic_energy(sys)))
+    v0 = copy(sys.velocities)
+    for call in 1:10
+        Thermostats._chain_half_step!(chain, sys, c["dt"])
+        call in (1, 10) || continue
+        want = c["after_$call"]
+        @test sys.velocities ≈ want["scale"] .* v0 rtol = 1.0e-12
+        @test state ≈ Float64[want["xi"]; want["v"]] rtol = 1.0e-12
+    end
+end
+
+# 10⁶ steps per thermostat. The chains of the two codes are two splittings of the same equations, so only
+# averages can be compared.
+@testitem "molly: averages" tags = [:checks] setup = [MollyValues] begin
+    using PureAtomistic.Systems
+    using PureAtomistic.Thermostats: BussiThermostat, NoseHooverChain, extended_energy
+    using Random: Xoshiro
+    mean(x) = sum(x) / length(x)
+    var(x) = sum(abs2, x .- mean(x)) / (length(x) - 1)
+    for (name, thermostat) in (
+            ("nhc", w -> NoseHooverChain(w["temperature"], w["tau"], zeros(6); removed_dof = 12 - w["n_dof"])),
+            ("csvr", w -> BussiThermostat(w["temperature"], w["tau"]; removed_dof = 12 - w["n_dof"])),
+        )
+        w = MollyValues.DATA[name]
+        sim = MollyValues.start(w["dt"], thermostat(w); rng = Xoshiro(1))
+        K, H = Float64[], Float64[]
+        function record(s)
+            push!(K, kinetic_energy(s.system))
+            name == "nhc" && push!(H, total_energy(s) + extended_energy(s.thermostat, s.system))
+            return nothing
+        end
+        run!(sim, w["steps"]; observer = record)
+        k = @view K[(length(K) ÷ 10 + 1):end]
+        blocks = collect(Iterators.partition(k, length(k) ÷ 50))[1:50]
+        m = mean(k)
+        σm = sqrt(var(mean.(blocks)) / 50)
+        σv = sqrt(var([mean((b .- m) .^ 2) for b in blocks]) / 50)
+        println("molly: $name, mean $m ± $σm against $(w["mean"]) ± $(w["mean_error"]), variance $(var(k)) ± $σv against $(w["variance"]) ± $(w["variance_error"])")
+        @test abs(m - w["mean"]) <= 4 * hypot(σm, w["mean_error"])
+        @test abs(var(k) - w["variance"]) <= 4 * hypot(σv, w["variance_error"])
+        # The chain keeps its conserved quantity over the whole run to a tenth of k_B T.
+        name == "nhc" && println("molly: spread of the conserved quantity $(maximum(H) - minimum(H)) eV")
+        name == "nhc" && @test maximum(H) - minimum(H) <= 0.1 * KB_EV_PER_K * w["temperature"]
+    end
+end

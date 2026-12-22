@@ -20,6 +20,8 @@ items = [
     "remove_rotation!: water",
     "maxwell_boltzmann!: rotation removed",
     "nose-hoover: one step against BigFloat",
+    "molly: chain update",
+    "molly: velocity verlet",
     "nose-hoover: reversible",
     "nose-hoover: conserved",
     "berendsen: relaxation",
