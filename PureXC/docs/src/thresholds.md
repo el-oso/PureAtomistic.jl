@@ -315,3 +315,21 @@ order 4; the tests prove orders 0 to 4 only). No limit on α was found up to α 
 A `Float32` call evaluates `scan_x` in `Float32` at orders 0 and 1 and in `Float64` from order 2,
 so the `Float32` limits of orders 2 to 4 are those of that evaluation. `PureXC/test/scans/mgga_domain.jl`
 measures the limits.
+
+### Points near a node of an orbital
+
+A limit on s² can reject a point of a real density. Near a node of an orbital φ that is alone in its
+spin channel, n = φ² goes to zero while ∇φ does not, and s² = |∇φ|²/(9.5·n^(5/3)) (restricted) grows
+without bound; τ = σ/(8n) holds there, so the point is valid. The call then throws an `ArgumentError`,
+as at every input beyond a limit. The largest density still rejected, searched on a grid of ten points
+per decade between 2.5e-15 and 1 with τ at its smallest value, is:
+
+| functional, order, type | \|∇φ\| = 1 | \|∇φ\| = 0.1 |
+|---|---|---|
+| `tpss_x`, order 2, `Float64` | 3.2e-12 | 2.0e-13 |
+| `scan_x`, order 1, `Float32` | 5.0e-10 | 3.2e-11 |
+| `m06l_x`, order 1, `Float32` | 3.2e-12 | 2.0e-13 |
+
+These three functionals at the other of the orders 1 and 2 and in the other type, and `m06l_c` and
+`m062x_x` at both, reject none of the points searched. On the integration grids of H₂, H₃ and Li₂ with
+TPSS densities no point was rejected; a channel whose only orbital has a node was not tried.
