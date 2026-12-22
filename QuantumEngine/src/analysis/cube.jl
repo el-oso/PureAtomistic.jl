@@ -30,6 +30,35 @@ function write_cube(
     return _write_cube(io, mol, grid, data, title, subtitle)
 end
 
+const _CUBE_VALUE = Printf.Format("%.5e")
+
+# The text of `x` as Rust's `{:13.5e}` into `out` after position `pos`; returns the last position written. Printf writes
+# `<mantissa>e<sign><at least two digits>`; Rust drops a `+` sign and the leading zeros of the exponent. `scratch` holds
+# Printf's text. `x` is finite, so the text has at most 13 characters.
+function _put_value!(out::Vector{UInt8}, pos::Int, x::Float64, scratch::Vector{UInt8})
+    stop = Printf.format(scratch, 1, _CUBE_VALUE, x) - 1
+    e = stop
+    while scratch[e] != UInt8('e')
+        e -= 1
+    end
+    negative = scratch[e + 1] == UInt8('-')
+    digit = e + 2
+    while digit < stop && scratch[digit] == UInt8('0')
+        digit += 1
+    end
+    for _ in 1:(13 - (e + negative + stop - digit + 1))
+        out[pos += 1] = UInt8(' ')
+    end
+    for k in 1:e
+        out[pos += 1] = scratch[k]
+    end
+    negative && (out[pos += 1] = UInt8('-'))
+    for k in digit:stop
+        out[pos += 1] = scratch[k]
+    end
+    return pos
+end
+
 # `write_cube` after its checks.
 function _write_cube(
         io::Base.IO, mol::Molecule, grid::CubeGrid, data::AbstractVector, title::AbstractString, subtitle::AbstractString,
@@ -50,16 +79,20 @@ function _write_cube(
         write(buf, fmt_fixed(Float64(a.Z), 12, 6))
         _cube_vector(buf, a.position)
     end
+    write(io, take!(buf))
+    # One plane of constant x at a time goes to the file: 14 characters per value and the line breaks.
+    plane = Vector{UInt8}(undef, grid.n[2] * (14 * grid.n[3] + cld(grid.n[3], 6)))
+    scratch = zeros(UInt8, 512)
     i = firstindex(data)
     for _ in 1:grid.n[1]
+        pos = 0
         for _ in 1:grid.n[2], iz in 1:grid.n[3]
-            write(buf, fmt_exp(data[i], 5; width = 13))
-            write(buf, ' ')
-            (iszero(iz % 6) || iz == grid.n[3]) && write(buf, '\n')
+            pos = _put_value!(plane, pos, Float64(data[i]), scratch)
+            plane[pos += 1] = UInt8(' ')
+            (iszero(iz % 6) || iz == grid.n[3]) && (plane[pos += 1] = UInt8('\n'))
             i += 1
         end
-        # One plane of constant x at a time goes to the file.
-        write(io, take!(buf))
+        write(io, view(plane, 1:pos))
     end
     return nothing
 end
@@ -69,7 +102,7 @@ function _check_cube(grid::CubeGrid, data::AbstractVector, title::AbstractString
     length(data) == length(grid) ||
         throw(DimensionMismatch(@msg("analysis: the grid has $(length(grid)) points but the data $(length(data)) values")))
     for (i, x) in enumerate(data)
-        isfinite(x) || throw(ArgumentError(@msg("analysis: value $i of the cube data is not finite")))
+        isfinite(Float64(x)) || throw(ArgumentError(@msg("analysis: value $i of the cube data is not finite")))
     end
     for s in (title, subtitle)
         (occursin('\n', s) || occursin('\r', s)) && throw(ArgumentError("analysis: a title of a cube file is one line"))

@@ -2487,8 +2487,8 @@ expect = "grid: oracle convention"
 [[mutation]]
 name = "cube-double-line-break"
 file = "src/analysis/cube.jl"
-find = "(iszero(iz % 6) || iz == grid.n[3]) && write(buf, '\\n')"
-replace = "(iszero(iz % 6) && write(buf, '\\n'); iz == grid.n[3] && write(buf, '\\n'))"
+find = "(iszero(iz % 6) || iz == grid.n[3]) && (plane[pos += 1] = UInt8('\\n'))"
+replace = "(iszero(iz % 6) || iz == 1) && (plane[pos += 1] = UInt8('\\n'))"
 expect = "cube: format"
 
 [[mutation]]
