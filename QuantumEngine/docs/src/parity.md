@@ -527,6 +527,32 @@ Its excited-state code (`docs/src/response.md`) has seven; the energies of TDA w
 - Triplets have no kernel (`scf/tddft.rs:468-532`); only the `tddft` row with `td = "triplet"` runs them.
 - The rotatory strength is in atomic units under a cgs heading (`scf/tddft.rs:396`, `spectroscopy/uv.rs:56-61`).
 
+The oracle's embedding code at 8871d5f1 (`docs/src/embedding.md`) has these defects:
+
+- Counterpoise charge and multiplicity. Every run takes the whole input's charge and multiplicity
+  (`scf/bsse.rs:57`, `:70`), so a charged or open-shell fragment is computed as the complex is.
+- Counterpoise method. A correlated method other than a double hybrid is computed as
+  Hartree–Fock without a message (`scf/scf_cycle.rs:214-234`, `:790-806`).
+- Counterpoise with external charges. The repulsion among the charges is in every run
+  (`scf/utils.rs:304-313`), so `raw` and `corrected` hold `−(n − 1) V_qq` for `n` fragments.
+- Counterpoise ghosts. A ghost keeps its element's symbol (`scf/bsse.rs:57-63`), and the Hubbard
+  map is selected by symbol (`scf/hubbard.rs:56`), so a U also acts on the ghost's d and f
+  functions.
+- Counterpoise fragments. Overlapping or missing atoms are accepted (`scf/bsse.rs:32-41`); a
+  `fragments` block with one fragment per line, the form of `MANUAL.md` section E, keeps only its
+  last line (`input/parser.rs:568-575`) and the run stops for lack of a second fragment.
+- ONIOM layer methods. `method_to_xc` maps TPSS, MP2, coupled cluster and every method it does
+  not list to Hartree–Fock without a message (`oniom/mod.rs:225-248`), and a double hybrid runs
+  without its second-order term because `scf_dispatch` has none (`oniom/mod.rs:239-241`).
+- ONIOM model indices. An index out of range is skipped when the model atoms are built
+  (`oniom/mod.rs:162-166`) but used by the gradient loop (`:86-90`).
+- ONIOM optimization. It ignores the constraints, returns `converged: true` with 0 steps whatever
+  happened, panics when an evaluation fails, and runs its final SCF with the input's own method
+  (`runners/geom_opt.rs:30-81`).
+- The energy in a field. The oracle adds `+F·r` to the core Hamiltonian (`scf/scf_cycle.rs:346-358`)
+  and has no term `−F·Σ_A Z_A R_A`, so its energy is not that of the molecule in the field; the
+  open-shell cycles do not read the field (`scf/scf_cycle.rs:327-331`).
+
 The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
 compared again at the parity tolerance of their case:
 

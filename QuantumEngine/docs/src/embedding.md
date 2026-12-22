@@ -1,0 +1,79 @@
+# Embedding: the oracle's code
+
+This page records what the oracle's embedding code does at 8871d5f1, the commit of every stored
+oracle value. File names are relative to the oracle's `src/`; each item has the file and line it
+rests on and a verdict:
+
+- **same**: it agrees with the cited equation of the source;
+- **differs**: a different choice that is not an error, and a reason to compare with care;
+- **defect**: the code gives a wrong or silently different result.
+
+The sources, with the equations compared:
+
+- ONIOM: L. W. Chung et al., "The ONIOM Method and Its Applications", Chem. Rev. 115, 5678 (2015):
+  eq. (19) link position with constant `g`, eq. (20) energy, eqs. (21) to (23) gradient with the
+  Jacobian of the link positions.
+- Counterpoise: C. D. Sherrill, "Counterpoise Correction and Basis Set Superposition Error"
+  (2018): eqs. (1) to (3).
+- Field: D. A. Lai and D. A. Matthews, arXiv:2604.01189: eqs. (4), (5) and (7), `H = H₀ − μ̂·F`
+  with `μ̂ = Σ_A Z_A R_A − r̂`.
+- DFT+U: M. Cococcioni and S. de Gironcoli, Phys. Rev. B 71, 035105 (2005): eq. (9),
+  `E_U = (U/2) Σ_{I,σ} Tr[n(1 − n)]`.
+
+The oracle's `E_BSSE` of Sherrill's text is negative; the oracle prints the correction with the
+opposite sign (`scf/bsse.rs:83`, `:89`).
+
+## Counterpoise (`scf/bsse.rs`)
+
+| Item | Where | Verdict |
+|---|---|---|
+| The complex, the ghosted and the isolated fragments are three kinds of `run_scf_standard` run | `:43-76` | same |
+| `raw = E_AB − Σ E_i^i`, `correction = Σ (E_i^i − E_i^AB)`, `corrected = raw + correction` | `:78-89` | same (eqs. (1) to (3)) |
+| Every run takes the whole input's charge and multiplicity: `input.clone()` | `:57`, `:70` | defect: a charged or open-shell fragment is computed with the charge and multiplicity of the complex |
+| A correlated method other than a double hybrid runs as Hartree–Fock without a message: `run_scf_standard` adds a second-order term only for a functional with `c_mp2 > 0`, and `ScfOptions::from_input` maps the functionals it lists and sends the correlated methods it does not list to no functional | `scf/scf_cycle.rs:790-806`, `:214-234` | defect |
+| With external charges, the repulsion among them (`nuclear_repulsion`, the point-charge pairs) is in every run, so `raw` and `corrected` both contain `−(n − 1) V_qq` for `n` fragments | `scf/utils.rs:304-313`, `scf/scf_cycle.rs:425`, `:600` | defect |
+| A ghost keeps its element's symbol and gets `is_ghost = true` and `atomic_number = 0` | `:57-63` | differs from a symbol-marked ghost |
+| The Hubbard map is selected by symbol only, so a ghost carrying the symbol of an element with a U has that U applied to its d and f functions | `scf/hubbard.rs:56`, `:19-33`, `scf/bsse.rs:57-63` | defect |
+| Atoms missing from every fragment, or in two, are accepted | `:32-41` | defect |
+| Indices are 1-based when no index is 0 and the largest equals the atom count | `:22-30` | differs (0-based in files elsewhere) |
+| `fragments` as a block with one fragment per line, the form of `MANUAL.md` section E: each line overwrites the list, so one fragment is left and the run stops with "BSSE requires at least two fragments" | `input/parser.rs:568-575`, `scf/bsse.rs:18-20` | defect |
+
+## ONIOM (`oniom/mod.rs`)
+
+| Item | Where | Verdict |
+|---|---|---|
+| `E = E_high,model + E_low,real − E_low,model` | `:77` | same (eq. (20)) |
+| Gradient: the real low gradient, plus high minus low of the model atoms, plus the link columns distributed as `(1 − g)` to the model atom and `g` to the real atom | `:84-103` | same (eqs. (22), (23)) |
+| Link position `R_M + g (R_R − R_M)`, `g = (r_M + r_H)/(r_M + r_R)`, constant | `:183-191` | same (eq. (19)); the ratio of covalent radii is the oracle's choice, the source gives no numbers |
+| Covalent radii for eight elements (H 0.31, C 0.76, N 0.71, O 0.66, F 0.57, P 1.07, S 1.05, Cl 1.02 Å), 1.00 Å for every other element and for ghosts | `:140-153` | differs (Si is 1.11 and Fe 1.32 in the tables of Cordero et al.) |
+| A bond is cut when a model atom and an atom outside the model are closer than `1.2 (r_M + r_R)`; every outside atom is tested, ghosts included | `:174-183` | differs |
+| The bonds are searched again at every call, so the energy jumps when a distance crosses the threshold | `:155-201`, `:116-128` | differs |
+| `method_to_xc` returns no functional, that is Hartree–Fock, without a message, for TPSS, MP2, coupled cluster and every method not listed | `:225-248` | defect |
+| Double hybrids get their exchange fraction but no second-order term: only `run_scf_standard` adds it, and ONIOM calls `scf_dispatch` | `:239-241`, `scf/scf_cycle.rs:750-806` | defect |
+| A model index out of range is skipped when the model atoms are built but used by the gradient loop, which shifts or overruns the arrays | `:162-166`, `:86-90` | defect |
+| The model's charge defaults to the input's charge; both model runs use it | `:55-56` | same |
+| The same basis, grid, field, point charges and Hubbard map act on all three runs | `:29`, `:47`, `:65`, `:32`, `:53` | same |
+| The optimization ignores the input's constraints, returns `converged: true` with 0 steps whatever happened, and panics (`expect`) when an ONIOM evaluation fails | `runners/geom_opt.rs:30-56` | defect |
+| After the ONIOM optimization the final SCF runs with the input's own method on the whole system, not ONIOM | `runners/geom_opt.rs:72-81` | defect |
+
+## The energy in a field (`scf/scf_cycle.rs`)
+
+| Item | Where | Verdict |
+|---|---|---|
+| `+F·r` is added to the core Hamiltonian through the dipole integrals, before the cycle | `scf/scf_cycle.rs:346-358` | same as the electronic part of eq. (4) |
+| No term `−F·Σ_A Z_A R_A` anywhere: `nuclear_repulsion` has no field term, and `electric_field` is read nowhere else in the energy | `scf/utils.rs:271-316`, `scf/scf_cycle.rs:347` | defect: the density is that of the molecule in the field, the energy and `−dE/dF` are not |
+| The open-shell cycles never read `electric_field`: `scf_dispatch` sends every multiplicity other than 1 to `uhf_cycle`, and neither `scf/uhf.rs` nor `scf/udft.rs` mentions the field | `scf/scf_cycle.rs:327-331` | defect |
+
+## DFT+U (`scf/hubbard.rs`)
+
+| Item | Where | Verdict |
+|---|---|---|
+| `E_U = (U/2) Tr[n − n²]` per spin, potential `U (½ − n)`, density projected by `S^{1/2} P S^{1/2}` | `:51-95` | same (eq. (9)); the potential is the derivative of the energy |
+| The occupation matrix is taken over every Cartesian function of every shell with `l = 2` or `3` of the atom, in one block | `:19-33` | differs: eq. (9) projects on the `2l + 1` orbitals of one localized shell; a Cartesian d shell holds an s-type function and an f shell p-type functions |
+| The U of an element is selected by the atom's symbol | `:56` | defect for ghosts (counterpoise item above) |
+
+## Point charges (`scf/utils.rs`)
+
+| Item | Where | Verdict |
+|---|---|---|
+| Nucleus–charge and charge–charge repulsion are in the nuclear repulsion, and the charges' attraction is in the core Hamiltonian | `:271-316` | same (captured) |

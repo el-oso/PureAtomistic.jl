@@ -33,6 +33,7 @@ makedocs(;
         "Excited states and spectroscopy" => "response.md",
         "Dynamics" => "dynamics.md",
         "Solvation" => "solvation.md",
+        "Embedding" => "embedding.md",
         "Real-space analysis" => "analysis.md",
         "API" => "api.md",
         "Dependencies" => "dependencies.md",
