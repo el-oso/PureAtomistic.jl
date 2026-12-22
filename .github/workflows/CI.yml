@@ -206,6 +206,9 @@ jobs:
         with:
           project: ${{ matrix.package }}
       - uses: julia-actions/julia-runtest@v1
+        env:
+          # The PureTaylor accuracy items split their samples over the threads.
+          JULIA_NUM_THREADS: ${{ matrix.package == 'PureTaylor' && 'auto' || '1' }}
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
