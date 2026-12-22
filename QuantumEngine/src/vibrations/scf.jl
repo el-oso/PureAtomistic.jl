@@ -136,7 +136,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
             close(hws)
         end
     end
-    _add_fitted_hessian!(H, jk, scf, ax, ev.memory_limit_bytes)
+    _add_fitted_hessian!(H, jk, _fitted_buffers(jk, scf, ev.memory_limit_bytes), ax)
     continuum, wc = _response_continuum(builder, n3, ev.nworkers, ev.memory_limit_bytes)
     try
         return _response_hessian(H, ev, mol, bs, continuum, scf, eng, tol, maxiter, dipole, E, G, ev.nworkers + 1 - wc)
@@ -163,14 +163,20 @@ _check_fitted(b::RIBuilder) = b.ctx.in_core ? nothing : throw(
         ArgumentError("vibrations: the Hessian with density fitting needs the three-center integrals in memory; raise memory_limit_bytes")
     )
 
-# The density-fitted part of the two-electron term at fixed densities, from the occupied orbitals.
-_add_fitted_hessian!(H, ::HFBuilder, scf, ax, memory_limit_bytes::Int) = H
-function _add_fitted_hessian!(H::Matrix{T}, jk::RIBuilder{T}, scf::SCFResult{R, N, T}, ax::T, memory_limit_bytes::Int) where {T, R, N}
+# The occupied orbitals and the workspace of the density-fitted part of the two-electron term at fixed densities, `nothing`
+# for a path without fitting.
+_fitted_buffers(::HFBuilder, scf, memory_limit_bytes::Int) = nothing
+function _fitted_buffers(jk::RIBuilder, scf::SCFResult, memory_limit_bytes::Int)
+    Co = map((C, occ) -> C[:, findall(>(0), occ)], scf.mo_coefficients, scf.occupations)
+    return Co, RIHessianWorkspace(jk.ctx, maximum(C -> size(C, 2), Co); memory_limit_bytes)
+end
+
+# That part, `(1 − c_J, ax − c_K)` of the fitted Coulomb and exchange terms.
+_add_fitted_hessian!(H, ::HFBuilder, ::Nothing, ax) = H
+function _add_fitted_hessian!(H::Matrix{T}, jk::RIBuilder{T}, (Co, ws)::Tuple, ax::T) where {T}
     cj, cx = _exact_share(jk, ax)
     fj, fx = one(T) - cj, ax - cx
     (iszero(fj) && iszero(fx)) && return H
-    Co = map((C, occ) -> C[:, findall(>(0), occ)], scf.mo_coefficients, scf.occupations)
-    ws = RIHessianWorkspace(jk.ctx, maximum(C -> size(C, 2), Co); memory_limit_bytes)
     return ri_hessian_contract!(H, jk.ctx, ws, Co; coulomb = fj, exx = fx)
 end
 
