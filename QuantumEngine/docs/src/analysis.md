@@ -82,6 +82,47 @@ write_cube("elf.cube", mol, g, field; title = "ELF")
 
 Every result is identical (`==`) for every number of workers. Positions and lengths are in bohr, energies in hartree.
 
+## Speed against the oracle
+
+QuantumEngine against the oracle's cached times on the Linux timing host (`bench/oracle_gate.jl measure`), clock held at 2000 MHz and
+verified before and after. The QuantumEngine arm runs in a warm process per thread count, 3 rounds of 10 calls; a time is the median of
+the calls, and the oracle's is the faster of its release and native builds. Speed-up is the oracle's time divided by QuantumEngine's.
+Water is in RHF/6-31G at 0.15 bohr, benzene and the water dimer in RHF/STO-3G at 0.30 bohr. The raw samples are in `bench/results/`:
+`oracle_gate_scf_measure_2026-12-22_analysis.json`, `oracle_gate_qtaim_elf_nci_2026-12-22.json` and `oracle_gate_dual_aimqb_2026-12-22.json`, timed
+at the tags `archive/qe13-cells-timed-final`, `archive/qe13-qtaim-elf-nci-timed` and `archive/qe13-dual-aimqb-timed`.
+
+| Kernel | Case | QuantumEngine, 1 and 4 threads (ms) | Oracle, 1 and 4 threads (ms) | Speed-up |
+|:-------|:-----|------------------------------------:|-----------------------------:|---------:|
+| `density_grid` | water | 83.5, 21.7 | 610, 154 | 7.3, 7.1 |
+| `density_grid` | benzene | 72.0, 19.6 | 774, 198 | 10.8, 10.1 |
+| `cube_total` | water | 23.4, 11.2 | 116, 115 | 5.0, 10.3 |
+| `cube_total` | benzene | 49.0, 17.9 | 335, 335 | 6.8, 18.8 |
+| `qtaim_total`, `:near_grid` | water | 807, 239 | 14055, 3825 | 17.4, 16.0 |
+| `qtaim_total`, `:near_grid` | benzene | 420, 135 | 15629, 4186 | 37.2, 31.0 |
+| `qtaim_total`, `:grid_bader` | water | 366, 113 | 14055, 3825 | 38.5, 33.9 |
+| `qtaim_total`, `:grid_bader` | benzene | 325, 104 | 15629, 4186 | 48.1, 40.4 |
+| `aimqb_total`, `:near_grid` | water | 811, 240 | 28029, 7659 | 34.6, 31.9 |
+| `aimqb_total`, `:near_grid` | benzene | 422, 140 | 31449, 8401 | 74.4, 60.0 |
+| `aimqb_total`, `:grid_bader` | water | 368, 113 | 28029, 7659 | 76.2, 67.9 |
+| `aimqb_total`, `:grid_bader` | benzene | 325, 106 | 31449, 8401 | 96.6, 79.4 |
+| `elf_total` | water | 267, 123 | 901, 271 | 3.4, 2.2 |
+| `elf_total` | benzene | 163, 69.8 | 1085, 292 | 6.6, 4.2 |
+| `nci_total` | water | 508, 367 | 14372, 3634 | 28.3, 9.9 |
+| `nci_total` | benzene | 291, 166 | 16501, 4196 | 56.7, 25.3 |
+| `nci_total` | water dimer | 125, 85.4 | 3740, 957 | 30.0, 11.2 |
+| `dual_total` | water | 62.0, 40.5 | 202, 113 | 3.3, 2.8 |
+| `dual_total` | benzene | 311, 150 | 1279, 495 | 4.1, 3.3 |
+| `homa` | benzene, 1 thread | 0.00254 | 0.00603 | 2.4 |
+
+`cube_total` is the density on 40³ points with its cube file, and `density_grid` the density on the grid of the topology analysis. `qtaim_total` is
+`analyze_density`, and `aimqb_total` also writes the four report files; the oracle's `aimqb` runs the analysis twice. `elf_total`, `nci_total` and
+`dual_total` write one, three and three files on both sides.
+
+A grid point takes 8 bytes for each quantity in Float64 and 4 for the label of its basin. Benzene in STO-3G at 0.30 bohr has about 10⁵ points, less than 1 MB for
+the density. The grid of a molecule of 100 atoms in a box of 40 × 40 × 40 bohr at 0.15 bohr has 1.9·10⁷ points: 152 MB for the density and 76 MB for the labels.
+The points are evaluated in blocks, so the atomic orbitals of the whole grid are never in memory. On benzene one call of `aimqb_total` adds at most 8.5 MiB to a session that has
+run the kernel on H2 only, and `dual_total` 7.3 MiB; the peak of the oracle's whole process is 26 and 31 MiB.
+
 ## The oracle's analysis code
 
 What the oracle at commit 8871d5f1 does, and how QuantumEngine treats each part: "same", "differs", or
