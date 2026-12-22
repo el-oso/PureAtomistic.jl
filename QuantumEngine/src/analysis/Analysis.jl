@@ -19,8 +19,9 @@ using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, InputError
 using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM
 using LinearAlgebra: Symmetric, dot, eigen, eigvals, mul!, norm
+using Printf: Printf
 using ..System: Atom, Molecule
-using ..IO: fmt_exp, fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
+using ..IO: fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
 using ..Basis: BasisSet
 using ..DFT: AOBatch, evaluate_aos!, density_fields!, shell_extents, _shell_list!
 using ..SCF: SCFResult

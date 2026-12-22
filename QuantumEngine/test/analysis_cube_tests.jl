@@ -2,6 +2,7 @@
 
 @testitem "cube: format" setup = [Fixtures] begin
     using QuantumEngine.Analysis: CubeGrid, write_cube, read_cube
+    using QuantumEngine.IO: fmt_exp
     # The oracle's format strings (io/cube.rs): `{:5} {:12.6} {:12.6} {:12.6}` for the header,
     # `{:5} {:12.6} {:12.6} {:12.6} {:12.6}` for an atom, `{:13.5e} ` for a value, a line break after
     # six values and after each run along z.
@@ -30,6 +31,11 @@
     @test_throws "analysis: the grid has 14 points but the data 13 values" write_cube(IOBuffer(), mol, g, data[1:13])
     @test_throws "analysis: value 3 of the cube data is not finite" write_cube(IOBuffer(), mol, g, [1.0; 2.0; NaN; zeros(11)])
     @test_throws "analysis: a title of a cube file is one line" write_cube(IOBuffer(), mol, g, data; title = "a\nb")
+    # A value is the text of `fmt_exp`, also at its longest and at the ends of the range.
+    text(x) = split(sprint(io -> write_cube(io, mol, CubeGrid(zeros(3), ones(3), (1, 1, 1)), [x])), '\n')[9]
+    for x in (0.0, -0.0, 9.999995, -9.9999949, -1.23456e-100, 5.0e-324, floatmax(), 1.0e10, 0.5f0, 1.0f-30)
+        @test text(x) == fmt_exp(x, 5; width = 13) * " "
+    end
     # The methods on a path write and read the same text.
     mktempdir() do dir
         path = joinpath(dir, "a.cube")
