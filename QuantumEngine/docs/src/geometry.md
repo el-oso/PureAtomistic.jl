@@ -395,6 +395,15 @@ the input's `output` or `<input>.log`) and the band is `<name>.neb.xyz`, one fra
 `NEB Image E=<energy>`. The oracle's optimization writes no trajectory; `optimize_from_input` writes its frames to
 `<name>.xyz` as `write_trajectory_frame` does.
 
+[`ts_from_input`](@ref QuantumEngine.Vibrations.ts_from_input) and
+[`irc_from_input`](@ref QuantumEngine.Vibrations.irc_from_input) run the inputs with `run ts` and `run irc`. They belong to
+`Vibrations`, whose exact Hessian both start from; it is available to an input with Hartree–Fock, no density fitting and no solvent, and any other
+method throws `NotImplemented` before any SCF unless `hessian = :model` is asked for. `ts_from_input` takes the input's
+`max_iterations` as the number of steps, as the oracle does, and writes the log and the frames `optimize_from_input` writes.
+`irc_from_input` takes `irc_step_size`, `irc_max_points` and `irc_direction` and writes the oracle's `<name>_irc_path.xyz` and
+`<name>_irc_profile.csv`; it refuses an input with constraints. Both turn the SCF's Newton-CG switch on for an open-shell molecule,
+as the band does.
+
 The oracle captures `h2_opt` and `water_pbe_631g_opt_1e10` are optimizations by Cartesian BFGS at the oracle's criteria, and
 the items "h2 opt: oracle" and "water pbe opt: oracle path" run `CartesianBFGS` with `require_all = false` on the capture
 inputs. H2 reproduces the capture: 5 steps, the energies within 4.8e-11 Ha of the capture's and the printed gradient norms
@@ -475,18 +484,18 @@ The same commit, same conventions. "Port", "deviation" and "not needed" refer to
 
 | oracle fact | where (file:line) | QuantumEngine |
 |:--|:--|:--|
-| the TS search starts from the simplified Lindh Hessian (the model, not its inverse) of the input geometry, projected `P H P` with `P` the complement of the 3 translations and 3 rotations about the unweighted centroid (Gram–Schmidt, columns below 1e-8 dropped) | `optimization/optimizer.rs:375-377`, `:555-613` | `hessian = :model` ports the start Hessian; the reduction replaces the projection (row "rigid motions in the TS search") |
+| the TS search starts from the simplified Lindh Hessian (the model, not its inverse) of the input geometry, projected `P H P` with `P` the complement of the 3 translations and 3 rotations about the unweighted centroid (Gram–Schmidt, columns below 1e-8 dropped) | `optimization/optimizer.rs:375-377`, `:555-613` | `hessian = :model` ports the start Hessian; the reduction replaces the projection (row "rigid motions in the TS search and the IRC") |
 | trust radius 0.1 at the start | `optimization/optimizer.rs:364` | ports |
 | ratio `ΔE_actual / ΔE_predicted`, `ΔE_predicted = gᵀh + ½ hᵀHh` with the Cartesian model `H` | `optimization/optimizer.rs:463`, `:482-486` | ports, the predicted change formed in the reduced eigenbasis (the same number) |
 | trust update: halve if the ratio is below 0.25 or above 2; double (at most 0.3) if it lies in (0.75, 1.25) and the step is longer than 0.9 times the trust radius; otherwise unchanged | `optimization/optimizer.rs:487-491` | ports (`_trust_update`) |
 | every step accepted; no rejection or retry | `optimization/optimizer.rs:466-499` | ports |
-| convergence: `‖g‖ < grad_tol` on the unprojected Cartesian gradient, tested before each step; no index check | `optimization/optimizer.rs:412-422` | ports with `require_all = false`; adds the index check (row "convergence of the TS search") |
-| near-zero modes: eigenvalues with `\|b\| ≤ 1e-7` dropped, both in the driver and in the step | `optimization/optimizer.rs:399-403`; `optimization/eigenvector_following.rs:29-36` | deviates: the rigid motions are removed by rank, not by an eigenvalue cutoff (row "rigid motions in the TS search") |
+| convergence: `‖g‖ < grad_tol` on the unprojected Cartesian gradient, tested before each step; no index check | `optimization/optimizer.rs:412-422` | ports with `require_all = false`; adds the index check (row "TS index check") |
+| near-zero modes: eigenvalues with `\|b\| ≤ 1e-7` dropped, both in the driver and in the step | `optimization/optimizer.rs:399-403`; `optimization/eigenvector_following.rs:29-36` | deviates: the rigid motions are removed by rank, not by an eigenvalue cutoff (row "rigid motions in the TS search and the IRC") |
 | mode choice: the lowest kept mode at step 0, then the kept mode of largest `\|overlap\|` with the previous followed eigenvector | `optimization/optimizer.rs:424-449` | ports (D2 of the plan) |
 | maximized mode: `σ = (b + √(b² + 4F²))/2`, `h = −F/(b − σ)`, skipped when `\|b − σ\| ≤ 1e-14` | `optimization/eigenvector_following.rs:57-67` | ports the root in its cancellation-free form; `|F_p| ≤ τ_F` takes the climbing kick only when the caller asks for it (`saddle_point` with `hessian = :exact`) |
 | minimized modes: `α` the lowest eigenvalue of the bordered matrix of the other kept modes, `h_i = −F_i/(b_i − α)`, skipped when `\|b_i − α\| ≤ 1e-14` | `optimization/eigenvector_following.rs:69-91` | ports; `α` from its secular equation, not a dense eigensolve |
 | the step scaled to the trust radius when longer | `optimization/eigenvector_following.rs:96-100` | ports |
-| a NaN step or one shorter than 1e-12 ends the search unconverged | `optimization/optimizer.rs:458-461` | deviates: a zero step at an index-one point is convergence of the step; the evaluator result decides (row "convergence of the TS search") |
+| a NaN step or one shorter than 1e-12 ends the search unconverged | `optimization/optimizer.rs:458-461` | deviates: a zero step at an index-one point is convergence of the step; the evaluator result decides (row "TS index check") |
 | the Hessian update: `ξ = Δg − H s`, `ζ = 1 − (ξᵀs)²/((sᵀs)(ξᵀξ))`, `H ← (1 − ζ) H_P + ζ H_PSB` with `H_P = H + ξξᵀ/(ξᵀs) − (Hs)(Hs)ᵀ/(sᵀHs)` and the PSB update; unchanged when `sᵀs < 1e-12`, `\|ξᵀs\| < 1e-12`, `ξᵀξ < 1e-12`, `\|sᵀHs\| < 1e-12` or the result holds a NaN | `optimization/optimizer.rs:519-553` | deviates: Bofill's mix of SR1 and PSB with weight `φ = 1 − ζ` on SR1 (S3); the oracle's first term is SR1 minus `(Hs)(Hs)ᵀ/(sᵀHs)` (row "the Hessian update of the TS search") |
 | the update is skipped after the last step | `optimization/optimizer.rs:498-501` | not needed (the last update is never read) |
 | each SCF of the search starts from the core guess, not the previous density | `optimization/optimizer.rs:476-477` | QuantumEngine's evaluator decides (06) |

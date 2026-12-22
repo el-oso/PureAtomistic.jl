@@ -146,6 +146,7 @@ items = [
     "uhf: o2 parity",
     "uhf: spin_contamination errors",
     "uks: closed shell equals restricted",
+    "ts and irc from input: refusals",
     "units: constants",
     "units: lookups and errors",
     "xc: errors",

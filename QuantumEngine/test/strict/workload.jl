@@ -3318,6 +3318,13 @@ function workload_geometry_input()
                 QuantumEngine.Geometry.saddle_point(make(), nothing, QuantumEngine.Input.molecule(inp); hessian = :model, options = QuantumEngine.Geometry.OptimizationOptions{Float64}(; max_steps = 2))
             end
         end
+        h3s = "multiplicity 2\ngeometry bohr\nH 0 0 0\nH 0 0 1.73\nH 0 0 3.46\nend\nbasis sto-3g\nmethod uhf\n"
+        write(h3, "run ts\nfreeze_atom 0\n" * h3s)
+        QuantumEngine.Vibrations.ts_from_input(h3; options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
+        write(h3, "run ts\nmax_iterations 20\n" * h3s)
+        QuantumEngine.Vibrations.ts_from_input(h3; output = joinpath(dir, "ts.log"), hessian = :model)
+        write(h3, "run irc\nirc_points 2\n" * h3s)
+        QuantumEngine.Vibrations.irc_from_input(h3)
         for method in ("hf", "pbe")
             write(h2, "run md\nmax_steps 3\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod $method\n")
             QuantumEngine.Dynamics.md_from_input(h2)

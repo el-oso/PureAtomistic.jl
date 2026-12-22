@@ -638,6 +638,8 @@ QuantumEngine.Vibrations.FREQ_CM1
 QuantumEngine.Vibrations.thermochemistry
 QuantumEngine.Vibrations.ir_intensities
 QuantumEngine.Vibrations.IR_KM_PER_MOL
+QuantumEngine.Vibrations.ts_from_input
+QuantumEngine.Vibrations.irc_from_input
 ```
 
 ## Real-space analysis

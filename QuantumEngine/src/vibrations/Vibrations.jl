@@ -6,7 +6,8 @@ thermochemistry and infrared intensities. The result types are `HessianResult` (
 reference energy, gradient and atomic polar tensor), `VibrationalAnalysis` (frequencies, normal
 modes and reduced masses) and `Thermochemistry`. The atomic masses are `masses`, the principal
 moments of inertia about the center of mass `principal_moments`, and `_islinear` is the one test of a
-linear molecule that the projection of rigid motions and the rotor share.
+linear molecule that the projection of rigid motions and the rotor share. `ts_from_input` and
+`irc_from_input` run the transition-state search and the reaction path of an input file.
 """
 module Vibrations
 
@@ -28,6 +29,9 @@ using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, XCTerm, exact_exchange
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _method_for, unsolvated
+using ..Geometry: Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
+using ..Input: Input
+using ..IO: check_outputs, log_path, output_base
 
 include("types.jl")
 include("masses.jl")
@@ -37,6 +41,7 @@ include("analysis.jl")
 include("thermo.jl")
 include("ir.jl")
 include("input.jl")
+include("ts_input.jl")
 
 export HessianResult, VibrationalAnalysis, Thermochemistry
 export masses, principal_moments
@@ -44,6 +49,7 @@ export hessian, AD_CHUNK
 export analyze, FREQ_CM1
 export thermochemistry
 export ir_intensities, IR_KM_PER_MOL
+export ts_from_input, irc_from_input
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

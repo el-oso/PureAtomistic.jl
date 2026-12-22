@@ -68,6 +68,9 @@ function _check_scf_hessian(m::KohnSham{<:XCSpec, <:Union{PackedJK, DirectJK}})
     )
     return nothing
 end
+# A solvated method with the inert model is its method.
+_check_scf_hessian(m::WithSolvation) = m.options.model === :none ? _check_scf_hessian(m.method) :
+    throw(NotImplemented("11-solvation §Hessian", "the Hessian of a method in a solvent is not available yet"))
 # The methods without an SCF Hessian, each named by a fixed string.
 _check_scf_hessian(m::HartreeFock) = _refuse_scf_hessian(_jk_label(m.jk, "HartreeFock"))
 _check_scf_hessian(m::KohnSham) = _refuse_scf_hessian(_jk_label(m.jk, "KohnSham"))
@@ -315,7 +318,6 @@ end
 
 # The Hessian of a solvated energy is not built; an evaluator with the inert solvation model is that of its method.
 function hessian(ev::Evaluator{T, <:WithSolvation}, mol::Molecule; response_tol::Real = 1.0e-8, dipole::Bool = true) where {T}
-    ev.method.options.model === :none ||
-        throw(NotImplemented("11-solvation §Hessian", "the Hessian of a method in a solvent is not built"))
+    _check_scf_hessian(ev.method)
     return hessian(unsolvated(ev), mol; response_tol, dipole)
 end
