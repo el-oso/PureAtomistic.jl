@@ -26,6 +26,7 @@ makedocs(;
         "Self-consistent field" => "scf.md",
         "Density functional theory" => "dft.md",
         "Correlation" => "correlation.md",
+        "Dispersion" => "dispersion.md",
         "Nuclear gradients" => "gradients.md",
         "Geometry" => "geometry.md",
         "Vibrations" => "vibrations.md",

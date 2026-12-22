@@ -494,6 +494,13 @@ The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has four:
   not the derivative of the energy the optimizer adds it to. The results of `h2_mp2_631g_opt` are `defects`, and the
   `check` of the `g_mp2` rows is no reference. It also breaks symmetry: on the oxygen of planar water in STO-3G it is
   (−0.0171, 0.0091, 0.0069) Ha/bohr, where the first two components must vanish.
+- Double-hybrid gradient. `optimization/optimizer.rs:112-136` adds that MP2 gradient, scaled, on Kohn–Sham orbitals. Its response has the full
+  exchange of Hartree–Fock and no exchange-correlation kernel (`gradients/mp2.rs:193-214`), and no term holds the derivative of the
+  exchange-correlation potential, so it is not the derivative of a double-hybrid energy ([Correlation](correlation.md), "The oracle's double-hybrid
+  gradient"). No capture has it.
+- D3 dispersion. `dispersion/d3.rs` and `dispersion/parameters.rs` count neighbors with another function and unscaled radii, hold 18
+  pair coefficients, not the published ones, and take `C6 = 10` for every other pair; `dispersion true` prints the energy without adding it
+  ([Dispersion](dispersion.md), "The oracle's dispersion code"). No capture has a dispersion energy.
 - BWs2. The pair equation of `correlation/bws2.rs:189-290` changes under a rotation of degenerate occupied orbitals, so the
   energy is not size-consistent for identical fragments, against the module's header. `water_bws2_631g` is a reference for QuantumEngine's
   `variant = :pair` only; the energies of `o2_bws2_631g` stand on the unconverged UHF orbitals above.
