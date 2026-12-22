@@ -1,0 +1,2 @@
+[define]
+xi = "s * cbrt(3//32) * exp(-2 * lambertw(s^(3//2) / (2 * sqrt(6))) / 3)"
