@@ -22,8 +22,20 @@ PureXC is written entirely in Julia, under the MIT license. The derivatives come
 truncated Taylor numbers of [PureTaylor](https://el-oso.github.io/PureAtomistic.jl/PureTaylor/).
 Libxc is used only to test PureXC and to compare speed; PureXC does not need it.
 
-PureXC requires Julia 1.13 or later. It depends on PureTaylor, StrictMode and TypeContracts, and
+PureXC requires Julia 1.13 or later. It depends on PrecompileTools, PureTaylor, StrictMode and TypeContracts, and
 installs no precompiled binaries (no `_jll` package and no artifact).
+
+When PureXC is precompiled, [`xc_outputs`](@ref) and [`xc_evaluate!`](@ref) are compiled ahead to second order, in `Float64`, for LDA (Slater
+and VWN), PBE (also PBE0), BLYP (also B2PLYP), B3LYP, mPW2PLYP, DSD-PBEP86 and TPSS, so their first call does not wait for the compiler. This
+takes about 15 s and 150 MB of disk space (Apple M6: 29 s in place of 14 s, a package image of 190 MB in place of 41 MB). To leave it out, put
+the two lines
+
+```toml
+[PureXC]
+precompile_workload = false
+```
+
+in the `LocalPreferences.toml` beside the active project's `Project.toml`. The results are the same either way.
 
 Terms in this documentation are explained in the [Glossary](glossary.md).
 

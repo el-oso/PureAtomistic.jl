@@ -137,8 +137,10 @@ end
 @strict_function signatures = [(Type{Float64},), (Type{Float32},)] _pw92_c43
 @strict_function signatures = [(Type{Float64},), (Type{Float32},)] _tpss_c_constants
 
-# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+# Below every method of the package: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"
+
+include("precompile.jl")
 
 end
