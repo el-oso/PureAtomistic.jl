@@ -35,7 +35,7 @@
     fields(f, s = 1) = (f.rho[s], f.grad[s], f.hess[s], f.tau[s])
 end
 
-@testitem "density: overlap" setup = [Fixtures, AnalysisRuns] begin
+@testitem "density: overlap" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: cube_grid, evaluate_density
     using QuantumEngine.Integrals: overlap
     using LinearAlgebra: tr
@@ -69,7 +69,7 @@ end
     @test worst[] <= 1.0e-8
 end
 
-@testitem "density: molecular grid" setup = [Fixtures, AnalysisRuns] begin
+@testitem "density: molecular grid" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: evaluate_density
     using QuantumEngine.DFT: AOBatch, evaluate_aos!, build_grid, grid_level_spec, density!, density_hessian!, kinetic_energy_density!,
         batch_rho, batch_gradient, batch_tau
@@ -104,7 +104,7 @@ end
     @test isempty(different)
 end
 
-@testitem "density: threads" setup = [Fixtures, AnalysisRuns] begin
+@testitem "density: threads" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: cube_grid, evaluate_density
     mol = Fixtures.water()
     bs, scf = AnalysisRuns.rhf(:water, mol, "6-31g*")
@@ -139,7 +139,7 @@ end
     end
 end
 
-@testitem "density: fields asked for" setup = [Fixtures, AnalysisRuns] begin
+@testitem "density: fields asked for" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: cube_grid, evaluate_density, DensityAt
     using OffsetArrays: OffsetArray
     mol = Fixtures.water()
@@ -254,7 +254,7 @@ end
     @test_throws "points is too large to index" CubeGrid([0.0, 0, 0], [1.0, 1, 1], (2^30, 2^30, 2^30))
 end
 
-@testitem "grid: memory limit" setup = [Fixtures, AnalysisRuns] begin
+@testitem "grid: memory limit" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: cube_grid, evaluate_density
     mol = Fixtures.h2()
     bs, scf = AnalysisRuns.rhf(:h2, mol, "sto-3g")

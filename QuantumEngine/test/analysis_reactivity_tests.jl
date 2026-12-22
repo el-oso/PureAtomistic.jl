@@ -50,13 +50,13 @@ end
     @test isconcretetype(eltype(r))
 end
 
-@testitem "homa: ideal length" setup = [HomaModels] begin
+@testitem "homa: ideal length" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     @test only(homa(HomaModels.benzene(1.388))).homa ≈ 1 atol = 1.0e-12
     @test only(homa(HomaModels.benzene(1.388, Float32))).homa ≈ 1 atol = 1.0e-5
 end
 
-@testitem "homa: float32" setup = [HomaModels] begin
+@testitem "homa: float32" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa, RingHOMA
     r = homa(HomaModels.benzene(1.4, Float32))
     @test r isa Vector{RingHOMA{Float32}}
@@ -77,7 +77,7 @@ end
     @test r.homa ≈ 1 - m^2 - sum(abs2, d .- m) / 6 rtol = 1.0e-9
 end
 
-@testitem "homa: naphthalene" setup = [HomaModels] begin
+@testitem "homa: naphthalene" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     r = homa(HomaModels.naphthalene())
     @test length(r) == 2
@@ -86,7 +86,7 @@ end
     @test length(intersect(r[1].ring, r[2].ring)) == 2
 end
 
-@testitem "homa: not parameterized" setup = [HomaModels] begin
+@testitem "homa: not parameterized" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     r = only(homa(HomaModels.polygon(["B", "C", "C", "C", "C", "C"], 6, 1.4)))
     @test !r.parameterized
@@ -94,7 +94,7 @@ end
     @test isnan(r.homa) && isnan(r.en) && isnan(r.geo)
 end
 
-@testitem "homa: ring sizes" setup = [HomaModels] begin
+@testitem "homa: ring sizes" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     for n in (3, 8)
         mol = HomaModels.polygon(["C"], n, 1.4)
@@ -104,7 +104,7 @@ end
     @test isempty(homa(mol; bonds = [(k, mod1(k + 1, 9)) for k in 1:9]))
 end
 
-@testitem "homa: no rings" setup = [HomaModels] begin
+@testitem "homa: no rings" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     chain = Molecule([Atom("C", [0.0, 0.0, 0.0]), Atom("C", [2.7, 0.0, 0.0]), Atom("C", [5.4, 0.0, 0.0])])
     @test isempty(homa(chain))
@@ -130,7 +130,7 @@ end
     @test isempty(homa(mol; bonds = ring[1:5]))
 end
 
-@testitem "homa: bond order" setup = [HomaModels] begin
+@testitem "homa: bond order" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     using Random: Xoshiro, shuffle
     mol = HomaModels.naphthalene()
@@ -144,7 +144,7 @@ end
     end
 end
 
-@testitem "homa: errors" setup = [HomaModels] begin
+@testitem "homa: errors" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     mol = HomaModels.polygon(["C"], 6, 1.4)
     @test_throws "analysis: bond (1, 7) names an atom outside 1:6" homa(mol; bonds = [(1, 7)])
@@ -156,7 +156,7 @@ end
     @test isempty(homa(ghost))
 end
 
-@testitem "homa: bond types" setup = [HomaModels] begin
+@testitem "homa: bond types" tags = [:checks] setup = [HomaModels] begin
     using QuantumEngine.Analysis: homa
     # Optimal length (Å) and constant of each bond type of the table.
     table = Dict(
@@ -181,7 +181,7 @@ end
     end
 end
 
-@testitem "homa: several shortest rings" begin
+@testitem "homa: several shortest rings" tags = [:checks] begin
     using QuantumEngine.Analysis: homa
     # Cube: each bond lies in two four-membered rings, the six faces.
     cube = Molecule([Atom("C", [1.4 * x, 1.4 * y, 1.4 * z]) for z in 0:1 for y in 0:1 for x in 0:1])
@@ -194,7 +194,7 @@ end
     @test [r.ring for r in homa(nb; bonds = frame)] == [[1, 2, 3, 4, 7], [1, 6, 5, 4, 7]]
 end
 
-@testitem "homa: non-finite position" begin
+@testitem "homa: non-finite position" tags = [:checks] begin
     using QuantumEngine.Analysis: homa
     for bad in (NaN, Inf, -Inf)
         mol = Molecule([Atom("C", [0.0, 0.0, 0.0]), Atom("C", [bad, 0.0, 0.0])])

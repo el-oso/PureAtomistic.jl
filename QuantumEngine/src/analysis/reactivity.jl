@@ -17,8 +17,8 @@ struct RingHOMA{T <: AbstractFloat}
 end
 
 # The optimal length (Å) and normalization constant α of a bond between elements `a` and `b`
-# (T. M. Krygowski and H. Szatylowicz, ChemTexts 1, 12 (2015), Table 3, from T. M. Krygowski,
-# J. Chem. Inf. Comput. Sci. 33, 70 (1993)); α is zero for a bond type outside the table.
+# (T. M. Krygowski and H. Szatylowicz, ChemTexts 1, 12 (2015), doi:10.1007/s40828-015-0012-2,
+# Table 3); α is zero for a bond type outside the table.
 function _homa_parameters(a::Int, b::Int)
     lo, hi = minmax(a, b)
     lo == 6 && hi == 6 && return (1.388, 257.7)

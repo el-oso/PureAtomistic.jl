@@ -1,7 +1,7 @@
 # Gaussian cube files: the text the writer gives, the files the reader takes and refuses.
 
 @testitem "cube: format" setup = [Fixtures] begin
-    using QuantumEngine.Analysis: CubeGrid, write_cube
+    using QuantumEngine.Analysis: CubeGrid, write_cube, read_cube
     # The oracle's format strings (io/cube.rs): `{:5} {:12.6} {:12.6} {:12.6}` for the header,
     # `{:5} {:12.6} {:12.6} {:12.6} {:12.6}` for an atom, `{:13.5e} ` for a value, a line break after
     # six values and after each run along z.
@@ -30,9 +30,18 @@
     @test_throws "analysis: the grid has 14 points but the data 13 values" write_cube(IOBuffer(), mol, g, data[1:13])
     @test_throws "analysis: value 3 of the cube data is not finite" write_cube(IOBuffer(), mol, g, [1.0; 2.0; NaN; zeros(11)])
     @test_throws "analysis: a title of a cube file is one line" write_cube(IOBuffer(), mol, g, data; title = "a\nb")
+    # The methods on a path write and read the same text.
+    mktempdir() do dir
+        path = joinpath(dir, "a.cube")
+        write_cube(path, mol, g, data)
+        @test read(path, String) == sprint(io -> write_cube(io, mol, g, data))
+        c = read_cube(path)
+        @test c.grid.n == g.n
+        @test all(abs.(c.data .- data) .<= 0.51e-5 .* abs.(data))
+    end
 end
 
-@testitem "cube: round trip" setup = [Fixtures, AnalysisRuns] begin
+@testitem "cube: round trip" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: cube_grid, evaluate_density, write_cube, read_cube
     using OffsetArrays: OffsetArray
     mol = Fixtures.water()
