@@ -648,3 +648,25 @@ end
         close(rws)
     end
 end
+
+# In Float32 the rounding `16 nao eps` of the largest right-hand side lies above a tolerance of 2e-6; one between the two is solved, one below the tolerance
+# is taken as zero.
+@testitem "response: small right-hand sides" setup = [Fixtures] tags = [:checks] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.SCF: SCFOptions, SCFState, resume_scf, RestrictedReference, HartreeFock, PackedJK, ResponseWorkspace, solve_response!
+    bs = build_basis(Fixtures.h2(), "6-31g", Float32)
+    st = SCFState(RestrictedReference(), Fixtures.h2(), bs, HartreeFock(PackedJK()); options = SCFOptions{Float32}())
+    r = resume_scf(st)
+    rws = ResponseWorkspace(r, st.builder; nrhs = 3, memory_limit_bytes = 2^30)
+    tol = 2.0f-6
+    small = 5.0f-6
+    @test tol < small < 16 * bs.nao * eps(Float32)
+    q = Float32[1, -0.5, 0.25]
+    b = stack((q, small .* q, 1.0f-7 .* q))
+    rhs = (reshape(b, 3, 1, 3),)
+    U = map(zero, rhs)
+    solve_response!(U, rws, rhs; tol)
+    close(rws)
+    @test U[1][:, 1, 2] ≈ small .* U[1][:, 1, 1] rtol = 1.0e-4
+    @test !iszero(U[1][:, 1, 1]) && iszero(U[1][:, 1, 3])
+end

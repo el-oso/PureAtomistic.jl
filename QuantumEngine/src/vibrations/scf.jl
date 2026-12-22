@@ -85,7 +85,7 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
     # The SCF's workers stop before the Hessian's workspaces start theirs; the response reads only
     # the builder's integrals and matrices.
     scf = try
-        _check_fitted(_jk_builder(st.builder))
+        _check_in_core(st.builder)
         resume_scf(st)
     finally
         close(st)
@@ -164,6 +164,7 @@ _exact_share(::RIBuilder{<:Any, <:RIK}, ax::T) where {T} = (one(T), zero(T))
 _exact_share(::RIBuilder{<:Any, <:RIJK}, ax::T) where {T} = (zero(T), zero(T))
 
 # The derivatives of the fitted integrals read the packed three-center integrals.
+_check_in_core(b) = _check_fitted(_jk_builder(b))
 _check_fitted(::HFBuilder) = nothing
 _check_fitted(b::RIBuilder) = b.ctx.in_core ? nothing : throw(
         ArgumentError("vibrations: the Hessian with density fitting needs the three-center integrals in memory; raise memory_limit_bytes")

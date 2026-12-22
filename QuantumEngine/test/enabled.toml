@@ -578,5 +578,9 @@ items = [
     "yaml: the SMD string of tests/scf/test_smd_solvation.rs:239",
     "yaml: typing differences from the oracle's reader",
     "field contract: generic and errors",
+    "raman: gradient of alpha",
+    "raman: ks h2",
+    "spectroscopy from input: h2",
+    "spectroscopy tables: oracle bytes",
     "xc field: workers, axes and errors",
 ]

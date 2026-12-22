@@ -269,6 +269,13 @@ end
             @test pair(ws, P)[1] ≈ V rtol = 1.0e-13
             @test pair(ws, P)[1] ≈ V rtol = 1.0e-13
             @test closed(ws, Q, true) ≈ TQ rtol = 1.0e-13
+            # A pair whose β density alone changes.
+            β = (P ./ 2, Q ./ 2)
+            V1, V2 = (similar(D), similar(D)), (similar(D), similar(D))
+            xc_kernel_contract!(V1..., ws, P ./ 2, β[1], D ./ 2, D ./ -2)
+            xc_kernel_contract!(V1..., ws, P ./ 2, β[2], D ./ 2, D ./ -2)
+            xc_kernel_contract!(V2..., fresh(), P ./ 2, β[2], D ./ 2, D ./ -2)
+            @test V1[1] ≈ V2[1] rtol = 1.0e-13
             # The Hessian at another density voids the kept kernel.
             xc_hessian_fixed!(zeros(9, 9), ws, P)
             @test closed(ws, P, true) == again

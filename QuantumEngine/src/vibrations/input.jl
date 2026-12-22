@@ -121,15 +121,20 @@ the number of its row in [`write_frequency_table`](@ref), its frequency (cm⁻¹
 `I[m]` (km/mol), `I` holding one intensity per mode of `va` as [`ir_intensities`](@ref) returns them.
 Throws a `DimensionMismatch` when `I` has another length.
 """
-function write_ir_table(io::Base.IO, va::VibrationalAnalysis, I::AbstractVector)
+write_ir_table(io::Base.IO, va::VibrationalAnalysis, I::AbstractVector) =
+    _write_mode_table(io, va, I, "INFRARED (IR) INTENSITIES  ", " Intensity")
+
+# One value per mode of `va` in the oracle's layout: the vibrations above 50 cm⁻¹, each with the number of its row in the table of
+# frequencies. `title` has 27 characters and `column` 10.
+function _write_mode_table(io::Base.IO, va::VibrationalAnalysis, I::AbstractVector, title::String, column::String)
     Base.require_one_based_indexing(I)
     length(I) == length(va.frequencies_cm) ||
         throw(DimensionMismatch(@msg("vibrations: $(length(I)) intensities for $(length(va.frequencies_cm)) modes")))
     _, ν, vib = _mode_rows(va)
     write(io, "\n╔════════════════════════════════════════════════════╗\n")
-    write(io, "║          INFRARED (IR) INTENSITIES                 ║\n")
+    write(io, "║          ", title, "               ║\n")
     write(io, "╠══════╤══════════════════╤═════════════╤════════════╣\n")
-    write(io, "║ Mode │ Frequency (cm^-1) │  Type       │  Intensity ║\n")
+    write(io, "║ Mode │ Frequency (cm^-1) │  Type       │ ", column, " ║\n")
     write(io, "╟──────┼──────────────────┼─────────────┼────────────╢\n")
     for i in eachindex(ν)
         (iszero(vib[i]) || ν[i] < MODE_TR_CM1) && continue

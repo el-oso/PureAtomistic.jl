@@ -630,6 +630,15 @@ end
 _reads_integrals_only(::HFBuilder) = true
 _reads_integrals_only(b::RIBuilder) = b.ctx.in_core
 _reads_integrals_only(b::KSBuilder) = _reads_integrals_only(b.hf)
+_reads_integrals_only(b::SolvationBuilder) = _reads_integrals_only(b.inner)
+
+# The Fock builder of the closed run `st` of `method` for a response that starts workers of its own. A builder that forms fitted integrals anew in each product
+# needs its workers, so a serial one replaces it.
+function _idle_builder(st::SCFState{T, R}, method, bs::BasisSet{T}, mol::Molecule, options::SCFOptions{T}, memory_limit_bytes::Int) where {T, R}
+    _reads_integrals_only(st.builder) && return st.builder
+    o = _with_resources(options, 1, memory_limit_bytes)
+    return _state_builder(method, R(), bs, mol, st.S, st.H, o, nalpha(mol), boys!, boys!, Logger(devnull, devnull; verbosity = Silent))
+end
 
 # Stops the workers of `b` before the response starts its own, unless the products need them.
 _release_workers(b::AbstractFockBuilder) = _reads_integrals_only(b) ? close(b) : nothing

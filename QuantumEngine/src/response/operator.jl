@@ -87,19 +87,19 @@ _check_method(m::WithSolvation) = _check_method(m.method)
 _check_method(::KohnShamWord) = _word_response()
 _check_method(m::AbstractMethod) = throw(NotImplemented("10 §response", @msg("response: the response of $(nameof(typeof(m))) is not built")))
 
-# The converged result of the evaluator's `method` at `mol` and the Fock builder of the run, whose workers have stopped. What the
+# The converged result of the evaluator's `method` at `mol` and the Fock builder of the run, whose workers have stopped (`_idle_builder`). What the
 # response cannot take is refused before the self-consistent field.
-function _converged_run(ref, ev::Evaluator, method::AbstractMethod, mol::Molecule, bs::BasisSet)
+function _converged_run(ref, ev::Evaluator, method::AbstractMethod, mol::Molecule, bs::BasisSet, check::F = _check_response_context) where {F}
     _check_method(method)
     ev.options.smearing === :none || throw(ArgumentError("response: the response needs full or empty orbitals, no smearing"))
     st = SCFState(ref, mol, bs, method; options = ev.options, guess = _first_guess(ev, ref))
     scf = try
-        _check_response_context(st.builder)
+        check(st.builder)
         resume_scf(st)
     finally
         close(st)
     end
-    return scf, st.builder
+    return scf, _idle_builder(st, method, bs, mol, ev.options, ev.memory_limit_bytes)
 end
 
 function _check_products(op::ResponseOperator, V::AbstractMatrix, A::AbstractMatrix)
