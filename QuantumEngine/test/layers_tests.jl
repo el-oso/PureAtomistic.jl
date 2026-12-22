@@ -6,11 +6,12 @@
     using QuantumEngine, StrictModeTest
     QE = QuantumEngine
     test_layers(
-        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.Solvation, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations, QE.Analysis, QE.Response, QE.Dynamics, QE.Embedding),
+        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Dispersion, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.Solvation, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations, QE.Analysis, QE.Response, QE.Dynamics, QE.Embedding),
         QE.Errors => (),
         QE.Units => (),
         QE.System => (QE.Units,),
         QE.IO => (QE.System, QE.Units, QE.Errors),
+        QE.Dispersion => (QE.System, QE.Units, QE.Errors),
         QE.Input => (QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Basis => (QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Integrals => (QE.Integrals.Special, QE.Basis, QE.System, QE.Errors),

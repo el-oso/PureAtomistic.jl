@@ -27,6 +27,7 @@
 "src/correlation/triples.jl" = ["correlation_ccsd_tests.jl"]
 "src/correlation/mp2_density.jl" = ["correlation_mp2_gradient_tests.jl", "correlation_dh_gradient_tests.jl"]
 "src/correlation/mp2_gradient.jl" = ["correlation_mp2_gradient_tests.jl", "correlation_dh_gradient_tests.jl"]
+"src/dispersion/d3.jl" = ["dispersion_energy_tests.jl", "dispersion_gradient_tests.jl"]
 "src/gradients/cross.jl" = ["correlation_mp2_gradient_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
@@ -3855,3 +3856,38 @@ file = "src/scf/esp.jl"
 find = "outside &= d2 > inner[a]"
 replace = "outside |= d2 > inner[a]"
 expect = "esp: chelpg water"
+
+[[mutation]]
+name = "d3-radii-without-four-thirds"
+file = "src/dispersion/d3.jl"
+find = "radii[i] = 4 * D3_COVALENT_RADII[a.Z] * ANGSTROM_TO_BOHR / 3"
+replace = "radii[i] = D3_COVALENT_RADII[a.Z] * ANGSTROM_TO_BOHR"
+expect = "d3: coordination numbers"
+
+[[mutation]]
+name = "d3-c8-factor-dropped"
+file = "src/dispersion/d3.jl"
+find = "sqrt(sqrt(3 * sqrt("
+replace = "sqrt(sqrt(1 * sqrt("
+expect = "d3: published energies"
+
+[[mutation]]
+name = "d3-weight-exponent-not-shifted"
+file = "src/dispersion/d3.jl"
+find = "exp(-4 * ((x - references[l])^2 - d0))"
+replace = "exp(-4 * (x - references[l])^2)"
+expect = "d3: metals in a cage"
+
+[[mutation]]
+name = "d3-coordination-pull-one-atom"
+file = "src/dispersion/d3.jl"
+find = "(ws.pull[i] + ws.pull[j]) * slope / r"
+replace = "ws.pull[i] * slope / r"
+expect = "d3 gradient: published"
+
+[[mutation]]
+name = "d3-series-second-derivative"
+file = "src/dispersion/d3.jl"
+find = "s.c[2] + 2 * s.c[3] * h"
+replace = "s.c[2] + s.c[3] * h"
+expect = "d3 hessian: fd"

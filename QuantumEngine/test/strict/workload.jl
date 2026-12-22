@@ -4088,6 +4088,34 @@ function workload_part_9(io)
     return take!(io)
 end
 
+# The D3(BJ) energy, gradient and Hessian of a molecule with a ghost atom, and the errors.
+function dispersion_run(::Type{T}, water) where {T}
+    D = QuantumEngine.Dispersion
+    mol = Molecule([water.atoms; Atom("Bq-C", [0.0, 0.0, 9.0])])
+    d3 = D.d3_parameters(:pbe, T)
+    D.d3_parameters(:hf)
+    D.D3BJ(1, 0.5, 0.25f0, 4)
+    n = length(mol.atoms)
+    ws = D.D3Workspace{T}(mol)
+    D.dispersion_energy(d3, mol)
+    D.dispersion_energy!(ws, d3, mol)
+    for (G, H) in ((zeros(T, 3, n), zeros(T, 3n, 3n)), (view(zeros(T, 3, n), :, :), view(zeros(T, 3n, 3n), :, :)))
+        D.dispersion_gradient!(G, ws, d3, mol)
+        D.dispersion_hessian!(H, ws, d3, mol)
+    end
+    for f in (
+            () -> D.d3_parameters(:lda, T), () -> D.D3BJ(1.0, NaN, 0.4, 4.0), () -> D.dispersion_energy!(ws, d3, water),
+            () -> D.D3Workspace{T}(Molecule([Atom("Ra", [0.0, 0.0, 0.0])])),
+        )
+        try
+            f()
+        catch e
+            e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+        end
+    end
+    return nothing
+end
+
 # Each part is called through `invokelatest`, so inferring this function does not infer the
 # parts: each compiles when it runs, and the compiler's memory for one part is released before the
 # next, which keeps the peak of the run below that of one function holding every part.
@@ -4110,6 +4138,7 @@ function run_workload()
     part("dynamics", workload_dynamics, io)
     part("potential", workload_potential)
     part("solvation", workload_solvation)
+    foreach(T -> part("dispersion_$T", dispersion_run, T, water), (Float64, Float32))
     part("solvated_scf", workload_solvated_scf)
     part("response", workload_response, io)
     part("response_input", workload_response_input)

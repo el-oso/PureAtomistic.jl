@@ -83,7 +83,7 @@ include(joinpath(@__DIR__, "solvation_arm.jl"))
 include(joinpath(@__DIR__, "embedding_arm.jl"))
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
-using QuantumEngine: DFT, Analysis, Dynamics, Units, Vibrations
+using QuantumEngine: DFT, Analysis, Dispersion, Dynamics, Units, Vibrations
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, eri_shell_quartet!,
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor,
@@ -531,6 +531,7 @@ const ORBITALS_KEYS = Dict{String, String}()
 # "Known oracle defects"): timed, `count` compared, `check` not compared. Each row there says what
 # QE's value is checked against instead.
 const ORACLE_DEFECT_CHECKS = (
+    ("d3_energy", nothing, "benzene"), ("d3_energy", nothing, "tetraglycine"), ("d3_gradient", nothing, "benzene"), ("d3_gradient", nothing, "tetraglycine"),
     ("ri_mo", "def2-universal-jkfit", "water"), ("ri_mo", "def2-universal-jkfit", "benzene"),
     ("ri_k", "def2-universal-jkfit", "benzene"), ("ri_k_direct", "def2-universal-jkfit", "benzene"),
     ("g_ri_j", "def2-universal-jkfit", "water"), ("g_ri_j", "def2-universal-jkfit", "benzene"),
@@ -1093,7 +1094,7 @@ function _arm(args, io::IO = stdout)
     blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k in QE_QTAIM_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_EMBEDDING_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_HESSIAN_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k in QE_QTAIM_KERNELS || k == "g_nuc" || k in DISPERSION_KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_EMBEDDING_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_HESSIAN_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         k in QE_HESSIAN_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
@@ -1184,6 +1185,13 @@ function _arm(args, io::IO = stdout)
             G = zeros(length(mol.atoms), 3)
             mn, md = time_nuclear_gradient(G, mol, reps)
             checks = (; check = sum_squares(G))
+        elseif kernel in DISPERSION_KERNELS
+            # The whole call on a workspace of its own, which holds the reference data of the atoms, as the oracle's call looks them up.
+            d3, count = Dispersion.d3_parameters(:pbe), length(mol.atoms) * (length(mol.atoms) - 1) ÷ 2
+            f = kernel == "d3_energy" ? () -> Dispersion.dispersion_energy(d3, mol) :
+                () -> (G = zeros(3, length(mol.atoms)); Dispersion.dispersion_gradient!(G, Dispersion.D3Workspace{Float64}(mol), d3, mol); G)
+            mn, md = time_calls(f, reps)
+            checks = (; check = kernel == "d3_energy" ? f() : sum_squares(f()))
         elseif kernel in ("g_one", "g_pulay")
             # The one-electron gradients, contracted with `P` per atom as the oracle's
             # `grad_one_electron` (T + V) and `grad_pulay_with_w` (S, with `P` as W) contract them.
@@ -3124,7 +3132,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_HESSIAN_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., "qtaim_total", "aimqb_total", QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS..., QE_EMBEDDING_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_HESSIAN_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., "qtaim_total", "aimqb_total", QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS..., QE_EMBEDDING_KERNELS..., DISPERSION_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -3133,7 +3141,7 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); derived_hessian_runs(); dynamics_runs(); analysis_runs(); qe_solvation_runs(); qe_embedding_runs()],
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); derived_hessian_runs(); dynamics_runs(); analysis_runs(); qe_solvation_runs(); qe_embedding_runs(); dispersion_runs()],
         functional
     )
     isempty(selected) &&

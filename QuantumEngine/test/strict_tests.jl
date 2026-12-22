@@ -22,7 +22,7 @@
     # The gates: the scan judges each guarantee.
     const GATES = (("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"))
     const EVALUATOR_FUNCTIONS = ("_accept!", "_constrained_internal_step!", "_evaluate!", "_followed_mode!", "_line_search!", "_load_gradient!", "_refresh!", "_set_atoms!", "_step!", "_step_pair!", "step!")
-    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
+    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
@@ -73,7 +73,7 @@ end
     using .StrictRun: sections
     out, _ = sections()
     @test !occursin(r"^FAIL calls "m, out)
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
         m = match(Regex("^CALLS $M (\\d+)\$", "m"), out)
         @test !isnothing(m) && parse(Int, m[1]) > 0
     end
@@ -83,7 +83,7 @@ end
 @testitem "every exemption is used and reasoned" tags = [:checks] setup = [StrictRun] begin
     using .StrictRun: sections
     out, _ = sections()
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
         @test occursin(Regex("^EXEMPT $M 0\$", "m"), out)
     end
     @test occursin(r"^REASONED true$"m, out)

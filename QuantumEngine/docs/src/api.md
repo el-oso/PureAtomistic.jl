@@ -198,6 +198,7 @@ QuantumEngine.Integrals
 QuantumEngine.Integrals.Special
 QuantumEngine.DFT
 QuantumEngine.Solvation
+QuantumEngine.Dispersion
 QuantumEngine.Gradients
 QuantumEngine.Geometry
 QuantumEngine.Vibrations
@@ -536,6 +537,18 @@ See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 ```@docs
 QuantumEngine.Integrals.Special.erf
 QuantumEngine.Integrals.Special.erfc
+```
+
+## Dispersion
+
+```@docs
+QuantumEngine.Dispersion.D3BJ
+QuantumEngine.Dispersion.d3_parameters
+QuantumEngine.Dispersion.D3Workspace
+QuantumEngine.Dispersion.dispersion_energy
+QuantumEngine.Dispersion.dispersion_energy!
+QuantumEngine.Dispersion.dispersion_gradient!
+QuantumEngine.Dispersion.dispersion_hessian!
 ```
 
 ## Solvation

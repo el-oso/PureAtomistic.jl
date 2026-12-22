@@ -2,7 +2,40 @@
 
 The D3 dispersion correction with Becke–Johnson damping, D3(BJ), adds to a density functional the attraction it lacks between distant atoms: a
 sum over atom pairs of `C6/r⁶` and `C8/r⁸` terms, damped at short distance, whose `C6` depends on the coordination numbers of the two atoms.
-QuantumEngine does not have it yet; an input that asks for it (`dispersion true`, or a `vdw_kernel`) throws `NotImplemented`.
+`QuantumEngine.Dispersion` has its energy, gradient and Hessian as functions of the molecule. An input that asks for it (`dispersion true`, or a `vdw_kernel`) throws `NotImplemented`.
+
+```julia
+using QuantumEngine
+using QuantumEngine.Dispersion: d3_parameters, D3Workspace, dispersion_energy, dispersion_gradient!
+d3 = d3_parameters(:pbe)
+E = dispersion_energy(d3, mol)                       # Ha
+G = zeros(3, length(mol.atoms))
+dispersion_gradient!(G, D3Workspace{Float64}(mol), d3, mol)   # adds to G, returns the energy
+```
+
+## Equations
+
+With `r` the distance of the atoms A and B, `R` 4/3 of the sum of their covalent radii, and `k` and `l` counting the reference atoms of their elements, each with a coordination number
+`CN_k`:
+
+- `CN_A = Σ_B 1/(1 + exp(−16 (R/r − 1)))`
+- `w_k = exp(−4 (CN_A − CN_k)²)`, normalized to `Σ_k w_k = 1` for each atom
+- `C6 = Σ_kl w_k w_l C6_kl`, `C8 = 3 √Q_A √Q_B C6`
+- `E = −Σ_{A<B} [s6 C6/(r⁶ + f⁶) + s8 C8/(r⁸ + f⁸)]`, `f = a1 √(C8/C6) + a2`
+
+The energy is the two-body one over all pairs, without a cutoff and without the three-body term. An atom whose coordination number is far above every reference, such as lanthanum inside a C₈₀
+cage, has weights whose plain formula is 0/0; the smallest squared distance to a reference is taken out of the exponents, which leaves the ratio unchanged.
+
+The derivatives in the distance and in the coordination number come from Taylor series of one variable (`PureTaylor`), and one more sweep over the pairs carries `∂E/∂CN` to the positions. The Hessian is
+the gradient on positions that carry a first-order Taylor series, one coordinate at a time.
+
+## Data and parameters
+
+The 237 reference atoms of H to Rn with the `C6` of all their pairs, `√Q` and the radii are those the Grimme group publishes under the Apache License 2.0 in `tad-dftd3` and `tad-mctc`; the generator
+`gen/d3_table.jl` compares them with the copy in SCINE Utilities. `src/dispersion/NOTICE` states the origin and holds both licenses. An element above radon is an error that names it.
+
+`d3_parameters(word)` has the published parameters of `hf`, `pbe`, `pbe0`, `blyp`, `b3lyp`, `tpss`, `b2plyp` and `dsd_pbep86`, and throws for every other method. `mpw2plyp` is among those:
+published lists disagree on its `s6`. Other parameters are passed as `D3BJ(s6, s8, a1, a2)`.
 
 ## The oracle's dispersion code
 

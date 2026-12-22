@@ -9,7 +9,7 @@ the JSON and dictionary readers),
 `Basis` (Gaussian basis sets: the shell geometry and the molecular basis, built by `build_basis`) and
 `Integrals` (molecular integrals: the Boys function `boys!` and `boys`), `DFT` (Kohn–Sham density
 functional theory: the functional registry and the radial and Lebedev quadrature of atomic grids),
-`Solvation` (implicit solvation: the molecular cavity and the polarizable continuum), `SCF` (the self-consistent field: its options,
+`Solvation` (implicit solvation: the molecular cavity and the polarizable continuum), `Dispersion` (the D3(BJ) dispersion correction), `SCF` (the self-consistent field: its options,
 references and result types), `Correlation` (correlation energies on a self-consistent field
 result: RI-MP2), `Gradients` (analytic nuclear gradients), `Geometry` (geometry optimization),
 `Vibrations` (the Hessian, harmonic analysis, thermochemistry and infrared intensities), `Analysis`
@@ -25,6 +25,7 @@ include("errors/Errors.jl")
 include("units/Units.jl")
 include("system/System.jl")
 include("io/IO.jl")
+include("dispersion/Dispersion.jl")
 include("input/Input.jl")
 include("basis/Basis.jl")
 include("integrals/Integrals.jl")
@@ -61,7 +62,7 @@ export BasisSet, build_basis
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export SCFOptions, AbstractReference, RestrictedReference, UnrestrictedReference, SCFResult
 
-public Errors, Units, System, IO, Input, Basis, Integrals, DFT, Solvation, SCF, Correlation, Gradients, Geometry, Vibrations, Analysis, Response, Dynamics, Embedding
+public Errors, Units, System, IO, Dispersion, Input, Basis, Integrals, DFT, Solvation, SCF, Correlation, Gradients, Geometry, Vibrations, Analysis, Response, Dynamics, Embedding
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

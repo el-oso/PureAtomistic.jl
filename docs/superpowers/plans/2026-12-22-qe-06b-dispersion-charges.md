@@ -132,7 +132,7 @@ About 620 lines of source and 450 of tests (estimates). Modified: `src/QuantumEn
 
 ### Task 2: Gradient and Hessian
 
-**Interfaces.** `dispersion_gradient!(G, ws, d3, mol) -> E`, adding to `G` (`3 × natom`), allocation-free; `dispersion_hessian!(H, d3, mol)`, adding to `H` (`3N × 3N`).
+**Interfaces.** `dispersion_gradient!(G, ws, d3, mol) -> E`, adding to `G` (`3 × natom`), allocation-free; `dispersion_hessian!(H, ws, d3, mol)`, adding to `H` (`3N × 3N`; the workspace argument added 2026-12-22: a name with `!` allocates nothing).
 
 - [ ] **Step 1: Failing tests.** `"d3 gradient: published"` (E3: PBE dimer and monomers, every component, 1e-9). `"d3 gradient: fd"` (distorted formamide, no symmetry, every coordinate, `fd_reference` bound; `:checks` for the B2PLYP and Hartree–Fock parameters). `"d3 gradient: coordination term load-bearing"` (without the `∂CN` sweep the same item fails by more than its bound). `"d3 gradient: sum rules"` (net force and torque within `64 eps` times the summed magnitudes). `"d3 hessian: fd"` (central differences of the gradient, same bound; symmetric; translations are null vectors).
 - [ ] **Step 2: Implement; strict workload; time** `d3_energy` and `d3_gradient`. Commit `Add the D3(BJ) gradient and Hessian`.

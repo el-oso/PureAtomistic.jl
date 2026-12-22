@@ -539,7 +539,8 @@ The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has four:
   gradient"). No capture has it.
 - D3 dispersion. `dispersion/d3.rs` and `dispersion/parameters.rs` count neighbors with another function and unscaled radii, hold 18
   pair coefficients, not the published ones, and take `C6 = 10` for every other pair; `dispersion true` prints the energy without adding it
-  ([Dispersion](dispersion.md), "The oracle's dispersion code"). No capture has a dispersion energy.
+  ([Dispersion](dispersion.md), "The oracle's dispersion code"). No capture has a dispersion energy, and the `check` of the `d3_energy` and `d3_gradient` rows is no reference: QuantumEngine's values
+  are checked against the published ones in `test/reference/d3/values.toml`.
 - BWs2. The pair equation of `correlation/bws2.rs:189-290` changes under a rotation of degenerate occupied orbitals, so the
   energy is not size-consistent for identical fragments, against the module's header. `water_bws2_631g` is a reference for QuantumEngine's
   `variant = :pair` only; the energies of `o2_bws2_631g` stand on the unconverged UHF orbitals above.
