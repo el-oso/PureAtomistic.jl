@@ -253,6 +253,8 @@ Task 9: complete except the `igmh_total` cells of Step 2, which need Task 6 Step
 
 - [ ] One full per-push suite; CI, Documentation and runic green on `main`; mutation entries once (not blocking); one review against spec 13 and this plan; commit `Complete QuantumEngine step 13`; report parity residuals, speed table, amendments, shared files changed. Task 6 Step 2 waiting for the paper keeps the step open.
 
+Status (2026-12-22): open are only Task 6 Step 2 (IGMH with the `igmh_total` cells of Task 9), which waits for its paper (Q1), and the commit `Complete QuantumEngine step 13`. Done for the gate: the review of the step against spec 13 and this plan, its findings closed by "Close the findings of the analysis review"; the 25 mutation entries of `src/analysis`, all killed; the StrictMode scan of `Analysis`, 0 failures. The parity residuals are in `docs/src/parity.md`, the speed and memory tables in `docs/src/analysis.md`.
+
 ## Questions for the user
 
 - **Q1. The IGMH paper** (Task 6 Step 2): T. Lu, Q. Chen, J. Comput. Chem. 43, 539–555 (2022), doi:10.1002/jcc.26812, and its erratum. The preprint is free in a browser (`chemrxiv.org/engage/chemrxiv/article-details/61aa3e9763557cde10956907`) but refuses automated download.
