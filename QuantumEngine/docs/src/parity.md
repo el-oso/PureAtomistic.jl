@@ -572,6 +572,11 @@ The oracle's embedding code at 8871d5f1 (`docs/src/embedding.md`) has these defe
 - ONIOM energy with a gradient-corrected layer. It holds the AO screening of "Kohn–Sham residuals against the oracle": the capture of
   methanol (B3LYP:RHF/6-31G, `oniom.methanol_b3lyp_rhf_631g`) lies 4.0e-5 Ha above ours, and 3.5e-8 Ha when our E_xc is
   evaluated with the same screening (item "oniom oracle: methanol").
+  The bound of that difference, 1.02e-7 Ha, is the 1e-7 of the item "ks: oracle screening", which rounds up the differences measured on
+  its water and O2 cases, and 1e-9 for each of the two Hartree–Fock energies. It was chosen after the uncorrected gap was known and before the
+  corrected one was measured. The gradient has no such correction: it differs from the capture by 4.8e-5 Ha/bohr, bounded at 7.02e-5, the pins of its
+  parts. An error of ours below that would not show there; the central differences of the energy in "oniom: gradient" and "oniom: chain rule"
+  check it.
 - ONIOM optimization. It ignores the constraints, returns `converged: true` with 0 steps whatever
   happened, panics when an evaluation fails, and runs its final SCF with the input's own method
   (`runners/geom_opt.rs:30-81`).
