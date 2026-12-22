@@ -8,6 +8,7 @@
 "src/analysis/cube.jl" = ["analysis_cube_tests.jl"]
 "src/analysis/density.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
+"src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
 "src/basis/build.jl" = ["basis_build_tests.jl"]
 "src/basis/geometry.jl" = ["basis_geometry_tests.jl"]
 "src/basis/types.jl" = ["basis_geometry_tests.jl"]
@@ -2450,3 +2451,17 @@ file = "src/integrals/jk_response.jl"
 find = "mul!(view(K, :, :, k), Tm, M, true, true)"
 replace = "mul!(view(K, :, :, k), Tm, M, true, false)"
 expect = "ri exchange density: equals ri_exchange"
+
+[[mutation]]
+name = "homa-geo-sample-variance"
+file = "src/analysis/reactivity.jl"
+find = "geo = sum(d -> (d - m)^2, deltas) / n"
+replace = "geo = sum(d -> (d - m)^2, deltas) / (n - 1)"
+expect = "homa: pyridine"
+
+[[mutation]]
+name = "homa-bond-factor"
+file = "src/analysis/reactivity.jl"
+find = "< 1.3 * r"
+replace = "< 1.8 * r"
+expect = "homa: benzene"

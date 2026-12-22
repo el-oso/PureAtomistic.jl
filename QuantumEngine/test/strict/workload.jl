@@ -2964,6 +2964,12 @@ function workload_analysis(io)
             An.read_cube(path)
         end
         An.read_cube(IOBuffer("a\nb\n-1 0 0 0\n1 1 0 0\n1 0 1 0\n1 0 0 1\n1 1 0 0 0\n1 1\n2.5\n"))
+        hex = Molecule([Atom(k == 1 ? "N" : k == 2 ? "B" : "C", T[1.4 * cos(k * pi / 3), 1.4 * sin(k * pi / 3), 0] .* T(1.9)) for k in 1:6])
+        cc = Molecule([Atom("C", T[1.4 * cos(k * pi / 3), 1.4 * sin(k * pi / 3), 0] .* T(1.9)) for k in 1:6])
+        An.homa(hex)
+        An.homa(cc)
+        An.homa(cc; bonds = [(k, mod1(k + 1, 6)) for k in 1:6])
+        An.homa(cc; bonds = [[1, 2], [2, 3]])
         for f in (
                 () -> An.CubeGrid{T}(T[0, 0, 0], T[1, 0, 1], (1, 1, 1)), () -> An.gridpoint(g, 0),
                 () -> An.cube_grid(mol; resolution = 0), () -> An.cube_grid(mol, (1, 1, 1)),
@@ -2974,6 +2980,9 @@ function workload_analysis(io)
                 () -> An.evaluate_density((P,), bs, T[0 NaN; 0 0; 0 0]), () -> An.evaluate_density((P,), bs, T[0 NaN; 0 0; 0 0]; nworkers = nw),
                 () -> An.DensityAt((P,), bs)(T[Inf; 0; 0;;]), () -> An.read_cube(IOBuffer("a\nb\n-9223372036854775808 0 0 0\n")),
                 () -> An.read_cube(IOBuffer("a\nb\n1 0 0 0\n-1 1 0 0\n")),
+                () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("C", T[NaN, 0, 0])])),
+                () -> An.homa(cc; bonds = [(1, 7)]), () -> An.homa(cc; bonds = [(2, 2)]), () -> An.homa(cc; bonds = [(1, 2, 3)]),
+                () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("H@", T[1, 0, 0])]); bonds = [(1, 2)]),
             )
             try
                 f()

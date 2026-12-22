@@ -592,6 +592,8 @@ QuantumEngine.Analysis.evaluate_density
 QuantumEngine.Analysis.DensityAt
 QuantumEngine.Analysis.write_cube
 QuantumEngine.Analysis.read_cube
+QuantumEngine.Analysis.RingHOMA
+QuantumEngine.Analysis.homa
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!

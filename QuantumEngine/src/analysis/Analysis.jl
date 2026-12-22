@@ -14,7 +14,8 @@ using StrictMode: @strict_policy
 import ..Integrals: chunk!
 using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, InputError
-using ..Units: element, nelements
+using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM
+using LinearAlgebra: norm
 using ..System: Atom, Molecule
 using ..IO: fmt_exp, fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
 using ..Basis: BasisSet
@@ -24,10 +25,12 @@ using ..SCF: SCFResult
 include("grid.jl")
 include("density.jl")
 include("cube.jl")
+include("reactivity.jl")
 
 export CubeGrid, cube_grid, gridpoint
 export DensityFields, evaluate_density, DensityAt
 export write_cube, read_cube
+export homa, RingHOMA
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
