@@ -24,7 +24,7 @@ end
         mol = with_masses(p.mol0, ones(4))
         hev = m -> hessian(p.model, m)
         step = T(0.1)
-        r = irc(p.model, hev, mol; step)
+        r = irc(p.model, hev, mol; rule = :euler, step)
         @test r isa IRCResult{T}
         u = copy(p.u)
         u[argmax(abs.(u))] < 0 && (u .*= -1)
@@ -42,16 +42,16 @@ end
         @test r.energies[r.ts_index] == p.model(mol)[1]
         @test issorted(r.eigenvalues) && r.eigenvalues[1] < 0 && all(>(0), r.eigenvalues[2:end])
         # Single branches are the halves of the path.
-        f = irc(p.model, hev, mol; step, direction = :forward)
+        f = irc(p.model, hev, mol; rule = :euler, step, direction = :forward)
         @test f.ts_index == 1 && f.reasons == (:none, :gradient) && f.s == r.s[r.ts_index:end] && f.geometries == r.geometries[r.ts_index:end]
-        bk = irc(p.model, hev, mol; step, direction = :backward)
+        bk = irc(p.model, hev, mol; rule = :euler, step, direction = :backward)
         @test bk.ts_index == length(bk.s) && bk.reasons == (:gradient, :none) && bk.s == r.s[1:r.ts_index]
         # The step limit.
-        m = irc(p.model, hev, mol; step, max_points = 2)
+        m = irc(p.model, hev, mol; rule = :euler, step, max_points = 2)
         @test m.reasons == (:max_points, :max_points) && length(m.s) == 5
         # The model Hessian (positive definite) takes its lowest mode without the index test.
         pm = quartic_problem(T; c = 1, seed = 20, lindh = true)
-        rm = irc(pm.model, nothing, with_masses(pm.mol0, ones(4)); step, hessian = :model, max_points = 2)
+        rm = irc(pm.model, nothing, with_masses(pm.mol0, ones(4)); rule = :euler, step, hessian = :model, max_points = 2)
         @test rm.ts_index == 3 && length(rm.s) == 5
     end
 end
@@ -76,7 +76,7 @@ end
         # eigenvector of the negative eigenvalue of `M^(-1/2) K M^(-1/2)` (the rigid motions have none).
         p = quartic_problem(T; c = 1, seed = 21)
         mol = with_masses(p.mol0, m)
-        r = irc(p.model, mm -> hessian(p.model, mm), mol; step = T(0.1), max_points = 6)
+        r = irc(p.model, mm -> hessian(p.model, mm), mol; rule = :euler, step = T(0.1), max_points = 6)
         @test length(r.s) >= 5
         for k in 1:(length(r.s) - 1)
             δ = r.geometries[k + 1] - r.geometries[k]
@@ -105,7 +105,7 @@ end
     # than `rise`, which is where the rule first applies.
     p = quartic_problem(Float64; c = 1 / (4 * 0.45^2), seed = 22)
     mol = with_masses(p.mol0, ones(4))
-    r = irc(p.model, m -> hessian(p.model, m), mol)
+    r = irc(p.model, m -> hessian(p.model, m), mol; rule = :euler)
     i = r.ts_index
     @test r.reasons == (:energy_rise, :energy_rise) && length(r.s) == 11
     @test r.energies[i + 5] - r.energies[i + 4] > rise && all(r.energies[(i + 2):(i + 4)] .< r.energies[(i + 1):(i + 3)])
@@ -113,7 +113,7 @@ end
     # energy and point 4 is the first at which the rule stops it.
     p = quartic_problem(Float64; c = 1 / (4 * 0.15^2), seed = 22)
     mol = with_masses(p.mol0, ones(4))
-    r = irc(p.model, m -> hessian(p.model, m), mol)
+    r = irc(p.model, m -> hessian(p.model, m), mol; rule = :euler)
     i = r.ts_index
     @test r.energies[i + 2] - r.energies[i + 1] > rise
     @test r.reasons == (:energy_rise, :energy_rise) && length(r.s) == 9
@@ -142,6 +142,8 @@ end
     # Arguments and failures.
     mol = with_masses(p.mol0, ones(4))
     @test_throws "geometry: direction must be :both, :forward or :backward, got :up" irc(p.model, hev, mol; direction = :up)
+    @test_throws "geometry: rule must be :quadratic or :euler, got :rk4" irc(p.model, hev, mol; rule = :rk4)
+    @test_throws "geometry: hessian_every must be at least 0, got -1" irc(p.model, hev, mol; hessian_every = -1)
     @test_throws "geometry: hessian must be :exact or :model, got :lindh" irc(p.model, hev, mol; hessian = :lindh)
     @test_throws "geometry: the IRC step must be positive and finite" irc(p.model, hev, mol; step = 0.0)
     @test_throws "geometry: grad_tol must be positive and finite" irc(p.model, hev, mol; grad_tol = -1.0)
@@ -275,11 +277,11 @@ end
     )
     @test sp.converged
     ts = h3_at(sp.geometry)
-    # At the default step of 0.1 the energy rises at some points before the stop rule ends the branch; it falls at each of the
+    # By the Euler rule: at the default step of 0.1 the energy rises at some points before the stop rule ends the branch; it falls at each of the
     # first 40 points at a step of 0.02. That path stops before the asymptote. The default step's path is printed, not tested.
-    dflt = irc(H3Band.evaluator(), hessian_of, ts; hessian = :exact, branch_evaluator = H3Band.evaluator)
+    dflt = irc(H3Band.evaluator(), hessian_of, ts; rule = :euler, hessian = :exact, branch_evaluator = H3Band.evaluator)
     println("irc: h3: default step: points = ", (dflt.ts_index - 1, length(dflt.energies) - dflt.ts_index), ", reasons = ", dflt.reasons, ", end energies = ", (dflt.energies[1], dflt.energies[end]))
-    r = irc(H3Band.evaluator(), hessian_of, ts; hessian = :exact, branch_evaluator = H3Band.evaluator, step = 0.02, max_points = 40)
+    r = irc(H3Band.evaluator(), hessian_of, ts; rule = :euler, hessian = :exact, branch_evaluator = H3Band.evaluator, step = 0.02, max_points = 40)
     i, n = r.ts_index, length(r.energies)
     println("irc: h3: points backward = ", i - 1, ", forward = ", n - i, ", reasons = ", r.reasons, ", E(ts) = ", r.energies[i], ", end energies = ", (r.energies[1], r.energies[end]), ", s range = ", (r.s[1], r.s[end]))
     println("irc: h3: energies = ", r.energies)
@@ -292,6 +294,16 @@ end
     # Each branch lengthens one H–H distance and shortens the other; the branches lengthen different ones.
     @test (back[1] - d0[1]) * (back[2] - d0[2]) < 0 && (fwd[1] - d0[1]) * (fwd[2] - d0[2]) < 0
     @test sign(back[1] - d0[1]) == -sign(fwd[1] - d0[1])
+    # The quadratic rule at the defaults: the energy falls at every point, both branches end by the gradient rule, one H–H
+    # distance is that of the optimized H₂ (1.346 bohr) and the atom has left.
+    q = irc(H3Band.evaluator(), hessian_of, ts; hessian = :exact, branch_evaluator = H3Band.evaluator)
+    println("irc: h3: quadratic rule: points = ", (q.ts_index - 1, length(q.energies) - q.ts_index), ", end energies = ", (q.energies[1], q.energies[end]), ", H-H distances = ", (bonds(q.geometries[1]), bonds(q.geometries[end])))
+    @test q.reasons == (:gradient, :gradient)
+    @test all(diff(q.energies[1:q.ts_index]) .> 0) && all(diff(q.energies[q.ts_index:end]) .< 0)
+    for X in (q.geometries[1], q.geometries[end])
+        near, far = minmax(bonds(X)...)
+        @test abs(near - 1.346) < 2.0e-3 && far > 4.5
+    end
 end
 
 @testitem "irc: oracle" tags = [:checks] setup = [H3Band, IRCCapture] begin
@@ -303,7 +315,7 @@ end
     # Lindh model, `parity.md` row "the IRC transition vector"), so the comparison is limited to what does not depend on the
     # transition vector: the energy and the mass-weighted gradient norm at the saddle. The file formats are item "irc: files".
     cap, mol = capture_path()
-    r = irc(H3Band.evaluator(), nothing, mol; hessian = :model, max_points = 3)
+    r = irc(H3Band.evaluator(), nothing, mol; rule = :euler, hessian = :model, max_points = 3)
     i, ic = r.ts_index, cap.ts_index
     Eref = TOML.parsefile(joinpath(H3Band.ORACLE, "references.toml"))["case"]["h3_irc_sto3g"]["irc_energies"][ic]
     println("irc: oracle: E(ts) - E_capture = ", r.energies[i] - Eref, ", |g_mw| = ", r.gnorms[i], " (capture ", cap.gnorms[ic], ")")
@@ -391,4 +403,174 @@ end
     r = irc(repeating(3 * eps(1000.0f0)), hev, mol; max_points = 2)
     @test length(r.s) == 5 && r.energies[r.ts_index] == p.model(mol)[1] + 1000.0f0
     @test_throws "geometry: the energy at the transition state of the forward branch is" irc(repeating(2.0f-3), hev, mol; max_points = 2)
+end
+
+@testitem "irc: quadratic parameter" begin
+    using QuantumEngine.Geometry: _quadratic_parameter, _model_gnorm
+    for T in (Float64, Float32)
+        tol = 64 * eps(T)
+        # The Gauss–Legendre panels integrate a whole decay to a relative 5.6e-8 (measured, Float64).
+        arc_tol = max(tol, T(2.0e-7))
+        # One mode: `s = g t` without curvature, `s = (g / b)(1 − exp(−b t))` with it, of either sign.
+        t, l = _quadratic_parameter(T[2], T[0], T(0.5))
+        @test t ≈ T(0.25) rtol = tol
+        @test l == T(0.5)
+        for b in (T(3), T(-3), T(1.0e-3), T(300))
+            g, t0 = T(0.7), T(0.4) / abs(b)
+            s = -g * expm1(-b * t0) / b
+            t, l = _quadratic_parameter(T[g], T[b], s)
+            @test t ≈ t0 rtol = tol
+            @test l == s
+        end
+        # A positive curvature ends the path at `g / b`.
+        t, l = _quadratic_parameter(T[0.7], T[3], T(0.3))
+        @test isinf(t)
+        @test l ≈ T(0.7) / 3 rtol = arc_tol
+        # A mode without a gradient component does not matter, however negative its curvature.
+        t, l = _quadratic_parameter(T[0.7, 0], T[3, -50], T(0.3))
+        @test isinf(t)
+        @test l ≈ T(0.7) / 3 rtol = arc_tol
+    end
+    # A stiff and a soft mode, four orders of magnitude apart, and a growing one, against a midpoint sum of the speed.
+    for (g, b, t) in (([0.1, 1.0e-3], [5.0, 5.0e-4], 60.0), ([0.1, 1.0e-3, 2.0e-4], [5.0, 0.02, -0.03], 40.0))
+        n = 400_000
+        s = sum(k -> _model_gnorm(g, b, (k - 0.5) * t / n), 1:n) * t / n
+        @test _quadratic_parameter(g, b, s)[1] ≈ t rtol = 1.0e-6
+    end
+end
+
+@testitem "irc: quadratic quartic" setup = [GeometryModels, IRCCheck] begin
+    using .GeometryModels: quartic_problem, hessian
+    using .IRCCheck: with_masses
+    using QuantumEngine.Geometry: irc
+    using LinearAlgebra: norm
+    for T in (Float64, Float32)
+        # Every step lies on the line through the saddle and the minima at `±a u`, so `s` is the sum of the distances between
+        # the points, also where a step ends at the minimum of the model and is shorter than `step`.
+        p = quartic_problem(T; c = 1, seed = 20)
+        mol = with_masses(p.mol0, ones(4))
+        r = irc(p.model, m -> hessian(p.model, m), mol; step = T(0.15))
+        u = copy(p.u)
+        u[argmax(abs.(u))] < 0 && (u .*= -1)
+        a = T(0.5)
+        @test r.reasons == (:gradient, :gradient)
+        @test norm(vec(r.geometries[end] - p.X0) - a * u) <= 1.0e-3 && norm(vec(r.geometries[1] - p.X0) + a * u) <= 1.0e-3
+        for k in 1:(length(r.s) - 1)
+            @test abs(r.s[k + 1] - r.s[k] - norm(r.geometries[k + 1] - r.geometries[k])) <= max(64 * eps(T), T(1.0e-6))
+        end
+        @test r.s[end] < (length(r.s) - r.ts_index) * T(0.15) - T(0.01)
+        @test all(diff(r.energies[r.ts_index:end]) .< 0) && all(diff(r.energies[1:r.ts_index]) .> 0)
+        @test all(<=(T(0.15) + 8 * eps(T)), diff(r.s))
+        # One Hessian at the saddle and one at every second point of a branch that is not its last: no step of 0.05 is rejected.
+        hessians = Ref(0)
+        e = irc(p.model, m -> (hessians[] += 1; hessian(p.model, m)), mol; step = T(0.05), max_points = 7, hessian_every = 2)
+        @test e.reasons == (:max_points, :max_points) && hessians[] == 1 + 2 * 3
+        # A Hessian that stays that of the saddle does not cure the rise: the branch ends at the point before it.
+        w = irc(p.model, _ -> hessian(p.model, p.mol0), mol; step = T(0.15))
+        @test w.reasons == (:energy_rise, :energy_rise)
+        @test all(diff(w.energies[w.ts_index:end]) .< 0) && all(diff(w.energies[1:w.ts_index]) .> 0)
+        # From the Lindh model no exact Hessian replaces the updated one: the rejected steps are repeated shorter.
+        pm = quartic_problem(T; c = 1, seed = 20, lindh = true)
+        calls = Ref(0)
+        rm = irc(m -> (calls[] += 1; pm.model(m)), nothing, with_masses(pm.mol0, ones(4)); step = T(0.15), hessian = :model)
+        # Each point once, the saddle twice, and the rejected points.
+        @test calls[] > length(rm.s) + 1
+        @test all(diff(rm.energies[(rm.ts_index + 1):end]) .< 0) && all(diff(rm.energies[1:(rm.ts_index - 1)]) .> 0)
+        println("irc: quadratic quartic: model start: reasons = ", rm.reasons, ", s = ", (rm.s[1], rm.s[end]))
+    end
+end
+
+@testitem "irc: quadratic step" setup = [GeometryModels, IRCCheck] begin
+    using .GeometryModels: MorsePairs
+    using .IRCCheck: with_masses
+    using QuantumEngine.Geometry: irc_quadratic_step!, irc_step!, IRCQuadraticWorkspace, IRCWorkspace, _QuadraticRun, _quadratic_start!, _quadratic_advance!
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Vibrations: Vibrations
+    using LinearAlgebra: norm
+    # A path of mass-weighted length 0.4 on a pair potential with unequal masses, from a stretched and bent
+    # geometry, by the quadratic step with the exact Hessian at each point and by Euler steps. The reference is the Euler path of
+    # step 1e-5.
+    m = [12.0, 14.0, 1.0]
+    X0 = [0.0 0.0 1.9; 0.0 2.5 0.9; 0.0 0.0 0.0]
+    model = MorsePairs{Float64}(0.2, 1.0, 2.0)
+    at(X) = with_masses(Molecule([Atom("H", X[:, a]) for a in 1:3]; multiplicity = 2), m)
+    # The model in the number type of the positions, for the Hessian by automatic differentiation.
+    lifted(mol) = MorsePairs{eltype(first(mol.atoms).position)}(0.2, 1.0, 2.0)(mol)
+    function path(n, quadratic)
+        X, s = copy(X0), 0.4 / n
+        ws, ew, sq = IRCQuadraticWorkspace{Float64}(3), IRCWorkspace{Float64}(3), sqrt.(m)
+        for _ in 1:n
+            G = Matrix(model(at(X))[2])
+            if quadratic
+                @test irc_quadratic_step!(X, ws, Matrix(Vibrations.hessian(lifted, at(X)).hessian), G, m, s) == s
+            else
+                irc_step!(X, ew, G, sq, s)
+            end
+        end
+        return X
+    end
+    ref = path(40_000, false)
+    q4, q8, q16 = (norm(path(n, true) - ref) for n in (4, 8, 16))
+    e8 = norm(path(8, false) - ref)
+    println("irc: quadratic step: errors ", (q4, q8, q16), ", Euler ", e8)
+    # Second order: halving the step divides the error by about 4.
+    @test q4 / q8 > 3 && q8 / q16 > 3
+    @test q8 < e8 / 5
+    # Between two points the Hessian takes the Bofill update, so it maps the step on the change of the gradient; a fresh one stays.
+    H0 = Matrix(Vibrations.hessian(lifted, at(X0)).hessian)
+    G0 = Matrix(model(at(X0))[2])
+    for fresh in (false, true)
+        run = _quadratic_start!(_QuadraticRun{Float64}(3), H0, X0, G0)
+        X1 = irc_step!(copy(X0), IRCWorkspace{Float64}(3), G0, sqrt.(m), 0.1)
+        G1 = Matrix(model(at(X1))[2])
+        s, y = vec(X1 - X0), vec(G1 - G0)
+        _quadratic_advance!(run, copy(X1), G1, m, 0.1, fresh)
+        @test (run.H == H0) == fresh
+        @test (norm(run.H * s - y) <= 1.0e-12) == !fresh
+    end
+    ws = IRCQuadraticWorkspace{Float64}(3)
+    H = zeros(9, 9)
+    @test_throws "geometry: the IRC step needs a gradient of nonzero, finite norm" irc_quadratic_step!(copy(X0), ws, H, zeros(3, 3), m, 0.1)
+    @test_throws "geometry: the IRC step must be positive and finite" irc_quadratic_step!(copy(X0), ws, H, ones(3, 3), m, 0.0)
+    @test_throws "geometry: the IRC step is for 3 atoms" irc_quadratic_step!(copy(X0), ws, H, ones(3, 2), m, 0.1)
+    @test_throws "geometry: the IRC workspace needs at least 0 atoms" IRCQuadraticWorkspace{Float64}(-1)
+end
+
+@testitem "irc: hcn" tags = [:checks] begin
+    using QuantumEngine.Geometry: irc, saddle_point, OptimizationOptions
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: HartreeFock, PackedJK, SCFOptions
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    using QuantumEngine.Vibrations: hessian
+    # HCN to HNC, RHF/STO-3G: a curved path with unequal masses, whose C–N and X–H stretches are stiff beside the bend it
+    # follows. At the defaults the energy falls at every point and both branches end by the gradient rule at a linear molecule.
+    start = Molecule([Atom("C", [0.0, 0.0, 0.0]), Atom("N", [0.0, 0.0, 1.22] .* ANGSTROM_TO_BOHR), Atom("H", [1.132, 0.0, 0.397] .* ANGSTROM_TO_BOHR)])
+    make() = Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = SCFOptions(; energy_tol = 1.0e-8))
+    calls = Ref(0)
+    hev(m) = (calls[] += 1; hessian(make(), m; dipole = false).hessian)
+    sp = saddle_point(make(), hev, start; options = OptimizationOptions{Float64}(; max_steps = 40))
+    @test sp.converged
+    ts = Molecule([Atom(a.symbol, sp.geometry[:, k]) for (k, a) in enumerate(start.atoms)])
+    calls[] = 0
+    r = irc(make(), hev, ts; branch_evaluator = make, max_points = 60)
+    i, n = r.ts_index, length(r.s)
+    println("irc: hcn: points = ", (i - 1, n - i), ", reasons = ", r.reasons, ", end energies = ", (r.energies[1], r.energies[n]), ", Hessians = ", calls[])
+    @test r.reasons == (:gradient, :gradient)
+    @test all(diff(r.energies[1:i]) .> 0) && all(diff(r.energies[i:n]) .< 0)
+    # One Hessian at the transition state and one at every tenth point that is not the last.
+    @test calls[] == 1 + (i - 2) ÷ 10 + (n - i - 1) ÷ 10
+    # Without the interval the updated Hessian overshoots both minima; the rejected points cost one Hessian and one evaluation each.
+    calls[] = 0
+    evaluations = Ref(0)
+    counted() = (ev = make(); m -> (evaluations[] += 1; ev(m)))
+    r0 = irc(make(), hev, ts; branch_evaluator = counted, max_points = 60, hessian_every = 0)
+    @test r0.reasons == (:gradient, :gradient) && all(diff(r0.energies[1:r0.ts_index]) .> 0) && all(diff(r0.energies[r0.ts_index:end]) .< 0)
+    @test calls[] == 3 && evaluations[] == length(r0.s) - 1 + 2 + 2
+    # The backward end is HCN and the forward end HNC, each linear: the outer distance is the sum of the two bonds.
+    d(X, a, b) = sqrt(sum(abs2, X[:, a] - X[:, b]))
+    hcn, hnc = r.geometries[1], r.geometries[n]
+    @test d(hcn, 1, 3) < d(hcn, 2, 3) && d(hnc, 2, 3) < d(hnc, 1, 3)
+    @test abs(d(hcn, 2, 3) - d(hcn, 1, 2) - d(hcn, 1, 3)) < 5.0e-3 && abs(d(hnc, 1, 3) - d(hnc, 1, 2) - d(hnc, 2, 3)) < 5.0e-3
+    @test r.energies[1] < r.energies[n]
 end

@@ -61,14 +61,13 @@ function ts_from_input(
 end
 
 """
-    irc_from_input(path; output = nothing, hessian = :exact, nworkers = 1, memory_limit_bytes = 512_000_000)
+    irc_from_input(path; output = nothing, rule = :quadratic, hessian = :exact, nworkers = 1, memory_limit_bytes = 512_000_000)
         -> IRCResult
 
 The intrinsic reaction coordinate ([`irc`](@ref QuantumEngine.Geometry.irc)) of the input file `path`, whose run mode is
 `irc` and whose geometry is the transition state, with the input's `irc_step_size`, `irc_max_points` and
-`irc_direction` and its method, basis set and SCF settings. `hessian` is as for [`ts_from_input`](@ref). Each branch has
-its own evaluator, so no SCF state is shared between branches. At the default step length of 0.1 amu^½ bohr the energy
-of a path can zigzag; see `irc`.
+`irc_direction` and its method, basis set and SCF settings. `rule` is the step rule of `irc`, `:euler` the oracle's. `hessian` is as for [`ts_from_input`](@ref). Each branch has
+its own evaluator, so no SCF state is shared between branches.
 
 The path goes to `<name>_irc_path.xyz` and its profile to `<name>_irc_profile.csv`, `<name>` the log's name (the input's
 `output` setting or `output`, `<input>.log` by default) without its extension, in the oracle's formats. No log is written.
@@ -77,8 +76,8 @@ Throws an `ArgumentError` before the run for another run mode, for another `hess
 take, and when an output is the input file.
 """
 function irc_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, hessian::Symbol = :exact,
-        nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
+        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, rule::Symbol = :quadratic,
+        hessian::Symbol = :exact, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
     )
     _check_start_hessian(hessian)
     inp = Input.parse_input(path).input
@@ -94,7 +93,7 @@ function irc_from_input(
         ev = make()
         hessian === :exact && _check_scf_hessian(ev.method)
         irc(
-            ev, _exact_hessian_of(ev), mol; hessian, step = inp.irc_step_size, max_points = inp.irc_max_points,
+            ev, _exact_hessian_of(ev), mol; rule, hessian, step = inp.irc_step_size, max_points = inp.irc_max_points,
             direction = _irc_direction(inp.irc_direction), branch_evaluator = make,
         )
     end

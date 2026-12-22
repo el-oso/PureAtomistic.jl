@@ -19,7 +19,7 @@ and the initial band `interpolate_images`.
 The partitioned rational-function step of a transition-state search is `prfo_step!` with its
 `PRFOWorkspace`, and the Bofill update of a Hessian is `bofill_update!`. The transition-state search
 is `saddle_point` (result `SaddleResult`) and the highest point of a straight path is `lst_maximum`.
-The intrinsic reaction coordinate from a transition state is `irc` (result `IRCResult`, step `irc_step!`),
+The intrinsic reaction coordinate from a transition state is `irc` (result `IRCResult`, steps `irc_quadratic_step!` and `irc_step!`),
 written by `write_irc_xyz` and `write_irc_csv`.
 The library path of an input file is `optimize_from_input` and `neb_from_input`.
 """
@@ -49,6 +49,7 @@ include("cartesian.jl")
 include("prfo.jl")
 include("reduced.jl")
 include("saddle.jl")
+include("irc_quadratic.jl")
 include("irc.jl")
 include("neb.jl")
 include("input.jl")
@@ -65,7 +66,7 @@ export Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!
 export ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_space_step!
 export PRFOWorkspace, prfo_step!, bofill_update!
 export SaddleResult, saddle_point, lst_maximum
-export IRCWorkspace, irc_step!, IRCResult, irc, write_irc_xyz, write_irc_csv
+export IRCWorkspace, irc_step!, IRCQuadraticWorkspace, irc_quadratic_step!, IRCResult, irc, write_irc_xyz, write_irc_csv
 public _with_input_evaluator
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.

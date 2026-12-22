@@ -43,6 +43,7 @@
 "src/geometry/reduced.jl" = ["geometry_saddle_tests.jl"]
 "src/geometry/saddle.jl" = ["geometry_saddle_tests.jl"]
 "src/geometry/irc.jl" = ["geometry_irc_tests.jl"]
+"src/geometry/irc_quadratic.jl" = ["geometry_irc_tests.jl"]
 "src/geometry/ric.jl" = ["geometry_ric_tests.jl"]
 "src/gradients/assemble.jl" = ["gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_fd_tests.jl", "gradients_mgga_tests.jl"]
 "src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
@@ -2618,6 +2619,55 @@ file = "src/geometry/irc.jl"
 find = "Xb[k, a] += dir * ds * v[3 * (a - 1) + k] / sqrtm[a]"
 replace = "Xb[k, a] += dir * ds * v[3 * (a - 1) + k] / sqrtm[a]^2"
 expect = "irc: mass weighting"
+
+[[mutation]]
+name = "irc-quadratic-exponent-sign"
+file = "src/geometry/irc_quadratic.jl"
+find = "x[i] = g[i] * expm1(-b[i] * t) / b[i]"
+replace = "x[i] = -g[i] * expm1(b[i] * t) / b[i]"
+expect = "irc: quadratic step"
+
+[[mutation]]
+name = "irc-quadratic-norm-exponent"
+file = "src/geometry/irc_quadratic.jl"
+find = "(a += (g[i] * exp(-b[i] * t))^2)"
+replace = "(a += (g[i] * exp(b[i] * t))^2)"
+expect = "irc: quadratic parameter"
+
+[[mutation]]
+name = "irc-quadratic-mass-weighting"
+file = "src/geometry/irc_quadratic.jl"
+find = "X[k, a] += ws.q[3 * (a - 1) + k] / sqrt(masses[a])"
+replace = "X[k, a] += ws.q[3 * (a - 1) + k] / masses[a]"
+expect = "irc: quadratic step"
+
+[[mutation]]
+name = "irc-quadratic-short-step-length"
+file = "src/geometry/irc.jl"
+find = "push!(ss[branch], dir * (T(k) * ds - short))"
+replace = "push!(ss[branch], dir * T(k) * ds)"
+expect = "irc: quadratic quartic"
+
+[[mutation]]
+name = "irc-quadratic-no-update"
+file = "src/geometry/irc_quadratic.jl"
+find = "fresh || bofill_update!(run.H, run.pws, run.s, run.y)"
+replace = "fresh || nothing"
+expect = "irc: quadratic step"
+
+[[mutation]]
+name = "irc-quadratic-rise-not-rejected"
+file = "src/geometry/irc.jl"
+find = "if rule === :quadratic && k > 1 && Ek > Es[k - 1] && nq >= tol"
+replace = "if rule === :quadratic && k > max_points && nq >= tol"
+expect = "irc: quadratic quartic"
+
+[[mutation]]
+name = "irc-quadratic-hessian-never-recomputed"
+file = "src/geometry/irc.jl"
+find = "hessian_every > 0 && iszero(k % hessian_every)"
+replace = "hessian_every > 0 && k % hessian_every > hessian_every"
+expect = "irc: quadratic quartic"
 
 [[mutation]]
 name = "irc-energy-rounding-floor"

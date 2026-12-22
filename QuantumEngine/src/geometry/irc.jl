@@ -108,29 +108,39 @@ function _transition_vector!(v::AbstractVector{T}, Z::AbstractMatrix{T}, V::Abst
 end
 
 """
-    irc(evaluator, hessian_evaluator, ts::Molecule; step = 0.10, max_points = 30, direction = :both,
-        hessian = :exact, grad_tol = 5.0e-4,
+    irc(evaluator, hessian_evaluator, ts::Molecule; rule = :quadratic, step = 0.10, max_points = 30,
+        direction = :both, hessian = :exact, hessian_every = 10, grad_tol = 5.0e-4,
         branch_evaluator = nothing, energy_tol = 1.0e-6) -> IRCResult
 
 The intrinsic reaction coordinate from the transition state `ts`: the steepest-descent path in
 mass-weighted Cartesian coordinates (masses `atom.mass`, amu), driven by `evaluator(mol) -> (E, G)` with `G`
 the `3 × natom` gradient (Ha/bohr) and, for `hessian = :exact`, `hessian_evaluator(mol) -> H`, a `3N × 3N`
-matrix (Ha/bohr², coordinate `3(a − 1) + k`) called once at `ts`. With `hessian = :model` the Hessian is the
+matrix (Ha/bohr², coordinate `3(a − 1) + k`) called at `ts` and, by the quadratic rule, at every `hessian_every`-th point of a branch (`0`: at none) and where the energy rises. With `hessian = :model` the Hessian is the
 simplified Lindh model ([`model_hessian!`](@ref)) and `hessian_evaluator` is not called (it may be `nothing`).
 
 The transition vector `v` is the eigenvector of the lowest eigenvalue of the mass-weighted Hessian reduced to the
 space orthogonal to the rigid motions (`_reduced_eigen!` with the atomic masses), a unit
 vector of the mass-weighted coordinates. Its sign is fixed so that the first of its components of largest
 magnitude is positive (components within a relative `1e-4` of the largest tie), which makes the forward branch the
-side of that component. The first point of a branch is `ts ± step M^(-1/2) v`; each later point is one
-[`irc_step!`](@ref) of length `step` from the one before. The coordinate `s` of point `k` is `±k step`. A branch
+side of that component. The first point of a branch is `ts ± step M^(-1/2) v`; each later point is one step of
+length `step` from the one before, by `rule`:
+
+- `:quadratic`: the steepest-descent path of the local quadratic model ([`irc_quadratic_step!`](@ref)), whose Hessian is
+  recomputed at every `hessian_every`-th point for `hessian = :exact` and takes a Bofill update ([`bofill_update!`](@ref)) from
+  the gradients at the points between. From the second point, a point above the one before whose gradient does not end the
+  branch is rejected, and the step repeated once with the exact Hessian of the point before, or, for `hessian = :model`, with a half, a quarter
+  and an eighth of the length; a further rise ends the branch at the point before (`:energy_rise`), as
+  does a rise after a point whose Hessian is exact already. A step that ends at the minimum of the model is shorter than `step`.
+- `:euler`: the straight step along the negative gradient ([`irc_step!`](@ref)), the oracle's rule.
+
+The coordinate `s` of a point is the sum of the step lengths, `±k step` for point `k` unless a step was shorter. A branch
 stops after the first point at which the mass-weighted gradient norm is below `grad_tol` (`:gradient`),
-or, from the third point, the energy is more than `0.1 / HARTREE_TO_KCAL` Ha above that of the previous point
+or, by the Euler rule from the third point, the energy is more than `0.1 / HARTREE_TO_KCAL` Ha above that of the previous point
 (`:energy_rise`), or `max_points` points are taken (`:max_points`); the stopping point is kept. The transition
 state's own gradient is not tested. `direction` is `:both`, `:forward` or `:backward`.
 
-The step length is fixed and no step is corrected back to the path, so a `step` too long for the valley the path runs in makes
-the points alternate from side to side and the energy rise at some of them. On H₃ (UHF/STO-3G) the
+No step is corrected back to the path. With `rule = :euler` a `step` too long for the valley the path runs in makes
+the points alternate from side to side and the energy rise at some of them: on H₃ (UHF/STO-3G) the
 energy first rises at `s` = 1.5 for the default `0.1`, at 1.35 for `0.05` and at 1.8 for `0.02` (`docs/src/geometry.md`,
 "Intrinsic reaction coordinate"). A path whose `energies` do not fall from the transition state to the end of each branch needs a smaller `step`.
 A branch that stops by `max_points` or `:energy_rise` ends where the rule fired, not necessarily at a minimum.
@@ -151,17 +161,20 @@ Eigenvalues below the accuracy of the Hessian (about 1e-6 Ha/bohr² for an SCF H
 decide the index reliably; `eigenvalues` of the result lets the caller see them.
 
 The path stores `3 × natom` positions, an energy, a gradient norm and a coordinate per point: `8 (3 natom + 3)`
-bytes in `Float64`, at most `2 max_points + 1` points. An error raised by an evaluator stops the run
+bytes in `Float64`, at most `2 max_points + 1` points; the quadratic rule holds two more `3 natom × 3 natom`
+Hessians and a second reduction workspace. An error raised by an evaluator stops the run
 as an [`OptimizationStepError`](@ref) naming the point.
 
-Throws an `ArgumentError` for a `direction` or `hessian` that is not one of the above, for `step`, `grad_tol`, `energy_tol` that are
-not positive and finite, for `max_points < 1`, for a mass that is not positive, and for a start that fails the index test.
+Throws an `ArgumentError` for a `rule`, `direction` or `hessian` that is not one of the above, for `step`, `grad_tol`, `energy_tol` that are
+not positive and finite, for `max_points < 1`, for a `hessian_every < 0`, for a mass that is not positive, and for a start that fails the index test.
 """
 function irc(
-        evaluator::E, hessian_evaluator::HE, ts::Molecule{T}; step::Real = 0.1, max_points::Integer = 30,
-        direction::Symbol = :both, hessian::Symbol = :exact, grad_tol::Real = 5.0e-4,
+        evaluator::E, hessian_evaluator::HE, ts::Molecule{T}; rule::Symbol = :quadratic, step::Real = 0.1,
+        max_points::Integer = 30, direction::Symbol = :both, hessian::Symbol = :exact, hessian_every::Integer = 10, grad_tol::Real = 5.0e-4,
         branch_evaluator::BE = nothing, energy_tol::Real = 1.0e-6,
     ) where {T <: AbstractFloat, E, HE, BE}
+    rule in (:quadratic, :euler) ||
+        throw(ArgumentError(@msg("geometry: rule must be :quadratic or :euler, got :$(rule)")))
     direction in (:both, :forward, :backward) ||
         throw(ArgumentError(@msg("geometry: direction must be :both, :forward or :backward, got :$(direction)")))
     hessian in (:exact, :model) ||
@@ -170,6 +183,7 @@ function irc(
         throw(ArgumentError(@msg("geometry: the IRC step must be positive and finite, got $(Float64(step))")))
     (isfinite(grad_tol) && grad_tol > 0) ||
         throw(ArgumentError(@msg("geometry: grad_tol must be positive and finite, got $(Float64(grad_tol))")))
+    hessian_every >= 0 || throw(ArgumentError(@msg("geometry: hessian_every must be at least 0, got $(hessian_every)")))
     max_points >= 1 || throw(ArgumentError(@msg("geometry: max_points must be at least 1, got $(max_points)")))
     (isfinite(energy_tol) && energy_tol > 0) ||
         throw(ArgumentError(@msg("geometry: energy_tol must be positive and finite, got $(Float64(energy_tol))")))
@@ -197,6 +211,7 @@ function irc(
     hessian === :exact && !(b[1] < -τ) &&
         throw(ArgumentError(@msg("geometry: irc needs a start whose reduced mass-weighted Hessian has an eigenvalue below $(Float64(-τ)), the lowest is $(Float64(b[1]))")))
     v = _transition_vector!(zeros(T, N), Z, V)
+    quadratic = _QuadraticRun{T}(rule === :quadratic ? n : 0)
     sqrtm = sqrt.(masses)
     ws = IRCWorkspace{T}(n)
     E0, G0 = try
@@ -237,6 +252,12 @@ function irc(
         for a in 1:n, k in 1:3
             Xb[k, a] += dir * ds * v[3 * (a - 1) + k] / sqrtm[a]
         end
+        rule === :quadratic && _quadratic_start!(quadratic, H, X0, G0)
+        # The length by which the steps so far fell short of `ds` each.
+        short = zero(T)
+        # The quadratic rule: the length asked of the last step and the length it had, and whether the Hessian of the last
+        # point is exact.
+        len, l, fresh = ds, ds, false
         Es = energies[branch]
         k = 1
         while true
@@ -248,7 +269,24 @@ function irc(
                 throw(OptimizationStepError(OptimizationFailed(@msg("failed at point $(k) of the $(name) branch")), err))
             end
             nq = _mw_gradient!(ws, Gk, sqrtm)
-            push!(ss[branch], dir * T(k) * ds)
+            if rule === :quadratic && k > 1 && Ek > Es[k - 1] && nq >= tol
+                short -= ds - l
+                if hessian === :exact && !fresh
+                    _place_atoms!(tmol, quadratic.X)
+                    copyto!(quadratic.H, _point_hessian(hessian_evaluator, tmol, k - 1, name))
+                    fresh = true
+                elseif hessian === :model && len > ds / 8
+                    len /= 2
+                else
+                    reasons[branch] = :energy_rise
+                    break
+                end
+                copyto!(Xb, quadratic.X)
+                l = irc_quadratic_step!(Xb, quadratic.ws, quadratic.H, quadratic.G, masses, len)
+                short += ds - l
+                continue
+            end
+            push!(ss[branch], dir * (T(k) * ds - short))
             push!(Es, Ek)
             push!(gnorms[branch], nq)
             push!(geometries[branch], copy(Xb))
@@ -264,7 +302,15 @@ function irc(
                 reasons[branch] = :max_points
                 break
             end
-            irc_step!(Xb, ws, Gk, sqrtm, ds)
+            if rule === :quadratic
+                fresh = hessian === :exact && hessian_every > 0 && iszero(k % hessian_every)
+                fresh && copyto!(quadratic.H, _point_hessian(hessian_evaluator, tmol, k, name))
+                len = ds
+                l = _quadratic_advance!(quadratic, Xb, Gk, masses, ds, fresh)
+                short += ds - l
+            else
+                irc_step!(Xb, ws, Gk, sqrtm, ds)
+            end
             k += 1
         end
     end
@@ -272,6 +318,19 @@ function irc(
         _join_path(ss[1], zero(T), ss[2]), _join_path(energies[1], E0, energies[2]), _join_path(gnorms[1], g0, gnorms[2]),
         _join_path(geometries[1], copy(X0), geometries[2]), length(ss[1]) + 1, (reasons[1], reasons[2]), copy(b),
     )
+end
+
+# The exact Hessian at `mol`, the point `k` of the branch `name`, checked and symmetrized.
+function _point_hessian(hessian_evaluator::HE, mol::Molecule{T}, k::Int, name::String) where {HE, T}
+    N = 3 * length(mol.atoms)
+    H = zeros(T, N, N)
+    try
+        _load_hessian!(H, _exact_hessian(hessian_evaluator, mol))
+    catch err
+        err isa InterruptException && rethrow()
+        throw(OptimizationStepError(OptimizationFailed(@msg("failed at the Hessian of point $(k) of the $(name) branch")), err))
+    end
+    return H
 end
 
 # The backward branch reversed, `mid`, then the forward branch.
