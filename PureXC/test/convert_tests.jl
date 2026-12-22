@@ -128,6 +128,24 @@ end
     @test energy_of(h, 0.5, 0.2) ≈ energy_of(h, (0.25, 0.25), (0.05, 0.05, 0.05)) rtol = 1.0e-13
 end
 
+# The gas of one channel for a component that takes no τ, in a functional that does: the energy of the component with
+# the other channel empty.
+@testitem "converter: the channel energy of a GGA component in a meta-GGA" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of
+    loaded(
+        [
+            ("gga", "t_in_c", header("t_in_c", "gga_c_t", "gga_c") * "[result]\nenergy_per_particle = \"-(1 + zeta^2) * log1p(t^2) / (1 + rs)\"\n"),
+            ("mgga", "t_out_c", header("t_out_c", "mgga_c_t", "general", "use = [\"t_in_c\"]\n") * "[result]\nenergy_per_volume = \"(n * t_in_c - t_in_c_a - t_in_c_b) * tau_w / tau\"\n"),
+        ],
+    )
+    c, f = get_functional(:t_in_c), get_functional(:t_out_c)
+    r, s, τ = (0.3, 0.1), (0.05, 0.02, 0.04), (0.2, 0.15)
+    w = (s[1] + 2 * s[2] + s[3]) / (8 * sum(r)) / sum(τ)
+    e = energy_of(c, r, s) - energy_of(c, (r[1], 0.0), (s[1], 0.0, 0.0)) - energy_of(c, (0.0, r[2]), (0.0, 0.0, s[3]))
+    @test energy_of(f, r, s, τ) ≈ e * w rtol = 1.0e-12
+    @test all(isfinite, derivatives_of(f, 2, r, s, τ).v2rho2)
+end
+
 @testitem "converter: ifelse, sums over exponents, roots, integrals and limits" setup = [ConvertSupport] begin
     using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of, agree
     F(text, more = "") = header("t_f_x", "gga_x_t", "gga_x") * more * "[define]\nF = \"$text\"\n[result]\nenhancement = \"F\"\n"

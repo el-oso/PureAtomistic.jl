@@ -126,7 +126,12 @@ struct _ChannelsAndTotal end
 # stays one.
 @inline _math_in(::Type{P}, x::Real) where {P} = convert(P, x)
 @inline _math_in(::Type{P}, x::Int) where {P} = x
-@inline _math_in(::Type{P}, x::NTuple{N, Any}) where {P, N} = ntuple(i -> _math_in(P, x[i]), Val(N))
+# An array of the file, and one of rows; the rows have their own function, so that inference meets no recursion.
+@inline _math_in(::Type{P}, x::NTuple{N, Real}) where {P, N} = _math_row_in(P, x)
+@inline _math_in(::Type{P}, x::NTuple{N, Tuple}) where {P, N} = ntuple(i -> _math_row_in(P, x[i]), Val(N))
+@inline _math_in(::Type, ::Tuple{}) = ()
+@inline _math_row_in(::Type{P}, x::NTuple{N, Real}) where {P, N} = ntuple(i -> convert(P, x[i]), Val(N))
+@inline _math_row_in(::Type{P}, x::NTuple{N, Int}) where {P, N} = x
 @generated function _math_in(::Type{P}, x::NamedTuple{names}) where {P, names}
     return CodeGen._math_in(names)
 end
@@ -412,6 +417,9 @@ end
 end
 @inline _like(::Nothing, ::Type, x) = nothing
 @inline _like(::Any, ::Type{R}, x) where {R} = convert(R, x)
+# A component without τ has no threshold of τ and none in its point.
+@inline _like(::Any, ::Type, ::Nothing) = nothing
+@inline _like(::Nothing, ::Type, ::Nothing) = nothing
 
 # The point p with the inputs of a component replaced: every input is given, in the restricted case those of
 # one channel.
@@ -1027,9 +1035,9 @@ end
 
 # Σ_k g(a_k, b_k, …) over tuples of one length.
 @inline function _math_sum(g::G, a::NTuple{N, Any}, rest::Vararg{NTuple{N, Any}, M}) where {G, N, M}
-    s = g(a[1], ntuple(i -> rest[i][1], Val(M))...)
+    s = g(a[1], map(first, rest)...)
     for k in 2:N
-        s += g(a[k], ntuple(i -> rest[i][k], Val(M))...)
+        s += g(a[k], map(b -> b[k], rest)...)
     end
     return s
 end

@@ -173,6 +173,12 @@ end
     add!(f, x...) = push!(signatures, (f, map(type_of, x)))
     of_zeta(z) = (z.up * z.um, z.zeta * z.zeta)
     pw = lda_c_pw()
+    # Parameters of unlike types, an array of rows and one of exponents.
+    parameters = (; a = 1.0, c = ((1.0, 2.0), (3.0, 4.0)), k = (1, 2), b = 3)
+    add!(PureXC._math_in, Float32, parameters)
+    add!(PureXC._math_in, Float64, parameters.c)
+    add!(PureXC._math_sum, *, (1.0, 2.0), (1, 2))
+    add!(PureXC._math_sum, *, (1.0, 2.0), (1, 2), (0.5, 0.3))
     for k in 0:2
         v(i, x) = variable(Val(5), Val(k), Val(i), x)
         t = PureXC._math_thresholds(Float64)

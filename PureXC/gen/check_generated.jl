@@ -7,9 +7,10 @@
 # ends its process has a claim and no line. A process claims no new file after CHECK_SECONDS (default 480) or above
 # CHECK_RSS_MIB (default 3000): start it again until it prints `nothing left`.
 #
-# DIR/results.tsv has one line per functional (`COLUMNS`), DIR/entries.tsv one per entry that differs from its stored
+# Each process writes its own files, with its number before `.tsv`.
+# DIR/results-*.tsv have one line per functional (`COLUMNS`), DIR/entries-*.tsv one per entry that differs from its stored
 # reference value or from the 256-bit value of the same formula by more than 1e-6 of that entry, and
-# DIR/findings.tsv the findings of StrictMode's scan for :typestable and :noboxing on the code compiled for Float64.
+# DIR/findings-*.tsv the findings of StrictMode's scan for :typestable and :noboxing on the code compiled for Float64.
 #
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
 # differences of the 256-bit first derivatives at two points of each spin case.
@@ -231,7 +232,7 @@ function run_all(files)
     new_instances(METHODS)
     t0 = time()
     left = false
-    io, io_entries, io_findings = (open(joinpath(DIR, n), "a") for n in ("results.tsv", "entries.tsv", "findings.tsv"))
+    io, io_entries, io_findings = (open(joinpath(DIR, "$n-$(getpid()).tsv"), "a") for n in ("results", "entries", "findings"))
     for file in files
         claim = joinpath(DIR, "claims", file)
         ispath(claim) && continue
