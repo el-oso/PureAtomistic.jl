@@ -135,18 +135,18 @@ Modified: `src/scf/decorators.jl`, `src/QuantumEngine.jl`, `src/input/{types,inp
 
 ### Task 0: Oracle record, harness kernels, capture and cells
 
-Step 1 complete (2026-12-22): `df679225c`, reviewed against the oracle's source. Step 2: `6ff13802b`; the harness compiles in the release build. The QuantumEngine arms of `oniom_total` and `bsse_total` come with Task 6.
+Step 1 complete (2026-12-22): `df679225c`, reviewed against the oracle's source. Step 2: `6ff13802b`; the harness compiles in the release build. The QuantumEngine arms of `oniom_total` and `bsse_total`: `45f16cfd0`. Step 3: one run on 2026-12-22, `daf4976bb`, 40 cells and both captures.
 
 **Files:** `docs/src/{embedding,parity}.md`, `bench/oracle_harness/src/main.rs`, `bench/oracle_gate.jl`, `bench/oracle_cases/methanol.xyz`, `test/oracle/{capture_gradients.jl,references.toml,tolerances.toml}`, `bench/results/oracle_cache/`.
 
 - [x] **Step 1 (any agent, now): the record** of E1 in `docs/src/embedding.md`, each item with file and line and "same", "differs" or "defect"; the defects also under "Known oracle defects" of `parity.md`. Commit `Record the oracle's embedding code`.
-- [ ] **Step 2 (any agent, now): harness and gate code**, compiled by the coordinator, writers silent:
+- [x] **Step 2 (any agent, now): harness and gate code**, compiled by the coordinator, writers silent:
   - `oniom_total` with `--oniom-high`, `--oniom-low`, `--oniom-model i,j,…` (0-based): one `run_oniom` per call. The check is the energy; extra fields `gradient` and `peak_rss_bytes`.
   - `bsse_total` with `--fragments "0,1,2;3,4,5"`: one `run_bsse_correction`. The check is the corrected energy; extra field `peak_rss_bytes`.
   - `scf_field`, `scf_charges`, `scf_hubbard`: `scf_rhf` with `--field "x y z"`, `--point-charges "q,x,y,z;…"` (bohr), `--hubbard "O:4.0"` (eV). New kernel names, so that no stored key changes.
   - `oracle_gate.jl` gains the group `embedding`; `capture_gradients.jl` gains `[oniom.<case>]` tables read from `oniom_total`.
   - `methanol.xyz` (Å): C 0 0 0; O 1.42 0 0; H 1.7246 0.9104 0; H −0.3728 −1.0243 0; H −0.3728 0.5121 ±0.8871. Built from bond lengths 1.42, 0.96, 1.09 and angles 108.5° and 110°; not a minimum, so no force is zero. The model is O and its H (0-based atoms 1 and 2); the cut O–C bond has `g = 0.97/1.42`, and the model system is a water molecule.
-- [ ] **Step 3 (coordinator, one run, after the user approves): O14**, listed at the end.
+- [x] **Step 3 (coordinator, one run, after the user approves): O14**, listed at the end.
 
 ### Task 1: The energy in a field, and a sum rule with charges
 
@@ -230,20 +230,22 @@ Task 4: complete (2026-12-22), `db15fd642`. The chain rule agrees with finite di
 
 ### Task 5: Input paths
 
+Task 5: complete (2026-12-22, `7fa62e728`). First calls on the Mac: energy 41.9 s, optimization 50.1 s, counterpoise 37.5 s (before the changes of the review). 149 of 149 items, TrimCheck of the three functions, scan of `Embedding` 442 pass and 0 fail; `src/embedding/input.jl` at 0.82 in the per-push coverage with three listed items (`"embedding input: refusals"`, `"embedding input: bsse"`, `"embedding input: one method"`), so `"embedding input: bsse"` is not a `:checks` item. The comparisons with the library calls take a relative 8 eps, or the convergence of the runs, in place of `==`.
+
 **Coming form (step 17 Task 1, after this task is on `main`):** `g(path; kw...)` calls a new method `g(inp::InputFile, path; echo = false, kw...)`, which holds the body; this concerns `bsse_from_input`, `oniom_from_input` and `oniom_optimize_from_input`.
 
 **Files:** `src/embedding/input.jl`, `src/input/{types,inp,structured}.jl`, `src/geometry/Geometry.jl`, `src/scf/input.jl` (message only), `test/embedding_input_tests.jl`, `docs/src/{input,embedding,parity}.md`.
 
 **Interfaces:** `bsse_from_input(path; output, nworkers, memory_limit_bytes) -> CounterpoiseResult`; `oniom_from_input(path; output, optimizer, options, nworkers, memory_limit_bytes)`: for the run mode `SinglePoint` the three energies by `scf_from_input` on derived inputs (D7), for `Optimization` an `OptimizationResult`; any other run mode throws, naming both. (Changed 2026-12-22, coordinator: two functions, `oniom_from_input` for `SinglePoint` with an `ONIOMResult` and `oniom_optimize_from_input` for `Optimization` with an `OptimizationResult`, each naming the other for the wrong run mode. One function compiled both branches in its first call: 59.2 s and 60.6 s, against the limit of 60 s; of these the evaluators take 43.1 s (Hartree–Fock on five paths 11.4, Kohn–Sham 18.8, MP2 12.9) and the runs of `scf_from_input` about 17 s.) The `oniom` refusal of `_check_input_built` stays, and its message names `oniom_from_input`. The log prints the oracle's summary lines, with 12 decimals.
 
-- [ ] **Step 1: Failing tests, and the compile time first.** Build the slot tuple of D9 (Hartree–Fock, `KohnShamWord` and MP2 on the packed, direct and fitted paths) and measure the first call of an H2 pair in a fresh process. Above 60 s stop and report the split by slot. Items: `"embedding input: keywords"` (`fragment_charges`, `fragment_multiplicities` in `.inp`, JSON and dictionaries; wrong counts; the multi-line `fragments` block of the oracle's manual gives two fragments, which the oracle's own parser loses, E1); `"embedding input: refusals"` (a solvent, `freq` with `oniom`, a field or U in an optimization, `bsse` without fragments: all before any SCF). `:checks`: `"embedding input: bsse"` and `"embedding input: oniom"` (`==` to the library calls; the caller's file untouched), one TrimCheck item for both entry points.
-- [ ] **Step 2: Implement**; review; push `Run ONIOM and counterpoise from an input file`. The CLI words are step 17's.
+- [x] **Step 1: Failing tests, and the compile time first.** Build the slot tuple of D9 (Hartree–Fock, `KohnShamWord` and MP2 on the packed, direct and fitted paths) and measure the first call of an H2 pair in a fresh process. Above 60 s stop and report the split by slot. Items: `"embedding input: keywords"` (`fragment_charges`, `fragment_multiplicities` in `.inp`, JSON and dictionaries; wrong counts; the multi-line `fragments` block of the oracle's manual gives two fragments, which the oracle's own parser loses, E1); `"embedding input: refusals"` (a solvent, `freq` with `oniom`, a field or U in an optimization, `bsse` without fragments: all before any SCF). `:checks`: `"embedding input: bsse"` and `"embedding input: oniom"` (`==` to the library calls; the caller's file untouched), one TrimCheck item for both entry points.
+- [x] **Step 2: Implement**; review; push `Run ONIOM and counterpoise from an input file`. The CLI words are step 17's.
 
 ### Task 6: Parity, speed table and step gate
 
 **Files:** `test/embedding_oracle_tests.jl`, `test/oracle/tolerances.toml`, `bench/oracle_gate.jl`, `docs/src/{embedding,parity}.md`.
 
-- [ ] **Step 1: Parity items** (`:checks`).
+- [x] **Step 1: Parity items** (`:checks`). (`daf4976bb`: the counterpoise energies within 5e-13 Ha of the capture. The ONIOM energy differs by 4.0e-5 Ha, above the sum of the rows; the oracle's screening of the AO gradients explains it, and the item compares the energy with the same screening, 3.5e-8 Ha, within 1.02e-7.)
   - `"counterpoise oracle: fixture"`, possible now: the five energies of F4 at the fixture's convergence, within the stopping error of the oracle, 1e-6 Ha each. After O14 the case `water_dimer_rhf_sto3g_bsse_1e10` replaces it at 1e-9 Ha.
   - `"oniom oracle: methanol"`: energy and gradient of `oniom_total`; tolerance the sum of the rows of its parts, two `hf.energy` and the closed-shell B3LYP row, and the closed-shell gradient rows.
 - [ ] **Step 2: Speed.** The cells of O14 with the default J/K choice of the gate:
