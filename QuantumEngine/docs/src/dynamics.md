@@ -9,9 +9,10 @@ using QuantumEngine
 using QuantumEngine.Dynamics, QuantumEngine.Gradients
 using QuantumEngine.SCF: HartreeFock, PackedJK
 
+mol = Molecule([Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])])   # bohr
 evaluator = Evaluator(HartreeFock(PackedJK()), "sto-3g")
-run = run_md(evaluator, mol; options = MDOptions(; dt_fs = 0.5, nsteps = 1000, temperature_K = 300, thermostat = :nhc))
-run.frames[end].positions, run.temperature, run.conserved
+result = run_md(evaluator, mol; options = MDOptions(; dt_fs = 0.5, nsteps = 1000, temperature_K = 300, thermostat = :nhc))
+result.frames[end].positions, result.temperature, result.conserved
 ```
 
 [`run_md`](@ref QuantumEngine.Dynamics.run_md) takes any evaluator `(mol) -> (E, G)` in Ha and Ha/bohr;
@@ -41,7 +42,7 @@ What limits a run:
 ## Agreement with the oracle
 
 The items `md oracle: …` of `test/dynamics_oracle_tests.jl` run the captures below with their masses and first
-velocities; the chain takes the oracle's three equal substeps. The bound is the displacement that a gradient difference of
+velocities, as a `PureAtomistic` simulation of the evaluator; the chain takes the oracle's three equal substeps. The bound is the displacement that a gradient difference of
 2e-7 Ha/bohr, the largest closed-shell residual in [Parity with the oracle](parity.md), makes in the time of the run.
 
 | Capture | Frames | Largest energy difference (Ha) | Largest position difference (bohr) | Bound (bohr) |
