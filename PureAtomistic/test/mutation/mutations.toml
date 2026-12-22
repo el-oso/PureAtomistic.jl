@@ -192,8 +192,8 @@ expect = "hits the target"
 [[mutation]]
 name = "init-dof"
 file = "src/systems/init.jl"
-find = '''dof = (remove_com ? 3 * natoms(sys) - 3 : 3 * natoms(sys))'''
-replace = '''dof = (remove_com ? 3 * natoms(sys) - 2 : 3 * natoms(sys))'''
+find = '''dof = (remove_com ? 3n - 3 : 3n) - rotations'''
+replace = '''dof = (remove_com ? 3n - 2 : 3n) - rotations'''
 expect = "hits the target"
 
 [[mutation]]
@@ -1544,6 +1544,6 @@ expect = "vacf!: cosine"
 [[mutation]]
 name = "spectrum-window-period"
 file = "src/analysis/vacf.jl"
-find = '    y = hann ? inv(T(n)) : zero(T)'
-replace = '    y = hann ? 2 * inv(T(n)) : zero(T)'
+find = '    y = hann ? inv(T(n + 1)) : zero(T)'
+replace = '    y = hann ? 2 * inv(T(n + 1)) : zero(T)'
 expect = "velocity_spectrum!: BigFloat"

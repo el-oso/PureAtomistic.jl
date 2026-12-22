@@ -77,7 +77,7 @@ include(joinpath(@__DIR__, "common.jl"))
 include(joinpath(@__DIR__, "geometry_arm.jl"))
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
-using QuantumEngine: DFT
+using QuantumEngine: DFT, Dynamics, Units
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, eri_shell_quartet!,
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor,
@@ -92,6 +92,7 @@ using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradie
     gradient!, Evaluator, nuclear_repulsion_gradient!
 using QuantumEngine.Geometry: optimize, OptimizationOptions, RICOptimizer, CartesianBFGS, CartesianLBFGS
 using QuantumEngine.Vibrations: analyze, thermochemistry, FREQ_CM1
+using PureAtomistic.Analysis: vacf!, velocity_spectrum!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -194,6 +195,12 @@ const QE_GEOMETRY_KERNELS = ("lindh", "ric_build", "ric_backtransform", "constra
 
 # The QuantumEngine kernels of the vibrations rows `measure` times against the oracle's cache.
 const QE_VIB_KERNELS = ("frequencies", "thermo")
+
+# The dynamics kernels of the QuantumEngine arm (`dynamics_kernel`). The last energies of the arms' `md_total` runs
+# agree within `MD_ENERGY_TOL` (Ha), the row `md.energy` of `test/oracle/tolerances.toml`, not within `TOL_CHECK`:
+# their gradients differ by the convergence of the two SCFs.
+const QE_DYNAMICS_KERNELS = ("md_total", "vacf", "vdos")
+const MD_ENERGY_TOL = 1.0e-7
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
 # from an xyz file of `oracle_cases` in 6-31G.
@@ -803,6 +810,51 @@ function vibrations_kernel(kernel::AbstractString, mol, reps::Int)
     throw(ArgumentError("bench: unknown vibrations kernel $kernel"))
 end
 
+"""
+    dynamics_kernel(kernel, mol, basisname, args, threads, reps) -> (min_ns, median_ns, count, checks)
+
+Time the QuantumEngine kernel `kernel` of `QE_DYNAMICS_KERNELS` with the harness's inputs. `md_total`: one
+silent `run_md` without files, its evaluator built in the call, from the masses and, with a thermostat, the start velocities of
+the oracle's captured trajectory (`[md]` of `references.toml`). The oracle evaluates one geometry more than it
+stores, as does a run of `--md-steps` steps, which keeps that frame too; the check is the energy (Ha) of the oracle's
+last frame. `vacf`: `vacf!` on the harness's synthetic trajectory of 2000 frames and 1000 lags; `vdos`:
+`velocity_spectrum!` of that function at 0:5:4000 cm⁻¹; both allocate their results in the call, as the oracle's do.
+"""
+function dynamics_kernel(kernel::AbstractString, mol, basisname, args, threads::Int, reps::Int)
+    water = length(mol.atoms) == 3
+    thermostat = getopt(args, "md-thermostat", "nve")
+    capture = TOML.parsefile(joinpath(@__DIR__, "..", "test", "oracle", "references.toml"))["md"][(water ? "water_" : "h2_") * thermostat]
+    masses = Float64.(capture["masses"])
+    if kernel == "md_total"
+        steps = parse(Int, getopt(args, "md-steps", nothing))
+        temperature = parse(Float64, getopt(args, "md-temperature", nothing))
+        options = Dynamics.MDOptions(;
+            dt_fs = parse(Float64, getopt(args, "md-dt", nothing)), nsteps = steps, temperature_K = temperature,
+            thermostat = Symbol(thermostat), tau_fs = parse(Float64, getopt(args, "md-tau", nothing)),
+        )
+        conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+        m = Molecule([Atom(a.symbol, a.position; mass) for (a, mass) in zip(mol.atoms, masses)])
+        # bohr per atomic unit of time to Å/fs.
+        v = reshape(Float64.(capture["velocities"][1:(3 * length(masses))]), 3, :) .* (Units.BOHR_TO_ANGSTROM * 41.341374575751)
+        scf_options = SCFOptions(energy_tol = conv, nworkers = threads, max_iterations = 100)
+        local r
+        mn, md = time_calls(() -> (r = Dynamics.run_md(Evaluator(HartreeFock(PackedJK()), basisname; scf_options), m; options, velocities = v)), reps)
+        return mn, md, length(r.frames) - 1, (; check = r.frames[steps].energy / Units.HARTREE_TO_EV, evaluations = length(r.frames), jk = "packed")
+    end
+    frames = [(; velocities = [cos(0.05 * (3a + k) * t) for k in 0:2, a in eachindex(masses) .- 1], time = 0.5t) for t in 0:1999]
+    vacf() = vacf!(zeros(1000), zeros(1000), frames; masses)
+    if kernel == "vacf"
+        local c
+        mn, md = time_calls(() -> (c = vacf()), reps)
+        return mn, md, length(c.c), (; check = sum(abs2, c.c))
+    end
+    f = vacf()
+    local spectrum
+    mn, md = time_calls(() -> (spectrum = velocity_spectrum!(zeros(801), 0.0:5.0:4000.0, f.lag_fs, f.c)), reps)
+    # The oracle sets negative intensities to 0.
+    return mn, md, length(spectrum), (; check = sum(x -> max(x, 0.0)^2, spectrum))
+end
+
 function _arm(args, io::IO = stdout)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
@@ -815,12 +867,13 @@ function _arm(args, io::IO = stdout)
     blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
 
-    mol, basisname = arm_case(case)
+    mol, case_basis = arm_case(case)
+    basisname = getopt(args, "basis", case_basis)
     bs = build_basis(mol, basisname)
     aux = isempty(auxname) ? nothing : aux_basis(mol, auxname)
     g = core_guess(bs, mol, nocc)
@@ -1142,6 +1195,8 @@ function _arm(args, io::IO = stdout)
             mn, md, count, checks = geometry_kernel(kernel, mol, getopt(args, "constraints", ""), reps)
         elseif kernel in QE_VIB_KERNELS
             mn, md, count, checks = vibrations_kernel(kernel, mol, reps)
+        elseif kernel in QE_DYNAMICS_KERNELS
+            mn, md, count, checks = dynamics_kernel(kernel, mol, basisname, args, threads, reps)
         elseif kernel in QE_OPT_KERNELS
             # The whole `optimize` call per sample; the evaluator is built in each call, so no density
             # guess carries over between samples. The variants differ in optimizer and stopping rule.
@@ -1727,6 +1782,16 @@ function guard_group(lines, case, nocc, threads; overridden = ())
                 )
                 continue
             end
+            if kernel == "md_total"
+                l["count"] == ref["count"] || push!(problems, "md_total count: $(ref["count"]) against $(l["count"]) frames")
+                # Both arms evaluate one geometry more than the oracle stores.
+                get(l, "evaluations", l["count"] + 1) == l["count"] + 1 || push!(problems, "md_total: $(l["evaluations"]) evaluations for $(l["count"]) frames")
+                abs(l["check"] - ref["check"]) <= MD_ENERGY_TOL || push!(
+                    problems,
+                    "md_total last energy: $(ref["arm"])/$(ref["build"]) $(ref["check"]), $(l["arm"])/$(l["build"]) $(l["check"]), difference above $MD_ENERGY_TOL",
+                )
+                continue
+            end
             if kernel == "neb_total"
                 l["count"] == ref["count"] || push!(problems, "neb_total count: $(ref["count"]) against $(l["count"]) images")
                 abs(l["check"] - ref["check"]) <= NEB_ENERGY_TOL || push!(
@@ -2048,10 +2113,11 @@ function run_args(run)
     return a
 end
 
-# The arguments of the QuantumEngine arm alone: `run_args`, and for a row whose override entry has
+# The arguments of the QuantumEngine arm alone: `run_args`, the basis set of the row's settings, and for a row whose override entry has
 # `qe_cutoff = "default"` or `qe_scf = "converged"` the matching `--relative-cutoff` and `--scf-stop`.
 function qe_args(run)
     a = run_args(run)
+    isnothing(run.dft) || !haskey(run.dft, :basis) || append!(a, ["--basis", run.dft.basis])
     entry = override_for(run, first(run.kernels))
     isnothing(entry) && return a
     get(entry, "qe_cutoff", "") == "default" && append!(a, ["--relative-cutoff", "default"])
@@ -2530,7 +2596,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -2539,7 +2605,7 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs()],
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs()],
         functional
     )
     isempty(selected) &&

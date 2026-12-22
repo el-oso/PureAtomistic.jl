@@ -691,7 +691,7 @@ end
     function reference(ν, lag, c, hann)
         n, Δt = length(c) - 1, big(lag[2])
         return [
-            Δt * sum((k in (0, n) ? big(1) / 2 : big(1)) * (hann ? (1 + cospi(big(k) / n)) / 2 : big(1)) * big(c[k + 1]) * cospi(2 * parse(BigFloat, "2.99792458e-5") * big(x) * k * Δt) for k in 0:n)
+            Δt * sum((k in (0, n) ? big(1) / 2 : big(1)) * (hann ? (1 + cospi(big(k) / (n + 1))) / 2 : big(1)) * big(c[k + 1]) * cospi(2 * parse(BigFloat, "2.99792458e-5") * big(x) * k * Δt) for k in 0:n)
                 for x in ν
         ]
     end

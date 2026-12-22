@@ -50,3 +50,11 @@ basis = "kind (c): a measured margin. QuantumEngine's closed-shell PBE/6-31G ene
 [gradient.norm]
 value = 5e-5
 basis = "kind (c): measured against the oracle's printed norms of the PBE/6-31G water optimization (grid level 1, 4 steps): the differences are 4.9e-5, 7e-7, 8.6e-6 and 8.6e-7 Ha/bohr; the largest is at the first step, whose geometry is the input's and shared, so it comes from the DFT grid and exchange-correlation evaluation, not from the optimizer. Maximum 4.9e-5, rounded up to one significant digit"
+
+[md.energy]
+value = 1e-7
+basis = "kind (c): a measured margin. The potential energies of the captured trajectories (`[md]` of `references.toml`) differ by at most 1.5e-8 Ha, over 20 frames of water and 99 steps of H2 in RHF/STO-3G (`docs/src/dynamics.md`); the row is 1e-7, in Ha"
+
+[md.position]
+value = 1e-6
+basis = "kind (c): a measured margin. The positions of the captured trajectories differ by at most 3.5e-7 bohr; the row is 1e-6, below the displacement `δF t² / (2 m)` of a gradient difference of 2e-7 Ha/bohr over each run (8.4e-6 bohr for water, 2.3e-4 for H2), in bohr"

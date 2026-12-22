@@ -22,6 +22,9 @@
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
 "src/dft/xc_second.jl" = ["dft_xc_second_tests.jl"]
+"src/dynamics/input.jl" = ["dynamics_input_tests.jl"]
+"src/dynamics/potential.jl" = ["dynamics_link_tests.jl"]
+"src/dynamics/run.jl" = ["dynamics_run_tests.jl"]
 "src/geometry/constraints.jl" = ["geometry_constraints_tests.jl"]
 "src/geometry/neb.jl" = ["geometry_neb_tests.jl"]
 "src/geometry/prfo.jl" = ["geometry_prfo_tests.jl"]
@@ -49,6 +52,7 @@
 "src/integrals/second_contract.jl" = ["integrals_second_contract_tests.jl"]
 "src/integrals/second_derivatives.jl" = ["second_derivatives_tests.jl", "integrals_second_contract_tests.jl"]
 "src/integrals/special.jl" = ["special_tests.jl"]
+"src/io/logger.jl" = ["logger_tests.jl"]
 "src/io/container.jl" = ["io_container_tests.jl"]
 "src/io/format.jl" = ["format_tests.jl"]
 "src/scf/checkpoint.jl" = ["scf_checkpoint_tests.jl"]
@@ -67,8 +71,8 @@
 "src/scf/rohf.jl" = ["scf_rohf_tests.jl"]
 "src/scf/sad.jl" = ["scf_sad_tests.jl"]
 "src/scf/stability.jl" = ["scf_stability_tests.jl"]
-"src/scf/stabilize.jl" = ["scf_stabilize_tests.jl"]
-"src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
+"src/scf/stabilize.jl" = ["scf_restart_tests.jl", "scf_stabilize_tests.jl"]
+"src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_restart_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
 "src/system/System.jl" = ["dft_density_tests.jl", "system_tests.jl"]
 "src/units/Units.jl" = ["units_tests.jl"]
 "src/vibrations/analysis.jl" = ["vibrations_analysis_tests.jl"]
@@ -665,8 +669,8 @@ expect = "diis: pruning"
 [[mutation]]
 name = "scf-diis-coefficient-bound"
 file = "src/scf/diis.jl"
-find = 'if sabs <= 4'
-replace = 'if sabs <= 40'
+find = 'if sabs <= max_sum'
+replace = 'if sabs <= 10 * max_sum'
 expect = "diis: Σ\\|c\\| > 4 rejection"
 
 [[mutation]]
@@ -2601,3 +2605,66 @@ file = "src/analysis/topology.jl"
 find = "return d < T(CAPTURE_RADIUS)"
 replace = "return d < 2 * T(CAPTURE_RADIUS)"
 expect = "path: h2"
+
+[[mutation]]
+name = "scf-restart-startup-schedule"
+file = "src/scf/state.jl"
+find = 'st.restart ? st.iter + STARTUP_ITERATIONS : st.iter'
+replace = 'st.iter'
+expect = "scf restart: water trajectory"
+
+[[mutation]]
+name = "scf-diis-limit-never-raised"
+file = "src/scf/state.jl"
+find = 'const DIIS_RELEASE_ITERATION = 24'
+replace = 'const DIIS_RELEASE_ITERATION = 1000'
+expect = "scf cold start: slow open shells"
+
+[[mutation]]
+name = "scf-stabilizer-fall-is-a-jump"
+file = "src/scf/stabilize.jl"
+find = '? (E - E_old) / abs(E_old) : zero(T)'
+replace = '? abs(E - E_old) / abs(E_old) : zero(T)'
+expect = "stabilizer: a fall does not trigger"
+
+[[mutation]]
+name = "neb-one-direction"
+file = "src/geometry/neb.jl"
+find = '(2:(nimages - 1)), isodd(steps))'
+replace = '(2:(nimages - 1)), true)'
+expect = "neb: evaluator contract"
+
+[[mutation]]
+name = "io-output-compared-by-name"
+file = "src/io/logger.jl"
+find = 'ispath(file) && samefile(file, input) &&'
+replace = 'file == input &&'
+expect = "logger: outputs of a run"
+
+[[mutation]]
+name = "md-force-unit"
+file = "src/dynamics/potential.jl"
+find = 'c = T(HARTREE_TO_EV / BOHR_TO_ANGSTROM)'
+replace = 'c = T(HARTREE_TO_EV * BOHR_TO_ANGSTROM)'
+expect = "link: units"
+
+[[mutation]]
+name = "md-dof"
+file = "src/dynamics/run.jl"
+find = 'dof = drift ? max(3n - 6, 1) : 3n'
+replace = 'dof = drift ? max(3n - 5, 1) : 3n'
+expect = "md: thermostats"
+
+[[mutation]]
+name = "md-failed-step"
+file = "src/dynamics/run.jl"
+find = 'throw(MDStepError(sim.step_count + 1, err))'
+replace = 'throw(MDStepError(sim.step_count, err))'
+expect = "md: evaluator failure"
+
+[[mutation]]
+name = "md-input-iterations"
+file = "src/dynamics/input.jl"
+find = 'const MD_MIN_ITERATIONS = 100'
+replace = 'const MD_MIN_ITERATIONS = 0'
+expect = "md input: run"

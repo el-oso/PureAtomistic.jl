@@ -104,9 +104,10 @@ The cosine transform of the autocorrelation function `c` at the lags `lag_fs` ([
     I(ν̃) = Δt Σ_k w_k h_k c_k cos(2π c₀ ν̃ k Δt),   k = 0 … n,   n = length(c) - 1,
 
 with the trapezoidal weights `w = 1/2` at both ends and 1 between them, the speed of light `c₀` and the
-window `h_k = (1 + cos(π k / n)) / 2` (`window = :hann`) or `h_k = 1` (`window = :none`). The result is in fs. The
-peaks of a harmonic motion lie at its wavenumbers and are about `1 / (c₀ n Δt)` wide. The window lowers the side
-lobes of the finite length, which can be negative; negative values are returned as computed.
+window `h_k = (1 + cos(π k / (n + 1))) / 2` (`window = :hann`), which would reach 0 one lag after the
+last, or `h_k = 1` (`window = :none`). The result is in fs. The peaks of a harmonic motion lie at its
+wavenumbers and are about `1 / (c₀ n Δt)` wide. The window lowers the side lobes of the finite length, which
+can be negative; negative values are returned as computed.
 
 `I` has the axes of `wavenumbers`, `c` those of `lag_fs`, which must start at 0 and be evenly spaced, with at
 least 2 lags. Allocates nothing.
@@ -146,7 +147,7 @@ end
 function _windowed_cosine_sum(::Type{T}, c::AbstractVector, x::T, hann::Bool) where {T}
     n = length(c) - 1
     k0 = firstindex(c)
-    y = hann ? inv(T(n)) : zero(T)
+    y = hann ? inv(T(n + 1)) : zero(T)
     s = zero(T)
     for start in 0:_COSINE_RESTART:n
         # cos(π x k) and cos(π y k) at k = start - 1 and start.
