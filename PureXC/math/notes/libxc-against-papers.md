@@ -1,0 +1,23 @@
+# Libxc against the papers: doubtful cases (PureXC follows Libxc until ruled)
+- x1b95_xc, xb1k_xc: confirmed against the authors' paper (Eq. 1, X = 30 and 43): the paper scales the whole DFT exchange with 1 - X/100 (uniform gas 1), Libxc gives 0.573 and 0.821; probably a Libxc defect
+- kcisk_c: follows the reference code, not the printed equations
+- kt3_xc: sign of the OPTX coefficient changed; rel_x: total rs in the relativistic factor
+- gr_k: last term grows as N^(2/3); ludena_k, gp85_k: prefactor 0 at N = 1; rational_p_k: F -> 0 at large s
+- ghds10_k, ghds10r_k include a Thomas-Fermi term, gds08_k does not
+- sg4_c: 0.262 against 0.26 in sg4_x; wc04_xc, wp04_xc: VWN or VWN-RPA
+- js17_2d_x: compares tau/n^2 with 4 pi (uniform gas F = 1.023); ol2_x: F(0) = 0.0956; pc07_k, pc07_opt_k: hard cuts at a/40 and 39a/40
+- q2d_c: 2D radius with s/2^(1/3); opwlyp_d_xc: power 0.79 against 3.72 in mPW91
+- mvsb_x, mvsbs_x: Libxc has (tau - tau_W)/(tau - tau_unif), arXiv 1805.11707v1 defines tau + tau_unif, and its c1 = 7.8393 needs f(2 beta) (derived, not printed); Libxc is undefined at the uniform gas (F jumps by +-0.096); confirmed difference
+- scan_c family: 2.363 against 2.3631; r2scan_x, r4scan_x: sum (i+1) c_i against i c_i (about 1e-12)
+- rregtm_c: Libxc 7.0.0 evaluates plain SCAN correlation, its own interpolation is unused; zlp_k: one factor (3/4pi)^(1/3) missing (1.61 times); pw91_c: no rs^3 term in C_xc (P86 has one); pbetrans_x: kappa 0.814 against 0.804
+- apbeint_k: 0.23899 against 0.23889 in apbe_k; hcth_147, gk72_c, ml1_c, prm_2d_c, w94_c, cam_o3lyp: differences Libxc itself notes
+- csc_1d_c: only the default of 9 parameter sets is written
+- whpbe0: confirmed in Libxc: exact exchange alpha 0.50, beta -0.25, semilocal only +0.25 short range, sum 0.5 everywhere; camy_pbeh uses the B88-based sfat_x, not sfat_pbe_x; cam_pbeh: exact exchange 1.0 short range, 0.2 long range; hse_sol identical to hjs_pbe_sol_xc (both PBE correlation)
+- edmgga_x (0.09834 in c4), ft97_b_x (b1, b2) differ from the papers by Libxc's own note; vcml_rvv10 flagged VV10; kgg99_x: 0.936 at zero gradient, sign of 0.047
+- ityh_optx_x (and cam_o3lyp_xc): Libxc computes with gamma = 6 (the B88 value overwrites 0.006); confirmed by hand against 12 stored energies of its test suite (8 digits); confirmed Libxc defect
+- gr_k: arXiv 0707.4091 quotes (1-2/N)(1 - 1.303/N^(1/3) + 0.029/N^(2/3)); Libxc has the opposite power and other coefficients; probably a Libxc defect
+- sg4_c: the paper gives both 0.262 and 0.26, not decided; rational_p_k may be a Pauli energy (von Weizsaecker added separately), not confirmed
+- csk4_k, csk_loc4_k: z < -8192 cutoff in Libxc shifts F by 1; the file has the exact formula
+- apbeint_k, revapbeint_k: 0.23899 against 0.23889 (paper 10.1021/ct200382w); exp4_k: F(0) = 0; lb07_xc: short-range exchange adds up to 0.9
+- csc_1d_c: 8 more run-time parameter sets of Libxc are not in the file (format needs an id per variant)
+- js17_2d_x: with 4 y_s for y_s the uniform gas is exactly 1: perhaps a factor 4 in tau in Libxc; lp_a_xc, lp_b_xc: (1 - zeta^2) on the whole xc energy
