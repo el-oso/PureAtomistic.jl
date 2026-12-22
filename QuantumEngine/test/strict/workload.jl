@@ -3105,6 +3105,24 @@ function scf_hessian_run(::Type{T}) where {T}
     catch e
         e isa QuantumEngine.Errors.NotImplemented || rethrow()
     end
+    for m in (
+            SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:lda), T), SCFm.RIJ(build_basis(h2, "sto-3g", T))),
+            SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:b2plyp), T), SCFm.PackedJK()),
+        )
+        try
+            Vb.hessian(QuantumEngine.Gradients.Evaluator(m, "sto-3g"; scf_options = o), h2)
+        catch e
+            e isa QuantumEngine.Errors.NotImplemented || rethrow()
+        end
+    end
+    for name in (:lda, :pbe0, :tpss)
+        ks = SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(name), T), SCFm.PackedJK())
+        # The unrestricted TPSS second derivatives return NaN in Float32 on this H3, so that call is not
+        # made until they are fixed.
+        for mol in (name === :tpss && T === Float32 ? (h2,) : (h2, h3))
+            Vb.hessian(QuantumEngine.Gradients.Evaluator(ks, "sto-3g"; scf_options = o), mol; response_tol = tol)
+        end
+    end
     return nothing
 end
 

@@ -3,7 +3,7 @@
 """
     hessian(ev::Evaluator{T}, mol::Molecule; response_tol = 1e-8, dipole::Bool = true) -> HessianResult{T}
 
-The nuclear Hessian of the Hartree–Fock energy of `ev` at `mol` (restricted for a singlet,
+The nuclear Hessian of the Hartree–Fock or Kohn–Sham energy of `ev` at `mol` (restricted for a singlet,
 unrestricted otherwise), with its energy, gradient and atomic polar tensor, by implicit
 differentiation of the converged SCF. The basis set and the method are built on `mol` as `ev(mol)`
 builds them, and the SCF runs from the default guess with `ev.options`. With `P` the total density,
@@ -12,8 +12,9 @@ builds them, and the SCF runs from the default guess with `ev.options`. With `P`
     H_xy = V_nn^{xy} + tr(P h^{xy}) − tr(W S^{xy}) + E₂^{xy}[P] + Σ_σ [tr(F_σ^x P_σ^y) − tr(S^x W_σ^y)],
 
 where the second derivatives at fixed densities come from `nuclear_repulsion_hessian!`,
-`one_electron_hessian_contract!` and `eri_hessian_contract!`, `F_σ^x = h^x + G_σ^x` from
-`perturbed_one_electron!` and `fock_derivative!`, and the density and energy-weighted density
+`one_electron_hessian_contract!`, `eri_hessian_contract!` (with the exact-exchange fraction of the
+method) and, for Kohn–Sham, `xc_hessian_fixed!` on the SCF's grid, `F_σ^x = h^x + G_σ^x + V_xc,σ^x`
+from `perturbed_one_electron!`, `fock_derivative!` and `xc_potential_derivative!`, and the density and energy-weighted density
 derivatives `P_σ^y`, `W_σ^y` from the coupled-perturbed equations of `SCF` solved to the relative
 residual `response_tol`. Every derivative of an integral is by automatic differentiation (PureTaylor
 centers). A restricted reference has one channel, holding the totals. The returned Hessian is
@@ -23,10 +24,15 @@ With `dipole`, `apt[k, x] = Z_a δ_{k, axis(x)} − tr(P^x D_k) − tr(P D_k^x)`
 derivative of the dipole about the origin; otherwise `apt` is `0 × 0`. `hr.residual` and
 `hr.iterations` are the largest final relative residual and iteration count of the response solves.
 
-The `3N` perturbations are processed in blocks of the coordinates that fit `ev.memory_limit_bytes`;
-the block size changes the time, not the result.
+The `3N` perturbations are processed in blocks of `b` coordinates, `b` the block of
+`PerturbedWorkspace`: the largest with `b (7 + 3 nworkers) nao²` values within
+`ev.memory_limit_bytes`. The response takes the `b` perturbations in sub-blocks that fit the same
+limit on its own (`ResponseWorkspace`), and the Hessian holds `P^y`, `W^y` and two sets of perturbed
+matrices of `b` coordinates, at most `(4 + 6N) b nao²` values with `N` spin channels; so the peak is
+up to about three times `ev.memory_limit_bytes`. The block size changes the time, not the result.
 
-Throws `NotImplemented` for a method other than Hartree–Fock on `PackedJK` or `DirectJK`, and
+Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on `PackedJK` or
+`DirectJK` and for a functional with a PT2 term (a double hybrid), and
 `SCFNotConverged` when the SCF or the response does not converge.
 """
 function hessian(ev::Evaluator{T}, mol::Molecule; response_tol::Real = 1.0e-8, dipole::Bool = true) where {T}
@@ -55,13 +61,23 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
 end
 
 _check_scf_hessian(::HartreeFock{<:Union{PackedJK, DirectJK}}) = nothing
-_check_scf_hessian(m::AbstractMethod) =
-    throw(NotImplemented("08-hessian §scf", @msg("vibrations: the SCF Hessian of $(_method_label(m)) is not built; Hartree–Fock on PackedJK or DirectJK is")))
-_method_label(m::HartreeFock) = "HartreeFock(" * _jk_label(m.jk) * ")"
-_method_label(::AbstractMethod) = "this method"
-_jk_label(::RIJ) = "RIJ"
-_jk_label(::RIK) = "RIK"
-_jk_label(::RIJK) = "RIJK"
+function _check_scf_hessian(m::KohnSham{<:XCSpec, <:Union{PackedJK, DirectJK}})
+    c = pt2(m.spec)
+    (iszero(c[1]) && iszero(c[2])) || throw(
+        NotImplemented("10 §10b double-hybrid Hessian", @msg("vibrations: the functional $(m.spec.name) has a PT2 term; the double-hybrid Hessian is not built"))
+    )
+    return nothing
+end
+# The methods without an SCF Hessian, each named by a fixed string.
+_check_scf_hessian(m::HartreeFock) = _refuse_scf_hessian(_jk_label(m.jk, "HartreeFock"))
+_check_scf_hessian(m::KohnSham) = _refuse_scf_hessian(_jk_label(m.jk, "KohnSham"))
+_check_scf_hessian(::AbstractMethod) = _refuse_scf_hessian("this method")
+_jk_label(::RIJ, m::String) = m * "(RIJ)"
+_jk_label(::RIK, m::String) = m * "(RIK)"
+_jk_label(::RIJK, m::String) = m * "(RIJK)"
+_refuse_scf_hessian(label::String) = throw(
+    NotImplemented("08-hessian §scf", @msg("vibrations: the SCF Hessian of $(label) is not built; Hartree–Fock and Kohn–Sham on PackedJK or DirectJK are"))
+)
 
 function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder, scf::SCFResult{R, N, T}, tol::T, dipole::Bool) where {T, R, N}
     n3 = 3length(mol.atoms)
@@ -71,63 +87,76 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     H = zeros(T, n3, n3)
     nuclear_repulsion_hessian!(H, mol)
     one_electron_hessian_contract!(H, HessianWorkspace(bs), bs, mol, P, _weighted_total(scf))
+    ax = exact_exchange(builder)
     eng = MDEngine(bs)
     hws = ERIHessianWorkspace(eng; nworkers = ev.nworkers)
     try
-        eri_hessian_contract!(H, hws, eng, scf.density; exx = 1)
+        eri_hessian_contract!(H, hws, eng, scf.density; exx = ax)
     finally
         close(hws)
     end
-    pws = PerturbedWorkspace(bs, mol; nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
-    b = pws.block
-    rws = ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = ev.nworkers)
-    apt = dipole ? zeros(T, 3, n3) : zeros(T, 0, 0)
-    Dk = dipole ? Integrals.dipole(bs) : ntuple(_ -> zeros(T, 0, 0), 3)
-    By, Bx = _PerturbedBlock{T, N}(nao, b), _PerturbedBlock{T, N}(nao, b)
-    Py = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
-    Wy = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
-    worst, its = zero(T), 0
+    xc = _xc_second(builder, bs, mol, ev.nworkers)
     try
-        # Block `ys`: S^y, F^y, then P^y and W^y from the response; the cross terms with F^x and S^x
-        # of every block `xs`, recomputed for the blocks other than `ys`.
-        for ys in _blocks(n3, b)
-            ny = length(ys)
-            _perturbed!(By, pws, eng, bs, mol, scf.density, ys)
-            Fy, Sy = _leading(By.F, ny), view(By.S, :, :, 1:ny)
-            Pv, Wv = _leading(Py, ny), _leading(Wy, ny)
-            Q = _ov_buffers(scf, ny)
-            response_rhs!(Q, rws, Fy, Sy)
-            for q in Q
-                q .= .-q
+        _add_xc_fixed!(H, xc, scf.density)
+        pws = PerturbedWorkspace(bs, mol; nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
+        b = pws.block
+        rws = ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = ev.nworkers, xc)
+        apt = dipole ? zeros(T, 3, n3) : zeros(T, 0, 0)
+        Dk = dipole ? Integrals.dipole(bs) : ntuple(_ -> zeros(T, 0, 0), 3)
+        nv = isnothing(xc) ? 0 : nao
+        By, Bx = _PerturbedBlock{T, N}(nao, b, nv), _PerturbedBlock{T, N}(nao, b, nv)
+        Py = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
+        Wy = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
+        worst, its = zero(T), 0
+        try
+            # Block `ys`: S^y, F^y, then P^y and W^y from the response; the cross terms with F^x and S^x
+            # of every block `xs`, recomputed for the blocks other than `ys`.
+            for ys in _blocks(n3, b)
+                ny = length(ys)
+                _perturbed!(By, pws, eng, bs, mol, scf.density, ys, ax, xc)
+                Fy, Sy = _leading(By.F, ny), view(By.S, :, :, 1:ny)
+                Pv, Wv = _leading(Py, ny), _leading(Wy, ny)
+                Q = _ov_buffers(scf, ny)
+                response_rhs!(Q, rws, Fy, Sy)
+                for q in Q
+                    q .= .-q
+                end
+                U = _ov_buffers(scf, ny)
+                iters, res = solve_response!(U, rws, Q; tol)
+                its, worst = max(its, iters), max(worst, T(res))
+                perturbed_density!(Pv, rws, U, Sy)
+                energy_weighted_derivative!(Wv, rws, Pv, Fy)
+                for xs in _blocks(n3, b)
+                    Bxs = xs == ys ? By : _perturbed!(Bx, pws, eng, bs, mol, scf.density, xs, ax, xc)
+                    _add_response!(H, Bxs, xs, Pv, Wv, ys)
+                end
+                dipole && _add_apt_density!(apt, Pv, Dk, ys)
             end
-            U = _ov_buffers(scf, ny)
-            iters, res = solve_response!(U, rws, Q; tol)
-            its, worst = max(its, iters), max(worst, T(res))
-            perturbed_density!(Pv, rws, U, Sy)
-            energy_weighted_derivative!(Wv, rws, Pv, Fy)
-            for xs in _blocks(n3, b)
-                Bxs = xs == ys ? By : _perturbed!(Bx, pws, eng, bs, mol, scf.density, xs)
-                _add_response!(H, Bxs, xs, Pv, Wv, ys)
-            end
-            dipole && _add_apt_density!(apt, Pv, Dk, ys)
+            dipole && _add_apt_fixed!(apt, zeros(T, 3, nao, nao, b), pws, bs, mol, P)
+        finally
+            close(rws)
+            close(pws)
         end
-        dipole && _add_apt_fixed!(apt, zeros(T, 3, nao, nao, b), pws, bs, mol, P)
+        return HessianResult{T}(Symmetric((H .+ H') ./ 2), E, G, apt, worst, its, :scf)
     finally
-        close(rws)
-        close(pws)
+        isnothing(xc) || close(xc)
     end
-    return HessianResult{T}(Symmetric((H .+ H') ./ 2), E, G, apt, worst, its, :scf)
 end
 
 # One block of perturbed matrices: the overlap derivatives `S`, the core-Hamiltonian derivatives `h`
-# and, per spin channel, the Fock derivatives `F` at fixed densities (`h` plus the two-electron part).
+# and, per spin channel, the Fock derivatives `F` at fixed densities (`h` plus the two-electron and
+# exchange-correlation parts); `V` holds the exchange-correlation potential derivatives of Kohn–Sham,
+# `0 × 0 × 0` otherwise.
 struct _PerturbedBlock{T, N}
     S::Array{T, 3}
     h::Array{T, 3}
     F::NTuple{N, Array{T, 3}}
+    V::NTuple{N, Array{T, 3}}
 end
-_PerturbedBlock{T, N}(nao::Int, b::Int) where {T, N} =
-    _PerturbedBlock{T, N}(zeros(T, nao, nao, b), zeros(T, nao, nao, b), ntuple(_ -> zeros(T, nao, nao, b), Val(N)))
+_PerturbedBlock{T, N}(nao::Int, b::Int, nv::Int) where {T, N} = _PerturbedBlock{T, N}(
+    zeros(T, nao, nao, b), zeros(T, nao, nao, b), ntuple(_ -> zeros(T, nao, nao, b), Val(N)),
+    ntuple(_ -> zeros(T, nv, nv, iszero(nv) ? 0 : b), Val(N)),
+)
 
 _blocks(n::Int, b::Int) = (k:min(k + b - 1, n) for k in 1:b:n)
 
@@ -141,17 +170,61 @@ _ov_buffers(scf::SCFResult{R, 2, T}, nx::Int) where {R, T} = (_ov(scf, 1, scf.n_
 _ov(scf::SCFResult{R, N, T}, σ::Int, nocc::Int, nx::Int) where {R, N, T} =
     zeros(T, size(scf.mo_coefficients[σ], 2) - nocc, nocc, nx)
 
-function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, bs, mol, densities::NTuple{N}, xs::UnitRange{Int}) where {T, N}
+function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, bs, mol, densities::NTuple{N}, xs::UnitRange{Int}, ax::T, xc) where {T, N}
     nx = length(xs)
     S, h = view(B.S, :, :, 1:nx), view(B.h, :, :, 1:nx)
     F = _leading(B.F, nx)
     perturbed_one_electron!(S, h, pws, bs, mol; coords = xs)
-    fock_derivative!(F, pws, eng, densities; exx = 1, coords = xs)
+    fock_derivative!(F, pws, eng, densities; exx = ax, coords = xs)
     # An explicit loop: a broadcast between two views has an unaliasing copy path, an allocation.
     for Fs in F, k in axes(h, 3), j in axes(h, 2), i in axes(h, 1)
         Fs[i, j, k] += h[i, j, k]
     end
+    _add_xc_derivative!(F, B.V, xc, densities, xs)
     return B
+end
+
+# The exchange-correlation workspace of the second derivatives on the grid and functional of the
+# builder's XC term; none for Hartree–Fock.
+_xc_second(::Union{HFBuilder, RIBuilder}, bs, mol, nworkers::Int) = nothing
+_xc_second(b::KSBuilder, bs, mol, nworkers::Int) = _xc_second(b.xc, bs, mol, nworkers)
+_xc_second(::Nothing, bs, mol, nworkers::Int) = nothing
+_xc_second(t::XCTerm, bs, mol, nworkers::Int) =
+    XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol; nworkers)
+
+# H += ∂²E_xc/∂x∂y at the fixed densities.
+_add_xc_fixed!(H, ::Nothing, densities) = H
+_add_xc_fixed!(H::Matrix{T}, xc::XCSecondWorkspace{T}, densities::NTuple{1, Matrix{T}}) where {T} = xc_hessian_fixed!(H, xc, densities[1])
+_add_xc_fixed!(H::Matrix{T}, xc::XCSecondWorkspace{T}, densities::NTuple{2, Matrix{T}}) where {T} =
+    xc_hessian_fixed!(H, xc, densities[1], densities[2])
+
+# F_σ^x += ∂V_xc,σ/∂x at the fixed densities, for x in `xs`.
+_add_xc_derivative!(F, V, ::Nothing, densities, xs) = nothing
+function _add_xc_derivative!(
+        F::NTuple{1}, V::NTuple{1, Array{T, 3}}, xc::XCSecondWorkspace{T}, densities::NTuple{1, Matrix{T}}, xs::UnitRange{Int}
+    ) where {T}
+    Vv = _leading(V, length(xs))
+    xc_potential_derivative!(Vv[1], xc, densities[1]; coords = xs)
+    return _add_slices!(F, Vv)
+end
+function _add_xc_derivative!(
+        F::NTuple{2}, V::NTuple{2, Array{T, 3}}, xc::XCSecondWorkspace{T}, densities::NTuple{2, Matrix{T}}, xs::UnitRange{Int}
+    ) where {T}
+    Vv = _leading(V, length(xs))
+    xc_potential_derivative!(Vv[1], Vv[2], xc, densities[1], densities[2]; coords = xs)
+    return _add_slices!(F, Vv)
+end
+
+# F[σ] += V[σ] slice by slice; an explicit loop, as a broadcast between two views has an unaliasing
+# copy path, an allocation.
+function _add_slices!(F::NTuple{N}, V::NTuple{N}) where {N}
+    for σ in 1:N
+        Fs, Vs = F[σ], V[σ]
+        for k in axes(Vs, 3), j in axes(Vs, 2), i in axes(Vs, 1)
+            Fs[i, j, k] += Vs[i, j, k]
+        end
+    end
+    return nothing
 end
 
 # H[x, y] += Σ_σ tr(F_σ^x P_σ^y) − tr(S^x W_σ^y) for x in `xs`, y in `ys`.

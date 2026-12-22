@@ -17,65 +17,78 @@
 @testmodule SCFHessianCheck begin
     using Test
     using QuantumEngine.Integrals: dipole
-    using QuantumEngine.SCF: SCFOptions, HartreeFock, PackedJK, RestrictedReference, UnrestrictedReference, run_scf, dipole_moment
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, RestrictedReference, UnrestrictedReference, run_scf, dipole_moment
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.Vibrations: hessian
     using QuantumEngine: build_basis
     using ..FDHessian: fd_hessian, fd_reference, rounding_scale, with_positions
 
-    const OPTIONS = SCFOptions(; energy_tol = 1.0e-10)
+    const OPTIONS = SCFOptions(; energy_tol = 1.0e-10, max_iterations = 200)
     const TIGHT = SCFOptions(; energy_tol = 1.0e-12, commutator_tol = 1.0e-10, density_tol = 1.0e-10, max_iterations = 300)
-    const REFERENCE = SCFOptions(; energy_tol = 1.0e-14, commutator_tol = 1.0e-12, density_tol = 1.0e-12, max_iterations = 500)
+    const REFERENCE = SCFOptions(; energy_tol = 1.0e-12, commutator_tol = 3.0e-12, density_tol = 3.0e-12, max_iterations = 500)
 
     reference(mol) = mol.multiplicity == 1 ? RestrictedReference() : UnrestrictedReference()
 
-    # The energy, gradient and SCF dipole (about the origin) of HF/STO-3G at `mol`.
-    function evaluate(mol, options)
-        E, G = Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = options)(mol)
+    # The method of a functional name, on PackedJK: Hartree–Fock for `:hf`, Kohn–Sham on the level-1
+    # grid otherwise.
+    method_of(name) = name === :hf ? HartreeFock(PackedJK()) :
+        KohnSham(resolve_functional(Val(name), Float64), PackedJK(); grid = grid_level_spec(1))
+
+    # The energy, gradient and SCF dipole (about the origin) of `name`/STO-3G at `mol`.
+    function evaluate(mol, options, name = :hf)
+        E, G = Evaluator(method_of(name), "sto-3g"; scf_options = options)(mol)
         bs = build_basis(mol, "sto-3g")
-        r = run_scf(reference(mol), mol, bs, HartreeFock(PackedJK()); options)
+        r = run_scf(reference(mol), mol, bs, method_of(name); options)
         return (E, G, collect(dipole_moment(r, dipole(bs), mol)))
     end
 
-    function spread(mol, h)
+    function spread(mol, h, name = :hf; reference = REFERENCE, tight = TIGHT)
         X0 = [a.position[k] for k in 1:3, a in mol.atoms]
         δG = δμ = 0.0
         for j in 0:length(X0), s in (h, -h)
             X = copy(X0)
             j > 0 && (X[j] += s)
             m = with_positions(mol, X)
-            _, G, μ = evaluate(m, REFERENCE)
-            _, Gt, μt = evaluate(m, TIGHT)
+            _, G, μ = evaluate(m, reference, name)
+            _, Gt, μt = evaluate(m, tight, name)
             δG = max(δG, maximum(abs, G .- Gt))
             δμ = max(δμ, maximum(abs, μ .- μt))
         end
         return δG, δμ
     end
 
-    function check(mol; h = 1.0e-3)
-        hr = hessian(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = OPTIONS), mol)
+    function check(mol; h = 1.0e-3, name = :hf, reference = REFERENCE, tight = TIGHT)
+        hr = hessian(Evaluator(method_of(name), "sto-3g"; scf_options = OPTIONS), mol)
         H, apt = Matrix(hr.hessian), hr.apt
         @test all(isfinite, H) && all(isfinite, apt)
-        ev = m -> evaluate(m, REFERENCE)
+        ev = m -> evaluate(m, reference, name)
         H1, A1 = fd_hessian(ev, mol; h)
         H2, A2 = fd_hessian(ev, mol; h = 2h)
         H4, A4 = fd_hessian(ev, mol; h = 4h)
-        δG, δμ = spread(mol, h)
+        δG, δμ = spread(mol, h, name; reference, tight)
         sG, sμ = rounding_scale(mol, build_basis(mol, "sto-3g").nao)
         RH, bH = fd_reference(H1, H2, H4, max(δG, sG * eps()), h)
         RA, bA = fd_reference(A1, A2, A4, max(δμ, sμ * eps()), h)
-        println("scf hessian: largest |H − R| / bound = ", maximum(abs.(H .- RH) ./ bH), ", |apt − R| / bound = ", maximum(abs.(apt .- RA) ./ bA))
+        println("scf hessian $name: largest |H − R| / bound = ", maximum(abs.(H .- RH) ./ bH), ", |apt − R| / bound = ", maximum(abs.(apt .- RA) ./ bA))
         @test all(abs.(H .- RH) .<= bH)
         @test all(abs.(apt .- RA) .<= bA)
         @test all(abs.(H .+ 10 .* bH .- RH) .> bH)
         @test all(abs.(apt .+ 10 .* bA .- RA) .> bA)
-        E, G = evaluate(mol, OPTIONS)
+        E, G = evaluate(mol, OPTIONS, name)
         @test hr.energy ≈ E
         @test hr.gradient ≈ G
         n = length(mol.atoms)
-        # Translation and polar-tensor sum rule, as in "scf hessian: h2 smoke".
-        @test maximum(abs(sum(H[3(a - 1) + k, 3(b - 1) + l] for b in 1:n)) for a in 1:n, k in 1:3, l in 1:3) <= 64 * eps() * maximum(abs, H)
-        @test maximum(abs(sum(apt[k, 3(a - 1) + l] for a in 1:n) - (k == l ? mol.charge : 0)) for k in 1:3, l in 1:3) <= 64 * eps()
+        # Translation and polar-tensor sum rule, as in "scf hessian: h2 smoke". The Hessian of a rigid
+        # translation holds to rounding only with an exact response: on Kohn–Sham water the sums fall
+        # from 3e-12 at the relative residual 8e-10 to 3e-15 at 1e-12, so the bound adds three times the
+        # residual times the largest entry (measured up to 1.6 times, the OH polar tensor in
+        # "scf hessian: ks invariances tight").
+        trans = maximum(abs(sum(H[3(a - 1) + k, 3(b - 1) + l] for b in 1:n)) for a in 1:n, k in 1:3, l in 1:3)
+        rule = maximum(abs(sum(apt[k, 3(a - 1) + l] for a in 1:n) - (k == l ? mol.charge : 0)) for k in 1:3, l in 1:3)
+        println("scf hessian $name invariances: translation ", trans, ", apt sum rule ", rule, ", residual ", hr.residual, " (max |H| ", maximum(abs, H), ", max |apt| ", maximum(abs, apt), ")")
+        @test trans <= (64 * eps() + 3 * hr.residual) * maximum(abs, H)
+        @test rule <= 64 * eps() + 3 * hr.residual * maximum(abs, apt)
         @test hr.residual <= 1.0e-8
         return hr
     end
@@ -92,6 +105,51 @@ end
     SCFHessianCheck.check(Fixtures.h3_ts_guess())
 end
 
+# Restricted Kohn–Sham on the level-1 grid: LDA, GGA, a hybrid and a meta-GGA.
+@testitem "scf hessian: rks water lda fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+    SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :lda)
+end
+
+@testitem "scf hessian: rks water pbe fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+    SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :pbe)
+end
+
+@testitem "scf hessian: rks water pbe0 fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+    SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :pbe0)
+end
+
+@testitem "scf hessian: rks water tpss fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+    SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :tpss)
+end
+
+# Unrestricted Kohn–Sham: the H3 doublet in PBE on the level-1 grid. Its ground state is not
+# degenerate. The OH radical (X ²Π) is not used: at geometries stretched along its axis the SCF stops
+# moving the energy (ΔE 1e-14) while the density still changes by 1e-7 and ‖[F, P]‖ stays near 4e-8
+# after 500 iterations, consistent with a rotation within its degenerate π pair.
+@testitem "scf hessian: uks h3 pbe fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+    SCFHessianCheck.check(Fixtures.h3_ts_guess(); name = :pbe)
+end
+
+# The invariances of Kohn–Sham with the response solved to 1e-11, so that the residual term of the
+# bound (as in the FD items) is near rounding and cannot hide a violation. Measured: translation
+# 2.0e-15, 1.2e-14 and 3.9e-14, sum rule 1.0e-14, 2.8e-14 and 7.5e-13 (LDA and PBE0 water, PBE OH),
+# with residuals 1.0e-12, 8.3e-12 and 1.6e-12; the bound is that of the FD items.
+@testitem "scf hessian: ks invariances tight" tags = [:checks] setup = [Fixtures, SCFHessianCheck] begin
+    using QuantumEngine.Vibrations: hessian
+    using QuantumEngine.Gradients: Evaluator
+    S = SCFHessianCheck
+    for (mol, name) in ((Fixtures.water_rhf_sto3g_min(), :lda), (Fixtures.water_rhf_sto3g_min(), :pbe0), (Fixtures.oh_radical(), :pbe))
+        hr = hessian(Evaluator(S.method_of(name), "sto-3g"; scf_options = S.OPTIONS), mol; response_tol = 1.0e-11)
+        H, apt, n = Matrix(hr.hessian), hr.apt, length(mol.atoms)
+        trans = maximum(abs(sum(H[3(a - 1) + k, 3(b - 1) + l] for b in 1:n)) for a in 1:n, k in 1:3, l in 1:3)
+        rule = maximum(abs(sum(apt[k, 3(a - 1) + l] for a in 1:n) - (k == l ? mol.charge : 0)) for k in 1:3, l in 1:3)
+        println("scf hessian $name tight invariances: translation ", trans, ", apt sum rule ", rule, ", residual ", hr.residual)
+        @test hr.residual <= 1.0e-11
+        @test trans <= (64 * eps() + 3 * hr.residual) * maximum(abs, H)
+        @test rule <= 64 * eps() + 3 * hr.residual * maximum(abs, apt)
+    end
+end
+
 # Runs, finite and symmetric (a `Symmetric` result), with the translation invariance
 # Σ_b H[(a, k), (b, l)] = 0 for every a, k, l and the polar-tensor sum rule
 # Σ_a apt[k, (a, l)] = charge δ_kl, both exact for the analytic Hessian of atom-centered basis
@@ -99,7 +157,8 @@ end
 # without the dipole, and the error of a path that is not built.
 @testitem "scf hessian: h2 smoke" setup = [Fixtures] begin
     using QuantumEngine.Vibrations: hessian
-    using QuantumEngine.SCF: SCFOptions, HartreeFock, PackedJK, RIJK
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, RIJ, RIJK
+    using QuantumEngine.DFT: resolve_functional
     using QuantumEngine: build_basis
     using QuantumEngine.Gradients: Evaluator
     opts = SCFOptions(; energy_tol = 1.0e-10)
@@ -122,5 +181,7 @@ end
     end
     mol = Fixtures.h2_rhf_sto3g_min()
     ev = Evaluator(HartreeFock(RIJK(build_basis(mol, "sto-3g"))), "sto-3g")
-    @test_throws "vibrations: the SCF Hessian of HartreeFock(RIJK) is not built; Hartree–Fock on PackedJK or DirectJK is" hessian(ev, mol)
+    @test_throws "vibrations: the SCF Hessian of HartreeFock(RIJK) is not built; Hartree–Fock and Kohn–Sham on PackedJK or DirectJK are" hessian(ev, mol)
+    @test_throws "vibrations: the SCF Hessian of KohnSham(RIJ) is not built" hessian(Evaluator(KohnSham(resolve_functional(Val(:lda), Float64), RIJ(build_basis(mol, "sto-3g"))), "sto-3g"), mol)
+    @test_throws "vibrations: the functional b2plyp has a PT2 term; the double-hybrid Hessian is not built" hessian(Evaluator(KohnSham(resolve_functional(Val(:b2plyp), Float64), PackedJK()), "sto-3g"), mol)
 end

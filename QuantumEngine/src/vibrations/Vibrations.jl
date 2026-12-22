@@ -24,6 +24,8 @@ using ..Integrals: Integrals, MDEngine, HessianWorkspace, ERIHessianWorkspace, e
     nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!
 using ..SCF: AbstractMethod, WithSolvation, HartreeFock, PackedJK, DirectJK, RIJ, RIK, RIJK, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
     resume_scf, DefaultGuess, ResponseWorkspace, response_rhs!, solve_response!, perturbed_density!, energy_weighted_derivative!
+using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, XCTerm, exact_exchange
+using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _method_for, unsolvated
 
