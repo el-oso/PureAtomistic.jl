@@ -548,14 +548,12 @@ end
 @inline _component_value(c::_ZetaLDA, rs, z::MathZeta) = _eps_c(c, rs, z.zeta, value(z.up), value(z.um), z.threshold)
 @inline _component_value(c::_ZetaLDA, rs, z::MathUnpolarized) = _eps_c(c, rs)
 
-# The energy per volume of the component c in the gas that holds the channel s alone, zero for a cut channel.
+# The energy per volume of the component c in the gas that holds the channel s alone, zero for a cut channel. There
+# is no method for a hand-written GGA or meta-GGA: it would raise the empty channel to n_thr, so that ζ is not 1.
 @inline _component_channel(c, s::MathChannel) = _math_uncut(_component_single(c, s), s.cut)
 @inline _component_single(c::PW92Correlation, s::MathChannel) = _ueg_same(c, s.n)
 @inline _component_single(c::_ZetaLDA, s::MathChannel) = _component_energy(c, _math_single(c.thresholds, nothing, MathChannel(s.n, nothing, nothing, nothing, s.cut)))
 @inline _component_single(c::AbstractLDA, s::MathChannel) = _energy_density(c, (s.n, zero(s.n)))
-@inline _component_single(c::AbstractGGA, s::MathChannel) = _energy_density(c, (s.n, zero(s.n)), (s.sigma, zero(s.sigma), zero(s.sigma)))
-@inline _component_single(c::AbstractMGGA, s::MathChannel) =
-    _energy_density(c, (s.n, zero(s.n)), (s.sigma, zero(s.sigma), zero(s.sigma)), (s.tau, zero(s.tau)))
 for F in (:MathLDA, :MathGGA, :MathMGGA, :MathLaplacian)
     @eval @inline _component_single(c::$F, s::MathChannel) = _math_single_energy(_math_shape(c), c, s)
 end

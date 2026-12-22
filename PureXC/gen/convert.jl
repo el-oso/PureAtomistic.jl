@@ -182,6 +182,8 @@ module ConvertMath
     end
     # Whether the expression `text` calls the function or component `f`.
     has_call(text::String, f::Symbol)::Bool = occursin(Regex(concat("(^|[^A-Za-z0-9_])", f, "\\(")), text)
+    # Whether `text` has the value of the component `f` in the gas of one channel.
+    has_channel(text::String, f::Symbol)::Bool = occursin(Regex(concat("(^|[^A-Za-z0-9_])", f, "_[sab]([^A-Za-z0-9_]|\$)")), text)
 
     # --- the graph ------------------------------------------------------------------------------------
 
@@ -988,12 +990,13 @@ module ConvertMath
     end
 
     # The constructor of the hand-written functional that serves as the component, "" for one from its math file: a
-    # component whose parameters are changed or that is called with arguments, unless it is a correlation of the
-    # uniform gas, which can be called.
+    # component whose parameters are changed, that is called with arguments, or whose energy in the gas of one channel
+    # is used (a hand-written functional raises the empty channel to the density threshold, which is not ζ = 1), unless
+    # it is a correlation of the uniform gas, which can be called and has its own form for one channel.
     function kernel_of(f::MathFile, k::Component)::String
         haskey(KERNELS, k.of) && isempty(k.params) || return ""
-        called = any(e -> has_call(e, k.alias), all_texts(f))
-        return called && !(k.of in ZETA_KERNELS) ? "" : KERNELS[k.of][1]
+        k.of in ZETA_KERNELS && return KERNELS[k.of][1]
+        return any(e -> has_call(e, k.alias) || has_channel(e, k.alias), all_texts(f)) ? "" : KERNELS[k.of][1]
     end
 
     function component_info(st::State, k::Component)::Info

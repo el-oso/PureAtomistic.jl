@@ -146,6 +146,23 @@ end
     @test all(isfinite, derivatives_of(f, 2, r, s, τ).v2rho2)
 end
 
+# The channel energy of a component is that of ζ = 1 also at a density near the threshold, where the other channel, held
+# at n_thr by a hand-written functional, would leave 1 − |ζ| = 2n_thr/n.
+@testitem "converter: one channel of a hand-written functional at low density" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, energy_of
+    loaded([("mgga", "t_one_c", header("t_one_c", "mgga_c_t", "general", "use = [\"pbe_c\"]\n") * "[result]\nenergy_per_volume = \"pbe_c_a * z_a^2\"\n")])
+    n, s, t = 6.0e-7, 2.0e-12, 6.0e-7
+    # PBE correlation of the fully polarized gas, φ = 2^(−1/3).
+    b, φ3 = big(n), big(0.5)
+    ε = PureXC._ueg_g1(lda_c_pw_mod(BigFloat), b)
+    γ, β = (1 - log(big(2.0))) / big(π)^2, big"0.06672455060314922"
+    t2 = big(π) * big(s) * cbrt(big(4.0)) / (16 * cbrt(3 * big(π)^2) * cbrt(b)^7)
+    A = β / (γ * expm1(-ε / (γ * φ3)))
+    H = γ * φ3 * log1p(β / γ * t2 * (1 + A * t2) / (1 + A * t2 + A^2 * t2^2))
+    e = b * (ε + H) * (big(s) / (8 * b * big(t)))^2
+    @test energy_of(get_functional(:t_one_c), (n, n), (s, 0.0, s), (t, t)) ≈ e rtol = 1.0e-10
+end
+
 @testitem "converter: ifelse, sums over exponents, roots, integrals and limits" setup = [ConvertSupport] begin
     using .ConvertSupport: header, loaded, get_functional, derivatives_of, energy_of, agree
     F(text, more = "") = header("t_f_x", "gga_x_t", "gga_x") * more * "[define]\nF = \"$text\"\n[result]\nenhancement = \"F\"\n"
