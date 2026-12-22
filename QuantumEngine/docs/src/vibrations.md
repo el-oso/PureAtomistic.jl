@@ -56,10 +56,10 @@ numbers are of that commit.
 | `spectroscopy/ir.rs:45` | Modes below 50 cm⁻¹, imaginary ones included, get intensity 0 | Deviates: every mode gets its intensity |
 | `spectroscopy/ir.rs:71-72` | `I = 974.8801 |dμ/dQ|²` km/mol | Ported with `IR_KM_PER_MOL = 974.8801118` from CODATA 2018 (1.2e-8 relative) |
 | `spectroscopy/dipole.rs:139-166` | `μ = Σ Z_a R_a − tr(P r)`, origin at the coordinate origin | Ported (`SCF.dipole_moment`) |
-| `runners/vibrations.rs:11-82` | `run_frequency`: reference SCF, Hessian from it, frequencies, thermochemistry | Ported by the input path (not written yet) in the same order |
-| `runners/vibrations.rs:93-115` | `run_opt_freq`: `optimize_geometry` with `grad_tol 5e-4` and the default `RedundantInternalBFGS` (`optimization/optimizer.rs:46`, dispatch `:190-191`); stops on non-convergence | Ported by the input path (not written yet) through `Geometry.optimize` |
-| `runners/vibrations.rs:117-131` | A final SCF at the optimized geometry | Ported by the input path (not written yet) |
-| `runners/spectroscopy.rs:180-203` | IR after the Hessian and frequencies | Ported by the input path (not written yet) in the same order |
+| `runners/vibrations.rs:11-82` | `run_frequency`: reference SCF, Hessian from it, frequencies, thermochemistry | Ported by `freq_from_input` in the same order |
+| `runners/vibrations.rs:93-115` | `run_opt_freq`: `optimize_geometry` with `grad_tol 5e-4` and the default `RedundantInternalBFGS` (`optimization/optimizer.rs:46`, dispatch `:190-191`); stops on non-convergence | Ported by `freq_from_input` through `Geometry.optimize` |
+| `runners/vibrations.rs:117-131` | A final SCF at the optimized geometry | Ported by `freq_from_input` |
+| `runners/spectroscopy.rs:180-203` | IR after the Hessian and frequencies | Ported by `freq_from_input` in the same order |
 | `input/parser.rs:104-111`, `input/types.rs:253-255` | `temperature` (298.15 K), `pressure` (1 atm), `symmetry_number`/`sigma` (1) | `thermochemistry` has the same defaults (`temperature`, `P_atm`, `symmetry_number`) |
 | `system/units.rs:39-68`, `:132-144` | Standard atomic weights H–Zn; a ghost (`Bq`) gets its element's mass | Deviates for ghosts: `masses` throws. The weights equal `Units.element(Z).mass_average` for H, Li, B, C, N, O, Mg, Si, S, Cl, Ca, Ti, Fe, Cu, Zn; they differ in the last digits for He, Be, F, Ne, Na, Al, P, Ar, K, Sc, V, Cr, Mn, Co, Ni (Ar: 39.948 against 39.95) |
 
