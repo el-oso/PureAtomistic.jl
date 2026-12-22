@@ -818,4 +818,8 @@ QuantumEngine.Embedding.ONIOMPartition
 QuantumEngine.Embedding.LinkAtom
 QuantumEngine.Embedding.model_molecule
 QuantumEngine.Embedding.oniom_gradient!
+QuantumEngine.Embedding.bsse_from_input
+QuantumEngine.Embedding.oniom_from_input
+QuantumEngine.Embedding.oniom_optimize_from_input
+QuantumEngine.Embedding.ONIOMResult
 ```

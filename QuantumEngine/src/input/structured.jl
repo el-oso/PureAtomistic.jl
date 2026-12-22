@@ -12,6 +12,7 @@ const TOP_KEYS = [
     "pbc", "k_grid", "kpoints", "k_path", "use_dmft", "dmft", "solvation", "oniom", "tddft", "exports", "f12",
     "f12_gamma", "gamma", "f12_model", "geometry", "atoms", "unit", "irc_step_size", "irc_step",
     "irc_max_points", "irc_points", "irc_direction", "constraints", "bomd",
+    "fragments", "fragment_charges", "fragment_multiplicities",
 ]
 const TASK_KEYS = ["mode"]
 const SCF_KEYS = [
@@ -252,6 +253,7 @@ function parse_structured(
     _irc(w, d, doc)
     _bomd(w, d, doc)
     _constraints(w, d, doc)
+    _fragments(w, d, doc)
     inp = _input(d, on)
     return ParsedInput(_finalize_input(inp; source = w.source, lenient, warnings = w.warnings, sites = w.sites), w.warnings)
 end
@@ -541,6 +543,39 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
         model = PCM, epsilon = isnothing(e) ? 78.39 : e, radii_scaling = isnothing(r) ? 1.2 : r, grid_order, surface, switching,
     )
     return nothing
+end
+
+# `fragments`, a list of lists of 0-based atom indices, with one charge and one multiplicity per fragment. No oracle reads them, so a value of
+# another kind is an error in lenient mode too.
+function _fragments(w::_Walk, d::_InputDraft, doc::_At)
+    a = _at(doc, "fragments")
+    if _slist(w, a)
+        fragments = Vector{Int}[]
+        for k in 1:length(a.node.items)
+            part = _item(a, k)
+            part.node.kind == ArrayNode ||
+                throw(InputError(w.source, 0, @msg("$(part.path): expected a list, got $(_kind_word(part.node.kind))")))
+            push!(fragments, Int[_fragment_atom(w, _item(part, j)) for j in 1:length(part.node.items)])
+        end
+        d.fragments = fragments
+    end
+    a = _at(doc, "fragment_charges")
+    _slist(w, a) && (d.fragment_charges = Int[_fragment_value(w, _item(a, k)) for k in 1:length(a.node.items)])
+    a = _at(doc, "fragment_multiplicities")
+    _slist(w, a) && (d.fragment_multiplicities = Int[_fragment_value(w, _item(a, k)) for k in 1:length(a.node.items)])
+    return nothing
+end
+
+function _fragment_value(w::_Walk, a::_At)
+    a.node.kind == IntNode || throw(InputError(w.source, 0, @msg("$(a.path): expected an integer, got $(_kind_word(a.node.kind))")))
+    return a.node.i
+end
+
+# The 1-based atom index of the 0-based one of the file.
+function _fragment_atom(w::_Walk, a::_At)
+    x = _fragment_value(w, a)
+    0 <= x < typemax(Int) || throw(InputError(w.source, 0, @msg("$(a.path): expected an atom index (an integer ≥ 0), got $(x)")))
+    return x + 1
 end
 
 # `oniom`: given at all, it asks for an ONIOM calculation.

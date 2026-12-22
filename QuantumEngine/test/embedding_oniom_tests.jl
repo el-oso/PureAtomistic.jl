@@ -155,9 +155,9 @@ end
     using OffsetArrays: OffsetArray
     mol = methanol()
     @test_throws "embedding: the ONIOM model has no atoms" ONIOMPartition(mol, Int[])
-    @test_throws "embedding: the ONIOM model names atom 7, the molecule has atoms 1 to 6" ONIOMPartition(mol, [2, 7])
+    @test_throws "embedding: the ONIOM model names atom 7 (counted from 1), the molecule has 6 atoms" ONIOMPartition(mol, [2, 7])
     @test_throws "embedding: the ONIOM model names atom 0" ONIOMPartition(mol, [0])
-    @test_throws "embedding: the ONIOM model names atom 2 twice" ONIOMPartition(mol, [2, 3, 2])
+    @test_throws "embedding: the ONIOM model names atom 2 (counted from 1) twice" ONIOMPartition(mol, [2, 3, 2])
     @test_throws "embedding: the ONIOM model system has 10 electrons, which cannot have multiplicity 2" ONIOMPartition(mol, [2, 3]; multiplicity = 2)
     @test_throws "embedding: the ONIOM model system has 9 electrons, which cannot have multiplicity 1" ONIOMPartition(mol, [2, 3]; charge = 1)
     p = ONIOMPartition(mol, [2, 3])

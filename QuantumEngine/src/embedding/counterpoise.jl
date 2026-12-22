@@ -126,6 +126,19 @@ function _isolated_input(inp::InputFile, f::Fragment)
     end
 end
 
+# Throws what the run `inp` would throw before its first iteration for a method, a reference or a basis set it cannot have; `what`
+# names the run. The parser compares the reference with the multiplicity of the whole system only, and of the `method` line only.
+function _check_run(inp::InputFile, what::String)
+    _check_input_built(inp)
+    inp.method.reference === Input.Restricted && inp.multiplicity != 1 &&
+        throw(ArgumentError(@msg("embedding: $(what) has multiplicity $(inp.multiplicity), and its method asks for a restricted reference")))
+    mol = Input.molecule(inp)
+    build_basis(mol, inp.basis)
+    isnothing(inp.aux_basis) || build_basis(mol, inp.aux_basis)
+    _is_correlated(inp) && frozen_core(mol)
+    return nothing
+end
+
 function _check_fragments(inp::InputFile, fragments::AbstractVector{Fragment})
     n = length(inp.atoms)
     isnothing(inp.oniom) || throw(NotImplemented("14-embedding §ONIOM", "the counterpoise correction of an ONIOM energy is requested"))
@@ -137,8 +150,8 @@ function _check_fragments(inp::InputFile, fragments::AbstractVector{Fragment})
     for (k, f) in enumerate(fragments)
         isempty(f.atoms) && throw(ArgumentError(@msg("embedding: fragment $(k) has no atoms")))
         for a in f.atoms
-            1 <= a <= n || throw(ArgumentError(@msg("embedding: fragment $(k) names atom $(a), the system has atoms 1 to $(n)")))
-            iszero(owner[a]) || throw(ArgumentError(@msg("embedding: atom $(a) is in fragments $(owner[a]) and $(k)")))
+            1 <= a <= n || throw(ArgumentError(@msg("embedding: fragment $(k) names atom $(a) (counted from 1), the system has $(n) atoms")))
+            iszero(owner[a]) || throw(ArgumentError(@msg("embedding: atom $(a) (counted from 1) is in fragments $(owner[a]) and $(k)")))
             owner[a] = k
         end
         charge += f.charge
@@ -147,12 +160,16 @@ function _check_fragments(inp::InputFile, fragments::AbstractVector{Fragment})
         _check_electrons(@msg("fragment $(k)"), sum(a -> inp.atoms[a].Z, f.atoms) - f.charge, f.multiplicity)
     end
     missing_atom = findfirst(iszero, owner)
-    isnothing(missing_atom) || throw(ArgumentError(@msg("embedding: atom $(missing_atom) is in no fragment")))
+    isnothing(missing_atom) || throw(ArgumentError(@msg("embedding: atom $(missing_atom) (counted from 1) is in no fragment")))
     charge == inp.charge ||
         throw(ArgumentError(@msg("embedding: the charges of the fragments sum to $(charge), the system has charge $(inp.charge)")))
     # The spins S_i = u_i/2 of the fragments couple to every S from 2 max S_i − Σ S_i, or 0, to Σ S_i.
     max(0, 2 * most - unpaired) <= inp.multiplicity - 1 <= unpaired ||
         throw(ArgumentError(@msg("embedding: the multiplicities of the fragments cannot couple to the multiplicity $(inp.multiplicity) of the system")))
+    _check_run(inp, "the whole system")
+    for (k, f) in enumerate(fragments)
+        _check_run(_isolated_input(inp, f), @msg("fragment $(k)"))
+    end
     return nothing
 end
 

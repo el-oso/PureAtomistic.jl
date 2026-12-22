@@ -14,6 +14,7 @@ const INP_KEYWORDS = (
     ("scf_convergence", :scf_convergence, 1, 1), ("max_iterations", :max_iterations, 1, 1),
     ("diis_method", :diis_method, 1, 1), ("conv_tol_density", :conv_tol_density, 1, 1),
     ("hubbard_projection", :hubbard_projection, 1, 1),
+    ("fragment_charges", :fragment_charges, 1, -1), ("fragment_multiplicities", :fragment_multiplicities, 1, -1),
     ("diis_reset", :diis_reset, 1, 1), ("diis_reset_threshold", :diis_reset, 1, 1),
     ("damping", :damping, 1, 1), ("smearing", :smearing, 1, 1), ("smear", :smearing, 1, 1),
     ("grid", :grid, 1, 1), ("grid_level", :grid, 1, 1), ("xc_grid", :grid, 1, 1),
@@ -850,6 +851,10 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
     elseif c === :guess_charges || c === :guess_spins
         v = Int[_int_required(st, n, kw, tokens[j]) for j in 2:lastindex(tokens)]
         c === :guess_charges ? (d.guess_charges = v) : (d.guess_spins = v)
+    elseif c === :fragment_charges
+        d.fragment_charges = Int[_int32_required(st, n, kw, tokens[j]) for j in 2:lastindex(tokens)]
+    elseif c === :fragment_multiplicities
+        d.fragment_multiplicities = Int[_uint_required(st, n, kw, tokens[j]) for j in 2:lastindex(tokens)]
     elseif c === :population
         pop = PopulationKind[]
         bad = false

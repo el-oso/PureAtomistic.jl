@@ -16,7 +16,7 @@ type; these are the accepted types:
   `Float64`, `Int`, `String` and `Bool`, and `Dict{Symbol, V}` for `V` one of `Any`, `Float64`, `Int`
   and `String` (a `Symbol` key is an error, as below). The map keeps the dictionary's iteration
   order; a key must be a `String` or `SubString{String}`.
-- a list: `Vector{T}` for `T` one of `Any`, `Float64`, `Int`, `String`, `Bool`, `Vector{Float64}`,
+- a list: `Vector{T}` for `T` one of `Any`, `Float64`, `Int`, `String`, `Bool`, `Vector{Float64}`, `Vector{Int}`,
   `Vector{Any}`, `Dict{String, Any}` and `Dict{Any, Any}`. Write a list of dictionaries of different
   value types as `Any[...]`.
 - a scalar: `Bool`; `Int8`, `Int16`, `Int32`, `Int`, `Int128`, `UInt8`, `UInt16`, `UInt32`, `UInt64`,
@@ -104,6 +104,7 @@ end
     x isa Vector{String} && return _dict_list(x, path, source)
     x isa Vector{Bool} && return _dict_list(x, path, source)
     x isa Vector{Vector{Float64}} && return _dict_lists(x, path, source)
+    x isa Vector{Vector{Int}} && return _dict_lists(x, path, source)
     x isa Vector{Vector{Any}} && return _dict_lists(x, path, source)
     x isa Vector{Dict{String, Any}} && return _dict_maps(x, path, source)
     x isa Vector{Dict{Any, Any}} && return _dict_maps(x, path, source)

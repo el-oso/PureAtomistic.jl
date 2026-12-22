@@ -322,7 +322,8 @@ alias resolution belongs to the basis-set reader. `dos_sigma` is in eV. `guess` 
 guess, `:default`, `:sad`, `:gwh` or `:core`, and `guess_charges` and `guess_spins` the per-atom
 charges and spins of `:sad` (empty: zero on every atom); `bader_method` is the partition of the density into
 atoms, `:near_grid` or `:grid_bader`; these four have no oracle counterpart. `hubbard_projection`
-is `:spherical` or `:cartesian`, the orbitals a Hubbard U acts on; the oracle has the second only. `md` holds the
+is `:spherical` or `:cartesian`, the orbitals a Hubbard U acts on; the oracle has the second only. `fragment_charges` and `fragment_multiplicities` hold one value per fragment, or none, and have no oracle
+counterpart either. `md` holds the
 settings of a molecular-dynamics run ([`MDSpec`](@ref)).
 """
 Base.@kwdef struct InputFile
@@ -404,6 +405,8 @@ Base.@kwdef struct InputFile
     hubbard::Vector{HubbardU} = HubbardU[]
     hubbard_projection::Symbol = :spherical
     fragments::Vector{Vector{Int}} = Vector{Int}[]
+    fragment_charges::Vector{Int} = Int[]
+    fragment_multiplicities::Vector{Int} = Int[]
     guess::Symbol = :default
     guess_charges::Vector{Int} = Int[]
     guess_spins::Vector{Int} = Int[]
@@ -556,6 +559,10 @@ function _check_atom_indices(
     return nothing
 end
 
+# Throws, in lenient mode too, when a list with one value per fragment has another length: no oracle reads these keywords.
+_check_fragment_values(source::AbstractString, name::String, n::Int, fragments::Int) = n == 0 || n == fragments ||
+    throw(InputError(source, 0, @msg("`$(name)` has $(n) values for $(fragments) fragments")))
+
 # Rejects a Hubbard parameter whose symbol `sym` names no element; lenient mode keeps it, as the
 # oracle does. A bare `Bq`, which `element_number` rejects as malformed, is an error in both modes.
 function _check_hubbard_symbol(
@@ -601,6 +608,8 @@ function _finalize_input(
     )
     isempty(inp.atoms) && throw(InputError(source, 0, "no atoms: the input has no geometry block"))
     _check_atom_indices(inp, source, lenient, warnings, sites)
+    _check_fragment_values(source, "fragment_charges", length(inp.fragment_charges), length(inp.fragments))
+    _check_fragment_values(source, "fragment_multiplicities", length(inp.fragment_multiplicities), length(inp.fragments))
     m = inp.method
     if m.reference == Restricted && inp.multiplicity != 1
         reject_or_warn(

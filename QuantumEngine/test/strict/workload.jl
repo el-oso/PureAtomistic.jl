@@ -3946,11 +3946,50 @@ function workload_oniom(io, ::Type{T}) where {T}
     return nothing
 end
 
+# The counterpoise and ONIOM runs of input files, an MP2 layer, and the refusals.
+function workload_embedding_input(io)
+    Em = QuantumEngine.Embedding
+    pair = "basis sto-3g\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nH 5 0 -0.7\nH 5 0 0.7\nend\n"
+    chain = "basis sto-3g\ngeometry angstrom\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\nend\n"
+    layers(high, atoms) = "oniom\nhigh $high\nlow hf\nmodel_atoms $atoms\nend\n"
+    mktempdir() do dir
+        path = joinpath(dir, "a.inp")
+        run(f, text; kw...) = (write(path, text); f(path; kw...))
+        run(Em.bsse_from_input, "run_mode bsse\nmethod hf\nfragments 0,1;2,3\n" * pair)
+        run(Em.bsse_from_input, "run_mode bsse\nmethod uhf\nfragments 0,1;2,3\nfragment_charges 1 -1\nfragment_multiplicities 2 2\n" * pair; output = joinpath(dir, "b.log"))
+        run(Em.oniom_from_input, pair * layers("pbe", "0 1"))
+        run(Em.oniom_from_input, pair * layers("hf", "0 1"); output = joinpath(dir, "b.log"))
+        run(Em.oniom_optimize_from_input, "run_mode opt\n" * chain * layers("mp2", "0 1"))
+        run(Em.oniom_optimize_from_input, "run_mode opt\n" * chain * layers("pbe", "0 1"); output = joinpath(dir, "c.log"))
+        for (f, text) in (
+                (Em.bsse_from_input, pair), (Em.bsse_from_input, "run_mode bsse\n" * pair), (Em.oniom_from_input, pair),
+                (Em.oniom_optimize_from_input, pair * layers("hf", "0 1")), (Em.oniom_from_input, "solvation pcm\n" * pair * layers("hf", "0 1")),
+                (Em.bsse_from_input, "run_mode bsse\nfragments 0,1;2,3\nfragment_charges 1\n" * pair),
+                (QuantumEngine.Input.parse_input, "fragments 0,1;2,3\nfragment_multiplicities 1 1 1\n" * pair),
+            )
+            try
+                run(f, text)
+            catch err
+                err isa Union{ArgumentError, NotImplemented, QuantumEngine.InputError} || rethrow()
+                showerror(io, err)
+            end
+        end
+        QuantumEngine.Input.parse_dict(
+            Dict{String, Any}(
+                "basis" => "sto-3g", "geometry" => [Dict{String, Any}("symbol" => "H", "position" => [0.0, 0.0, z]) for z in (0.0, 2.0)],
+                "fragments" => [[0], [1]], "fragment_charges" => [0, 0], "fragment_multiplicities" => [2, 2], "multiplicity" => 1,
+            )
+        )
+    end
+    return nothing
+end
+
 # The counterpoise energies of a pair of hydrogen molecules with charges and a guess per atom, and the errors.
 function workload_embedding(io)
     Em, In = QuantumEngine.Embedding, QuantumEngine.Input
     workload_oniom(io, Float64)
     workload_oniom(io, Float32)
+    workload_embedding_input(io)
     atoms = [Atom("H", [x, 0.0, z]) for x in (0.0, 4.0) for z in (-0.7, 0.7)]
     inp = In.InputFile(;
         atoms, basis = "sto-3g", point_charges = [PointCharge(0.5, SVector(0.0, 3.0, 1.0))], guess = :sad, guess_charges = zeros(Int, 4), guess_spins = zeros(Int, 4),

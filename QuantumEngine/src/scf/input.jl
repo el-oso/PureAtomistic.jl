@@ -103,7 +103,7 @@ function _check_input_built(inp::Input.InputFile)
         throw(NotImplemented("16-gpu", @msg("compute mode $(Symbol(inp.compute_mode)) is requested; only CPU is built")))
     inp.lattice === nothing || throw(NotImplemented("15-planewaves", "a periodic lattice is requested"))
     inp.use_f12 && throw(NotImplemented("22 coupled-cluster extensions", "an explicitly correlated method is requested"))
-    inp.oniom === nothing || throw(NotImplemented("14-embedding §ONIOM", "an ONIOM calculation is requested"))
+    inp.oniom === nothing || throw(NotImplemented("14-embedding §ONIOM", "an ONIOM calculation is requested; Embedding.oniom_from_input and oniom_optimize_from_input run it"))
     inp.zora && throw(NotImplemented("99-open-questions §Q-SCOPE", "a ZORA calculation is requested; ZORA is deferred until after the core steps"))
     return nothing
 end

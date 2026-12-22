@@ -293,6 +293,7 @@ The values are those of the field of `InputFile` named in the last column. Notat
 | `hubbard_projection` | `spherical` (the default) or `cartesian` (the oracle's form): the orbitals a Hubbard U acts on, an addition to the oracle's keywords | `hubbard_projection` |
 | `hubbard`; `cell`; `pbc`; `oniom` | none, then the block | `hubbard`; `lattice`; `pbc`; `oniom` |
 | `fragments` | fragments on the line, or none and a block | `fragments` |
+| `fragment_charges`; `fragment_multiplicities` | one `Int` per fragment; one `Int ≥ 0` per fragment; additions to the oracle's keywords | `fragment_charges`; `fragment_multiplicities` |
 
 `accepted_keywords()` lists every keyword and alias.
 
@@ -347,6 +348,7 @@ listed is converted.
 | `irc_step_size`, `irc_step`; `irc_max_points`, `irc_points`; `irc_direction` | number; integer ≥ 0; a direction word | `irc_step_size`; `irc_max_points`; `irc_direction` |
 | `bomd` | a map of `time_step`, `thermostat_tau` or `relaxation_time`, `temperature` (numbers), `max_steps`, `thermostat_chain_length`, `md_seed` (integers ≥ 0), `thermostat` (a thermostat word of `.inp`), `remove_drift` (Boolean) and `trajectory_file` (string); an unknown thermostat is an error in both modes | `md`; `temperature` |
 | `constraints` | a list of `{freeze_atom: i}`, `{freeze_bond: [i, j], target}`, `{freeze_angle: [i, j, k], target}`, 0-based; a bond target in bohr, an angle target in degrees | `constraints` (1-based, radians) |
+| `fragments`; `fragment_charges`, `fragment_multiplicities` | a list of lists of atom indices, 0-based; a list of integers, one per fragment. Additions: the oracle reads no fragments from structured input, and a value of another kind is an error in lenient mode too | `fragments` (1-based); `fragment_charges`, `fragment_multiplicities` |
 | `f12` | Boolean, or a map of `gamma` or `f12_gamma` (number) and `model` or `approximation` (string), which turns F12 on | `use_f12`, `f12_gamma`, `f12_model` |
 | `f12_gamma`, `gamma`; `f12_model` | number, which needs F12; string | `f12_gamma`; `f12_model` |
 | `scf.max_iter` (fallback `max_iterations`); `scf.conv_energy` (fallback `scf_convergence`) | integer ≥ 0; number | `max_iterations`; `scf_convergence` |

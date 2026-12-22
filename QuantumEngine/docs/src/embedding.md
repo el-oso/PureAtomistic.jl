@@ -94,6 +94,44 @@ action on the links cancels only as far as the two methods agree on the density 
 charges of the atoms outside it (mechanical embedding). Layers in a solvent throw `NotImplemented`: a separate cavity for the model
 system, link atoms included, has no published basis.
 
+## Input files
+
+[`bsse_from_input`](@ref QuantumEngine.Embedding.bsse_from_input) runs a file of the run mode `bsse`. Atom indices are 0-based in files;
+`fragment_charges` and `fragment_multiplicities` can be left out for neutral singlets.
+
+```
+run_mode bsse
+method rhf
+basis 6-31g
+fragments 0;1
+fragment_charges 1 -1
+fragment_multiplicities 1 1
+geometry bohr
+Li 0 0 0
+F 0 0 2.955
+end
+```
+
+[`oniom_from_input`](@ref QuantumEngine.Embedding.oniom_from_input) (run mode `sp`) and
+[`oniom_optimize_from_input`](@ref QuantumEngine.Embedding.oniom_optimize_from_input) (run mode `opt`) run a file with an `oniom` block:
+
+```
+run_mode opt
+basis 6-31g
+oniom
+high pbe0
+low hf
+model_atoms 1 2
+end
+geometry angstrom
+...
+end
+```
+
+A single point takes every method [`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input) runs as a layer; an optimization the methods with
+a gradient. Its `energy` is that of the three runs, whose components the log lists with 12 decimals. The `method` line of the
+input is not read by either.
+
 ## The oracle's code
 
 This section records what the oracle's embedding code does at 8871d5f1, the commit of every stored

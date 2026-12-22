@@ -67,7 +67,7 @@ export ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_spa
 export PRFOWorkspace, prfo_step!, bofill_update!
 export SaddleResult, saddle_point, lst_maximum
 export IRCWorkspace, irc_step!, IRCQuadraticWorkspace, irc_quadratic_step!, IRCResult, irc, write_irc_xyz, write_irc_csv
-public _with_input_evaluator
+public _with_input_evaluator, _with_mp2_evaluator
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

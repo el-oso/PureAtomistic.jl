@@ -50,8 +50,8 @@ function ONIOMPartition(
     n = length(atoms)
     model = Int[]
     for a in model_atoms
-        1 <= a <= n || throw(ArgumentError(@msg("embedding: the ONIOM model names atom $(Int(a)), the molecule has atoms 1 to $(n)")))
-        a in model && throw(ArgumentError(@msg("embedding: the ONIOM model names atom $(Int(a)) twice")))
+        1 <= a <= n || throw(ArgumentError(@msg("embedding: the ONIOM model names atom $(Int(a)) (counted from 1), the molecule has $(n) atoms")))
+        a in model && throw(ArgumentError(@msg("embedding: the ONIOM model names atom $(Int(a)) (counted from 1) twice")))
         push!(model, a)
     end
     isempty(model) && throw(ArgumentError("embedding: the ONIOM model has no atoms"))
@@ -74,7 +74,7 @@ function ONIOMPartition(
         end
         electrons += length(cut)
         length(cut) > 1 && log_warning(
-            logger, @msg("embedding: the ONIOM model cuts $(length(cut)) bonds of atom $(m) ($(M.symbol)), to atoms $(_index_list(cut)); at most one cut bond per atom is advised")
+            logger, @msg("embedding: the ONIOM model cuts $(length(cut)) bonds of atom $(m) ($(M.symbol)), to atoms $(_index_list(cut)) (counted from 1); at most one cut bond per atom is advised")
         )
     end
     _check_electrons("the ONIOM model system", electrons, Int(multiplicity))
