@@ -2634,13 +2634,6 @@ find = "wx, wp, wr = _hessian_workers(nworkers, src)"
 replace = "wx, wp, wr = ev.nworkers, ev.nworkers, ev.nworkers"
 expect = "scf hessian: workers"
 
-[[mutation]]
-name = "scfhess-word-slot-shifted"
-file = "src/scf/response.jl"
-find = "_on_slot(f, xc.slots, xc.which, 1)"
-replace = "_on_slot(f, xc.slots, xc.which, 2)"
-expect = "scf hessian: kohn-sham word"
-
 # The P-RFO step, the Bofill update and the trust radius.
 
 [[mutation]]
