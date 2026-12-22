@@ -11,4 +11,4 @@ PureMLIP = {path = "../.."}
 [compat]
 CoverageTools = "1.4"
 KernelAbstractions = "0.10"
-StrictMode = "0.5.21"
+StrictMode = "0.5.26"
