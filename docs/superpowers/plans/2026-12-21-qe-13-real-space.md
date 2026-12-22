@@ -179,6 +179,10 @@ Task 3b: complete (2026-12-22; "Add the basin Lagrangian as a surface flux").
 
 Task 3c: complete (2026-12-22; "Integrate core densities exactly in basin populations").
 
+**Task 3d (coordinator, 2026-12-22): `λ` from the corrected population.** For `:near_grid`, `λ(A) = N(A) − ½ Σ_{B≠A} δ(A, B)` with the corrected `N(A)`; a density that is not one determinant is refused. `:grid_bader` keeps the raw `λ`, for parity. Cl in HCl/6-31G at 0.15 bohr: 71.52 raw, 16.63 from the population.
+
+Task 3d: complete (2026-12-22; "Take the localization index from the corrected population").
+
 ### Task 4: ELF
 
 **Files:** `src/analysis/elf.jl`, `test/analysis_elf_tests.jl`.
