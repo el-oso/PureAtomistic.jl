@@ -18,7 +18,7 @@ the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`)
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
 `HFBuilder` on exact J and K, an `RIBuilder` on density-fitted ones) with
 `fock!`, `exact_exchange` and `on_iteration!`; the Kohn–Sham method `KohnSham`, whose builder is a `KSBuilder`; the method decorators `WithField`, whose builder is a
-`FieldBuilder`, and `WithHubbard`, whose builder is a `HubbardBuilder`; and the run: the mixing schedule and damping `mix!`,
+`FieldBuilder`, `WithHubbard`, whose builder is a `HubbardBuilder`, and `WithSolvation`, whose builder is a `SolvationBuilder`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
 unrestricted, with the stability analysis of a converged Hartree–Fock result `stability`
@@ -48,7 +48,8 @@ using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, carte
 using ..Integrals.Special: erfc
 import ..DFT
 using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
-using ..Integrals: MDEngine, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
+using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!
+using ..Integrals: MDEngine, PotentialWorkspace, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
     dipole, hermite_E!, hermite_index, hermite_R!, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
@@ -64,6 +65,7 @@ include("diis.jl")
 include("fock.jl")
 include("decorators.jl")
 include("kohn_sham.jl")
+include("solvation.jl")
 include("stabilize.jl")
 include("rohf.jl")
 include("sad.jl")
@@ -83,6 +85,12 @@ public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_pla
 # The free-atom densities, which `Analysis` builds promolecular densities from.
 public atomic_densities
 
+# The options of an evaluator with its own worker count and memory limit.
+public _with_resources
+
+# The builder that carries the solvent of a converged run to its gradient.
+public _with_continuum
+
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin
 export rohf_fock!, rohf_gradient!, energy_weighted_density!
@@ -93,7 +101,7 @@ export lowdin_orthogonalizer!, roothaan!, occupations!, density!
 export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, SADGuess, ground_state_configuration, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
-export WithField, FieldBuilder, WithHubbard, HubbardBuilder
+export WithField, FieldBuilder, WithHubbard, HubbardBuilder, WithSolvation, SolvationOptions, SolvationBuilder
 export KohnSham, KohnShamWord, KSBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf

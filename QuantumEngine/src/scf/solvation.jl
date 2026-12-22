@@ -1,0 +1,224 @@
+# The solvation decorator of a method: a polarizable continuum around the molecule.
+
+"""
+    SolvationOptions(; model = :none, epsilon = 78.39, cavity = CavityOptions())
+
+The solvation model of [`WithSolvation`](@ref): `model` is `:none` or `:cpcm`, the conductor-like
+polarizable continuum [`CPCM`](@ref QuantumEngine.Solvation.CPCM) of relative permittivity `epsilon`
+(above 1; `Inf` for a conductor) outside the cavity described by
+[`cavity`](@ref QuantumEngine.Solvation.CavityOptions). Throws an `ArgumentError` for another model or
+an `epsilon` that is not above 1.
+"""
+struct SolvationOptions
+    model::Symbol
+    epsilon::Float64
+    cavity::CavityOptions
+    function SolvationOptions(model::Symbol, epsilon::Real, cavity::CavityOptions)
+        model === :none || model === :cpcm ||
+            throw(ArgumentError(@msg("solvation: the model must be :none or :cpcm, got :$(model)")))
+        epsilon > 1 ||
+            throw(ArgumentError(@msg("solvation: epsilon must be above 1 (Inf for a conductor), got $(Float64(epsilon))")))
+        return new(model, epsilon, cavity)
+    end
+end
+SolvationOptions(; model::Symbol = :none, epsilon::Real = 78.39, cavity::CavityOptions = CavityOptions()) =
+    SolvationOptions(model, epsilon, cavity)
+
+"""
+    WithSolvation(method::AbstractMethod, options::SolvationOptions)
+
+`method` in the continuum solvent of `options`. In every iteration its builder solves for the surface
+charges in the potential of the nuclei, the external point charges and the total density, adds
+[`solvation_fock!`](@ref QuantumEngine.Solvation.solvation_fock!)'s matrix to the Fock matrix of every
+spin channel and reports the energy `solvation = ½ q·V`. With `model = :none` a run is `==` to that of
+`method`. Throws an `ArgumentError` for a `method` that is in a solvent already.
+"""
+struct WithSolvation{M <: AbstractMethod} <: AbstractMethod
+    method::M
+    options::SolvationOptions
+    function WithSolvation(method::AbstractMethod, options::SolvationOptions)
+        _is_solvated(method) && throw(ArgumentError("scf: WithSolvation needs a method that is not in a solvent already"))
+        return new{typeof(method)}(method, options)
+    end
+end
+
+_is_solvated(::AbstractMethod) = false
+_is_solvated(m::Union{WithField, WithHubbard}) = _is_solvated(m.method)
+_is_solvated(::WithSolvation) = true
+
+"""
+    SolvationBuilder{T,B} <: AbstractFockBuilder{T}
+
+The builder of a [`WithSolvation`](@ref) method: the builder `inner` of the wrapped method, the basis
+set `bs`, the molecule `mol`, the continuum `pcm` and the workspace `ws` of its potential integrals, each a
+vector of one element, or of none for `model = :none`, and the scratch `P` of the total density and `G` of the
+solvent's matrix. [`fock_builder`](@ref) makes one; `close` closes `inner` and `ws`.
+"""
+struct SolvationBuilder{T <: AbstractFloat, B <: AbstractFockBuilder{T}} <: AbstractFockBuilder{T}
+    inner::B
+    bs::BasisSet{T}
+    mol::Molecule{Float64, Vector{Atom{Float64}}}
+    pcm::Vector{CPCM{T}}
+    ws::Vector{PotentialWorkspace{T}}
+    P::Matrix{T}
+    G::Matrix{T}
+    SolvationBuilder{T, B}(inner, bs, mol, pcm, ws, P, G) where {T, B} = new{T, B}(inner, bs, mol, pcm, ws, P, G)
+end
+
+_molecule64(mol::Molecule{Float64, Vector{Atom{Float64}}}) = mol
+function _molecule64(mol::Molecule)
+    atoms = Atom{Float64}[]
+    for a in mol.atoms
+        push!(atoms, Atom{Float64}(a.Z, a.symbol, a.position, a.ghost, a.mass))
+    end
+    charges = PointCharge{Float64}[PointCharge{Float64}(c.charge, c.position) for c in mol.point_charges]
+    return Molecule(atoms; mol.charge, mol.multiplicity, point_charges = charges)
+end
+
+# The continuum of `m` around `mol` and its workspace, and the workers left to the inner builder: all of
+# them when the integrals are in core, else the two share `nworkers − 1` threads, as the pools of a
+# density-fitting builder do.
+function _continuum(m::WithSolvation, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int) where {T}
+    m.options.model === :none && return CPCM{T}[], PotentialWorkspace{T}[], nworkers
+    pcm = CPCM(build_cavity(mol, m.options.cavity, T), m.options.epsilon; nworkers)
+    npacked = bs.nao * (bs.nao + 1) ÷ 2
+    in_core = npacked * length(pcm.q) * sizeof(T) <= memory_limit_bytes
+    w = in_core ? nworkers : cld(nworkers + 1, 2)
+    ws = solvation_workspace(pcm, bs; nworkers = w, memory_limit_bytes)
+    return [pcm], [ws], in_core ? nworkers : nworkers + 1 - w
+end
+
+# The builder of the gradient of a converged run of `m`: the continuum around the given inner builder. Nothing
+# is computed in advance; a Fock build computes the integrals as it goes. Closes `inner` when it throws.
+function _with_continuum(m::WithSolvation, inner::AbstractFockBuilder{T}, bs::BasisSet{T}, mol::Molecule) where {T}
+    m.options.model === :none && return _solvation_builder(inner, bs, mol, CPCM{T}[], PotentialWorkspace{T}[])
+    try
+        pcm = CPCM(build_cavity(mol, m.options.cavity, T), m.options.epsilon)
+        return _solvation_builder(inner, bs, mol, [pcm], [solvation_workspace(pcm, bs; memory_limit_bytes = 0)])
+    catch err
+        _close_after(inner, err)
+        rethrow()
+    end
+end
+
+function _solvation_builder(inner::B, bs::BasisSet{T}, mol::Molecule, pcm, ws) where {T, B}
+    n = isempty(pcm) ? 0 : bs.nao
+    return SolvationBuilder{T, B}(inner, bs, _molecule64(mol), pcm, ws, zeros(T, n, n), zeros(T, n, n))
+end
+
+"""
+    fock_builder(m::WithSolvation, ref, bs::BasisSet{T}, mol, S, H; nworkers, memory_limit_bytes, kw...) -> SolvationBuilder{T}
+
+The continuum around `mol`, its potential integrals, and the builder of `m.method`, wrapped. The
+integrals are kept when they fit `memory_limit_bytes`; they are then computed before the inner builder
+opens a pool, and both use `nworkers` threads. Above the limit they are computed in every iteration, and
+the workers are split between them and the inner builder. Throws the errors of
+[`build_cavity`](@ref QuantumEngine.Solvation.build_cavity) and [`CPCM`](@ref QuantumEngine.Solvation.CPCM).
+"""
+function fock_builder(
+        m::WithSolvation, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix;
+        nworkers::Int, memory_limit_bytes::Int, kw...
+    ) where {T <: AbstractFloat}
+    pcm, ws, w = _continuum(m, bs, mol, nworkers, memory_limit_bytes)
+    inner = try
+        fock_builder(m.method, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes, kw...)
+    catch err
+        isempty(ws) || _close_after(ws[1], err)
+        rethrow()
+    end
+    return _solvation_builder(inner, bs, mol, pcm, ws)
+end
+
+_check_builder(m::WithSolvation, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int) =
+    _check_builder(m.method, bs, nworkers, memory_limit_bytes, max_occupied)
+
+function _state_builder(
+        m::WithSolvation, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
+    ) where {F, G}
+    pcm, ws, w = _continuum(m, bs, mol, o.nworkers, o.memory_limit_bytes)
+    inner = try
+        _state_builder(m.method, ref, bs, mol, S, H, _with_resources(o, w, o.memory_limit_bytes), maxocc, boys, boys_eri, logger)
+    catch err
+        isempty(ws) || _close_after(ws[1], err)
+        rethrow()
+    end
+    return _solvation_builder(inner, bs, mol, pcm, ws)
+end
+
+_densities(b::SolvationBuilder) = _densities(b.inner)
+
+function Base.close(b::SolvationBuilder)
+    try
+        close(b.inner)
+    finally
+        isempty(b.ws) || close(b.ws[1])
+    end
+    return nothing
+end
+
+function park!(b::SolvationBuilder)
+    park!(b.inner)
+    isempty(b.ws) || park!(b.ws[1])
+    return nothing
+end
+
+function unpark!(b::SolvationBuilder)
+    unpark!(b.inner)
+    isempty(b.ws) || unpark!(b.ws[1])
+    return nothing
+end
+
+exact_exchange(b::SolvationBuilder) = exact_exchange(b.inner)
+
+# `A += B` of two matrices with the same axes.
+function _accumulate!(A::Matrix, B::Matrix)
+    for i in eachindex(A, B)
+        A[i] += B[i]
+    end
+    return nothing
+end
+
+on_iteration!(b::SolvationBuilder, F, S, iter::Int) = on_iteration!(b.inner, F, S, iter)
+
+"""
+    fock!(F, b::SolvationBuilder{T}, P, C, occ) -> EnergyComponents{T}
+
+`fock!` of the inner builder, then the solvent's matrix of the total density `Σ_σ P_σ`, on the densities
+as the inner builder converted them to `T`, added to every `F_σ`. The `solvation` term is the inner
+builder's plus `½ q·V`; the other terms are the inner builder's. Throws the errors of the inner
+`fock!`, an `ArgumentError` when an `F` shares memory with the builder's scratch, and a
+`DimensionMismatch` when an `F` does not have the axes `1:nao × 1:nao`; nothing is written to `F` when
+it throws. Allocates nothing.
+"""
+function fock!(
+        F::NTuple{N, AbstractMatrix}, b::SolvationBuilder{T}, P::NTuple{N, AbstractMatrix}, C::NTuple{N, AbstractMatrix},
+        occ::NTuple{N, AbstractVector},
+    ) where {N, T}
+    isempty(b.pcm) && return fock!(F, b.inner, P, C, occ)
+    pcm, ws = b.pcm[1], b.ws[1]
+    G, Pt = b.G, b.P
+    for σ in 1:N
+        (Base.mightalias(F[σ], G) || Base.mightalias(F[σ], Pt)) &&
+            throw(ArgumentError("scf: fock! needs F that shares no memory with the builder's scratch"))
+        axes(F[σ]) == axes(G) ||
+            throw(DimensionMismatch(@msg("scf: fock! needs F of axes $(_axes_text(G)), got $(_axes_text(F[σ]))")))
+    end
+    c = fock!(F, b.inner, P, C, occ)
+    Pin = _densities(b)
+    fill!(Pt, zero(T))
+    _accumulate!(Pt, Pin[1])
+    for σ in 2:N
+        _accumulate!(Pt, Pin[σ])
+    end
+    fill!(G, zero(T))
+    solvation = c.solvation + solvation_fock!(G, pcm, b.bs, Pt, b.mol, ws)
+    for σ in 1:N
+        Fσ = F[σ]
+        for (x, i) in zip(G, eachindex(Fσ))
+            Fσ[i] += x
+        end
+    end
+    return EnergyComponents{T}(
+        c.one_electron, c.coulomb, c.exchange, c.xc, c.hubbard, c.vdw, solvation, c.field, c.entropy, c.nuclear,
+    )
+end

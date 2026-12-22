@@ -86,7 +86,7 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    size of a `DensityGuess`, the per-atom checks of a [`SADGuess`](@ref), and the builder's checks
    that need neither `S` nor `H` (its worker count, the memory of its stores and scratch, and the
    threads of its pools; see `fock_builder`), and that `newton_below > 0` goes with an unrestricted
-   or restricted open-shell reference, `HartreeFock` and no smearing (`ArgumentError`). So a configuration that is refused throws before any
+   or restricted open-shell reference, `HartreeFock` (in a solvent or not) and no smearing (`ArgumentError`). So a configuration that is refused throws before any
    integral is computed.
 2. `S` and `H`, when given, are checked to be `nao × nao` and copied through their axes into
    `Matrix{T}`; the missing ones are computed on a `OneElectronWorkspace(bs; nworkers,

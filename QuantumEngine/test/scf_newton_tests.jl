@@ -28,12 +28,12 @@
     its orbitals rotated by `scale` times a fixed rotation: a point near the stable minimum, where
     the Hessian is positive definite. The caller closes it.
     """
-    function perturbed_state(scale = 0.01; ref = UnrestrictedReference())
+    function perturbed_state(scale = 0.01; ref = UnrestrictedReference(), method = HartreeFock(PackedJK()))
         o = SCFOptions(max_iterations = 200, energy_tol = 1.0e-10, commutator_tol = 1.0e-8, density_tol = 1.0e-9)
         cation = Molecule(
             [Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 1.43, 1.1]), Atom("H", [0.0, -1.43, 1.1])]; charge = 1, multiplicity = 2,
         )
-        st = SCFState(ref, cation, build_basis(cation, "sto-3g"), HartreeFock(PackedJK()); options = o)
+        st = SCFState(ref, cation, build_basis(cation, "sto-3g"), method; options = o)
         SCF.resume_scf(st)
         ws, g = newton_point(st)
         κ = scale .* sin.(1.0:length(g))
@@ -171,4 +171,33 @@ end
     @test_throws "scf: newton_below with smearing = :fermi_dirac is not defined" SCFState(
         UnrestrictedReference(), oh, bs, m; options = SCFOptions(newton_below = 0.1, smearing = :fermi_dirac, smearing_width = 0.01),
     )
+end
+
+# In a solvent the Hessian product holds the response of the surface charges: it is the second derivative
+# of the solvated energy, and the one without that response is not.
+@testitem "newton: hessian in a solvent" setup = [NewtonRef] begin
+    using QuantumEngine.SCF: SCF, UnrestrictedReference, RestrictedOpenReference, HartreeFock, PackedJK, WithSolvation, SolvationOptions, orbital_hessian_product!
+    using LinearAlgebra: dot
+    method = WithSolvation(HartreeFock(PackedJK()), SolvationOptions(; model = :cpcm))
+    for ref in (UnrestrictedReference(), RestrictedOpenReference())
+        st = perturbed_state(0.05; ref, method)
+        ws, g = newton_point(st)
+        κ = sin.(1.0:length(g))
+        X = SCF._newton_generators(st, ws, κ)
+        E(h) = energy_along(st, X, h)
+        h = 1.0e-3
+        δE = 100 * eps() * abs(E(0.0))
+        q = dot(κ, orbital_hessian_product!(zeros(length(g)), ws, κ))
+        D2(h) = (E(h) - 2E(0.0) + E(-h)) / h^2
+        bound = 2 * (abs(D2(2h) - D2(h)) / 3 + 4δE / h^2)
+        @test abs(q - D2(h)) <= bound
+        # The response is far above the bound: without it the product fails the comparison.
+        fill!(only(st.builder.pcm).factor, 0)
+        for i in axes(only(st.builder.pcm).factor, 1)
+            only(st.builder.pcm).factor[i, i] = 1.0e12
+        end
+        only(st.builder.pcm).pivots .= eachindex(only(st.builder.pcm).pivots)
+        @test abs(dot(κ, orbital_hessian_product!(zeros(length(g)), ws, κ)) - q) > 10 * bound
+        close(st)
+    end
 end

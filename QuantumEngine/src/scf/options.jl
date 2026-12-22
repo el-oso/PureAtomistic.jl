@@ -239,3 +239,10 @@ The eigenvalue threshold of the overlap matrix of a basis of size `n` whose larg
 symmetric eigensolve in `T`.
 """
 overlap_tol(::Type{T}, n::Integer, λmax; tol::Real = 1.0e-10) where {T <: AbstractFloat} = max(T(tol), T(n) * eps(T) * T(λmax))
+
+# `o` with another worker count and memory limit; every other field is kept.
+function _with_resources(o::SCFOptions{T}, nworkers::Int, memory_limit_bytes::Int) where {T}
+    (nworkers == o.nworkers && memory_limit_bytes == o.memory_limit_bytes) && return o
+    vals = map(f -> f === :nworkers ? nworkers : f === :memory_limit_bytes ? memory_limit_bytes : getfield(o, f), fieldnames(SCFOptions{T}))
+    return SCFOptions{T}(vals...)
+end

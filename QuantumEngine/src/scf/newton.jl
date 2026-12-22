@@ -25,6 +25,8 @@ _check_newton(::AbstractReference, ::AbstractMethod, o::SCFOptions) =
         @msg("scf: newton_below = $(Float64(o.newton_below)) needs an UnrestrictedReference or RestrictedOpenReference with HartreeFock")
     )
 )
+# The solvent's response to a change of the density is linear, so a solvated Hartree–Fock run has the same step.
+_check_newton(ref::NewtonReference, m::WithSolvation{<:HartreeFock}, o::SCFOptions) = _check_newton(ref, m.method, o)
 function _check_newton(::NewtonReference, ::HartreeFock, o::SCFOptions)
     (iszero(o.newton_below) || o.smearing === :none) ||
         throw(ArgumentError(@msg("scf: newton_below with smearing = :$(o.smearing) is not defined: the orbital rotations assume occupations of 0 and 1")))
@@ -63,6 +65,19 @@ function _orbital_gradient!(g::Vector{T}, ws::ROHFStabilityWorkspace{T}, ::NTupl
         end
     end
     return g
+end
+
+# The solvent responds to the density of either spin as the Coulomb matrix does, so its response is a part of J.
+function _response_jk!(ws::StabilityWorkspace{T, 2}, b::SolvationBuilder{T}) where {T}
+    _response_jk!(ws, b.inner)
+    isempty(b.pcm) && return nothing
+    pcm, pws = b.pcm[1], b.ws[1]
+    for σ in 1:2
+        fill!(b.G, zero(T))
+        solvation_response!(b.G, pcm, b.bs, ws.D[σ], pws)
+        _accumulate!(ws.J[σ], b.G)
+    end
+    return nothing
 end
 
 # The workspace of the Hessian products at the orbitals of `st`, whose density has the Fock matrices `st.F`.
