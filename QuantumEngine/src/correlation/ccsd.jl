@@ -534,7 +534,7 @@ function ccsd(
 end
 
 ccsd(::SCFResult{UnrestrictedReference}, mo; frozen::FrozenCore, kwargs...) =
-    throw(NotImplemented("22-open-shell-cc", "CCSD of an unrestricted reference is requested"))
+    throw(NotImplemented("22 coupled-cluster extensions", "CCSD of an unrestricted reference is requested"))
 
 ccsd(::SCFResult{RestrictedOpenReference}, mo; frozen::FrozenCore, kwargs...) = _no_restricted_open("closed-shell CCSD")
 

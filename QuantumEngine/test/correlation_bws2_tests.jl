@@ -264,10 +264,11 @@ end
 end
 
 @testitem "bws2: small systems and errors" setup = [Fixtures, BWS2Ref] begin
+    using OffsetArrays: OffsetArray
     using LinearAlgebra: Diagonal
     using Random: Xoshiro
     using QuantumEngine.SCF: run_scf, RestrictedReference, RestrictedOpenReference, HartreeFock, PackedJK
-    using QuantumEngine.Correlation: FrozenCore, BWS2Workspace, bws2, _bws2
+    using QuantumEngine.Correlation: FrozenCore, MOIntegrals, BWS2Workspace, bws2, _bws2
     # No virtual orbital: zero energies.
     e = solve(zeros(0, 2, 3), Matrix(Diagonal([-1.0, -0.5])), zeros(0))[1]
     @test iszero(e.E_corr) && iszero(e.E_mp2) && iszero(e.shift_max)
@@ -287,6 +288,9 @@ end
 
     @test_throws "correlation: the smallest virtual-occupied gap is -0.7 Ha; it must be positive" solve(ov, F, [-1.2, 0.5, 0.9, 1.4])
     @test_throws "correlation: nworkers must be ≥ 1, got 0" BWS2Workspace{Float64}(ints(ov); nworkers = 0)
+    shifted(x) = OffsetArray(x, -1, -1, -1)
+    off = MOIntegrals(shifted(ov), shifted(zeros(0, 0, 0)), shifted(zeros(0, 0, 0)))
+    @test_throws "offset arrays are not supported" _bws2(BWS2Workspace{Float64}(off), (off.ov, off.ov), :bws2, 1.0e-12, 50)
     @test_throws "correlation: the α and β integrals have 6 and 5 auxiliary functions" BWS2Workspace{Float64}((ints(ov), ints(ov[:, :, 1:5])))
     mol = Fixtures.h2()
     bs = build_basis(mol, "sto-3g")

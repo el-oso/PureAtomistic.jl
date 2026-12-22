@@ -14,7 +14,7 @@
     ctx = RIContext(bs, build_basis(mol, "def2-universal-jkfit"))
     fc = frozen_core(mol)
     # The input runs a new workspace on the result it hands out: at most a few roundings apart; the log has 10 decimals.
-    same(a, b) = isapprox(a, b; rtol = 1.0e-10)
+    same(a, b) = isapprox(a, b; rtol = 8 * eps())
     printed(a, b) = abs(a - b) <= 0.5001e-10
     for (m, blocks, solvent) in ((RPA, (:ov,), false), (RPA, (:ov,), true), (BWS2, (:ov,), true), (CCSD, (:ov, :oo, :vv), false), (CCSD_T, (:ov, :oo, :vv), false))
         s, r, log = run_input(mk(mol; basis = "sto-3g", method = spec(m), scf_convergence = 1.0e-10, (solvent ? (; solvation = SolvationSpec(; model = PCM)) : (;))...))

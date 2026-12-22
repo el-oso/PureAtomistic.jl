@@ -73,7 +73,7 @@ end
 end
 
 @testitem "input: dmft" setup = [Fixtures, InputRef] begin
-    expect_section(() -> run_input(mk(Fixtures.h2(); use_dmft = true)), "09-post-hf §DMFT")
+    expect_section(() -> run_input(mk(Fixtures.h2(); use_dmft = true)), "25 DMFT and IQA")
 end
 
 @testitem "input: admm" setup = [Fixtures, InputRef] begin
@@ -438,7 +438,7 @@ end
 @testitem "input: unbuilt F12, ZORA and ONIOM" setup = [Fixtures, InputRef] begin
     using QuantumEngine.Input: ONIOMSpec, MethodSpec, HF, AutoReference
     h2 = Fixtures.h2()
-    expect_section(() -> run_input(mk(h2; use_f12 = true)), "09-post-hf §F12")
+    expect_section(() -> run_input(mk(h2; use_f12 = true)), "22 coupled-cluster extensions")
     expect_section(() -> run_input(mk(h2; zora = true)), "99-open-questions §Q-SCOPE")
     spec = MethodSpec(HF, AutoReference, (0, 0), 0.0)
     expect_section(() -> run_input(mk(h2; oniom = ONIOMSpec(spec, spec, [1], nothing, nothing))), "14-embedding §ONIOM")

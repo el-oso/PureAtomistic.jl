@@ -11,6 +11,7 @@ items = [
     "bws2: rhf equals uhf",
     "bws2: small systems and errors",
     "exact factors: mp2",
+    "mo integrals: fitted and exact",
     "ccsd: h2 is full ci",
     "ccsd: crawford",
     "ccsd: refused references",

@@ -134,6 +134,7 @@ end
     @test abs(energy(big, εb) - plasmon([big.ov], [εb[1:20]], [εb[21:50]])) < 1.0e-10
     e32 = energy(ints(Float32.(big.ov)), Float32.(εb); nquad = 20)
     @test e32 isa Float32
+    # Class (c): measured 9.8e-6; `ln det(1 + Π) − tr Π` cancels its leading term, so the rounding of `tr Π` enters.
     @test abs(e32 - energy(big, εb; nquad = 20)) < 1.0e-5 * abs(e32)
 end
 

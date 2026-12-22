@@ -87,7 +87,7 @@ DSD-PBEP86 to 2.2e-7 Ha (its Kohn–Sham part); mPW2PLYP has no NWChem reference
 ## Direct RPA
 
 `drpa(scf, mo; frozen, nquad = 20)` is the direct random-phase approximation on the orbitals of a converged run, Hartree–Fock or
-Kohn–Sham (X. Ren, P. Rinke, C. Joas, M. Scheffler, J. Mater. Sci. 47, 7447 (2012), doi:10.1007/s10853-012-6570-4, arXiv:1203.5536, the equation for `E_c^RPA` as a
+Kohn–Sham (X. Ren, P. Rinke, C. Joas, M. Scheffler, J. Mater. Sci. 47, 7447 (2012), doi:10.1007/s10853-012-6570-4, arXiv:1203.5536, read in the arXiv version, the equation for `E_c^RPA` as a
 trace over `ln(1 − χ⁰v) + χ⁰v`):
 
 ```
@@ -113,7 +113,7 @@ oracle's own orbitals carry its gradient defect ([Parity with the oracle](parity
 ## Second-order Brillouin–Wigner theory
 
 `bws2(scf, mo; frozen, variant = :bws2)` is the size-consistent BW-s2 of K. Carter-Fenk and M. Head-Gordon, J. Chem. Phys. 158, 234108
-(2023), doi:10.1063/5.0150033, arXiv:2303.06271v2: MP2 whose occupied Fock block is `F + ½W[t]`, with `W` built from the amplitudes themselves.
+(2023), doi:10.1063/5.0150033, arXiv:2303.06271v2, read in that version: MP2 whose occupied Fock block is `F + ½W[t]`, with `W` built from the amplitudes themselves.
 
 1. Diagonalize `F + ½W = U ε̃ Uᵀ` and rotate the occupied index of `B` with `U`.
 2. `t_ij^ab = (ia|jb)/(ε̃_i + ε̃_j − ε_a − ε_b)` in that basis.
@@ -150,6 +150,7 @@ every method runs without a fitting set through the same code. The integrals ove
 positive semidefinite matrix `V diag(λ) Vᵀ`; `V √λ` are three-index factors with at most `np` auxiliary functions. Eigenvalues at or below
 `eps(T) · np · λ_max` are dropped. The diagonalization costs `O(np³)` operations and `4 np²` numbers, so this serves references for small
 molecules: water/6-31G has `np = 91`. The MP2 energies of water/6-31G on these factors agree with Fermi.jl's conventional ones to 1.1e-13 Ha.
+`mo_integrals(scf, bs, aux; integrals = :exact)` gives them for the orbitals of a result, `integrals = :fitted`, the default, the density-fitted ones; every method takes either.
 
 The error of a fitting set is the energy on the fitted integrals less the one on the exact factors, both on the same orbitals (water/6-31G, one frozen orbital):
 
@@ -334,6 +335,88 @@ come from the stored samples (`oracle_gate.jl rederive`).
 Apple M6 check (clocks not pinnable, run alone through the job queue;
 `bench/results/oracle_gate_dft_mac_2026-12-20_xc_mp2.json`): water 18.99 and 9.40, benzene 42.66 and
 24.22, O2 56.81 and 19.82 (1 and 4 threads).
+
+### The methods beyond MP2
+
+`bench/correlation_gate.jl measure` times the cells below on the Linux gate host, clock locked at 2000 MHz before and after, against the stored runs of both builds of the oracle; the
+faster build counts (`bench/results/correlation_gate_2026-12-22.json`, with every sample; the package is that of aab0a0b0a). One warm process per thread count, seven rounds, medians of per-call times. 6-31G with def2-SVP-JKFIT and the
+default frozen core where nothing else is said, on the converged Hartree–Fock result built untimed. Every cell but `ccsd_triples` and the optimization contains the fitted integrals.
+
+| Cell | Case | Work | Threads | QuantumEngine (ms) | Oracle (ms) | Speed-up |
+|---|---|---|---|---|---|---|
+| `ri_mo3` | water | fitted integrals `ov`, `oo`, `vv` | 1 | 2.445 | 37.2 | 15.20 |
+| `ri_mo3` | water | fitted integrals `ov`, `oo`, `vv` | 4 | 1.353 | 14.4 | 10.62 |
+| `ri_mo3` | methane | the same | 1 | 5.858 | 90.7 | 15.48 |
+| `ri_mo3` | methane | the same | 4 | 3.518 | 33.0 | 9.39 |
+| `drpa` | water | direct RPA | 1 | 2.737 | 39.8 | 14.55 |
+| `drpa` | water | direct RPA | 4 | 1.374 | 18.9 | 13.75 |
+| `drpa` | benzene | the same | 1 | 225.6 | 7044 | 31.23 |
+| `drpa` | benzene | the same | 4 | 83.3 | 2445 | 29.35 |
+| `bws2` | water | `:bws2` against the pair-shift equation | 1 | 2.587 | 37.3 | 14.44 |
+| `bws2` | water | `:bws2` against the pair-shift equation | 4 | 1.550 | 15.2 | 9.78 |
+| `bws2` | benzene | the same | 1 | 371.8 | 6977 | 18.77 |
+| `bws2` | benzene | the same | 4 | 124.7 | 2177 | 17.46 |
+| `bws2` | O2 | the same | 1 | 8.248 | 280.5 | 34.01 |
+| `bws2` | O2 | the same | 4 | 4.467 | 89.7 | 20.08 |
+| `bws2_pair` | water | `:pair`, the oracle's equation | 1 | 2.400 | 37.3 | 15.56 |
+| `bws2_pair` | water | `:pair`, the oracle's equation | 4 | 1.343 | 15.2 | 11.29 |
+| `bws2_pair` | benzene | the same | 1 | 216.8 | 6977 | 32.18 |
+| `bws2_pair` | benzene | the same | 4 | 80.0 | 2177 | 27.20 |
+| `bws2_pair` | O2 | the same | 1 | 6.382 | 280.5 | 43.96 |
+| `bws2_pair` | O2 | the same | 4 | 3.599 | 89.7 | 24.92 |
+| `ccsd_t_total` | water | integrals, CCSD and (T) | 1 | 4.671 | 373.1 | 79.88 |
+| `ccsd_t_total` | water | integrals, CCSD and (T) | 4 | 4.491 | 353.0 | 78.62 |
+| `ccsd_t_total` | methane | the same | 1 | 10.5 | 2109 | 201 |
+| `ccsd_t_total` | methane | the same | 4 | 7.855 | 2048 | 261 |
+| `ccsd_iteration` | water | one CCSD iteration | 1 | 0.154 | 25.8 | 167 |
+| `ccsd_iteration` | water | one CCSD iteration | 4 | 0.233 | 26.0 | 112 |
+| `ccsd_iteration` | methane | the same | 1 | 0.354 | 167.8 | 475 |
+| `ccsd_iteration` | methane | the same | 4 | 0.370 | 167.8 | 454 |
+| `ccsd_triples` | water | (T) at given amplitudes | 1 | 0.224 | 1.074 | 4.81 |
+| `ccsd_triples` | water | (T) at given amplitudes | 4 | 0.109 | 0.394 | 3.60 |
+| `ccsd_triples` | methane | the same | 1 | 0.729 | 4.410 | 6.05 |
+| `ccsd_triples` | methane | the same | 4 | 0.270 | 1.534 | 5.68 |
+| `mp2_density_all` | H2 | MP2 density, all electrons | 1 | 0.230 | 36.7 | 159 |
+| `mp2_density_all` | H2 | MP2 density, all electrons | 4 | 0.305 | 35.3 | 116 |
+| `mp2_density_all` | water | the same, STO-3G | 1 | 1.666 | 65190 | 39139 |
+| `mp2_density_all` | water | the same, STO-3G | 4 | 1.137 | 63176 | 55564 |
+| `g_mp2_all` | H2 | MP2 gradient, all electrons | 1 | 0.922 | 45.3 | 49.12 |
+| `g_mp2_all` | H2 | MP2 gradient, all electrons | 4 | 1.034 | 38.4 | 37.17 |
+| `g_mp2_all` | water | the same, STO-3G | 1 | 13.3 | 64314 | 4822 |
+| `g_mp2_all` | water | the same, STO-3G | 4 | 12.9 | 65301 | 5065 |
+| `g_mp2` | H2 | MP2 gradient, frozen core | 1 | 0.925 | 45.3 | 48.95 |
+| `g_mp2` | H2 | MP2 gradient, frozen core | 4 | 1.032 | 38.4 | 37.22 |
+| `g_mp2` | water | the same, STO-3G | 1 | 13.3 | 64314 | 4843 |
+| `g_mp2` | water | the same, STO-3G | 4 | 12.9 | 65301 | 5060 |
+| `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 1 | 44.8 | 116.3 | 2.60 |
+| `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 4 | 45.4 | 90.4 | 1.99 |
+| `opt_mp2_evaluation` | H2 | one energy and gradient of it | 1 | 14.9 | 58.2 | 3.89 |
+| `opt_mp2_evaluation` | H2 | one energy and gradient of it | 4 | 15.1 | 45.2 | 2.99 |
+
+- CCSD is gated twice, on the total time and per iteration, because the oracle solves other equations and takes another number of steps. The iteration's time is the total less the
+  integrals and the triples, divided by the number of iterations.
+- The oracle's gradient cells correlate every electron with conventional integrals, and their density is wrong, so the ratios compare the time to a gradient and
+  not the same work ([Parity with the oracle](parity.md)). QuantumEngine is timed with its default frozen core and with every electron correlated.
+- `opt_mp2` runs in QuantumEngine's default set, def2-universal-jkfit, and ends 6.2e-6 Ha below the oracle's energy. The two fitting sets
+  differ by 5.2e-7 Ha for H2 at 1.4 bohr. The oracle follows a gradient that is not the derivative of its energy; how much of the rest that explains is not measured.
+
+Peak memory of one call above that of the loaded and compiled package, against the oracle's peak of the whole process. The whole QuantumEngine process, with
+the Julia runtime and all compiled code, peaked at 1.05 to 1.19 GB:
+
+| Cell | Case | Threads | QuantumEngine (MB) | Oracle (MB) |
+|---|---|---|---|---|
+| `drpa` | benzene | 1 | 21.4 | 51.1 |
+| `drpa` | benzene | 4 | 26.0 | 202.9 |
+| `bws2` | benzene | 1 | 22.0 | 51.0 |
+| `bws2` | benzene | 4 | 21.6 | 190.1 |
+| `bws2_pair` | benzene | 1 | 21.9 | 51.0 |
+| `bws2_pair` | benzene | 4 | 23.0 | 190.1 |
+| `ccsd_t_total` | water | 1 | 1.0 | 14.5 |
+| `ccsd_t_total` | water | 4 | 1.4 | 13.7 |
+| `ccsd_t_total` | methane | 1 | 1.8 | 10.9 |
+| `ccsd_t_total` | methane | 4 | 2.3 | 11.6 |
+| `opt_mp2` | H2 | 1 | 3.8 | 12.0 |
+| `opt_mp2` | H2 | 4 | 3.8 | 11.6 |
 
 ## References
 

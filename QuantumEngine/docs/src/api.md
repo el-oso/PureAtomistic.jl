@@ -577,6 +577,7 @@ QuantumEngine.Correlation.BWS2Result
 QuantumEngine.Correlation.bws2
 Base.close(::QuantumEngine.Correlation.BWS2Workspace)
 QuantumEngine.Correlation.exact_mo_integrals
+QuantumEngine.Correlation.mo_integrals
 QuantumEngine.Correlation.CCSDWorkspace
 QuantumEngine.Correlation.CCSDResult
 QuantumEngine.Correlation.ccsd_residual!

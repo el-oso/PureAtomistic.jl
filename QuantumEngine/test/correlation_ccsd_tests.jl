@@ -205,6 +205,8 @@ end
         @test abs(y[1, 1] - cc.E_corr) < 1.0e-12
         @test all(abs(single(d, y, a, i)) < 1.0e-9 for i in 1:no, a in 1:nv)
         @test all(abs(double(d, y, a, i, b, j)) < 1.0e-9 for j in 1:no, b in 1:nv, i in 1:no, a in 1:nv)
+        # Each limit holds on its own: a loose one for the energy does not end the iteration.
+        @test ccsd(r, mo; frozen = FrozenCore(f), energy_tol = 1.0, residual_tol = 1.0e-10).residual <= 1.0e-10
     end
 end
 
@@ -349,6 +351,7 @@ end
 end
 
 @testitem "ccsd: failures" setup = [Fixtures, CCRef] begin
+    using OffsetArrays: OffsetArray
     using QuantumEngine.Errors: NumericalError
     using QuantumEngine.SCF: run_scf, HartreeFock, PackedJK
     using QuantumEngine.Correlation: FrozenCore, MOIntegrals, CCSDWorkspace, ccsd, ccsd_t, ccsd_residual!
@@ -367,6 +370,10 @@ end
     @test_throws "correlation: singles of size (2, 4) and doubles of size (2, 4, 2, 4) are needed" ccsd_t(zeros(3, 4), zeros(2, 4, 2, 4), r, mo; frozen = f)
     ws = CCSDWorkspace{Float64}(mo)
     z1, z2 = zeros(2, 4), zeros(2, 4, 2, 4)
+    shifted(x) = OffsetArray(x, -1, -1, -1)
+    off = MOIntegrals(shifted(mo.ov), shifted(mo.oo), shifted(mo.vv))
+    @test_throws "offset arrays are not supported" ccsd(r, off; frozen = f)
+    @test_throws "offset arrays are not supported" ccsd_t(z1, z2, r, off; frozen = f)
     @test_throws "correlation: F is 5 × 5; the active space has 6 orbitals" ccsd_residual!(similar(z1), similar(z2), ws, mo, z1, z2, zeros(5, 5))
     other = MOIntegrals(copy(mo.ov), mo.oo, mo.vv)
     @test_throws "correlation: the CCSD workspace was built for other integrals" ccsd_residual!(similar(z1), similar(z2), ws, other, z1, z2, zeros(6, 6))
@@ -384,11 +391,11 @@ end
     r32 = run_scf(QuantumEngine.SCF.RestrictedReference(), Fixtures.water(), build_basis(Fixtures.water(), "sto-3g", Float32), HartreeFock(PackedJK()))
     c32, c64 = ccsd(r32, m32; frozen = f), ccsd(r, mo; frozen = f)
     @test c32.E_corr isa Float32
-    @test abs(c32.E_corr - c64.E_corr) < 1.0e-5 * abs(c64.E_corr)
+    @test abs(c32.E_corr - c64.E_corr) < 1.0e-5 * abs(c64.E_corr)    # class (c): measured 7.2e-7, and the SCF of its own
     @test abs(ccsd_t(c32, r32, m32; frozen = f) - ccsd_t(c64, r, mo; frozen = f)) < 1.0e-8    # class (c): measured 3.5e-10
 end
 
-# Four workers in a child process with four default threads (`test/threads/correlation_threads_child.jl`), for every method of `Correlation`.
+# Four workers in a child process with four default threads (`test/threads/post_hf_threads_child.jl`), for every method of `Correlation`.
 @testitem "ccsd: threads" tags = [:checks] begin
     child = joinpath(pkgdir(QuantumEngine), "test", "threads", "post_hf_threads_child.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child`

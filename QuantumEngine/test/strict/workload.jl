@@ -655,6 +655,9 @@ function correlation_run(::Type{T}, mol) where {T}
     Co.exact_mo_integrals(eri, view(C, :, :), n, bs.nao - n; memory_limit_bytes = 10^8)
     hyd = Molecule([Atom("H", [0.0, 0.0, 0.0])]; multiplicity = 2)
     ro = SCFm.run_scf(SCFm.RestrictedOpenReference(), hyd, build_basis(hyd, "sto-3g", T), SCFm.HartreeFock(SCFm.PackedJK()); options = o)
+    for x in (r, ru), i in (:fitted, :exact)
+        Co.mo_integrals(x, bs, build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc); integrals = i, frozen = fc)
+    end
     aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc)
     SCFm.correlation_energy(r, (0.27, 0.27), mol, bs, aux, 1)
     SCFm.correlation_energy(ru, (1.0, 1.0), cation, bs, aux, 1)
@@ -708,6 +711,8 @@ function correlation_run(::Type{T}, mol) where {T}
             () -> Co.bws2(r, mo; frozen = fc, variant = :none),
             () -> Co.bws2(r, mo; frozen = fc, maxiter = 1),
             () -> Co.exact_mo_integrals(eri, C, n, 1; memory_limit_bytes = 1),
+            () -> Co.mo_integrals(r, bs, bs; integrals = :none),
+            () -> Co.mo_integrals(ro, bs, bs),
             () -> Co.MP2GradientWorkspace(ro, nothing, dctx, hyd),
             () -> Co.MP2Evaluator(G.Evaluator(SCFm.WithSolvation(SCFm.HartreeFock(SCFm.PackedJK()), SCFm.SolvationOptions(; model = :cpcm)), "sto-3g"; scf_options = o)),
             () -> SCFm._post_hf_term(ro, Kd.RPA, hyd, bs, aux, lg, 1, 2^30),

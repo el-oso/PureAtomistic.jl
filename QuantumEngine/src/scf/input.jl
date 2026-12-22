@@ -95,14 +95,14 @@ function _check_input_built(inp::Input.InputFile)
         throw(NotImplemented("11-solvation §SMD", "the SMD solvation model is requested; its published parameters are not in this build"))
     (inp.dispersion || inp.vdw_kernel !== nothing) &&
         throw(NotImplemented("14-embedding §dispersion", "a dispersion correction is requested"))
-    inp.use_dmft && throw(NotImplemented("09-post-hf §DMFT", "dynamical mean-field theory is requested"))
+    inp.use_dmft && throw(NotImplemented("25 DMFT and IQA", "dynamical mean-field theory is requested"))
     inp.admm && throw(NotImplemented("04-scf §ADMM", "the auxiliary density matrix method is requested"))
     inp.diis_method === Input.CDIIS ||
         throw(NotImplemented("04-scf §EDIIS", @msg("diis method $(Symbol(inp.diis_method)) is requested; only CDIIS is built")))
     inp.compute_mode === Input.CPU ||
         throw(NotImplemented("16-gpu", @msg("compute mode $(Symbol(inp.compute_mode)) is requested; only CPU is built")))
     inp.lattice === nothing || throw(NotImplemented("15-planewaves", "a periodic lattice is requested"))
-    inp.use_f12 && throw(NotImplemented("09-post-hf §F12", "an explicitly correlated method is requested"))
+    inp.use_f12 && throw(NotImplemented("22 coupled-cluster extensions", "an explicitly correlated method is requested"))
     inp.oniom === nothing || throw(NotImplemented("14-embedding §ONIOM", "an ONIOM calculation is requested"))
     inp.zora && throw(NotImplemented("99-open-questions §Q-SCOPE", "a ZORA calculation is requested; ZORA is deferred until after the core steps"))
     return nothing
@@ -216,9 +216,9 @@ Hartree–Fock energy of the PBE0 orbitals, which holds no other correlation.
 
 Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), coupled cluster of an unrestricted
 reference, EOM-CCSD and the F12 methods (`"22 coupled-cluster extensions"`), CASSCF and DLPNO-MP2 (`"23 multireference and local correlation"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), SMD
-solvation (`"11-solvation §SMD"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
+solvation (`"11-solvation §SMD"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"25 DMFT and IQA"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
-lattice (`"15-planewaves"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
+lattice (`"15-planewaves"`), F12 (`"22 coupled-cluster extensions"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
 """
 function scf_from_input(

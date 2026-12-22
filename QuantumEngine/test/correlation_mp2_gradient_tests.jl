@@ -132,6 +132,7 @@ end
     ovs, εs = random_spins(Xoshiro(4))
     E, ws = blocks(ovs, εs, 1)
     E32, ws32 = blocks(map(x -> Float32.(x), ovs), map(x -> Float32.(x), εs), 1)
+    # Class (b): a few hundred terms of one size, summed in Float32.
     @test E32 isa Float32 && abs(E32 - E) < 10 * eps(Float32) * abs(E)
     @test maximum(abs, ws32.vv[1] - ws.vv[1]) < 20 * eps(Float32) * maximum(abs, ws.vv[1])
     @test_throws "correlation: 3 frozen orbitals leave none of the 3 occupied ones active" MP2BlocksWorkspace{Float64}(MP2GradRef.ints(ovs[1]), FrozenCore(3))
@@ -408,7 +409,22 @@ end
         jk = RIJK(build_basis(mol, "def2-universal-jkfit"))
         E, G = scaled(mol, "sto-3g", 1; jk)
         Eb, Gb = scaled(mol, "sto-3g", 1; jk, blocked = true)
+        # Class (c): the same SCF, the sums in another order.
         @test abs(E - Eb) < 1.0e-12 && maximum(abs, G - Gb) < 1.0e-11
+    end
+end
+
+# Float32 against Float64 on one fitting set, through the evaluator: the energy, the density and the gradient.
+@testitem "mp2 gradient: Float32" setup = [Fixtures, MP2FD] begin
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, PackedJK
+    using QuantumEngine.Correlation: MP2Evaluator
+    for mol in (Fixtures.water(), Fixtures.nh3_cation())
+        run(T) = MP2Evaluator(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = SCFOptions{T}(; max_iterations = 200)); aux_basis = "sto-3g")(mol)
+        (E, G), (E32, G32) = run(Float64), run(Float32)
+        @test E32 isa Float32 && eltype(G32) === Float32
+        # Class (c), an SCF run in each type: measured 2.2e-7 relative and 4.0e-6 Ha/bohr.
+        @test abs(E32 - E) < 3.0e-6 * abs(E) && maximum(abs, G32 - G) < 5.0e-5
     end
 end
 

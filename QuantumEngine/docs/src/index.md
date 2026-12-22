@@ -10,8 +10,8 @@ StrictMode and TypeContracts, and their closure holds no `_jll` package and no a
 ## What works
 
 The package reads inputs, builds the objects a calculation starts from, computes integrals, and
-runs Hartree–Fock calculations. The density functional pieces are in place up to the
-exchange-correlation energy and potential on a grid; a Kohn–Sham calculation is not assembled yet.
+runs Hartree–Fock and Kohn–Sham calculations with their nuclear gradients. The correlated methods are RI-MP2 with its gradient, the direct RPA,
+BW-s2, closed-shell CCSD and (T) ([Correlation](correlation.md)).
 
 - Input files: `.inp`, JSON, dictionaries (for YAML), and xyz, PDB and CIF molecule files, read
   into one typed `InputFile`, in strict mode (an input the oracle accepts silently is an error) or
@@ -32,10 +32,10 @@ exchange-correlation energy and potential on a grid; a Kohn–Sham calculation i
 - Density functional theory: the functional registry, molecular grids, atomic orbitals, densities
   and the exchange-correlation energy and potential on a grid, for restricted and spin-resolved
   densities. See [Density functional theory](dft.md).
-- Not implemented: a Kohn–Sham calculation, meta-GGA, range-separated and nonlocal functionals,
-  post-SCF methods, nuclear gradients and every other calculation. A method that needs a missing
+- Not implemented: range-separated and nonlocal functionals, coupled cluster of an open shell, multireference methods and what the roadmap
+  below lists as planned. A method that needs a missing
   part throws `FunctionalUnavailable` or `NotImplemented`. The comparison with the oracle covers
-  input reading and the SCF ([Parity with the oracle](parity.md)).
+  every step that is done ([Parity with the oracle](parity.md)).
 
 ## Roadmap
 
@@ -54,7 +54,7 @@ The work proceeds in steps, in this order.
 | 07a geometry optimization and NEB | minima and reaction paths | planned |
 | 08 Hessian and vibrations | second derivatives and frequencies | planned |
 | 07b transition states and IRC | saddle points and reaction coordinates | planned |
-| 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | planned |
+| 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | done |
 | 10 TDDFT and spectroscopy | excited states, spectra, Raman | planned |
 | 10b double-hybrid gradient | the gradient of double-hybrid functionals | planned |
 | 11 solvation | implicit solvent models | planned |

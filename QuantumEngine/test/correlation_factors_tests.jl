@@ -53,3 +53,42 @@ end
     @test_throws "correlation: C has 3 rows, the integrals 2 functions" exact_mo_integrals(eri, zeros(3, 2), 1, 1; memory_limit_bytes = 288)
     @test_throws "correlation: 1 frozen orbitals leave none of the 1 occupied ones active" exact_mo_integrals(eri, zeros(2, 2), 1, 1; frozen = FrozenCore(1), memory_limit_bytes = 288)
 end
+
+# The coefficients are copied, so offset axes give the same factors; Float32 agrees to its own rounding.
+@testitem "exact factors: generic inputs and Float32" setup = [Fixtures] begin
+    using OffsetArrays: OffsetArray
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, PackedJK
+    using QuantumEngine.Integrals: PackedERI, MDEngine
+    using QuantumEngine.Correlation: exact_mo_integrals, mp2, FrozenCore, MP2Workspace, mp2_energy!
+    mol = Fixtures.water()
+    eri(T) = PackedERI(MDEngine(build_basis(mol, "sto-3g", T)); memory_limit_bytes = 10^8)
+    r = run_scf(RestrictedReference(), mol, build_basis(mol, "sto-3g"), HartreeFock(PackedJK()))
+    C, f = r.mo_coefficients[1], FrozenCore(1)
+    mo = exact_mo_integrals(eri(Float64), C, 5, 2; frozen = f, memory_limit_bytes = 10^8)
+    @test exact_mo_integrals(eri(Float64), OffsetArray(C, -3, 7), 5, 2; frozen = f, memory_limit_bytes = 10^8).ov == mo.ov
+    m32 = exact_mo_integrals(eri(Float32), Float32.(C), 5, 2; frozen = f, memory_limit_bytes = 10^8)
+    e32 = mp2_energy!(MP2Workspace{Float32}(m32), m32, Float32.(r.mo_energies[1]), f)
+    E = mp2(r, mo; frozen = f).E_corr
+    # Class (c): measured 8.6e-7.
+    @test eltype(m32.ov) === Float32 && abs(e32.E_corr - E) < 1.0e-5 * abs(E)
+end
+
+@testitem "mo integrals: fitted and exact" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, HartreeFock, PackedJK
+    using QuantumEngine.Integrals: PackedERI, MDEngine, RIContext
+    using QuantumEngine.Correlation: mo_integrals, exact_mo_integrals, ri_mo_integrals, MOIntegrals, FrozenCore, ccsd
+    mol = Fixtures.h2()
+    bs, aux = build_basis(mol, "sto-3g"), build_basis(mol, "def2-universal-jkfit")
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(PackedJK()))
+    C, f, eri = r.mo_coefficients[1], FrozenCore(0), PackedERI(MDEngine(bs); memory_limit_bytes = 10^6)
+    exact = mo_integrals(r, bs, aux; integrals = :exact)
+    @test exact isa MOIntegrals{Float64, Array{Float64, 3}} && exact.vv == exact_mo_integrals(eri, C, 1, 1; memory_limit_bytes = 10^6).vv
+    @test mo_integrals(r, bs, aux).ov == ri_mo_integrals(RIContext(bs, aux), C, 1, 1).ov
+    @test ccsd(r, exact; frozen = f).E_corr < 0
+    u = run_scf(UnrestrictedReference(), mol, bs, HartreeFock(PackedJK()))
+    @test length(mo_integrals(u, bs, aux; integrals = :exact)) == 2
+    @test_throws "correlation: integrals must be :fitted or :exact, got :none" mo_integrals(r, bs, aux; integrals = :none)
+    h = Fixtures.h_atom()
+    ro = run_scf(RestrictedOpenReference(), h, build_basis(h, "sto-3g"), HartreeFock(PackedJK()))
+    @test_throws "not defined on a restricted open-shell result" mo_integrals(ro, bs, aux)
+end

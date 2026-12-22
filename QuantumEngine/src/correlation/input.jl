@@ -17,14 +17,11 @@ function SCF.correlation_energy(
         nworkers::Int, memory_limit_bytes::Int,
     ) where {T}
     frozen = frozen_core(mol)
-    C, no = result.mo_coefficients[1], result.n_alpha
-    nv = size(C, 2) - no
-    ctx = RIContext(bs, aux; memory_limit_bytes)
     if kind === Input.CCSD || kind === Input.CCSD_T
-        mo = ri_mo_integrals(ctx, C, no, nv; blocks = (:ov, :oo, :vv), frozen)
+        mo = mo_integrals(result, bs, aux; blocks = (:ov, :oo, :vv), frozen, memory_limit_bytes)
         return _cc_energy(result, mo, frozen, kind === Input.CCSD_T, logger, nworkers, memory_limit_bytes)
     end
-    return _pair_or_rpa_energy(result, ri_mo_integrals(ctx, C, no, nv; frozen), frozen, kind, logger, nworkers, memory_limit_bytes)
+    return _pair_or_rpa_energy(result, mo_integrals(result, bs, aux; frozen, memory_limit_bytes), frozen, kind, logger, nworkers, memory_limit_bytes)
 end
 
 function SCF.correlation_energy(
@@ -32,13 +29,7 @@ function SCF.correlation_energy(
         nworkers::Int, memory_limit_bytes::Int,
     ) where {T}
     frozen = frozen_core(mol)
-    ctx = RIContext(bs, aux; memory_limit_bytes)
-    Ca, Cb = result.mo_coefficients
-    mo = (
-        ri_mo_integrals(ctx, Ca, result.n_alpha, size(Ca, 2) - result.n_alpha; frozen),
-        ri_mo_integrals(ctx, Cb, result.n_beta, size(Cb, 2) - result.n_beta; frozen),
-    )
-    return _pair_or_rpa_energy(result, mo, frozen, kind, logger, nworkers, memory_limit_bytes)
+    return _pair_or_rpa_energy(result, mo_integrals(result, bs, aux; frozen, memory_limit_bytes), frozen, kind, logger, nworkers, memory_limit_bytes)
 end
 
 function _cc_energy(result::SCFResult, mo::MOIntegrals{T}, frozen::FrozenCore, triples::Bool, logger::Logger, nworkers::Int, memory_limit_bytes::Int) where {T}

@@ -50,3 +50,39 @@ function exact_mo_integrals(
     end
     return MOIntegrals{T, Array{T, 3}}(ov, oo, vv)
 end
+
+"""
+    mo_integrals(scf::SCFResult, bs::BasisSet, aux::BasisSet; integrals::Symbol = :fitted, blocks = (:ov,), frozen = FrozenCore(0),
+                 memory_limit_bytes = 8 GiB) -> MOIntegrals
+
+The three-index integrals over the orbitals of `scf` that every method of this module takes: one [`MOIntegrals`](@ref) for a restricted result, the
+tuple of both spins for an unrestricted one. `integrals = :fitted` is [`ri_mo_integrals`](@ref) in the auxiliary basis `aux`; `:exact` is
+[`exact_mo_integrals`](@ref), which does not read `aux` and always fills the three blocks.
+
+Throws an `ArgumentError` for another value of `integrals` and for a restricted open-shell result, and the errors of the two functions.
+"""
+function mo_integrals(
+        scf::SCFResult{RestrictedReference, 1, T}, bs::BasisSet{T}, aux::BasisSet{T}; integrals::Symbol = :fitted, blocks::Tuple = (:ov,),
+        frozen::FrozenCore = FrozenCore(0), memory_limit_bytes::Int = CORRELATION_MEMORY_LIMIT,
+    ) where {T}
+    return _mo_integrals(scf.mo_coefficients, (scf.n_alpha,), bs, aux, integrals, blocks, frozen, memory_limit_bytes)[1]
+end
+mo_integrals(
+    scf::SCFResult{UnrestrictedReference, 2, T}, bs::BasisSet{T}, aux::BasisSet{T}; integrals::Symbol = :fitted, blocks::Tuple = (:ov,),
+    frozen::FrozenCore = FrozenCore(0), memory_limit_bytes::Int = CORRELATION_MEMORY_LIMIT,
+) where {T} = _mo_integrals(scf.mo_coefficients, (scf.n_alpha, scf.n_beta), bs, aux, integrals, blocks, frozen, memory_limit_bytes)
+mo_integrals(::SCFResult{RestrictedOpenReference}, ::BasisSet, ::BasisSet; kwargs...) = _no_restricted_open("the MO integrals")
+
+# Both branches return `MOIntegrals{T, Array{T, 3}}` per spin.
+function _mo_integrals(
+        C::NTuple{N, Matrix{T}}, no::NTuple{N, Int}, bs::BasisSet{T}, aux::BasisSet{T}, integrals::Symbol, blocks::Tuple, frozen::FrozenCore, memory_limit_bytes::Int,
+    ) where {N, T}
+    if integrals === :fitted
+        ctx = RIContext(bs, aux; memory_limit_bytes)
+        return ntuple(s -> ri_mo_integrals(ctx, C[s], no[s], size(C[s], 2) - no[s]; blocks, frozen), Val(N))
+    elseif integrals === :exact
+        eri = PackedERI(MDEngine(bs); memory_limit_bytes)
+        return ntuple(s -> exact_mo_integrals(eri, C[s], no[s], size(C[s], 2) - no[s]; frozen, memory_limit_bytes), Val(N))
+    end
+    throw(ArgumentError(@msg("correlation: integrals must be :fitted or :exact, got :$(integrals)")))
+end

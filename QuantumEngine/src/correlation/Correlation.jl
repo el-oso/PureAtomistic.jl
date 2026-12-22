@@ -22,7 +22,7 @@ using ..Basis: BasisSet, build_basis
 using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, EigenWorkspace, symmetric_eigen!, DIIS, extrapolate!,
     HartreeFock, WithSolvation, DefaultGuess, ResponseWorkspace, SCFState, resume_scf, response_apply!, solve_response!
 using ..DFT: XCSpec, pt2
-using ..Integrals: RIContext, PackedERI, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers, two_center, ri_three_center_gradient!,
+using ..Integrals: RIContext, PackedERI, MDEngine, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers, two_center, ri_three_center_gradient!,
     ri_two_center_gradient!
 using ..Gradients: Gradients, Evaluator, GradientResult, GradientWorkspace, TwoElectronCrossWorkspace, gradient!, one_electron_gradient!, pulay_gradient!,
     two_electron_cross_gradient!, cross_workspace_bytes, widest_shell, _add_packed_weight!, _method_for, _path_label, _remember, _ri_blocks, _same_atoms
@@ -41,7 +41,7 @@ include("mp2_gradient.jl")
 include("input.jl")
 
 export FrozenCore, frozen_core, MOIntegrals, ri_mo_integrals, MP2Workspace, mp2_energy!, mp2, double_hybrid_energy
-export DRPAWorkspace, drpa_energy!, drpa, BWS2Workspace, BWS2Result, bws2, exact_mo_integrals
+export DRPAWorkspace, drpa_energy!, drpa, BWS2Workspace, BWS2Result, bws2, exact_mo_integrals, mo_integrals
 export CCSDResult, CCSDWorkspace, ccsd_residual!, ccsd, ccsd_t
 export MP2Density, MP2GradientWorkspace, mp2_relaxed_density!, mp2_gradient!, dropped_metric_eigenvalues, MP2Evaluator
 

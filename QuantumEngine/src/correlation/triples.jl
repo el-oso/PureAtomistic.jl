@@ -150,7 +150,7 @@ function ccsd_t(
 end
 
 ccsd_t(::AbstractMatrix, ::AbstractArray{<:Real, 4}, ::SCFResult{UnrestrictedReference}, mo; frozen::FrozenCore, kwargs...) =
-    throw(NotImplemented("22-open-shell-cc", "the triples correction of an unrestricted reference is requested"))
+    throw(NotImplemented("22 coupled-cluster extensions", "the triples correction of an unrestricted reference is requested"))
 
 ccsd_t(::AbstractMatrix, ::AbstractArray{<:Real, 4}, ::SCFResult{RestrictedOpenReference}, mo; frozen::FrozenCore, kwargs...) =
     _no_restricted_open("the closed-shell triples correction")

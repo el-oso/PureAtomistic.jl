@@ -12,7 +12,8 @@ using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, Ha
 using QuantumEngine.Integrals: RIContext
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, FrozenCore, MOIntegrals, DRPAWorkspace, drpa_energy!, drpa, bws2, ccsd, ccsd_t,
-    CCSDWorkspace, ccsd_residual!, MP2BlocksWorkspace, _mp2_blocks!
+    CCSDWorkspace, ccsd_residual!, MP2BlocksWorkspace, _mp2_blocks!, MP2Evaluator
+using QuantumEngine.Gradients: Evaluator
 
 const SECTION = "post-hf threads"
 const FAILS = String[]
@@ -67,8 +68,13 @@ for (mol, ref) in ((water, RestrictedReference()), (o2, UnrestrictedReference())
     check(close_to(E1, E4) && all(s -> maximum(abs, w1.vv[s] - w4.vv[s]; init = 0.0) < 1.0e-13, eachindex(full)), "$name: MP2 blocks with 4 workers")
     check(iszero(blocks_bytes(w4, ovm, f, ε)), "$name: threaded _mp2_blocks! allocates nothing")
     close(w4)
+    # The gradient with four workers in the response and the derivative integrals: measured 0 and 7.7e-15.
+    (Ea, Ga), (Eb, Gb) = (MP2Evaluator(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = SCFOptions(energy_tol = 1.0e-10, commutator_tol = 1.0e-9), nworkers))(mol) for nworkers in (1, 4))
+    check(abs(Ea - Eb) < 1.0e-12 && maximum(abs, Ga - Gb) < 1.0e-12, "$name: the MP2 gradient with 4 workers")
+
     ref isa RestrictedReference || continue
 
+    # `==` between two runs with the same number of workers: they must be reproducible bit for bit, which says nothing about their accuracy.
     cc = [ccsd(r, mo; frozen = fc, nworkers) for nworkers in (1, 4, 4)]
     check(cc[2].E_corr == cc[3].E_corr && cc[2].t2 == cc[3].t2, "ccsd: two runs with 4 workers are ==")
     check(abs(cc[1].E_corr - cc[2].E_corr) < 1.0e-11, "ccsd: 1 and 4 workers")
