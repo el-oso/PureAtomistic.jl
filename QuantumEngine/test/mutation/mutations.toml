@@ -2668,3 +2668,73 @@ file = "src/dynamics/input.jl"
 find = 'const MD_MIN_ITERATIONS = 100'
 replace = 'const MD_MIN_ITERATIONS = 0'
 expect = "md input: run"
+
+[[mutation]]
+name = "xc-vx-weight-term-dropped"
+file = "src/dft/xc_second.jl"
+find = "wx = w.Wd[p, x]"
+replace = "wx = zero(T)"
+expect = "xc potential derivative: fd"
+
+[[mutation]]
+name = "xc-vx-ao-gradient-term-dropped"
+file = "src/dft/xc_second.jl"
+find = "a1, a2, a3 = wp * vs2 * gx, wp * vs2 * gy, wp * vs2 * gz"
+replace = "a1, a2, a3 = zero(T), zero(T), zero(T)"
+expect = "xc potential derivative: fd"
+
+[[mutation]]
+name = "xc-vx-host-point-fixed"
+file = "src/dft/xc_second.jl"
+find = "s = T(Int(A == h) - Int(ao_atom[b.idx[μ]] == A))"
+replace = "s = T(-Int(ao_atom[b.idx[μ]] == A))"
+expect = "xc potential derivative: fd"
+
+[[mutation]]
+name = "xc-vx-kernel-gradient-term-dropped"
+file = "src/dft/xc_second.jl"
+find = "c1 = (wx * vs2 + wp * ds2) * gx + wp * vs2 * hx"
+replace = "c1 = (wx * vs2 + wp * ds2) * gx"
+expect = "xc potential derivative: fd"
+
+[[mutation]]
+name = "xc-hessian-third-derivative-dropped"
+file = "src/dft/xc_second.jl"
+find = "v += 2 * w.coef[1 + j, p] * (d3 * x + d2 * xj) + ct * d3 * xj"
+replace = "v += 2 * w.coef[1 + j, p] * d2 * xj + ct * d3 * xj"
+expect = "xc hessian fixed: fd of xc gradient"
+
+[[mutation]]
+name = "xc-hessian-weight-second-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.Hb[x, y, 3] += ce * w.S2[x, y]"
+replace = "w.Hb[x, y, 3] += zero(T)"
+expect = "xc hessian fixed: fd of xc gradient"
+
+[[mutation]]
+name = "xc-hessian-pair-factor-halved"
+file = "src/dft/xc_second.jl"
+find = "v = 2 * b.P[μ, ν] * w.base.M[μ, ν]"
+replace = "v = b.P[μ, ν] * w.base.M[μ, ν]"
+expect = "xc hessian fixed: fd of xc gradient"
+
+[[mutation]]
+name = "xc-hessian-cross-mirror-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.Hb[y, gx, 2] += Qw[ix, y]"
+replace = "w.Hb[y, gx, 2] += zero(T)"
+expect = "xc hessian fixed: fd of xc gradient"
+
+[[mutation]]
+name = "xc-hessian-becke-log-square-dropped"
+file = "src/dft/xc_second.jl"
+find = "M[3(C - 1) + q, 3(C - 1) + r] += c * (_hcc(w, C, B, q, r) - gcq * gcr * it) * it"
+replace = "M[3(C - 1) + q, 3(C - 1) + r] += c * _hcc(w, C, B, q, r) * it"
+expect = "xc hessian fixed: fd of xc gradient"
+
+[[mutation]]
+name = "xc-hessian-kernel-vsigma-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.KZ[q + 2, ix] = wp * (ds2 * gx + 2 * vs * hx)"
+replace = "w.KZ[q + 2, ix] = wp * ds2 * gx"
+expect = "xc hessian fixed: fd of xc gradient"

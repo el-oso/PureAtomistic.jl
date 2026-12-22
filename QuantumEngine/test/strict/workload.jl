@@ -2028,6 +2028,16 @@ function workload_part_6(data, io, m, water)
                 ks = DFTm.XCSecondWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd, water; nworkers = 2)
                 DFTm.xc_kernel_contract!(similar(Dd), ks, Pd, Dd)
                 DFTm.xc_kernel_contract!(similar(Dd), similar(Dd), ks, Pd, Pd, Dd, Dd)
+                DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 9), ks, Pd)
+                DFTm.xc_hessian_fixed!(zeros(T, 9, 9), ks, Pd)
+                close(ks)
+            end
+            # The nuclear derivatives of the potential and the Hessian at a fixed density.
+            for name in (:lda, :pbe, :tpss)
+                ks = DFTm.XCSecondWorkspace{T}(DFTm.resolve_functional(Val(name), T), gx, bsd, water; nmax = 2)
+                DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 9), ks, Pd)
+                DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 3), ks, Pd; coords = 4:6)
+                DFTm.xc_hessian_fixed!(zeros(T, 9, 9), ks, Pd)
                 close(ks)
             end
         end

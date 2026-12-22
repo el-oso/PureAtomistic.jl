@@ -12,7 +12,9 @@ not exported: their energy errors exceed 1e-6 Eh on part of the reference set, `
 `becke_weight_gradient!` and its contraction `becke_weight_gradient_contract!`) and `build_grid`, which returns a `MolecularGrid` of spatial batches with
 their shell lists; and the nuclear gradient of the exchange-correlation energy at a fixed density,
 restricted and unrestricted (`XCGradientWorkspace`, `xc_gradient!`); and the exchange-correlation
-kernel contracted with perturbed density matrices (`XCSecondWorkspace`, `xc_kernel_contract!`).
+kernel contracted with perturbed density matrices (`XCSecondWorkspace`, `xc_kernel_contract!`), the nuclear
+derivative of the potential matrix (`xc_potential_derivative!`) and the nuclear Hessian of the
+exchange-correlation energy (`xc_hessian_fixed!`) at a fixed density.
 """
 module DFT
 
@@ -20,6 +22,7 @@ using StrictMode: @strict_policy
 using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions, xc_evaluate!, xc_outputs,
     lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
 using LinearAlgebra: mul!
+using PureTaylor: Taylor, variable, value, coefficient, fast_exp
 import ..Integrals: chunk!, park!, unpark!
 using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, FunctionalUnavailable, NumericalError
@@ -48,7 +51,7 @@ export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
 export kinetic_energy_density!, density_fields!, density_hessian!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
 export XCGradientWorkspace, xc_gradient!
-export XCSecondWorkspace, xc_kernel_contract!
+export XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_hessian_fixed!
 
 # `density!` is public but not exported: `SCF` exports a function of that name.
 public density!
