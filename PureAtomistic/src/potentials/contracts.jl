@@ -126,6 +126,11 @@ end
 # Core.stderr is a concrete stream, so the message stays resolvable in a trimmed program, where
 # the logging macros are not.
 function _log_regrow(name::String, capacity::Int)
-    print(Core.stderr, "pureatomistic: ", name, " rebuilt its neighbor list and buffers with capacity ", capacity, " edges\n")
+    io = Core.stderr
+    print(io, "pureatomistic: ")
+    print(io, name)
+    print(io, " rebuilt its neighbor list and buffers with capacity ")
+    print(io, capacity)
+    print(io, " edges\n")
     return nothing
 end
