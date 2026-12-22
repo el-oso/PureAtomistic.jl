@@ -61,6 +61,10 @@ end
     @test IntegralsThreads.passed("packed threads: unreachable workspaces")
 end
 
+@testitem "potential threads: matches serial" setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("potential threads: matches serial")
+end
+
 @testitem "one-electron threads: matches serial" setup = [IntegralsThreads] begin
     @test IntegralsThreads.passed("one-electron threads: matches serial")
 end

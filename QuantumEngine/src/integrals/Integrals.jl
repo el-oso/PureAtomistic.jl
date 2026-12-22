@@ -30,7 +30,9 @@ exchange matrices of a stack of densities in one pass over the integrals, `jk_re
 `JKResponseWorkspace`, and the density-fitted exchange of general densities `ri_exchange_density!`;
 and the first-order perturbed matrices on a `PerturbedWorkspace`, by PureTaylor numbers:
 `perturbed_one_electron!` (`S^x`, `h^x`), `fock_derivative!` (`G^x` at fixed densities, on an
-engine or an `RIContext`) and `dipole_derivative!`.
+engine or an `RIContext`) and `dipole_derivative!`; and the electrostatic potential
+of a density at many points `potential!` on a `PotentialWorkspace`, with its adjoint `potential_fock!`, its
+derivative along the points `field!` and along the basis functions `potential_gradient!`.
 A `JKWorkspace`, `OneElectronWorkspace`, `PackedJKWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
@@ -65,6 +67,7 @@ include("second_derivatives.jl")
 include("second_contract.jl")
 include("jk_response.jl")
 include("perturbed.jl")
+include("potential.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -86,6 +89,7 @@ export ERIHessianWorkspace, eri_hessian_contract!, RIHessianWorkspace, ri_hessia
 export one_electron_hessian_contract!, nuclear_repulsion_hessian!
 export JKResponseWorkspace, jk_response!, ri_exchange_density!
 export PerturbedWorkspace, perturbed_one_electron!, dipole_derivative!, fock_derivative!
+export PotentialWorkspace, compute_integrals!, potential!, potential_fock!, field!, potential_gradient!
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 
@@ -192,6 +196,22 @@ public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
     (Matrix{Float64}, HessianWorkspace{Float64}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, Matrix{Float64}, Matrix{Float64}),
 ] one_electron_hessian_contract!
 @strict_function signatures = [(Matrix{Float64}, Molecule{Float64, Vector{Atom{Float64}}})] nuclear_repulsion_hessian!
+@strict_function signatures = [
+    (Vector{Float64}, BasisSet{Float64}, Matrix{Float64}, Matrix{Float64}, PotentialWorkspace{Float64}),
+    (Vector{Float32}, BasisSet{Float32}, Matrix{Float32}, Matrix{Float32}, PotentialWorkspace{Float32}),
+] potential!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, Vector{Float64}, Matrix{Float64}, PotentialWorkspace{Float64}),
+    (Matrix{Float32}, BasisSet{Float32}, Vector{Float32}, Matrix{Float32}, PotentialWorkspace{Float32}),
+] potential_fock!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, Matrix{Float64}, Matrix{Float64}, PotentialWorkspace{Float64}),
+    (Matrix{Float32}, BasisSet{Float32}, Matrix{Float32}, Matrix{Float32}, PotentialWorkspace{Float32}),
+] field!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, Matrix{Float64}, Vector{Float64}, Matrix{Float64}, PotentialWorkspace{Float64}),
+    (Matrix{Float32}, BasisSet{Float32}, Matrix{Float32}, Vector{Float32}, Matrix{Float32}, PotentialWorkspace{Float32}),
+] potential_gradient!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

@@ -12,7 +12,7 @@ using QuantumEngine.Basis: ncart, ao_range
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, IntegralThresholds, OneElectronWorkspace, jk!,
     coulomb!, exchange!, eri_shell_quartet!, overlap, overlap!, kinetic, kinetic!, nuclear_attraction,
     nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, three_center!, ERIWorkspace, PackedERI, PackedJKWorkspace,
-    park!, unpark!
+    park!, unpark!, PotentialWorkspace, potential!, potential_fock!, field!, potential_gradient!
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using OffsetArrays: OffsetArray
 using Random: MersenneTwister
@@ -545,6 +545,31 @@ function packed_unreachable()
     return println("DONE ", s)
 end
 
+# Every result of a threaded `PotentialWorkspace` is `==` the serial one, in core and not, and repeatable.
+function potential_matches()
+    s = "potential threads: matches serial"
+    bs = build_basis(water(), "6-31g*")
+    rng = MersenneTwister(43)
+    X, q, P = 8 .* rand(rng, 3, 11) .- 4, rand(rng, 11), symmetric_random(rng, bs.nao)
+    function results(nworkers, memory_limit_bytes)
+        ws = PotentialWorkspace(bs, 11; nworkers, memory_limit_bytes)
+        r = (
+            potential!(zeros(11), bs, P, X, ws), potential_fock!(zeros(bs.nao, bs.nao), bs, q, X, ws),
+            field!(zeros(3, 11), bs, P, X, ws), potential_gradient!(zeros(3, 3), bs, P, q, X, ws),
+        )
+        close(ws)
+        return r
+    end
+    for limit in (10^8, 0)
+        serial = results(1, limit)
+        for w in (2, 3, 4), _ in 1:3
+            check(s, results(w, limit) == serial, "$w workers, memory limit $limit")
+        end
+    end
+    check(s, iszero(QuantumEngine.Integrals._HELD_THREADS[]), "the closed workspaces hold no thread")
+    return println("DONE ", s)
+end
+
 # The first threaded call may allocate when a thread first runs a function in a task (an entry
 # in the runtime's method cache); measured 0 bytes in every case on Linux x86_64, Julia 1.13, and
 # the bound is twice that.
@@ -575,4 +600,5 @@ section(packed_repeatable, "packed threads: repeatable")
 section(packed_allocations, "packed threads: allocations")
 section(packed_lifecycle, "packed threads: lifecycle")
 section(packed_unreachable, "packed threads: unreachable workspaces")
+section(potential_matches, "potential threads: matches serial")
 foreach(println, FAILS)
