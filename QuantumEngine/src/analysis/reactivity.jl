@@ -43,6 +43,15 @@ function _default_bonds(atoms)
     return bonds
 end
 
+# The sorted vector `v` without repeated entries, in the memory of `v`.
+function _drop_repeats(v)
+    n = 0
+    for x in v
+        (iszero(n) || v[n] != x) && (n += 1; v[n] = x)
+    end
+    return resize!(v, n)
+end
+
 # The bonds as sorted, distinct pairs, after checking each is two different atoms of the molecule.
 function _checked_bonds(bonds, atoms)
     out = Tuple{Int, Int}[]
@@ -55,37 +64,64 @@ function _checked_bonds(bonds, atoms)
         (atoms[i].ghost || atoms[j].ghost) && throw(ArgumentError(@msg("analysis: bond ($i, $j) has a ghost atom")))
         push!(out, minmax(i, j))
     end
-    return unique!(sort!(out))
+    return _drop_repeats(sort!(out))
 end
 
-# Bond counts from atom `s` (-1 beyond `maxd` or unreachable), not using the bond (s, t).
-function _distances(adj, s, t, maxd)
-    d = fill(-1, length(adj))
+# The neighbors of each of `n` atoms: those of atom `x` are `nbr[k]` for `k` in `start[x]:(start[x + 1] - 1)`.
+function _neighbors(bonds, n::Int)
+    start = zeros(Int, n + 2)
+    for (i, j) in bonds
+        start[i + 2] += 1
+        start[j + 2] += 1
+    end
+    start[2] = 1
+    for x in 3:(n + 2)
+        start[x] += start[x - 1]
+    end
+    nbr = Vector{Int}(undef, 2 * length(bonds))
+    for (i, j) in bonds
+        nbr[start[i + 1]] = j
+        start[i + 1] += 1
+        nbr[start[j + 1]] = i
+        start[j + 1] += 1
+    end
+    start[1] = 1
+    return start, nbr
+end
+
+# The bond counts from atom `s` into `d`, without the bond (s, t), up to the one of `t`, which is returned: -1 when
+# it is above `maxd`. A breadth-first search: when it reaches `t`, every atom closer to `s` has its count; the
+# atoms not reached have -1. `queue` holds at least one entry per atom.
+function _distances!(d::Vector{Int}, queue::Vector{Int}, start::Vector{Int}, nbr::Vector{Int}, s::Int, t::Int, maxd::Int)
+    fill!(d, -1)
     d[s] = 0
-    queue = [s]
-    head = 1
-    while head <= length(queue)
+    queue[1] = s
+    head, tail = 1, 1
+    while head <= tail
         x = queue[head]
         head += 1
-        d[x] < maxd || continue
-        for y in adj[x]
+        d[x] < maxd || return -1
+        for k in start[x]:(start[x + 1] - 1)
+            y = nbr[k]
             (x == s && y == t) && continue
             d[y] < 0 || continue
             d[y] = d[x] + 1
-            push!(queue, y)
+            y == t && return d[y]
+            tail += 1
+            queue[tail] = y
         end
     end
-    return d
+    return -1
 end
 
-# Every shortest path from `x` to `t` along atoms with `ds[w] + dt[w] == total`, appended to `out`.
-function _shortest_paths(out, adj, ds, dt, x, t, total, path)
+# Every shortest path from atom `x` to the atom of count 0 along falling counts `d`, appended to `out`.
+function _shortest_paths(out, start, nbr, d, x, path)
     push!(path, x)
-    if x == t
+    if iszero(d[x])
         push!(out, copy(path))
     else
-        for y in adj[x]
-            ds[y] == ds[x] + 1 && ds[y] + dt[y] == total && _shortest_paths(out, adj, ds, dt, y, t, total, path)
+        for k in start[x]:(start[x + 1] - 1)
+            d[nbr[k]] == d[x] - 1 && _shortest_paths(out, start, nbr, d, nbr[k], path)
         end
     end
     pop!(path)
@@ -125,39 +161,38 @@ function homa(mol::Molecule{T}; bonds = nothing) where {T}
         all(isfinite, atoms[i].position) || throw(ArgumentError(@msg("analysis: atom $i has a position that is not finite")))
     end
     bl = isnothing(bonds) ? _default_bonds(atoms) : _checked_bonds(bonds, atoms)
-    adj = [Int[] for _ in eachindex(atoms)]
-    for (i, j) in bl
-        push!(adj[i], j)
-        push!(adj[j], i)
-    end
-    rings = Vector{Int}[]
+    n = length(atoms)
+    start, nbr = _neighbors(bl, n)
+    d, queue = zeros(Int, n), zeros(Int, n)
+    paths, path = Vector{Int}[], Int[]
     for (u, v) in bl
-        du = _distances(adj, u, v, 7)
-        dv = _distances(adj, v, u, 7)
-        (du[v] < 0 || dv[u] < 0) && continue
-        paths = _shortest_paths(Vector{Int}[], adj, du, dv, u, v, du[v], Int[])
-        for p in paths
-            push!(rings, _canonical_ring(p))
-        end
+        # A bond of an atom without another neighbor is in no ring.
+        (start[u + 1] - start[u] > 1 && start[v + 1] - start[v] > 1) || continue
+        _distances!(d, queue, start, nbr, u, v, 7) < 0 || _shortest_paths(paths, start, nbr, d, v, path)
     end
-    unique!(sort!(rings))
+    rings = _drop_repeats(sort!(map(_canonical_ring, paths)))
     out = RingHOMA{T}[]
+    deltas = zeros(T, 8)
     for ring in rings
-        n = length(ring)
-        deltas = zeros(T, n)
+        m = length(ring)
         ok = true
-        for k in 1:n
+        for k in 1:m
             a = atoms[ring[k]]
-            b = atoms[ring[mod1(k + 1, n)]]
+            b = atoms[ring[mod1(k + 1, m)]]
             ropt, alpha = _homa_parameters(a.Z, b.Z)
             alpha > 0 || (ok = false; break)
             deltas[k] = sqrt(T(alpha)) * (T(ropt) - norm(a.position - b.position) * T(BOHR_TO_ANGSTROM))
         end
         if ok
-            m = sum(deltas) / n
-            en = m^2
-            geo = sum(d -> (d - m)^2, deltas) / n
-            push!(out, RingHOMA{T}(ring, 1 - en - geo, en, geo, true))
+            mean = zero(T)
+            for k in 1:m
+                mean += deltas[k] / m
+            end
+            geo = zero(T)
+            for k in 1:m
+                geo += (deltas[k] - mean)^2 / m
+            end
+            push!(out, RingHOMA{T}(ring, 1 - mean^2 - geo, mean^2, geo, true))
         else
             push!(out, RingHOMA{T}(ring, T(NaN), T(NaN), T(NaN), false))
         end

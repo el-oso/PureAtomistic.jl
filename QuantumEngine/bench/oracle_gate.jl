@@ -328,6 +328,9 @@ const ORACLE_RELATIVE_CUTOFF = 0.0
 # relative change of ½ tr(P J) and ½ tr(P K) between `boys!` and the oracle's Boys algorithm
 # (1.28e-9, benzene K at each arm's own guess density; `bench/oracle_boys_defects.jl`).
 const TOL_CHECK = 1.0e-8 + 2 * 1.28e-9
+# `cube_total` sums the values read back from the cube files, which hold six significant digits: two densities that
+# agree closer than that can round to neighboring values, 1e-5 apart relative to the value.
+const TOL_CUBE = 1.0e-5
 const TOL_NELEC = 1.0e-10
 
 # The rows whose oracle `check` disagrees with an independent reference, one entry per row of
@@ -1787,7 +1790,7 @@ function guard_group(lines, case, nocc, threads; overridden = ())
             ((kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS || haskey(ORACLE_STAND_IN, kernel) || kernel in overridden) && continue
             for key in ("check", "check_j", "check_k")
                 haskey(ref, key) || continue
-                relclose(l[key], ref[key], TOL_CHECK) || push!(
+                relclose(l[key], ref[key], kernel == "cube_total" ? TOL_CUBE : TOL_CHECK) || push!(
                     problems,
                     "$kernel $key: $(ref["arm"])/$(ref["build"]) $(ref[key]), $(l["arm"])/$(l["build"]) $(l[key])",
                 )
