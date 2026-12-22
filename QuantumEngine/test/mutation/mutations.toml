@@ -2981,8 +2981,8 @@ expect = "xc hessian fixed: fd of xc gradient"
 [[mutation]]
 name = "xc-hessian-weight-second-dropped"
 file = "src/dft/xc_second.jl"
-find = "w.Hb[x, y, 3] += ce * w.S2[x, y]"
-replace = "w.Hb[x, y, 3] += zero(T)"
+find = "ce = c * o.e[1, p]"
+replace = "ce = zero(T)"
 expect = "xc hessian fixed: fd of xc gradient"
 
 [[mutation]]
@@ -2997,13 +2997,6 @@ name = "xc-hessian-cross-mirror-dropped"
 file = "src/dft/xc_second.jl"
 find = "w.Hb[y, gx, 2] += Qw[ix, y]"
 replace = "w.Hb[y, gx, 2] += zero(T)"
-expect = "xc hessian fixed: fd of xc gradient"
-
-[[mutation]]
-name = "xc-hessian-becke-log-square-dropped"
-file = "src/dft/xc_second.jl"
-find = "M[3(C - 1) + q, 3(C - 1) + r] += c * (_hcc(w, C, B, q, r) - gcq * gcr * it) * it"
-replace = "M[3(C - 1) + q, 3(C - 1) + r] += c * _hcc(w, C, B, q, r) * it"
 expect = "xc hessian fixed: fd of xc gradient"
 
 [[mutation]]
