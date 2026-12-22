@@ -362,6 +362,26 @@ The oracle's thermochemistry has one defect:
   thermochemistry is checked against the same formulas in BigFloat and against the oracle's other
   printed terms instead.
 
+The oracle's numerical Hessian differs from QuantumEngine's by more than the frequency tolerance, with a plausible cause that is not proven:
+
+- Frequencies of `water_rhf_sto3g_freq` (and `water_rhf_sto3g_spectroscopy`, which holds the same table). `hessian` of
+  water RHF/STO-3G at the case geometry gives 2169.851, 4139.638 and 4390.676 cm⁻¹ with the standard
+  atomic weights, against the oracle's 2175.9902, 4141.0987 and 4391.0278: −6.14, −1.46 and
+  −0.35 cm⁻¹, above the 1 cm⁻¹ `frequency.cm1` row for the first two. Every fully converged path agrees
+  with that: central differences of QuantumEngine's own gradient at h = 1e-3 and 5e-4 and at SCF
+  tolerances of 1e-10 and 1e-12 give the analytic frequencies to 0.002 cm⁻¹. The oracle's displaced
+  SCFs restart from the reference density (`vibrations/hessian.rs:134-140`) and stop on |ΔE| < 1e-10
+  alone (`scf/scf_cycle.rs:516,598`). Energy-only stops from the reference density on
+  QuantumEngine's gradient span the bend from 2170 to 2197 cm⁻¹ (2170.49 at 1e-10; 2173.29 one
+  iteration earlier; 2178.28 without DIIS), which contains the capture's 2175.99; no path is shown to
+  give the capture's three values, and the oracle's iteration counts are not captured. The item "water
+  rhf: oracle frequencies" asserts the analytic frequencies against the finite differences of the
+  tight gradient at 1 cm⁻¹ and marks the comparison with the capture `@test_broken`. Other captures:
+  `h2_rhf_sto3g_freq` agrees to 0.005 cm⁻¹, the C-PCM water capture to 0.003 cm⁻¹, and
+  `water_pbe_631g_spectroscopy` (PBE, whose gradient has a recorded oracle defect) differs by −3.61,
+  +1.65 and −3.63 cm⁻¹. The oracle's numerical frequencies already differ between platforms by
+  4 cm⁻¹ (above).
+
 The oracle's UHF has one defect:
 
 - UHF stopping rule (`o2_ump2_631g`, `mp2_correlation`; the BWs2 energies of `o2_bws2_631g`). The oracle's UHF stops when

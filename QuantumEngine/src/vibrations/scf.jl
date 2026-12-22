@@ -1,7 +1,7 @@
 # The Hessian of the self-consistent field evaluators.
 
 """
-    hessian(ev::Evaluator{T}, mol::Molecule; response_tol = 1e-8, dipole::Bool = true) -> HessianResult{T}
+    hessian(ev::Evaluator{T}, mol::Molecule; response_tol = 1e-8, response_maxiter = 50, dipole::Bool = true) -> HessianResult{T}
 
 The nuclear Hessian of the Hartree–Fock or Kohn–Sham energy of `ev` at `mol` (restricted for a singlet,
 unrestricted otherwise), with its energy, gradient and atomic polar tensor, by implicit
@@ -16,7 +16,7 @@ where the second derivatives at fixed densities come from `nuclear_repulsion_hes
 method) and, for Kohn–Sham, `xc_hessian_fixed!` on the SCF's grid, `F_σ^x = h^x + G_σ^x + V_xc,σ^x`
 from `perturbed_one_electron!`, `fock_derivative!` and `xc_potential_derivative!`, and the density and energy-weighted density
 derivatives `P_σ^y`, `W_σ^y` from the coupled-perturbed equations of `SCF` solved to the relative
-residual `response_tol`. Every derivative of an integral is by automatic differentiation (PureTaylor
+residual `response_tol`, in at most `response_maxiter` iterations. Every derivative of an integral is by automatic differentiation (PureTaylor
 centers). A restricted reference has one channel, holding the totals. The returned Hessian is
 `(H + Hᵀ)/2`.
 
@@ -36,24 +36,32 @@ open together, and each worker pool keeps its threads while open; so `ev.nworker
 them (`w` above being the perturbed matrices' share), and together they hold `ev.nworkers − 1`
 threads besides the calling one.
 
-Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on `PackedJK` or
+An `OffsetVector` of atoms throws an `ArgumentError`. Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on `PackedJK` or
 `DirectJK` and for a functional with a PT2 term (a double hybrid), and
 `SCFNotConverged` when the SCF or the response does not converge.
 """
-function hessian(ev::Evaluator{T}, mol::Molecule; response_tol::Real = 1.0e-8, dipole::Bool = true) where {T}
+function hessian(ev::Evaluator{T}, mol::Molecule; response_tol::Real = 1.0e-8, response_maxiter::Int = 50, dipole::Bool = true) where {T}
+    H, E, G, apt, worst, its = _hessian_parts(ev, mol, response_tol, response_maxiter, dipole)
+    return HessianResult{T}(Symmetric((H .+ H') ./ 2), E, G, apt, worst, its, :scf)
+end
+
+# The Hessian before symmetrization, with the energy, gradient, polar tensor, response residual
+# and iteration count.
+function _hessian_parts(ev::Evaluator{T}, mol::Molecule, response_tol::Real, response_maxiter::Int, dipole::Bool) where {T}
+    Base.require_one_based_indexing(mol.atoms)
     _check_scf_hessian(ev.method)
     bs = build_basis(mol, ev.basis_name, T)
     method = _method_for(ev.method, mol, ev.aux_basis, T)
     tol = T(response_tol)
     # One branch per reference, so that each call below is concretely typed.
     if mol.multiplicity == 1
-        return _converged_hessian(RestrictedReference(), ev, mol, bs, method, tol, dipole)
+        return _converged_hessian(RestrictedReference(), ev, mol, bs, method, tol, response_maxiter, dipole)
     else
-        return _converged_hessian(UnrestrictedReference(), ev, mol, bs, method, tol, dipole)
+        return _converged_hessian(UnrestrictedReference(), ev, mol, bs, method, tol, response_maxiter, dipole)
     end
 end
 
-function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, method, tol::T, dipole::Bool) where {T}
+function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, method, tol::T, maxiter::Int, dipole::Bool) where {T}
     st = SCFState(ref, mol, bs, method; options = ev.options, guess = DefaultGuess())
     # The SCF's workers stop before the Hessian's workspaces start theirs; the response reads only
     # the builder's integrals and matrices.
@@ -62,7 +70,7 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
     finally
         close(st)
     end
-    return _scf_hessian(ev, mol, bs, st.builder, scf, tol, dipole)
+    return _scf_hessian(ev, mol, bs, st.builder, scf, tol, maxiter, dipole)
 end
 
 _check_scf_hessian(::HartreeFock{<:Union{PackedJK, DirectJK}}) = nothing
@@ -87,7 +95,7 @@ _refuse_scf_hessian(label::String) = throw(
     NotImplemented("08-hessian §scf", @msg("vibrations: the SCF Hessian of $(label) is not built; Hartree–Fock and Kohn–Sham on PackedJK or DirectJK are"))
 )
 
-function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder, scf::SCFResult{R, N, T}, tol::T, dipole::Bool) where {T, R, N}
+function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder, scf::SCFResult{R, N, T}, tol::T, maxiter::Int, dipole::Bool) where {T, R, N}
     n3 = 3length(mol.atoms)
     nao = bs.nao
     E, G = _energy_gradient(ev, mol, bs, builder, scf)
@@ -132,7 +140,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
                     q .= .-q
                 end
                 U = _ov_buffers(scf, ny)
-                iters, res = solve_response!(U, rws, Q; tol)
+                iters, res = _solve_response(U, rws, Q, tol, maxiter)
                 its, worst = max(its, iters), max(worst, T(res))
                 perturbed_density!(Pv, rws, U, Sy)
                 energy_weighted_derivative!(Wv, rws, Pv, Fy)
@@ -147,7 +155,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
             close(rws)
             close(pws)
         end
-        return HessianResult{T}(Symmetric((H .+ H') ./ 2), E, G, apt, worst, its, :scf)
+        return H, E, G, apt, worst, its
     finally
         isnothing(xc) || close(xc)
     end
@@ -336,7 +344,17 @@ function _energy_gradient(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult) wh
 end
 
 # The Hessian of a solvated energy is not built; an evaluator with the inert solvation model is that of its method.
-function hessian(ev::Evaluator{T, <:WithSolvation}, mol::Molecule; response_tol::Real = 1.0e-8, dipole::Bool = true) where {T}
+function hessian(ev::Evaluator{T, <:WithSolvation}, mol::Molecule; response_tol::Real = 1.0e-8, response_maxiter::Int = 50, dipole::Bool = true) where {T}
     _check_scf_hessian(ev.method)
-    return hessian(unsolvated(ev), mol; response_tol, dipole)
+    return hessian(unsolvated(ev), mol; response_tol, response_maxiter, dipole)
+end
+
+# The response solve with the keyword that bounds it named in the error of a solve that stops short.
+function _solve_response(U, rws, Q, tol, maxiter::Int)
+    return try
+        solve_response!(U, rws, Q; tol, maxiter)
+    catch err
+        err isa SCFNotConverged || rethrow()
+        throw(SCFNotConverged(@msg("vibrations: $(err.msg); raise response_maxiter (now $(maxiter)) or response_tol")))
+    end
 end

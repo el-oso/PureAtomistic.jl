@@ -19,7 +19,7 @@ using ..Errors: @msg
 using ..System: Atom, Molecule, PointCharge
 using PureTaylor: Taylor, coefficient, value
 using ..Units: Units
-using ..Errors: NotImplemented
+using ..Errors: NotImplemented, SCFNotConverged
 using ..Basis: BasisSet, build_basis
 using ..Integrals: Integrals, MDEngine, HessianWorkspace, ERIHessianWorkspace, eri_hessian_contract!, one_electron_hessian_contract!,
     nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!

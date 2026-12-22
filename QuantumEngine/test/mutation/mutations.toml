@@ -99,7 +99,7 @@
 "src/vibrations/input.jl" = ["vibrations_input_tests.jl"]
 "src/vibrations/ir.jl" = ["vibrations_ir_tests.jl"]
 "src/vibrations/scf.jl" = ["vibrations_scf_tests.jl"]
-"src/vibrations/thermo.jl" = ["vibrations_thermo_tests.jl"]
+"src/vibrations/thermo.jl" = ["vibrations_thermo_tests.jl", "vibrations_scf_tests.jl"]
 
 # Unit conversions.
 
@@ -3263,21 +3263,21 @@ name = "freq-optimization-steps-ignored"
 file = "src/vibrations/input.jl"
 find = "max_steps = inp.max_iterations, grad_tol = 5.0e-4"
 replace = "max_steps = 100, grad_tol = 5.0e-4"
-expect = "freq from input: errors"
+expect = "freq from input: optfreq h2"
 
 [[mutation]]
 name = "freq-unconverged-optimization-continues"
 file = "src/vibrations/input.jl"
 find = "res.converged ||"
 replace = "true ||"
-expect = "freq from input: errors"
+expect = "freq from input: optfreq h2"
 
 [[mutation]]
 name = "freq-optfreq-log-truncated"
 file = "src/vibrations/input.jl"
 find = "open(logfile, optfreq ? \"a\" : \"w\") do io"
 replace = "open(logfile, \"w\") do io"
-expect = "freq from input: h2"
+expect = "freq from input: optfreq h2"
 
 [[mutation]]
 name = "nci-largest-eigenvalue"
@@ -3292,3 +3292,52 @@ file = "src/analysis/nci.jl"
 find = "v <= bound ? weak"
 replace = "v < bound ? weak"
 expect = "nci: files"
+
+[[mutation]]
+name = "scf-hessian-weighted-density-dropped"
+file = "src/vibrations/scf.jl"
+find = "bs, mol, P, _weighted_total(scf))"
+replace = "bs, mol, P, zero(P))"
+expect = "water rhf: (oracle frequencies|rigid motions)|h2 rhf: one mode"
+
+[[mutation]]
+name = "scf-hessian-apt-density-sign"
+file = "src/vibrations/scf.jl"
+find = "apt[k, y] -= s"
+replace = "apt[k, y] += s"
+expect = "water rhf: oracle ir"
+
+[[mutation]]
+name = "scf-hessian-response-one-triangle"
+file = "src/vibrations/scf.jl"
+find = "H[x, y] += s\n"
+replace = "H[x, y] += x <= y ? s : zero(s)\n"
+expect = "water rhf: symmetry"
+
+[[mutation]]
+name = "thermo-linear-rotor-energy"
+file = "src/vibrations/thermo.jl"
+find = "R * (log(q * T(moments[3]) / σ) + 1), R * temperature"
+replace = "R * (log(q * T(moments[3]) / σ) + 1), T(3) / 2 * R * temperature"
+expect = "water rhf: oracle thermochemistry"
+
+[[mutation]]
+name = "scf-hessian-offset-atoms-accepted"
+file = "src/vibrations/scf.jl"
+find = "Base.require_one_based_indexing(mol.atoms)"
+replace = "nothing"
+expect = "scf hessian: generic"
+
+[[mutation]]
+name = "scf-hessian-hartree-fock-ri-accepted"
+file = "src/vibrations/scf.jl"
+find = "_check_scf_hessian(m::HartreeFock) = _refuse_scf_hessian(_jk_label(m.jk, \"HartreeFock\"))"
+replace = "_check_scf_hessian(m::HartreeFock) = nothing"
+expect = "scf hessian: failures"
+
+[[mutation]]
+name = "scf-hessian-response-maxiter-ignored"
+file = "src/vibrations/scf.jl"
+find = "solve_response!(U, rws, Q; tol, maxiter)"
+replace = "solve_response!(U, rws, Q; tol)"
+expect = "scf hessian: failures"
