@@ -949,7 +949,10 @@ function channel_number!(st::State, c::Context, stem::Symbol, tail::Symbol)::Int
     (tail !== :_s && haskey(st.spin, String(entry))) || return fail(st, "undefined name `$stem$tail`")
     inner = Context(:numbers)
     for (from, to) in ((c.inputs, inner.inputs), (given_names(st, c), inner.names)), (k, i) in from
-        renamed = suffix_of(k) === tail && !haskey(st.params, String(k))
+        param = haskey(st.params, String(k))
+        # What is given for a channel under _s belongs to the entries of one channel, not to `tail`.
+        param || suffix_of(k) !== :_s || continue
+        renamed = !param && suffix_of(k) === tail
         to[renamed ? Symbol(stem_of(k), :_s) : k] = i
     end
     return name!(st, inner, entry)
