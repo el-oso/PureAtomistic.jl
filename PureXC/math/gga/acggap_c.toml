@@ -1,0 +1,27 @@
+format = 1
+name = "acggap_c"
+libxc = "gga_c_acggap"
+id = 176
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1063/1.5021597"]
+checked = "libxc"
+[constants]
+gamma = "(1 - log(2)) / pi^2"
+[params]
+beta0 = "0.06672455060314922"
+c_ac = "1.467"
+m_t = "4.5"
+b1 = "0.5"
+b2 = "0.16667"
+b3 = "0.29633"
+[define]
+t_ac = "t * sqrt((m_t + t) / (m_t + c_ac * t))"
+beta = "beta0 * (1 + b1 * rs * (1 + b2 * rs)) / (1 + b1 * rs * (1 + b3 * rs))"
+g3 = "(((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2)^3"
+A = "beta / (gamma * expm1(-lda_c_pw_mod / (gamma * g3)))"
+w = "A * t_ac^2"
+H = "gamma * g3 * log1p(beta / gamma * t_ac^2 * (1 + w) / (1 + w + w^2))"
+[result]
+energy_per_particle = "lda_c_pw_mod + H"

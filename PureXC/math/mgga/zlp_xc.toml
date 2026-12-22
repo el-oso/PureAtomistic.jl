@@ -1,0 +1,18 @@
+format = 1
+name = "zlp_xc"
+libxc = "mgga_xc_zlp"
+id = 42
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevA.47.918"]
+checked = "libxc"
+[params]
+c = "0.828432"
+d = "0.0215509"
+k = "0.002047107"
+[define]
+g = "cbrt(n)"
+w = "(sigma / n^(8//3) - lapl / n^(5//3)) / 8"
+eps = "-g * (c + d * w) * (1 - k * g * log1p(1 / (k * g)))"
+[result]
+energy_per_particle = "eps"

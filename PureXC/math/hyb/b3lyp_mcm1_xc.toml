@@ -1,0 +1,24 @@
+format = 1
+name = "b3lyp_mcm1_xc"
+libxc = "hyb_gga_xc_b3lyp_mcm1"
+id = 461
+frame = "mix"
+use = ["slater_x", "b88_x", "lda_c_vwn_rpa", "lyp_c"]
+external = ["p1", "p2", "p3", "p4", "p5", "p6"]
+[source]
+doi = ["10.1007/s00894-019-3952-4"]
+checked = "libxc"
+[params]
+p1 = "1.0000"
+p2 = "0.1986"
+p3 = "0.6709"
+p4 = "0.8029"
+p5 = "1.1383"
+p6 = "0.9604"
+[result.weights]
+slater_x = "p1 * (p4 - p3)"
+b88_x = "p1 * p3"
+lda_c_vwn_rpa = "p6 - p5"
+lyp_c = "p5"
+[exact_exchange]
+alpha = "p2"

@@ -1,0 +1,18 @@
+format = 1
+name = "zlp_lda_xc"
+libxc = "lda_xc_zlp"
+id = 43
+frame = "lda_c"
+[source]
+doi = ["10.1103/PhysRevA.47.918"]
+checked = "libxc"
+[constants]
+rs1 = "cbrt(3 / (4 * pi))"
+[params]
+a = "0.93222"
+k = "0.00947362"
+[define]
+g = "rs1 / rs"
+eps = "-a * g * (1 - k * g * log1p(1 / (k * g)))"
+[result]
+energy_per_particle = "eps"

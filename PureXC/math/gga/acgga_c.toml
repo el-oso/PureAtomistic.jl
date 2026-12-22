@@ -1,0 +1,16 @@
+format = 1
+name = "acgga_c"
+libxc = "gga_c_acgga"
+id = 39
+frame = "gga_c"
+use = ["pbe_c"]
+[source]
+doi = ["10.1063/1.5021597"]
+checked = "libxc"
+[params]
+c_ac = "1.467"
+m_t = "4.5"
+[define]
+t_ac = "t * sqrt((m_t + t) / (m_t + c_ac * t))"
+[result]
+energy_per_particle = "pbe_c(rs, zeta, t_ac)"

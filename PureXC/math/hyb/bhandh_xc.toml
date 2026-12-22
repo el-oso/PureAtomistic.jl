@@ -1,0 +1,17 @@
+format = 1
+name = "bhandh_xc"
+libxc = "hyb_gga_xc_bhandh"
+id = 435
+frame = "mix"
+use = ["slater_x", "lyp_c"]
+external = ["a0"]
+[source]
+doi = ["10.1063/1.464304"]
+checked = "libxc"
+[params]
+a0 = "0.50"
+[result.weights]
+slater_x = "1 - a0"
+lyp_c = "1"
+[exact_exchange]
+alpha = "a0"

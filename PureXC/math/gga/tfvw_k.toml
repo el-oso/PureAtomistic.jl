@@ -1,0 +1,56 @@
+format = 1
+name = "tfvw_k"
+libxc = "gga_k_tfvw"
+id = 52
+frame = "gga_k"
+[source]
+doi = ["10.1007/BF01337700"]
+checked = "libxc"
+[params]
+gamma_tf = "1"
+lambda = "1"
+[define]
+F = "gamma_tf + 5//3 * lambda * s^2"
+[result]
+enhancement = "F"
+[variant.vw_k]
+libxc = "gga_k_vw"
+id = 500
+gamma_tf = "0"
+[variant.ge2_k]
+libxc = "gga_k_ge2"
+id = 501
+doi = []
+checked = "libxc"
+lambda = "1//9"
+[variant.golden_k]
+libxc = "gga_k_golden"
+id = 502
+doi = ["10.1103/PhysRev.105.604"]
+checked = "libxc"
+lambda = "13//45"
+[variant.yt65_k]
+libxc = "gga_k_yt65"
+id = 503
+doi = ["10.1143/JPSJ.20.1051"]
+checked = "libxc"
+lambda = "1//5"
+[variant.baltin_k]
+libxc = "gga_k_baltin"
+id = 504
+doi = ["10.1515/zna-1972-8-903"]
+checked = "libxc"
+lambda = "5//9"
+[variant.lieb_k]
+libxc = "gga_k_lieb"
+id = 505
+doi = ["10.1103/RevModPhys.53.603"]
+checked = "libxc"
+lambda = "0.185909191"
+[variant.tfvw_opt_k]
+libxc = "gga_k_tfvw_opt"
+id = 635
+doi = ["10.1039/C5CP01211B"]
+checked = "libxc"
+gamma_tf = "0.697"
+lambda = "0.599"

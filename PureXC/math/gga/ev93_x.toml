@@ -1,0 +1,15 @@
+format = 1
+name = "ev93_x"
+libxc = "gga_x_ev93"
+id = 35
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.47.13164"]
+checked = "libxc"
+[params.arrays]
+a = ["1", "1.647127", "0.980118", "0.017399"]
+b = ["1", "1.523671", "0.367229", "0.011282"]
+[define]
+F = "poly(s^2, a) / poly(s^2, b)"
+[result]
+enhancement = "F"

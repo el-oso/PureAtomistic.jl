@@ -1,0 +1,21 @@
+format = 1
+name = "b3lyp5_xc"
+libxc = "hyb_gga_xc_b3lyp5"
+id = 475
+frame = "mix"
+use = ["slater_x", "b88_x", "lda_c_vwn", "lyp_c"]
+external = ["a0", "ax", "ac"]
+[source]
+doi = ["10.1021/j100096a001"]
+checked = "libxc"
+[params]
+a0 = "0.20"
+ax = "0.72"
+ac = "0.81"
+[result.weights]
+slater_x = "1 - a0 - ax"
+b88_x = "ax"
+lda_c_vwn = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "a0"

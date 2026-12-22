@@ -1,0 +1,15 @@
+format = 1
+name = "mpwlyp1w_xc"
+libxc = "gga_xc_mpwlyp1w"
+id = 174
+frame = "mix"
+use = ["mpw91_x", "lda_c_vwn", "lyp_c"]
+[source]
+doi = ["10.1021/jp052436c"]
+checked = "libxc"
+[params]
+ac = "22//25"
+[result.weights]
+mpw91_x = "1"
+lda_c_vwn = "1 - ac"
+lyp_c = "ac"

@@ -1,0 +1,31 @@
+format = 1
+name = "gds08_k"
+libxc = "gga_k_gds08"
+id = 591
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevB.77.073104"]
+checked = "libxc"
+[params]
+gamma_tf = "0"
+A = "0.860"
+B = "0.224"
+[result]
+spin_energy = "n_s * (A + B * log(2 * n_s)) + tau_w_s"
+spin_enhancement_k = "gamma_tf"
+[variant.ghds10_k]
+libxc = "gga_k_ghds10"
+id = 592
+doi = ["10.1063/1.3280953"]
+checked = "libxc"
+gamma_tf = "1"
+A = "1.02"
+B = "0.163"
+[variant.ghds10r_k]
+libxc = "gga_k_ghds10r"
+id = 593
+doi = ["10.1103/PhysRevB.84.075146", "10.1063/1.3280953"]
+checked = "libxc"
+gamma_tf = "1"
+A = "0.061434"
+B = "0.0061317"

@@ -1,0 +1,18 @@
+format = 1
+name = "gr_k"
+libxc = "gga_k_gr"
+id = 508
+frame = "gga_k"
+external = ["electrons"]
+[source]
+doi = ["10.1063/1.443107"]
+checked = "libxc"
+[constants]
+C0 = "cbrt(pi / 3)"
+C1 = "cbrt(pi^2 / 36) / 6 - cbrt(pi^2 / 9) / 4"
+[params]
+electrons = "1"
+[define]
+gamma_n = "(1 - 2 / electrons) * (1 - C0 / cbrt(electrons) + C1 * electrons^(2//3))"
+[result]
+enhancement = "gamma_n + 5//3 * s^2"

@@ -1,0 +1,13 @@
+format = 1
+name = "hflyp_xc"
+libxc = "hyb_gga_xc_hflyp"
+id = 314
+frame = "mix"
+use = ["lyp_c"]
+[source]
+doi = ["10.1103/PhysRevB.37.785", "10.1016/0009-2614(89)87234-3"]
+checked = "libxc"
+[result.weights]
+lyp_c = "1"
+[exact_exchange]
+alpha = "1"

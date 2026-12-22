@@ -1,0 +1,23 @@
+format = 1
+name = "sg4_c"
+libxc = "gga_c_sg4"
+id = 534
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevB.93.045126"]
+checked = "libxc"
+[constants]
+gamma = "(1 - log(2)) / pi^2"
+[params]
+mu_c = "0.262"
+sigma_c = "0.07"
+alpha_c = "0.8"
+[define]
+beta = "3 * mu_c / pi^2 - sigma_c * t * expm1(-rs^2)"
+g = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+A = "beta / (gamma * expm1(-lda_c_pw_mod / (gamma * g^3)))"
+w = "A * t^2"
+H = "gamma * g^3 * log1p(beta / gamma * t^2 * (1 + w) / (1 + w + w^2))"
+[result]
+energy_per_particle = "lda_c_pw_mod + g^(alpha_c * t^3) * H"

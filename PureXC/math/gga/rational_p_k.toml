@@ -1,0 +1,16 @@
+format = 1
+name = "rational_p_k"
+libxc = "gga_k_rational_p"
+id = 218
+frame = "gga_k"
+external = ["C2", "p"]
+[source]
+doi = ["10.1103/PhysRevB.100.165111"]
+checked = "libxc"
+[params]
+C2 = "0.7687"
+p = "3//2"
+[define]
+F = "(1 + C2 / p * s^2)^(-p)"
+[result]
+enhancement = "F"

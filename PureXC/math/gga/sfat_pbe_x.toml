@@ -1,0 +1,21 @@
+format = 1
+name = "sfat_pbe_x"
+libxc = "gga_x_sfat_pbe"
+id = 601
+frame = "general"
+use = ["pbe_x"]
+external = ["omega"]
+[source]
+doi = ["10.1002/qua.560560417", "10.1016/j.cplett.2008.07.103"]
+checked = "libxc"
+[constants]
+cx = "3//4 * cbrt(6 / pi)"
+[params]
+omega = "0.44"
+[spin]
+F_s = "pbe_x(s_s)"
+k_s = "sqrt(9 * pi / (2 * cx * F_s)) * cbrt(n_s)"
+a_s = "omega / (2 * k_s)"
+att_s = "1 - 8//3 * a_s * (atan(1 / a_s) + a_s / 4 * (1 - (a_s^2 + 3) * log1p(1 / a_s^2)))"
+[result]
+spin_enhancement_x = "att_s * F_s"

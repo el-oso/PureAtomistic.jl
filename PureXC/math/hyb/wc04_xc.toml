@@ -1,0 +1,22 @@
+format = 1
+name = "wc04_xc"
+libxc = "hyb_gga_xc_wc04"
+id = 611
+frame = "mix"
+use = ["slater_x", "b88_x", "lda_c_vwn_rpa", "lyp_c"]
+[source]
+doi = ["10.1021/ct6001016"]
+checked = "libxc"
+[params]
+p1 = "0.7400"
+p2 = "0.9999"
+p3 = "0.0001"
+p4 = "0.0001"
+p5 = "0.9999"
+[result.weights]
+slater_x = "p3 - p2"
+b88_x = "p2"
+lda_c_vwn_rpa = "p5 - p4"
+lyp_c = "p4"
+[exact_exchange]
+alpha = "p1"

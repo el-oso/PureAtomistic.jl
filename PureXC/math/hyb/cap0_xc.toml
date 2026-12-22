@@ -1,0 +1,20 @@
+format = 1
+name = "cap0_xc"
+libxc = "hyb_gga_xc_cap0"
+id = 477
+frame = "mix"
+use = ["cap_x"]
+[source]
+doi = ["10.1007/s00214-016-1864-2"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+beta = "0.06672455060314922"
+[component.pbe_c_beta]
+of = "pbe_c"
+beta = "3//4 * beta"
+[result.weights]
+cap_x = "1 - a0"
+pbe_c_beta = "1"
+[exact_exchange]
+alpha = "a0"

@@ -1,0 +1,21 @@
+format = 1
+name = "mpw3pw_xc"
+libxc = "hyb_gga_xc_mpw3pw"
+id = 415
+frame = "mix"
+use = ["slater_x", "mpw91_x", "lda_c_vwn_rpa", "pw91_c"]
+external = ["a0", "ax", "ac"]
+[source]
+doi = ["10.1063/1.475428"]
+checked = "libxc"
+[params]
+a0 = "0.20"
+ax = "0.72"
+ac = "0.81"
+[result.weights]
+slater_x = "1 - a0 - ax"
+mpw91_x = "ax"
+lda_c_vwn_rpa = "1 - ac"
+pw91_c = "ac"
+[exact_exchange]
+alpha = "a0"

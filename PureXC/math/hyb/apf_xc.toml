@@ -1,0 +1,24 @@
+format = 1
+name = "apf_xc"
+libxc = "hyb_gga_xc_apf"
+id = 409
+frame = "mix"
+use = ["slater_x", "b88_x", "lda_c_pw", "pw91_c", "pbe_x", "pbe_c"]
+[source]
+doi = ["10.1021/ct300778e"]
+checked = "libxc"
+[params]
+f = "0.411"
+a_becke = "0.20"
+ax = "0.72"
+ac = "0.81"
+a_pbe = "0.25"
+[result.weights]
+slater_x = "f * (1 - a_becke - ax)"
+b88_x = "f * ax"
+lda_c_pw = "f * (1 - ac)"
+pw91_c = "f * ac"
+pbe_x = "(1 - f) * (1 - a_pbe)"
+pbe_c = "1 - f"
+[exact_exchange]
+alpha = "f * a_becke + (1 - f) * a_pbe"

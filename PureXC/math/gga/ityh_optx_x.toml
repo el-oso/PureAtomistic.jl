@@ -1,0 +1,23 @@
+format = 1
+name = "ityh_optx_x"
+libxc = "gga_x_ityh_optx"
+id = 622
+frame = "general"
+external = ["omega"]
+[source]
+doi = ["10.1080/00268970010018431", "10.1063/1.1383587"]
+checked = "libxc"
+[constants]
+cx = "3//4 * cbrt(6 / pi)"
+[params]
+omega = "0.2"
+a1 = "1.05151"
+a2 = "1.43169"
+gamma = "0.006"
+[spin]
+F_s = "a1 + a2 / cx * (gamma * x_s^2 / (1 + gamma * x_s^2))^2"
+k_s = "sqrt(9 * pi / (2 * cx * F_s)) * cbrt(n_s)"
+a_s = "omega / (2 * k_s)"
+att_s = "1 - 8//3 * a_s * (sqrt(pi) * erf(1 / (2 * a_s)) + (2 * a_s - 4 * a_s^3) * exp(-1 / (4 * a_s^2)) - 3 * a_s + 4 * a_s^3)"
+[result]
+spin_enhancement_x = "att_s * F_s"

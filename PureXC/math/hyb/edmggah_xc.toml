@@ -1,0 +1,16 @@
+format = 1
+name = "edmggah_xc"
+libxc = "hyb_mgga_xc_edmggah"
+id = 695
+frame = "mix"
+use = ["edmgga_x", "cs_c"]
+[source]
+doi = ["10.1063/1.1447882"]
+checked = "libxc"
+[params]
+a0 = "0.22"
+[result.weights]
+edmgga_x = "1 - a0"
+cs_c = "1"
+[exact_exchange]
+alpha = "a0"
