@@ -83,3 +83,36 @@ end
     @test_throws "solvation: switching must be :none or :iswig, got :swig" surface_areas(mol, radii, 110; switching = :swig)
     @test_throws "solvation: 2 surface tensions, a G of 4×3 and a workspace of 4 atoms for 4 atoms" surface_area_gradient!(G, σ[1:2], mol, radii, AreaWorkspace(110, 4, Float64))
 end
+
+@testitem "surface areas: hessian" setup = [Fixtures, FDHessian, FrozenDensity] begin
+    using .FrozenDensity: differences
+    using QuantumEngine.Solvation: surface_area_gradient!, surface_area_hessian!, AreaWorkspace
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR as Å
+    using OffsetArrays: OffsetArray
+    mol = Molecule([Fixtures.water().atoms; Atom("H@", [1.0, 0.0, 0.0]); Atom("H", [1.2, 1.4, 1.9])])
+    radii, σ = Å * [1.92, 1.6, 1.6, 1.0, 1.6], [0.7, -0.3, 1.1, 5.0, 0.4]
+    ws = AreaWorkspace(110, 5, Float64)
+    H = surface_area_hessian!(zeros(15, 15), σ, mol, radii, ws)
+    slope(m) = permutedims(surface_area_gradient!(zeros(5, 3), σ, m, radii, ws))
+    R, bound = differences(slope, mol, 1.0e-13)
+    println("surface areas: hessian, largest deviation $(maximum(abs, H - R)), bound $(maximum(bound))")
+    @test all(abs.(H - R) .<= bound)
+    @test maximum(bound) < 1.0e-5 * maximum(abs, H)
+    @test H ≈ H' rtol = 1.0e-13
+    @test iszero(H[10:12, :])
+    @test maximum(maximum(abs, sum(H[:, k:3:15]; dims = 2)) for k in 1:3) < 1.0e-12 * maximum(abs, H)
+    Ho = surface_area_hessian!(OffsetArray(ones(15, 15), 2, -3), OffsetArray(σ, 3), mol, OffsetArray(radii, -1), ws)
+    @test parent(Ho) ≈ H .+ 1 rtol = 1.0e-13
+    shifted = surface_area_hessian!(zeros(15, 15), σ, Molecule(OffsetArray(mol.atoms, -2)), radii, ws)
+    @test shifted == H
+    mol32 = Molecule([Atom(a.symbol, Float32.(a.position)) for a in mol.atoms])
+    H32 = surface_area_hessian!(zeros(Float32, 15, 15), Float32.(σ), mol32, Float32.(radii), AreaWorkspace(110, 5, Float32))
+    @test H32 ≈ H rtol = 1.0e-3
+    # A point at the rounding of the center of another sphere, and on it.
+    near(z) = Molecule([Atom("H", [0.0, 0.0, 0.1]), Atom("H", [0.0, 0.0, z])])
+    small = AreaWorkspace(6, 2, Float64)
+    on(z) = surface_area_hessian!(zeros(6, 6), ones(2), near(z), [0.7, 0.35], small)
+    @test on(0.8) ≈ on(0.1 + 0.7) rtol = 1.0e-9
+    @test on(0.8) ≈ on(0.8 + 1.0e-5) rtol = 1.0e-3
+    @test_throws "an H of 15×12 and a workspace of 5 atoms for 5 atoms" surface_area_hessian!(zeros(15, 12), σ, mol, radii, ws)
+end

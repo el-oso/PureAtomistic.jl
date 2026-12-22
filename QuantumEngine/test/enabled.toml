@@ -443,5 +443,6 @@ items = [
     "surface areas: two spheres",
     "surface areas: oracle parity",
     "surface areas: gradient",
+    "surface areas: hessian",
     "newton: hessian in a solvent",
 ]

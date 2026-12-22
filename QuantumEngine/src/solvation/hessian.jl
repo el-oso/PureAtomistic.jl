@@ -136,19 +136,25 @@ function _surface_derivative!(w::Matrix{T}, pcm::CPCM{T}, mol::Molecule) where {
     return nothing
 end
 
-# Of the factor `f` of the sphere of atom `a` in the switching function of point `j`, which is at `d` from the sphere's
-# center: the gradient of `ln f` along `d` and its second derivatives, by a series in the distance.
-function _log_factor(cavity::Cavity{T}, j::Int, a::Int, d::SVector{3, T}) where {T}
+# Of the factor `_outside(ζ, R, |d|)`: the value, the gradient along `d` and the second derivatives, by a series in the
+# distance.
+function _factor_derivatives(ζ::T, R::T, d::SVector{3, T}) where {T}
     r = sqrt(sum(abs2, d))
-    w = _outside(cavity.zeta[j], cavity.radii[a], variable(Val(1), Val(2), Val(1), r))
-    f = value(w)
-    l1 = coefficient(w, (1,)) / f
-    l2 = 2 * coefficient(w, (2,)) / f - l1^2
+    w = _outside(ζ, R, variable(Val(1), Val(2), Val(1), r))
+    f1, f2 = coefficient(w, (1,)), 2 * coefficient(w, (2,))
     I3 = one(SMatrix{3, 3, T})
-    # On the center of the sphere the factor is flat.
-    iszero(r) && return zero(SVector{3, T}), l2 * I3
+    # Near the center of the sphere, where the factor is flat, `f1/r` is a quotient of rounding errors; its limit is `f2`.
+    ζ * r < cbrt(eps(T)) && return value(w), f2 * d, f2 * I3
     u = d / r
-    return l1 * u, (l2 - l1 / r) * (u * u') + (l1 / r) * I3
+    return value(w), f1 * u, (f2 - f1 / r) * (u * u') + (f1 / r) * I3
+end
+
+# The gradient and the second derivatives of the logarithm of the factor of the sphere of atom `a` in the switching
+# function of point `j`, which is at `d` from the sphere's center.
+function _log_factor(cavity::Cavity{T}, j::Int, a::Int, d::SVector{3, T}) where {T}
+    f, g, h = _factor_derivatives(cavity.zeta[j], cavity.radii[a], d)
+    l = g / f
+    return l, h / f - l * l'
 end
 
 # Adds `c h` to the block of the axes of atoms `a` and `b`.

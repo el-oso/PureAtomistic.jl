@@ -1,4 +1,4 @@
-# The exposed areas of a union of spheres and their gradient: the geometric part of a surface term of the
+# The exposed areas of a union of spheres and their first and second derivatives: the geometric part of a surface term of the
 # solvation energy, `Σ_k σ_k A_k`.
 
 const BOHR2_TO_ANGSTROM2 = BOHR_TO_ANGSTROM^2
@@ -68,8 +68,8 @@ end
     AreaWorkspace{T}
     AreaWorkspace(order::Integer, natom::Integer, T) -> AreaWorkspace{T}
 
-The Lebedev rule of `order` points in type `T` and the scratch of [`surface_area_gradient!`](@ref) for `natom`
-atoms. Throws an `ArgumentError` for an order without a cavity grid.
+The Lebedev rule of `order` points in type `T` and the scratch of [`surface_area_gradient!`](@ref) and
+[`surface_area_hessian!`](@ref) for `natom` atoms. Throws an `ArgumentError` for an order without a cavity grid.
 """
 struct AreaWorkspace{T <: AbstractFloat}
     unit::Matrix{T}
@@ -177,4 +177,57 @@ function surface_area_gradient!(G::AbstractMatrix, σ::AbstractVector, mol::Mole
         _add_row!(G, i, own)
     end
     return G
+end
+
+# The product of the factors `range` but `m` and `l`.
+function _product_without(f::Vector{T}, range::UnitRange{Int}, m::Int, l::Int) where {T}
+    x = one(T)
+    for k in range
+        x *= ifelse(k == m || k == l, one(T), f[k])
+    end
+    return x
+end
+
+"""
+    surface_area_hessian!(H::AbstractMatrix, σ::AbstractVector, mol::Molecule, radii::AbstractVector, ws::AreaWorkspace) -> H
+
+Add to the `3natom × 3natom` matrix `H` the second derivatives of `Σ_i σ_i A_i` with respect to the coordinates
+`3(a − 1) + k` (axis `k` of atom `a`, bohr) at fixed `σ`: the derivative of [`surface_area_gradient!`](@ref), with its
+arguments. Throws as that does, and a `DimensionMismatch` for an `H` of another size.
+"""
+function surface_area_hessian!(H::AbstractMatrix, σ::AbstractVector, mol::Molecule{T}, radii::AbstractVector, ws::AreaWorkspace{T}) where {T <: AbstractFloat}
+    _check_spheres(mol, radii)
+    n, nws = length(mol.atoms), length(ws.near) ÷ length(ws.w)
+    length(σ) == n && size(H) == (3n, 3n) && nws == n ||
+        throw(DimensionMismatch(@msg("solvation: $(length(σ)) surface tensions, an H of $(size(H, 1))×$(size(H, 2)) and a workspace of $(nws) atoms for $(n) atoms")))
+    atoms, centers = firstindex(mol.atoms) - 1, firstindex(radii) - 1
+    # The derivatives of the factor of pair `m` along the point `p`, which moves with its atom.
+    derivatives(m, p) = _factor_derivatives(ws.zeta[m], T(radii[centers + ws.near[m]]), p - SVector{3, T}(mol.atoms[atoms + ws.near[m]].position))
+    for (i, (a, r, s)) in enumerate(zip(mol.atoms, radii, σ))
+        a.ghost && continue
+        R, center = T(r), SVector{3, T}(a.position)
+        _set_factors!(ws, _find_near!(ws, center, R, i, mol, radii), radii)
+        start = 1
+        for k in eachindex(ws.w, ws.stop)
+            pairs = start:ws.stop[k]
+            start = ws.stop[k] + 1
+            isempty(pairs) && continue
+            p = center + R * _unit_point(ws, k)
+            c = 4 * T(π) * R^2 * T(BOHR2_TO_ANGSTROM2) * T(s) * ws.w[k]
+            for m in pairs
+                _, g, h = derivatives(m, p)
+                _add_pair!(H, i, ws.near[m], c * _product_without(ws.factor, pairs, m), h)
+                for l in pairs
+                    l == m && continue
+                    x = c * _product_without(ws.factor, pairs, m, l)
+                    B = g * derivatives(l, p)[2]'
+                    _add_block!(H, i, i, x, B)
+                    _add_block!(H, i, ws.near[l], -x, B)
+                    _add_block!(H, ws.near[m], i, -x, B)
+                    _add_block!(H, ws.near[m], ws.near[l], x, B)
+                end
+            end
+        end
+    end
+    return H
 end

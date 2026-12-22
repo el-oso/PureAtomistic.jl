@@ -3212,8 +3212,8 @@ expect = "solvation hessian: fixed density"
 [[mutation]]
 name = "solvation-hessian-switching-square-dropped"
 file = "src/solvation/hessian.jl"
-find = "l2 = 2 * coefficient(w, (2,)) / f - l1^2"
-replace = "l2 = 2 * coefficient(w, (2,)) / f"
+find = "return l, h / f - l * l'"
+replace = "return l, h / f"
 expect = "solvation hessian: fixed density"
 
 [[mutation]]
@@ -3229,6 +3229,13 @@ file = "src/scf/response.jl"
 find = "solvation_response!(J, b.pcm[1], b.bs, view(P, :, :, block), b.ws[1], view(b.charges, :, block))"
 replace = "nothing"
 expect = "solvation hessian: response operator"
+
+[[mutation]]
+name = "surface-area-hessian-cross-term-sign"
+file = "src/solvation/smd.jl"
+find = "_add_block!(H, ws.near[m], ws.near[l], x, B)"
+replace = "_add_block!(H, ws.near[m], ws.near[l], -x, B)"
+expect = "surface areas: hessian"
 
 [[mutation]]
 name = "newton-solvent-response-dropped"

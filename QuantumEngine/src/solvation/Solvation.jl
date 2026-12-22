@@ -10,7 +10,7 @@ response to a change of the density (`solvation_response!`) and the gradient of
 the solvation energy at a fixed density (`solvation_gradient!`), with its second derivatives
 and the first derivatives of the Fock term (`SolvationDerivatives`, `solvation_hessian!`,
 `solvation_fock_derivative!`); and the exposed areas of a union of
-spheres with their gradient (`surface_areas`, `surface_area_gradient!` with an `AreaWorkspace`).
+spheres with their first and second derivatives (`surface_areas`, `surface_area_gradient!`, `surface_area_hessian!`, with an `AreaWorkspace`).
 """
 module Solvation
 
@@ -38,7 +38,7 @@ include("smd.jl")
 export CavityOptions, Cavity, build_cavity
 export CPCM, solve_charges!, solvation_workspace, solvation_fock!, solvation_response!, solvation_gradient!
 export SolvationDerivatives, solvation_hessian!, solvation_fock_derivative!
-export surface_areas, surface_area_gradient!, AreaWorkspace
+export surface_areas, surface_area_gradient!, surface_area_hessian!, AreaWorkspace
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `!`
 # functions it checks.

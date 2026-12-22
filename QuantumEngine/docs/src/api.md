@@ -549,6 +549,7 @@ Base.close(::QuantumEngine.Solvation.SolvationDerivatives)
 QuantumEngine.Solvation.surface_areas
 QuantumEngine.Solvation.AreaWorkspace
 QuantumEngine.Solvation.surface_area_gradient!
+QuantumEngine.Solvation.surface_area_hessian!
 ```
 
 ## Correlation
