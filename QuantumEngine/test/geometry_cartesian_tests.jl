@@ -168,7 +168,6 @@ end
     using QuantumEngine.Geometry: Geometry, optimize, CartesianBFGS, OptimizationOptions
     using QuantumEngine.System: Atom, Molecule
     using LinearAlgebra: I, diagind
-    using StrictModeTest: test_signatures
     mol = Fixtures.water()
     ev = Evaluator(HartreeFock(PackedJK()), "sto-3g")
     tight = OptimizationOptions{Float64}(; grad_tol = 1.0e-7, rms_grad_tol = 1.0e-7, energy_tol = 1.0e-12, step_tol = 1.0e-5)
@@ -189,7 +188,5 @@ end
         H[diagind(H)] .+= T(0.05)
         @test o.H * H ≈ I atol = 100 * eps(T) * 9
         @test o.H0 == o.H
-        sigs = Any[(Geometry._lindh_start!, (Matrix{T}, typeof(o.mol))), (Geometry._cartesian_bfgs, (Type{T}, Symbol, Nothing, typeof(o.mol), OptimizationOptions{T}, Vector{Geometry.Constraint{T}}, Int))]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
     end
 end

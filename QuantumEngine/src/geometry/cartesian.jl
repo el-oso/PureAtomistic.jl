@@ -106,8 +106,8 @@ _cartesian_lbfgs_bytes(::Type{T}, n::Int, m::Int) where {T} = sizeof(T) * (6n * 
 
 # The Lindh model Hessian with `0.05` on the diagonal: its six zero modes would make the Cholesky
 # factorization of the inverse fail.
-function _lindh_start!(H::Matrix{T}, mol::Molecule) where {T}
-    model_hessian!(H, LindhWorkspace{T}(length(mol.atoms)), mol, Val(:lindh))
+function _lindh_start!(H::Matrix{T}, ws::LindhWorkspace{T}, mol::Molecule) where {T}
+    model_hessian!(H, ws, mol, Val(:lindh))
     for c in axes(H, 1)
         H[c, c] += T(_DIAGONAL_SHIFT)
     end
@@ -122,7 +122,7 @@ function _cartesian_bfgs(::Type{T}, initial_hessian::Symbol, evaluator, mol::Mol
     H0 = zeros(T, isempty(cs) ? k : 0, isempty(cs) ? k : 0)
     if n > 0
         if initial_hessian === :lindh
-            _lindh_start!(H, mol)
+            _lindh_start!(H, LindhWorkspace{T}(n), mol)
         else
             model_hessian!(H, ModelHessianWorkspace{T}(n), mol, Val(:lindh_simplified))
         end
