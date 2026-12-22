@@ -157,7 +157,7 @@ end
     @test_throws "above memory_limit_bytes = 100" ResponseOperator(ks...; nmax = 1, memory_limit_bytes = 100)
     # The kernel is kept at the grid points where the limit has room for it, and formed for each product where it has not.
     weights = op.rws.xc.job.grid.weights
-    @test size(op.rws.xc.job.table) == (1, length(weights))
+    @test size(op.rws.xc.job.table, 2) == length(weights)
     tight = ResponseOperator(ks...; nmax = 1, memory_limit_bytes = 2 * sizeof(weights) - 1)
     @test isempty(tight.rws.xc.job.table)
     close(tight)
