@@ -22,7 +22,8 @@
 # QuantumEngine/test/) that cover it. An entry runs only the items of those files that `expect`
 # names: each `@testitem` whose name matches it or that holds a `@testset` whose name matches it,
 # leaving out the items that the suite runs only on request (tagged `:juliac`, `:oracle`,
-# `:oracle_src`, `:slow`, `:blocked_on_purexc`, `:checks` or `:gpu`). The names reach
+# `:oracle_src`, `:slow`, `:blocked_on_purexc` or `:gpu`); `:checks` items count, and every run sets
+# `QUANTUMENGINE_CHECKS=1` so that they run. The names reach
 # test/runtests.jl as `QUANTUMENGINE_TEST_FILES` and `QUANTUMENGINE_TEST_ITEMS`; the control runs
 # the union of the items of the selected entries. Before any run, each selected entry's source file
 # must have a row, and its `expect` must name such an item, so that an entry whose expected item
@@ -134,15 +135,15 @@ function test_files(tests, m)
     return Vector{String}(tests[m["file"]])
 end
 
-# The `@testitem`s of the file `path` that the suite runs by default (not tagged `:juliac`,
-# `:oracle`, `:oracle_src`, `:slow`, `:blocked_on_purexc`, `:checks` or `:gpu`), each as its name and
+# The `@testitem`s of the file `path` that a mutation run can select (not tagged `:juliac`,
+# `:oracle`, `:oracle_src`, `:slow`, `:blocked_on_purexc` or `:gpu`), each as its name and
 # the names of the `@testset`s it holds: those between its own line and the next `@testitem`.
 function test_items(path)
     src = read(path, String)
     heads = collect(eachmatch(r"^@testitem \"([^\"]*)\"([^\n]*)"m, src))
     out = Tuple{String, Vector{String}}[]
     for (i, h) in enumerate(heads)
-        occursin(r":(juliac|oracle|oracle_src|slow|blocked_on_purexc|checks|gpu)\b", h.captures[2]) && continue
+        occursin(r":(juliac|oracle|oracle_src|slow|blocked_on_purexc|gpu)\b", h.captures[2]) && continue
         stop = i < length(heads) ? prevind(src, heads[i + 1].offset) : lastindex(src)
         sets = [String(c.captures[1]) for c in eachmatch(r"@testset \"([^\"]*)\"", SubString(src, h.offset, stop))]
         push!(out, (String(h.captures[1]), sets))
@@ -167,7 +168,10 @@ function run_suite(m, logdir, name, files, items)
         copy_workspace_dependencies(dir)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
-        env = ("QUANTUMENGINE_TEST_FILES" => join(files, ","), "QUANTUMENGINE_TEST_ITEMS" => join(items, '\n'))
+        env = (
+            "QUANTUMENGINE_TEST_FILES" => join(files, ","), "QUANTUMENGINE_TEST_ITEMS" => join(items, '\n'),
+            "QUANTUMENGINE_CHECKS" => "1",
+        )
         cmd = addenv(`$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`, env...)
         limit = isnothing(m) ? Inf : timeout_s()
         ok, timed_out = open(io -> run_limited(cmd, io, limit), logfile, "w")
