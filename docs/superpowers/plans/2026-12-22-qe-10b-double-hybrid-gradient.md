@@ -18,7 +18,7 @@
 1. **10b does not wait for step 10.** The roadmap lists 06, 08 and 09; the kernel spec 10 was to provide, `xc_kernel_contract!`, came with step 08. Everything needed is on `main`: steps 08 Tasks 8–10 and 09 Tasks 6–8.
 2. **The oracle's double-hybrid gradient is wrong** (E1): it takes the Hartree–Fock response with full exchange on Kohn–Sham orbitals, has no exchange-correlation kernel anywhere, and inherits the defects of its MP2 gradient. It is no reference; the reference is a finite difference of QE's own energy. Its time counts, because it does less work than is needed.
 3. The published correlation weights are used (Q-DH: `1 − c` on the semilocal part, spin-resolved fractions for DSD-PBEP86), as in the energy since step 05.
-4. **The Hessian of a double hybrid is not in this step.** Today's error names "10b double-hybrid Hessian"; no step of the roadmap holds it, nor the MP2 Hessian. The message is changed to the answer to Q1.
+4. **The Hessian of a double hybrid is not in this step.** Today's error names "10b double-hybrid Hessian"; the MP2 Hessian has no step either. Both go to step 21 (ruled, 2026-12-22; "Moved out" below), and both errors name it.
 
 ## Task order and parallelism
 
@@ -32,7 +32,7 @@
 
 Critical path: 1 → 2 → 3 → 4.
 
-Beside other steps: Task 1 edits `dft/xc_gradient.jl` and `dft/xc_second.jl`, as step 10 Task 10 will. That task plans `xc_gradient_field!`, whose first-order form is this kernel: whichever starts first builds it, the other uses it; the coordinator tells both. Task 3 edits `gradients/evaluator.jl` and `geometry/input.jl` after 06b Task 3. Steps 11 to 14 share no file with Tasks 0 to 2.
+Beside other steps: Task 1 edits `dft/xc_gradient.jl` and `dft/xc_second.jl`, as step 10 Task 10 will. That task plans `xc_gradient_field!`, whose first-order form is this kernel: whichever starts first builds `xc_potential_gradient!` with this plan's interface and tests, and step 10 Task 10 calls it as its first-order form (noted in that plan too). Task 3 edits `gradients/evaluator.jl` and `geometry/input.jl` after 06b Task 3. Task 0 edits `bench/correlation_gate.jl` only, not `oracle_gate.jl` or the harness, which 06b Task 0 and step 14 Task 0 share. Step 08 Task 11 is open and edits `src/vibrations/{scf,input}.jl`: no task here touches them. Steps 11 to 14 share no file with Tasks 0 to 2.
 
 Progress measure (PLAN.md): 5 tasks, counted with step 09's ten.
 
@@ -53,7 +53,7 @@ At fixed densities `∂E_xc[P]/∂x` is what `xc_gradient!` returns, and `V_xc =
 - the same term with the changed coefficients `δv_ρ`, `2(δv_σ ∇ρ + v_σ ∇ρ¹)`, `δv_τ` (second derivatives, the numbers `xc_kernel_contract!` forms) and `X^P`;
 - the weight term with `w (v_ρ ρ¹ + v_σ σ¹ + v_τ τ¹)`, `σ¹ = 2∇ρ·∇ρ¹`, in the place of `w e`.
 
-Derived for this plan from the two docstrings; the reviewer derives them again. The published derivation, Neese, Schwabe and Grimme 2007, could not be opened (paper check open). The tests of Tasks 1 and 2 check each term without it.
+Derived for this plan from the two docstrings; the review of 2026-12-22 derived them independently and agrees. The published derivation, Neese, Schwabe and Grimme 2007, could not be opened (paper check open). The tests of Tasks 1 and 2 check each term without it.
 
 ## Decisions
 
@@ -76,7 +76,7 @@ Derived for this plan from the two docstrings; the reviewer derives them again. 
 - **Speed.** Every timed cell above 1x against the oracle on the Linux timing host, clock locked through `~/bin/pureblas-cpufreq`, 1 and 4 threads, median of per-call times, raw samples kept, one warm process per thread count, 7 rounds (one call per round above 2 s), oracle arm from the cache. `--check-bounds=auto` when timing. Peak resident memory on both cells by step 09's rule.
 - **Oracle.** No task runs or builds it. Its own source at 8871d5f1 may be read; never rustxc or Libxc source.
 - **Molecules.** Every gradient claim is tested on at least one molecule without any element of symmetry (step 09's distorted H3O+ and NH3+), frozen and all-electron.
-- **Tests.** Seconds each. Per-push items of the whole step: at most 30 s of CI time, read from the CI per-item table: one item for the kernel, one for the restricted gradient. Everything else `tags = [:checks]`, off `test/enabled.toml`. Filtered runs through `xcjob` with `--check-bounds=yes`; one full per-push suite before the step gate.
+- **Tests.** Seconds each. Per-push items of the whole step: at most 30 s of CI time, read from the CI per-item table: one item, `"dh gradient: no symmetry"`, budget 28 s. Its parts were measured in CI run 51057147117: `"mp2 gradient: no symmetry"` 17.2 s, `"double hybrid: b2plyp reference"` 12.6 s (water/6-31G, compilation of the Kohn–Sham path included). It runs every new line of the restricted path. If it exceeds 30 s, one coordinate is dropped, then H2 takes its place and the molecule without symmetry goes to `:checks`. Everything else `tags = [:checks]`, off `test/enabled.toml`. Filtered runs through `xcjob` with `--check-bounds=yes`; one full per-push suite before the step gate.
 - **StrictMode.** `(:typestable, :noboxing)` everywhere, `:noalloc` only on `!` names, zero `@strict_exempt`. The scan is the judge: every new or changed `src` function runs in `test/strict/workload.jl` in Float64 and Float32 before each push. A StrictModeTest `test_signatures` or `@test_noalloc` proof is written only where a finding looks false or the scan cannot judge, and the item says which.
 - **Derivatives.** Finite differences in tests only: `FDHessian.fd_reference` with its bound, SCF at step 09's `MP2FD.OPTIONS`, the grid rebuilt at each geometry.
 - **Memory.** Checked against `memory_limit_bytes` before allocating. On top of step 09 (benzene 13 MB, C32H66 3.1 GB): the kernel workspace with `nmax = 1` (it keeps two accumulators): `2 (nworkers + 1) nao²` numbers, about 14 MB for C32H66 at 4 workers, and the batch buffers of `XCSecondWorkspace`'s docstring, whose parts of size `42 · batch · 3N` and `130 N²` are for the Hessian and not used here. Task 2 states the bytes at both sizes and leaves the unused buffers empty if they exceed step 09's own share at benzene.
@@ -117,12 +117,12 @@ QuantumEngine/
 **Interfaces.** `xc_potential_gradient!(G, ws::XCSecondWorkspace, P, D) -> G` and `xc_potential_gradient!(G, ws, Pα, Pβ, Dα, Dβ)`: add `tr(D V_xc^x[P])`, `Σ_σ tr(D_σ V_xc,σ^x)`, to `G` (`natom × 3`, as `xc_gradient!`). Allocates nothing. `D` is any symmetric matrix; its density is not clipped.
 
 - [ ] **Step 0: Evaluation form.** Operations per point against `xc_gradient!` and against `xc_potential_derivative!` for water, benzene and C32H66; bytes.
-- [ ] **Step 1: Failing tests.** `"xc potential gradient: matrices"` (distorted water, 6-31G, level 0, a random symmetric `D`: equals the traces with `xc_potential_derivative!`'s matrices, class (b); LDA, PBE, B2PLYP's semilocal part; per push; TPSS `:checks`). `"xc potential gradient: spin"` (OH, the unrestricted form against the matrices; and `Pα = Pβ = P/2`, `Dα = Dβ = D/2` against the restricted form). `"xc potential gradient: along the density"` (`fd_reference` of `xc_gradient!(P + εD)` in `ε`: an oracle that shares no second derivative). `"xc potential gradient: weight term load-bearing"`. `"xc potential gradient: sum over atoms"` is zero to rounding. Float32; `OffsetArray` inputs; `==` at a fixed worker count.
+- [ ] **Step 1: Failing tests,** all `:checks` (budget above). `"xc potential gradient: matrices"` (distorted water, 6-31G, level 0, a random symmetric `D`: equals the traces with `xc_potential_derivative!`'s matrices, class (b); LDA, PBE, B2PLYP's semilocal part, TPSS). `"xc potential gradient: spin"` (OH, the unrestricted form against the matrices; and `Pα = Pβ = P/2`, `Dα = Dβ = D/2` against the restricted form). `"xc potential gradient: along the density"` (`fd_reference` of `xc_gradient!(P + εD)` in `ε`: an oracle that shares no second derivative). `"xc potential gradient: weight term load-bearing"`. `"xc potential gradient: sum over atoms"` is zero to rounding. Float32; `OffsetArray` inputs; `==` at a fixed worker count.
 - [ ] **Step 2: Implement; strict workload; base-against-head timing** of `g_total` and `g_xc_rks` (D2); time the new kernel beside `xc_gradient!`. Commit `Add the gradient of the XC potential against a density`.
 
 ### Task 2: The relaxed density and the gradient on Kohn–Sham orbitals
 
-**Interfaces.** `MP2GradientWorkspace(…; xc = nothing)` takes an `XCSecondWorkspace` for a `KSBuilder` and hands it to its `ResponseWorkspace`; none with a functional, or one without, is that constructor's error. `mp2_gradient!` adds the trace to `components.correlation` when the workspace has one. `Gradients.mp2_energy_gradient(…; c = (1, 1))` builds the kernel workspace on the builder's own grid and functional (`_xc_second` of `Vibrations` is moved to `SCF`, where both read it).
+**Interfaces.** `MP2GradientWorkspace(…; xc = nothing)` takes an `XCSecondWorkspace` for a `KSBuilder` and hands it to its `ResponseWorkspace`; none with a functional, or one without, is that constructor's error. `mp2_gradient!` adds the trace to `components.correlation` when the workspace has one. `Gradients.mp2_energy_gradient(…; c = (1, 1))` builds the kernel workspace in place, on the builder's own grid and functional: one `XCSecondWorkspace(…; nmax = 1)` from the fields of its `XCTerm`. `Vibrations` has the same two lines in `_xc_second`; they stay there, because step 08 Task 11 is editing that file.
 
 - [ ] **Step 1 (now): the density.** `"dh density: dipole"` (`:checks`; `−tr(P² D_k)` against central differences of the scaled PT2 energy in an electric field, every orbital relaxed: water/STO-3G with B2PLYP, OH with DSD-PBEP86; frozen 0 and 1). This tests the kernel in the right-hand side and in the response before a gradient exists. `"dh density: mp2 limit"` (Review Focus 4: `XC(((0.0, pbe_x()),); exx = 1, pt2 = (1, 1))` gives step 09's density to the response tolerance). Commit `Take Kohn-Sham orbitals in the MP2 density`.
 - [ ] **Step 2: Failing tests of the gradient**, each against `fd_reference` of the evaluator's energy: `"dh gradient: no symmetry"` (distorted H3O+/STO-3G, B2PLYP, level 0, default frozen core, two coordinates, per push; all coordinates and all-electron `:checks`). `"dh gradient: dsd"` (`:checks`; distorted NH3+, unrestricted, DSD-PBEP86). `"dh gradient: mpw2plyp"` (`:checks`; H2/6-31G). `"dh gradient: paths"` (`:checks`; water, the five J/K paths, one coordinate each). `"dh gradient: every term load-bearing"` (`:checks`; Review Focus 1: the workspace is edited between density and gradient, as step 09's `change` hook does). `"dh gradient: mp2 limit"` (equals `MP2Evaluator`'s gradient on a Hartree–Fock method to 1e-8). `"dh gradient: rhf equals uhf"`. `"dh gradient: sum rules"` (net force; the net torque only within the grid's rotational error, measured). `"dh gradient: refused"`.
@@ -143,9 +143,15 @@ If a finite-difference item misses its bound at level 0, the cause is found befo
 - [ ] **Step 2:** One full per-push suite; CI, Documentation and runic green on a commit that holds the last source commit, run id recorded; no finite-difference step in the new source; mutation run once (entries: the kernel left out of the response, `c_os` and `c_ss` exchanged, the weight term left out). Commit `Complete QuantumEngine step 10b`; one review against the specs and this plan.
 - [ ] **Step 3:** Report residuals, `parity.md` rows (the row "gradient of a double-hybrid run" goes), and the handover to step 21: excited-state gradients use `xc_potential_gradient!` with their difference density.
 
-## Question for the user
+## Moved out of this step
 
-- **Q1. Frequencies of MP2 and of double hybrids.** They need the second derivative of the correlation energy. The rule against finite differences in the code excludes the usual shortcut, differences of this gradient, and the analytic form is a large piece of work of its own. No step of the roadmap has it. Recommended: add "MP2 and double-hybrid Hessian" to step 21 (gradient extensions), and until then keep the error, which then names step 21.
+| Item | Goes to | Until then |
+|---|---|---|
+| Hessian (frequencies) of MP2 and of double hybrids | step 21, gradient extensions (ruled, 2026-12-22); the coordinator adds it to PLAN.md's row 21 | the error of `Vibrations` stays and names step 21; the line changes with step 08 Task 11 or after it |
+
+## Questions for the user
+
+None open.
 
 Paper that would clear a mark and blocks nothing: Neese, Schwabe, Grimme, J. Chem. Phys. 126, 124115 (2007), doi:10.1063/1.2712433.
 
