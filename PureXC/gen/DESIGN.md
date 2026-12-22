@@ -9,8 +9,8 @@ spin, seeds, drivers, the Laplacian, potentials, and the functions the formulas 
 
 | method | content |
 |---|---|
-| `_math_file`, `_math_external`, `_math_defaults` | per functional and variant: its file, settable names, parameters and arrays, in Float64 and BigFloat |
-| `_math_constants` | the numbers the formulas use, rounded once from 512 bits |
+| `_math_file`, `_math_external`, `_math_defaults` | per functional and variant: its file, settable names, parameters and arrays, in Float64, Float32 and BigFloat |
+| `_math_constants` | the numbers the formulas use, in the same three types, rounded once from 512 bits |
 | `_math_construct` | values derived from the parameters, the components, and the functional |
 | `_math_channel(f, s)` | energy per volume of one spin channel and the `[spin]` values the total part needs |
 | `_math_total(f, p, a, b)` | the rest of the energy per volume, once for ζ = 0 and once polarized |
@@ -52,7 +52,10 @@ Otherwise (a meta-GGA beside a GGA, a Laplacian) it is one joint functional.
   others `:laplacian_tau`.
 - **BigFloat** is the reference: decimals to 256 bits, and special functions, attenuation functions, roots and
   integrals with as many terms or steps as the precision in force asks for.
-- **Float32.** Parameters are held in Float64 and every order is evaluated in Float64 (`_float32_max_order` = −1).
+- **Float32.** The type parameter `P` of a functional in `T` is the number type of its parameters and constants, and of
+  the evaluation. A functional in Float32 has `P = Float64`: every order is evaluated in Float64 and rounded once
+  (`_float32_max_order` = −1). `math_functional(Val(name), Float32, Float32)` has `P = Float32`: tables rounded once
+  from the decimals, and every order in Float32. That path has no measured accuracy, so nothing uses it by default.
 
 ## Variants, parameters, arrays
 

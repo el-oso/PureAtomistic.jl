@@ -820,15 +820,15 @@ end
 
 # A method of `f` for the functional, whose value `text` uses the names `uses` of parameters and constants.
 function trait_function(st::State, f::String, type::String, text::String, uses::Vector{Symbol})::String
-    lines = prelude(st, Context(:numbers), uses, "_parameter_type(_T)", "_f.params")
-    return string("@inline function ", f, "(_f::", type, "{:", st.file.name, ", _T}) where {_T}\n", join(string.("    ", lines, '\n')), "    return ", text, "\nend\n")
+    lines = prelude(st, Context(:numbers), uses, "_P", "_f.params")
+    return string("@inline function ", f, "(_f::", type, "{:", st.file.name, ", _T, _P}) where {_T, _P}\n", join(string.("    ", lines, '\n')), "    return ", text, "\nend\n")
 end
 
-# The component k as an expression in the number type `T`.
+# The component k as an expression in the number type `T`, `_T` or `_P` of `_math_construct`; its numbers are in `_P`.
 function component_constructor(st::State, e::Emitter, k::Component, T::String)::String
     kernel = kernel_of(st.file, k)
     isempty(kernel) || return string(kernel, '(', T, ')')
-    isempty(k.params) && return string("_math_build(Val(:", k.of, "), ", T, ')')
+    isempty(k.params) && return string("_math_build(Val(:", k.of, "), ", T, ", _P)")
     c = Context(:numbers)
     owner = st.library.files[st.library.owner[k.of]]
     out = String[]
@@ -836,7 +836,7 @@ function component_constructor(st::State, e::Emitter, k::Component, T::String)::
         haskey(texts(owner.doc, "params"), String(name)) || return fail(st, "the component `$(k.of)` has no parameter `$name`")
         push!(out, string(name, " = ", argument(e, lower_text!(st, c, text, true))))
     end
-    return string("_math_build(Val(:", k.of, "), ", T, ", (; ", join(out, ", "), "))")
+    return string("_math_build(Val(:", k.of, "), ", T, ", _P, (; ", join(out, ", "), "))")
 end
 
 # `_math_construct` of the file: the values derived from the parameters, the components, and the functional.
@@ -864,11 +864,11 @@ function construct_function(st::State, type::String, sum::Bool)::String
         components = String[string(k.alias, " = ", component_constructor(st, e, k, "_P")) for k in st.file.components if k.alias in st.used_components]
         q = isempty(derived) ? "_q" : string("(; _q..., ", join(derived, ", "), ')')
         tau = type == "MathLDA" || type == "MathGGA" ? "" : ", _math_tau_default(_T)"
-        string(type, "{:", st.file.name, ", _T}(", q, ", (; ", join(components, ", "), "), _math_thresholds(_T)", tau, ')')
+        string(type, "{:", st.file.name, ", _T, _P}(", q, ", (; ", join(components, ", "), "), _math_thresholds(_T)", tau, ')')
     end
     head = prelude(st, Context(:numbers), Symbol[u for u in e.used if !(u in derived)], "_P", "_q")
     io = IOBuffer()
-    print(io, "@inline function _math_construct(::Val{:", st.file.name, "}, ::Type{_T}, _q::NamedTuple) where {_T}\n    _P = _parameter_type(_T)\n")
+    print(io, "@inline function _math_construct(::Val{:", st.file.name, "}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}\n")
     for l in vcat(head, lines)
         print(io, "    ", indented(l), '\n')
     end
@@ -876,42 +876,45 @@ function construct_function(st::State, type::String, sum::Bool)::String
     return String(take!(io))
 end
 
-# A number as literals: the decimal nearest to it in Float64, and in 256 bits its own decimals or all its digits.
-float64_literal(v::BigFloat)::String = repr(Float64(v))
-# The literal big"1" is a BigInt, big"1.0" a BigFloat.
-big_literal(v::BigFloat, text::String)::String =
-    string("big\"", isempty(text) ? string(BigFloat(v; precision = 256)) : text, occursin(CheckMath.INTEGER, text) ? ".0" : "", '"')
+# The number types of the generated tables, and a number as a literal of one: the nearest Float64 or Float32, rounded once,
+# and for BigFloat the decimals of the math file (`text`) or all digits of 256 bits.
+const TABLE_TYPES = (:Float64, :Float32, :BigFloat)
+function number_literal(v::BigFloat, text::String, type::Symbol)::String
+    type === :Float64 && return repr(Float64(v))
+    type === :Float32 && return repr(Float32(v))
+    # The literal big"1" is a BigInt, big"1.0" a BigFloat.
+    return string("big\"", isempty(text) ? string(BigFloat(v; precision = 256)) : text, occursin(CheckMath.INTEGER, text) ? ".0" : "", '"')
+end
 
-function literal(st::State, text::String, wide::Bool, exponent::Bool)::String
+function literal(st::State, text::String, type::Symbol, exponent::Bool)::String
     v = number_value(st, text)
     exponent && return string(Int(v))
-    return wide ? big_literal(v, occursin(CheckMath.DECIMAL, text) ? text : "") : float64_literal(v)
+    return number_literal(v, occursin(CheckMath.DECIMAL, text) ? text : "", type)
 end
-function array_literal(st::State, item::Item, wide::Bool, exponent::Bool)::String
-    row(l::Vector{String}) = string('(', join(String[literal(st, t, wide, exponent) for t in l], ", "), ",)")
+function array_literal(st::State, item::Item, type::Symbol, exponent::Bool)::String
+    row(l::Vector{String}) = string('(', join(String[literal(st, t, type, exponent) for t in l], ", "), ",)")
     return item.kind === :rows ? string('(', join(String[row(l) for l in item.rows], ", "), ",)") : row(item.list)
 end
 
 # The parameters and arrays of the variant `name` (the file itself for its own name).
-function defaults_text(st::State, name::String, wide::Bool)::String
+function defaults_text(st::State, name::String, type::Symbol)::String
     own = name == st.file.name ? Table() : table(st.file.doc, "variant." * name)
     out = String[]
     for k in sorted_keys(st.params)
-        push!(out, string(k, " = ", literal(st, haskey(own, k) ? own[k].text : st.params[k], wide, false)))
+        push!(out, string(k, " = ", literal(st, haskey(own, k) ? own[k].text : st.params[k], type, false)))
     end
     arrays = table(st.file.doc, "params.arrays")
     for k in sorted_keys(arrays)
         exponent = arrays[k].kind === :strings && is_exponent_array(st, Symbol(k))
-        push!(out, string(k, " = ", array_literal(st, get(own, k, arrays[k]), wide, exponent)))
+        push!(out, string(k, " = ", array_literal(st, get(own, k, arrays[k]), type, exponent)))
     end
     return string("(; ", join(out, ", "), ')')
 end
 
-function constants_text(st::State, wide::Bool)::String
+function constants_text(st::State, type::Symbol)::String
     out = String[]
     for i in st.used_constants
-        v = st.g.values[i]
-        push!(out, string(st.constant_names[i], " = ", wide ? big_literal(v, get(st.constant_texts, i, "")) : float64_literal(v)))
+        push!(out, string(st.constant_names[i], " = ", number_literal(st.g.values[i], get(st.constant_texts, i, ""), type)))
     end
     return string("(; ", join(out, ", "), ')')
 end
@@ -924,13 +927,13 @@ function numbers_text(st::State)::String
     for v in names
         print(io, "_math_file(::Val{:", v, "}) = Val(:", st.file.name, ")\n")
         print(io, "_math_external(::Val{:", v, "}) = (", join(string.(':', external, ','), ' '), ")\n")
-        for (T, wide) in (("Float64", false), ("BigFloat", true))
-            print(io, "_math_defaults(::Val{:", v, "}, ::Type{", T, "}) = ", defaults_text(st, v, wide), '\n')
+        for T in TABLE_TYPES
+            print(io, "_math_defaults(::Val{:", v, "}, ::Type{", T, "}) = ", defaults_text(st, v, T), '\n')
         end
     end
     if !isempty(st.used_constants)
-        for (T, wide) in (("Float64", false), ("BigFloat", true))
-            print(io, "_math_constants(::Val{:", st.file.name, "}, ::Type{", T, "}) = ", constants_text(st, wide), '\n')
+        for T in TABLE_TYPES
+            print(io, "_math_constants(::Val{:", st.file.name, "}, ::Type{", T, "}) = ", constants_text(st, T), '\n')
         end
     end
     return String(take!(io))

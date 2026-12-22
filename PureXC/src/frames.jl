@@ -17,30 +17,31 @@ family(::AbstractLaplacianMGGA) = _LAPLACIAN_FAMILY
 const _LAPLACIAN_FAMILY = :mgga
 
 """
-    MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, MathLaplacian{name, T}
+    MathLDA{name, T, P}, MathGGA{name, T, P}, MathMGGA{name, T, P}, MathLaplacian{name, T, P}
 
 The functional of the math file `name` (a `Symbol`) in the number type `T`, as an LDA, a GGA, a meta-GGA or a
 functional that also takes the Laplacian: `params` holds the parameters of the file and the values derived
-from them, `components` the functionals the formula refers to, both `NamedTuple`s. The variants of a file
+from them, `components` the functionals the formula refers to, both `NamedTuple`s of numbers in `P`: `T`, but
+Float64 for a `T` of Float32 unless Float32 is asked for ([`math_functional`](@ref)). The variants of a file
 differ in `params` alone and share the compiled code. Built by [`math_functional`](@ref).
 """
-struct MathLDA{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractLDA{T}
+struct MathLDA{name, T, P, Q <: NamedTuple, C <: NamedTuple} <: AbstractLDA{T}
     params::Q
     components::C
     thresholds::Thresholds{T}
 end
-struct MathGGA{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractGGA{T}
+struct MathGGA{name, T, P, Q <: NamedTuple, C <: NamedTuple} <: AbstractGGA{T}
     params::Q
     components::C
     thresholds::Thresholds{T}
 end
-struct MathMGGA{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractMGGA{T}
+struct MathMGGA{name, T, P, Q <: NamedTuple, C <: NamedTuple} <: AbstractMGGA{T}
     params::Q
     components::C
     thresholds::Thresholds{T}
     tau_threshold::T
 end
-struct MathLaplacian{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractLaplacianMGGA{T}
+struct MathLaplacian{name, T, P, Q <: NamedTuple, C <: NamedTuple} <: AbstractLaplacianMGGA{T}
     params::Q
     components::C
     thresholds::Thresholds{T}
@@ -48,12 +49,12 @@ struct MathLaplacian{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractLapla
 end
 
 """
-    MathPotential{name, T}
+    MathPotential{name, T, P}
 
 A potential without an energy, of the math file `name`: it is evaluated by [`xc_potential`](@ref) only and
 is not an `AbstractFunctional`. Built by [`math_functional`](@ref).
 """
-struct MathPotential{name, T, Q <: NamedTuple, C <: NamedTuple}
+struct MathPotential{name, T, P, Q <: NamedTuple, C <: NamedTuple}
     params::Q
     components::C
     thresholds::Thresholds{T}
@@ -66,18 +67,26 @@ const _MathFunctional = Union{MathLDA, MathGGA, MathMGGA, MathLaplacian}
 @inline _math_tau_threshold(f::Union{MathLDA, MathGGA}) = nothing
 @inline _math_tau_threshold(f::Union{MathMGGA, MathLaplacian, MathPotential}) = f.tau_threshold
 
-# The number type of the parameters: a generated functional is evaluated in Float64 at every order of a
-# Float32 call, so its parameters are held in Float64, rounded once from their decimals.
+# The number type P of the parameters and constants, and with it of the evaluation, of a functional in T: T itself, and
+# for Float32 the type Float64, in which every order of a Float32 call is then evaluated. A caller may ask for Float32
+# instead; every order is then evaluated in Float32, with tables rounded once from the decimals.
 @inline _parameter_type(::Type{T}) where {T} = T
 @inline _parameter_type(::Type{Float32}) = Float64
+# P of a functional converted to the number type S from one whose own P is given.
+@inline _parameter_type(::Type{S}, ::Type) where {S} = _parameter_type(S)
+@inline _parameter_type(::Type{Float32}, ::Type{Float32}) = Float32
 _float32_max_order(::Type{<:_MathFunctional}) = _MATH_FLOAT32_ORDER
 const _MATH_FLOAT32_ORDER = -1
+for F in (:MathLDA, :MathGGA, :MathMGGA, :MathLaplacian)
+    @eval _float32_max_order(::Type{<:$F{name, T, Float32}}) where {name, T} = _MATH_FLOAT32_ALL
+end
+const _MATH_FLOAT32_ALL = typemax(Int)
 
 # --- the functions with a method per math file or variant ----------------------------------------------
 
 # `_math_file(Val(variant))`: the `Val` of the file. `_math_defaults(Val(variant), P)`: the parameters and
 # arrays as a `NamedTuple` in P. `_math_external(Val(variant))`: the names a caller may set.
-# `_math_construct(Val(file), T, q)`: the functional of the parameters q. `_math_constants(Val(file), R)`:
+# `_math_construct(Val(file), T, P, q)`: the functional of the parameters q, given in P. `_math_constants(Val(file), R)`:
 # the constants of the formulas in R.
 function _math_file end
 function _math_defaults end
@@ -99,8 +108,8 @@ function _math_potential end
 function _math_shape end
 function _math_uses_tau end
 
-# BigFloat is the number type in which the generated decimals are given beside Float64; every other type
-# converts them.
+# The generated tables are given in Float64 and Float32, each rounded once from the decimals, and in BigFloat; every
+# other type converts those.
 @inline _math_defaults(v::Val, ::Type{P}) where {P} = _math_in(P, _math_defaults(v, BigFloat))
 @inline _math_constants(v::Val, ::Type{R}) where {R} = _math_in(R, _math_constants(v, BigFloat))
 
@@ -123,21 +132,22 @@ struct _ChannelsAndTotal end
 @inline _math_in(::Type{P}, f::AbstractFunctional) where {P} = _number_type(f) === P ? f : _with_number_type(f, P)
 
 for F in (:MathLDA, :MathGGA)
-    @eval @inline $F{name, T}(params::Q, components::C, thresholds) where {name, T, Q, C} =
-        $F{name, T, Q, C}(params, components, thresholds)
-    @eval _with_number_type(f::$F{name}, ::Type{S}) where {name, S} =
-        $F{name, S}(_math_in(_parameter_type(S), f.params), _math_in(_parameter_type(S), f.components), _thresholds_in(S, f.thresholds))
+    @eval @inline $F{name, T, P}(params::Q, components::C, thresholds) where {name, T, P, Q, C} =
+        $F{name, T, P, Q, C}(params, components, thresholds)
+    @eval function _with_number_type(f::$F{name, T, P0}, ::Type{S}) where {name, T, P0, S}
+        P = _parameter_type(S, P0)
+        return $F{name, S, P}(_math_in(P, f.params), _math_in(P, f.components), _thresholds_in(S, f.thresholds))
+    end
 end
 for F in (:MathMGGA, :MathLaplacian, :MathPotential)
-    @eval @inline $F{name, T}(params::Q, components::C, thresholds, tau_threshold) where {name, T, Q, C} =
-        $F{name, T, Q, C}(params, components, thresholds, tau_threshold)
+    @eval @inline $F{name, T, P}(params::Q, components::C, thresholds, tau_threshold) where {name, T, P, Q, C} =
+        $F{name, T, P, Q, C}(params, components, thresholds, tau_threshold)
 end
 for F in (:MathMGGA, :MathLaplacian)
-    @eval _with_number_type(f::$F{name}, ::Type{S}) where {name, S} =
-        $F{name, S}(
-        _math_in(_parameter_type(S), f.params), _math_in(_parameter_type(S), f.components),
-        _thresholds_in(S, f.thresholds), convert(S, f.tau_threshold),
-    )
+    @eval function _with_number_type(f::$F{name, T, P0}, ::Type{S}) where {name, T, P0, S}
+        P = _parameter_type(S, P0)
+        return $F{name, S, P}(_math_in(P, f.params), _math_in(P, f.components), _thresholds_in(S, f.thresholds), convert(S, f.tau_threshold))
+    end
 end
 
 # The thresholds of a generated functional: n_thr = 1e-15, the σ floor (n_thr^(4/3))², ε_ζ = eps(Float64) and
@@ -149,6 +159,7 @@ _math_tau_default(::Type{T}) where {T} = convert(T, 1.0e-20)
 _math_file(v::Val) = _throw_math_name(v)
 @noinline _throw_math_parameter(names, known) = throw(ArgumentError(lazy"xc: the functional has no settable parameter among $names; it has $known"))
 @noinline _throw_math_finite(q) = throw(ArgumentError(lazy"xc: the parameters of a functional must be finite, got $q"))
+@noinline _throw_math_types(T, P) = throw(ArgumentError(lazy"xc: the parameters of a functional in $T are held in $T or $(_parameter_type(T)), got $P"))
 @noinline _throw_math_taylor(T) = throw(ArgumentError(lazy"xc: a generated functional needs a number type that is not a Taylor, got $T"))
 
 # The parameters `d` with those of `o`, a `NamedTuple` whose names are all among `d`'s, in P.
@@ -158,16 +169,14 @@ _math_file(v::Val) = _throw_math_name(v)
     return merge(d, _math_in(P, map(float, o)))
 end
 
-# The functional `name` with the parameters `o` in the place of its own; a component may have any
-# parameter of its file changed, a caller only the external ones (`math_functional`).
-@inline function _math_build(v::Val, ::Type{T}, o::NamedTuple = (;)) where {T}
-    file = _math_file(v)
-    P = _parameter_type(T)
-    return _math_construct(file, T, _math_merge(P, _math_defaults(v, P), o))
-end
+# The functional `name` in T, its numbers in P, with the parameters `o` in the place of its own; a component may have
+# any parameter of its file changed, a caller only the external ones (`math_functional`).
+@inline _math_build(v::Val, ::Type{T}, ::Type{P}, o::NamedTuple = (;)) where {T, P} =
+    _math_construct(_math_file(v), T, P, _math_merge(P, _math_defaults(v, P), o))
 
 """
     math_functional(Val(name), T = Float64; parameters...)
+    math_functional(Val(name), T, P; parameters...)
 
 The functional of the math file or variant `name` (a `Symbol`, for example `Val(:rpbe_x)`) in the number type
 `T`, generated from `PureXC/math/` by `PureXC/gen/convert.jl`. The keywords are the external parameters of the
@@ -177,13 +186,19 @@ file, such as `omega`; any other name throws an `ArgumentError`. A weighted sum 
 A functional that takes the Laplacian is evaluated at (ρ, σ, lapl, τ). Where its formula has no τ (`inputs` is
 `:laplacian` in [`MATH_FUNCTIONALS`](@ref)), the τ given is ignored completely: it is not checked, σ is not bounded
 by 8nτ, and every derivative with respect to τ is zero.
+
+`P` is the number type of the parameters and constants: `T`, except Float64 for Float32, where every order of a
+Float32 call is evaluated in Float64 and rounded once. `P = Float32` with `T = Float32` evaluates every order in
+Float32; its accuracy has not been measured.
 """
-@inline function math_functional(v::Val, ::Type{T} = Float64; kw...) where {T}
+@inline math_functional(v::Val, ::Type{T} = Float64; kw...) where {T} = _math_functional(v, T, _parameter_type(T), values(kw))
+@inline math_functional(v::Val, ::Type{T}, ::Type{P}; kw...) where {T, P} = _math_functional(v, T, P, values(kw))
+@inline function _math_functional(v::Val, ::Type{T}, ::Type{P}, o::NamedTuple) where {T, P}
     T <: Taylor && _throw_math_taylor(T)
+    P === T || P === _parameter_type(T) || _throw_math_types(T, P)
     _math_file(v)
-    o = values(kw)
     all(k -> k in _math_external(v), keys(o)) || _throw_math_parameter(keys(o), _math_external(v))
-    return _math_build(v, T, o)
+    return _math_build(v, T, P, o)
 end
 
 # --- exact exchange -----------------------------------------------------------------------------------
@@ -851,11 +866,19 @@ potential is given.
 function xc_potential(f::MathPotential, ρ::Union{Real, NTuple{2, Real}}, σ = nothing, l = nothing, τ = nothing)
     _check_potential_inputs(_math_potential_inputs(f), σ, l, τ)
     foreach(x -> _check_nonnegative(x, :ρ), ρ)
-    g = _math_potential_inputs(f)[1] ? σ : nothing
-    h = _math_potential_inputs(f)[2] ? l : nothing
-    t = _math_potential_inputs(f)[3] ? τ : nothing
-    return _math_potential_at(f, ρ, g, h, t)
+    needs = _math_potential_inputs(f)
+    R = promote_type(_number_type(f), _input_type(ρ), _type_of_input(needs[1] ? σ : nothing), _type_of_input(needs[2] ? l : nothing), _type_of_input(needs[3] ? τ : nothing))
+    # Evaluated in the number type of the parameters where that is the wider one (`_parameter_type`).
+    E = R === Float32 ? _potential_type(f) : R
+    v = _math_potential_at(f, _input_in(E, ρ), needs[1] ? _input_in(E, σ) : nothing, needs[2] ? _input_in(E, l) : nothing, needs[3] ? _input_in(E, τ) : nothing)
+    return _input_in(R, v)
 end
+@inline _number_type(::MathPotential{name, T}) where {name, T} = T
+@inline _potential_type(::MathPotential{name, T, P}) where {name, T, P} = P
+@inline _type_of_input(::Nothing) = Union{}
+@inline _type_of_input(x) = _input_type(x)
+@inline _input_in(::Type{R}, x::Real) where {R} = convert(R, x)
+@inline _input_in(::Type{R}, x::Tuple) where {R} = map(v -> convert(R, v), x)
 # Whether the potential takes σ, the Laplacian and τ: one method per math file.
 function _math_potential_inputs end
 function _check_potential_inputs(needs::NTuple{3, Bool}, σ, l, τ)
@@ -863,11 +886,11 @@ function _check_potential_inputs(needs::NTuple{3, Bool}, σ, l, τ)
     return nothing
 end
 @inline function _math_potential_at(f, ρ::Real, σ, l, τ)
-    p = _math_restricted(f.thresholds, f.tau_threshold, float(ρ), σ, l, τ)
+    p = _math_restricted(f.thresholds, f.tau_threshold, ρ, σ, l, τ)
     return _math_uncut(_math_potential_of(f, p, p.a), p.a.cut)
 end
 @inline function _math_potential_at(f, ρ::Tuple, σ, l, τ)
-    p = _math_polarized(f.thresholds, f.tau_threshold, map(float, promote(ρ...)), σ, l, τ)
+    p = _math_polarized(f.thresholds, f.tau_threshold, ρ, σ, l, τ)
     return (_math_uncut(_math_potential_of(f, p, p.a), p.a.cut), _math_uncut(_math_potential_of(f, p, p.b), p.b.cut))
 end
 # A potential of the channel's inputs has a method of `_math_potential` for a channel; one of the total inputs,

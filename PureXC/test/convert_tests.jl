@@ -38,6 +38,8 @@
         return out
     end
     get_functional(name, T = Float64; kw...) = Base.invokelatest(math_functional, Val(name), T; kw...)
+    # With the parameters and constants held in P.
+    typed_functional(name, T, P; kw...) = Base.invokelatest(math_functional, Val(name), T, P; kw...)
     derivatives_of(f, k, x...) = Base.invokelatest(xc_derivatives, f, Val(k), x...)
     energy_of(f, x...) = Base.invokelatest(energy_density, f, x...)
 
@@ -51,7 +53,7 @@
 end
 
 @testitem "converter: exchange frames against the hand kernels" setup = [ConvertSupport] begin
-    using .ConvertSupport: header, loaded, get_functional, derivatives_of, agree
+    using .ConvertSupport: header, loaded, get_functional, typed_functional, derivatives_of, agree
     out = loaded(
         [
             ("lda", "t_slater_x", header("t_slater_x", "lda_x_t", "lda_x") * "[constants]\nax = \"-(3//4) * cbrt(3 / pi)\"\n[define]\neps = \"ax * cbrt(n)\"\n[result]\nenergy_per_particle = \"eps\"\n"),
@@ -73,6 +75,15 @@ end
     @test typeof(get_functional(:t_pbe_sol_x)) === typeof(p)
     # Float32 holds the parameters in Float64.
     @test derivatives_of(get_functional(:t_pbe_x, Float32), 1, 0.3f0, 0.2f0) === map(Float32, derivatives_of(p, 1, Float64(0.3f0), Float64(0.2f0)))
+    # Asked for, Float32 holds and evaluates everything in Float32, from tables rounded once.
+    q = typed_functional(:t_pbe_x, Float32, Float32)
+    @test q.params.kappa === 0.804f0 && q.params.mu === Float32(big"0.2195149727645171") && get_functional(:t_pbe_x, Float32).params.kappa === 0.804
+    for k in 0:2
+        @test agree(derivatives_of(q, k, 0.3f0, 0.2f0), derivatives_of(p, k, Float64(0.3f0), Float64(0.2f0)), 1.0e-4)
+    end
+    @test_throws ArgumentError typed_functional(:t_pbe_x, Float64, Float32)
+    @test PureXC._with_number_type(p, Float32) isa PureXC.MathGGA{:t_pbe_x, Float32, Float64}
+    @test PureXC._math_constants(Val(:t_slater_x), Float32) == map(x -> Float32(x), PureXC._math_constants(Val(:t_slater_x), BigFloat))
 end
 
 @testitem "converter: correlation frames, components, arrays and the opposite-spin part" setup = [ConvertSupport] begin
