@@ -249,7 +249,10 @@ unrestricted, on every J/K path, and takes the place of an `Evaluator` in the op
 4. `W²` and the derivative integrals: the one-electron and Pulay kernels of the Hartree–Fock gradient, `Σ_σ tr(P²_σ G_σ^x[P⁰])` on the J/K path of the run
    (`Gradients.two_electron_cross_gradient!`), and the three- and two-center derivatives with the weights `V^{-1/2} Γ` in blocks of auxiliary shells.
 
-The equations are derived here from the stationarity of the Lagrangian `E_c + Σ z_ai F_ai`; no published working equations were consulted. They are checked in three independent
+The equations were derived here from the stationarity of the Lagrangian `E_c + Σ z_ai F_ai` and afterwards compared with eq. (62) of J. A. Pople, R. Krishnan,
+H. B. Schlegel and J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225 (1979), doi:10.1002/qua.560160825, which has the gradient of exact-integral MP2 with every
+orbital correlated: its factors of the first-order Fock matrix are `P_ij` and `P_ab`, those of the overlap derivative `W²`, and its orbital rotations bring the right-hand side of the
+response equation, which the paper solves for each coordinate. Fitted integrals and the frozen core are not in it. The equations are also checked in three independent
 ways: the diagonal of the unrelaxed blocks against derivatives of the energy in the orbital energies, `tr(P² D)` against the MP2 energy in an electric field, and the gradient against
 three-step central differences of the energy.
 

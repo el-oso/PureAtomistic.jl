@@ -158,11 +158,20 @@ Both assemble
     H_xy = V_nn^{xy} + tr(P h^{xy}) − tr(W S^{xy}) + E_2e^{xy}[P] + tr(F^x P^y) − tr(S^x W^y)
 
 with `W = ½ P F P`, `W^y = ½ (P^y F P + P F^(y) P + P F P^y)` and `F^(y) = F^y + G[P^y]`; the polar
-tensor is `∂μ_k/∂x = Z_a δ_{k,axis(x)} − tr(P^x D_k) − tr(P D_k^x)`. The formula follows the
-standard derivation of the second derivatives of an SCF energy. It is not compared with a publication: the two papers looked
-for, J. A. Pople, R. Krishnan, H. B. Schlegel and J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225 (1979), for HF, and
-B. G. Johnson and M. J. Frisch, J. Chem. Phys. 100, 7429 (1994), for Kohn–Sham, could not be opened (publisher access only).
-It is checked numerically: both routes match central differences of the analytic gradient on every entry, below.
+tensor is `∂μ_k/∂x = Z_a δ_{k,axis(x)} − tr(P^x D_k) − tr(P D_k^x)`. For
+Hartree–Fock these equations agree term by term with J. A. Pople, R. Krishnan, H. B. Schlegel and J. S. Binkley, Int. J. Quantum
+Chem. Symp. 13, 225 (1979), doi:10.1002/qua.560160825, which writes them in spin orbitals: the second derivative with its eq. (23)
+(the polar tensor is not in the paper), `P^y` with eqs. (54) and (55), `W^y` with eqs. (57) and (58) in the orbital basis, and the response
+equations and their right-hand side with eqs. (50) and (51). The numerator of its eq. (41) is misprinted: the first `S^(1)` must be `F^(1)`, as
+its eq. (36) requires. The Kohn–Sham terms
+agree with B. G. Johnson and M. J. Frisch, J. Chem. Phys. 100, 7429 (1994), doi:10.1063/1.466887, for functionals of the density and its
+gradient: the second derivative with its eq. (14), the response equations with eqs. (26) and (27), the kernel term (`xc_kernel_contract!`) with
+eq. (37), the derivative of the potential matrix at fixed density (`xc_potential_derivative!`) with eqs. (38) and (40), and the
+exchange-correlation energy at fixed density (`xc_hessian_fixed!`) with eqs. (41) to (46). As there, the grid points move with their atoms and the
+first and second derivatives of the grid weights are included. The paper does not print the second derivatives of the weights, and it has no
+`τ` terms; both rest on the numerical checks. Every term is also checked numerically: for Hartree–Fock both routes match central
+differences of the analytic gradient on every entry, below, and the Kohn–Sham Hessians do so in the
+items "scf hessian: rks … fd" and "scf hessian: uks … fd" of `test/vibrations_scf_tests.jl`.
 
 ### Correctness
 

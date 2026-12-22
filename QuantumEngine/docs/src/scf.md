@@ -1549,8 +1549,9 @@ for a functional, the exchange-correlation kernel of an
 perturbations ([`response_rhs!`](@ref QuantumEngine.SCF.response_rhs!)), the first-order density
 ([`perturbed_density!`](@ref QuantumEngine.SCF.perturbed_density!)) and the first-order
 energy-weighted density
-([`energy_weighted_derivative!`](@ref QuantumEngine.SCF.energy_weighted_derivative!)). The equations are
-those of "AD through the SCF: the probe" in `docs/src/vibrations.md`. A restricted result works with total densities: its operator is `J[D] − (c_x/2) K[D] + V_xc^(1)[D]`.
+([`energy_weighted_derivative!`](@ref QuantumEngine.SCF.energy_weighted_derivative!)). For Hartree–Fock
+these are eqs. (50), (51), (54) and (57) of J. A. Pople, R. Krishnan, H. B. Schlegel and J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225
+(1979), in spin orbitals. A restricted result works with total densities: its operator is `J[D] − (c_x/2) K[D] + V_xc^(1)[D]`.
 
 The solver is preconditioned conjugate gradients, one recurrence per right-hand side and one pass over
 the integrals per iteration for every right-hand side not yet converged (in blocks under the memory
