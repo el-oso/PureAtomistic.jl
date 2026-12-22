@@ -89,6 +89,8 @@ module ConvertMath
     # Those whose opposite-spin part has a form without cancellation (`_component_opposite`), from the energies per
     # particle of the two channels, each the fully polarized gas (`_component_same`).
     const OPPOSITE_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
+    # Those without an energy at a polarized point, only derivatives: they serve as terms of a sum (`MathMix`) alone.
+    const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
     # The functions of `src/attenuation.jl`, which only hints may call.
     const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3)
 
@@ -992,10 +994,13 @@ module ConvertMath
     # The constructor of the hand-written functional that serves as the component, "" for one from its math file: a
     # component whose parameters are changed, that is called with arguments, or whose energy in the gas of one channel
     # is used (a hand-written functional raises the empty channel to the density threshold, which is not ζ = 1), unless
-    # it is a correlation of the uniform gas, which can be called and has its own form for one channel.
+    # it is a correlation of the uniform gas, which can be called and has its own form for one channel. One of
+    # `TERM_KERNELS` serves only in a sum, which a term `rvv10` rules out (`is_sum`).
     function kernel_of(f::MathFile, k::Component)::String
         haskey(KERNELS, k.of) && isempty(k.params) || return ""
         k.of in ZETA_KERNELS && return KERNELS[k.of][1]
+        is_term = f.frame === :mix && get(texts(f.doc, "nonlocal"), "kind", "vv10") == "vv10"
+        k.of in TERM_KERNELS && !is_term && return ""
         return any(e -> has_call(e, k.alias) || has_channel(e, k.alias), all_texts(f)) ? "" : KERNELS[k.of][1]
     end
 

@@ -150,7 +150,8 @@ end
 # at n_thr by a hand-written functional, would leave 1 − |ζ| = 2n_thr/n.
 @testitem "converter: one channel of a hand-written functional at low density" setup = [ConvertSupport] begin
     using .ConvertSupport: header, loaded, get_functional, energy_of
-    loaded([("mgga", "t_one_c", header("t_one_c", "mgga_c_t", "general", "use = [\"pbe_c\"]\n") * "[result]\nenergy_per_volume = \"pbe_c_a * z_a^2\"\n")])
+    pbe = read(joinpath(pkgdir(PureXC), "math", "gga", "pbe_c.toml"), String)
+    loaded([("gga", "pbe_c", pbe), ("mgga", "t_one_c", header("t_one_c", "mgga_c_t", "general", "use = [\"pbe_c\"]\n") * "[result]\nenergy_per_volume = \"pbe_c_a * z_a^2\"\n")])
     n, s, t = 6.0e-7, 2.0e-12, 6.0e-7
     # PBE correlation of the fully polarized gas, φ = 2^(−1/3).
     b, φ3 = big(n), big(0.5)
@@ -161,6 +162,26 @@ end
     H = γ * φ3 * log1p(β / γ * t2 * (1 + A * t2) / (1 + A * t2 + A^2 * t2^2))
     e = b * (ε + H) * (big(s) / (8 * b * big(t)))^2
     @test energy_of(get_functional(:t_one_c), (n, n), (s, 0.0, s), (t, t)) ≈ e rtol = 1.0e-10
+end
+
+# The hand-written scan_c has no energy at a polarized point. As a component with a replaced τ, and beside a nonlocal
+# term that rules out a sum, it comes from its math file.
+@testitem "converter: SCAN correlation as a component" setup = [ConvertSupport] begin
+    using .ConvertSupport: header, loaded, get_functional, derivatives_of, agree
+    folder = pkgdir(PureXC)
+    file(parts...) = read(joinpath(folder, parts...), String)
+    loaded(
+        [
+            ("mgga", "scan_c", file("math", "mgga", "scan_c.toml")),
+            ("gga", "scan_e0_c", file("math", "gga", "scan_e0_c.toml")),
+            ("mgga", "t_tau_c", header("t_tau_c", "mgga_c_t", "general") * "[component.c]\nof = \"scan_c\"\ntau_a = \"tau_a\"\ntau_b = \"tau_b\"\n[result]\nenergy_per_particle = \"c\"\n"),
+            ("mgga", "t_rvv_c", header("t_rvv_c", "mgga_c_t2", "mix", "use = [\"scan_c\"]\n") * "[result.weights]\nscan_c = \"1\"\n[nonlocal]\nkind = \"rvv10\"\nb = \"15.7\"\nC = \"0.0093\"\n"),
+        ],
+        [(n, file("gen", "hints", "$n.toml")) for n in ("scan_c", "scan_e0_c")],
+    )
+    for name in (:t_tau_c, :t_rvv_c), x in ((0.3, 0.1, 0.3), ((0.3, 0.1), (0.05, 0.02, 0.04), (0.2, 0.15)))
+        @test agree(derivatives_of(get_functional(name), 2, x...), xc_derivatives(scan_c(), Val(2), x...), 1.0e-9)
+    end
 end
 
 @testitem "converter: ifelse, sums over exponents, roots, integrals and limits" setup = [ConvertSupport] begin
