@@ -546,9 +546,14 @@ end
     println("bloechl: fit moved by $(q .- q0), bound $(err.bound), rms $(err.rms)")
     @test all(abs.(q .- q0) .<= err.bound)
     @test all(err.rms .<= err.bound)
-    # The functions of the reducer that do not call FFTL are type-stable and unboxed.
+end
+
+# The functions of the reducer that do not call FFTL are type-stable and unboxed.
+@testitem "bloechl: reducer signatures" tags = [:checks] begin
     using StrictModeTest: test_signatures
-    using .CubeReduce: samples, charge_spectra, charge_bounds
+    include(joinpath(@__DIR__, "reference", "cp2k", "reduce_cubes.jl"))
+    using .CubeReduce: read_cube, half_lattice, full_lattice, rounding, samples, charge_spectra, charge_bounds
+    using QuantumEngine.Integrals: SVector
     V, I3 = SVector{3, Float64}, Vector{SVector{3, Int}}
     sigs = [
         (read_cube, (IOBuffer,)), (samples, (Array{ComplexF64, 3}, V, I3)), (half_lattice, (V, Float64)),
