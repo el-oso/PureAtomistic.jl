@@ -158,12 +158,11 @@ Both assemble
     H_xy = V_nn^{xy} + tr(P h^{xy}) − tr(W S^{xy}) + E_2e^{xy}[P] + tr(F^x P^y) − tr(S^x W^y)
 
 with `W = ½ P F P`, `W^y = ½ (P^y F P + P F^(y) P + P F P^y)` and `F^(y) = F^y + G[P^y]`; the polar
-tensor is `∂μ_k/∂x = Z_a δ_{k,axis(x)} − tr(P^x D_k) − tr(P D_k^x)`. The form is that of J. A. Pople,
-R. Krishnan, H. B. Schlegel and J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225 (1979), for HF,
-and of B. G. Johnson and M. J. Frisch, J. Chem. Phys. 100, 7429 (1994), for Kohn–Sham. Neither paper
-could be opened from here (publisher access only), so the page and equation numbers are not checked
-against them. The formula is checked numerically instead: both routes match central differences of
-the analytic gradient on every entry, below.
+tensor is `∂μ_k/∂x = Z_a δ_{k,axis(x)} − tr(P^x D_k) − tr(P D_k^x)`. The formula follows the
+standard derivation of the second derivatives of an SCF energy. It is not compared with a publication: the two papers looked
+for, J. A. Pople, R. Krishnan, H. B. Schlegel and J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225 (1979), for HF, and
+B. G. Johnson and M. J. Frisch, J. Chem. Phys. 100, 7429 (1994), for Kohn–Sham, could not be opened (publisher access only).
+It is checked numerically: both routes match central differences of the analytic gradient on every entry, below.
 
 ### Correctness
 
