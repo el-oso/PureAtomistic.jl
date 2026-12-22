@@ -1,0 +1,17 @@
+# The stored reference values that the reference computes with a threshold of its own that PureXC does not have. They are not
+# compared with the generated functionals, which are compared with 256 bits there as everywhere; an output that agrees with the
+# generated functional within 1e-7 after all fails the test.
+
+[[known]]
+name = "scanl_c"
+set = "open"
+point = 6
+outputs = ["vrho", "vsigma"]
+reason = "The reference raises the empty spin density to 1e-15 in the kinetic energy of each channel, so that tau_s is too small by the factor n_s/(n_s + 1e-15), and the rule sigma_ss <= 8 n_s tau_s then lowers sigma_ss: 1.7e-9 of both at this density."
+
+[[known]]
+name = "r2scanl_c"
+set = "open"
+point = 6
+outputs = ["vrho", "vsigma"]
+reason = "As scanl_c."

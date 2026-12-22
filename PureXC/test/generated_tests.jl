@@ -120,7 +120,8 @@ end
 
 # The stored reference values of `math/rows/` (layout: `gen/DESIGN.md`). A functional without a file is listed, not
 # failed; the energy is per particle there and per volume here. A potential has its values under `vrho`. An output that
-# a functional here does not have (∇²ρ of a meta-GGA) is zero there, and a reference that is not a number is left out.
+# a functional here does not have (∇²ρ of a meta-GGA) is zero there, and a reference that is not a number is left out. The
+# outputs of `known_differences.toml` are not held to the reference.
 @testitem "generated functionals: reference rows" tags = [:exhaustive] setup = [GeneratedSupport] begin
     using TOML
     using .GeneratedSupport: ROWS, inputs, functional, entries
@@ -136,6 +137,7 @@ end
         return d
     end
     missing_rows = String[]
+    known = Set((k["name"], k["set"], k["point"], o) for k in TOML.parsefile(joinpath(@__DIR__, "known_differences.toml"))["known"] for o in k["outputs"])
     points = TOML.parsefile(joinpath(dir, "points.toml"))
     for r in ROWS
         path = joinpath(dir, string(r.name, ".toml"))
@@ -153,9 +155,11 @@ end
                     want = numbers(values)[((j - 1) * n + 1):(j * n)]
                     (any(isnan, want) || (!haskey(o, key) && all(iszero, want))) && continue
                     got = get(o, key, fill(NaN, n))
-                    close = length(got) == n && maximum(abs, got .- want) <= 1.0e-6 * maximum(abs, want)
-                    close || println(r.name, " ", set, " point ", j, " ", key, ": ", got, " against ", want)
-                    @test close
+                    d = length(got) == n ? maximum(abs, got .- want) / maximum(abs, want) : Inf
+                    # A listed output that agrees after all is a stale entry of the list.
+                    good = (string(r.name), set, j, key) in known ? d > 1.0e-7 : d <= 1.0e-6 || all(iszero, got .- want)
+                    good || println(r.name, " ", set, " point ", j, " ", key, ": ", got, " against ", want, ", listed as known: ", (string(r.name), set, j, key) in known)
+                    @test good
                 end
             end
         end

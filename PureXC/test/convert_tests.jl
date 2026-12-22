@@ -487,6 +487,8 @@ end
         frame === :mgga_x && return dict((:s, :alpha), GRADIENTS, (0.01, 0.3, 1.2, 4.0))
         return dict((:s,), GRADIENTS)
     end
+    # Those of a file: the csk kinetic energies also beyond their cutoff, d_s < -dmax.
+    points(frame::Symbol, name::String) = startswith(name, "csk") ? [points(frame); raw(0.3, 0.1, 0.02, 0.05, -1.0e18, -1.0e18, 4.0, 5.0)] : points(frame)
 end
 
 # A hinted formula has the value of the formula in the math file, both evaluated from the expressions in 512 bits, for
@@ -514,7 +516,7 @@ end
             f, g = plain.files[name], hinted.files[name]
             entries = C.sorted_keys(C.texts(f.doc, "result"))
             @test entries == C.sorted_keys(C.texts(g.doc, "result"))
-            for x in HintSupport.points(f.frame), key in entries
+            for x in HintSupport.points(f.frame, name), key in entries
                 a, b = value(hinted, name, key, x), value(plain, name, key, x)
                 close = abs(a - b) <= 1.0e-14 * abs(b)
                 close || println(name, ".", key, ": ", Float64(a), " against ", Float64(b), " at ", Dict(k => Float64(v) for (k, v) in x))

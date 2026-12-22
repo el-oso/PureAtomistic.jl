@@ -14,6 +14,7 @@
 #
 # A functional whose only differences are entries that, times their inputs, change the energy by less than 1e-15 of it has
 # the status `small`: it is neither `ok` nor `off`.
+# One whose other differences are all listed in `test/known_differences.toml` has the status `known`.
 #
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
 # differences of the 256-bit first derivatives at two points of each spin case.
@@ -29,6 +30,7 @@ module CheckGenerated
     const FAMILY = Dict(chop(f; tail = 5) => d for d in ("lda", "gga", "mgga", "hyb") for f in readdir(joinpath(MATH, d)) if endswith(f, ".toml"))
     const TOL = 1.0e-6
     const NEGLIGIBLE = 1.0e-15
+    const KNOWN = Set((k["name"], k["set"], k["point"], o) for k in TOML.parsefile(joinpath(pkgdir(PureXC), "test", "known_differences.toml"))["known"] for o in k["outputs"])
     const COLUMNS = (
         "name", "file", "group", "libxc", "id", "inputs", "status", "rows", "entries", "entries_off", "max_rel_libxc", "at",
         "max_rel_big_order1", "at", "max_rel_big_order2", "at", "libxc_rel_big", "at", "ad_vs_differences", "spin_scatter",
@@ -204,7 +206,7 @@ module CheckGenerated
         big_f = math_functional(Val(r.name), BigFloat)
         libxc, big1, big2, theirs, differences, scatter = ntuple(_ -> Largest(), 6)
         count_ = off = 0
-        small = rounded = 0
+        small = rounded = known = 0
         finite = true
         for (set, w, points) in SETS, (j, p) in enumerate(points)
             o = values[(set, j)]
@@ -249,7 +251,7 @@ module CheckGenerated
                     # A difference below the rounding error of the energy that the entry times its inputs makes up.
                     fraction(d) = haskey(o, "e") ? Float64(energy_fraction(d, key, i, w, p, exact_e)) : 1.0
                     if el > TOL
-                        fraction(big(got[i]) - big(want[i])) <= NEGLIGIBLE ? (small += 1) : (off += 1)
+                        fraction(big(got[i]) - big(want[i])) <= NEGLIGIBLE ? (small += 1) : (string(r.name), set, j, key) in KNOWN ? (known += 1) : (off += 1)
                     end
                     if eb > TOL
                         fraction(big(got[i]) - big(exact[i])) <= NEGLIGIBLE ? (small += !(el > TOL)) : (rounded += 1)
@@ -273,8 +275,8 @@ module CheckGenerated
             note!(scatter, relative(y, o["e"][1], abs(o["e"][1])), "$set $j")
         end
         rows = isempty(reference) || iszero(count_) ? "no" : "yes"
-        note = small > 0 ? "$small entries differ by more than $TOL of themselves and less than $NEGLIGIBLE of the energy" : lower_orders <= 1.0e-10 ? "" : "orders 0 and 1 differ from order 2 by $(short(lower_orders))"
-        status = !finite ? "not_finite" : off > 0 ? "off" : rounded > 0 ? "rounding" : small > 0 ? "small" : rows == "no" ? "no_rows" : "ok"
+        note = known > 0 ? "$known entries of test/known_differences.toml" : small > 0 ? "$small entries differ by more than $TOL of themselves and less than $NEGLIGIBLE of the energy" : lower_orders <= 1.0e-10 ? "" : "orders 0 and 1 differ from order 2 by $(short(lower_orders))"
+        status = !finite ? "not_finite" : off > 0 ? "off" : rounded > 0 ? "rounding" : known > 0 ? "known" : small > 0 ? "small" : rows == "no" ? "no_rows" : "ok"
         return (
             status, rows, count_, off, short(libxc.value), libxc.at, short(big1.value), big1.at, short(big2.value), big2.at, short(theirs.value),
             theirs.at, string(short(differences.value), " ", differences.at), string(short(scatter.value), " ", scatter.at), strict, round(compile; digits = 2),
