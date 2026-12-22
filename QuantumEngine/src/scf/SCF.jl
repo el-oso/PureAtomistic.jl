@@ -107,6 +107,10 @@ public XCTerm, _check_response_context, _kernel_workers, _kernel_workspace, _res
 # The builder that carries the solvent of a converged run to its gradient.
 public _with_continuum
 
+# The exchange-correlation second derivatives of a Kohn–Sham word, which the Hessian of `Vibrations` builds and
+# reads through its selected slot.
+public XCSecondSum, _on_slot
+
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin
 export rohf_fock!, rohf_gradient!, energy_weighted_density!

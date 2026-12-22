@@ -219,8 +219,8 @@ average atomic weights the oracle uses; the thermochemistry ([`thermochemistry`]
 The SCF of the Hessian converges to `1e-10` of the energy, as the oracle's displaced SCFs do, whatever
 the input's `scf_convergence`. The result is a named tuple of the [`HessianResult`](@ref),
 [`VibrationalAnalysis`](@ref), [`Thermochemistry`](@ref) and the intensities in km/mol.
-Only Hartree–Fock methods run: the Hessian of the Kohn–Sham methods an input names is not built, and
-such an input throws `NotImplemented`.
+Hartree–Fock and Kohn–Sham methods run, with and without density fitting; an input of a double hybrid or MP2
+throws `NotImplemented`.
 
 The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): for
 `optfreq` the oracle's `[OPT]` line of each optimization step, then, for both modes, the tables of

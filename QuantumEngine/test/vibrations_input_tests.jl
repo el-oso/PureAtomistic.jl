@@ -163,16 +163,16 @@ end
         # Inputs whose gradient or Hessian is not built throw before the log is written.
         for change in (
                 "method rhf" => "method mp2" => "only the gradient and the geometry optimization take method mp2",
-                "method rhf" => "method pbe" => "the SCF Hessian of this method is not built",
+                "method rhf" => "method b2plyp" => "the gradient of a double-hybrid method is not built",
             )
             write(path, replace(text, change.first => change.second.first))
             @test_throws NotImplemented freq_from_input(path; output = joinpath(dir, "x.log"))
             @test_throws change.second.second freq_from_input(path; output = joinpath(dir, "x.log"))
             @test !isfile(joinpath(dir, "x.log"))
         end
-        # `optfreq` refuses such an input before the optimization opens the log.
-        write(path, replace(text, "method rhf" => "method pbe", "run_mode freq" => "run_mode optfreq"))
-        @test_throws "the SCF Hessian of this method is not built" freq_from_input(path; output = joinpath(dir, "x.log"))
+        # `optfreq` refuses smeared occupations before the optimization opens the log.
+        write(path, replace(text, "method rhf" => "method rhf\nsmearing 1000", "run_mode freq" => "run_mode optfreq"))
+        @test_throws "the Hessian needs whole occupations" freq_from_input(path; output = joinpath(dir, "x.log"))
         @test !isfile(joinpath(dir, "x.log"))
     end
 end

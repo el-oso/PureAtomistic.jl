@@ -288,6 +288,7 @@ items = [
     "scf hessian: generic",
     "scf hessian: h2 smoke",
     "scf hessian: workers",
+    "scf hessian: kohn-sham word",
     "water rhf: frequencies",
     "water rhf: gradient against energies",
     "water rhf: oracle hessian invariance",

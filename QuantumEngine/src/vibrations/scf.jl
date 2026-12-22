@@ -93,7 +93,7 @@ end
 const _FittedJK = Union{RIJ, RIJK, RIK}
 _check_scf_hessian(::HartreeFock) = nothing
 function _check_scf_hessian(m::WithSolvation)
-    m.method isa Union{HartreeFock{<:_FittedJK}, KohnSham{<:XCSpec, <:_FittedJK}} && throw(
+    m.method isa Union{HartreeFock{<:_FittedJK}, KohnSham{<:XCSpec, <:_FittedJK}, KohnShamWord{<:_FittedJK}} && throw(
         NotImplemented("11-solvation §Hessian", "vibrations: the SCF Hessian of a density-fitted method in a solvent is not built")
     )
     return _check_scf_hessian(m.method)
@@ -102,6 +102,13 @@ function _check_scf_hessian(m::KohnSham)
     c = pt2(m.spec)
     (iszero(c[1]) && iszero(c[2])) || throw(
         NotImplemented("10 §10b double-hybrid Hessian", @msg("vibrations: the functional $(m.spec.name) has a PT2 term; the double-hybrid Hessian is not built"))
+    )
+    return nothing
+end
+function _check_scf_hessian(m::KohnShamWord)
+    c = SCF._word_pt2(KOHN_SHAM_WORDS, m.word, 1)
+    (iszero(c[1]) && iszero(c[2])) || throw(
+        NotImplemented("10 §10b double-hybrid Hessian", @msg("vibrations: the functional $(SCF._word_name(KOHN_SHAM_WORDS, m.word, 1)) has a PT2 term; the double-hybrid Hessian is not built"))
     )
     return nothing
 end
@@ -325,6 +332,9 @@ _xc_second_source(b::SolvationBuilder) = _xc_second_source(b.inner)
 _xc_second(::Nothing, bs, mol, nworkers::Int) = nothing
 _xc_second(t::XCTerm, bs, mol, nworkers::Int) =
     XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol; nworkers)
+# A Kohn–Sham word: the workspace of its selected functional among one slot per word, so that the
+# Hessian is compiled once for every word and only the kernels once per functional.
+_xc_second(t::XCSumTerm, bs, mol, nworkers::Int) = XCSecondSum(t, bs, mol; nworkers)
 
 # The workers of the kernel, the perturbed matrices and the response: a pool of `w` workers holds
 # `w − 1` threads, so the shares add up to `n + 1` without a kernel and `n + 2` with one, and each is at
@@ -342,6 +352,7 @@ _add_xc_fixed!(H, ::Nothing, densities) = H
 _add_xc_fixed!(H::Matrix{T}, xc::XCSecondWorkspace{T}, densities::NTuple{1, Matrix{T}}) where {T} = xc_hessian_fixed!(H, xc, densities[1])
 _add_xc_fixed!(H::Matrix{T}, xc::XCSecondWorkspace{T}, densities::NTuple{2, Matrix{T}}) where {T} =
     xc_hessian_fixed!(H, xc, densities[1], densities[2])
+_add_xc_fixed!(H, xc::XCSecondSum, densities) = SCF._on_slot(w -> (_add_xc_fixed!(H, w, densities); nothing), xc)
 
 # F_σ^x += ∂V_xc,σ/∂x at the fixed densities, for x in `xs`.
 _add_xc_derivative!(F, V, ::Nothing, densities, xs) = nothing
@@ -359,6 +370,7 @@ function _add_xc_derivative!(
     xc_potential_derivative!(Vv[1], Vv[2], xc, densities[1], densities[2]; coords = xs)
     return _add_slices!(F, Vv)
 end
+_add_xc_derivative!(F, V, xc::XCSecondSum, densities, xs) = SCF._on_slot(w -> (_add_xc_derivative!(F, V, w, densities, xs); nothing), xc)
 
 # F[σ] += V[σ] slice by slice; an explicit loop, as a broadcast between two views has an unaliasing
 # copy path, an allocation.

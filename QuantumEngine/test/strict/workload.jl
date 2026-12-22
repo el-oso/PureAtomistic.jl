@@ -3247,6 +3247,16 @@ function scf_hessian_run(::Type{T}) where {T}
             Vb.hessian(QuantumEngine.Gradients.Evaluator(ks, "sto-3g"; scf_options = o), mol; response_tol = tol)
         end
     end
+    # The method an input builds: a Kohn-Sham word, which compiles the Hessian of every word.
+    word(name) = findfirst(==(Val(name)), SCFm.KOHN_SHAM_WORDS)
+    for mol in (h2, h3)
+        Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.KohnShamWord(word(:lda), SCFm.PackedJK()), "sto-3g"; scf_options = o), mol; response_tol = tol)
+    end
+    try
+        Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.KohnShamWord(word(:b2plyp), SCFm.PackedJK()), "sto-3g"; scf_options = o), h2)
+    catch e
+        e isa QuantumEngine.Errors.NotImplemented || rethrow()
+    end
     return nothing
 end
 
