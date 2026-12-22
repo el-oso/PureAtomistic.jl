@@ -36,17 +36,12 @@
     @test occursin(r"^LAYERS OK$"m, text)
 end
 
-# Package source may read only the `export`ed or `public` names of QuantumEngine's modules.
+# Package source may read only the `export`ed or `public` names of QuantumEngine's modules. The check
+# covers QuantumEngine and every submodule in one analysis of the source tree.
 @testitem "submodules read only each other's public names" tags = [:checks] begin
     using ExplicitImports
     QE = QuantumEngine
-    for M in (QE, QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations, QE.Analysis, QE.Dynamics)
-        @test isnothing(
-            check_all_qualified_accesses_are_public(
-                M, pathof(QE); from = (QE,), allow_internal_accesses = false
-            )
-        )
-    end
+    @test isnothing(check_all_qualified_accesses_are_public(QE, pathof(QE); from = (QE,), allow_internal_accesses = false))
 end
 
 # The sweeps of the compiled specializations (`test_calls`, `test_exemptions`) run in
