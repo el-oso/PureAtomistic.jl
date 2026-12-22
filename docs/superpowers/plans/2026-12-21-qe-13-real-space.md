@@ -128,7 +128,7 @@ Modified: `src/QuantumEngine.jl`, `src/dft/{DFT,density}.jl` (density Hessian; `
 
   Cells, 1 and 4 threads, both builds: `cube_total`, `density_grid`, `qtaim_total`, `aimqb_total`, `elf_total`, `nci_total`, `igmh_total`, `dual_total` for water (6-31G, 0.15) and benzene (STO-3G, 0.30); `nci_total` and `igmh_total` also for the water dimer; `homa` at 1 thread. Output values of the dimer's NCI and IGMH runs are the captures of Tasks 5 and 6.
 
-Task 0: complete (2026-12-22; 0d52b5981, 9d06012b9, b012751f8): the record, the harness kernels, the captures and the cells of O13. `dual_total` has the oracle's fixed spacing of 0.20 bohr. The dimer is one fragment for the oracle, so its `δg_inter` is 0, and every IGMH pair integral is the last pair's: neither tests Task 6. Three hydrogens of the dimer hold no grid point at 0.30 bohr, so its basins do not test Task 9. The density cube holds every 97th value.
+Task 0: complete (2026-12-22; 7285b1852, 8b30cc9cd, 760c94d25): the record, the harness kernels, the captures and the cells of O13. `dual_total` has the oracle's fixed spacing of 0.20 bohr. The dimer is one fragment for the oracle, so its `δg_inter` is 0, and every IGMH pair integral is the last pair's: neither tests Task 6. Three hydrogens of the dimer hold no grid point at 0.30 bohr, so its basins do not test Task 9. The density cube holds every 97th value.
 
 ### Task 1: Grids, the density evaluator, cube files
 

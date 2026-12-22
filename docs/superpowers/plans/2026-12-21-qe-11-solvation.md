@@ -130,7 +130,7 @@ Modified: `src/QuantumEngine.jl`, `src/dft/data/lebedev_orbits.jl` (order 14), `
 
   Cells, 1 and 4 threads, both builds: `scf_pcm` water; `hessian_total` with PCM, `water_min` RHF/STO-3G; `pcm_setup`, `pcm_first`, `pcm_iter`, `g_pcm` water and benzene; `sasa`, `cds_gradient` water and benzene at 1 thread.
 
-Task 0: complete (2026-12-22; bc94351a4, 9d06012b9, b012751f8): the record, the harness kernels, the captures and the cells of O11. In `[gradient.*_pcm]` the solvent's part is `solvation_gradient`; `solvation` names the model.
+Task 0: complete (2026-12-22; a413d4279, 8b30cc9cd, 760c94d25): the record, the harness kernels, the captures and the cells of O11. In `[gradient.*_pcm]` the solvent's part is `solvation_gradient`; `solvation` names the model.
 
 ### Task 1: Cavity and surface-charge equations
 
