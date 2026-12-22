@@ -31,7 +31,9 @@
 # QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE are built on QUANTUM_ENGINE_ORACLE_COMMIT, and
 # QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE_<commit> and QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE_<commit>
 # (seven hex digits) on another pinned commit. The peak resident set size each oracle process
-# reports on its last line is kept in the cache entry. It needs QUANTUM_ENGINE_BASIS_DIR, and
+# reports on its last line is kept in the cache entry. Linux entries measured on 2026-12-21 without `timeout`, and the
+# result files of 2026-12-21 and 2026-12-22 built from them, hold 864 to 913 MB there: the peak of the driver that started the
+# harness, not of the oracle (`run_oracle_arm`). It needs QUANTUM_ENGINE_BASIS_DIR, and
 # records `--lock` (the clock-lock verification) verbatim, in the results and in each oracle cache
 # entry it writes:
 #
