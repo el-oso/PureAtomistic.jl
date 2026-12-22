@@ -13,7 +13,7 @@ cx = "3//4 * cbrt(6 / pi)"
 omega = "0.2"
 a1 = "1.05151"
 a2 = "1.43169"
-gamma = "0.006"
+gamma = "6"
 [spin]
 F_s = "a1 + a2 / cx * (gamma * x_s^2 / (1 + gamma * x_s^2))^2"
 k_s = "sqrt(9 * pi / (2 * cx * F_s)) * cbrt(n_s)"
