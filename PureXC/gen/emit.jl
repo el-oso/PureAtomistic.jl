@@ -1066,6 +1066,37 @@ function find_called!(library::Library)::Nothing
     return nothing
 end
 
+# f(args...), and the message of the `NotGenerated` it throws, "" where it throws none.
+function attempt(f::F, args::Vararg{Any, N})::String where {F, N}
+    try
+        f(args...)
+        return ""
+    catch err
+        err isa NotGenerated || rethrow()
+        return concat(err.path, ": ", err.msg)
+    end
+end
+
+# Reads the file `path` into the library.
+function add_file!(library::Library, root::String, hints::String, path::String)::Nothing
+    f = read_file(root, hints, path)
+    names = vcat([f.name], f.variants)
+    for name in names
+        haskey(library.owner, name) && throw(NotGenerated(f.path, concat("the name `", name, "` is also that of a functional of `", library.owner[name], "`")))
+    end
+    library.files[f.name] = f
+    for name in names
+        library.owner[name] = f.name
+    end
+    return nothing
+end
+function add_generated!(out::Dict{String, String}, library::Library, f::MathFile)::Nothing
+    text, info = convert_file(f, library)
+    library.infos[f.name] = info
+    out[concat(f.path, ".jl")] = text
+    return nothing
+end
+
 """
     read_library(root, hints) -> (library, failures)
 
@@ -1080,26 +1111,13 @@ function read_library(root::String, hints::String)::Tuple{Library, Vector{String
         isdir(dir) || continue
         for file in sort!(readdir(dir))
             endswith(file, ".toml") || continue
-            try
-                f = read_file(root, hints, concat(family, '/', chop(file; tail = 5)))
-                for name in vcat([f.name], f.variants)
-                    haskey(library.owner, name) && throw(NotGenerated(f.path, concat("the name `", name, "` is also that of a functional of `", library.owner[name], "`")))
-                end
-                library.files[f.name] = f
-                for name in vcat([f.name], f.variants)
-                    library.owner[name] = f.name
-                end
-            catch err
-                err isa NotGenerated || rethrow()
-                push!(failures, failure_text(err))
-            end
+            message = attempt(add_file!, library, root, hints, concat(family, '/', chop(file; tail = 5)))
+            isempty(message) || push!(failures, message)
         end
     end
     find_called!(library)
     return library, failures
 end
-
-failure_text(err::NotGenerated)::String = concat(err.path, ": ", err.msg)
 
 # Converts the file `name` after those of its components. `active` holds the files whose conversion has begun.
 function convert_one!(out::Dict{String, String}, failures::Vector{String}, library::Library, name::String, active::Set{String})::Nothing
@@ -1109,14 +1127,8 @@ function convert_one!(out::Dict{String, String}, failures::Vector{String}, libra
     for k in f.components
         is_used(f, k) && isempty(kernel_of(f, k)) && haskey(library.owner, k.of) && convert_one!(out, failures, library, library.owner[k.of], active)
     end
-    try
-        text, info = convert_file(f, library)
-        library.infos[name] = info
-        out[concat(f.path, ".jl")] = text
-    catch err
-        err isa NotGenerated || rethrow()
-        push!(failures, failure_text(err))
-    end
+    message = attempt(add_generated!, out, library, f)
+    isempty(message) || push!(failures, message)
     return nothing
 end
 
