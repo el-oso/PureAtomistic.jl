@@ -226,7 +226,7 @@ Task 5: complete (2026-12-22). Speed-ups at 1 and 4 threads: `ts_total` `:exact`
 - [x] **Step 2:** One review against spec 07 (07b part), PLAN.md and this plan; commit `Complete QuantumEngine step 07`.
 - [x] **Step 3: Report:** the H3 results with their tolerances, the speed table or O1's state, the `parity.md` rows, the sources record.
 
-Task 6: complete (2026-12-22). The per-push suite passes on the Mac with coverage (4432 pass, 2 broken by mark), runic is clean, and the review against spec 07 found no blocking gap. Results:
+Task 6: complete (2026-12-22). The per-push suite passes on the Mac with coverage (4432 pass, 2 broken by mark) and in CI (run 51057147117, "Coverage (QuantumEngine)" green), the manual builds in CI (run 51058013267), runic is clean, and the review against spec 07 found no blocking gap. Results:
 
 - H3 UHF/STO-3G saddle, `hessian = :exact`: 9 steps from the symmetric and from the displaced start, collinear, `|d12 − d23|` below 1e-3 bohr, one imaginary frequency of 4 modes, 4.79e-7 Ha below the capture (bound 1e-6).
 - IRC from it: the energy falls over the 40 points per side of the item at a step of 0.02. The spec's monotone decrease does not hold at the default step 0.1 (first rise at point 15) with the oracle's Euler rule; `parity.md` row "the IRC step length".
