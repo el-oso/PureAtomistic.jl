@@ -282,8 +282,7 @@ function MP2GradientWorkspace(
             throw(ArgumentError("correlation: the MP2 density needs the occupied orbitals first"))
     end
     naux = ctx.aux.nao
-    need = _mp2_gradient_bytes(T, n, naux, no, nv, nworkers)
-    ctx.eng.pairs.deriv_order == 1 && (need += _mp2_nuclear_bytes(T, n, naux, sum(map(*, no, nv))) + cross_workspace_bytes(builder, ctx.eng.basis, N))
+    need = _mp2_workspace_bytes(ctx, builder, n, no, nv, nworkers)
     _check_bytes("the MP2 density", need, memory_limit_bytes)
     ints(σ) = ri_mo_integrals(ctx, scf.mo_coefficients[σ], no[σ], nv[σ]; blocks = (:ov, :oo, :vv))
     a = ints(1)
@@ -309,6 +308,14 @@ function MP2GradientWorkspace(
         nuclear,
         isnothing(xc) || ctx.eng.pairs.deriv_order == 0 ? zeros(T, 0, 0) : zeros(T, length(mol.atoms), 3),
     )
+end
+
+# What the workspace needs besides the buffers and the response that share the rest of its limit.
+function _mp2_workspace_bytes(ctx::RIContext{T}, builder, n::Int, no::NTuple{N, Int}, nv::NTuple{N, Int}, nworkers::Int) where {T, N}
+    naux = ctx.aux.nao
+    need = _mp2_gradient_bytes(T, n, naux, no, nv, nworkers)
+    ctx.eng.pairs.deriv_order == 1 && (need += _mp2_nuclear_bytes(T, n, naux, sum(map(*, no, nv))) + cross_workspace_bytes(builder, ctx.eng.basis, N))
+    return need
 end
 
 # The three blocks of `B`, `Γ`, two amplitude arrays per worker and the square matrices.

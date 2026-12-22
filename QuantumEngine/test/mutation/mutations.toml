@@ -3714,8 +3714,8 @@ expect = "hirshfeld: charges"
 [[mutation]]
 name = "xc-potential-gradient-first-order-gradient-dropped"
 file = "src/dft/xc_second.jl"
-find = "w.coef[1 + c, p] = 2 * wp * (ds * b.gρ[c, p] + vs * w.g1[c, 1, p])"
-replace = "w.coef[1 + c, p] = 2 * wp * ds * b.gρ[c, p]"
+find = "w.coef[1 + c, p] = 2 * wp * (ds * g[c] + vs * w.g1[c, 1, p])"
+replace = "w.coef[1 + c, p] = 2 * wp * ds * g[c]"
 expect = "xc potential gradient: matrices"
 
 [[mutation]]
@@ -3728,8 +3728,8 @@ expect = "xc potential gradient: matrices"
 [[mutation]]
 name = "xc-potential-gradient-cross-spin-dropped"
 file = "src/dft/xc_second.jl"
-find = "+ dab * b.gρs[c, 3 - s, p] + vab * w.g1[c, 3 - s, p]"
-replace = "+ dab * b.gρs[c, 3 - s, p]"
+find = "+ dab * go[c] + vab * w.g1[c, 3 - s, p]"
+replace = "+ dab * go[c]"
 expect = "xc potential gradient: spin"
 
 [[mutation]]
@@ -3745,6 +3745,13 @@ file = "src/dft/xc_second.jl"
 find = "wp * (o.vrho[1, p] * ρ1[1] + vs * σ1[1] + "
 replace = "wp * (o.vrho[1, p] * ρ1[1] + "
 expect = "xc potential gradient: matrices"
+
+[[mutation]]
+name = "xc-potential-gradient-stale-kernel"
+file = "src/dft/xc_second.jl"
+find = "    _use_kernel!(job, spins)\n"
+replace = "    iszero(job.kind[2]) && _use_kernel!(job, spins)\n"
+expect = "xc kernel contract: triplet and kept kernel"
 
 [[mutation]]
 name = "xc-potential-gradient-kernel-tau-dropped"

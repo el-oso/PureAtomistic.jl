@@ -388,8 +388,12 @@ end
 end
 
 # The memory count against the workspace itself.
-@testitem "dh gradient: kernel memory" setup = [Fixtures] tags = [:checks] begin
-    using QuantumEngine.DFT: XCSecondWorkspace, xc_second_bytes, build_grid, grid_level_spec, resolve_functional
+@testitem "dh gradient: kernel memory" setup = [Fixtures, DHFD] tags = [:checks] begin
+    using QuantumEngine.DFT: XCSecondWorkspace, xc_second_bytes, build_grid, grid_level_spec, pt2, resolve_functional
+    using QuantumEngine.SCF: SCFState, resume_scf, RestrictedReference
+    using QuantumEngine.Gradients: mp2_energy_gradient
+    using QuantumEngine.Correlation: _mp2_workspace_bytes, _response_kernel
+    using QuantumEngine.Integrals: RIContext
     for (mol, basis) in ((Fixtures.water(), "sto-3g"), (Fixtures.benzene(), "6-31g")), nworkers in 1:min(2, Threads.nthreads())
         bs = build_basis(mol, basis)
         grid = build_grid(mol, bs, grid_level_spec(0))
@@ -402,6 +406,26 @@ end
         # Measured counts of 0.989 and 1.003 times the bytes held; the buffers of the Becke workspace are counted generously.
         @test 0.95 * held < n < 1.1 * held
     end
+    # A limit just below and just at what keeps the kernel at the grid points: the same gradient, and no error of the smaller one.
+    mol, spec = Fixtures.water(), resolve_functional(Val(:b2plyp))
+    bs, aux = build_basis(mol, "sto-3g"), build_basis(mol, DHFD.AUX)
+    st = SCFState(RestrictedReference(), mol, bs, DHFD.method(spec); options = DHFD.OPTIONS)
+    r = resume_scf(st)
+    grid = st.builder.xc.ws.job.grid
+    kernel(limit, reserve) = _response_kernel(st.builder.xc, bs, mol, 1, limit, 1, reserve)
+    own = Int(xc_second_bytes(Float64, bs.nao, 3, grid.max_batch; nworkers = 1, nmax = 1))
+    table = 8 * sizeof(grid.weights)
+    for (limit, kept) in ((own + table + 999, false), (own + table + 1000, true))
+        xc, left = kernel(limit, 1000)
+        @test (!isempty(xc.job.table), left) == (kept, kept ? 1000 : table + 999)
+        close(xc)
+    end
+    ctx = RIContext(bs, aux; deriv_order = 1)
+    reserve = Int(4 * _mp2_workspace_bytes(ctx, st.builder, bs.nao, (5,), (2,), 1))
+    close(ctx)
+    a, b = (mp2_energy_gradient(mol, bs, r, st.builder, aux; c = pt2(spec), memory_limit_bytes = own + table + reserve + d).gradient.total for d in (-1, 0))
+    @test isapprox(a, b; rtol = 1.0e-12)
+    close(st)
 end
 
 # The kernel and the response share the workers of the gradient, and every pool gives its threads back, also after an error.

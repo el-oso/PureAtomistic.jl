@@ -290,6 +290,8 @@ jumps ([Density functional theory](dft.md), "A functional that jumps").
 **Memory.** The kernel workspace adds, for `N` atoms, `n` basis functions and batches of 256 points, about `4n² + 41 · 256 n + 66 · 256 N + 130 N²` numbers per worker of its own (3 of 4 workers run the kernel). In 6-31G that is 7.8 MB for
 benzene and 0.07 GB for C32H66 with one worker, 23 MB and 0.2 GB with three. The last two terms, of which the Hessian alone uses most, are 1.8 MB of it per worker for benzene, below the
 13 MB of the MP2 gradient itself, and are allocated all the same. `DFT.xc_second_bytes` counts them and the limit is checked before they are allocated.
+The kernel is also kept at the grid points, 8 numbers per point for a closed shell and 26 for two spins (a GGA), when the limit leaves four times the need of the MP2 workspace beside it.
+Otherwise every contraction evaluates the functional again, with the same result.
 
 ## Differences from the oracle
 

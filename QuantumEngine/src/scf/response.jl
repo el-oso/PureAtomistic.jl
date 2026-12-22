@@ -244,6 +244,7 @@ function _kernel_workspace(t::XCTerm, bs, mol, nworkers::Int, nmax::Int, keep::I
     k, left = _kept_kernel(t.ws, keep, limit)
     return XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol, Val(:kernel); nworkers, nmax, keep = k), left
 end
+# The number of spins whose kernel a workspace keeps, `keep` or 0, and the bytes left of `limit`.
 function _kept_kernel(ws::XCWorkspace, keep::Int, limit::Int)
     weights = ws.job.grid.weights
     bytes = _kernel_rows(ws.family, keep) * sizeof(weights)

@@ -224,7 +224,7 @@ end
 # workspace keeps, in an order in which a table of another kernel or of another density would be read if it were not filled again.
 @testitem "xc kernel contract: triplet and kept kernel" setup = [Fixtures, XCSecondCheck] tags = [:checks] begin
     using QuantumEngine.SCF: total_density
-    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, xc_hessian_fixed!, xc_kernel_contract!
+    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, xc_hessian_fixed!, xc_kernel_contract!, xc_potential_gradient!
     mol = Fixtures.water()
     bs, grid, r = XCSecondCheck.setup_rhf(mol)
     P = total_density(r)
@@ -247,6 +247,10 @@ end
         @test d < 1.0e-12
         S = closed(fresh(), P, false)
         TQ = closed(fresh(), Q, true)
+        # The traced gradient of one and of two spin densities, which reads the same kernel.
+        traced(ws, P) = xc_potential_gradient!(zeros(3, 3), ws, P, D[:, :, 1])
+        traced_pair(ws, P) = xc_potential_gradient!(zeros(3, 3), ws, P ./ 2, P ./ 2, D[:, :, 1], D[:, :, 2])
+        G, GQ, G2 = traced(fresh(), P), traced(fresh(), Q), traced_pair(fresh(), P)
         for keep in (1, 2), nworkers in (1, 2)
             ws = fresh(; keep, nmax = 2, nworkers)
             @test closed(ws, P, true) ≈ T rtol = 1.0e-13
@@ -260,8 +264,28 @@ end
             # The Hessian at another density voids the kept kernel.
             xc_hessian_fixed!(zeros(9, 9), ws, P)
             @test closed(ws, P, true) == again
+            for (A, B) in ((P, G), (Q, GQ), (P, G))
+                @test traced(ws, A) ≈ B rtol = 1.0e-13
+            end
+            @test closed(ws, P, false) ≈ S rtol = 1.0e-13
+            @test traced(ws, P) ≈ G rtol = 1.0e-13
+            @test traced_pair(ws, P) ≈ G2 rtol = 1.0e-13
+            @test closed(ws, P, true) == again
+            @test traced(ws, P) ≈ G rtol = 1.0e-13
             close(ws)
         end
+        # Two spin densities that differ, then another β density alone: the kept kernel against a workspace that keeps none.
+        A, B = P ./ 2 .+ 0.01 .* D[:, :, 3], P ./ 2
+        ws = fresh(; keep = 2, nmax = 2)
+        for β in (B, A, B)
+            kept, none = map((ws, fresh())) do w
+                V, W = similar(D), similar(D)
+                xc_kernel_contract!(V, W, w, A, β, D, -D)
+                (V, W, xc_potential_gradient!(zeros(3, 3), w, A, β, D[:, :, 1], D[:, :, 2]))
+            end
+            @test all(isapprox.(kept, none; rtol = 1.0e-13))
+        end
+        close(ws)
     end
 end
 
@@ -287,12 +311,18 @@ end
     @test_throws "dft: V must have the third axis of the densities" xc_kernel_contract!(zeros(n, n, 3), ws, P, zeros(n, n, 2))
     @test_throws "dft: the density matrix must be" xc_kernel_contract!(zeros(n, n, 2), ws, zeros(n, 2), zeros(n, n, 2))
     @test_throws "dft: Dβ must have the third axis" xc_kernel_contract!(zeros(n, n, 2), zeros(n, n, 2), ws, P, P, zeros(n, n, 2), zeros(n, n, 1))
-    @test_throws "dft: terms must be Val(:all) or Val(:kernel), got Val(:hessian)" XCSecondWorkspace{Float64}(spec, grid, bs, mol, Val(:hessian))
+    @test_throws "dft: terms must be Val(:all), Val(:kernel) or Val(:gradient), got Val(:hessian)" XCSecondWorkspace{Float64}(spec, grid, bs, mol, Val(:hessian))
     alone = XCSecondWorkspace(spec, grid, bs, mol, Val(:kernel))
     Q, D = [Float64(i == j) for i in 1:n, j in 1:n], [1.0 / (i + j) for i in 1:n, j in 1:n, _ in 1:1]
     @test xc_kernel_contract!(similar(D), alone, Q, D) == xc_kernel_contract!(similar(D), ws, Q, D)
     @test_throws "dft: a workspace of Val(:kernel) contracts the kernel only" QuantumEngine.DFT.xc_hessian_fixed!(zeros(9, 9), alone, P)
     close(alone)
+    both = XCSecondWorkspace(spec, grid, bs, mol, Val(:gradient))
+    @test xc_kernel_contract!(similar(D), both, Q, D) == xc_kernel_contract!(similar(D), ws, Q, D)
+    traced(ws) = QuantumEngine.DFT.xc_potential_gradient!(zeros(3, 3), ws, Q, D[:, :, 1])
+    @test traced(both) == traced(ws)
+    @test_throws "dft: a workspace of Val(:gradient) contracts the kernel and the traced gradient only" QuantumEngine.DFT.xc_hessian_fixed!(zeros(9, 9), both, P)
+    close(both)
     @test_throws "dft: keep must be 0, 1 or 2, got 3" XCSecondWorkspace{Float64}(spec, grid, bs, mol; keep = 3)
     close(ws)
 end
