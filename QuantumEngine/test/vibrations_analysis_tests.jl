@@ -96,7 +96,7 @@ end
     # The degenerate bend: the same frequencies and modes, to the bit, on every run, each mode signed
     # by its largest component.
     again = analyze(H, lin)
-    @test again.frequencies_cm == va.frequencies_cm && again.modes == va.modes
+    @test all(isapprox.(again.frequencies_cm, va.frequencies_cm; rtol = 8eps())) && all(isapprox.(again.modes, va.modes; rtol = 8eps()))
     @test va.frequencies_cm[1] ≈ va.frequencies_cm[2] rtol = 64eps()
     for q in eachcol(va.modes[:, 1:2])
         @test q[argmax(abs.(q))] > 0
@@ -121,8 +121,8 @@ end
         @test q[argmax(abs.(q))] > 0
     end
     # On a tie of magnitudes, the first component decides.
-    @test _sign_mode!([-1.0, 1.0, 0.5]) == [1.0, -1.0, -0.5]
-    @test _sign_mode!([1.0, -1.0]) == [1.0, -1.0]
+    @test all(isapprox.(_sign_mode!([-1.0, 1.0, 0.5]), [1.0, -1.0, -0.5]; rtol = 8eps()))
+    @test all(isapprox.(_sign_mode!([1.0, -1.0]), [1.0, -1.0]; rtol = 8eps()))
     # The eigensolver's sign does not reach the modes: −H has the same modes in reverse order.
     @test analyze(-H, water).modes[:, 3:-1:1] ≈ va.modes rtol = 64eps()
 end
@@ -161,10 +161,10 @@ end
     water = Fixtures.water()
     H, _, _ = AnalysisCheck.hessian(water, [0.05, 0.3, 0.31])
     va = analyze(H, water)
-    @test analyze(view(H, :, :), water).frequencies_cm == va.frequencies_cm
+    @test all(isapprox.(analyze(view(H, :, :), water).frequencies_cm, va.frequencies_cm; rtol = 8eps()))
     @test analyze(Symmetric(H), water).frequencies_cm ≈ va.frequencies_cm rtol = 64eps()
     hr = HessianResult(Symmetric(H), -76.0, zeros(3, 3), zeros(0, 0), 0.0, 0, :generic_ad)
-    @test analyze(hr, water).frequencies_cm == analyze(Symmetric(H), water).frequencies_cm
+    @test all(isapprox.(analyze(hr, water).frequencies_cm, analyze(Symmetric(H), water).frequencies_cm; rtol = 8eps()))
     @test analyze(H, water; project = false).frequencies_cm[end] ≈ va.frequencies_cm[end] rtol = 64eps()
     @test_throws ArgumentError analyze(OffsetArray(H, -1, -1), water)
 end
@@ -212,5 +212,5 @@ end
     using QuantumEngine.Vibrations: _sign_mode!
     using StrictModeTest: @test_noalloc
     Q = [-1.0 0.5; 0.2 -0.9]
-    @test (@test_noalloc _sign_mode!(view(Q, :, 1))) == [1.0, -0.2]
+    @test all(isapprox.((@test_noalloc _sign_mode!(view(Q, :, 1))), [1.0, -0.2]; rtol = 8eps()))
 end

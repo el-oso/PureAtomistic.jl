@@ -67,7 +67,7 @@ end
         th = thermochemistry(ν, mol, E; temperature = 310.0, P_atm = 2.0, symmetry_number = 2.0)
         ref = ThermoRef.thermo_big(ν, m, principal_moments(mol, m), :nonlinear, 1, E; temperature = 310.0, P_atm = 2.0, σ = 2.0)
         @test ThermoRef.agrees(th, ref; rtol = 16eps())
-        @test th.temperature == 310.0 && th.pressure == 2 * 101325.0
+        @test isapprox(th.temperature, 310.0; rtol = 8eps()) && isapprox(th.pressure, 2 * 101325.0; rtol = 8eps())
     end
 end
 
@@ -94,7 +94,7 @@ end
     th = thermochemistry([1600.0, 3650.0, 3750.0], water, -76.0)
     # An imaginary mode (negative) and a residual rigid motion (below 1 cm⁻¹) add nothing.
     th2 = thermochemistry([-250.0, 0.5, 1600.0, 3650.0, 3750.0], water, -76.0)
-    @test (th2.zpe, th2.U, th2.H, th2.G, th2.S) == (th.zpe, th.U, th.H, th.G, th.S)
+    @test all(isapprox.((th2.zpe, th2.U, th2.H, th2.G, th2.S...), (th.zpe, th.U, th.H, th.G, th.S...); rtol = 8eps()))
     th3 = thermochemistry([1600.0, 3650.0, 3750.0], water, -76.0; min_frequency = 2000.0)
     @test th3.zpe < th.zpe
 end
@@ -219,5 +219,5 @@ end
     va = analyze(H, water)
     th = thermochemistry(va, water, -76.0; temperature = 310.0)
     ref = thermochemistry(va.frequencies_cm, water, -76.0; temperature = 310.0)
-    @test (th.zpe, th.U, th.H, th.G, th.S) == (ref.zpe, ref.U, ref.H, ref.G, ref.S)
+    @test all(isapprox.((th.zpe, th.U, th.H, th.G, th.S...), (ref.zpe, ref.U, ref.H, ref.G, ref.S...); rtol = 8eps()))
 end

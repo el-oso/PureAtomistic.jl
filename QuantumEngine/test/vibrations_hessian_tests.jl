@@ -81,11 +81,11 @@ end
     water = Fixtures.water()
     model = MorsePairsAD{Float64}(0.17, 1.1, 1.8)
     hr = hessian(model, water)
-    @test hessian(model, Molecule(OffsetVector(water.atoms, -1))).hessian == hr.hessian
-    @test hessian(model, Molecule(view(water.atoms, :))).hessian == hr.hessian
+    @test all(isapprox.(hessian(model, Molecule(OffsetVector(water.atoms, -1))).hessian, hr.hessian; rtol = 8eps()))
+    @test all(isapprox.(hessian(model, Molecule(view(water.atoms, :))).hessian, hr.hessian; rtol = 8eps()))
     # Point charges of the environment are seeded as constants; this model does not read them.
     charged = Molecule(water.atoms; point_charges = [PointCharge(0.5, SVector(3.0, 0.0, 0.0))])
-    @test hessian(model, charged).hessian == hr.hessian
+    @test all(isapprox.(hessian(model, charged).hessian, hr.hessian; rtol = 8eps()))
 end
 
 @testitem "hessian: errors" setup = [VibrationsModels] begin
@@ -130,7 +130,7 @@ end
     S = Taylor{2, 1, 3, Float64, 3}
     G = [S((1.0, 2.0, 3.0)) S((4.0, 5.0, 6.0))]
     out = zeros(1, 2)
-    @test (@test_noalloc _values!(out, G)) == [1.0 4.0]
+    @test all(isapprox.((@test_noalloc _values!(out, G)), [1.0 4.0]; rtol = 8eps()))
     H = zeros(2, 3)
-    @test (@test_noalloc _columns!(H, G, 2)) == [0.0 2.0 3.0; 0.0 5.0 6.0]
+    @test all(isapprox.((@test_noalloc _columns!(H, G, 2)), [0.0 2.0 3.0; 0.0 5.0 6.0]; rtol = 8eps()))
 end

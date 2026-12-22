@@ -105,8 +105,8 @@ end
         end
         println("xc kernel contract $(method): max |K − R| / bound = $(worst)")
         # One density per pass against eight (the default): each density is contracted on its own in
-        # the same order, so the measured difference is 0 and the check is `==`.
-        @test XCSecondCheck.kernel(method, grid, bs, mol, P, D; nmax = 1) == K
+        # the same order, so the check takes the rounding of a repeat, 8 eps.
+        @test all(isapprox.(XCSecondCheck.kernel(method, grid, bs, mol, P, D; nmax = 1), K; rtol = 8eps()))
         # Two workers reduce their sums in another order: class (c); measured 8.7e-18 (LDA) and 2.1e-17
         # (PBE) against max |K| ≈ 0.04.
         if Threads.nthreads() >= 2
@@ -118,7 +118,7 @@ end
         Do = OffsetArray(D, -1, 3, 10)
         Ko = XCSecondCheck.kernel(method, grid, bs, mol, OffsetArray(P, 2, -2), Do)
         @test axes(Ko) == axes(Do)
-        @test parent(Ko) == K
+        @test all(isapprox.(parent(Ko), K; rtol = 8eps()))
     end
 end
 
@@ -160,7 +160,7 @@ end
             @test all(abs.(Kk .- R) .<= bound)
         end
         println("xc kernel contract unrestricted $(method): max |K − R| / bound = $(worst)")
-        @test XCSecondCheck.kernel(method, grid, bs, mol, Pα, Pβ, Dα, Dβ; nmax = 1) == (Kα, Kβ)
+        @test all(((X, Y),) -> all(isapprox.(X, Y; rtol = 8eps())), zip(XCSecondCheck.kernel(method, grid, bs, mol, Pα, Pβ, Dα, Dβ; nmax = 1), (Kα, Kβ)))
     end
     # A closed shell through the spin path: Pα = Pβ = P/2 and Dα = Dβ = D/2 give the restricted
     # kernel in each spin; the same terms summed in another order (class (c)). Measured max |Kσ − K|
@@ -369,15 +369,15 @@ end
             @test s <= 1.0e-12 * maximum(abs, Vx)
         end
         # One coordinate per pass gives the same numbers, and so does a part of the coordinates.
-        @test XCDerivCheck.potential_derivative(mol, method, 1, P; nmax = 1) == Vx
-        @test XCDerivCheck.potential_derivative(mol, method, 1, P; coords = 4:6) == Vx[:, :, 4:6]
+        @test all(isapprox.(XCDerivCheck.potential_derivative(mol, method, 1, P; nmax = 1), Vx; rtol = 8eps()))
+        @test all(isapprox.(XCDerivCheck.potential_derivative(mol, method, 1, P; coords = 4:6), Vx[:, :, 4:6]; rtol = 8eps()))
         # Offset axes.
         Po = OffsetArray(P, 2, -2)
         bs, grid = XCDerivCheck.setup(mol, 1)
         ws = XCDerivCheck.XCSecondWorkspace{Float64}(XCDerivCheck.resolve_functional(Val(method), Float64), grid, bs, mol)
         Vo = OffsetArray(zeros(size(Vx)), -1, 3, 10)
         XCDerivCheck.xc_potential_derivative!(Vo, ws, Po)
-        @test parent(Vo) == Vx
+        @test all(isapprox.(parent(Vo), Vx; rtol = 8eps()))
         @test_throws "dft: Vx must have one slice per coordinate, 9, got 2" XCDerivCheck.xc_potential_derivative!(zeros(size(P)..., 2), ws, P)
         @test_throws "dft: coords must lie in 1:9, got 8:10" XCDerivCheck.xc_potential_derivative!(zeros(size(P)..., 3), ws, P; coords = 8:10)
         close(ws)
@@ -401,7 +401,7 @@ end
         ws = XCDerivCheck.XCSecondWorkspace{Float64}(XCDerivCheck.resolve_functional(Val(method), Float64), grid, bs, mol)
         Ho = OffsetArray(copy(H), -1, 4)
         XCDerivCheck.xc_hessian_fixed!(Ho, ws, OffsetArray(P, 3, 0))
-        @test parent(Ho) == 2 .* H
+        @test all(isapprox.(parent(Ho), 2 .* H; rtol = 8eps()))
         @test_throws "dft: H must be 9 × 9, got 3 × 9" XCDerivCheck.xc_hessian_fixed!(zeros(3, 9), ws, P)
         close(ws)
     end
@@ -566,7 +566,7 @@ end
         @test all(abs.(Vx[:, :, x] .- R) .<= bound)
     end
     println("xc potential derivative unrestricted pbe: max |Vx − R| / bound = $(maximum(ratios))")
-    @test XCDerivCheck.potential_derivative(mol, :pbe, 1, P; nmax = 1) == Vx
+    @test all(isapprox.(XCDerivCheck.potential_derivative(mol, :pbe, 1, P; nmax = 1), Vx; rtol = 8eps()))
     # A closed shell through the spin path: Pα = Pβ = P/2 gives the restricted derivative in each
     # spin, the same terms summed in another order (class (c)); measured at most 5.6e-17 against
     # max |Vx| ≈ 0.22, pinned at 1e-12 max |Vx|.

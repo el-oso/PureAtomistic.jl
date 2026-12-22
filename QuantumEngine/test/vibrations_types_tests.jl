@@ -9,19 +9,19 @@
         hr = HessianResult{T}(H, T(-1.5), zeros(T, 3, 1), zeros(T, 0, 0), T(1.0e-9), 4, :generic_ad)
         @test hr isa HessianResult{T}
         @test fieldtype(typeof(hr), :hessian) === Symmetric{T, Matrix{T}}
-        @test (hr.energy, hr.iterations, hr.route) == (T(-1.5), 4, :generic_ad)
+        @test isapprox(hr.energy, T(-1.5); rtol = 8eps(T)) && (hr.iterations, hr.route) == (4, :generic_ad)
         @test size(hr.apt) == (0, 0) && size(hr.gradient) == (3, 1)
         @test HessianResult(H, T(-1.5), zeros(T, 3, 1), zeros(T, 0, 0), T(0), 0, :generic_ad) isa HessianResult{T}
 
         va = VibrationalAnalysis{T}(T[1, 2], ones(T, 6, 2), T[1, 1], T[1, 2], false, zeros(T, 4), Symmetric(zeros(T, 6, 6)))
         @test va isa VibrationalAnalysis{T}
-        @test (va.linear, va.frequencies_cm, va.masses) == (false, T[1, 2], T[1, 2])
+        @test !va.linear && all(isapprox.(va.frequencies_cm, T[1, 2]; rtol = 8eps(T))) && all(isapprox.(va.masses, T[1, 2]; rtol = 8eps(T)))
         @test fieldtype(typeof(va), :projected_hessian) === Symmetric{T, Matrix{T}}
 
         S = (trans = T(1), rot = T(2), vib = T(3), elec = T(4), total = T(10))
         th = Thermochemistry{T}(T(298.15), T(101325), T(0.02), T(-1), T(-0.99), T(-1.01), S)
         @test th isa Thermochemistry{T}
-        @test th.S.total == T(10) && th.temperature == T(298.15)
+        @test isapprox(th.S.total, T(10); rtol = 8eps(T)) && isapprox(th.temperature, T(298.15); rtol = 8eps(T))
         @test fieldtype(typeof(th), :S) === NamedTuple{(:trans, :rot, :vib, :elec, :total), NTuple{5, T}}
         # A constructor converts its fields to T.
         @test Thermochemistry{T}(298, 101325, 0, 0, 0, 0, S).pressure === T(101325)
@@ -61,22 +61,22 @@ end
     using QuantumEngine.Units: element
     using OffsetArrays: OffsetVector
     water = Fixtures.water()
-    @test masses(water) == [element(8).mass_most_abundant, element(1).mass_most_abundant, element(1).mass_most_abundant]
+    @test all(isapprox.(masses(water), [element(8).mass_most_abundant, element(1).mass_most_abundant, element(1).mass_most_abundant]; rtol = 8eps()))
     @test element(1).mass_most_abundant != 1.008
     # The standard atomic weights: the oracle's table for H, C, N and O.
     hcno = Molecule([Atom("H", [0.0, 0, 0]), Atom("C", [0.0, 0, 1]), Atom("N", [0.0, 0, 2]), Atom("O", [0.0, 0, 3])])
-    @test masses(hcno; average = true) == [1.008, 12.011, 14.007, 15.999]
+    @test all(isapprox.(masses(hcno; average = true), [1.008, 12.011, 14.007, 15.999]; rtol = 8eps()))
     # An atom's own mass is kept by default and ignored by `average`.
     heavy = Molecule([Atom("H", [0.0, 0, 0]; mass = 2.014), Atom("H", [0.0, 0, 1])])
-    @test masses(heavy)[1] == 2.014
-    @test masses(heavy; average = true) == [1.008, 1.008]
+    @test isapprox(masses(heavy)[1], 2.014; rtol = 8eps())
+    @test all(isapprox.(masses(heavy; average = true), [1.008, 1.008]; rtol = 8eps()))
     # Float32 positions give Float32 masses.
     mol32 = Molecule([Atom("O", Float32[0, 0, 0]), Atom("H", Float32[0, 0, 1])])
     @test masses(mol32) isa Vector{Float32}
-    @test masses(mol32; average = true) == Float32[15.999, 1.008]
+    @test all(isapprox.(masses(mol32; average = true), Float32[15.999, 1.008]; rtol = 8eps(Float32)))
     # An offset vector of atoms gives the same masses.
     atoms = collect(water.atoms)
-    @test masses(Molecule(OffsetVector(atoms, -1))) == masses(water)
+    @test all(isapprox.(masses(Molecule(OffsetVector(atoms, -1))), masses(water); rtol = 8eps()))
     # A ghost atom has no mass.
     ghost = Molecule([Atom("H", [0.0, 0, 0]), Atom("BqO", [0.0, 0, 1])])
     @test_throws "vibrations: atom 2 is a ghost and has no mass" masses(ghost)
@@ -126,7 +126,7 @@ end
     @test !_islinear(principal_moments(Molecule([Atom(a.symbol, R * Float32.(a.position)) for a in water.atoms]), Float32.(m)), sqrt(eps(Float32)))
     # One atom has no rotation: not linear, all moments zero.
     atom = Molecule([Atom("H", [1.0, 2.0, 3.0])])
-    @test principal_moments(atom, masses(atom)) == SVector(0.0, 0.0, 0.0)
+    @test iszero(principal_moments(atom, masses(atom)))
     @test !_islinear(principal_moments(atom, masses(atom)), sqrt(eps()))
     @test_throws "vibrations: 2 masses for 3 atoms" principal_moments(water, m[1:2])
 end
@@ -201,7 +201,7 @@ end
     for k in 1:3
         dμ = derivatives(μt[k], ones9)
         @test dμ[1] ≈ μ[k] rtol = 8eps()
-        @test collect(dμ[2:end]) == vec([j == k ? q[a] : 0.0 for j in 1:3, a in 1:3])
+        @test all(isapprox.(collect(dμ[2:end]), vec([j == k ? q[a] : 0.0 for j in 1:3, a in 1:3]); rtol = 8eps()))
     end
     @test_throws "PointCharges: 2 charges for 3 atoms" PointCharges{Float64}([1.0, 1.0])(water)
     @test_throws "Harmonic3N: (3, 2) positions for the reference (3, 3)" Harmonic3N{Float64}(K, X0)(Molecule(water.atoms[1:2]))

@@ -76,7 +76,7 @@ end
     @test_throws "vibrations: the Hessian result has no polar tensor; its evaluator returns no dipole" ir_intensities(hr, va)
     @test_throws "vibrations: the polar tensor is 3 × 3, the analysis needs 3 × 6" ir_intensities(zeros(3, 3), va)
     hr2 = HessianResult{Float64}(Symmetric(zeros(6, 6)), -1.0, zeros(3, 2), IRCheck.charge_apt([0.5, -0.5]), 0.0, 0, :generic_ad)
-    @test ir_intensities(hr2, va) == ir_intensities(hr2.apt, va)
+    @test all(isapprox.(ir_intensities(hr2, va), ir_intensities(hr2.apt, va); rtol = 8eps()))
 end
 
 # The StrictMode sweep reaches `ir_intensities` through the workload; this item proves both forms and

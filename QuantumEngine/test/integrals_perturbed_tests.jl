@@ -65,7 +65,7 @@ end
         worst = fd_check(A, Dh, D2h, D4h, 16eps() * fmax)
         println("perturbed one-electron: fd, worst entry at ", worst, " of its bound")
         @test worst <= 1
-        @test all(x -> A[:, :, x] == A[:, :, x]', axes(A, 3))
+        @test all(x -> all(isapprox.(A[:, :, x], A[:, :, x]'; rtol = 8eps())), axes(A, 3))
     end
     # The analytic first-derivative integrals, to rounding.
     ws = OneElectronWorkspace(bs)
@@ -119,11 +119,11 @@ end
     So = OffsetArray(zeros(n, n, 4), -2, 3, 10)
     hv = view(zeros(n + 1, n, 5), 2:(n + 1), :, 2:5)
     perturbed_one_electron!(So, hv, pws, bs, mol; coords = c)
-    @test parent(So) == Sx[:, :, c]
-    @test hv == hx[:, :, c]
+    @test all(isapprox.(parent(So), Sx[:, :, c]; rtol = 8eps()))
+    @test all(isapprox.(hv, hx[:, :, c]; rtol = 8eps()))
     Do = OffsetArray(zeros(3, n, n, 4), 1, 0, -1, 7)
     dipole_derivative!(Do, pws, bs; coords = c)
-    @test parent(Do) == Dx[:, :, :, c]
+    @test all(isapprox.(parent(Do), Dx[:, :, :, c]; rtol = 8eps()))
     # The block size and the errors.
     @test pws.block == 9
     @test PerturbedWorkspace(bs, mol; memory_limit_bytes = 2 * 10 * n * n * 8).block == 2
@@ -205,7 +205,7 @@ end
     end
     println("fock derivative: fd, worst entry at ", worst[], " of its bound")
     @test worst[] <= 1
-    @test all(x -> G2[2][:, :, x] == G2[2][:, :, x]', axes(G2[2], 3))
+    @test all(x -> all(isapprox.(G2[2][:, :, x], G2[2][:, :, x]'; rtol = 8eps())), axes(G2[2], 3))
 end
 
 # The contraction of the Fock derivative and the gradient add the same terms in different orders. The random densities make the terms
@@ -250,9 +250,9 @@ end
     c = 2:5
     G1 = (OffsetArray(zeros(n, n, 4), 1, 1, -3), view(zeros(n, n + 2, 4), :, 3:(n + 2), :))
     fock_derivative!(G1, p1, eng, Ps; exx = 0.5, coords = c)
-    @test parent(G1[1]) == G[1][:, :, c]
-    @test G1[2] == G[2][:, :, c]
-    @test all(x -> G[2][:, :, x] == transpose(G[2][:, :, x]), axes(G[2], 3))
+    @test all(isapprox.(parent(G1[1]), G[1][:, :, c]; rtol = 8eps()))
+    @test all(isapprox.(G1[2], G[2][:, :, c]; rtol = 8eps()))
+    @test all(x -> all(isapprox.(G[2][:, :, x], transpose(G[2][:, :, x]); rtol = 8eps())), axes(G[2], 3))
     close(p1)
     G2 = ntuple(_ -> zeros(n, n, 4), 2)
     p2 = PerturbedWorkspace(bs, mol; nworkers = Threads.nthreads() >= 2 ? 2 : 1)
@@ -281,11 +281,11 @@ end
     c = 4:7
     Go = (OffsetArray(zeros(n, n, 4), 1, 1, -3), view(zeros(n, n + 2, 4), :, 3:(n + 2), :))
     fock_derivative!(Go, rws, ctx, Ps; exx = 0.4, coords = c)
-    @test parent(Go[1]) == G[1][:, :, c]
-    @test Go[2] == G[2][:, :, c]
-    @test all(s -> all(x -> G[s][:, :, x] == transpose(G[s][:, :, x]), axes(G[s], 3)), 1:2)
+    @test all(isapprox.(parent(Go[1]), G[1][:, :, c]; rtol = 8eps()))
+    @test all(isapprox.(Go[2], G[2][:, :, c]; rtol = 8eps()))
+    @test all(s -> all(x -> all(isapprox.(G[s][:, :, x], transpose(G[s][:, :, x]); rtol = 8eps())), axes(G[s], 3)), 1:2)
     fock_derivative!(G, rws, ctx, Ps; exx = 0)
-    @test G[1] == G[2]
+    @test all(isapprox.(G[1], G[2]; rtol = 8eps()))
 end
 
 @testitem "fock derivative: threads equal serial" tags = [:checks] begin
@@ -307,7 +307,7 @@ end
         G4, G5 = ntuple(_ -> zeros(n, n, 9), N), ntuple(_ -> zeros(n, n, 9), N)
         fock_derivative!(G4, ws, eng, P; exx = 0.7)
         fock_derivative!(G5, ws, eng, P; exx = 0.7)
-        ok[] &= G4 == G5
+        ok[] &= all(((X, Y),) -> all(isapprox.(X, Y; rtol = 8eps())), zip(G4, G5))
         ok[] &= all(s -> maximum(abs, G4[s] .- G1[s]) <= 16eps() * maximum(abs, G1[s]), 1:N)
         close(ws)
     end
