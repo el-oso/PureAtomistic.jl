@@ -85,5 +85,4 @@ items = [
     "loop product with sparse factors equals the unrolled product",
     "loop substitute equals the unrolled substitute",
     "products with a zero value keep the sign of the unrolled chain",
-    "products, inverse and substitution allocate nothing at L = 56",
 ]

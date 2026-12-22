@@ -10,8 +10,7 @@
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
     # The gates: each engine with the guarantees it judges.
     const GATES = (
-        ("proof", "typestable"), ("proof", "noalloc"), ("proof", "noboxing"),
-        ("scan", "noalloc"), ("scan", "noboxing"),
+        ("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"), ("other", "noalloc"), ("other", "noboxing"),
     )
     const OTHER = (
@@ -27,6 +26,7 @@ end
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
+    @test occursin(r"^UNJUDGED 0$"m, out)
     @test occursin(r"^POLICY typestable,noalloc$"m, out)
     n = checked(out)
     for gate in GATES

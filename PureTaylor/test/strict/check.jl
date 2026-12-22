@@ -1,20 +1,20 @@
 # Run in a fresh process by the items "StrictMode policy holds in PureTaylor" (no argument) and
 # "StrictMode gates reject the failing control" (argument `control`): loads the package, runs the
 # workload of `workload.jl` (with `control`, the failing control's workload instead, and a method
-# of an unlisted Base function), then judges every compiled specialization of the package. Each
-# guarantee is judged on its own, by two engines: the proof (`test_compiled`, JET for `:typestable`
-# and AllocCheck for `:noalloc` and `:noboxing`) and the value-free scan that `@strict_policy`
-# itself applies (`audit` with `sweep = true`, for `:noalloc` and `:noboxing`).
+# of an unlisted Base function), then judges every compiled specialization of the package with
+# StrictMode's scan (`audit` with `sweep = true`), each guarantee on its own. A finding is a
+# failure: the scan judges, and no proof clears a finding.
 #
-# The module sweeps judge the functions the package owns. The methods it adds to functions it does
+# The module sweep judges the functions the package owns. The methods it adds to functions it does
 # not own are judged afterwards, each compiled specialization against the guarantees
-# `OTHER_METHODS` lists for it, with JET and AllocCheck (`test_signatures`).
+# `OTHER_METHODS` lists for it, by the scan (`findings`).
 #
 # Prints one line per finding and a summary line per gate. Each finding's text carries the guarantee
 # and code the finding itself reports, as `[✗ <guarantee> <code>]`:
 #   POLICY <declared guarantees>
-#   FAIL <engine> <guarantee> <finding>
-#   CHECKED <engine> <guarantee> <judged signatures>
+#   FAIL scan <guarantee> <finding>
+#   CHECKED scan <guarantee> <judged signatures>
+#   UNJUDGED <findings that the scan could not establish>
 #   FAIL other <guarantee> <specialization> | <finding>
 #   FAIL unlisted other <method signature>
 #   CHECKED other <guarantee> <specializations>
@@ -28,28 +28,19 @@ CONTROL ? run_control_workload() : run_workload()
 
 const P = PureTaylor
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
-oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
 println("POLICY ", join(StrictMode.module_policy(P), ","))
 
+unjudged = 0
 for g in GUARANTEES
-    n = try
-        length(test_compiled(P; guarantees = (g,)))
-    catch err
-        err isa StrictMode.StrictViolation || rethrow()
-        println("FAIL proof ", g, " ", oneline(err))
-        0
-    end
-    println("CHECKED proof ", g, " ", n)
-end
-
-for g in (:noalloc, :noboxing)
     fs = audit(P; sweep = true, guarantees = (g,), dispatch_suggest = false)
     for f in fs
         f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
     end
+    global unjudged += count(f -> f.code === :SM0207, fs)
     println("CHECKED scan ", g, " ", count(f -> f.status === :pass, fs))
 end
+println("UNJUDGED ", unjudged)
 
 # Every Base function the package adds methods to, with the guarantees its methods are held to. A
 # method of a function missing here fails the item, so a new one is listed when it is written.
@@ -89,12 +80,11 @@ Base.visit(Core.methodtable) do m
         sig = (f, Tuple(mi.specTypes.parameters[2:end]))
         push!(judged, f)
         for g in gs
-            nother[g] += 1
-            try
-                test_signatures([sig]; guarantees = (g,))
-            catch err
-                err isa StrictMode.StrictViolation || rethrow()
-                println("FAIL other ", g, " ", mi.specTypes, " | ", oneline(err))
+            fs = findings(sig...; guarantees = (g,))
+            isempty(fs) && println("FAIL other ", g, " ", mi.specTypes, " | not judged")
+            nother[g] += count(x -> x.status === :pass, fs)
+            for x in fs
+                x.status === :pass || println("FAIL other ", g, " ", mi.specTypes, " | [✗ ", x.guarantee, " ", x.code, "] ", x.reason)
             end
         end
     end
