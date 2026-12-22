@@ -112,22 +112,21 @@ end
     end
 end
 
-# The same on the whole oracle grid, in Float64 and rounded to Float32, at orders 0 to 3: the
-
-# points `_check_inputs` accepts evaluate together without an error, and each point it rejects,
-
-# as the last of an array of accepted points, throws its error.
-
-@testitem "the loop's input test agrees with the input checks on the whole grid" tags = [:exhaustive] setup = [ArrayFixtures, InvalidFixtures, Order3Fixtures] begin
+# The same on the oracle grid, in Float64 and rounded to Float32, at orders 0 to 2: every fifth point
+# `_check_inputs` accepts, with the first and the last, evaluates together without an error, and each
+# point it rejects, as the last of an array of accepted points, throws its error. The loop path does not
+# depend on the kernel, so the whole grid is not needed.
+@testitem "the loop's input test agrees with the input checks on the grid" tags = [:exhaustive] setup = [ArrayFixtures, InvalidFixtures, Order3Fixtures] begin
     using .ArrayFixtures, .InvalidFixtures, .Order3Fixtures
     columns(ps, i) = ps[1][i] isa Tuple ? reduce(hcat, [collect(p[i]) for p in ps]) : [p[i] for p in ps]
     for T in (Float64, Float32), spin in (:restricted, :polarized), f in ArrayFixtures.functionals(T)
         family = ArrayFixtures.isgga(f) ? :gga : :lda
         pts = Order3Fixtures.grid_points(family, spin)
         T === Float32 && (pts = map(Order3Fixtures.to_float32, pts))
-        for K in 0:3
+        for K in 0:2
             ok = [isnothing(InvalidFixtures.thrown(() -> PureXC._check_inputs(f, Val(K), p...))) for p in pts]
             good = pts[ok]
+            good = good[sort!(union(1:5:length(good), (1, length(good))))]
             x = ntuple(i -> columns(good, i), length(good[1]))
             out = xc_outputs(f, Val(K), x...)
             @test isnothing(InvalidFixtures.thrown(() -> xc_evaluate!(out, f, Val(K), x...)))

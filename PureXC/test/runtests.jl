@@ -60,7 +60,8 @@ const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["
 const ALL_ITEM_NAMES = Set{String}()
 
 # These files regenerate the vdW-DF continuation grid with the generator of test/scans, which is too slow
-# under coverage instrumentation: a run with code coverage skips them, and the exhaustive run takes them.
+# under coverage instrumentation: a run with code coverage skips them, and only the exhaustive run that names
+# them in PUREXC_TEST_FILES takes them (the workflow vdw-table.yml).
 const COVERAGE = Base.JLOptions().code_coverage != 0
 const SLOW_UNDER_COVERAGE = ("vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl")
 
@@ -70,7 +71,7 @@ function selected(ti)
     isempty(ITEMS) && !ALL_TESTS && !EXHAUSTIVE && !(ti.name in ENABLED) && return false
     slow = f in SLOW_UNDER_COVERAGE
     slow && COVERAGE && return false
-    (:exhaustive in ti.tags) == EXHAUSTIVE || (slow && EXHAUSTIVE) || return false
+    (:exhaustive in ti.tags) == EXHAUSTIVE || (slow && EXHAUSTIVE && !isempty(FILES)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:checks in ti.tags) && !CHECKS && return false
     isempty(FILES) || basename(ti.filename) in FILES || return false

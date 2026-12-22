@@ -1,0 +1,41 @@
+name: vdW-DF kernel table
+# Regenerates the vdW-DF continuation grid with the generator of PureXC/test/scans and compares it with the
+# stored table. It runs when the generator, the table or its reader changes, and by hand before a release.
+on:
+  push:
+    branches: [main]
+    paths:
+      - PureXC/test/scans/vdw_kernel_hermite.jl
+      - PureXC/src/nlc/vdw_kernel.jl
+      - PureXC/src/nlc/data/vdw_kernel_table.bin
+      - PureXC/test/vdw_kernel_cont_*_tests.jl
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+# Compiled packages target x86-64-v3, which every runner CPU model supports, so that the cache one runner
+# saves loads on another.
+env:
+  JULIA_CPU_TARGET: x86-64-v3
+jobs:
+  vdw-table:
+    name: vdW-DF kernel table regenerates (Julia 1.13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: PureXC
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          PUREXC_EXHAUSTIVE: '1'
+          PUREXC_TEST_FILES: vdw_kernel_cont_1_tests.jl,vdw_kernel_cont_2_tests.jl,vdw_kernel_cont_3_tests.jl,vdw_kernel_cont_4_tests.jl
+        with:
+          project: PureXC
+          check_bounds: 'yes'
+          coverage: 'false'
