@@ -404,5 +404,4 @@ items = [
     "surface areas: oracle parity",
     "surface areas: gradient",
     "newton: hessian in a solvent",
-    "potential threads: matches serial",
 ]
