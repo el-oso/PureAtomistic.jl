@@ -396,3 +396,19 @@ end
         @test 1 < blocks[1] < blocks[2] < 9
     end
 end
+
+# The evaluator of a solvated method keeps its basis set: the directory with the file, which holds 6-31G under the name
+# `sto-3g`, is gone after its construction.
+@testitem "solvation: reads its basis file once" tags = [:checks] setup = [Fixtures, FDHessian, SolvatedGradients] begin
+    using .SolvatedGradients: options, evaluator
+    using QuantumEngine.Vibrations: hessian
+    mol = Fixtures.h2()
+    ev = mktempdir() do dir
+        cp(joinpath(pkgdir(QuantumEngine), "data", "basis_sets", "6-31g.gbs"), joinpath(dir, "sto-3g.gbs"))
+        withenv(() -> evaluator(options(); basis = "sto-3g"), "QUANTUM_ENGINE_BASIS_DIR" => dir)
+    end
+    ref = evaluator(options(); basis = "6-31g")
+    @test ev(mol) == ref(mol)
+    @test hessian(ev, mol).hessian == hessian(ref, mol).hessian
+    @test abs(ev(mol)[1] - evaluator(options(); basis = "sto-3g")(mol)[1]) > 1.0e-3
+end

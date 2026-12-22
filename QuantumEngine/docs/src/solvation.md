@@ -116,6 +116,10 @@ The two `cds_gradient` arms do not compute the same number: the oracle different
 gets 0 ("Known oracle defects" in [Parity with the oracle](parity.md)), QuantumEngine differentiates the smooth areas
 analytically.
 
+`pcm_first`, `pcm_iter`, `g_pcm`, `sasa` and `cds_gradient` of the code that computes the integrals of several densities in
+one pass are in `bench/results/oracle_gate_scf_measure_2026-12-22_solvation_stacks.json`: `g_pcm` of benzene takes 356 and 103 ms
+at 1 and 4 threads, and the smallest speed-up of the five is 1.16, `sasa` of water.
+
 ## The oracle's solvation code
 
 What the oracle at commit 8871d5f1 does, and how QuantumEngine treats each part: "same", "differs", or

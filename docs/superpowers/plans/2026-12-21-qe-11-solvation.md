@@ -195,6 +195,8 @@ Task 2: complete (2026-12-22; 2f6deb9ef). `pcm_first`: water 29 and 77, benzene 
 - [ ] **Step 3:** StrictModeTest (`@test_noalloc` for `fock!`); A/B of base against head on `scf_rhf`, `scf_dft` and `scf_uhf` (Stop 1); `scf_pcm` and `pcm_iter` arms; review; push `Add C-PCM solvation to the SCF`.
 
 
+Task 3: complete (2026-12-22; 18dcf3ed8). `scf_pcm` water 150 and 116, `pcm_iter` water 2.0 and 2.0, benzene 9.8 and 21. Beyond the plan: Newton steps for open shells in a solvent, since DIIS converges slowly on OH. Gas phase, head against base: `scf_rhf` and `g_total` of water within 2 %; `scf_dft` of water, two runs, at most 0.6 % slower in the second (one row 2.3 % in the first); `scf_uhf` of O2 at 4 threads, two more runs each, medians 11.02 and 11.02 ms after one run that was 3.2 % slower.
+
 ### Task 4: The solvation gradient
 
 **Files:** `src/solvation/gradient.jl`, `src/gradients/{assemble,result,evaluator}.jl`, `test/solvation_gradient_tests.jl`.
