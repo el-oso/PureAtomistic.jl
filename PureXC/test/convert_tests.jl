@@ -360,6 +360,10 @@ end
     @test refused(lda("airyai(n)"), "has no implementation")
     @test refused(lda("n / (1 - 1)"), "divides by zero")
     @test refused(lda("n + x_big"), "undefined name")
+    # An integer beyond Int64.
+    @test isempty(converted(lda("-n^(1//3) * poly(n, 1, -1//51090942171709440000)"))[2])
+    # A special function of a number is a constant.
+    @test isempty(converted(lda("-n^(1//3) * erf(1//2)"))[2])
     @test refused([("lda", "t_e_x", replace(lda("n")[1][3], "[result]" => "[thresholds]\nn_min = \"1e-10\"\n[result]"))], "[thresholds]")
 end
 
@@ -369,25 +373,90 @@ end
     @test iszero(ConvertMath.main(["--check"]))
 end
 
-# A hinted formula has the value of the formula in the math file, both evaluated from the expressions in 512 bits.
-@testitem "hints keep the value of the formula" tags = [:exhaustive] setup = [ConvertSupport] begin
+# The points of `result_value` for a math file, by its frame: with the switches of the hints, which lie at arguments of
+# order 0.01 to 10, inside the range.
+@testmodule HintSupport begin
+    # A polarized point from the densities and, per channel, x, u = ∇²n/n^(5/3) and y − x²/8.
+    function raw(na, nb, xa, xb, ua, ub, ya, yb)
+        p = Dict{Symbol, BigFloat}()
+        for (tail, n, x, u, y) in ((:_a, na, xa, ua, ya), (:_b, nb, xb, ub, yb), (:_s, na, xa, ua, ya))
+            c = cbrt(big(n))
+            p[Symbol(:n, tail)] = c^3
+            p[Symbol(:sigma, tail)] = big(x)^2 * c^8
+            p[Symbol(:lapl, tail)] = big(u) * c^5
+            p[Symbol(:tau, tail)] = (big(y) + big(x)^2 / 8) * c^5
+        end
+        p[:sigma_ab] = 3 * sqrt(p[:sigma_a] * p[:sigma_b]) / 10
+        p[:n] = p[:n_a] + p[:n_b]
+        p[:zeta] = (p[:n_a] - p[:n_b]) / p[:n]
+        p[:sigma] = p[:sigma_a] + 2 * p[:sigma_ab] + p[:sigma_b]
+        p[:lapl], p[:tau] = p[:lapl_a] + p[:lapl_b], p[:tau_a] + p[:tau_b]
+        return p
+    end
+    const DENSITIES = ((0.3, 0.1), (1.0e-4, 3.0e-6), (5.0, 4.0), (60.0, 40.0), (3.0e3, 2.0e3))
+    const SHAPES = ((0.02, 0.05, 0.3, -0.2, 4.0, 5.0), (0.9, 2.0, -3.0, 1.0, 2.0, 0.6), (8.0, 25.0, 2.0, 9.0, 0.7, 11.0))
+    dict(keys_, values_...) = [Dict{Symbol, BigFloat}(k => big(v) for (k, v) in zip(keys_, x)) for x in Iterators.product(values_...)][:]
+    const GRADIENTS = (0.001, 0.0099, 0.0101, 0.3, 1.7, 4.0, 50.0)
+    function points(frame::Symbol)
+        frame === :general && return [raw(d..., s...) for d in DENSITIES for s in SHAPES]
+        frame === :lda_x && return dict((:n,), (1.0e-6, 1.0e-3, 0.3, 50.0, 1.0e4))
+        frame === :lda_c && return dict((:rs, :zeta), (0.01, 0.1, 3.0, 80.0, 900.0), (0.2, 0.9))
+        frame === :gga_c && return dict((:rs, :zeta, :t), (0.01, 3.0, 80.0), (0.2, 0.9), (0.01, 0.8, 12.0))
+        frame === :mgga_x && return dict((:s, :alpha), GRADIENTS, (0.01, 0.3, 1.2, 4.0))
+        return dict((:s,), GRADIENTS)
+    end
+end
+
+# A hinted formula has the value of the formula in the math file, both evaluated from the expressions in 512 bits, for
+# every hint file. The bound is that of the first terms the series of the hints leave out.
+@testitem "hints keep the value of the formula" tags = [:exhaustive] setup = [ConvertSupport, HintSupport] begin
     using .ConvertSupport: ConvertMath
     C = ConvertMath
     gen, math = joinpath(pkgdir(PureXC), "gen"), joinpath(pkgdir(PureXC), "math")
     setprecision(BigFloat, 512) do
-        hinted, _ = C.read_library(math, joinpath(gen, "hints"))
+        hinted, failures = C.read_library(math, joinpath(gen, "hints"))
         plain, _ = C.read_library(math, joinpath(gen, "no hints"))
-        # The enhancement hints without calls of src/attenuation.jl, whose closed forms its own test holds.
-        for (name, key) in (("pbe_x", "enhancement"), ("vmt84_pbe_x", "enhancement"), ("pbepow_x", "enhancement"))
-            for s in (big"0.001", big"0.0099", big"0.0101", big"0.3", big"4", big"50")
-                x = Dict{Symbol, BigFloat}(:s => s)
-                @test C.result_value(hinted, name, key, x) ≈ C.result_value(plain, name, key, x) rtol = 1.0e-15
+        foreach(println, failures)
+        @test isempty(failures)
+        for file in readdir(joinpath(gen, "hints"))
+            name = String(chop(file; tail = 5))
+            @test haskey(plain.files, name) && haskey(hinted.files, name) || (println(name, " has hints and no math file"); false)
+            haskey(plain.files, name) && haskey(hinted.files, name) || continue
+            f, g = plain.files[name], hinted.files[name]
+            entries = C.sorted_keys(C.texts(f.doc, "result"))
+            @test entries == C.sorted_keys(C.texts(g.doc, "result"))
+            for x in HintSupport.points(f.frame), key in entries
+                a, b = C.result_value(hinted, name, key, x), C.result_value(plain, name, key, x)
+                close = abs(a - b) <= 1.0e-14 * abs(b)
+                close || println(name, ".", key, ": ", Float64(a), " against ", Float64(b), " at ", Dict(k => Float64(v) for (k, v) in x))
+                @test close
             end
         end
-        for name in ("loos_1d_c", "prm_2d_c"), rs in (big"0.1", big"3")
-            x = Dict{Symbol, BigFloat}(:rs => rs, :zeta => big(0))
-            haskey(hinted.files, name) || continue
-            @test C.result_value(hinted, name, "energy_per_particle", x) ≈ C.result_value(plain, name, "energy_per_particle", x) rtol = 1.0e-60
+    end
+end
+
+# The evaluation used above, on formulas whose value is written out here.
+@testitem "converter: values of expressions in numbers" setup = [ConvertSupport] begin
+    using .ConvertSupport: ConvertMath, header
+    C = ConvertMath
+    mktempdir() do dir
+        mkpath(joinpath(dir, "math", "gga"))
+        write(
+            joinpath(dir, "math", "gga", "t_n_xc.toml"),
+            header("t_n_xc", "gga_xc_t", "general", "use = [\"lda_c_pw\"]\n") *
+                "[params]\ng = \"0.5\"\n[params.arrays]\nc = [\"1\", \"0.25\", \"-2\"]\nk = [\"0\", \"1\", \"2\"]\n" *
+                "[spin]\nw_s = \"poly(g * x_s^2, c)\"\nr_s = \"root(v, 0, inf, v * exp(v) - x_s^2)\"\n" *
+                "[result]\nspin_energy = \"w_s * lda_c_pw_s\"\nenergy_per_volume = \"w_a + 2 * w_b + r_a + sum(c * x_b^(2 * k), c, k) + erf(n)\"\n"
+        )
+        setprecision(BigFloat, 512) do
+            library, failures = C.read_library(joinpath(dir, "math"), dir)
+            @test isempty(failures)
+            x = Dict{Symbol, BigFloat}(:n_a => 1, :n_b => 1, :n_s => 1, :sigma_a => 0.5, :sigma_s => 0.5, :sigma_b => 3, :n => 2)
+            w(y) = 1 + y / 8 - y^2 / 2
+            @test C.result_value(library, "t_n_xc", "spin_energy", x) ≈ -w(big"0.5") / 21 rtol = big"1e-150"
+            PT = PureXC.PureTaylor
+            e = w(big"0.5") + 2 * w(big"3") + PT.lambertw(big"0.5") + (1 + big"3" / 4 - 18) + PT.erf(big"2")
+            @test C.result_value(library, "t_n_xc", "energy_per_volume", x) ≈ e rtol = big"1e-145"
         end
     end
 end

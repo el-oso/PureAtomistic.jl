@@ -13,6 +13,7 @@
 # depends on the files alone: names, order and digits are the same on every run.
 module ConvertMath
 
+using PureTaylor: besseli0, besseli1, besselk0, besselk1, dilog, erf, erfc, erfcx, expint_e1, expint_e1x, lambertw
 using StrictMode: @strict_policy
 
 include("check_math.jl")
@@ -380,6 +381,8 @@ function has_even_root(g::Graph, i::Int)::Bool
     return false
 end
 
+# Whether v^(p/q) is a real number.
+has_power(v::BigFloat, p::Int, q::Int)::Bool = v > 0 || (iszero(v) ? p > 0 : isodd(q))
 function number_power(v::BigFloat, p::Int, q::Int)::BigFloat
     isone(q) && return v^p
     v < 0 && isodd(q) && return (isodd(p) ? -1 : 1) * (-v)^(BigFloat(p) / q)
@@ -394,7 +397,7 @@ function power!(g::Graph, x::Int, p0::Int, q0::Int)::Int
     iszero(p) && return one!(g)
     p == q && return x
     n = g.nodes[x]
-    if is_number(g, x)
+    if is_number(g, x) && has_power(g.values[x], p, q)
         v = number_power(g.values[x], p, q)
         (n.q > 0 && isone(q) && abs(p) <= 32) || return number!(g, v)
         return p > 0 ? rational!(g, big(n.p)^p, big(n.q)^p, v) : rational!(g, big(n.q)^(-p), big(n.p)^(-p), v)
@@ -425,7 +428,7 @@ end
 function general_power!(g::Graph, x::Int, b::Int)::Int
     nb = g.nodes[b]
     is_number(g, b) && nb.q > 0 && return power!(g, x, nb.p, nb.q)
-    is_number(g, x) && is_number(g, b) && return number!(g, g.values[x]^g.values[b])
+    is_number(g, x) && is_number(g, b) && g.values[x] > 0 && return number!(g, g.values[x]^g.values[b])
     n = g.nodes[x]
     n.op === :leaf && n.name === :_up && return general_power!(g, leaf!(g, :leaf, :_upf, 2, 2), b)
     n.op === :leaf && n.name === :_um && return general_power!(g, leaf!(g, :leaf, :_umf, 2, 2), b)
@@ -495,30 +498,49 @@ function add!(g::Graph, xs::Vector{Int})::Int
     return node!(g, :add, :none, args, s)
 end
 
-# f(x) in the arithmetic of x; NaN for a function Base has no BigFloat method of.
+# f(x) in the precision in force; NaN where f has no value at x or no method here. The functions of hints have their
+# closed forms, which 512 bits keep from cancelling.
 function big_call(f::Symbol, x::BigFloat)::BigFloat
     f === :abs && return abs(x)
     f === :exp && return exp(x)
     f === :expm1 && return expm1(x)
-    f === :log && return log(x)
-    f === :log1p && return log1p(x)
+    f === :log && return x > 0 ? log(x) : BigFloat(NaN)
+    f === :log1p && return x > -1 ? log1p(x) : BigFloat(NaN)
     f === :sin && return sin(x)
     f === :cos && return cos(x)
     f === :tan && return tan(x)
-    f === :asin && return asin(x)
-    f === :acos && return acos(x)
+    f === :asin && return abs(x) <= 1 ? asin(x) : BigFloat(NaN)
+    f === :acos && return abs(x) <= 1 ? acos(x) : BigFloat(NaN)
     f === :atan && return atan(x)
     f === :sinh && return sinh(x)
     f === :cosh && return cosh(x)
     f === :tanh && return tanh(x)
     f === :asinh && return asinh(x)
-    f === :acosh && return acosh(x)
-    f === :atanh && return atanh(x)
-    return BigFloat(NaN)
+    f === :acosh && return x >= 1 ? acosh(x) : BigFloat(NaN)
+    f === :atanh && return abs(x) < 1 ? atanh(x) : BigFloat(NaN)
+    f === :erf && return erf(x)
+    f === :erfc && return erfc(x)
+    f === :erfcx && return erfcx(x)
+    f === :lambertw && return x >= -exp(BigFloat(-1)) ? lambertw(x) : BigFloat(NaN)
+    f === :dilog && return x <= 1 ? dilog(x) : BigFloat(NaN)
+    f === :besseli0 && return besseli0(x)
+    f === :besseli1 && return besseli1(x)
+    x > 0 || return BigFloat(NaN)
+    f === :expint_e1 && return expint_e1(x)
+    f === :expint_e1x && return expint_e1x(x)
+    f === :besselk0 && return besselk0(x)
+    f === :besselk1 && return besselk1(x)
+    f === :attenuation_yukawa && return 1 - 8 * x / 3 * (atan(1 / x) + x / 4 * (1 - (x^2 + 3) * log1p(1 / x^2)))
+    r, b = sqrt(BigFloat(pi)) * erf(1 / (2 * x)), exp(-1 / (4 * x^2))
+    f === :attenuation_erf && return 1 - 8 * x / 3 * (r + (2 * x - 4 * x^3) * b - 3 * x + 4 * x^3)
+    f === :attenuation_j2 && return 1 + 24 * x^2 * ((20 * x^2 - 64 * x^4) * b - 3 - 36 * x^2 + 64 * x^4 + 10 * x * r)
+    f === :attenuation_j3 || return BigFloat(NaN)
+    p = (-8 * x + 256 * x^3 - 576 * x^5 + 3840 * x^7 - 122880 * x^9) * b + 24 * x^3 * (-35 + 224 * x^2 - 1440 * x^4 + 5120 * x^6)
+    return 1 + 8 * x / 7 * (p + 2 * (60 * x^2 - 2) * r)
 end
 
 # The functions that are positive everywhere, and those that are zero at 0 only and have the sign of x there.
-const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :besseli0, :besselk0, :besselk1)
+const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa)
 const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :erf, :lambertw, :dilog, :besseli1)
 
 function call!(g::Graph, f::Symbol, x::Int)::Int
@@ -526,7 +548,7 @@ function call!(g::Graph, f::Symbol, x::Int)::Int
     f === :cbrt && return power!(g, x, 1, 3)
     if is_number(g, x)
         v = big_call(f, g.values[x])
-        isnan(v) || return number!(g, v)
+        isfinite(v) && return number!(g, v)
     end
     s = node_sign(g, x)
     if f === :abs
@@ -664,7 +686,8 @@ raw_sign(name::Symbol)::Int = name in (:zeta, :sigma_ab, :lapl, :lapl_s, :lapl_a
 #   :channel     the inputs of one channel, names ending in _s
 #   :polarized, :restricted    the inputs of a point; restricted, ζ = 0 and the two channels are equal
 #   :value       the arguments of a short frame; :value_restricted, the same at ζ = 0
-#   :numbers     every input given as a number (`result_value`)
+#   :numbers     the raw inputs given as numbers (`result_value`), so that every node is one; for expressions
+#                without inputs too
 struct Context
     kind::Symbol
     names::Dict{Symbol, Int}              # the file's names, lowered
@@ -763,10 +786,13 @@ end
 # The node of the input `name` of the format, whatever the file calls its own entries.
 function input!(st::State, c::Context, name::Symbol)::Int
     haskey(c.inputs, name) && return c.inputs[name]
-    c.kind === :numbers && return fail(st, "no number is given for the input `$name`")
     d = st.file.dimension
     tail = suffix_of(name)
-    id = if is_value(c)
+    id = if c.kind === :numbers
+        text = number_formula(st, name)
+        isempty(text) && return fail(st, "no number is given for the input `$name`")
+        lower_text!(st, c, text, false)
+    elseif is_value(c)
         # In `lda_x` the argument is n itself.
         haskey(VALUE_FORMULAS[d], name) && !(name === :n && st.file.frame === :lda_x) ?
             lower_text!(st, c, VALUE_FORMULAS[d][name], false) : raw_input!(st, c, name)
@@ -779,6 +805,16 @@ function input!(st::State, c::Context, name::Symbol)::Int
     end
     c.inputs[name] = id
     return id
+end
+
+# The input `name` in terms of the inputs given as numbers: the raw ones, or the arguments of a short frame; "" for one
+# of those.
+function number_formula(st::State, name::Symbol)::String
+    d = st.file.dimension
+    st.file.frame === :general || return get(VALUE_FORMULAS[d], name, "")
+    tail = suffix_of(name)
+    tail === :none && return get(TOTAL_FORMULAS[d], name, "")
+    return replace(get(CHANNEL_FORMULAS[d], stem_of(name), ""), "@" => String(tail))
 end
 
 # The input a name of the file's expressions stands for: in the short exchange and kinetic frames `s` and `alpha`
@@ -847,7 +883,7 @@ function name!(st::State, c::Context, name::Symbol)::Int
         leaf!(st.g, :param, name, 1, parameter_sign(st, s))
     elseif haskey(st.define, s)
         label!(st, c, entry!(st, c, name, st.define[s]), name)
-    elseif c.kind === :channel && haskey(st.spin, s)
+    elseif (c.kind === :channel || c.kind === :numbers) && haskey(st.spin, s)
         label!(st, c, entry!(st, c, name, st.spin[s]), name)
     elseif suffix_of(name) !== :none && !(name in st.visible)
         channel_value!(st, c, name)
@@ -870,6 +906,7 @@ function entry!(st::State, c::Context, name::Symbol, text::String)::Int
     inner = Context(c.kind)
     merge!(inner.inputs, c.inputs)
     merge!(inner.bound, c.bound)
+    c.kind === :numbers && merge!(inner.names, given_names(st, c))
     union!(inner.unlimited, c.unlimited)
     push!(inner.unlimited, name)
     inner.names[l.variable] = extreme!(st.g, l.above ? :min : :max, v, a)
@@ -882,6 +919,7 @@ end
 # itself in a channel.
 function channel_value!(st::State, c::Context, name::Symbol)::Int
     stem, tail = stem_of(name), suffix_of(name)
+    c.kind === :numbers && return channel_number!(st, c, stem, tail)
     if c.kind === :channel
         k = component(st, stem)
         (tail === :_s && k > 0) || return fail(st, "undefined name `$name`")
@@ -897,6 +935,23 @@ function channel_value!(st::State, c::Context, name::Symbol)::Int
     b = tail === :_b && c.kind === :polarized
     c.kind === :polarized && (st.joint[] = true)
     return leaf!(st.g, :leaf, Symbol(stem, b ? :_b : :_a), 2, node_sign(st.g, inner); p = b ? 2 : 1)
+end
+
+# The names of `c` that hold given numbers: the parameters and the components.
+function given_names(st::State, c::Context)::Dict{Symbol, Int}
+    given(name::Symbol) = haskey(st.params, String(name)) || component(st, name) > 0 || (suffix_of(name) !== :none && component(st, stem_of(name)) > 0)
+    return Dict{Symbol, Int}(k => i for (k, i) in c.names if given(k))
+end
+# The number of the entry <stem>_s of [spin] for the channel `tail`.
+function channel_number!(st::State, c::Context, stem::Symbol, tail::Symbol)::Int
+    entry = Symbol(stem, :_s)
+    (tail !== :_s && haskey(st.spin, String(entry))) || return fail(st, "undefined name `$stem$tail`")
+    inner = Context(:numbers)
+    for (from, to) in ((c.inputs, inner.inputs), (given_names(st, c), inner.names)), (k, i) in from
+        renamed = suffix_of(k) === tail && !haskey(st.params, String(k))
+        to[renamed ? Symbol(stem_of(k), :_s) : k] = i
+    end
+    return name!(st, inner, entry)
 end
 
 # --- components --------------------------------------------------------------------------------------------
@@ -989,6 +1044,12 @@ end
 function component_value!(st::State, c::Context, name::Symbol, args::Vector{Int})::Int
     k = component(st, name)
     comp = st.file.components[k]
+    if c.kind === :numbers
+        # The number that stands for the component, made to depend on ζ.
+        haskey(c.names, name) || return fail(st, "no number is given for the component `$name`")
+        length(args) < 2 && return c.names[name]
+        return multiply!(st.g, c.names[name], add!(st.g, [one!(st.g), multiply!(st.g, number!(st.g, -1, 2), args[2])]))
+    end
     isempty(comp.inputs) || return fail(st, "a component with replaced inputs cannot be called")
     component_info(st, comp)
     frame = isempty(kernel_of(st.file, comp)) ? st.library.files[st.library.owner[comp.of]].frame : :lda_c
@@ -1044,6 +1105,8 @@ function lower!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
     elseif x isa Symbol
         x === :pi && return number!(st.g, BigFloat(pi))
         return own ? name!(st, c, x) : input!(st, c, x)
+    elseif !isempty(CheckMath.wide_integer(x))
+        return number!(st.g, BigFloat(CheckMath.wide_integer(x)))
     elseif !(x isa Expr)
         return fail(st, "an expression holds a node the converter does not know")
     end
@@ -1090,7 +1153,7 @@ function lower!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
     elseif f === :root || f === :integral
         return implicit!(st, c, x, own, f)
     elseif f in HINT_CALLS
-        return node!(g, :call, f, [lower!(st, c, x.args[2], own)], f === :attenuation_erf || f === :attenuation_yukawa ? 2 : 0)
+        return call!(g, f, lower!(st, c, x.args[2], own))
     elseif component(st, f) > 0
         return component_value!(st, c, f, arguments!(st, c, x, own, 1))
     end
@@ -1123,8 +1186,9 @@ array!(st::State, @nospecialize(name))::Int = name isa Symbol ? leaf!(st.g, :arr
 
 function polynomial!(st::State, c::Context, x::Expr, own::Bool)::Int
     v = lower!(st, c, x.args[2], own)
-    length(x.args) == 3 && is_array(st, x.args[3]) && return node!(st.g, :poly, :none, [v, array!(st, x.args[3])], 0)
-    cs = arguments!(st, c, x, own, 2)
+    is_list = length(x.args) == 3 && is_array(st, x.args[3])
+    is_list && c.kind !== :numbers && return node!(st.g, :poly, :none, [v, array!(st, x.args[3])], 0)
+    cs = is_list ? array_numbers(st, x.args[3]) : arguments!(st, c, x, own, 2)
     if is_number(st.g, v) || length(cs) <= 2
         # Horner's rule on the graph.
         p = cs[end]
@@ -1137,6 +1201,10 @@ function polynomial!(st::State, c::Context, x::Expr, own::Bool)::Int
     s = node_sign(st.g, v) >= 1 && all(>=(1), signs) ? signs[1] : 0
     return node!(st.g, :horner, :none, vcat([v], cs), s)
 end
+
+# The elements of the one-dimensional array `name` of the file as numbers.
+array_numbers(st::State, name::Symbol)::Vector{Int} =
+    Int[number!(st.g, number_value(st, text)) for text in table(st.file.doc, "params.arrays")[String(name)].list]
 
 # The lists of the one-dimensional array `name` in the file and its variants.
 function array_lists(f::MathFile, name::String)::Vector{Vector{String}}
@@ -1170,6 +1238,7 @@ end
 
 function sum!(st::State, c::Context, x::Expr, own::Bool)::Int
     outer = copy(c.bound)
+    c.kind === :numbers && return sum_number!(st, c, x, own, outer)
     ids = Int[]
     args = Int[]
     for i in 3:length(x.args)
@@ -1186,14 +1255,62 @@ function sum!(st::State, c::Context, x::Expr, own::Bool)::Int
     return closed!(st.g, :sum, vcat([inner], args), ids)
 end
 
+function sum_number!(st::State, c::Context, x::Expr, own::Bool, outer::Dict{Symbol, Int})::Int
+    names = Symbol[a for a in x.args[3:end] if a isa Symbol]
+    lists = Vector{Int}[array_numbers(st, a) for a in names]
+    terms = Int[]
+    for k in eachindex(lists[1])
+        for (a, l) in zip(names, lists)
+            c.bound[a] = l[k]
+        end
+        push!(terms, lower!(st, c, x.args[2], own))
+    end
+    empty!(c.bound)
+    merge!(c.bound, outer)
+    return add!(st.g, terms)
+end
+
 function end_point!(st::State, c::Context, @nospecialize(x), own::Bool)::Int
     x === :inf && return leaf!(st.g, :param, :_inf, 1, 2)
     x isa Expr && is_call(x, :-, 1) && x.args[2] === :inf && return leaf!(st.g, :param, :_minus_inf, 1, -2)
     return lower!(st, c, x, own)
 end
 
+# The zero of `root` in numbers, by bisection to the precision in force. An infinite end is replaced as in
+# `_math_root_value`; an end where the expression has no value has the sign opposite to that of the other.
+function root_number!(st::State, c::Context, x::Expr, own::Bool, lo::Int, hi::Int)::Int
+    g, v = st.g, x.args[2]
+    v isa Symbol || return fail(st, "the first argument of `root` is a name")
+    function h(y::BigFloat)::BigFloat
+        c.bound[v] = number!(g, y)
+        i = lower!(st, c, x.args[5], own)
+        return is_number(g, i) ? g.values[i] : BigFloat(NaN)
+    end
+    a = is_number(g, lo) ? g.values[lo] : is_number(g, hi) ? g.values[hi] - 1 : BigFloat(-1)
+    b = is_number(g, hi) ? g.values[hi] : a + 1
+    ha, hb = h(a), h(b)
+    while sign(ha) == sign(hb) && b - a < BigFloat(2)^64
+        w = 2 * (b - a)
+        is_number(g, hi) || (b = a + w; hb = h(b))
+        is_number(g, lo) || (a = b - w; ha = h(a))
+        is_number(g, hi) && is_number(g, lo) && return fail(st, "`root` has no sign change")
+    end
+    s = isnan(hb) ? -sign(ha) : sign(hb)
+    iszero(ha) && (b = a)
+    iszero(hb) && (a = b)
+    while b - a > 8 * eps(BigFloat) * max(abs(a), abs(b))
+        y = (a + b) / 2
+        hy = h(y)
+        iszero(hy) && (a = b = y; break)
+        sign(hy) == s ? (b = y) : (a = y)
+    end
+    delete!(c.bound, v)
+    return number!(g, (a + b) / 2)
+end
+
 function implicit!(st::State, c::Context, x::Expr, own::Bool, f::Symbol)::Int
     lo, hi = end_point!(st, c, x.args[3], own), end_point!(st, c, x.args[4], own)
+    c.kind === :numbers && f === :root && return root_number!(st, c, x, own, lo, hi)
     sl, sh = node_sign(st.g, lo), node_sign(st.g, hi)
     # The points of an integral lie inside the interval; the zero of `root` may lie at an end.
     s = sl >= 1 ? (f === :integral ? 2 : sl) : sh <= -1 ? -1 : 0

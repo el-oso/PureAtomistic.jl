@@ -140,7 +140,8 @@ series = "1 + mu * s^2 - alpha * s^4"
 The entry is the series for s < switch (`side = "above"`: for s > switch) and its own expression elsewhere, evaluated
 with the variable held at the switch, so that the branch not taken stays finite. Hints may call `attenuation_erf(a)`,
 `attenuation_yukawa(a)`, `attenuation_j2(a)` and `attenuation_j3(a)` of `src/attenuation.jl`, a = ω/(2k), which hold
-the series at large a. The converter tests compare a hinted result with the plain one in BigFloat.
+the series at large a. The converter tests compare the hinted with the plain result of every hint file in 512 bits
+(`result_value`), at points on both sides of the switches.
 
 ## Not generated
 
@@ -150,7 +151,6 @@ The converter names the file and goes on with the others. These cases stop a fil
 - the Airy functions, which PureTaylor does not have (no file uses them);
 - a channel value or a call of a component with replaced inputs, and a component's energy inside `[spin]`;
 - a call of a component of frame `mix`, or of `general` with other results than an energy per particle;
-- a constant that needs a function Base lacks in BigFloat and is used where a number is required;
 - `[thresholds]`; a potential from total inputs that uses `[spin]`.
 
 An `XC` cannot hold a functional of the Laplacian, and `xc_potential` has no array form.

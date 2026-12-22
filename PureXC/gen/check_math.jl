@@ -115,7 +115,15 @@ struct Scope
 end
 Scope(values::Set{Symbol}) = Scope(values, Dict{Symbol, Tuple{Int, Int}}(), Set{Symbol}())
 
-_integer_literal(@nospecialize(a)) = a isa Integer || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && a.args[2] isa Integer)
+# The digits of an integer literal beyond the range of `Int`, which the parser gives as a macro call on them; "" for any
+# other node.
+function wide_integer(@nospecialize(a))::String
+    a isa Expr && a.head === :macrocall && length(a.args) == 3 || return ""
+    digits_ = a.args[3]
+    return digits_ isa String && occursin(INTEGER, digits_) ? digits_ : ""
+end
+_unsigned_literal(@nospecialize(a)) = a isa Integer || !isempty(wide_integer(a))
+_integer_literal(@nospecialize(a)) = _unsigned_literal(a) || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && _unsigned_literal(a.args[2]))
 _infinite(@nospecialize(a)) = a === :inf || (a isa Expr && a.head === :call && length(a.args) == 2 && a.args[1] === :- && a.args[2] === :inf)
 
 # Checks the arguments of the call `x` from the `from`-th on, each as an expression of its own.
@@ -197,7 +205,7 @@ end
 # name and called component it uses in `refs`. `condition` is true where a comparison is the condition
 # of an `ifelse`.
 function walk!(errs::Vector{String}, refs::Vector{Symbol}, @nospecialize(x), where_::String, scope::Scope, condition::Bool)::Nothing
-    if x isa Integer && !(x isa Bool)
+    if (x isa Integer && !(x isa Bool)) || !isempty(wide_integer(x))
         return nothing
     elseif x isa Symbol
         if x === :pi

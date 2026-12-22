@@ -24,7 +24,7 @@ List 08 (no corrections)
 - wb97*, pjs18_x and every use of ityh/erf_x: cancel at large a = omega/(2k); series from a = 1.35 (erf), 1.92 (Yukawa), 0.27 and 0.32 (J2, J3 of pjs18_x)
 - prm_2d_c: f - 1 = -(sqrt(pi)/2)/(b + sqrt(pi)/2); loos_1d_c: v = 2/(1 + sqrt(1 + 4 k rs)); amgb_2d_c: expm1, a series in zeta for ex6; amgb_2d_c, csc_1d_c, ml1_c: log1p
 - exponential_1d_x, soft_1d_x: log singularity at v = 0; soft_1d_x: int v K0 = 1 - u K1(u); gk72_c: small jumps at rs = 0.7 and 10
-- convention to choose: the guard factor 1 - exp(-4 (y_s/1e-10)^2) is left out in dldf_c and kept in m05_c, m06l_c
+- the guard factor 1 - exp(-4 (y_s/1e-10)^2) is kept in dldf_c, m05_c and m06l_c: it is 1 in Float64 only for y_s above 3.1e-10, and tau_s at its threshold 1e-20 gives a smaller y_s at every density above 5e-7
 List 04 (no corrections; tih_xc written, read once)
 - q2d_c at s = 0 (rs2 = 0, multiplied by w = 0); mbrxc_bg_x at b = 0; b97m_v `wop` when both y -> 0; op_*_c for an empty channel; pkzb_c z and zt at tau = 0; PBE-type A as e_c -> 0
 - br89_explicit_x near curv = 0: |y| up to 3e12, y^5 overflows Float32: use the ratio in 1/y; br89-type hole at large negative curv: b -> 0 (limit 1/2)

@@ -1160,9 +1160,11 @@ end
 """
     result_value(library, name, key, inputs) -> BigFloat
 
-The entry `key` of [result] of the math file `name` at the numbers `inputs` of its inputs, evaluated from the
-expressions in the precision in force: a check of the generated code, and of hints against the file without them.
-It has no value for a file with components.
+The entry `key` of [result] of the math file `name` at the numbers `inputs` of its raw inputs (for a key of one channel
+those ending in _s), or of the arguments of its short frame, evaluated from the expressions in the precision in force:
+a check of the generated code, and of hints against the file without them. The k-th component of the file is
+represented by the number −1/(20 + k), so the value of a file with components serves only the comparison of two forms of
+one formula. Files that use `poly2`, `legendre`, `legendre2` or `integral` have no value.
 """
 function result_value(library::Library, name::String, key::String, inputs::Dict{Symbol, BigFloat})::BigFloat
     st = State(library.files[name], library)
@@ -1173,8 +1175,8 @@ function result_value(library::Library, name::String, key::String, inputs::Dict{
     for k in sorted_keys(st.params)
         c.names[Symbol(k)] = number!(st.g, number_value(st, st.params[k]))
     end
-    for k in sorted_keys(st.spin)
-        haskey(st.define, k) || (st.define[k] = st.spin[k])
+    for (k, comp) in pairs(st.file.components), tail in ("", "_s", "_a", "_b")
+        c.names[Symbol(comp.alias, tail)] = number!(st.g, -1, 20 + k)
     end
     id = lower_text!(st, c, st.result[key], true)
     is_number(st.g, id) || return fail(st, "the result is not a number")
