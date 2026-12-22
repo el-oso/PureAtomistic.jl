@@ -85,6 +85,10 @@ public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_pla
 # The free-atom densities, which `Analysis` builds promolecular densities from.
 public atomic_densities
 
+# The convergence thresholds of an `scf_convergence` value, which `Vibrations.freq_from_input` applies at its
+# own value.
+public _tolerances
+
 # The options of an evaluator with its own worker count and memory limit.
 public _with_resources
 
