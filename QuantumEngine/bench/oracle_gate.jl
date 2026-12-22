@@ -36,13 +36,19 @@
 # entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf|dft|gradients|geometry|vibrations] [--oracle-only] [--mac] [--kernels k1,k2]
+#         [--groups integrals|scf|dft|gradients|geometry|vibrations|dynamics|solvation|analysis] [--oracle-only] [--mac]
+#         [--kernels k1,k2] [--process-timeout <s>] [--list]
 #
-# `--kernels` keeps only the groups that hold one of the named kernels.
+# `--kernels` keeps only the groups that hold one of the named kernels. With `--oracle-only`, `--groups` takes several
+# names separated by commas; the runs on benzene come last, a run that fails or exceeds `--process-timeout` (no limit
+# by default) is reported and the others go on, and the exit code is 1 when one failed. `--list` prints the runs that
+# are not cached, with the harness arguments of each, and runs nothing. The output of each harness process is also
+# appended, line by line, to the file QE_ORACLE_RAW_LOG names, when that is set.
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`), the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
-# `GRADIENT_ROWS`) and the `geometry` groups (`GEOMETRY_ROWS`) are kept out of `drive`'s
+# `GRADIENT_ROWS`), the `geometry` groups (`GEOMETRY_ROWS`), the `vibrations` groups (`VIBRATIONS_ROWS`) and the
+# `dynamics`, `solvation` and `analysis` groups (`DYNAMICS_ROWS`, `SOLVATION_ROWS`, `ANALYSIS_ROWS`) are kept out of `drive`'s
 # QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`. `measure` times the
 # kernels of `QE_DFT_ROW_KERNELS` on the `dft` and `gradients` rows and the kernels of
 # `QE_GEOMETRY_KERNELS` and `opt_total` (`OPT_VARIANTS`) on the `geometry` rows of `qe_geometry_runs`
@@ -294,7 +300,7 @@ const SCHWARZ_CUT = 1.0e-12
 # `core_guess`).
 # The geometry cases (`GEOMETRY_ROWS`) use it only for the harness's untimed guess: H3 takes 1.
 const NOCC = Dict(
-    "h2" => 1, "h2_min" => 1, "h3" => 1, "h3_ts" => 1, "h3_saddle" => 1, "water_opt" => 5, "water_min" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
+    "h2" => 1, "h2_min" => 1, "h2_stretched" => 1, "water_dimer" => 10, "h3" => 1, "h3_ts" => 1, "h3_saddle" => 1, "water_opt" => 5, "water_min" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
 )
 
 # The open-shell case of the whole-SCF rows: its spin multiplicity and its (α, β) occupied counts.
@@ -1534,11 +1540,73 @@ const VIBRATIONS_ROWS = (
 # The runs of the vibrations groups.
 vibrations_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s, ts) in VIBRATIONS_ROWS for threads in ts]
 
+# The dynamics groups (`--groups dynamics`), one kernel each; `drive` times only the oracle arm. `md_total` is one
+# `run_bomd` in RHF/STO-3G with drift removal, 0.5 fs: H2 at rest from ±0.75 bohr on z (`h2_stretched`) for 100 steps and water
+# for 20 steps, at rest or thermostatted at 300 K with the relaxation time 20 fs, at 1 and 4 threads; its line
+# holds every frame, and the 1-thread release lines are the `[md]` captures of `test/oracle/references.toml`. `vacf` and `vdos`
+# are the velocity autocorrelation and its spectrum on the synthetic trajectory the harness defines, at 1 thread.
+const DYNAMICS_KERNELS = ("md_total", "vacf", "vdos")
+const DYNAMICS_CONVERGENCE = 1.0e-10
+md_settings(thermostat, steps, temperature) = (;
+    basis = "sto-3g", multiplicity = 1, scf_convergence = DYNAMICS_CONVERGENCE, md_thermostat = thermostat, md_steps = steps,
+    md_temperature = temperature, md_tau = 20.0, md_dt = 0.5,
+)
+const DYNAMICS_ROWS = (
+    ("md_total", "h2_stretched", md_settings("nve", 100, 0.0), (1, 4)), ("md_total", "water", md_settings("nve", 20, 0.0), (1, 4)),
+    ("md_total", "water", md_settings("nhc", 20, 300.0), (1, 4)), ("md_total", "water", md_settings("berendsen", 20, 300.0), (1, 4)),
+    ("vacf", "water", (; basis = "sto-3g"), (1,)), ("vdos", "water", (; basis = "sto-3g"), (1,)),
+)
+dynamics_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s, ts) in DYNAMICS_ROWS for threads in ts]
+
+# The solvation groups (`--groups solvation`); `drive` times only the oracle arm. The C-PCM is the oracle's default
+# (ε 78.39, Bondi radii times 1.2, 110 points per sphere). `scf_pcm` is a whole RHF/6-31G SCF; `hessian_total` the
+# central-difference Hessian of `VIBRATIONS_ROWS` with the C-PCM; the group of `pcm_setup`, `pcm_first`, `pcm_iter` and
+# `g_pcm` works on the harness's guess density in 6-31G, in one process, so that the point integrals of the last two
+# are computed once; `sasa` and `cds_gradient` are the oracle's SMD surface areas and the gradient of its surface term,
+# at 1 thread. There is no benzene `scf_pcm` row: the gas-phase SCF takes 438 s at 1 thread (cached `scf_rhf`). Rows
+# are (kernels, case, settings, thread counts).
+const SOLVATION_KERNELS = ("scf_pcm", "pcm_setup", "pcm_first", "pcm_iter", "g_pcm", "sasa", "cds_gradient")
+const SOLVATION_CONVERGENCE = 1.0e-10
+const SOLVATION_ROWS = (
+    (("sasa", "cds_gradient"), "water", (;), (1,)), (("sasa", "cds_gradient"), "benzene", (;), (1,)),
+    (("scf_pcm",), "water", (; multiplicity = 1, scf_convergence = SOLVATION_CONVERGENCE), (1, 4)),
+    (("pcm_setup", "pcm_first", "pcm_iter", "g_pcm"), "water", (;), (1, 4)),
+    (("hessian_total",), "water_min", (; basis = "sto-3g", multiplicity = 1, scf_convergence = SOLVATION_CONVERGENCE, solvation = "pcm"), (1, 4)),
+    (("pcm_setup", "pcm_first", "pcm_iter", "g_pcm"), "benzene", (;), (1, 4)),
+)
+solvation_runs() = [gate_run(case, nothing, threads, kernels; dft = s) for (kernels, case, s, ts) in SOLVATION_ROWS for threads in ts]
+
+# The analysis groups (`--groups analysis`), one kernel each; `drive` times only the oracle arm. Every kernel but
+# `homa` works on the RHF density of its case converged to `ANALYSIS_CONVERGENCE`, which the first run of a case writes to
+# a file of the drive and the others read (`--density-file`): every build, thread count and kernel analyzes one
+# density, and the peak memory of the later processes holds no SCF. Water is in 6-31G at the spacing 0.15 bohr, benzene
+# and the S22 water dimer in STO-3G at 0.30. `cube_total` has 40³ points and `dual_total` the oracle's fixed spacing
+# 0.20, so their settings hold no `resolution`. The rows run 4 threads first, for the shared SCF.
+const ANALYSIS_KERNELS = ("cube_total", "density_grid", "qtaim_total", "aimqb_total", "elf_total", "nci_total", "igmh_total", "dual_total", "homa")
+const ANALYSIS_CONVERGENCE = 1.0e-10
+function analysis_settings(kernel, basis, resolution)
+    s = (; basis, multiplicity = 1, scf_convergence = ANALYSIS_CONVERGENCE)
+    return kernel in ("cube_total", "dual_total") ? s : merge(s, (; resolution))
+end
+const ANALYSIS_ROWS = (
+    ("homa", "benzene", (; basis = "sto-3g"), (1,)),
+    [
+        (k, c, analysis_settings(k, b, h), (4, 1)) for (c, b, h, ks) in (
+                ("water_dimer", "sto-3g", 0.3, ("igmh_total", "nci_total")),
+                ("water", "6-31g", 0.15, ("density_grid", "cube_total", "elf_total", "dual_total", "igmh_total", "nci_total", "qtaim_total", "aimqb_total")),
+                ("benzene", "sto-3g", 0.3, ("density_grid", "cube_total", "elf_total", "dual_total", "igmh_total", "nci_total", "qtaim_total", "aimqb_total")),
+            ) for k in ks
+    ]...,
+)
+analysis_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s, ts) in ANALYSIS_ROWS for threads in ts]
+
 # The orbital basis set of `run`: `basis` of its settings, 6-31G otherwise.
 run_basis(run) = isnothing(run.dft) ? "6-31g" : get(run.dft, :basis, "6-31g")
 
 # The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
-const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS...)
+const NO_QE_ARM = (
+    DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS..., DYNAMICS_KERNELS..., SOLVATION_KERNELS..., ANALYSIS_KERNELS...,
+)
 
 # The geometry runs `measure` times: every row but `ts_total` and `irc_total`, which `measure` does not time.
 qe_geometry_runs() = [r for r in geometry_runs() if !(only(r.kernels) in ("ts_total", "irc_total"))]
@@ -1735,8 +1803,8 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
 # density their kernel starts from.
 whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
-# The rows whose peak resident memory both arms report: the whole-SCF rows and the whole gradient.
-rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total", "ts_total", "irc_total", "hessian_total", "freq_ir_total"), run.kernels)
+# The rows whose peak resident memory both arms report: the whole-SCF rows, the whole gradient and the whole runs.
+rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total", "ts_total", "irc_total", "hessian_total", "freq_ir_total", "scf_pcm") || (endswith(k, "_total") && k in (DYNAMICS_KERNELS..., ANALYSIS_KERNELS...)), run.kernels)
 
 scf_settings(case, kernel) =
     (
@@ -1971,6 +2039,11 @@ function run_args(run)
         haskey(run.dft, :scf_convergence) && append!(a, ["--scf-convergence", string(run.dft.scf_convergence)])
         haskey(run.dft, :product) && append!(a, ["--product", case_path(run.dft.product)])
         haskey(run.dft, :constraints) && append!(a, ["--constraints", run.dft.constraints])
+        haskey(run.dft, :solvation) && append!(a, ["--solvation", run.dft.solvation])
+        haskey(run.dft, :resolution) && append!(a, ["--resolution", string(run.dft.resolution)])
+        for k in (:md_thermostat, :md_steps, :md_temperature, :md_tau, :md_dt)
+            haskey(run.dft, k) && append!(a, ["--" * replace(string(k), '_' => '-'), string(run.dft[k])])
+        end
     end
     return a
 end
@@ -2013,13 +2086,30 @@ function qe_batch_lines(jobs, env)
     return lines
 end
 
+# The files the analysis runs of this process share, one per case and basis set (`ANALYSIS_ROWS`).
+const DENSITY_DIR = Ref("")
+function density_args(run)
+    any(k -> k in ANALYSIS_KERNELS && k != "homa", run.kernels) || return String[]
+    isempty(DENSITY_DIR[]) && (DENSITY_DIR[] = mktempdir())
+    return ["--density-file", joinpath(DENSITY_DIR[], "$(run.case)_$(run_basis(run)).chk")]
+end
+
+# The harness command line of `kernels` on `run`. `timeout_s > 0` ends the process after that many seconds.
+function harness_cmd(binary, run, kernels, build; timeout_s = 0, dir = "", env = nothing)
+    limit = timeout_s > 0 ? `timeout $timeout_s` : ``
+    return Cmd(
+        `$limit $binary --xyz $(case_path(run.case)) --basis $(run_basis(run)) --kernels $(join(kernels, ',')) $(run_args(run)) $(density_args(run)) --build $build`;
+        dir, env,
+    )
+end
+
 # Runs one oracle build of the kernels of `oracle_run(run)` that `c` holds no entry for, writes one
 # cache entry per kernel (the process's lines without a kernel, then the kernel's line, and the
 # process's peak resident set size) and returns `c` with every entry read back; an entry another row
 # of the same oracle run has written meanwhile is kept as it is. The kernels are timed in one process
 # per oracle commit, each by the binary of `harness` built on the commit whose timing of the kernel
 # stands (`kernel_oracle_commit`); a kernel whose commit has no binary of `build` throws.
-function run_oracle_arm(run, build, harness, c, env, meta)
+function run_oracle_arm(run, build, harness, c, env, meta; timeout_s = 0)
     parts = [(; p.kernel, p.key, p.path, entry = read_oracle_cache(p.path, p.key)) for p in c.parts]
     todo = [p.kernel for p in parts if p.entry === nothing]
     isempty(todo) && return oracle_group(parts)
@@ -2028,10 +2118,7 @@ function run_oracle_arm(run, build, harness, c, env, meta)
     mkpath(ORACLE_CACHE_DIR)
     for (commit, binary, kernels) in batches
         hash = git_hash(binary)
-        cmd = Cmd(
-            `$binary --xyz $(case_path(run.case)) --basis $(run_basis(run)) --kernels $(join(kernels, ',')) $(run_args(run)) --build $build`;
-            dir = oracle_workdir(), env,
-        )
+        cmd = harness_cmd(binary, run, kernels, build; timeout_s, dir = oracle_workdir(), env)
         started = Libc.strftime("%Y-%m-%dT%H:%M:%S%z", time())
         lines, maxrss = json_lines_maxrss(cmd)
         git_hash(binary) == hash || error("bench: $binary changed during the drive")
@@ -2074,10 +2161,20 @@ end
 
 The JSON lines of the harness run `cmd`, and the process's peak resident set size in bytes from
 its last line, `{"peak_rss_bytes": n}` (`getrusage` of the harness process after its last kernel),
-which is not among `lines`. `cmd`'s stderr is passed on to `stderr`.
+which is not among `lines`. `cmd`'s stderr is passed on to `stderr`. With QE_ORACLE_RAW_LOG set, each JSON
+line is appended to that file as soon as the process prints it.
 """
 function json_lines_maxrss(cmd::Cmd)
-    lines = [to_julia(parse_json_value(l)) for l in split(read(cmd, String), '\n') if startswith(l, '{')]
+    raw = get(ENV, "QE_ORACLE_RAW_LOG", "")
+    text = String[]
+    open(cmd) do io
+        for l in eachline(io)
+            startswith(l, '{') || continue
+            push!(text, l)
+            isempty(raw) || open(f -> println(f, l), raw, "a")
+        end
+    end
+    lines = [to_julia(parse_json_value(l)) for l in text]
     (isempty(lines) || keys(last(lines)) != Set(["peak_rss_bytes"])) &&
         error("bench: the last line of $cmd is not its peak resident set size")
     return lines[1:(end - 1)], last(lines)["peak_rss_bytes"]
@@ -2295,40 +2392,73 @@ function wait_for_low_load(; max_load = MAX_LOAD, poll_s = 60)
     return
 end
 
+# The runs of one name of `--groups`.
+function group_runs(name)
+    name == "integrals" && return integral_runs(mktempdir())
+    name == "scf" && return scf_runs()
+    name == "dft" && return dft_runs()
+    name == "gradients" && return gradient_runs(mktempdir())
+    name == "geometry" && return geometry_runs()
+    name == "vibrations" && return vibrations_runs()
+    name == "dynamics" && return dynamics_runs()
+    name == "solvation" && return solvation_runs()
+    name == "analysis" && return analysis_runs()
+    throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients, geometry, vibrations, dynamics, solvation or analysis, got $name"))
+end
+
+# Prints the harness arguments of every oracle run of `runs` with a kernel that is not cached.
+function list_runs(runs)
+    for ((run, b), c) in sort!(collect(oracle_entries(runs)); by = p -> (findfirst(==(p[1][1]), runs), p[1][2] == "native"))
+        todo = [p.kernel for p in c.parts if isnothing(p.entry)]
+        isempty(todo) || println(join(harness_cmd("harness", oracle_run(run), todo, b).exec[2:end], ' '))
+    end
+    return nothing
+end
+
 function drive(args)
     lock = getopt(args, "lock", nothing)
     mac = "--mac" in args
     groups = getopt(args, "groups", "integrals")
-    groups in ("integrals", "scf", "dft", "gradients", "geometry", "vibrations") ||
-        throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients, geometry or vibrations, got $groups"))
     oracle_only = "--oracle-only" in args
-    (groups in ("dft", "gradients", "geometry", "vibrations") && !oracle_only) &&
+    runs = oracle_only ? reduce(vcat, group_runs.(split(groups, ','))) : group_runs(groups)
+    (groups in ("integrals", "scf") || oracle_only) ||
         throw(ArgumentError("bench: the $groups groups have no QuantumEngine arm; run them with --oracle-only"))
+    only_kernels = getopt(args, "kernels", "")
+    isempty(only_kernels) || filter!(r -> any(in(split(only_kernels, ',')), r.kernels), runs)
+    oracle_only && sort!(runs; by = r -> r.case == "benzene")
+    timeout_s = parse(Int, getopt(args, "process-timeout", "0"))
+    "--list" in args && return list_runs(runs)
     harness = harness_binaries()
     meta = (; oracle_commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT"), rustc = readchomp(`rustc --version`), lock)
     needenv("QUANTUM_ENGINE_BASIS_DIR")
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
-    runs = groups == "integrals" ? integral_runs(mktempdir()) : groups == "scf" ? scf_runs() :
-        groups == "dft" ? dft_runs() : groups == "geometry" ? geometry_runs() : groups == "vibrations" ? vibrations_runs() :
-        gradient_runs(mktempdir())
-    only_kernels = getopt(args, "kernels", nothing)
-    isnothing(only_kernels) || filter!(r -> any(in(split(only_kernels, ',')), r.kernels), runs)
     oracle = oracle_entries(runs)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")
     oracle_only || check_guard_inputs(runs)
     load_before = wait_for_low_load()
     if oracle_only
+        failed = String[]
         for run in runs, b in BUILDS
             c = oracle[(run, b)]
             c.entry === nothing || continue
             todo = [p.kernel for p in c.parts if p.entry === nothing]
-            oracle[(run, b)] = run_oracle_arm(run, b, harness, c, env, meta)
-            println(stderr, "wrote $b $(run.case) aux=$(run.aux) threads=$(run.threads) $(join(todo, ','))")
+            what = "$b $(run.case) aux=$(run.aux) threads=$(run.threads) $(join(todo, ','))"
+            t0 = time()
+            try
+                oracle[(run, b)] = run_oracle_arm(run, b, harness, c, env, meta; timeout_s)
+                println(stderr, "wrote $what in $(round(time() - t0; digits = 1)) s")
+            catch e
+                e isa InterruptException && rethrow()
+                push!(failed, what)
+                println(stderr, "failed $what after $(round(time() - t0; digits = 1)) s: ", sprint(showerror, e))
+            end
         end
-        return nothing
+        isempty(failed) && return nothing
+        println(stderr, "bench: $(length(failed)) oracle runs failed:\n  ", join(failed, "\n  "))
+        exit(1)
     end
     for run in runs, b in BUILDS
         isnothing(oracle[(run, b)].entry) && (oracle[(run, b)] = run_oracle_arm(run, b, harness, oracle[(run, b)], env, meta))
@@ -2387,7 +2517,7 @@ function missing_entries_error(missing)
                 for (run, b, c) in missing for p in c.parts if p.entry === nothing
         ), "\n  "
     )
-    return ErrorException("bench: no oracle cache entry for\n  $msg\nrun `oracle_gate.jl drive --groups <integrals|scf|dft> --oracle-only --lock <result>` to write the missing entries")
+    return ErrorException("bench: no oracle cache entry for\n  $msg\nrun `oracle_gate.jl drive --groups <group> --oracle-only --lock <result>` to write the missing entries")
 end
 
 function measure(args)

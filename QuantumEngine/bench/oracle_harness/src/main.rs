@@ -12,6 +12,7 @@
 //! Output is one JSON object per line: a header, one line per kernel and the process's peak
 //! resident memory, in the format `oracle_gate.jl` reads.
 
+use std::cell::RefCell;
 use std::hint::black_box;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -21,10 +22,20 @@ use criterion::measurement::WallTime;
 use criterion::{BatchSize, BenchmarkGroup, Criterion, SamplingMode};
 
 use nalgebra::DMatrix;
+use quantum_engine::analysis::aim::{AimqbOptions, run_aimqb};
+use quantum_engine::analysis::dual_descriptor::compute_dual_descriptor;
+use quantum_engine::analysis::elf::run_elf_analysis;
+use quantum_engine::analysis::homa::run_homa_analysis;
+use quantum_engine::analysis::igmh::run_igmh_analysis;
+use quantum_engine::analysis::nci::{NciDomainType, NciOptions, run_nci_analysis_with_options};
+use quantum_engine::analysis::qtaim::{CriticalPoint, QtaimBasinResult, run_qtaim_analysis};
 use quantum_engine::correlation::mp2::calculate_mp2_ri;
-use quantum_engine::dft::grid::{DftGrid, get_grid_params};
+use quantum_engine::dft::density_eval::eval_density;
+use quantum_engine::dft::grid::{DftGrid, GridPoint, get_grid_params};
 use quantum_engine::dft::vxc::{XcMethod, build_vxc, build_vxc_uhf};
 use quantum_engine::basis::shell::Shell;
+use quantum_engine::dynamics::analysis::{compute_vacf, compute_vdos};
+use quantum_engine::dynamics::bomd::{MdOptions, run_bomd};
 use quantum_engine::gradients::dft_xc::grad_xc_rks;
 use quantum_engine::gradients::dft_xc_spin::grad_xc_udft;
 use quantum_engine::gradients::kinetic::second_deriv_kinetic_shell_shell;
@@ -43,6 +54,8 @@ use quantum_engine::integrals::eri::eri_contracted::eri_shell_shell_shell_shell_
 use quantum_engine::integrals::mo_transform::{transform_eri_mo, transform_eri_mo_ijab};
 use quantum_engine::integrals::nuclear_attraction::nuclear_attraction_shell_shell;
 use quantum_engine::integrals::schwarz::compute_schwarz_bounds;
+use quantum_engine::io::checkpoint::{ScfSnapshot, load_checkpoint, save_checkpoint};
+use quantum_engine::io::cube::{read_cube, write_cube};
 use quantum_engine::io::writer::OutputWriter;
 use quantum_engine::math::linalg::{
     faer_build_density, faer_solve_roothaan, faer_symmetric_eigen_dmatrix,
@@ -64,9 +77,13 @@ use quantum_engine::scf::utils::{
     apply_level_shift, build_kinetic_matrix, build_one_electron_matrix, build_overlap_matrix,
     solve_roothaan,
 };
+use quantum_engine::solvation::pcm::PcmState;
+use quantum_engine::solvation::smd::{compute_cds_energy, compute_sasa, compute_smd_cds_gradient};
+use quantum_engine::solvation::{PcmOptions, SmdOptions, SolvationModel};
 use quantum_engine::system::atom::Atom;
 use quantum_engine::system::basis_loader::build_shells;
 use quantum_engine::system::parser_xyz::read_xyz;
+use quantum_engine::system::periodic_table::atomic_mass;
 use quantum_engine::optimization::constraints::{Constraint, ConstraintSet};
 use quantum_engine::optimization::lindh::compute_lindh_inverse_hessian;
 use quantum_engine::optimization::neb::{NebBand, optimize_neb};
@@ -140,6 +157,25 @@ const ALL_KERNELS: &[&str] = &[
     "freq_ir_total",
     "frequencies",
     "thermo",
+    "scf_pcm",
+    "pcm_setup",
+    "pcm_first",
+    "pcm_iter",
+    "g_pcm",
+    "sasa",
+    "cds_gradient",
+    "md_total",
+    "vacf",
+    "vdos",
+    "cube_total",
+    "density_grid",
+    "qtaim_total",
+    "aimqb_total",
+    "elf_total",
+    "nci_total",
+    "igmh_total",
+    "dual_total",
+    "homa",
 ];
 
 const RI_KERNELS: &[&str] = &[
@@ -197,6 +233,41 @@ const THERMO_CONDITIONS: (f64, f64, f64) = (298.15, 1.0, 1.0);
 /// take the SCF options of `--method`, `--grid-level`, `--multiplicity` and `--scf-convergence`.
 const WHOLE_RUN_KERNELS: &[&str] = &["opt_total", "neb_total", "ts_total", "irc_total"];
 
+/// The analyses of the converged restricted Hartree-Fock density of the case, as the oracle's analysis
+/// functions run them, with a silent writer. They write their files into a fresh directory
+/// (`in_files_dir`). `--resolution` sets the grid spacing (bohr) of those in `RESOLUTION_KERNELS`;
+/// `cube_total` has 40³ points and `dual_total` the fixed spacing 0.20 (`analysis/dual_descriptor.rs:221`).
+/// With `--density-file` the density is read from that file, or converged and written there when the file
+/// does not exist, so that several processes analyze one density.
+const ANALYSIS_KERNELS: &[&str] = &[
+    "cube_total", "density_grid", "qtaim_total", "aimqb_total", "elf_total", "nci_total", "igmh_total", "dual_total",
+];
+const RESOLUTION_KERNELS: &[&str] = &["density_grid", "qtaim_total", "aimqb_total", "elf_total", "nci_total", "igmh_total"];
+
+/// The kernels `--solvation pcm` applies to: the SCF of the setup and of every call then holds the C-PCM of
+/// `PcmOptions::default()` (ε 78.39, Bondi radii times 1.2, 110 points per sphere), the options the
+/// `pcm_*` kernels and `scf_pcm` always use.
+const SOLVATION_KERNELS: &[&str] = &["g_total", "hessian_total"];
+
+/// The margin (bohr) of the topology grid (`analysis/qtaim.rs:205`) and of `write_cube` in the CLI's
+/// `export_cube` (`runners/context.rs:115`), and the points per axis of the latter.
+const TOPOLOGY_MARGIN: f64 = 4.5;
+const CUBE_MARGIN: f64 = 5.0;
+const CUBE_POINTS: usize = 40;
+
+/// The grid points at which the ELF, NCI, IGMH and dual-descriptor kernels report their fields: `N_SAMPLES`
+/// points spread evenly, in storage order, over those closer than `SAMPLE_RADIUS` bohr to a nucleus.
+const N_SAMPLES: usize = 50;
+const SAMPLE_RADIUS: f64 = 3.0;
+
+/// The synthetic trajectory of `vacf` and `vdos`: `v[k, a, t] = cos(0.05 (3a + k) t)` for Cartesian `k`, atom
+/// `a` and frame `t`, all from 0; the time step (fs), and the spectrum's largest wavenumber and step (cm⁻¹).
+const VACF_FRAMES: usize = 2000;
+const VACF_LAGS: usize = 1000;
+const VDOS_DT: f64 = 0.5;
+const VDOS_MAX: f64 = 4000.0;
+const VDOS_STEP: f64 = 5.0;
+
 /// The NEB of `neb_total`: images, spring constant (the input default `neb_k`), climbing image,
 /// and the steps and step size the CLI passes to `optimize_neb` (`runners/geom_opt.rs:150-152`).
 const NEB_IMAGES: usize = 5;
@@ -247,6 +318,18 @@ struct Args {
     /// The constraints of `constraint_step`: `;`-separated groups of 0-based atom indices, two for
     /// a bond and three (vertex in the middle) for an angle.
     constraints: Option<String>,
+    /// `pcm`: the solvation model of `SOLVATION_KERNELS`.
+    solvation: Option<String>,
+    /// The grid spacing (bohr) of `RESOLUTION_KERNELS`.
+    resolution: Option<f64>,
+    /// The file the converged density of `ANALYSIS_KERNELS` is read from or written to.
+    density_file: Option<String>,
+    /// The options of `md_total`: thermostat word, steps, temperature (K), relaxation time and time step (fs).
+    md_thermostat: Option<String>,
+    md_steps: Option<usize>,
+    md_temperature: Option<f64>,
+    md_tau: Option<f64>,
+    md_dt: Option<f64>,
 }
 
 fn fail(msg: &str) -> ! {
@@ -273,6 +356,14 @@ fn parse_args() -> Args {
     let mut ri = None;
     let mut product = None;
     let mut constraints = None;
+    let mut solvation = None;
+    let mut resolution = None;
+    let mut density_file = None;
+    let mut md_thermostat = None;
+    let mut md_steps = None;
+    let mut md_temperature = None;
+    let mut md_tau = None;
+    let mut md_dt = None;
     let mut i = 0;
     while i < argv.len() {
         let key = argv[i].as_str();
@@ -283,6 +374,12 @@ fn parse_args() -> Args {
         let count = |v: &str| -> usize {
             v.parse()
                 .unwrap_or_else(|_| fail(&format!("{key} takes a positive integer, got {v}")))
+        };
+        let real = |v: &str| -> f64 {
+            v.parse()
+                .ok()
+                .filter(|x: &f64| x.is_finite() && *x >= 0.0)
+                .unwrap_or_else(|| fail(&format!("{key} takes a non-negative number, got {v}")))
         };
         match key {
             "--xyz" => xyz = Some(value),
@@ -300,6 +397,24 @@ fn parse_args() -> Args {
             "--charge" => charge = value.parse().unwrap_or_else(|_| fail(&format!("{key} takes an integer, got {value}"))),
             "--product" => product = Some(value),
             "--constraints" => constraints = Some(value),
+            "--solvation" => {
+                if value != "pcm" {
+                    fail(&format!("{key} is pcm, got {value}"));
+                }
+                solvation = Some(value);
+            }
+            "--resolution" => resolution = Some(real(&value)),
+            "--density-file" => density_file = Some(value),
+            "--md-thermostat" => {
+                if !["nve", "berendsen", "nhc", "csvr"].contains(&value.as_str()) {
+                    fail(&format!("{key} is nve, berendsen, nhc or csvr, got {value}"));
+                }
+                md_thermostat = Some(value);
+            }
+            "--md-steps" => md_steps = Some(count(&value)),
+            "--md-temperature" => md_temperature = Some(real(&value)),
+            "--md-tau" => md_tau = Some(real(&value)),
+            "--md-dt" => md_dt = Some(real(&value)),
             "--ri" => {
                 if value != "rij" && value != "rijk" {
                     fail(&format!("{key} is rij or rijk, got {value}"));
@@ -337,6 +452,14 @@ fn parse_args() -> Args {
         ri,
         product,
         constraints,
+        solvation,
+        resolution,
+        density_file,
+        md_thermostat,
+        md_steps,
+        md_temperature,
+        md_tau,
+        md_dt,
     };
     if args.threads == 0 || args.nocc == 0 || args.reps == 0 || args.multiplicity == 0 {
         fail("--threads, --nocc, --reps and --multiplicity must be at least 1");
@@ -385,6 +508,25 @@ fn parse_args() -> Args {
     if args.constraints.is_some() != args.kernels.iter().any(|k| k == "constraint_step") || (args.constraints.is_some() && args.kernels.len() != 1) {
         fail("constraint_step runs alone and needs --constraints, an option of constraint_step only");
     }
+    let has = |list: &[&str]| args.kernels.iter().any(|k| list.contains(&k.as_str()));
+    let only = |list: &[&str]| args.kernels.iter().all(|k| list.contains(&k.as_str()));
+    if args.solvation.is_some() && !only(SOLVATION_KERNELS) {
+        fail(&format!("--solvation is an option of {} only", SOLVATION_KERNELS.join(", ")));
+    }
+    if args.resolution.is_some() != has(RESOLUTION_KERNELS) || args.resolution == Some(0.0) {
+        fail(&format!("--resolution, above 0, is needed by {} and is an option of these only", RESOLUTION_KERNELS.join(", ")));
+    }
+    if args.density_file.is_some() && !only(ANALYSIS_KERNELS) {
+        fail(&format!("--density-file is an option of {} only", ANALYSIS_KERNELS.join(", ")));
+    }
+    let md = [args.md_thermostat.is_some(), args.md_steps.is_some(), args.md_temperature.is_some(), args.md_dt.is_some()];
+    if has(&["md_total"]) {
+        if !md.iter().all(|x| *x) || args.md_steps == Some(0) || args.md_dt == Some(0.0) {
+            fail("md_total needs --md-thermostat, --md-steps, --md-temperature and --md-dt");
+        }
+    } else if md.iter().any(|x| *x) || args.md_tau.is_some() {
+        fail("the --md options belong to md_total only");
+    }
     // `g_xc_uks` fills the shared orbitals `nocc ± (m − 1)/2` deep for the α and β densities.
     let uks = args.kernels.iter().any(|k| k == "g_xc_uks");
     if uks && (args.multiplicity < 2 || args.kernels.iter().any(|k| k != "g_xc_uks")) {
@@ -397,7 +539,7 @@ fn parse_args() -> Args {
         .kernels
         .iter()
         .map(String::as_str)
-        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || WHOLE_RUN_KERNELS.contains(k) || *k == "scf_dft")
+        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || WHOLE_RUN_KERNELS.contains(k) || ANALYSIS_KERNELS.contains(k) || ["scf_dft", "scf_pcm", "md_total"].contains(k))
         .collect();
     if scf.is_empty() {
         if args.scf_convergence.is_some() || (args.multiplicity != 1 && !uks) || args.charge != 0 {
@@ -618,6 +760,9 @@ struct Setup {
     /// The converged Hartree-Fock (`mp2`) or Kohn-Sham (`vxc_rks`, `vxc_uks`) result the DFT and MP2
     /// kernels start from, built untimed.
     reference: Option<ScfResult>,
+    /// The C-PCM state with its point integrals and charges at the guess density, kept by `pcm_first` or built
+    /// by `warm_pcm` for `pcm_iter` and `g_pcm`.
+    pcm: RefCell<Option<PcmState>>,
 }
 
 /// The inputs of the SCF step kernels, from plain Roothaan iterations (no DIIS, damping or level
@@ -757,7 +902,7 @@ fn scf_options(kernel: &str, args: &Args) -> ScfOptions {
 
 /// The oracle's options for a Kohn-Sham run, as its CLI builds them: `method` (or Hartree-Fock for
 /// `None`), `grid_level`, the multiplicity, the charge, `scf_convergence` (the input default when
-/// not given) and, with `--ri`, RI-J (`rij`) or RI-J and RI-K (`rijk`) on `--aux`.
+/// not given), with `--solvation` the C-PCM and, with `--ri`, RI-J (`rij`) or RI-J and RI-K (`rijk`) on `--aux`.
 fn dft_options(args: &Args, method: Option<&str>, grid_level: usize) -> ScfOptions {
     let mut input = InputFile::default();
     input.method = method.map_or(Method::RHF, dft_method);
@@ -771,6 +916,9 @@ fn dft_options(args: &Args, method: Option<&str>, grid_level: usize) -> ScfOptio
     input.use_ri_k = args.ri.as_deref() == Some("rijk");
     if input.use_ri_j {
         input.aux_basis = args.aux.clone();
+    }
+    if args.solvation.is_some() {
+        input.solvation = SolvationModel::PCM(PcmOptions::default());
     }
     ScfOptions::from_input(&input)
 }
@@ -786,6 +934,38 @@ fn dft_xc(args: &Args) -> XcMethod {
 fn converge(shells: &[Shell], atoms: &[Atom], nelec: usize, h: &DMatrix<f64>, s: &DMatrix<f64>, opts: &ScfOptions) -> ScfResult {
     let mut writer = OutputWriter::silent();
     scf_dispatch(shells, atoms, nelec, h, s, opts, &mut writer).unwrap_or_else(|e| fail(&format!("setup SCF: {e}")))
+}
+
+/// The converged density the `ANALYSIS_KERNELS` share: read from `--density-file` when that file exists, else
+/// converged by `converge` and, with the option, written there (to a temporary name first, so that the file is
+/// complete once it exists). A read result holds the energy, the density and the orbitals only.
+fn shared_reference(args: &Args, converge: impl FnOnce() -> ScfResult) -> ScfResult {
+    let Some(path) = &args.density_file else { return converge() };
+    if std::path::Path::new(path).exists() {
+        let s = load_checkpoint(path).unwrap_or_else(|e| fail(&format!("--density-file: {e}")));
+        return ScfResult {
+            energy: s.energy,
+            density: s.density,
+            mo_coeffs: s.mo_coeffs,
+            mo_energies: s.mo_energies,
+            n_iter: s.n_iter,
+            ..Default::default()
+        };
+    }
+    let r = converge();
+    let snapshot = ScfSnapshot {
+        energy: r.energy,
+        density: r.density.clone(),
+        density_beta: None,
+        mo_coeffs: r.mo_coeffs.clone(),
+        mo_energies: r.mo_energies.clone(),
+        n_iter: r.n_iter,
+        is_unrestricted: false,
+    };
+    let partial = format!("{path}.partial");
+    save_checkpoint(&partial, &snapshot).unwrap_or_else(|e| fail(&format!("--density-file: {e}")));
+    std::fs::rename(&partial, path).unwrap_or_else(|e| fail(&format!("--density-file: {e}")));
+    r
 }
 
 fn sum_squares_vec(v: &[f64]) -> f64 {
@@ -862,10 +1042,10 @@ fn main() {
     let reference = args
         .kernels
         .iter()
-        .any(|k| SETUP_SCF_KERNELS.contains(&k.as_str()))
+        .any(|k| SETUP_SCF_KERNELS.contains(&k.as_str()) || ANALYSIS_KERNELS.contains(&k.as_str()))
         .then(|| {
             let opts = dft_options(&args, args.method.as_deref(), args.grid_level.unwrap_or(1));
-            converge(&shells, &atoms, nelec, &h, &s, &opts)
+            shared_reference(&args, || converge(&shells, &atoms, nelec, &h, &s, &opts))
         });
     let setup = Setup {
         atoms,
@@ -879,10 +1059,11 @@ fn main() {
         schwarz,
         scf,
         reference,
+        pcm: RefCell::new(None),
     };
 
     println!(
-        "{{\"arm\": \"oracle\", \"build\": {}, \"commit\": {}, \"case\": {}, \"basis\": {}, \"aux\": {}, \"threads\": {}, \"rayon_threads\": {}, \"nao\": {}, \"naux\": {}, \"nocc\": {}, \"nelec_check\": {}, \"gap\": {}, \"multiplicity\": {}, \"scf_convergence\": {}, \"method\": {}, \"grid_level\": {}, \"charge\": {}, \"ri\": {}}}",
+        "{{\"arm\": \"oracle\", \"build\": {}, \"commit\": {}, \"case\": {}, \"basis\": {}, \"aux\": {}, \"threads\": {}, \"rayon_threads\": {}, \"nao\": {}, \"naux\": {}, \"nocc\": {}, \"nelec_check\": {}, \"gap\": {}, \"multiplicity\": {}, \"scf_convergence\": {}, \"method\": {}, \"grid_level\": {}, \"charge\": {}, \"ri\": {}, \"solvation\": {}, \"resolution\": {}, \"reference_energy\": {}}}",
         js(&args.build),
         js(&commit),
         js(&case),
@@ -901,6 +1082,9 @@ fn main() {
         args.grid_level.map_or("null".to_string(), |g| g.to_string()),
         args.charge,
         args.ri.as_deref().map_or("null".to_string(), js),
+        args.solvation.as_deref().map_or("null".to_string(), js),
+        args.resolution.map_or("null".to_string(), jf),
+        setup.reference.as_ref().map_or("null".to_string(), |r| jf(r.energy)),
     );
 
     for kernel in &args.kernels {
@@ -971,7 +1155,7 @@ fn peak_rss_bytes() -> u64 {
 /// `compute_gradient_result` (`gradients/total.rs`) or `uhf_gradient` (`gradients/uhf.rs`) calls
 /// for it, with the same arguments, in the order of their sum. The XC term of an unrestricted
 /// result is `uhf_gradient`'s (α density `P − P_β`); `compute_gradient_result` also computes
-/// one with the total density as α and discards it.
+/// one with the total density as α and discards it. A solvated result adds `solvation`.
 fn gradient_components(sh: &[Shell], atoms: &[Atom], r: &ScfResult, opts: &ScfOptions) -> Vec<(&'static str, Vec<[f64; 3]>)> {
     let n = atoms.len();
     let pc = &opts.point_charges;
@@ -1024,13 +1208,17 @@ fn gradient_components(sh: &[Shell], atoms: &[Atom], r: &ScfResult, opts: &ScfOp
             (pulay, two, xc)
         }
     };
-    vec![
+    let mut parts = vec![
         ("nuclear", nuclear),
         ("one_electron", one_electron),
         ("two_electron", two_electron),
         ("pulay", pulay),
         ("xc", xc),
-    ]
+    ];
+    if let Some(pcm) = &r.pcm_state {
+        parts.push(("solvation", pcm.compute_pcm_gradient(atoms, sh, &r.density)));
+    }
+    parts
 }
 
 /// The unique shell quartets of the ERI sweep: `a ≥ b`, `c ≤ a`, `d ≤ (c == a ? b : c)`, kept when
@@ -1549,6 +1737,10 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
             (a, b, 0, vec![e])
         }
         k if SCF_STEP_KERNELS.contains(&k) => scf_step_kernel(k, st, args),
+        "scf_pcm" | "pcm_setup" | "pcm_first" | "pcm_iter" | "g_pcm" | "sasa" | "cds_gradient" => solvation_kernel(kernel, st, args),
+        "md_total" | "vacf" | "vdos" => dynamics_kernel(kernel, st, args),
+        "homa" => analysis_kernel(kernel, st, args),
+        k if ANALYSIS_KERNELS.contains(&k) => analysis_kernel(k, st, args),
         // One whole SCF from the in-memory H and S per call, populations included (the oracle
         // runs them inside its cycle); check = the total energy, nuclear repulsion included.
         k if SCF_KERNELS.contains(&k) => {
@@ -1669,6 +1861,448 @@ fn scf_step_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize,
     }
 }
 
+/// A JSON number, or `null` for a value that is not finite: the fields a kernel adds beside its check.
+fn jx(x: f64) -> String {
+    if x.is_finite() { jf(x) } else { "null".to_string() }
+}
+
+fn json_nums(v: impl IntoIterator<Item = f64>) -> String {
+    format!("[{}]", v.into_iter().map(jx).collect::<Vec<_>>().join(", "))
+}
+
+fn json_ints(v: impl IntoIterator<Item = usize>) -> String {
+    format!("[{}]", v.into_iter().map(|i| i.to_string()).collect::<Vec<_>>().join(", "))
+}
+
+/// Runs `f` in a fresh working directory, which is removed afterwards with the files `f` wrote.
+fn in_files_dir<R>(f: impl FnOnce() -> R) -> R {
+    let old = std::env::current_dir().unwrap_or_else(|e| fail(&format!("current_dir: {e}")));
+    let dir = std::env::temp_dir().join(format!("qe_oracle_files_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| fail(&format!("files directory: {e}")));
+    std::env::set_current_dir(&dir).unwrap_or_else(|e| fail(&format!("files directory: {e}")));
+    let r = f();
+    std::env::set_current_dir(old).unwrap_or_else(|e| fail(&format!("current_dir: {e}")));
+    let _ = std::fs::remove_dir_all(&dir);
+    r
+}
+
+/// The C-PCM state at the guess density `st.p`, integrals and charges computed: the one `pcm_first` kept, or a
+/// new one (untimed).
+fn warm_pcm(st: &Setup) -> PcmState {
+    st.pcm.borrow_mut().take().unwrap_or_else(|| {
+        let mut s = PcmState::new(&st.atoms, PcmOptions::default());
+        s.update_charges(&st.atoms, &st.shells, &st.p);
+        s
+    })
+}
+
+/// The solvation kernels, with `PcmOptions::default()` (ε 78.39, 110 points per sphere). `scf_pcm` is one whole
+/// restricted SCF with the C-PCM, its check the total energy. The others work on the guess density `st.p`:
+/// `pcm_setup` builds the cavity and its response matrix `B = −f A⁻¹` (`PcmState::new`; `count` the surface
+/// points, the check `Σ_ij B_ij`, the total charge at unit potential); `pcm_first` is `update_charges` on a new
+/// state, which computes the integrals of every point (the check the energy ½ q·V); `pcm_iter` is
+/// `update_charges` and `fock_contribution` with the integrals cached (the check the sum of squares of the
+/// Fock contribution); `g_pcm` is `compute_pcm_gradient` on that state (the check its sum of squares).
+/// `sasa` and `cds_gradient` are `compute_sasa` and `compute_smd_cds_gradient` with `SmdOptions::default()`
+/// (water, probe 0.4 Å, 110 points): the checks are the total area (Å²) and the gradient's sum of squares.
+fn solvation_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    let sh = &st.shells;
+    let atoms = &st.atoms;
+    let r = match kernel {
+        "scf_pcm" => {
+            let mut opts = dft_options(args, None, 1);
+            opts.solvation = SolvationModel::PCM(PcmOptions::default());
+            let (a, b, r) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                scf_dispatch(sh, atoms, st.nelec, &st.h, &st.s, &opts, &mut writer).unwrap_or_else(|e| fail(&format!("scf_pcm: {e}")))
+            });
+            add_field("solvation_energy", r.solvation_energy.map_or("null".to_string(), jx));
+            add_field("iterations", r.n_iter.to_string());
+            (a, b, r.pcm_state.as_ref().map_or(0, |p| p.grid.len()), vec![r.energy])
+        }
+        "pcm_setup" => {
+            let (a, b, s) = time_calls(reps, || PcmState::new(atoms, PcmOptions::default()));
+            add_field("area", jx(s.grid.iter().map(|t| t.area).sum()));
+            (a, b, s.grid.len(), vec![s.b_matrix.sum()])
+        }
+        "pcm_first" => {
+            let fresh = PcmState::new(atoms, PcmOptions::default());
+            let (a, b, g) = time_calls_batched(
+                reps,
+                || fresh.clone(),
+                |mut s| {
+                    let g = s.update_charges(atoms, sh, &st.p);
+                    // The state replaced here is dropped after the timing.
+                    (st.pcm.borrow_mut().replace(s), g)
+                },
+            );
+            (a, b, fresh.grid.len(), vec![g])
+        }
+        "pcm_iter" => {
+            let mut s = warm_pcm(st);
+            let (a, b, (g, f)) = time_calls(reps, || {
+                let g = s.update_charges(atoms, sh, &st.p);
+                (g, s.fock_contribution(sh))
+            });
+            add_field("energy", jx(g));
+            add_field("total_charge", jx(s.charges.sum()));
+            let n = s.grid.len();
+            st.pcm.borrow_mut().replace(s);
+            (a, b, n, vec![sum_squares(&f)])
+        }
+        "g_pcm" => {
+            let s = warm_pcm(st);
+            let (a, b, g) = time_calls(reps, || s.compute_pcm_gradient(atoms, sh, &st.p));
+            add_field("gradient", json_gradient(&g));
+            let n = s.grid.len();
+            st.pcm.borrow_mut().replace(s);
+            (a, b, n, vec![sum_squares_grad(&g)])
+        }
+        "sasa" => {
+            let o = SmdOptions::default();
+            let (a, b, (areas, total)) = time_calls(reps, || compute_sasa(atoms, o.probe_radius, o.grid_order));
+            let (_, g_cds, tensions) = compute_cds_energy(atoms, &o.solvent, &areas);
+            add_field("areas", json_nums(areas));
+            add_field("surface_tensions", json_nums(tensions));
+            add_field("g_cds", jx(g_cds));
+            (a, b, atoms.len(), vec![total])
+        }
+        "cds_gradient" => {
+            let o = SmdOptions::default();
+            let (a, b, g) = time_calls(reps, || compute_smd_cds_gradient(atoms, &o));
+            add_field("gradient", json_gradient(&g));
+            (a, b, atoms.len(), vec![sum_squares_grad(&g)])
+        }
+        _ => unreachable!(),
+    };
+    add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+    r
+}
+
+/// The molecular-dynamics kernels. `md_total` is one `run_bomd` with drift removal, without the velocity
+/// spectrum and with a silent writer; `count` is the number of stored frames (`--md-steps`; the run evaluates one
+/// geometry more), the check the last frame's potential energy. The line adds every frame's energy (Ha),
+/// temperature (K), positions (bohr) and velocities (bohr per atomic time unit), frame by frame and atom by atom,
+/// and the masses (amu) of the run. `vacf` is `compute_vacf` on the synthetic trajectory of `VACF_FRAMES`
+/// frames and the case's masses, `vdos` `compute_vdos` of that function; the checks are sums of squares and
+/// the lines add the arrays.
+fn dynamics_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    // `run_bomd` gives an element its table lacks the mass 1 (`dynamics/bomd.rs:70-78`).
+    let masses: Vec<f64> = st.atoms.iter().map(|a| atomic_mass(a.atomic_number)).map(|m| if m > 0.0 { m } else { 1.0 }).collect();
+    let synthetic = || {
+        let v: Vec<Vec<[f64; 3]>> = (0..VACF_FRAMES)
+            .map(|t| {
+                (0..masses.len())
+                    .map(|a| std::array::from_fn(|k| (0.05 * (3 * a + k) as f64 * t as f64).cos()))
+                    .collect()
+            })
+            .collect();
+        v
+    };
+    let r = match kernel {
+        "md_total" => {
+            let opts = dft_options(args, None, 1);
+            let md = MdOptions {
+                time_step: args.md_dt.unwrap(),
+                max_steps: args.md_steps.unwrap(),
+                temperature: args.md_temperature.unwrap(),
+                thermostat: args.md_thermostat.clone().unwrap(),
+                relaxation_time: args.md_tau.unwrap_or(MdOptions::default().relaxation_time),
+                nhc_length: 3,
+                remove_drift: true,
+                compute_vacf: false,
+            };
+            let (a, b, t) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                run_bomd(&st.atoms, &args.basis, st.nelec, &opts, &md, &mut writer).unwrap_or_else(|e| fail(&format!("md_total: {e}")))
+            });
+            add_field("energies", json_nums(t.energies.iter().copied()));
+            add_field("temperatures", json_nums(t.temperatures.iter().copied()));
+            add_field("positions", json_nums(t.geometries.iter().flatten().flat_map(|a| a.position)));
+            add_field("velocities", json_nums(t.velocities.iter().flatten().flat_map(|v| *v)));
+            add_field("masses", json_nums(masses));
+            (a, b, t.energies.len(), vec![*t.energies.last().unwrap()])
+        }
+        "vacf" => {
+            let v = synthetic();
+            let (a, b, c) = time_calls(reps, || compute_vacf(&v, &masses, VACF_LAGS));
+            add_field("masses", json_nums(masses));
+            add_field("vacf", json_nums(c.iter().copied()));
+            (a, b, c.len(), vec![sum_squares_vec(&c)])
+        }
+        "vdos" => {
+            let c = compute_vacf(&synthetic(), &masses, VACF_LAGS);
+            let (a, b, s) = time_calls(reps, || compute_vdos(&c, VDOS_DT, VDOS_MAX, VDOS_STEP));
+            add_field("intensities", json_nums(s.intensities.iter().copied()));
+            (a, b, s.intensities.len(), vec![sum_squares_vec(&s.intensities)])
+        }
+        _ => unreachable!(),
+    };
+    add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+    r
+}
+
+/// The indices of `N_SAMPLES` points of the grid `origin + (i, j, k) step`, `k` fastest, as described at
+/// `N_SAMPLES`.
+fn sample_points(atoms: &[Atom], origin: [f64; 3], step: [f64; 3], n: [usize; 3]) -> Vec<usize> {
+    let near: Vec<usize> = (0..n[0] * n[1] * n[2])
+        .filter(|&i| {
+            let ijk = [i / (n[1] * n[2]), (i / n[2]) % n[1], i % n[2]];
+            atoms.iter().any(|a| {
+                let d2: f64 = (0..3).map(|c| (origin[c] + ijk[c] as f64 * step[c] - a.position[c]).powi(2)).sum();
+                d2 < SAMPLE_RADIUS * SAMPLE_RADIUS
+            })
+        })
+        .collect();
+    (0..N_SAMPLES.min(near.len())).map(|s| near[s * near.len() / N_SAMPLES.min(near.len())]).collect()
+}
+
+/// Adds the grid (`grid_origin`, `grid_step`, `grid_n`), the sampled linear indices (from 0) and each field of
+/// `fields` at them to the kernel's line.
+fn add_samples(atoms: &[Atom], origin: [f64; 3], step: [f64; 3], n: [usize; 3], fields: &[(&str, &[f64])]) {
+    let ix = sample_points(atoms, origin, step, n);
+    add_field("grid_origin", json_nums(origin));
+    add_field("grid_step", json_nums(step));
+    add_field("grid_n", json_ints(n));
+    for (name, f) in fields {
+        assert_eq!(f.len(), n[0] * n[1] * n[2], "{name}: not a value per grid point");
+        add_field(&format!("{name}_samples"), json_nums(ix.iter().map(|&i| f[i])));
+    }
+    add_field("sample_index", json_ints(ix));
+}
+
+/// Adds the critical points and the basin properties of a QTAIM run to the kernel's line: per critical point its
+/// position, density, Hessian eigenvalues, signature, Abramov kinetic energy density, bonded atoms (from 0), path
+/// length and distance; per atom the integrated properties; and the delocalization matrix row by row.
+fn add_qtaim(cps: &[CriticalPoint], basins: &[QtaimBasinResult], delta: Option<&DMatrix<f64>>, poincare_hopf: i32) {
+    let null = || "null".to_string();
+    let points: Vec<String> = cps
+        .iter()
+        .map(|c| {
+            format!(
+                "{{\"position\": {}, \"rho\": {}, \"eigenvalues\": {}, \"signature\": {}, \"g_abramov\": {}, \"bonded_atoms\": {}, \"path_length\": {}, \"distance\": {}}}",
+                json_nums(c.position),
+                jx(c.rho),
+                json_nums(c.hessian_eigenvalues),
+                c.signature,
+                jx(c.g_kinetic_density()),
+                c.bonded_atoms.map_or_else(null, |(i, j)| json_ints([i, j])),
+                c.bond_path_length.map_or_else(null, jx),
+                c.geometric_distance.map_or_else(null, jx),
+            )
+        })
+        .collect();
+    add_field("critical_points", format!("[{}]", points.join(", ")));
+    add_field("poincare_hopf_sum", poincare_hopf.to_string());
+    let per_atom = |f: fn(&QtaimBasinResult) -> f64| json_nums(basins.iter().map(f));
+    add_field("populations", per_atom(|b| b.integrated_electrons));
+    add_field("volumes", per_atom(|b| b.basin_volume_bohr3));
+    add_field("volumes_001", per_atom(|b| b.volume_001_bohr3));
+    add_field("volumes_002", per_atom(|b| b.volume_002_bohr3));
+    add_field("energies", per_atom(|b| b.atomic_energy_hartree));
+    add_field("entropies", per_atom(|b| b.shannon_entropy));
+    add_field("lagrangians", per_atom(|b| b.lagrangian_error));
+    add_field("lambda", per_atom(|b| b.localization_index));
+    add_field("dipoles", json_nums(basins.iter().flat_map(|b| b.atomic_dipole_au)));
+    add_field("quadrupoles", json_nums(basins.iter().flat_map(|b| b.atomic_quadrupole_au.into_iter().flatten())));
+    if let Some(d) = delta {
+        add_field("delta", json_nums(d.row_iter().flat_map(|r| r.iter().copied().collect::<Vec<_>>())));
+    }
+}
+
+/// The analysis kernels on the converged density of the setup (`homa` on the geometry alone), each one call of
+/// the oracle's function, its exports included:
+/// - `cube_total`: `write_cube` as `export_cube` calls it; the check is the sum of the written values, `count` their number;
+/// - `density_grid`: `eval_density` on the points of the topology grid at `--resolution` (built untimed); the check `Σ ρ h³`;
+/// - `qtaim_total`: `run_qtaim_analysis`; `aimqb_total`: `run_aimqb`; the check is the integrated electrons, `count` the critical points;
+/// - `elf_total`: `run_elf_analysis`; the check `Σ ELF h³`, `count` the points;
+/// - `nci_total`: `run_nci_analysis_with_options`, defaults but for the spacing; the check is the electrons in the classes, `count` the selected points;
+/// - `igmh_total`: `run_igmh_analysis`; the check `Σ δg h³`, `count` the points;
+/// - `dual_total`: `compute_dual_descriptor`; the check `Σ_A (f⁺_A)² + (f⁻_A)²`, `count` the points;
+/// - `homa`: `run_homa_analysis` with the pairs closer than 1.3 times the sum of the radii of `homa_bonds` as
+///   bonds (`count`); the check is the index.
+fn analysis_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    let sh = &st.shells;
+    let atoms = &st.atoms;
+    if kernel == "homa" {
+        let bonds = homa_bonds(atoms);
+        let (a, b, h) = time_calls(reps, || {
+            run_homa_analysis(atoms, &bonds, &mut OutputWriter::silent()).unwrap_or_else(|e| fail(&format!("homa: {e}")))
+        });
+        add_field("geo", jx(h.geo));
+        add_field("en", jx(h.en));
+        add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+        return (a, b, bonds.len(), vec![h.homa]);
+    }
+    let r = st.reference.as_ref().unwrap();
+    let p = &r.density;
+    let h = args.resolution.unwrap_or(0.0);
+    let stem = "case";
+    let result = in_files_dir(|| match kernel {
+        "cube_total" => {
+            let (a, b, ()) = time_calls(reps, || {
+                write_cube("case.cube", atoms, sh, p, [CUBE_POINTS; 3], CUBE_MARGIN).unwrap_or_else(|e| fail(&format!("cube_total: {e}")))
+            });
+            let c = read_cube("case.cube").unwrap_or_else(|e| fail(&format!("cube_total: {e}")));
+            add_samples(atoms, c.origin, c.step, c.grid_size, &[("rho", &c.data)]);
+            (a, b, c.data.len(), vec![c.data.iter().sum()])
+        }
+        "density_grid" => {
+            let (origin, n) = topology_grid(atoms, h);
+            let mut points = Vec::with_capacity(n[0] * n[1] * n[2]);
+            for i in 0..n[0] {
+                for j in 0..n[1] {
+                    for k in 0..n[2] {
+                        let r = [origin[0] + i as f64 * h, origin[1] + j as f64 * h, origin[2] + k as f64 * h];
+                        points.push(GridPoint { r, weight: 1.0, host_idx: 0 });
+                    }
+                }
+            }
+            let (a, b, rho) = time_calls(reps, || eval_density(sh, p, &points, ComputeMode::CPU));
+            add_samples(atoms, origin, [h; 3], n, &[("rho", &rho)]);
+            (a, b, rho.len(), vec![rho.iter().sum::<f64>() * h * h * h])
+        }
+        "qtaim_total" => {
+            let (a, b, q) = time_calls(reps, || {
+                run_qtaim_analysis(atoms, sh, p, h, ComputeMode::CPU, false, &mut OutputWriter::silent())
+                    .unwrap_or_else(|e| fail(&format!("qtaim_total: {e}")))
+            });
+            add_qtaim(&q.critical_points, &q.basins, q.delocalization_matrix.as_ref(), q.poincare_hopf_sum);
+            (a, b, q.critical_points.len(), vec![q.total_integrated_electrons])
+        }
+        "aimqb_total" => {
+            let mut o = AimqbOptions::default();
+            o.resolution = h;
+            o.ext_opts.resolution = h;
+            o.int_opts.resolution = h;
+            let (a, b, q) = time_calls(reps, || {
+                run_aimqb(atoms, sh, p, Some(r.energy), stem, &o, &mut OutputWriter::silent())
+                    .unwrap_or_else(|e| fail(&format!("aimqb_total: {e}")))
+            });
+            let (ext, int) = (&q.ext_result, &q.int_result);
+            add_qtaim(&ext.critical_points, &int.basins, int.delocalization_matrix.as_ref(), ext.poincare_hopf_sum);
+            (a, b, ext.critical_points.len(), vec![int.total_electrons])
+        }
+        "elf_total" => {
+            let (a, b, e) = time_calls(reps, || {
+                run_elf_analysis(atoms, sh, p, h, &mut OutputWriter::silent()).unwrap_or_else(|e| fail(&format!("elf_total: {e}")))
+            });
+            add_field("total_electrons", jx(e.total_electrons));
+            add_samples(atoms, e.grid_origin, e.grid_step, e.grid_dimensions, &[("elf", &e.elf_grid)]);
+            (a, b, e.elf_grid.len(), vec![e.elf_grid.iter().sum::<f64>() * h * h * h])
+        }
+        "nci_total" => {
+            let o = NciOptions { resolution: h, ..Default::default() };
+            let (a, b, q) = time_calls(reps, || {
+                run_nci_analysis_with_options(atoms, sh, p, ComputeMode::CPU, &o, &mut OutputWriter::silent())
+                    .unwrap_or_else(|e| fail(&format!("nci_total: {e}")))
+            });
+            let classes: Vec<String> = q
+                .domains
+                .iter()
+                .map(|d| {
+                    let name = match d.domain_type {
+                        NciDomainType::HydrogenBond => "attractive",
+                        NciDomainType::VanDerWaals => "weak",
+                        NciDomainType::StericRepulsion => "repulsive",
+                    };
+                    format!(
+                        "{{\"class\": {}, \"volume\": {}, \"population\": {}, \"mean\": {}, \"min\": {}, \"max\": {}, \"center\": {}}}",
+                        js(name),
+                        jx(d.volume_bohr3),
+                        jx(d.integrated_electrons),
+                        jx(d.average_sign_lambda2_rho),
+                        jx(d.min_sign_lambda2_rho),
+                        jx(d.max_sign_lambda2_rho),
+                        json_nums(d.center_of_mass),
+                    )
+                })
+                .collect();
+            add_field("classes", format!("[{}]", classes.join(", ")));
+            let (s, l) = (q.full_rdg_grid.as_ref().unwrap(), q.full_sign_rho_grid.as_ref().unwrap());
+            add_samples(atoms, q.grid_origin, q.grid_step, q.grid_dimensions, &[("rdg", s), ("sign_rho", l)]);
+            (a, b, q.rho.len(), vec![q.domains.iter().map(|d| d.integrated_electrons).sum()])
+        }
+        "igmh_total" => {
+            let (a, b, q) = time_calls(reps, || {
+                run_igmh_analysis(atoms, sh, p, h, &mut OutputWriter::silent()).unwrap_or_else(|e| fail(&format!("igmh_total: {e}")))
+            });
+            add_field("delta_g_inter", jx(q.total_delta_g_inter));
+            let pairs: Vec<String> = q
+                .pair_interactions
+                .iter()
+                .map(|t| {
+                    // The oracle numbers the atoms from 1.
+                    format!(
+                        "{{\"atoms\": {}, \"integral\": {}, \"peak\": {}}}",
+                        json_ints([t.atom_a - 1, t.atom_b - 1]),
+                        jx(t.delta_g_integral),
+                        jx(t.peak_dg)
+                    )
+                })
+                .collect();
+            add_field("pairs", format!("[{}]", pairs.join(", ")));
+            add_samples(
+                atoms,
+                q.grid_origin,
+                q.grid_step,
+                q.grid_dimensions,
+                &[("delta_g", &q.dg_grid), ("delta_g_inter", &q.dg_inter_grid), ("sign_rho", &q.sign_lambda2_rho_grid)],
+            );
+            (a, b, q.dg_grid.len(), vec![q.dg_grid.iter().sum::<f64>() * h * h * h])
+        }
+        "dual_total" => {
+            let c = r.mo_coeffs.as_ref().unwrap_or_else(|| fail("dual_total: no orbitals"));
+            let (a, b, q) = time_calls(reps, || {
+                compute_dual_descriptor(atoms, sh, c, st.nelec / 2, &st.s, &mut OutputWriter::silent())
+                    .unwrap_or_else(|e| fail(&format!("dual_total: {e}")))
+            });
+            add_field("f_plus", json_nums(q.condensed.iter().map(|x| x.f_plus)));
+            add_field("f_minus", json_nums(q.condensed.iter().map(|x| x.f_minus)));
+            if let Some(e) = &r.mo_energies {
+                add_field("mo_energies", json_nums(e.iter().copied()));
+            }
+            let (fp, fm) = (q.full_f_plus_grid.as_ref().unwrap(), q.full_f_minus_grid.as_ref().unwrap());
+            add_samples(atoms, q.grid_origin, q.grid_step, q.grid_dimensions, &[("f_plus", fp), ("f_minus", fm)]);
+            (a, b, fp.len(), vec![q.condensed.iter().map(|x| x.f_plus * x.f_plus + x.f_minus * x.f_minus).sum()])
+        }
+        _ => unreachable!(),
+    });
+    add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+    result
+}
+
+/// The origin and point counts of the oracle's topology grid at spacing `h` (`analysis/qtaim.rs:205-229`).
+fn topology_grid(atoms: &[Atom], h: f64) -> ([f64; 3], [usize; 3]) {
+    let extreme = |c: usize, f: fn(f64, f64) -> f64, start: f64| atoms.iter().map(|a| a.position[c]).fold(start, f);
+    let lo: [f64; 3] = std::array::from_fn(|c| extreme(c, f64::min, f64::MAX) - TOPOLOGY_MARGIN);
+    let hi: [f64; 3] = std::array::from_fn(|c| extreme(c, f64::max, f64::MIN) + TOPOLOGY_MARGIN);
+    (lo, std::array::from_fn(|c| ((hi[c] - lo[c]) / h).ceil() as usize))
+}
+
+/// The bonds of `homa`: the pairs closer than 1.3 times the sum of the covalent radii of H (0.31 Å) and C (0.76 Å),
+/// in the order of their atoms; for benzene its 12 bonds. Another element is an error.
+fn homa_bonds(atoms: &[Atom]) -> Vec<(usize, usize, f32)> {
+    let radius = |a: &Atom| match a.atomic_number {
+        1 => 0.31,
+        6 => 0.76,
+        z => fail(&format!("homa: no radius for Z = {z}")),
+    };
+    let mut bonds = Vec::new();
+    for i in 0..atoms.len() {
+        for j in i + 1..atoms.len() {
+            let d2: f64 = (0..3).map(|c| (atoms[i].position[c] - atoms[j].position[c]).powi(2)).sum();
+            if d2.sqrt() < 1.3 * (radius(&atoms[i]) + radius(&atoms[j])) / 0.529177210903 {
+                bonds.push((i, j, 1.0));
+            }
+        }
+    }
+    bonds
+}
+
 /// An `n × n` matrix from a text file of `n` lines of `n` numbers each.
 fn read_matrix(path: &str, n: usize) -> DMatrix<f64> {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
@@ -1751,5 +2385,154 @@ mod tests {
         let s = SAMPLES.lock().unwrap().clone();
         assert_eq!(s.len(), 1);
         assert!(s[0] > SLOW_NS && min == s[0] && median == s[0]);
+    }
+
+    fn atom(symbol: &str, z: usize, position: [f64; 3]) -> Atom {
+        Atom::new(symbol.to_string(), z, position)
+    }
+
+    /// The fields `f` adds to a kernel's line, parsed.
+    fn fields(f: impl FnOnce()) -> serde_json::Value {
+        static ONE: Mutex<()> = Mutex::new(());
+        let _guard = ONE.lock().unwrap();
+        EXTRA.lock().unwrap().clear();
+        f();
+        let line = format!("{{\"check\": 0e0{}}}", EXTRA.lock().unwrap());
+        serde_json::from_str(&line).unwrap()
+    }
+
+    #[test]
+    fn the_topology_grid_of_water_is_the_oracles() {
+        let b = 1.0 / 0.529177210903;
+        let water = [
+            atom("O", 8, [0.0; 3]),
+            atom("H", 1, [0.75701483610432152 * b, 0.0, 0.58593220669305246 * b]),
+            atom("H", 1, [-0.75701483610432152 * b, 0.0, 0.58593220669305246 * b]),
+        ];
+        assert_eq!(topology_grid(&water, 0.15).1, [80, 60, 68]);
+    }
+
+    #[test]
+    fn samples_lie_near_a_nucleus_and_read_the_field_at_their_index() {
+        let atoms = [atom("H", 1, [2.0, 3.0, 4.0])];
+        let n = [20, 21, 22];
+        let f: Vec<f64> = (0..20 * 21 * 22).map(|i| i as f64).collect();
+        let v = fields(|| add_samples(&atoms, [0.0; 3], [0.5; 3], n, &[("rho", &f)]));
+        let ix: Vec<usize> = v["sample_index"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+        assert_eq!(ix.len(), N_SAMPLES);
+        assert!(ix.windows(2).all(|w| w[0] < w[1]));
+        for (s, i) in ix.iter().enumerate() {
+            let r = [(i / (21 * 22)) as f64 * 0.5, ((i / 22) % 21) as f64 * 0.5, (i % 22) as f64 * 0.5];
+            assert!((r[0] - 2.0).powi(2) + (r[1] - 3.0).powi(2) + (r[2] - 4.0).powi(2) < SAMPLE_RADIUS * SAMPLE_RADIUS);
+            assert_eq!(v["rho_samples"][s].as_f64().unwrap(), *i as f64);
+        }
+        assert_eq!(v["grid_n"][2], 22);
+    }
+
+    #[test]
+    fn critical_points_and_basins_are_valid_json() {
+        let cp = |signature, bonded_atoms| CriticalPoint {
+            position: [0.0, 0.5, -1.0],
+            rho: 0.25,
+            hessian_eigenvalues: [-0.5, -0.5, 0.25],
+            signature,
+            bond_path: None,
+            bonded_atoms,
+            bond_path_length: bonded_atoms.map(|_| 1.5),
+            geometric_distance: None,
+        };
+        let basin = |i: usize| QtaimBasinResult {
+            atom_index: i,
+            integrated_electrons: 1.0 + i as f64,
+            bader_charge: 0.0,
+            basin_volume_bohr3: 10.0,
+            atomic_dipole_au: [0.0, 0.0, i as f64],
+            atomic_dipole_debye: [0.0; 3],
+            atomic_dipole_magnitude_debye: 0.0,
+            atomic_quadrupole_au: [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0], [6.0, 7.0, 8.0]],
+            atomic_energy_hartree: f64::NAN,
+            shannon_entropy: 0.0,
+            volume_001_bohr3: 1.0,
+            volume_002_bohr3: 1.0,
+            localization_index: 0.5,
+            lagrangian_error: 0.0,
+        };
+        let delta = DMatrix::from_row_slice(2, 2, &[1.0, 2.0, 3.0, 4.0]);
+        let v = fields(|| add_qtaim(&[cp(-3, None), cp(-1, Some((0, 1)))], &[basin(0), basin(1)], Some(&delta), 1));
+        assert_eq!(v["critical_points"][1]["bonded_atoms"][1], 1);
+        assert_eq!(v["critical_points"][1]["path_length"].as_f64(), Some(1.5));
+        assert!(v["critical_points"][0]["path_length"].is_null() && v["energies"][0].is_null());
+        assert_eq!(v["populations"][1].as_f64(), Some(2.0));
+        assert_eq!(v["delta"][1].as_f64(), Some(2.0));
+        assert_eq!(v["quadrupoles"][10].as_f64(), Some(1.0));
+        assert_eq!(v["dipoles"][5].as_f64(), Some(1.0));
+    }
+
+    #[test]
+    fn benzene_has_twelve_bonds() {
+        let b = 1.0 / 0.529177210903;
+        let ring = |r: f64| {
+            (0..6).map(move |i| {
+                let t = std::f64::consts::PI / 3.0 * i as f64;
+                [r * b * t.cos(), r * b * t.sin(), 0.0]
+            })
+        };
+        let atoms: Vec<Atom> = ring(1.40).map(|x| atom("C", 6, x)).chain(ring(2.49).map(|x| atom("H", 1, x))).collect();
+        assert_eq!(homa_bonds(&atoms).len(), 12);
+    }
+
+    #[test]
+    fn a_density_file_holds_the_reference_exactly() {
+        let argv = |path: &str| Args {
+            xyz: String::new(),
+            basis: String::new(),
+            aux: None,
+            kernels: Vec::new(),
+            threads: 1,
+            nocc: 1,
+            reps: 1,
+            build: String::new(),
+            orbitals: None,
+            multiplicity: 1,
+            scf_convergence: None,
+            method: None,
+            grid_level: None,
+            charge: 0,
+            ri: None,
+            product: None,
+            constraints: None,
+            solvation: None,
+            resolution: None,
+            density_file: Some(path.to_string()),
+            md_thermostat: None,
+            md_steps: None,
+            md_temperature: None,
+            md_tau: None,
+            md_dt: None,
+        };
+        let path = std::env::temp_dir().join(format!("qe_oracle_density_{}.chk", std::process::id()));
+        let args = argv(path.to_str().unwrap());
+        let made = || ScfResult {
+            energy: -1.0 / 3.0,
+            density: DMatrix::from_fn(3, 3, |i, j| ((i * j + 1) as f64).sqrt()),
+            mo_coeffs: Some(DMatrix::from_fn(3, 3, |i, j| ((i + 7 * j) as f64).sin())),
+            mo_energies: Some(vec![-0.5, 0.1, 0.2]),
+            n_iter: 9,
+            ..Default::default()
+        };
+        let first = shared_reference(&args, made);
+        let read = shared_reference(&args, || panic!("the file exists"));
+        std::fs::remove_file(&path).unwrap();
+        assert!(read.energy == first.energy && read.density == first.density && read.mo_coeffs == first.mo_coeffs);
+        assert_eq!(read.mo_energies, first.mo_energies);
+    }
+
+    #[test]
+    fn the_files_directory_is_removed() {
+        let dir = in_files_dir(|| {
+            std::fs::write("a.cube", "x").unwrap();
+            std::env::current_dir().unwrap()
+        });
+        assert!(!dir.exists());
     }
 }

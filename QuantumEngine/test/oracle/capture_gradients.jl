@@ -9,14 +9,20 @@
 # oracle's own SCF of the case, converged untimed. Each <case> names a [gradient] table of
 # references.toml, whose settings are written by hand: `geometry` (one `symbol x y z` line per atom,
 # Å), `source`, `basis`, `method` (`hf`, or a functional of the harness's `--method`), `charge`,
-# `multiplicity`, `grid_level` (with a functional), `ri` (`rij` or `rijk`) and `aux` (with `ri`),
+# `multiplicity`, `grid_level` (with a functional), `ri` (`rij` or `rijk`) and `aux` (with `ri`), `solvation` (`pcm`: the oracle's default C-PCM),
 # `scf_convergence`, `threads` and `runs`, and `defect` when the oracle's gradient of the case is
 # known to be wrong (what is wrong, with file and line). The script runs the harness `runs` times on
 # the case (`--reps 1`: one call, no timing loop) and stores from the first run the SCF `energy`, the
-# `gradient` and its components (`nuclear`, `one_electron`, `two_electron`, `pulay`, `xc`), each
+# `gradient` and its components (`nuclear`, `one_electron`, `two_electron`, `pulay`, `xc`, and `solvation` with a solvation model), each
 # atom by atom as `[x₁, y₁, z₁, x₂, …]` in Ha/bohr, and `component_residual` (the largest
 # |Σ components − gradient|); with `runs = 2` also `spread`, the largest difference of a gradient
 # entry between the two runs. The harness's commit must be the stored `meta.oracle_commit`.
+#
+# A case named `md.<case>` names an [md] table, whose settings are written by hand: `xyz` (a geometry of
+# `bench/oracle_cases`), `basis`, `thermostat`, `steps`, `temperature` (K), `tau` and `dt` (fs), `scf_convergence` and
+# `source`. Its frames are read from the 1-thread release `md_total` entry with these settings in
+# `bench/results/oracle_cache` (`oracle_gate.jl drive --groups dynamics --oracle-only`), and the oracle is not run: of the
+# environment variables only QUANTUM_ENGINE_ORACLE_COMMIT is then needed.
 
 using TOML
 
@@ -30,7 +36,7 @@ const OracleHarness = let
 end
 
 using QuantumEngine: QuantumEngine
-using QuantumEngine.IO: parse_json_value, JSONValue, JSONArray, JSONObject, JSONFloat, JSONInt, JSONBigInt
+using QuantumEngine.IO: parse_json_value, JSONValue, JSONArray, JSONObject, JSONFloat, JSONInt, JSONBigInt, JSONString
 
 const COMPONENTS = ("nuclear", "one_electron", "two_electron", "pulay", "xc")
 
@@ -78,6 +84,7 @@ function harness_args(t, xyz)
         append!(a, ["--method", t["method"], "--grid-level", string(t["grid_level"])])
     end
     haskey(t, "ri") && append!(a, ["--ri", t["ri"], "--aux", t["aux"]])
+    haskey(t, "solvation") && append!(a, ["--solvation", t["solvation"]])
     return a
 end
 
@@ -99,8 +106,8 @@ function capture!(refs, binary, case)
     t["energy"] = number(member(first_run, "energy"))
     t["gradient"] = flat_gradient(member(first_run, "gradient"))
     parts = member(first_run, "components")
-    for name in COMPONENTS
-        t[name] = flat_gradient(member(parts, name))
+    for name in (COMPONENTS..., (haskey(t, "solvation") ? ("solvation_gradient",) : ())...)
+        t[name] = flat_gradient(member(parts, name == "solvation_gradient" ? "solvation" : name))
     end
     t["component_residual"] = number(member(first_run, "component_residual"))
     if length(runs) > 1
@@ -110,22 +117,63 @@ function capture!(refs, binary, case)
     return nothing
 end
 
+const ORACLE_CACHE = joinpath(pkgdir(QuantumEngine), "bench", "results", "oracle_cache")
+const MD_FRAMES = ("energies", "temperatures", "positions", "velocities", "masses")
+
+# Whether the cache entry `e` is the 1-thread release `md_total` run of the [md] table `t` at `commit`.
+function md_entry(e::JSONValue, t, commit)
+    key = member(e, "key")
+    text(k) = (v = member(key, k); v.kind == JSONString ? v.str : "")
+    text(k, x) = text(k) == x
+    (text("kernel", "md_total") && text("build", "release") && text("oracle_commit", commit) && text("case", t["xyz"])) || return false
+    text("md_thermostat", t["thermostat"]) && text("basis", t["basis"]) || return false
+    settings = ("threads" => 1, "md_steps" => t["steps"], "md_temperature" => t["temperature"], "md_tau" => t["tau"], "md_dt" => t["dt"], "scf_convergence" => t["scf_convergence"])
+    return all(number(member(key, k)) == x for (k, x) in settings)
+end
+
+function capture_md!(refs, case, commit; cache = ORACLE_CACHE)
+    t = refs["md"][case]
+    found = JSONValue[]
+    for f in readdir(cache; join = true)
+        text = read(f, String)
+        occursin("\"md_total\"", text) || continue
+        e = parse_json_value(text)
+        md_entry(e, t, commit) && push!(found, e)
+    end
+    length(found) == 1 || error("capture_gradients: $(length(found)) cache entries of md_total match md.$case, expected 1")
+    line = only(l for l in member(only(found), "lines").items if "kernel" in l.keys)
+    n = t["steps"]
+    for name in MD_FRAMES
+        t[name] = number.(member(line, name).items)
+    end
+    natoms = length(t["masses"])
+    (length(t["energies"]) == length(t["temperatures"]) == n && length(t["positions"]) == length(t["velocities"]) == 3natoms * n) ||
+        error("capture_gradients: md.$case does not hold $n frames of $natoms atoms")
+    println("captured md.", case)
+    return nothing
+end
+
 function main(args)
     isempty(args) && error("capture_gradients: name at least one case")
-    binary = needenv("QUANTUM_ENGINE_ORACLE_HARNESS")
-    needenv("QUANTUM_ENGINE_BASIS_DIR")
+    md = [chopprefix(a, "md.") for a in args if startswith(a, "md.")]
+    cases = [a for a in args if !startswith(a, "md.")]
+    binary = isempty(cases) ? "" : needenv("QUANTUM_ENGINE_ORACLE_HARNESS")
+    isempty(cases) || needenv("QUANTUM_ENGINE_BASIS_DIR")
     commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT")
     refs = OracleHarness.references()
     stored = get(refs["meta"], "oracle_commit", "")
     commit == stored || error("capture_gradients: references.toml holds commit $stored, the harness is named as $commit")
     known = keys(get(refs, "gradient", Dict{String, Any}()))
-    unknown = setdiff(args, known)
-    isempty(unknown) || error("capture_gradients: no [gradient] case $(join(unknown, ", ")) in references.toml")
-    for case in unique(args)
+    unknown = [setdiff(cases, known); "md." .* setdiff(md, keys(get(refs, "md", Dict{String, Any}())))]
+    isempty(unknown) || error("capture_gradients: no [gradient] or [md] case $(join(unknown, ", ")) in references.toml")
+    for case in unique(cases)
         capture!(refs, binary, case)
+    end
+    for case in unique(md)
+        capture_md!(refs, case, commit)
     end
     open(io -> OracleHarness.write_references(io, refs), OracleHarness.REFERENCES, "w")
     return nothing
 end
 
-main(ARGS)
+abspath(PROGRAM_FILE) == (@__FILE__) && main(ARGS)

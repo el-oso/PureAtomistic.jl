@@ -210,11 +210,11 @@
     # ---------------------------------------------------------------- running the oracle
 
     """
-        run_oracle_file(filename, text; dir = mktempdir(), command = "run")
+        run_oracle_file(filename, text; dir = mktempdir(), command = "run", args = String[])
             -> NamedTuple{(:log, :stdout, :exitcode), Tuple{String,String,Int}}
 
     Write `text` to `dir/filename`, link `dir/basis_sets` to [`oracle_basis_dir`](@ref) when
-    `link_basis` is true, and run `binary <command> <filename>` with `dir` as the working
+    `link_basis` is true, and run `binary <command> <filename> <args>...` with `dir` as the working
     directory: the oracle resolves basis files relative to its working directory and to its
     executable (`reader.rs:166-186`). `QUANTUM_ENGINE_BASIS_DIR`, which the oracle also searches,
     is removed from the run's environment. Returns the log, the captured standard output and the
@@ -229,10 +229,12 @@
       working directory (`main.rs:126-150`, `analysis/aim.rs:722-821`, `analysis/aim.rs:334-336`).
       Its writer has no log file (`main.rs:127`), so everything it prints is in the standard
       output, and `log` is the empty string.
+    - `aimint` and `aimqb` read their input as `aimext` does and write the basin report `<stem>.int`, and
+      `<stem>.ext`, `<stem>.int`, `<stem>.sum` and `<stem>.sumviz` (`analysis/aim.rs:366-728`).
     """
     function run_oracle_file(
             filename::AbstractString, text::AbstractString;
-            dir::AbstractString = mktempdir(), command::AbstractString = "run",
+            dir::AbstractString = mktempdir(), command::AbstractString = "run", args = String[],
             binary::Union{Nothing, AbstractString} = oracle_binary(), link_basis::Bool = true,
         )
         command in ORACLE_COMMANDS || error("oracle: unknown command `$command`; expected one of $(join(ORACLE_COMMANDS, ", "))")
@@ -242,7 +244,7 @@
         link_basis && symlink(basis, joinpath(dir, "basis_sets"))
         out = IOBuffer()
         env = Dict(k => v for (k, v) in ENV if k != "QUANTUM_ENGINE_BASIS_DIR")
-        cmd = setenv(`$binary $command $filename`, env; dir = String(dir))
+        cmd = setenv(`$binary $command $filename $args`, env; dir = String(dir))
         p = run(pipeline(ignorestatus(cmd); stdin = devnull, stdout = out, stderr = stderr))
         log = ""
         if writes_log(command)
@@ -256,15 +258,15 @@
     """
         ORACLE_COMMANDS
 
-    The oracle subcommands the harness runs: `run`, which carries out the input's calculation, and
-    `aimext`, the critical-point analysis of the input's SCF density.
+    The oracle subcommands the harness runs: `run`, which carries out the input's calculation, and the
+    analyses of the input's SCF density, `aimext` (critical points), `aimint` (basins) and `aimqb` (both).
     """
-    const ORACLE_COMMANDS = ("run", "aimext")
+    const ORACLE_COMMANDS = ("run", "aimext", "aimint", "aimqb")
 
     """
         writes_log(command) -> Bool
 
-    Whether the oracle subcommand `command` writes a log file: `run` does, `aimext` does not.
+    Whether the oracle subcommand `command` writes a log file: only `run` does.
     """
     writes_log(command::AbstractString) = command == "run"
 
@@ -282,11 +284,35 @@
     end
 
     """
+        case_args(case, refs = references()) -> Vector{String}
+
+    The arguments after the input file in the command of `case`: its `args` in `references.toml`, or none.
+    """
+    case_args(case::AbstractString, refs = references()) = Vector{String}(get(case_table(case, refs), "args", String[]))
+
+    """
+        thin_cube(text) -> String
+
+    The cube file `text` as the harness stores it: its header (two title lines, the atom count with the origin, three
+    axes and the atoms) unchanged, then every 97th value from the first, as printed, one per line.
+    """
+    function thin_cube(text::AbstractString)
+        lines = split(text, '\n')
+        length(lines) > 6 || error("oracle cube: no header")
+        natoms = parse(Int, first(split(lines[3])))
+        counts = [parse(Int, first(split(lines[i]))) for i in 4:6]
+        head = 6 + natoms
+        values = [v for l in Iterators.drop(lines, head) for v in eachsplit(l)]
+        length(values) == prod(counts) || error("oracle cube: $(length(values)) values, the header gives $(prod(counts))")
+        return join([lines[1:head]; values[1:97:end]], '\n') * "\n"
+    end
+
+    """
         run_oracle(case; fallback = false, dir)
             -> NamedTuple{(:log, :stdout, :exitcode, :basis_file, :aux_basis_file)}
 
     Run the oracle on the input of `case` in `references.toml`, written as `<case>.inp` into
-    `dir`, with the case's [`case_command`](@ref). See [`run_oracle_file`](@ref).
+    `dir`, with the case's [`case_command`](@ref) and [`case_args`](@ref). See [`run_oracle_file`](@ref).
 
     Before the run, the case's basis and auxiliary basis ([`case_basis_names`](@ref)) are resolved
     as the oracle resolves them. In the normal mode `dir` defaults to `mktempdir()`,
@@ -317,7 +343,7 @@
                 files = _oracle_files(name, dir, exe)
                 isempty(files) || error("oracle: the fallback run of $case would read $(first(files))")
             end
-            r = run_oracle_file(case * ".inp", case_input(case); dir, command, binary = exe, link_basis = false)
+            r = run_oracle_file(case * ".inp", case_input(case); dir, command, args = case_args(case), binary = exe, link_basis = false)
             return (; r..., basis_file = nothing, aux_basis_file = nothing)
         end
         symlink(oracle_basis_dir(), joinpath(dir, "basis_sets"))
@@ -330,7 +356,7 @@
             return basename(f)
         end
         basis_file, aux_basis_file = files
-        r = run_oracle_file(case * ".inp", case_input(case); dir, command, binary = bin, link_basis = false)
+        r = run_oracle_file(case * ".inp", case_input(case); dir, command, args = case_args(case), binary = bin, link_basis = false)
         return (; r..., basis_file, aux_basis_file)
     end
 
@@ -397,6 +423,27 @@
     """
     total_energy(log::AbstractString) =
         _float(_last_match(r"^  Total Energy:\s+(\S+) Hartree$", log, "Total Energy:")[1])
+
+    """
+        converged_energy(log) -> Float64
+
+    The value of the last `SCF converged in {} iterations  E = {:.12}` line of a restricted run
+    (`scf/scf_cycle.rs:600-601`), nuclear repulsion included. It is the total energy of a run in the gas phase or
+    with the C-PCM; an SMD run adds its surface term to `Total Energy:` only (`scf/scf_cycle.rs:622-627`).
+    """
+    converged_energy(log::AbstractString) =
+        _float(_last_match(r"^SCF converged in \d+ iterations  E = (\S+)$", log, "SCF converged")[1])
+
+    """
+        solvation_energy(log) -> Float64
+
+    The solvation energy ½ q·V (Ha) of the last run in `log`: the `  Solv Energy:` line of a C-PCM run
+    (`runners/context.rs:49`, `{:20.12}`) or the `Electrostatic Energy (ΔG_ENP):` line of an SMD run (`:37`, `{:14.8}`),
+    which leaves the surface term out.
+    """
+    solvation_energy(log::AbstractString) = _float(
+        _last_match(r"^  (?:Solv Energy:|Electrostatic Energy \(ΔG_ENP\):)\s+(\S+) Hartree", log, "Solv Energy:")[1]
+    )
 
     """
         scf_iterations(log) -> Vector{Float64}
@@ -781,7 +828,7 @@
     The name of the extractor that gives the quantity `key`.
     """
     function quantity_extractor(key::AbstractString)
-        key in ("total_energy", "mp2_correlation", "ccsd_correlation", "frequencies", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy") &&
+        key in ("total_energy", "converged_energy", "solvation_energy", "mp2_correlation", "ccsd_correlation", "frequencies", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy") &&
             return String(key)
         key == "fallback_total_energy" && return "total_energy"
         key in ("opt_energy", "opt_gnorm", "opt_first_gnorm") && return "opt_steps"
@@ -804,6 +851,8 @@
     """
     function quantity(case::AbstractString, key::AbstractString, log::AbstractString, stdout::AbstractString, dir::AbstractString)
         key == "total_energy" && return total_energy(log)
+        key == "converged_energy" && return converged_energy(log)
+        key == "solvation_energy" && return solvation_energy(log)
         key == "mp2_correlation" && return mp2_correlation(stdout)
         key == "ccsd_correlation" && return ccsd_correlation(stdout)
         key == "dh_full_mp2" && return dh_full_mp2(log)
@@ -831,12 +880,15 @@
 
     const HEADER = """
     # Oracle reference values. Each [case] table holds an input, its source, the oracle command
-    # that runs it (`run` or `aimext`), the extractors and exports, and the map from each compared
+    # that runs it (`run`, `aimext`, `aimint` or `aimqb`, with `args` after the input file), the extractors and exports, and the map from each compared
     # quantity to its row in tolerances.toml, and optionally a `defects` table of the quantities
     # whose captured value is a known oracle defect; capture.jl writes the extracted values and the
     # SHA-256 of each captured file. Each [gradient] table holds the settings of one run of the
     # timing harness's `g_total` kernel (geometry in Å) and, written by capture_gradients.jl, the
     # gradient and its components (Ha/bohr, atom by atom as [x₁, y₁, z₁, x₂, …]) and the SCF energy.
+    # Each [md] table holds the settings of one `md_total` cell of the speed gate (geometry: `bench/oracle_cases/<xyz>.xyz`)
+    # and, written by capture_gradients.jl from the oracle cache, its frames: energies (Ha), temperatures (K), positions
+    # (bohr) and velocities (bohr per atomic time unit), frame by frame and atom by atom, and the masses (amu).
     # Each [fixture] table holds the settings the oracle echoes for a vendored input file. Rewritten
     # by capture.jl and capture_gradients.jl.
     """
@@ -878,7 +930,7 @@
     Write the references `refs` (the parsed `references.toml`) in the file's fixed form: the
     header, `[meta]`, each `[case]` table with its input as a multiline literal, then its other
     keys and its subtables (`defects`, with [`DEFECTS_COMMENT`](@ref) above it, and `sha256`), then
-    each `[fixture]` table.
+    each `[gradient]`, `[md]` and `[fixture]` table.
     """
     function write_references(io::Base.IO, refs::AbstractDict)
         print(io, HEADER)
@@ -921,6 +973,14 @@
             println(io, "geometry = ", _multiline_literal(t["geometry"]))
             for (k, v) in sort!(collect(t); by = first)
                 k == "geometry" || println(io, _key(k), " = ", _value(v))
+            end
+        end
+        mds = get(refs, "md", Dict{String, Any}())
+        for name in sort!(collect(keys(mds)))
+            println(io)
+            println(io, "[md.", _key(name), "]")
+            for (k, v) in sort!(collect(mds[name]); by = first)
+                println(io, _key(k), " = ", _value(v))
             end
         end
         fixtures = get(refs, "fixture", Dict{String, Any}())

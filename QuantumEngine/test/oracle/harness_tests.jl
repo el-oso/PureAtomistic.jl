@@ -59,6 +59,9 @@ end
             "water_tpss_631g_1e12", "water_pbe_631g_opt_1e10",
             "h2_freeze_atom_opt", "h2_freeze_bond_opt", "water_freeze_angle_opt", "h3_neb_sto3g", "h3_ts_sto3g", "h3_irc_sto3g",
             "h2_rhf_sto3g_freq", "water_rhf_sto3g_freq", "water_rhf_sto3g_spectroscopy",
+            "water_rhf_631g_pcm_1e10", "water_rhf_631g_pcm302_1e10", "oh_uhf_631g_pcm_1e10", "water_pbe_631g_pcm_1e10",
+            "water_rhf_631g_smd_1e10", "water_rhf_sto3g_pcm_freq", "water_rhf_631g_aimqb", "benzene_rhf_sto3g_aimqb",
+            "water_dimer_rhf_sto3g_aimqb", "water_rhf_631g_cube",
         ]
     )
     @testset "$case" for case in names
@@ -83,9 +86,10 @@ end
     # A fallback case also stores the energy of its run without basis files.
     @test OracleHarness.captured_quantities("fallback_self_check") == ["fallback_total_energy", "total_energy"]
     @test OracleHarness.quantity_extractor("fallback_total_energy") == "total_energy"
-    # The critical-point report comes from the `aimext` command; every other case is a `run`.
-    @test [OracleHarness.case_command(c) for c in names] == [c == "h2_qtaim" ? "aimext" : "run" for c in names]
-    @test !OracleHarness.writes_log("aimext") && OracleHarness.writes_log("run")
+    # The density analyses come from the `aimext` and `aimqb` commands; every other case is a `run`.
+    @test [OracleHarness.case_command(c) for c in names] == [c == "h2_qtaim" ? "aimext" : endswith(c, "_aimqb") ? "aimqb" : "run" for c in names]
+    @test OracleHarness.case_args("water_rhf_631g_aimqb") == ["--resolution", "0.15"] && isempty(OracleHarness.case_args("h2_qtaim"))
+    @test !any(OracleHarness.writes_log, ("aimext", "aimint", "aimqb")) && OracleHarness.writes_log("run")
 end
 
 @testitem "harness: references.toml is in the writer's form" setup = [OracleHarness] begin
@@ -155,7 +159,13 @@ end
         m = collect(eachmatch(r"^SCF converged in \d+ iterations  E = (\S+)$"m, log))
         isempty(m) && continue
         occursin(r"^  Total Energy:"m, log) || continue
-        @test parse(Float64, last(m)[1]) == total_energy(log)
+        # The SMD run adds its surface term to the total only: the printed term, to half its last digit.
+        cds = match(r"^  Non-electrostatic Energy \(G_CDS\):\s+(\S+) Hartree"m, log)
+        if isnothing(cds)
+            @test parse(Float64, last(m)[1]) == total_energy(log)
+        else
+            @test abs(total_energy(log) - parse(Float64, last(m)[1]) - parse(Float64, cds[1])) <= 5.1e-9
+        end
     end
     input = case_table("water_pbe_631g")["input"]
     Z = Dict("O" => 8, "H" => 1)
@@ -183,6 +193,31 @@ end
     for (rel, _) in OracleHarness.FIXTURE_FILES
         @test file_sha256(OracleHarness.fixture_stdout(rel)) == OracleHarness.references()["fixture"][rel]["sha256"]
     end
+end
+
+# A cache entry with made-up frames, in the form `oracle_gate.jl` writes: `capture_md!` finds the entry by the
+# table's settings and stores its frames.
+@testitem "harness: dynamics frames from the cache" setup = [OracleHarness] begin
+    module MDCapture
+    include(joinpath(@__DIR__, "oracle", "capture_gradients.jl"))
+    end
+    commit = "8"^40
+    entry(threads, thermostat, e) = """
+    {"key":{"oracle_commit":"$commit","build":"release","case":"h2","threads":$threads,"kernel":"md_total","basis":"sto-3g","scf_convergence":1.0E-10,"md_thermostat":"$thermostat","md_steps":2,"md_temperature":0.0,"md_tau":20.0,"md_dt":0.5},
+     "lines":[{"arm":"oracle","nao":2},{"kernel":"md_total","count":2,"energies":[$e, -1.5],"temperatures":[0e0, 1.25e1],"positions":[0,0,-1,0,0,1,0,0,-1.5,0,0,1.5],"velocities":[0,0,0,0,0,0,0,0,-1e-3,0,0,1e-3],"masses":[1.007825, 1.007825]}]}
+    """
+    cache = mktempdir()
+    write(joinpath(cache, "a.json"), entry(1, "nve", -1.25))
+    write(joinpath(cache, "b.json"), entry(4, "nve", -2.25))
+    write(joinpath(cache, "c.json"), entry(1, "nhc", -3.25))
+    t = Dict{String, Any}("xyz" => "h2", "basis" => "sto-3g", "thermostat" => "nve", "steps" => 2, "temperature" => 0.0, "tau" => 20.0, "dt" => 0.5, "scf_convergence" => 1.0e-10)
+    refs = Dict{String, Any}("md" => Dict{String, Any}("x" => t))
+    MDCapture.capture_md!(refs, "x", commit; cache)
+    @test t["energies"] == [-1.25, -1.5] && t["temperatures"] == [0.0, 12.5]
+    @test t["positions"][7:12] == [0, 0, -1.5, 0, 0, 1.5] && t["velocities"][9] == -1.0e-3 && t["masses"] == [1.007825, 1.007825]
+    @test occursin("[md.x]\nbasis = \"sto-3g\"\ndt = 0.5\n", sprint(OracleHarness.write_references, refs))
+    t["dt"] = 0.25
+    @test_throws "0 cache entries of md_total match md.x" MDCapture.capture_md!(refs, "x", commit; cache)
 end
 
 @testitem "harness: missing tolerance" setup = [OracleHarness] begin
@@ -230,7 +265,7 @@ end
         @test_throws "oracle: QUANTUM_ENGINE_ORACLE_BASIS (the oracle's basis_sets directory) is not set" OracleHarness.oracle_basis_dir()
         @test_throws "oracle: QUANTUM_ENGINE_ORACLE (the oracle binary) is not set" OracleHarness.run_oracle("h2_opt")
         @test_throws "oracle: QUANTUM_ENGINE_ORACLE (the oracle binary) is not set" OracleHarness.run_oracle("h2_qtaim")
-        @test_throws "oracle: unknown command `qtaim`; expected one of run, aimext" OracleHarness.run_oracle_file("h2.inp", ""; command = "qtaim")
+        @test_throws "oracle: unknown command `qtaim`; expected one of run, aimext, aimint, aimqb" OracleHarness.run_oracle_file("h2.inp", ""; command = "qtaim")
     end
     withenv("QUANTUM_ENGINE_ORACLE_BASIS" => joinpath(mktempdir(), "absent")) do
         @test_throws "oracle: QUANTUM_ENGINE_ORACLE_BASIS is not a directory" OracleHarness.oracle_basis_dir()
@@ -254,6 +289,23 @@ end
     @test H.total_energy(log) == -76.25
     @test H.scf_iterations(log) == [-75.5]
     @test H.scf_iterations("UHF iter   2  E = " * fmt_fixed(-1.5, 18, 12) * "  ΔE = 1.000e-3") == [-1.5]
+    @test H.converged_energy(log) == -85.123456789012
+    # runners/context.rs:49 and :37-38: the C-PCM line, and of an SMD report the electrostatic line.
+    @test H.solvation_energy("  Solv Energy:   " * fmt_fixed(-0.0123456789012, 20, 12) * " Hartree") == -0.012345678901
+    smd = "  Electrostatic Energy (ΔG_ENP):     " * fmt_fixed(-0.0125, 14, 8) * " Hartree (" * fmt_fixed(-7.8439, 10, 4) * " kcal/mol)\n" *
+        "  Non-electrostatic Energy (G_CDS):  " * fmt_fixed(0.002, 14, 8) * " Hartree (" * fmt_fixed(1.255, 10, 4) * " kcal/mol)"
+    @test H.solvation_energy(smd) == -0.0125
+    @test_throws "oracle log: no `Solv Energy:` line" H.solvation_energy(log)
+    # io/cube.rs:45-80: the header is kept, then values 1, 98, … of the 5 × 5 × 5 grid.
+    data = [fmt_exp(i / 7, 5; width = 13) for i in 1:125]
+    head = [
+        "Generated by Quantum Engine", "Electron Density", "    1     0.000000     0.000000     0.000000",
+        "    5     1.000000     0.000000     0.000000", "    5     0.000000     1.000000     0.000000", "    5     0.000000     0.000000     1.000000",
+        "    8     8.000000     0.000000     0.000000     0.000000",
+    ]
+    cube = join([head; [join(run, " ") * " " for run in Iterators.partition(data, 5)]], '\n') * "\n"
+    @test split(chomp(H.thin_cube(cube)), '\n') == [head; strip.(data[[1, 98]])]
+    @test_throws "oracle cube: 120 values, the header gives 125" H.thin_cube(join([head; data[1:120]], '\n'))
     # io/writer.rs:56.
     opt = "[OPT] Step   0: E = " * fmt_fixed(-1.1, 17, 10) * " |grad| = 2.500e-4\n" *
         "[OPT] Step   1: E = " * fmt_fixed(-1.2, 17, 10) * " |grad| = 1.000e-5"

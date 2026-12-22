@@ -5,9 +5,9 @@
 #     julia --project=QuantumEngine/test QuantumEngine/test/oracle/capture.jl [--fixtures] <case>...
 #
 # Each <case> names a [case] table of references.toml. The script runs the oracle command the case
-# names (`run`, or `aimext` for the critical-point report) on its input and writes
+# names (`run`, or `aimext`, `aimint` or `aimqb` for the density analyses, with its `args`) on its input and writes
 # captured/<case>.stdout, captured/<case>.log when the command writes a log, and the files the case
-# exports (`<case>.<ext>`, read from `<case>.<ext>` or, as `run irc` names them, `<case>_<ext>`), with the lines that name local paths rewritten and the timing lines removed. It stores in
+# exports (`<case>.<ext>`, read from `<case>.<ext>` or, as `run irc` names them, `<case>_<ext>`), with the lines that name local paths rewritten and the timing lines removed; an exported cube file is stored as its header and every 97th value. It stores in
 # references.toml the extracted quantities (the compared ones and the known oracle defects), the
 # basenames of the basis files the oracle reads for the case (`basis_file`, and `aux_basis_file`
 # when it builds an auxiliary basis), the SHA-256 of each captured file and the oracle commit. A
@@ -77,7 +77,9 @@ function capture_case!(refs, case)
         isfile(src) || (src = joinpath(dir, case * "_" * ext))
         isfile(src) || error("capture: the oracle run of $case wrote no $case.$ext")
         dst = OracleHarness.captured(case * "." * ext)
-        write(dst, OracleHarness.scrub(read(src, String), case * ".inp", dir))
+        text = read(src, String)
+        ext == "cube" && (text = OracleHarness.thin_cube(text))
+        write(dst, OracleHarness.scrub(text, case * ".inp", dir))
         hashes[ext] = OracleHarness.file_sha256(dst)
     end
     fallback = get(t, "fallback", false) === true
