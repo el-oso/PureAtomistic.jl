@@ -11,7 +11,7 @@ for ref in "$before" "$after" "$before" "$after"; do
     git -C "$root" worktree add -q --detach "$dir" "$ref" || exit 2
     out=$(cd "$dir" && julia --project=QuantumEngine/test -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()' 2>&1 \
         && QUANTUMENGINE_ALL_TESTS=1 QUANTUMENGINE_CHECKS=1 QUANTUMENGINE_TEST_FILES="$file" \
-        julia -t 2 --check-bounds=yes --project=QuantumEngine/test QuantumEngine/test/runtests.jl 2>&1)
+        julia -t 2 --project=QuantumEngine/test QuantumEngine/test/runtests.jl 2>&1)
     rc=$?
     line=$(grep -o 'of which [0-9.]* s run time and [0-9.]* s compile time' <<< "$out")
     [[ $line == "of which 0.0 s run time and 0.0 s"* ]] && line=

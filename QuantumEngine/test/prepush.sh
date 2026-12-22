@@ -20,4 +20,4 @@ export QUANTUMENGINE_TEST_ITEMS="$(printf '%s\n' \
     "mutation entries: each find occurs exactly once" \
     "every test file with an item is in a shard" \
     "$@")"
-exec julia -t 2 --check-bounds=yes --project=QuantumEngine/test QuantumEngine/test/runtests.jl
+exec julia -t 2 --project=QuantumEngine/test QuantumEngine/test/runtests.jl

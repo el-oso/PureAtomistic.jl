@@ -141,7 +141,7 @@
     const SHAPE = Dict{Tuple{Int, Int}, Any}()
 
     # In a child process started with `--check-bounds=auto` and `--code-coverage=none`, the settings
-    # of a normal session (the suite's `--check-bounds=yes` keeps bounds checks that stop
+    # of a normal session (`--check-bounds=yes` keeps bounds checks that stop
     # vectorization, and coverage adds a counter update to every loop body), for every cell on the
     # bench's points (of the functionals `FUNCTIONALS[part:parts:end]`): whether the outputs of `xc_evaluate!` with `Array` inputs (the dense loop)
     # and with views of them (the checked loop) are `isequal`, at POINTS and at each n of SMALL; the

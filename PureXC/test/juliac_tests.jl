@@ -23,7 +23,7 @@
     ref, out = joinpath(dir, "ref.bin"), joinpath(dir, "bin.bin")
     entry = joinpath(root, "juliac", "entry.jl")
     # The reference runs with the executable's bounds-check setting: the vectorized pair sums of the VV10
-    # term associate differently under `--check-bounds=yes`, which the test suite passes to its workers.
+    # term associate differently under `--check-bounds=yes`, which the nightly full-suite job passes to its workers.
     @test withenv(() -> success(`$(Base.julia_cmd()) --startup-file=no --check-bounds=auto --project=$root $entry $ref`), env...)
     errf, outf = joinpath(dir, "stderr.txt"), joinpath(dir, "stdout.txt")
     # 64 points: 6 restricted fields of one row and 21 polarized rows, in Float64, for each of `pbe()`,

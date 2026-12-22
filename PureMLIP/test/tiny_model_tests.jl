@@ -8,6 +8,8 @@
     @test isfinite(r.energy) && all(isfinite, r.forces)
     @test any(!iszero, r.forces)
     @test m.z_table == [1, 29] && m.C == 2 && m.r_max == 6.0
+    # The calls of the precompile workload, run here so that they are tested and counted.
+    @test PureMLIP._precompile_workload() === nothing
     h = 1.0e-5
     function fd(a, d)
         Pp = copy(P); Pp[d, a] += h

@@ -1,6 +1,6 @@
 @testitem "array loop vectorizes" begin
     # The IR comes from a child process started with `--check-bounds=auto` and `--code-coverage=none`,
-    # the settings of a normal session: the suite runs under `--check-bounds=yes`, which keeps every
+    # the settings of a normal session: `--check-bounds=yes` keeps every
     # bounds check, and under coverage a counter update in the loop body; either prevents the
     # vectorization this item checks.
     script = """

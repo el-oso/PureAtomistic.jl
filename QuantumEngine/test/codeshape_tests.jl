@@ -87,7 +87,7 @@
     const SHAPE = Dict{Bool, Any}()
 
     # In a child process started with `--check-bounds=auto` and `--code-coverage=none`, the settings
-    # of a normal session (the suite's `--check-bounds=yes` keeps bounds checks that stop
+    # of a normal session (`--check-bounds=yes` keeps bounds checks that stop
     # vectorization, and coverage adds a counter update to every loop body): the optimized LLVM IR
     # and the native code in AT&T syntax of each kernel of `KERNELS` whose `package` is `package`, for
     # its argument types, written to `dir`. The child loads QuantumEngine only when `package` is true.
