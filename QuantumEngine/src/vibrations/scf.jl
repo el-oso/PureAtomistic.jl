@@ -133,7 +133,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     P = _total(scf.density)
     H = zeros(T, n3, n3)
     nuclear_repulsion_hessian!(H, mol)
-    foreach(d3 -> dispersion_hessian!(H, D3Workspace{T}(mol), d3, mol), ev.dispersion)
+    foreach(d3 -> dispersion_hessian!(H, D3Workspace{T}(mol; hessian = true), d3, mol), ev.dispersion)
     one_electron_hessian_contract!(H, HessianWorkspace(bs), bs, mol, P, _weighted_total(scf))
     ax = exact_exchange(builder)
     eng = MDEngine(bs)

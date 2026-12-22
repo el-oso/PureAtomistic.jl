@@ -48,10 +48,10 @@ end
 end
 
 """
-    D3Workspace{S}(mol::Molecule)
+    D3Workspace{S}(mol::Molecule; hessian = false)
 
-The buffers of [`dispersion_energy!`](@ref), [`dispersion_gradient!`](@ref) and [`dispersion_hessian!`](@ref) for the atoms of `mol`, a few numbers per atom, with the reference data of
-their elements in the type of the parameters. `S` is the number type of the calculation, `Float64` or `Float32`. After a call `ws.coordination` holds the coordination numbers and
+The buffers of [`dispersion_energy!`](@ref), [`dispersion_gradient!`](@ref) and [`dispersion_hessian!`](@ref) for the atoms of `mol`, a few numbers per atom and element of the
+molecule and one per pair of atoms, with the reference data of their elements in the type of the parameters. `hessian = true` adds the buffers that `dispersion_hessian!` needs. `S` is the number type of the calculation, `Float64` or `Float32`. After an energy or a gradient `ws.coordination` holds the coordination numbers and
 `ws.energies` the energy per atom, half of each pair's (Ha).
 
 Ghost atoms take no part. Throws an `ArgumentError` naming an element above radon, for which there are no reference data.
@@ -60,22 +60,29 @@ struct D3Workspace{S <: Real, T <: AbstractFloat}
     Z::Vector{Int}                                      # 0 for a ghost
     first::Vector{Int}                                  # the first reference atom of the element among all
     count::Vector{Int}                                  # the number of its reference atoms
+    kind::Vector{Int}                                   # the number of the element in `elements`
+    elements::Vector{Int}                               # the elements of the molecule, each once
     references::Vector{NTuple{_MAX_REFERENCES, T}}      # their coordination numbers
     root::Vector{T}                                     # √√(C8/C6) of the pair with itself: `√(C8/C6)` of a pair is the product of two
     radii::Vector{T}
     positions::Vector{SVector{3, S}}
     coordination::Vector{S}
-    weights::Matrix{S}                                  # reference atom × atom
-    slopes::Matrix{S}                                   # their derivatives in the coordination number
+    weights::Vector{SVector{_MAX_REFERENCES, S}}        # of the reference atoms of each atom, 0 beyond their number
+    slopes::Vector{SVector{_MAX_REFERENCES, S}}         # their derivatives in the coordination number
+    c6::Matrix{SVector{_MAX_REFERENCES, S}}             # element × atom `j`: `Σ_l w_l C6_kl` for the reference atoms `k` of the element
+    c6_slopes::Matrix{SVector{_MAX_REFERENCES, S}}      # the same with the derivatives of the weights of `j`
     pull::Vector{S}                                     # ∂E/∂CN
+    neighbor_slopes::Vector{S}                          # of each pair `j < i`, in the order of the loops: the derivative of its term in the coordination numbers over the distance
     energies::Vector{S}
-    series::Vector{D3Workspace{Taylor{1, 1, 1, T, 2}, T}}   # one element, for the Hessian; none in it
+    series::Vector{D3Workspace{Taylor{1, 1, 1, T, 2}, T}}   # one element for the Hessian, or none
     G::Matrix{S}
 end
 
-function D3Workspace{S}(mol::Molecule) where {S <: AbstractFloat}
-    inner = _d3_workspace(Taylor{1, 1, 1, S, 2}, mol, D3Workspace{Taylor{1, 1, 1, S, 2}, S}[])
-    return _d3_workspace(S, mol, [inner])
+function D3Workspace{S}(mol::Molecule; hessian::Bool = false) where {S <: AbstractFloat}
+    R = Taylor{1, 1, 1, S, 2}
+    series = D3Workspace{R, S}[]
+    hessian && push!(series, _d3_workspace(R, mol, D3Workspace{R, S}[]))
+    return _d3_workspace(S, mol, series)
 end
 
 """
@@ -106,9 +113,13 @@ function _d3_workspace(::Type{S}, mol::Molecule, series) where {S}
         root[i] = sqrt(sqrt(3 * sqrt(sqrt(a.Z) * D3_R4R2[a.Z] / 2) * sqrt(sqrt(a.Z) * D3_R4R2[a.Z] / 2)))
         radii[i] = 4 * D3_COVALENT_RADII[a.Z] * ANGSTROM_TO_BOHR / 3
     end
+    elements = sort!(unique(filter(!iszero, Z)))
+    kind = [iszero(z) ? 0 : searchsortedfirst(elements, z) for z in Z]
+    V = SVector{_MAX_REFERENCES, S}
     return D3Workspace{S, T}(
-        Z, first, count, references, root, radii, zeros(SVector{3, S}, n), zeros(S, n), zeros(S, _MAX_REFERENCES, n), zeros(S, _MAX_REFERENCES, n),
-        zeros(S, n), zeros(S, n), series, zeros(S, 3, n),
+        Z, first, count, kind, elements, references, root, radii, zeros(SVector{3, S}, n), zeros(S, n), zeros(V, n), zeros(V, n),
+        zeros(V, length(elements), n), zeros(V, length(elements), n),
+        zeros(S, n), zeros(S, n * (n - 1) ÷ 2), zeros(S, n), series, zeros(S, 3, n),
     )
 end
 
@@ -131,13 +142,20 @@ end
     return d, sqrt(r2)
 end
 
-# The coordination numbers at the loaded positions.
-function _coordination!(ws::D3Workspace{S}) where {S}
+# The coordination numbers at the loaded positions and, with `slopes`, the derivatives of the terms of every pair.
+function _coordination!(ws::D3Workspace{S}, slopes::Bool) where {S}
     fill!(ws.coordination, zero(S))
+    pair = 0
     for i in eachindex(ws.Z), j in 1:(i - 1)
+        pair += 1
         (iszero(ws.Z[i]) || iszero(ws.Z[j])) && continue
         _, r = _separation(ws, i, j)
-        c = _neighbor(r, ws.radii[i] + ws.radii[j])
+        if slopes
+            c, slope = _value_slope(_neighbor, r, ws.radii[i] + ws.radii[j])
+            ws.neighbor_slopes[pair] = slope / r
+        else
+            c = _neighbor(r, ws.radii[i] + ws.radii[j])
+        end
         ws.coordination[i] += c
         ws.coordination[j] += c
     end
@@ -155,14 +173,9 @@ function _weights!(ws::D3Workspace{S, T}, slopes::Bool) where {S, T}
         end
         if slopes
             w = _value_slope(_reference_weights, x, m, references, d0)
-            for k in 1:_MAX_REFERENCES
-                ws.weights[k, i], ws.slopes[k, i] = w[k]
-            end
+            ws.weights[i], ws.slopes[i] = SVector(map(first, w)), SVector(map(last, w))
         else
-            v = _reference_weights(x, m, references, d0)
-            for k in 1:_MAX_REFERENCES
-                ws.weights[k, i] = v[k]
-            end
+            ws.weights[i] = SVector(_reference_weights(x, m, references, d0))
         end
     end
     return nothing
@@ -171,36 +184,43 @@ end
 # C6 of the reference atoms `p` and `q`, counted over all elements.
 @inline _reference_c6(::Type{T}, p::Int, q::Int) where {T} = T(_C6[q, p])
 
-# C6 of the pair.
-@inline function _pair_c6_value(ws::D3Workspace{S, T}, i::Int, j::Int) where {S, T}
-    p0, q0 = ws.first[i] - 1, ws.first[j] - 1
-    c6 = zero(S)
-    for k in 1:ws.count[i]
-        row = zero(S)
-        for l in 1:ws.count[j]
-            row += _reference_c6(T, p0 + k, q0 + l) * ws.weights[l, j]
+# `Σ_l v_l C6_kl` over the reference atoms `l` of atom `j`, for each reference atom `k` of the element `z`.
+@inline function _contract_c6(ws::D3Workspace{S, T}, z::Int, j::Int, v::SVector{_MAX_REFERENCES, S}) where {S, T}
+    p0, q0, m = _FIRST_REFERENCE[z] - 1, ws.first[j] - 1, D3_COUNTS[z]
+    return SVector(
+        ntuple(Val(_MAX_REFERENCES)) do k
+            c = zero(S)
+            if k <= m
+                for l in 1:ws.count[j]
+                    c += _reference_c6(T, p0 + k, q0 + l) * v[l]
+                end
+            end
+            c
         end
-        c6 += ws.weights[k, i] * row
-    end
-    return c6
+    )
 end
 
-# C6 of the pair and its derivatives in the two coordination numbers.
-@inline function _pair_c6(ws::D3Workspace{S, T}, i::Int, j::Int) where {S, T}
-    p0, q0 = ws.first[i] - 1, ws.first[j] - 1
-    c6 = di = dj = zero(S)
-    for k in 1:ws.count[i]
-        row = slope = zero(S)
-        for l in 1:ws.count[j]
-            c = _reference_c6(T, p0 + k, q0 + l)
-            row += c * ws.weights[l, j]
-            slope += c * ws.slopes[l, j]
+# The table of C6 against the weights of every atom, for the elements of the molecule: with it C6 of a pair is one product of two short vectors.
+function _contract_table!(ws::D3Workspace, slopes::Bool)
+    for j in eachindex(ws.Z)
+        iszero(ws.Z[j]) && continue
+        for (e, z) in pairs(ws.elements)
+            ws.c6[e, j] = _contract_c6(ws, z, j, ws.weights[j])
+            slopes && (ws.c6_slopes[e, j] = _contract_c6(ws, z, j, ws.slopes[j]))
         end
-        c6 += ws.weights[k, i] * row
-        di += ws.slopes[k, i] * row
-        dj += ws.weights[k, i] * slope
     end
-    return c6, di, dj
+    return nothing
+end
+
+@inline _product(a::SVector{_MAX_REFERENCES}, b::SVector{_MAX_REFERENCES}) = +(ntuple(k -> a[k] * b[k], Val(_MAX_REFERENCES))...)
+
+# C6 of the pair.
+@inline _pair_c6_value(ws::D3Workspace, i::Int, j::Int) = _product(ws.weights[i], ws.c6[ws.kind[i], j])
+
+# C6 of the pair and its derivatives in the two coordination numbers.
+@inline function _pair_c6(ws::D3Workspace, i::Int, j::Int)
+    c6 = ws.c6[ws.kind[i], j]
+    return _product(ws.weights[i], c6), _product(ws.slopes[i], c6), _product(ws.weights[i], ws.c6_slopes[ws.kind[i], j])
 end
 
 # The arguments of `_damped` for the pair.
@@ -215,8 +235,9 @@ end
 
 # The energy of the loaded positions; with `G` also its gradient, added to `G`.
 function _dispersion!(G::Union{Nothing, AbstractMatrix}, ws::D3Workspace{S}, d3::D3BJ) where {S}
-    _coordination!(ws)
+    _coordination!(ws, !isnothing(G))
     _weights!(ws, !isnothing(G))
+    _contract_table!(ws, !isnothing(G))
     fill!(ws.energies, zero(S))
     fill!(ws.pull, zero(S))
     for i in eachindex(ws.Z), j in 1:(i - 1)
@@ -239,11 +260,11 @@ function _dispersion!(G::Union{Nothing, AbstractMatrix}, ws::D3Workspace{S}, d3:
     end
     # `∂E/∂CN` of every atom is complete, so the coordination numbers take one more sweep over the pairs.
     if !isnothing(G)
+        pair = 0
         for i in eachindex(ws.Z), j in 1:(i - 1)
+            pair += 1
             (iszero(ws.Z[i]) || iszero(ws.Z[j])) && continue
-            d, r = _separation(ws, i, j)
-            _, slope = _value_slope(_neighbor, r, ws.radii[i] + ws.radii[j])
-            _add_force!(G, i, j, (ws.pull[i] + ws.pull[j]) * slope / r, d)
+            _add_force!(G, i, j, (ws.pull[i] + ws.pull[j]) * ws.neighbor_slopes[pair], ws.positions[i] - ws.positions[j])
         end
     end
     E = zero(S)
@@ -301,11 +322,13 @@ end
     dispersion_hessian!(H, ws::D3Workspace{S}, d3::D3BJ{S}, mol) -> H
 
 Add the second derivatives of the D3(BJ) energy to `H` (`3N × 3N`, Ha/bohr², indexed through its axes; coordinate `3(a − 1) + k` is component `k` of
-atom `a`): column `x` is the gradient on positions that carry a first-order Taylor series along the coordinate `x`. Allocates nothing. Errors as for [`dispersion_gradient!`](@ref).
+atom `a`): column `x` is the gradient on positions that carry a first-order Taylor series along the coordinate `x`. Allocates nothing. `ws` is made
+with `hessian = true`, another throws an `ArgumentError`. Errors as for [`dispersion_gradient!`](@ref).
 """
 function dispersion_hessian!(H::AbstractMatrix, ws::D3Workspace{S}, d3::D3BJ{S}, mol::Molecule) where {S <: AbstractFloat}
     n3 = 3 * length(ws.Z)
     size(H) == (n3, n3) || throw(DimensionMismatch(@msg("dispersion: H must be $(n3) × $(n3), got $(size(H, 1)) × $(size(H, 2))")))
+    isempty(ws.series) && throw(ArgumentError("dispersion: the Hessian needs a D3Workspace made with hessian = true"))
     _load_positions!(ws, mol)
     series = ws.series[1]
     o1, o2 = firstindex(H, 1) - 1, firstindex(H, 2) - 1

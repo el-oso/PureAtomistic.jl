@@ -4116,7 +4116,7 @@ function dispersion_run(::Type{T}, water) where {T}
     D.d3_parameters(:hf)
     D.D3BJ(1, 0.5, 0.25f0, 4)
     n = length(mol.atoms)
-    ws = D.D3Workspace{T}(mol)
+    ws = D.D3Workspace{T}(mol; hessian = true)
     D.dispersion_energy(d3, mol)
     D.dispersion_energy!(ws, d3, mol)
     for (G, H) in ((zeros(T, 3, n), zeros(T, 3n, 3n)), (view(zeros(T, 3, n), :, :), view(zeros(T, 3n, 3n), :, :)))
