@@ -366,3 +366,133 @@ end
         atomic_number(Int),
     )
 end
+
+@testmodule RotationFixtures begin
+    using PureAtomistic.Systems
+
+    # An isolated molecule with a zero cell, from positions (Å) and masses (amu), and reproducible velocities.
+    function molecule(::Type{T}, x, m) where {T}
+        n = length(m)
+        v = [0.01 * sin(1.3 * i + 0.7 * j^2) for i in 1:3, j in 1:n]
+        return System{T}(reshape(T.(x), 3, n), T.(v), T.(m), fill(1, n), zeros(T, 3, 3))
+    end
+    water(::Type{T}) where {T} = molecule(T, [0.0 0.0 0.0; 0.0 0.7572 -0.7572; 0.1173 -0.4692 -0.4692] .+ [1.0, -2.0, 0.5], [15.9949, 1.00783, 1.00783])
+
+    # Linear and angular momentum about the center of mass with the sums that scale their rounding errors:
+    # Σ m|v| and Σ m|r||v| of the velocities `v0`.
+    function momenta(sys, v0)
+        X, V, m = Float64.(sys.positions), Float64.(sys.velocities), Float64.(sys.masses)
+        R = X * m ./ sum(m)
+        L, P = zeros(3), zeros(3)
+        sp, sl = 0.0, 0.0
+        for a in eachindex(m)
+            x, v = X[:, a] - R, V[:, a]
+            P .+= m[a] .* v
+            L .+= m[a] .* [x[2] * v[3] - x[3] * v[2], x[3] * v[1] - x[1] * v[3], x[1] * v[2] - x[2] * v[1]]
+            speed = sqrt(sum(abs2, Float64.(v0[:, a])))
+            sp += m[a] * speed
+            sl += m[a] * sqrt(sum(abs2, x)) * speed
+        end
+        return maximum(abs, P), maximum(abs, L), sp, sl
+    end
+end
+
+@testitem "remove_rotation!: water" setup = [RotationFixtures] begin
+    using PureAtomistic.Systems
+    using OffsetArrays
+    F = RotationFixtures
+    for T in (Float64, Float32)
+        sys = F.water(T)
+        v0 = copy(sys.velocities)
+        p0 = total_momentum(sys)
+        @test F.momenta(sys, v0)[2] > 1.0e-3
+        @test remove_rotation!(sys) === sys
+        P, L, sp, sl = F.momenta(sys, v0)
+        @test L <= 64 * eps(T) * sl
+        # The total momentum is not touched.
+        @test all(abs.(total_momentum(sys) .- p0) .<= 64 * eps(T) * sp)
+        # The distances change at the same rates: the change is a rigid rotation.
+        X = Float64.(sys.positions)
+        dv = Float64.(sys.velocities .- v0)
+        for (i, j) in ((1, 2), (1, 3), (2, 3))
+            @test abs(sum((X[:, i] - X[:, j]) .* (dv[:, i] - dv[:, j]))) <= 64 * eps(T) * maximum(abs, v0)
+        end
+        v1 = copy(sys.velocities)
+        remove_rotation!(sys)
+        @test maximum(abs, sys.velocities .- v1) <= 64 * eps(T) * maximum(abs, v0)
+        # Any axes.
+        off = System{T}(OffsetArray(copy(F.water(T).positions), 2, -4), OffsetArray(copy(v0), 2, -4), OffsetArray(copy(sys.masses), -4), OffsetArray(copy(sys.species), -4), sys.cell)
+        remove_rotation!(off)
+        @test collect(off.velocities) == v1
+    end
+end
+
+@testitem "remove_rotation!: linear" setup = [RotationFixtures] begin
+    using PureAtomistic.Systems
+    F = RotationFixtures
+    diagonal = [1.0, 1.0, 1.0] ./ sqrt(3)
+    for T in (Float64, Float32), axis in ([0.0, 0.0, 1.0], diagonal), (z, m) in (([-0.37, 0.37], [1.00783, 1.00783]), ([0.0, -1.16, 1.16], [12.0, 15.9949, 15.9949]))
+        sys = F.molecule(T, axis .* z' .+ [0.3, 0.2, -0.1], m)
+        v0 = copy(sys.velocities)
+        remove_rotation!(sys)
+        @test all(isfinite, sys.velocities)
+        P, L, sp, sl = F.momenta(sys, v0)
+        @test L <= 64 * eps(T) * sl
+        # The stretching velocities stay.
+        for i in 2:length(m)
+            stretch(v) = sum(axis .* (Float64.(v[:, i]) - Float64.(v[:, 1])))
+            @test abs(stretch(sys.velocities) - stretch(v0)) <= 64 * eps(T) * maximum(abs, v0)
+        end
+    end
+end
+
+@testitem "remove_rotation!: points and bent chains" setup = [RotationFixtures] begin
+    using PureAtomistic.Systems, Random
+    F = RotationFixtures
+    # One atom, or atoms at one point, anywhere: the rounded center of mass need not be the position.
+    rng = Xoshiro(4)
+    for T in (Float64, Float32), n in (1, 3), _ in 1:200
+        x = 20 .* rand(rng, 3) .- 10
+        sys = F.molecule(T, repeat(x, 1, n), 1 .+ 200 .* rand(rng, n))
+        v0 = copy(sys.velocities)
+        remove_rotation!(sys)
+        @test sys.velocities == v0
+    end
+    # CO2 bent by `θ`, across the threshold of the linear solution: the angular momentum left is that about
+    # the axis, whose lever arm is `θ`.
+    for θ in (1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1)
+        sys = F.molecule(Float64, [0.0 1.16 * sin(θ) 1.16 * sin(θ); 0.0 0.0 0.0; 0.0 -1.16 * cos(θ) 1.16 * cos(θ)], [12.0, 15.9949, 15.9949])
+        v0 = copy(sys.velocities)
+        remove_rotation!(sys)
+        @test all(isfinite, sys.velocities)
+        P, L, sp, sl = F.momenta(sys, v0)
+        @test L <= 1.0e-4 * sl
+    end
+end
+
+@testitem "maxwell_boltzmann!: rotation removed" setup = [RotationFixtures] begin
+    using PureAtomistic.Systems, Random
+    F = RotationFixtures
+    for T in (Float64, Float32)
+        h2 = F.molecule(T, [0.0 0.0; 0.0 0.0; -0.37 0.37], [1.00783, 1.00783])
+        maxwell_boltzmann!(h2, 300, Xoshiro(3); remove_com = false, remove_rotation = true)
+        @test temperature(h2; dof = 4) ≈ 300 rtol = 16 * eps(T)
+        for (sys, dof) in ((F.water(T), 3), (h2, 1))
+            maxwell_boltzmann!(sys, 300, Xoshiro(3); remove_rotation = true)
+            @test temperature(sys; dof) ≈ 300 rtol = 16 * eps(T)
+            P, L, sp, sl = F.momenta(sys, sys.velocities)
+            @test P <= 64 * eps(T) * sp
+            # The error of the removal scales with the velocities before it, and the rescaling to 300 K
+            # enlarges it with them; the factor 16 covers both.
+            @test L <= 1024 * eps(T) * sl
+        end
+    end
+    # Rotation without the momentum of the center of mass, and one atom, which has no rotation.
+    sys = F.water(Float64)
+    maxwell_boltzmann!(sys, 300, Xoshiro(3); remove_com = false, remove_rotation = true)
+    @test temperature(sys; dof = 6) ≈ 300 rtol = 16 * eps()
+    atom = F.molecule(Float64, [0.0, 0.0, 0.0], [39.948])
+    maxwell_boltzmann!(atom, 300, Xoshiro(3); remove_com = false, remove_rotation = true)
+    @test temperature(atom; dof = 3) ≈ 300 rtol = 16 * eps()
+    @test_throws "pureatomistic: temperature needs at least one degree of freedom" maxwell_boltzmann!(atom, 300, Xoshiro(3); remove_rotation = true)
+end

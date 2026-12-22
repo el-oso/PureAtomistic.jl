@@ -6,7 +6,8 @@ using ..Potentials: AbstractPotential, prepare!, energy_forces!
 using StrictMode: @strict_policy
 using TypeContracts: @contract, @verify, Self
 
-export AbstractThermostat, LangevinBAOAB, BussiThermostat, thermostat_step!, randgamma
+export AbstractThermostat, LangevinBAOAB, BussiThermostat, BerendsenThermostat, NoseHooverChain, extended_energy,
+    thermostat_step!, randgamma
 
 """
     AbstractThermostat
@@ -44,6 +45,8 @@ end
 include("gamma_sampler.jl")
 include("langevin.jl")
 include("bussi.jl")
+include("nose_hoover.jl")
+include("berendsen.jl")
 
 @contract AbstractThermostat "A thermostat coupled to the time step." begin
     thermostat_step!(::Self, ::System, ::AbstractPotential, ::Real, ::Random.AbstractRNG, ::Any)::Nothing => "advance the system by one thermostatted time step"
@@ -52,6 +55,8 @@ end
 # Checked at precompile time: every thermostat has the contract's method and it infers `Nothing`.
 @verify LangevinBAOAB trim_compat = true
 @verify BussiThermostat trim_compat = true
+@verify NoseHooverChain{3} trim_compat = true
+@verify BerendsenThermostat trim_compat = true
 
 # Last, so that it checks every method defined above.
 @strict_policy (:typestable, :noalloc, :noboxing)

@@ -1506,3 +1506,31 @@ file = "src/analysis/rmsd.jl"
 find = '    e = iszero(m) ? 0 : exponent(m)'
 replace = '    e = 0'
 expect = "3 × 3 singular value decomposition"
+
+[[mutation]]
+name = "nose-hoover-kick-exponent"
+file = "src/thermostats/nose_hoover.jl"
+find = '    a = exp(-δ / 4 * state[M + k + 1])'
+replace = '    a = exp(-δ / 2 * state[M + k + 1])'
+expect = "nose-hoover: one step against BigFloat"
+
+[[mutation]]
+name = "nose-hoover-first-mass-without-dof"
+file = "src/thermostats/nose_hoover.jl"
+find = '    k == 1 && return (s^2 * K2 - nf * kT) / (nf * Q)'
+replace = '    k == 1 && return (s^2 * K2 - nf * kT) / Q'
+expect = "nose-hoover: one step against BigFloat"
+
+[[mutation]]
+name = "remove-rotation-linear-threshold"
+file = "src/systems/init.jl"
+find = '    if _det3(inertia) > sqrt(eps(T)) * (trace / 3)^3'
+replace = '    if _det3(inertia) > -one(T)'
+expect = "remove_rotation!: linear"
+
+[[mutation]]
+name = "remove-rotation-point-scale"
+file = "src/systems/init.jl"
+find = '    trace <= (16 * eps(T))^2 * scale && return sys'
+replace = '    iszero(trace) && return sys'
+expect = "remove_rotation!: points and bent chains"

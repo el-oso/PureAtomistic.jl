@@ -30,18 +30,22 @@ Conventional atomic weight in amu of an element given by symbol or atomic number
 atomic_mass(element::Union{Symbol, Integer}) = _ELEMENT_MASS[_element_index_checked(element)]
 
 """
-    maxwell_boltzmann!(sys, temp, rng; remove_com = true)
+    maxwell_boltzmann!(sys, temp, rng; remove_com = true, remove_rotation = false)
 
 Draw velocities from the Maxwell–Boltzmann distribution at `temp` K, `vᵢ ~ N(0, k_B T / mᵢ)` per
 component, in a fixed order (atom by atom, component by component). With `remove_com` the
-center-of-mass momentum is then set to zero. The velocities are finally rescaled so that
-[`temperature`](@ref) with the matching degrees of freedom (`3n - 3` with `remove_com`, `3n`
-without) equals `temp` up to rounding. Throws for a negative `temp` or fewer than one degree of
-freedom; `temp = 0` zeroes the velocities.
+center-of-mass momentum is then set to zero, and with `remove_rotation` the angular momentum about the
+center of mass ([`remove_rotation!`](@ref), for isolated molecules). The velocities are finally rescaled
+so that [`temperature`](@ref) with the matching degrees of freedom equals `temp` up to rounding: `3n`,
+less 3 with `remove_com`, and with `remove_rotation` less 2 for two atoms and 3 for more. Throws for a
+negative `temp` or fewer than one degree of freedom; `temp = 0` zeroes the velocities.
 """
-function maxwell_boltzmann!(sys::System{T}, temp::Real, rng::Random.AbstractRNG; remove_com::Bool = true) where {T}
+function maxwell_boltzmann!(sys::System{T}, temp::Real, rng::Random.AbstractRNG; remove_com::Bool = true, remove_rotation::Bool = false) where {T}
     temp >= 0 || throw(ArgumentError(lazy"pureatomistic: the target temperature must be nonnegative, got $temp"))
-    dof = (remove_com ? 3 * natoms(sys) - 3 : 3 * natoms(sys))
+    n = natoms(sys)
+    # One atom has no rotation, two atoms rotate about two axes.
+    rotations = remove_rotation && n >= 2 ? (n == 2 ? 2 : 3) : 0
+    dof = (remove_com ? 3n - 3 : 3n) - rotations
     dof >= 1 || throw(ArgumentError("pureatomistic: temperature needs at least one degree of freedom"))
     V = sys.velocities
     r = _triple(axes(V, 1))
@@ -63,11 +67,78 @@ function maxwell_boltzmann!(sys::System{T}, temp::Real, rng::Random.AbstractRNG;
             V[r[d], a] -= p[d] / mtot
         end
     end
+    remove_rotation && remove_rotation!(sys)
     current = temperature(sys; dof)
     current > 0 || throw(ArgumentError("pureatomistic: the sampled velocities carry no kinetic energy"))
     scale = sqrt(T(temp) / current)
     for a in axes(V, 2), d in 1:3
         V[r[d], a] *= scale
+    end
+    return sys
+end
+
+"""
+    remove_rotation!(sys) -> sys
+
+Remove the angular momentum about the center of mass from the velocities of `sys`: `v ← v - ω × (x - R)`
+with the center of mass `R` and the angular velocity `ω` that solves `I ω = L`, `I` the inertia tensor and
+`L` the angular momentum about `R`. The total momentum and the internal motion do not change. The atoms
+of a linear molecule rotate about two axes only: when `det I` is at most `√eps(T) (tr I / 3)³`, `ω` is
+`2L / tr I`, the solution normal to the axis. A molecule bent so little that this test holds (by about
+1e-4 rad in `Float64` and 0.02 rad in `Float32`) keeps its small angular momentum about the axis. One atom,
+and atoms at one point, have no rotation and keep their velocities.
+
+It is for isolated molecules: the positions are used as they are, without periodic images, and a periodic
+system has no conserved angular momentum.
+"""
+function remove_rotation!(sys::System{T}) where {T}
+    X, V, m = sys.positions, sys.velocities, sys.masses
+    # The velocities have the axes of the positions.
+    r = _triple(axes(X, 1))
+    M = R1 = R2 = R3 = zero(T)
+    scale = zero(T)
+    for a in axes(X, 2)
+        M += m[a]
+        R1 += m[a] * X[r[1], a]
+        R2 += m[a] * X[r[2], a]
+        R3 += m[a] * X[r[3], a]
+        scale += m[a] * (X[r[1], a]^2 + X[r[2], a]^2 + X[r[3], a]^2)
+    end
+    R1, R2, R3 = R1 / M, R2 / M, R3 / M
+    xx = yy = zz = xy = xz = yz = zero(T)
+    L1 = L2 = L3 = zero(T)
+    for a in axes(X, 2)
+        x, y, z = X[r[1], a] - R1, X[r[2], a] - R2, X[r[3], a] - R3
+        v1, v2, v3 = V[r[1], a], V[r[2], a], V[r[3], a]
+        w = m[a]
+        xx += w * (y^2 + z^2)
+        yy += w * (x^2 + z^2)
+        zz += w * (x^2 + y^2)
+        xy -= w * x * y
+        xz -= w * x * z
+        yz -= w * y * z
+        L1 += w * (y * v3 - z * v2)
+        L2 += w * (z * v1 - x * v3)
+        L3 += w * (x * v2 - y * v1)
+    end
+    trace = xx + yy + zz
+    # The center of mass is rounded, so the atoms of a point-like system lie within a few `eps` of their
+    # distance from the origin around it.
+    trace <= (16 * eps(T))^2 * scale && return sys
+    inertia = (xx, xy, xz, xy, yy, yz, xz, yz, zz)
+    if _det3(inertia) > sqrt(eps(T)) * (trace / 3)^3
+        c = _inverse3(inertia)
+        ω1 = c[1] * L1 + c[4] * L2 + c[7] * L3
+        ω2 = c[2] * L1 + c[5] * L2 + c[8] * L3
+        ω3 = c[3] * L1 + c[6] * L2 + c[9] * L3
+    else
+        ω1, ω2, ω3 = 2 * L1 / trace, 2 * L2 / trace, 2 * L3 / trace
+    end
+    for a in axes(X, 2)
+        x, y, z = X[r[1], a] - R1, X[r[2], a] - R2, X[r[3], a] - R3
+        V[r[1], a] -= ω2 * z - ω3 * y
+        V[r[2], a] -= ω3 * x - ω1 * z
+        V[r[3], a] -= ω1 * y - ω2 * x
     end
     return sys
 end

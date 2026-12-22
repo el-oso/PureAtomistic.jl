@@ -14,6 +14,8 @@ function strict_workload(::Type{T}, dir) where {T}
     sys.positions .+= T(0.05) .* T.(reshape(sin.(1.0:(3n)), 3, n))
     maxwell_boltzmann!(sys, 300.0, Xoshiro(1))
     maxwell_boltzmann!(sys, 300.0, Xoshiro(1); remove_com = false)
+    maxwell_boltzmann!(sys, 300.0, Xoshiro(1); remove_rotation = true)
+    remove_rotation!(sys)
     kinetic_energy(sys); temperature(sys); total_momentum(sys); volume(sys)
     wrap!(sys)
     other = fcc_cell(T(3.61), (2, 2, 2), 29)
@@ -36,7 +38,7 @@ function strict_workload(::Type{T}, dir) where {T}
     node_energies(mace)
 
     # Integrators, thermostats, barostats and the driver
-    for p in (lj, mace), th in (nothing, LangevinBAOAB(300.0, 0.01), BussiThermostat(300.0, 50.0)),
+    for p in (lj, mace), th in (nothing, LangevinBAOAB(300.0, 0.01), BussiThermostat(300.0, 50.0), BerendsenThermostat(300.0, 50.0), NoseHooverChain(300.0, 50.0, zeros(6))),
             b in (nothing, BerendsenBarostat(0.5, 50.0, 0.3))
         s = fcc_cell(T(3.61), 2, :Cu)
         copy_state!(s, sys)
@@ -44,6 +46,7 @@ function strict_workload(::Type{T}, dir) where {T}
         step!(sim)
         run!(sim, 2)
         total_energy(sim); kinetic_energy(sim); temperature(sim)
+        th isa NoseHooverChain && extended_energy(th, s)
     end
     for make in (FIRE, FIRE2, TrustRegionBFGS, TrustRegionLBFGS), p in (lj, mace)
         s = fcc_cell(T(3.61), 2, :Cu)

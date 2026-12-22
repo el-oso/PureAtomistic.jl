@@ -20,8 +20,9 @@ using .Integrators: AbstractIntegrator, VelocityVerlet, advance!
 export AbstractPotential, AbstractStressPotential, PotentialResult, n_atoms, cutoff, prepare!,
     energy_forces!, stress, node_energies, MACEPotential, HarmonicPotential, LennardJones
 export AbstractIntegrator, VelocityVerlet, Simulation, step!, run!, total_energy
-using .Thermostats: AbstractThermostat, LangevinBAOAB, BussiThermostat, thermostat_step!
-export AbstractThermostat, LangevinBAOAB, BussiThermostat
+using .Thermostats: AbstractThermostat, LangevinBAOAB, BussiThermostat, BerendsenThermostat, NoseHooverChain,
+    extended_energy, thermostat_step!
+export AbstractThermostat, LangevinBAOAB, BussiThermostat, BerendsenThermostat, NoseHooverChain, extended_energy
 using .Barostats: AbstractBarostat, BerendsenBarostat, scale_factor, rescale!
 export AbstractBarostat, BerendsenBarostat
 

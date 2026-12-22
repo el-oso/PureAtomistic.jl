@@ -378,6 +378,11 @@ end
             const SIMB32 = Simulation{Float32, SYS32, HarmonicPotential{Float32}, VelocityVerlet, LangevinBAOAB, Xoshiro, Nothing}
             const SIMS64 = Simulation{Float64, SYS64, LennardJones{Float64}, VelocityVerlet, BussiThermostat, Xoshiro, Nothing}
             const SIMS32 = Simulation{Float32, SYS32, LennardJones{Float32}, VelocityVerlet, BussiThermostat, Xoshiro, Nothing}
+            const SIMN64 = Simulation{Float64, SYS64, HarmonicPotential{Float64}, VelocityVerlet, NoseHooverChain{3}, Xoshiro, Nothing}
+            const SIMN32 = Simulation{Float32, SYS32, LennardJones{Float32}, VelocityVerlet, NoseHooverChain{3}, Xoshiro, Nothing}
+            const SIMW64 = Simulation{Float64, SYS64, LennardJones{Float64}, VelocityVerlet, BerendsenThermostat, Xoshiro, Nothing}
+            new_chain(t, τ, state) = NoseHooverChain(t, τ, state)
+            new_berendsen(t, τ) = BerendsenThermostat(t, τ)
             new_baoab(t, g) = LangevinBAOAB(t, g)
             new_bussi(t, τ) = BussiThermostat(t, τ)
             new_sim(s, p, dt, th, rng) = Simulation(s, p, VelocityVerlet(dt); thermostat = th, rng)
@@ -386,12 +391,18 @@ end
         end,
         new_baoab(Float64, Float64),
         new_bussi(Float64, Float64),
+        new_chain(Float64, Float64, Vector{Float64}),
+        new_berendsen(Float64, Float64),
         new_sim(SYS64, HarmonicPotential{Float64}, Float64, LangevinBAOAB, Xoshiro),
         new_sim(SYS32, LennardJones{Float32}, Float64, BussiThermostat, Xoshiro),
         step_it(SIMB64),
         step_it(SIMB32),
         step_it(SIMS64),
         step_it(SIMS32),
+        step_it(SIMN64),
+        step_it(SIMN32),
+        step_it(SIMW64),
+        extended_energy(NoseHooverChain{3}, SYS64),
         run_it(SIMB64, Int),
         run_it(SIMS32, Int),
         randgamma(Xoshiro, Float64),
@@ -410,6 +421,10 @@ end
     end
     @test LangevinBAOAB <: AbstractThermostat
     @test BussiThermostat <: AbstractThermostat
+    @test NoseHooverChain <: AbstractThermostat
+    @test BerendsenThermostat <: AbstractThermostat
+    @verify NoseHooverChain{3} trim_compat = true
+    @verify BerendsenThermostat trim_compat = true
     @verify LangevinBAOAB trim_compat = true
     @verify BussiThermostat trim_compat = true
     # A thermostat without the contract's method fails the check.
@@ -518,4 +533,218 @@ end
     @test b.system.velocities ≈ a.system.velocities rtol = 8eps()
     # Both half-steps rescaled the velocities.
     @test !isapprox(b.system.velocities, v0; rtol = 1.0e-3)
+end
+
+@testmodule ChainFixtures begin
+    using PureAtomistic
+    using PureAtomistic.Systems, PureAtomistic.Thermostats
+    using Random
+    import PureAtomistic: n_atoms, cutoff, prepare!, energy_forces!
+
+    # Every pair of atoms joined by a spring of stiffness `k` (eV/Å²) and rest length `r0` (Å).
+    struct SpringCluster <: AbstractPotential
+        k::Float64
+        r0::Float64
+        result::PotentialResult{Float64}
+    end
+    n_atoms(p::SpringCluster) = size(p.result.forces, 2)
+    cutoff(::SpringCluster) = 0.0
+    prepare!(::SpringCluster, positions, cell) = nothing
+    function energy_forces!(p::SpringCluster, positions, cell)
+        F = p.result.forces
+        fill!(F, 0.0)
+        E = 0.0
+        for j in axes(positions, 2), i in 1:(j - 1)
+            d = ntuple(c -> positions[c, i] - positions[c, j], 3)
+            r = sqrt(sum(abs2, d))
+            E += p.k * (r - p.r0)^2 / 2
+            f = -p.k * (r - p.r0) / r
+            for c in 1:3
+                F[c, i] += f * d[c]
+                F[c, j] -= f * d[c]
+            end
+        end
+        p.result.energy = E
+        return nothing
+    end
+
+    # Four 35 amu atoms on a tetrahedron with springs whose breathing mode, ω² = 4k/m, is ω = 0.1/fs,
+    # at `temp` K without linear or angular momentum: 6 degrees of freedom.
+    function cluster(dt, thermostat; temp = 300.0, seed = 2)
+        x = 2.0 .* [1.0 1.0 -1.0 -1.0; 1.0 -1.0 1.0 -1.0; 1.0 -1.0 -1.0 1.0] ./ sqrt(8)
+        k = 35 * AMU_IN_EV_FS2_PER_A2 * 0.1^2 / 4
+        sys = System{Float64}(x, zeros(3, 4), fill(35.0, 4), fill(17, 4), zeros(3, 3))
+        maxwell_boltzmann!(sys, temp, Xoshiro(seed); remove_rotation = true)
+        return Simulation(sys, SpringCluster(k, 2.0, PotentialResult{Float64}(4)), VelocityVerlet(dt); thermostat, rng = Xoshiro(0))
+    end
+
+    # The chain half-step over `t` written out from eqs. (29) and (35) of Martyna et al. (1996) in BigFloat:
+    # the new state and the factor of the velocities.
+    function reference_half_step(state, K2, nf, kT, τ, t, substeps, weights)
+        M = length(state) ÷ 2
+        ξ, v = big.(state[1:M]), big.(state[(M + 1):end])
+        Q = [k == 1 ? nf * big(kT) * big(τ)^2 : big(kT) * big(τ)^2 for k in 1:M]
+        s = big(1.0)
+        G(k) = k == 1 ? (s^2 * big(K2) - nf * big(kT)) / Q[1] : (Q[k - 1] * v[k - 1]^2 - big(kT)) / Q[k]
+        for _ in 1:substeps, w in weights
+            δ = big(w) * big(t) / substeps
+            v[M] += δ / 2 * G(M)
+            for k in (M - 1):-1:1
+                a = exp(-δ / 4 * v[k + 1])
+                v[k] = a * (a * v[k] + δ / 2 * G(k))
+            end
+            s *= exp(-δ * v[1])
+            ξ .+= δ .* v
+            for k in 1:(M - 1)
+                a = exp(-δ / 4 * v[k + 1])
+                v[k] = a * (a * v[k] + δ / 2 * G(k))
+            end
+            v[M] += δ / 2 * G(M)
+        end
+        return [ξ; v], s
+    end
+end
+
+@testitem "chain and Berendsen reject invalid arguments" setup = [ThermostatFixtures] begin
+    using Random
+    F = ThermostatFixtures
+    @test_throws "pureatomistic: the temperature of a Nosé–Hoover chain must be positive and finite, got 0" NoseHooverChain(0, 10.0, zeros(4))
+    @test_throws "pureatomistic: the coupling time of a Nosé–Hoover chain must be positive and finite, got Inf" NoseHooverChain(300, Inf, zeros(4))
+    @test_throws "needs an even length of at least 4, got 2" NoseHooverChain(300, 10.0, zeros(2))
+    @test_throws "needs an even length of at least 4, got 5" NoseHooverChain(300, 10.0, zeros(5))
+    @test_throws "pureatomistic: the state of a Nosé–Hoover chain must be finite" NoseHooverChain(300, 10.0, [NaN, 0, 0, 0])
+    @test_throws "pureatomistic: removed_dof must not be negative, got -1" NoseHooverChain(300, 10.0, zeros(4); removed_dof = -1)
+    @test_throws "pureatomistic: substeps must be at least 1, got 0" NoseHooverChain(300, 10.0, zeros(4); substeps = 0)
+    @test_throws "pureatomistic: the weights of a Nosé–Hoover chain must sum to 1, got 0.5" NoseHooverChain(300, 10.0, zeros(4); weights = (0.5,))
+    @test_throws "pureatomistic: the temperature must be non-negative and finite, got -1" BerendsenThermostat(-1, 10.0)
+    @test_throws "pureatomistic: the coupling time must be positive, got 0" BerendsenThermostat(300, 0)
+    @test_throws "pureatomistic: removed_dof must not be negative, got -2" BerendsenThermostat(300, 10; removed_dof = -2)
+    chain = F.ideal_gas(Float64, 2, NoseHooverChain(300, 10.0, zeros(4); removed_dof = 6))
+    @test_throws "pureatomistic: the Nosé–Hoover chain needs at least one degree of freedom, got 0" step!(chain)
+    @test_throws "pureatomistic: the Nosé–Hoover chain needs at least one degree of freedom, got 0" extended_energy(chain.thermostat, chain.system)
+    @test_throws "pureatomistic: the Berendsen thermostat needs at least one degree of freedom, got 0" step!(F.ideal_gas(Float64, 2, BerendsenThermostat(300, 10.0; removed_dof = 6)))
+    @test_throws "pureatomistic: the Berendsen thermostat cannot rescale velocities with zero kinetic energy" step!(F.ideal_gas(Float64, 2, BerendsenThermostat(300, 10.0); temp = 0.0))
+    # λ² = 1 + (h/τ)(T₀/T - 1) = 1 - 2 for T₀ = 0 and τ = h/2.
+    @test_throws "needs a coupling time longer than the time step, got 1.0 fs for a step of 2.0 fs" step!(F.ideal_gas(Float64, 4, BerendsenThermostat(0, 1.0); dt = 2.0))
+    @test_throws "needs a coupling time longer than the time step, got 2.0 fs for a step of 2.0 fs" step!(F.ideal_gas(Float64, 4, BerendsenThermostat(0, 2.0); dt = 2.0))
+end
+
+@testitem "nose-hoover: one step against BigFloat" setup = [ThermostatFixtures, ChainFixtures] begin
+    using PureAtomistic.Systems
+    F, C = ThermostatFixtures, ChainFixtures
+    kT = KB_EV_PER_K * 350
+    w1 = 1 / (2 - cbrt(2.0))
+    for M in (2, 3, 5), (substeps, weights) in ((1, (w1, 1 - 2w1, w1)), (3, (1.0,)), (2, (0.25, 0.5, 0.25)))
+        state0 = [0.02 * sin(1.7 * k) for k in 1:(2M)]
+        th = weights == (w1, 1 - 2w1, w1) ? NoseHooverChain(350, 15.0, copy(state0); substeps) : NoseHooverChain(350, 15.0, copy(state0); substeps, weights)
+        # Free particles: the integrator leaves the velocities unchanged, so a step is two half-steps.
+        sim = F.ideal_gas(Float64, 4, th; dt = 2.0)
+        v0 = copy(sim.system.velocities)
+        K2 = 2 * kinetic_energy(sim.system)
+        a, s1 = C.reference_half_step(state0, K2, 9, kT, 15.0, 1.0, substeps, weights)
+        b, s2 = C.reference_half_step(a, s1^2 * K2, 9, kT, 15.0, 1.0, substeps, weights)
+        step!(sim)
+        @test maximum(abs, th.state .- b) <= 64 * eps() * maximum(abs, state0)
+        @test maximum(abs, sim.system.velocities .- s1 * s2 .* v0) <= 64 * eps() * maximum(abs, v0)
+        Q = kT * 15.0^2
+        e = 9 * (Q * b[M + 1]^2 / 2 + kT * b[1]) + sum(Q * b[M + k]^2 / 2 + kT * b[k] for k in 2:M)
+        @test extended_energy(th, sim.system) ≈ e rtol = 64 * eps()
+    end
+end
+
+@testitem "nose-hoover: reversible" setup = [ThermostatFixtures] begin
+    using Random
+    F = ThermostatFixtures
+    state = [0.01, -0.02, 0.015, 0.03, -0.01, 0.02]
+    sim = F.ideal_gas(Float64, 4, NoseHooverChain(300, 20.0, copy(state)); temp = 500.0)
+    v0 = copy(sim.system.velocities)
+    nothing_moves(sys, potential) = nothing
+    step(t) = PureAtomistic.Thermostats.thermostat_step!(sim.thermostat, sim.system, sim.potential, t, Xoshiro(1), nothing_moves)
+    step(2.0)
+    @test maximum(abs, sim.system.velocities .- v0) > 1.0e-3 * maximum(abs, v0)
+    step(-2.0)
+    @test maximum(abs, sim.system.velocities .- v0) <= 64 * eps() * maximum(abs, v0)
+    @test maximum(abs, sim.thermostat.state .- state) <= 64 * eps() * maximum(abs, state)
+end
+
+@testitem "nose-hoover: conserved" setup = [ChainFixtures] begin
+    C = ChainFixtures
+    # The largest deviation of total plus extended energy from its start over `nsteps` steps.
+    function drift(dt, nsteps)
+        th = NoseHooverChain(300.0, 20.0, zeros(6); removed_dof = 6)
+        sim = C.cluster(dt, th)
+        E0, d = total_energy(sim) + extended_energy(th, sim.system), 0.0
+        for _ in 1:nsteps
+            step!(sim)
+            d = max(d, abs(total_energy(sim) + extended_energy(th, sim.system) - E0))
+        end
+        return d
+    end
+    long, coarse, fine = drift(0.5, 5000), drift(0.5, 200), drift(0.25, 400)
+    println("nose-hoover: conserved energy within $long eV over 2.5 ps, $coarse and $fine eV over 100 fs at 0.5 and 0.25 fs")
+    # 1e-5 Ha.
+    @test long <= 1.0e-5 * 27.211386245988
+    @test coarse / fine ≈ 4 rtol = 0.1
+end
+
+@testitem "nose-hoover: temperature" tags = [:checks] setup = [ThermostatFixtures, ChainFixtures] begin
+    using PureAtomistic.Systems
+    F, C = ThermostatFixtures, ChainFixtures
+    sim = C.cluster(0.5, NoseHooverChain(300.0, 10.0, zeros(6); removed_dof = 6))
+    T = Float64[]
+    run!(sim, 1000)
+    run!(sim, 200_000; observer = s -> push!(T, temperature(s.system; dof = 6)))
+    # Blocks of 5000 steps, 2500 fs = 250 τ.
+    m, se = F.block_mean(T, 40)
+    println("nose-hoover: mean temperature $m K, standard error $se K")
+    @test se <= 0.02 * 300
+    @test abs(m - 300) <= 4 * se
+end
+
+@testitem "berendsen: relaxation" setup = [ThermostatFixtures] begin
+    using PureAtomistic.Systems
+    F = ThermostatFixtures
+    for T in (Float64, Float32)
+        sim = F.ideal_gas(T, 11, BerendsenThermostat(300.0, 20.0); temp = 30.0, dt = 2.0)
+        Kbar = 30 / 2 * F.KB_LITERAL * 300
+        for _ in 1:20
+            K = Float64(kinetic_energy(sim.system))
+            step!(sim)
+            @test Float64(kinetic_energy(sim.system)) ≈ K + 2.0 / 20.0 * (Kbar - K) rtol = 8 * eps(T)
+        end
+        # An infinite coupling time leaves the velocities as they are.
+        free = F.ideal_gas(T, 4, BerendsenThermostat(300.0, Inf))
+        v0 = copy(free.system.velocities)
+        run!(free, 5)
+        @test free.system.velocities == v0
+    end
+end
+
+@testitem "chain and Berendsen runs reproduce, on views and with a hook" setup = [VerletFixtures] begin
+    using PureAtomistic.Systems
+    using Random
+    F = VerletFixtures
+    for T in (Float64, Float32), make in (() -> NoseHooverChain(300.0, 50.0, zeros(6); removed_dof = 0), () -> BerendsenThermostat(300.0, 50.0; removed_dof = 0))
+        a = F.harmonic_simulation(T, 2.0; thermostat = make(), rng = Xoshiro(1))
+        b = F.harmonic_simulation(T, 2.0; thermostat = make(), rng = Xoshiro(2))
+        s = a.system
+        n = natoms(s)
+        bigx, bigv = zeros(T, 3, n + 2), zeros(T, 3, n + 2)
+        bigx[:, 1:n] .= s.positions
+        bigv[:, 1:n] .= s.velocities
+        sys = System{T}(view(bigx, :, 1:n), view(bigv, :, 1:n), s.masses, s.species, s.cell)
+        c = Simulation(sys, HarmonicPotential(copy(a.potential.sites), T(0.5)), VelocityVerlet(2.0); thermostat = make(), rng = Xoshiro(3))
+        run!(a, 50)
+        run!(b, 50)
+        run!(c, 50)
+        # Neither thermostat draws random numbers.
+        @test a.system.velocities == b.system.velocities && a.system.positions == b.system.positions
+        @test sys.velocities == a.system.velocities && sys.positions == a.system.positions
+        @test iszero(bigv[:, (n + 1):end])
+        # With a hook argument the step is the step without one.
+        inner!(x, potential) = PureAtomistic.advance!(VelocityVerlet(2.0), x, potential)
+        PureAtomistic.Thermostats.thermostat_step!(a.thermostat, a.system, a.potential, 2.0, a.rng, inner!)
+        PureAtomistic.Thermostats.thermostat_step!(b.thermostat, b.system, b.potential, 2.0, b.rng, inner!, x -> error("the hook is integrate!'s"))
+        @test a.system.velocities == b.system.velocities
+    end
 end
