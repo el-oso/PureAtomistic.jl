@@ -1,7 +1,5 @@
-# The two-worker checks of "input: J/K path workers", run as a script with two default threads and
-# no interactive one (`JULIA_NUM_THREADS=2,0`), since each worker needs a thread of its own:
-#
-#   JULIA_NUM_THREADS=2,0 julia --project=<test environment> input_jk_child.jl
+# The two-worker checks of "input: J/K path workers", run as a script with at least two default threads,
+# since each worker needs a thread of its own, alone or as a section of `merged_child.jl`.
 #
 # Prints `FAIL input J/K workers: <check>` for each check that fails and `DONE input J/K workers` at
 # its end.
@@ -34,7 +32,7 @@ end
 # The policy checks the two helpers above.
 @strict_policy (:typestable, :noboxing)
 
-check(Threads.nthreads(:default) == 2, "the child runs 2 default threads")
+check(Threads.nthreads(:default) >= 2, "the child runs at least 2 default threads")
 mol = Molecule(
     [
         Atom("O", [0.0, 0.0, 0.1173] .* ANGSTROM_TO_BOHR),
