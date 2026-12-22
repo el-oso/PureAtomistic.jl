@@ -324,6 +324,7 @@ items = [
     "density: fields asked for",
     "density: hessian fd",
     "density: molecular grid",
+    "density: non-finite points",
     "density: open shell",
     "density: overlap",
     "density: threads",

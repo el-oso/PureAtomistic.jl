@@ -108,7 +108,9 @@ function _check_source(X::AbstractMatrix)
     return nothing
 end
 
-# Throws when `values` numbers of `bytes` bytes at every point of `source` need more than `limit` bytes.
+# Throws when `values` numbers of `bytes` bytes at every point of `source` need more than `limit` bytes. The
+# buffers of the workers are not counted: each holds the density matrix block (`nao²` values) and, for second
+# derivatives, 11 matrices of `nao × BLOCK_POINTS` values (φ, ∇φ, ∇∇φ and Pφ).
 function _check_memory(source, values::Int, bytes::Int, limit::Integer)
     n = _npoints(source)
     fit = max(limit, 0) ÷ (values * bytes)
@@ -150,10 +152,12 @@ The points are evaluated in blocks of at most $(BLOCK_POINTS), each with the she
 the result is identical (`==`) for every number of workers. The element type is that of `bs`.
 
 The memory of the result is checked before it is allocated: an `ArgumentError` states the points, the
-bytes they need, the limit and, for a grid, a spacing that fits. Besides the result, each worker holds
-AO buffers for one block. Throws an `ArgumentError` for `derivatives` outside 0 to 2, `nworkers` below 1
-or another number of density matrices, a `DimensionMismatch` for arrays of the wrong size, and a
-`NumericalError` for a density that is negative beyond rounding.
+bytes they need, the limit and, for a grid, a spacing that fits. The limit does not count the buffers of
+the workers: each holds about `nao² + 11 nao $(BLOCK_POINTS)` values with second derivatives, and fewer without.
+
+Throws an `ArgumentError` for a point that is not finite in the element type of `bs`, `derivatives` outside 0
+to 2, `nworkers` below 1 or another number of density matrices, a `DimensionMismatch` for arrays of the wrong
+size, and a `NumericalError` for a density that is negative beyond rounding.
 """
 function evaluate_density(
         Ps::NTuple{N, AbstractMatrix}, bs::BasisSet{T}, points::Union{CubeGrid, AbstractMatrix}; derivatives::Integer = 0,
@@ -176,6 +180,9 @@ function evaluate_density(
         pool = ChunkWorkers{typeof(job)}(nw)
         try
             run_chunks!(pool, job, 1, nw)
+        catch err
+            # The exception of the block, not the task wrapper around it.
+            throw(err isa TaskFailedException ? err.task.result : err)
         finally
             close(pool)
         end
@@ -197,7 +204,8 @@ The total density (the sum of `Ps`, so α plus β for an open shell) as a functi
 `(; rho, grad, hess, tau)`: ρ, ∇ρ (`3 × m`), the second derivatives (`6 × m`, rows xx, xy, xz, yy, yz,
 zz) and the kinetic-energy density at each point, equal to those of [`evaluate_density`](@ref) up to
 rounding. They are views of buffers of `f`, which the next call overwrites, and a call allocates
-nothing; so one `f` serves one task at a time. Throws a `DimensionMismatch` for an `X` of another size.
+nothing; so one `f` serves one task at a time. Throws a `DimensionMismatch` for an `X` of another size and an
+`ArgumentError` for a point that is not finite.
 """
 struct DensityAt{T <: AbstractFloat}
     bs::BasisSet{T}

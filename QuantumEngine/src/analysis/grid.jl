@@ -105,6 +105,19 @@ _npoints(X::AbstractMatrix) = size(X, 2)
 _nblocks(g::CubeGrid) = cld(g.n[1], BRICK[1]) * cld(g.n[2], BRICK[2]) * cld(g.n[3], BRICK[3])
 _nblocks(X::AbstractMatrix) = cld(size(X, 2), BLOCK_POINTS)
 
+# Point `i` at `r` into column `p` of a block. The position is checked in the type of the block, where a
+# finite `Float64` can overflow: one that is not finite would make the bounding sphere of the block, and so its
+# screening, meaningless.
+function _set_point!(points::Matrix{T}, index::Vector{Int}, p::Int, i::Int, r) where {T}
+    x, y, z = T(r[1]), T(r[2]), T(r[3])
+    (isfinite(x) && isfinite(y) && isfinite(z)) || throw(ArgumentError(@msg("analysis: point $i is not finite")))
+    points[1, p] = x
+    points[2, p] = y
+    points[3, p] = z
+    index[p] = i
+    return nothing
+end
+
 # The positions of the points of block `k` into the columns of `points` and their numbers into `index`;
 # returns how many there are.
 function _fill_block!(points::Matrix{T}, index::Vector{Int}, g::CubeGrid, k::Int) where {T}
@@ -115,11 +128,7 @@ function _fill_block!(points::Matrix{T}, index::Vector{Int}, g::CubeGrid, k::Int
     m = 0
     for ix in x0:(min(x0 + BRICK[1], nx) - 1), iy in y0:(min(y0 + BRICK[2], ny) - 1), iz in z0:(min(z0 + BRICK[3], nz) - 1)
         m += 1
-        r = _point(g, ix, iy, iz)
-        points[1, m] = T(r[1])
-        points[2, m] = T(r[2])
-        points[3, m] = T(r[3])
-        index[m] = (ix * ny + iy) * nz + iz + 1
+        _set_point!(points, index, m, (ix * ny + iy) * nz + iz + 1, _point(g, ix, iy, iz))
     end
     return m
 end
@@ -130,10 +139,8 @@ function _fill_block!(points::Matrix{T}, index::Vector{Int}, X::AbstractMatrix, 
     o1 = first(axes(X, 1)) - 1
     o2 = first(axes(X, 2)) - 1
     for p in 1:m
-        for c in 1:3
-            points[c, p] = T(X[o1 + c, o2 + lo + p])
-        end
-        index[p] = lo + p
+        q = o2 + lo + p
+        _set_point!(points, index, p, lo + p, (X[o1 + 1, q], X[o1 + 2, q], X[o1 + 3, q]))
     end
     return m
 end

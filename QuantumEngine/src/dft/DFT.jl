@@ -54,7 +54,7 @@ export XCSecondWorkspace, xc_kernel_contract!
 public density!
 
 # The shells that reach a block of points; `Analysis` screens its blocks with them.
-public _shell_list, _shell_list!
+public _shell_list!
 
 # The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
 # from this tuple.

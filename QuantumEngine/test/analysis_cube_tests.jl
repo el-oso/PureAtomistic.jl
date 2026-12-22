@@ -114,4 +114,8 @@ end
     @test refused(header() * "1 2 3\n4 5 6 7\n") == "input: f.cube:9: cube: more values than the 6 grid points"
     @test refused(header() * six * "\n7\n") == "input: f.cube:10: cube: more values than the 6 grid points"
     @test refused("") == "input: f.cube:2: cube: the file ends before the last value"
+    @test refused(header(; n = string(typemin(Int))) * "1 21\n" * six) == "input: f.cube:3: cube: the atom count $(typemin(Int)) is out of range"
+    # Fortran exponents with D, and those of three digits that leave out the letter.
+    @test refused(header() * "1 2 3 4 5 1.0D-05\n") == "input: f.cube:8: cube: \"1.0D-05\" is not a finite number"
+    @test refused(header() * "1 2 3 4 5 1.0-100\n") == "input: f.cube:8: cube: \"1.0-100\" is not a finite number"
 end

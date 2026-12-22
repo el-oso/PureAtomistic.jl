@@ -2929,6 +2929,8 @@ function workload_analysis(io)
                 () -> An.evaluate_density((P,), bs, g; memory_limit_bytes = 100), () -> An.evaluate_density((P, P, P), bs, g),
                 () -> An.evaluate_density((zeros(T, 3, 3),), bs, X), () -> An.DensityAt((P,), bs)(zeros(T, 3, 300)),
                 () -> DFTm.density_hessian!(zeros(T, 6, 1), b, P), () -> An.write_cube(io, mol, g, ρ[1:2]),
+                () -> An.evaluate_density((P,), bs, T[0 NaN; 0 0; 0 0]), () -> An.evaluate_density((P,), bs, T[0 NaN; 0 0; 0 0]; nworkers = nw),
+                () -> An.DensityAt((P,), bs)(T[Inf; 0; 0;;]), () -> An.read_cube(IOBuffer("a\nb\n-9223372036854775808 0 0 0\n")),
                 () -> An.read_cube(IOBuffer("a\nb\n1 0 0 0\n-1 1 0 0\n")),
             )
             try

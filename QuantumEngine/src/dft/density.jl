@@ -270,7 +270,8 @@ The density of the symmetric matrix `P` and its derivatives at the points of `ba
 density matrix: ρ into `batch.ρ`; for `derivatives ≥ 1` ∇ρ into `batch.gρ`; for `derivatives = 2` the
 second derivatives into the first columns of `H` (see [`density_hessian!`](@ref)); with `tau`, which
 needs `derivatives ≥ 1`, τ into `batch.τ`. The values are those of [`density!`](@ref) and
-[`kinetic_energy_density!`](@ref), with their rounding rules. `H` is not used for `derivatives < 2`.
+[`kinetic_energy_density!`](@ref), with their rounding rules. `H` is not used for `derivatives < 2`, and
+`batch.σ` is not set.
 """
 function density_fields!(H::AbstractMatrix{T}, b::AOBatch{T}, P::AbstractMatrix, tau::Bool) where {T}
     tau && _check_gradients(b, "density_fields! with τ")

@@ -279,3 +279,38 @@ end
     @test_throws "2 values at each of 10 points need 160 bytes, above memory_limit_bytes = 159; evaluate fewer points at a time" evaluate_density(scf, bs, zeros(3, 10); tau = true, memory_limit_bytes = 159)
     @test_throws r"memory_limit_bytes = 0$" evaluate_density(scf, bs, g; memory_limit_bytes = 0)
 end
+
+# A coordinate that is not finite would leave its block without shells and so with zero fields.
+@testitem "density: non-finite points" setup = [Fixtures, AnalysisRuns] begin
+    using QuantumEngine.Analysis: CubeGrid, evaluate_density, DensityAt
+    mol = Fixtures.h2()
+    bs, scf = AnalysisRuns.rhf(:h2, mol, "sto-3g")
+    P = scf.density[1]
+    X = AnalysisRuns.points(mol, 600, 25)
+    for bad in (NaN, Inf, -Inf), c in 1:3
+        Y = X[:, 1:20]
+        Y[c, 7] = bad
+        @test_throws ArgumentError("analysis: point 7 is not finite") evaluate_density(scf, bs, Y)
+        @test_throws ArgumentError("analysis: point 7 is not finite") DensityAt(scf, bs)(Y)
+    end
+    Y = copy(X)
+    Y[2, 300] = NaN
+    @test_throws ArgumentError("analysis: point 300 is not finite") evaluate_density(scf, bs, Y)
+    # A Float64 position beyond the range of the Float32 basis, in a matrix and on a grid.
+    bs32 = build_basis(mol, "sto-3g", Float32)
+    Y[2, 300] = 1.0e39
+    @test_throws ArgumentError("analysis: point 300 is not finite") evaluate_density((P,), bs32, Y)
+    @test_throws ArgumentError("analysis: point 2 is not finite") evaluate_density((P,), bs32, CubeGrid([0.0, 0, 0], [1.0, 1, 1.0e39], (1, 1, 2)))
+    # The first of two workers takes block 1. Its error is the one of the serial call, and the threads
+    # are free again for the next call.
+    ref = evaluate_density(scf, bs, X)
+    Y = copy(X)
+    Y[1, 17] = NaN
+    @test_throws ArgumentError("analysis: point 17 is not finite") evaluate_density(scf, bs, Y; nworkers = 2)
+    @test evaluate_density(scf, bs, X; nworkers = 2).rho == ref.rho
+    Y = fill(50.0, 3, 300)
+    Y[:, 17] .= (0, 0, 0.7)
+    @test_throws NumericalError evaluate_density((-P,), bs, Y; nworkers = 2)
+    @test_throws "at grid point 17 is negative" evaluate_density((-P,), bs, Y; nworkers = 2)
+    @test evaluate_density(scf, bs, X; nworkers = 2).rho == ref.rho
+end
