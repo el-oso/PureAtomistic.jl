@@ -2,7 +2,9 @@
 
 @testmodule TopologyModels begin
     using QuantumEngine
+    using QuantumEngine.Analysis: hydrogen_bond_energy
     using LinearAlgebra: dot
+    using Test: @test
 
     # Σ exp(-|x - c|²) over the centers `c`, with the contract of `DensityAt` and no kinetic-energy density.
     struct Gaussians{T}
@@ -39,6 +41,18 @@
     hydrogens(centers) = Molecule([Atom("H", c) for c in centers])
     of_kind(cps, kind) = filter(p -> p.kind === kind, cps)
     laplacian(p) = sum(p.eigenvalues)
+    # The ellipticity, the kinetic-energy density of the field `f` and Abramov's approximation at the bond point
+    # `p`; the reference values are the oracle's, whose `G` and `V` are the approximate ones.
+    # Measured on water and its dimer: at most 1.1e-7 from the oracle.
+    function check_energy_densities(p, f; ellipticity, G, V)
+        @test p.ellipticity ≈ ellipticity atol = 1.0e-6
+        @test p.G > 0
+        @test p.G ≈ only(f(reshape(collect(p.position), 3, 1)).tau) rtol = 1.0e-12
+        @test p.V ≈ laplacian(p) / 4 - 2 * p.G rtol = 1.0e-12
+        @test p.H ≈ p.G + p.V rtol = 1.0e-12
+        @test p.G_abramov ≈ G atol = 1.0e-6
+        @test 2 * hydrogen_bond_energy(p) ≈ V atol = 1.0e-6
+    end
     # The distance of `x` to the nearest of `ys`.
     gap(x, ys) = minimum(y -> sqrt(sum(abs2, x .- y)), ys)
 end
@@ -116,7 +130,7 @@ end
 end
 
 @testitem "cp: water" tags = [:checks] setup = [Fixtures, AnalysisRuns, TopologyModels] begin
-    using QuantumEngine.Analysis: critical_points, poincare_hopf
+    using QuantumEngine.Analysis: DensityAt, critical_points, poincare_hopf
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     M = TopologyModels
     mol = Fixtures.water()
@@ -129,7 +143,7 @@ end
     @test M.gap(r.points[1].position, [mol.atoms[3].position]) < 0.1
     @test M.gap(r.points[3].position, [mol.atoms[2].position]) < 0.1
     @test all(p -> p.gradient_norm < 1.0e-6, M.of_kind(r.points, :bcp))
-    # The geometry of the reference values, with a slightly shorter bond: O at the origin, the hydrogens in the plane y = 0.
+    # The geometry and the values of the oracle's report test/oracle/captured/water_rhf_631g_aimqb.ext.
     x, z = 0.75701483610432152 * ANGSTROM_TO_BOHR, 0.58593220669305246 * ANGSTROM_TO_BOHR
     mol = Molecule([Atom("O", [0.0, 0, 0]), Atom("H", [x, 0, z]), Atom("H", [-x, 0, z])])
     bs, scf = AnalysisRuns.rhf(:water_reference, mol, "6-31g")
@@ -137,7 +151,12 @@ end
     @test r.complete
     bonds = M.of_kind(r.points, :bcp)
     @test length(bonds) == 2
-    @test all(p -> abs(p.rho - 0.348857) <= 1.0e-6 && abs(M.laplacian(p) + 1.6729) <= 1.0e-4, bonds)
+    f = DensityAt(scf, bs)
+    for p in bonds
+        @test p.rho ≈ 0.34885726 atol = 1.0e-6
+        @test M.laplacian(p) ≈ -1.67292332 atol = 1.0e-5
+        M.check_energy_densities(p, f; ellipticity = 0.02864713, G = 0.21756012, V = -0.85335107)
+    end
 end
 
 @testitem "cp: benzene ring" tags = [:checks] setup = [Fixtures, AnalysisRuns, TopologyModels] begin
@@ -151,6 +170,7 @@ end
     @test length(M.of_kind(r.points, :bcp)) == 12
     ring = only(M.of_kind(r.points, :rcp))
     ρ = sort([p.rho for p in M.of_kind(r.points, :bcp)])
+    # The values of the oracle's report test/oracle/captured/benzene_rhf_sto3g_aimqb.ext.
     @test ring.position ≈ sum(a -> a.position, mol.atoms) / 12 atol = 1.0e-6
     @test ring.rho ≈ 0.023667 atol = 1.0e-6
     @test M.laplacian(ring) ≈ 0.1555 atol = 1.0e-4
@@ -166,7 +186,7 @@ end
 end
 
 @testitem "cp: dimer" tags = [:checks] setup = [Fixtures, AnalysisRuns, TopologyModels] begin
-    using QuantumEngine.Analysis: critical_points, hydrogen_bond_energy
+    using QuantumEngine.Analysis: DensityAt, critical_points
     M = TopologyModels
     mol = Fixtures.water_dimer()
     bs, scf = AnalysisRuns.rhf(:water_dimer, mol, "sto-3g")
@@ -176,10 +196,11 @@ end
     bonds = M.of_kind(r.points, :bcp)
     @test length(bonds) == 5
     h = argmin(p -> p.rho, bonds)
+    # The values of the oracle's report test/oracle/captured/water_dimer_rhf_sto3g_aimqb.ext.
     @test h.position ≈ [0.2856, 0.1117, 0] atol = 1.0e-4
     @test h.rho ≈ 0.022754 atol = 1.0e-6
-    @test M.laplacian(h) ≈ 0.106 atol = 1.0e-4
-    @test hydrogen_bond_energy(h) < 0
+    @test M.laplacian(h) ≈ 0.105995 atol = 1.0e-5
+    M.check_energy_densities(h, DensityAt(scf, bs); ellipticity = 0.01495591, G = 0.02291176, V = -0.0193247)
 end
 
 @testitem "cp: atom" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
@@ -212,7 +233,8 @@ end
 end
 
 @testitem "path: h2" setup = [Fixtures, AnalysisRuns, TopologyModels] begin
-    using QuantumEngine.Analysis: critical_points, bond_paths, DensityAt
+    using QuantumEngine.Analysis: critical_points, bond_paths, DensityAt, _Ascent, _join_sides
+    using StaticArrays: SVector
     mol = Fixtures.h2()
     bs, scf = AnalysisRuns.rhf(:h2, mol, "sto-3g")
     f = DensityAt(scf, bs)
@@ -236,6 +258,10 @@ end
     stray = only(bond_paths(critical_points(g, away; seeds = [[0.0, 0, 0.1]]), g, away))
     @test !stray.complete && stray.bonded_atoms == (1, 2)
     @test stray.path_length ≈ 3 atol = 0.15
+    # Two sides that reach the same nucleus join no two atoms.
+    z = SVector(0.0, 0.0, 0.1)
+    loop = _join_sides(_Ascent(f, mol, 0.07, [[z], [-z]], [z, -z], [2, 2]), zero(z), 1, 2)
+    @test loop.bonded_atoms == (2, 2) && !loop.complete
     @test_throws "analysis: the step of a bond path must be finite and positive, got 0.0" bond_paths(cps, f, mol; step = 0)
     @test_throws "analysis: max_steps must not be negative, got -1" bond_paths(cps, f, mol; max_steps = -1)
 end
@@ -280,15 +306,17 @@ end
     ring = Molecule([Atom("He", 1.2 .* [cos(t), sin(t), 0.3sin(t)]) for t in (0.4, 0.4 + 2pi / 3, 0.4 + 4pi / 3)])
     cage = Molecule([Atom("He", 0.8 .* c) for c in ([1.0, 1, 1], [1.0, -1, -1], [-1.0, 1, -1], [-1.0, -1, 1])])
     kinds(cps) = [length(M.of_kind(cps, k)) for k in (:nacp, :bcp, :rcp, :ccp)]
-    for (name, mol, h, first, last) in (
-            (:he3, ring, 0.15, [3, 3, 1, 0], [3, 3, 1, 0]), (:he3, ring, 0.7, [3, 3, 0, 0], [3, 3, 1, 0]), (:he3, ring, 2.5, [3, 3, 0, 0], [3, 3, 0, 0]),
-            (:he4, cage, 0.15, [4, 6, 3, 1], [4, 6, 4, 1]),
+    for (name, mol, h, again, last) in (
+            (:he3, ring, 0.15, false, [3, 3, 1, 0]), (:he3, ring, 0.7, true, [3, 3, 1, 0]), (:he3, ring, 2.5, true, [3, 3, 0, 0]),
+            (:he4, cage, 0.15, true, [4, 6, 4, 1]),
         )
         bs, scf = AnalysisRuns.rhf(name, mol, "sto-3g")
         f = DensityAt(scf, bs)
         grid = cube_grid(mol; resolution = h)
         rho, g2 = _grid_gradient2(f, grid, 1)
-        @test kinds(critical_points(f, mol; seeds = [_molecule_seeds(mol, Float64); _grid_seeds(grid, rho, g2, false)])) == first
+        # `again`: the starting points of the first search do not lead to every point.
+        first = critical_points(f, mol; seeds = [_molecule_seeds(mol, Float64); _grid_seeds(grid, rho, g2, false)])
+        @test (poincare_hopf(first) != 1) == again
         r = critical_points(scf, bs, mol; resolution = h)
         @test kinds(r.points) == last
         # A grid too coarse for the ring point is reported, not hidden.

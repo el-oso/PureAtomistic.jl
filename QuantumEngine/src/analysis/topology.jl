@@ -36,8 +36,8 @@ The path of steepest ascent from a bond critical point to an atom on either side
 - `points`: the positions (bohr) in order, from the first bonded atom through the critical point to the second.
 - `bonded_atoms`: the indices of the two atoms in the molecule, smaller first.
 - `path_length`: the length of the line through `points`; `distance`: that between the two atoms (bohr).
-- `complete`: whether both sides reached their atom. A side that did not ends where it stopped, and its
-  bonded atom is the nearest one.
+- `complete`: whether both sides reached a nucleus, and not the same one. A side that reached none ends where
+  it stopped, and its bonded atom is the nearest one.
 """
 struct BondPath{T <: AbstractFloat}
     points::Vector{SVector{3, T}}
@@ -178,8 +178,9 @@ function _search(fs::Vector{F}, x::Vector{SVector{3, T}}, nuclei::Vector{SVector
     return found
 end
 
-# The nuclei with Z ≥ 3 that are the maxima of `f` next to them. The second derivatives there are about
-# 1e6, so the maximum is at the nucleus to all digits that matter, while |∇ρ| there need not be small.
+# The nuclei with Z ≥ 3 at a maximum of `f`: the second derivatives there are those of a maximum, and the
+# Newton step from the nucleus is shorter than MERGE_DISTANCE. Both are checked for every such nucleus;
+# |∇ρ| there need not be small, because the second derivatives are large.
 function _nuclear_maxima(f, mol::Molecule, ::Type{T}) where {T}
     xs = SVector{3, T}[a.position for a in mol.atoms if a.Z >= 3]
     fields = _fields_at(f, xs)
@@ -249,15 +250,18 @@ does not, a point is missing; it also holds when a pair of points that cancel is
 A step is at most $(NEWTON_STEP) bohr long, and a search ends after $(NEWTON_ITERATIONS) steps. A point is
 accepted when |∇ρ| < `tol` there and one step before and ρ ≥ $(RHO_FLOOR); points closer than $(MERGE_DISTANCE) bohr
 are one. A starting point that is not finite or leads to a singular matrix of second derivatives is
-dropped. A nucleus with Z ≥ 3 that is a maximum of `f` is accepted at its own position, where the
+dropped. A nucleus with Z ≥ 3 is accepted at its own position when `f` has the second derivatives of a maximum there
+and the Newton step from it is shorter than $(MERGE_DISTANCE) bohr; the
 large second derivatives can leave a larger `gradient_norm`. In `Float32` the rounding error of ∇ρ can exceed the default `tol`.
 
 The points are ordered by kind (attractors, bond, ring and cage points), then by x, y and z; the order does not
 depend on that of the seeds. Ghost atoms are no nuclei.
 
 Memory: ρ and |∇ρ|² on the grid, `2 sizeof(T)` bytes per grid point (16 in `Float64`), which are checked
-against `memory_limit_bytes` as in [`evaluate_density`](@ref); beside them `4 sizeof(T)` bytes per point of
-$(SLAB_PLANES) grid planes and per starting point, and the buffers of the workers.
+against `memory_limit_bytes` as in [`evaluate_density`](@ref). Outside that check are `4 sizeof(T)` bytes per
+point of $(SLAB_PLANES) grid planes, the buffers of the workers, and about 64 bytes (`Float64`) per starting
+point. Only the second search has many starting points: if every grid point were one, the peak would be about
+5 times the checked amount.
 
 Throws an `ArgumentError` for a `tol` that is not positive, a wrong `resolution` or `nworkers`, or a grid above
 the memory limit.
@@ -448,7 +452,7 @@ function _join_sides(a::_Ascent{T}, x::SVector{3, T}, i::Int, j::Int) where {T}
         len += norm(points[k] - points[k - 1])
     end
     distance = norm(SVector{3, T}(a.mol.atoms[p].position) - SVector{3, T}(a.mol.atoms[q].position))
-    return BondPath{T}(points, (p, q), len, distance, a.atom[i] > 0 && a.atom[j] > 0)
+    return BondPath{T}(points, (p, q), len, distance, p != q && a.atom[i] > 0 && a.atom[j] > 0)
 end
 
 _end_atom(a::_Ascent, k::Int) = a.atom[k] > 0 ? a.atom[k] : _nearest_atom(a.mol, last(a.points[k]))[1]

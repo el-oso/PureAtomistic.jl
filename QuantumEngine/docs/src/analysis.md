@@ -1,8 +1,8 @@
 # Real-space analysis
 
-The analysis of the density in real space (critical points, basins, ELF, NCI, IGMH, HOMA, the dual
-descriptor) is not written yet. This page records the oracle's analysis code and the data captured
-from it.
+QuantumEngine finds the critical points of the density with their bond paths and computes HOMA; the
+other analyses of the density in real space (basins, ELF, NCI, IGMH, the dual descriptor) are not
+written yet. This page records the oracle's analysis code and the data captured from it.
 
 ## The oracle's analysis code
 
@@ -22,7 +22,7 @@ that commit.
 | `analysis/qtaim.rs:671-717` | Seeds: every inner point with ρ ≥ 1e-4 and `|∇ρ|² < 0.05`, and the midpoints of all pairs | Differs: the local minima of `|∇ρ|`, the nuclei and the midpoints first |
 | `analysis/qtaim.rs:719-745`, `:646-669` | Newton's method, 50 iterations, given up at a step above 0.5 bohr; Hessian by differences of the gradient (1e-4 bohr) | Differs: step length limited to 0.3 bohr, analytic Hessian |
 | `analysis/qtaim.rs:785-802` | Points closer than 0.01 bohr are one, sorted by density | Same |
-| `analysis/qtaim.rs:808-908` | Bond paths: steps of 0.07 bohr along `∇ρ`, at most 120, ending within 0.35 bohr of a nucleus; one path per seed that reaches a bond point | Same step and radius; one path per bond point |
+| `analysis/qtaim.rs:808-908` | Bond paths: steps of 0.07 bohr along `∇ρ`, at most 120, ending within 0.35 bohr of a nucleus; one path per seed that reaches a bond point | Differs: the midpoint rule with the same step and radius; a nucleus ends a path only when the path points toward it, and a path that turns back stops; one path per bond point |
 | `analysis/qtaim.rs:49-58` | Kinetic energy density of a critical point by Abramov's approximation, negative at a nucleus | Differs: the exact one; the approximation is kept as `G_abramov` |
 | `analysis/qtaim.rs:134-140` | Bond order `exp(1.8 (ρ − 0.25))`, without a source | Not ported |
 | `analysis/qtaim.rs:540-557` | Poincaré–Hopf sum with every nucleus counted as an attractor | Same count from the points found |
