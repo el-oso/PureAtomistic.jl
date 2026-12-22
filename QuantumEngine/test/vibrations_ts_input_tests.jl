@@ -53,7 +53,6 @@
 end
 
 @testitem "ts and irc from input: refusals" begin
-    using QuantumEngine: NotImplemented
     using QuantumEngine.Vibrations: irc_from_input, ts_from_input
     mktempdir() do dir
         file(name, text) = (p = joinpath(dir, name); write(p, text); p)
@@ -62,9 +61,9 @@ end
         @test_throws "vibrations: ts_from_input needs an input with `run ts`" ts_from_input(path)
         @test_throws "vibrations: irc_from_input needs an input with `run irc`" irc_from_input(ts)
         @test_throws "vibrations: irc_from_input takes no constraints, got 1" irc_from_input(file("held.inp", "run irc\nfreeze_atom 0\n" * body))
-        # No exact Hessian with density fitting: refused before any output is opened.
-        @test_throws NotImplemented ts_from_input(file("ri.inp", "run ts\ndensity_fitting true\n" * body))
-        @test_throws NotImplemented irc_from_input(file("ripath.inp", "run irc\ndensity_fitting true\n" * body))
+        # No exact Hessian with smeared occupations: refused before any output is opened.
+        @test_throws "the Hessian needs whole occupations" ts_from_input(file("smeared.inp", "run ts\nsmearing 1000\n" * body))
+        @test_throws "the Hessian needs whole occupations" irc_from_input(file("smearedpath.inp", "run irc\nsmearing 1000\n" * body))
         # A misspelled `hessian` leaves the files of an earlier run alone.
         log = file("ts.log", "earlier run\n")
         @test_throws "vibrations: hessian must be :exact or :model, got :lindh" ts_from_input(ts; hessian = :lindh)
@@ -74,6 +73,6 @@ end
         @test_throws "would overwrite the input file" ts_from_input(ts; output = ts)
         mol = file("a_irc_path.xyz", "3\nh3\nH 0 0 0\nH 0 0 1\nH 0 0 2\n")
         @test_throws "would overwrite the input file" irc_from_input(mol; output = joinpath(dir, "a.log"))
-        @test sort(readdir(dir)) == ["a_irc_path.xyz", "held.inp", "path.inp", "ri.inp", "ripath.inp", "ts.inp", "ts.log"]
+        @test sort(readdir(dir)) == ["a_irc_path.xyz", "held.inp", "path.inp", "smeared.inp", "smearedpath.inp", "ts.inp", "ts.log"]
     end
 end

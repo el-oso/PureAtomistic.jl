@@ -203,4 +203,5 @@ end
     close(b)
     ev = evaluator(options(); method = HartreeFock(RIJK(bs)))
     @test_throws NotImplemented hessian(ev, mol)
+    @test_throws "the SCF Hessian of a density-fitted method in a solvent is not built" hessian(ev, mol)
 end
