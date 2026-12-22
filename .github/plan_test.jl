@@ -87,3 +87,23 @@ same(base) = Dict(n => base for n in ALL)
         @test "quantumengine_nightly=false" in outputs(jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"])))
     end
 end
+
+# `Pkg.instantiate` in a checkout without a Manifest finds an unregistered package only in the workspace of the
+# active project, or as one of its `[deps]` with a `[sources]` path. A project outside the workspace therefore
+# names every package of this repository that its dependencies reach in both.
+@testset "projects outside the workspace name a source for every package they reach" begin
+    project(path) = TOML.parsefile(joinpath(ROOT, path, "Project.toml"))
+    workspace(path) = [normpath(joinpath(path, p)) for p in get(get(project(path), "workspace", Dict()), "projects", String[])]
+    members = workspace(".")
+    append!(members, reduce(vcat, workspace.(members)))
+    reached(names, seen = Set{String}()) = (foreach(n -> n in PACKAGES && n ∉ seen && reached(keys(get(project(n), "deps", Dict())), push!(seen, n)), names); seen)
+    @test reached(["QuantumEngine"]) ⊇ Set(["PureTaylor", "PureXC"])
+    for (dir, _, files) in walkdir(ROOT)
+        path = relpath(dir, ROOT)
+        "Project.toml" in files && path != "." && path ∉ members || continue
+        p = project(path)
+        deps = keys(get(p, "deps", Dict()))
+        unnamed = setdiff(reached(deps), intersect(deps, keys(get(p, "sources", Dict()))))
+        @test (path, sort!(collect(unnamed))) == (path, String[])
+    end
+end

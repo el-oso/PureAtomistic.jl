@@ -1,9 +1,13 @@
 [deps]
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 DocumenterVitepress = "4710194d-e776-4893-9690-8d956a29c365"
+PureTaylor = "afef06f6-54c7-4a99-a2ea-8612840565e0"
+PureXC = "044ac494-80fc-4ea7-b04d-a67dd3f5a0f9"
 QuantumEngine = "5d0a10cf-6393-458b-a3a8-70ec4cff3756"
 
 [sources]
+PureTaylor = {path = "../../PureTaylor"}
+PureXC = {path = "../../PureXC"}
 QuantumEngine = {path = ".."}
 
 [compat]

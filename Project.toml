@@ -4,7 +4,7 @@
 # Each package lists its test project as a member, except PureAtomistic: its test project holds
 # CairoMakie, whose closure would put about 60 `_jll` packages into the shared manifest and hold
 # back packages of the other projects. The benchmark, documentation, coverage, GPU, reference and
-# tool environments are not members either; each has a manifest of its own and names the packages it
-# loads by `[sources]` paths.
+# tool environments are not members either; each has a manifest of its own and names every
+# package of this repository that its dependencies reach, with a `[sources]` path.
 [workspace]
 projects = ["PureTaylor", "PureXC", "PureMLIP", "PureAtomistic", "QuantumEngine"]
