@@ -53,8 +53,8 @@
 # QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`. `measure` times the
 # kernels of `QE_DFT_ROW_KERNELS` on the `dft` and `gradients` rows and the kernels of
 # `QE_GEOMETRY_KERNELS` and `opt_total` (`OPT_VARIANTS`) on the `geometry` rows of `qe_geometry_runs`
-# (`geometry_arm.jl`), `neb_total` (`QE_NEB_KERNELS`) on the H3 row, and the kernels of `QE_SOLVATION_KERNELS` on the
-# `solvation` rows (`solvation_arm.jl`).
+# (`geometry_arm.jl`), `neb_total` (`QE_NEB_KERNELS`) on the H3 row, the kernels of `QE_SOLVATION_KERNELS` on the
+# `solvation` rows (`solvation_arm.jl`), and those of `QE_ANALYSIS_KERNELS` on the `analysis` rows.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` and `--functional none` for
@@ -80,7 +80,7 @@ include(joinpath(@__DIR__, "geometry_arm.jl"))
 include(joinpath(@__DIR__, "solvation_arm.jl"))
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
-using QuantumEngine: DFT, Dynamics, Units
+using QuantumEngine: DFT, Analysis, Dynamics, Units
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, eri_shell_quartet!,
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor,
@@ -207,6 +207,9 @@ const MD_ENERGY_TOL = 1.0e-7
 
 # The QuantumEngine kernels of the solvation rows `measure` times against the oracle's cache (`solvation_arm.jl`).
 const QE_SOLVATION_KERNELS = ("scf_pcm", "pcm_setup", "pcm_first", "pcm_iter", "g_pcm", "sasa", "cds_gradient")
+
+# The analysis kernels with a QuantumEngine arm (`analysis_kernel`).
+const QE_ANALYSIS_KERNELS = ("cube_total", "density_grid", "homa")
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
 # from an xyz file of `oracle_cases` in 6-31G.
@@ -338,6 +341,11 @@ const ORACLE_RELATIVE_CUTOFF = 0.0
 # relative change of ½ tr(P J) and ½ tr(P K) between `boys!` and the oracle's Boys algorithm
 # (1.28e-9, benzene K at each arm's own guess density; `bench/oracle_boys_defects.jl`).
 const TOL_CHECK = 1.0e-8 + 2 * 1.28e-9
+# `cube_total` sums the values read back from the cube files, which hold six significant digits: two densities that
+# agree closer than that can round to neighboring values, up to 1e-5 apart relative to the value. The densities
+# themselves also differ: by up to 1.9e-6 at 50 grid points of water/6-31G, where QuantumEngine's changes by 1.3e-9
+# under tighter SCF tolerances. In the sum both average out: the arms differ by 2.2e-8 (water) and 1.2e-8 (benzene).
+const TOL_CUBE = 1.0e-7
 const TOL_NELEC = 1.0e-10
 
 # The rows whose oracle `check` disagrees with an independent reference, one entry per row of
@@ -864,6 +872,40 @@ function dynamics_kernel(kernel::AbstractString, mol, basisname, args, threads::
     return mn, md, length(spectrum), (; check = sum(x -> max(x, 0.0)^2, spectrum))
 end
 
+"""
+    analysis_kernel(kernel, mol, bs, resolution, scf_convergence, threads, reps) -> (min_ns, median_ns, count, checks)
+
+Time the QuantumEngine kernel `kernel` of `QE_ANALYSIS_KERNELS` with the harness's inputs. `homa`: the index of
+the one ring of `mol` for its bonds, which are found untimed; `count` is the number of bonds. The others work on the RHF density converged
+untimed at `energy_tol = scf_convergence`. `cube_total`: the density on 40³ points at the margin 5 bohr and
+its cube file; the check is the sum of the values read back from the file. `density_grid`: the density on the
+topology grid at the spacing `resolution`, built untimed; the check is `Σ ρ h³`. `count` is the number of points.
+"""
+function analysis_kernel(kernel::AbstractString, mol, bs, resolution, scf_convergence, threads::Int, reps::Int)
+    if kernel == "homa"
+        bonds = Analysis._default_bonds(mol.atoms)
+        local rings
+        mn, md = time_calls(() -> (rings = Analysis.homa(mol; bonds)), reps)
+        return mn, md, length(bonds), (; check = only(rings).homa)
+    end
+    scf = run_scf(RestrictedReference(), mol, bs, HartreeFock(PackedJK()); options = SCFOptions(energy_tol = scf_convergence, nworkers = threads))
+    if kernel == "cube_total"
+        path = joinpath(mktempdir(), "case.cube")
+        mn, md = time_calls(reps) do
+            g = Analysis.cube_grid(mol, (40, 40, 40))
+            Analysis.write_cube(path, mol, g, only(Analysis.evaluate_density(scf, bs, g; nworkers = threads).rho))
+        end
+        data = Analysis.read_cube(path).data
+        return mn, md, length(data), (; check = sum(data))
+    elseif kernel == "density_grid"
+        g = Analysis.cube_grid(mol; resolution)
+        local ρ
+        mn, md = time_calls(() -> (ρ = only(Analysis.evaluate_density(scf, bs, g; nworkers = threads).rho)), reps)
+        return mn, md, length(ρ), (; check = sum(ρ) * prod(g.step))
+    end
+    throw(ArgumentError("bench: unknown analysis kernel $kernel"))
+end
+
 function _arm(args, io::IO = stdout)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
@@ -876,7 +918,7 @@ function _arm(args, io::IO = stdout)
     blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k in QE_SOLVATION_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
@@ -1209,6 +1251,10 @@ function _arm(args, io::IO = stdout)
         elseif kernel in QE_SOLVATION_KERNELS
             conv = parse(Float64, getopt(args, "scf-convergence", "1e-10"))
             mn, md, count, checks = solvation_kernel(kernel, mol, bs, P, g.S, g.H, conv, threads, reps)
+        elseif kernel in QE_ANALYSIS_KERNELS
+            resolution = parse(Float64, getopt(args, "resolution", "0"))
+            conv = parse(Float64, getopt(args, "scf-convergence", "1e-10"))
+            mn, md, count, checks = analysis_kernel(kernel, mol, bs, resolution, conv, threads, reps)
         elseif kernel in QE_OPT_KERNELS
             # The whole `optimize` call per sample; the evaluator is built in each call, so no density
             # guess carries over between samples. The variants differ in optimizer and stopping rule.
@@ -1894,7 +1940,7 @@ function guard_group(lines, case, nocc, threads; overridden = ())
             ((kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS || haskey(ORACLE_STAND_IN, kernel) || kernel in overridden) && continue
             for key in ("check", "check_j", "check_k")
                 haskey(ref, key) || continue
-                relclose(l[key], ref[key], TOL_CHECK) || push!(
+                relclose(l[key], ref[key], kernel == "cube_total" ? TOL_CUBE : TOL_CHECK) || push!(
                     problems,
                     "$kernel $key: $(ref["arm"])/$(ref["build"]) $(ref[key]), $(l["arm"])/$(l["build"]) $(l[key])",
                 )
@@ -2688,7 +2734,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -2697,7 +2743,7 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs(); qe_solvation_runs()],
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs(); analysis_runs(); qe_solvation_runs()],
         functional
     )
     isempty(selected) &&
