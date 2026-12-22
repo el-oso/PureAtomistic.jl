@@ -395,9 +395,9 @@ Löwdin orbitals of the Cartesian basis. `U` then acts on s and p electrons too,
 
 | | `:spherical` | `:cartesian` |
 |---|---|---|
-| [CuCl4]²⁻, UHF/def2-SVP, U = 4 eV on Cu: `tr n_α`, `tr n_β` | 5.083, 4.160 | 6.770, 5.850 |
-| the same: `E_U` (Ha) at the density without a U | 0.019700 | 0.172252 |
-| change of `E_U` when the ion is turned by 45° (Ha) | 1.6e-12 | 4.2e-5 |
+| [CuCl4]²⁻, UHF/def2-SVP, U = 4 eV on Cu: `tr n_α`, `tr n_β` | 5.083, 4.162 | 6.770, 5.852 |
+| the same: `E_U` (Ha) at a loosely converged density without a U | 0.019794 | 0.172341 |
+| change of `E_U` when the ion is turned by 45° (Ha) | below 1e-16 | 4.5e-5 |
 | O2, UHF/6-31G*, U = 4 eV: change of the total energy on a turn by 0.7 rad about (1, 2, 3) (Ha) | 4.0e-13 | 9.1e-5 |
 | O2, the same runs: `E_U` (Ha) | 0.015698 | 0.070950 |
 

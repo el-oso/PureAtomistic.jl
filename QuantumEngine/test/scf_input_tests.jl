@@ -1081,7 +1081,7 @@ end
 # about the axis of the ion, on one density without a U and on that density turned with the ion. The numbers of any density turn with it, so
 # the run stops at a loose threshold. The spherical projection gives the same numbers, class (b) within the bound of
 # "hubbard: builder", 4 n eps √κ λ_max of the numbers; measured 3.6e-15 in tr n and 3.5e-18 Ha in E_U. Those of the
-# Cartesian one hold the s function of each d shell, and differ by 4.4e-5 in tr n and 4.5e-5 Ha in E_U (4.2e-5 Ha on the converged density).
+# Cartesian one hold the s function of each d shell, and differ by 4.4e-5 in tr n and 4.5e-5 Ha in E_U.
 @testitem "hubbard: copper chloride" tags = [:checks] setup = [Fixtures, HubbardRef] begin
     using QuantumEngine.SCF: UnrestrictedReference, HartreeFock, PackedJK, DirectJK, WithHubbard, SCFOptions, SADGuess, fock_builder, fock!, run_scf
     using QuantumEngine.Integrals: overlap, core_hamiltonian

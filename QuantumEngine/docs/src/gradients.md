@@ -56,7 +56,7 @@ that makes it), or does not need it. The gradient is `+dE/dR` in Ha/bohr through
 | `uhf_gradient` runs the 4-center UHF two-electron gradient whatever the RI options | `gradients/uhf.rs:31` | deviates: every J/K path, restricted and unrestricted |
 | no PT2 term for double hybrids or MP2 in `compute_gradient_result`; the optimizer alone adds `c_MP2 · compute_mp2_correlation_gradient` when its auxiliary basis builds | `gradients/total.rs:13-96`; `optimization/optimizer.rs:112-135` | deviates: a double hybrid throws `NotImplemented` until the double-hybrid gradient (step 10b); the MP2 gradient is in the total of `gradient_from_input` and of the optimizer, and the other jobs of an input file refuse MP2 (`docs/src/correlation.md`). The oracle's NEB, IRC, BOMD and numerical Hessian, which call `compute_gradient_result`, omit the term |
 | D3 dispersion only inside the optimizer, with the functional fixed to `"pbe"` | `optimization/optimizer.rs:138-149` | deviates: the dispersion gradient is step 06b's, with the functional in use |
-| no electric-field or Hubbard term | `gradients/total.rs:13-96` | deviates: a gradient of a run under `WithField` or `WithHubbard` throws `NotImplemented` naming step 21 |
+| no electric-field or Hubbard term | `gradients/total.rs:13-96` | deviates: a gradient of a run under `WithField` or `WithHubbard` throws `NotImplemented` |
 | the optimizer removes the mean force (`Σ_A G_A / natom` from each atom) before it prints `|grad|` | `optimization/optimizer.rs:152-166`, `:172-175` | not needed in the gradient; the optimization comparison (step 07a) states it |
 
 ### Terms

@@ -39,12 +39,13 @@ QuantumEngine.SCF.scf_from_input), the correlation energy of a correlated method
 
 - `raw = E_AB(AB) − Σ_i E_i(i)`,
 - `corrected = E_AB(AB) − Σ_i E_i(AB)`,
-- `correction = Σ_i [E_i(i) − E_i(AB)]`, which is not negative for a variational method
+- `correction = Σ_i [E_i(i) − E_i(AB)]`, which is not negative for Hartree–Fock with exact integrals and no Hubbard U
 
 (C. D. Sherrill, "Counterpoise Correction and Basis Set Superposition Error" (2018), eqs. (1) and (3); its eq. (2) has the
 opposite sign). `E_i(AB)` has the atoms of the other fragments as ghosts. The fragments keep their geometry in the
 complex: the energy to deform the free fragments to it is not included. For more than two fragments each one takes the basis set of
-the whole system.
+the whole system. In a solvent every run has the cavity of its own atoms, without the ghosts, so the energies hold the change of the solvation
+energy too.
 
 Every run holds the external point charges of `inp`, and with them the constant repulsion `V_qq` of the charges among
 themselves, so the sums over `n` fragments hold `V_qq` `n − 1` times too often; `raw` and `corrected` do not.

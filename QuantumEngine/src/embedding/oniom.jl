@@ -149,7 +149,7 @@ each keeps the density of its own last run as the next starting guess. `ev.energ
 `(; high_model, low_real, low_model)`.
 
 Throws `NotImplemented` for an [`Evaluator`](@ref QuantumEngine.Gradients.Evaluator) in a solvent: a cavity of its own for each layer, link atoms
-included, has no published basis. A call throws an `ArgumentError` when `mol` does not have the element symbols of the molecule the partition was made of. An `SCFNotConverged` error
+included, is not built. A call throws an `ArgumentError` when `mol` does not have the element symbols of the molecule the partition was made of. An `SCFNotConverged` error
 names the layer that did not converge.
 """
 mutable struct ONIOMEvaluator{T <: AbstractFloat, H, L, R}

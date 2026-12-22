@@ -145,7 +145,7 @@ QuantumEngine.SCF.scf_from_input), so every method it runs can be a layer, corre
 The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default), with the oracle's lines of the
 energy components in 12 decimals. Before any run an `ArgumentError` is thrown for an input without an `oniom` block, for another run
 mode, for `load_checkpoint`, and for an output that would overwrite the input file, and `NotImplemented` for a solvent (a cavity of its own for
-each layer has no published basis) and for what a layer does not support. A layer that
+each layer is not built) and for what a layer does not support. A layer that
 asks for a restricted reference and is no singlet throws an `ArgumentError`.
 """
 function oniom_from_input(

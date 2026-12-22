@@ -8,7 +8,8 @@ The interaction energy of a complex `AB` of fragments `i` is the energy of the c
 basis set each fragment of the complex also uses the basis functions of the others, which lowers the energy of the complex and
 not that of the free fragments: the basis-set superposition error. The counterpoise correction computes each fragment in the
 basis set of the complex. With `E_X(Y)` the energy of `X` in the basis set of `Y`
-(C. D. Sherrill, "Counterpoise Correction and Basis Set Superposition Error" (2018), eqs. (1) to (3)):
+(C. D. Sherrill, "Counterpoise Correction and Basis Set Superposition Error" (2018), eqs. (1) to (3),
+[vergil.chemistry.gatech.edu](http://vergil.chemistry.gatech.edu/static/content/cp.pdf)):
 
 - `raw = E_AB(AB) − Σ_i E_i(i)`
 - `corrected = E_AB(AB) − Σ_i E_i(AB)`
@@ -27,6 +28,10 @@ counterpoise(inp, [Fragment([1], 1, 1), Fragment([2], -1, 1)])        # an ion p
 other. In the basis set of the complex the atoms of the other fragments are ghosts: they keep their basis functions, fitting functions
 and grid points and have no nucleus, no electrons, no core orbitals and no Hubbard U.
 
+- In a solvent every run has the cavity of its own atoms, and ghosts get no sphere, so the energies hold the change of the solvation energy
+  too: they are not the interaction energy of the gas phase.
+- With a Hubbard U the correlated orbitals, with a Kohn–Sham method the grid, and with density fitting the fitting set change with the ghosts, so `raw` and `correction` hold those
+  changes beside the superposition error, and `correction` can be negative. In `corrected` the complex and its fragments have the same basis functions and grid points.
 - The fragments keep the geometry they have in the complex. The energy to deform the free fragments to it is not part of the result.
 - For more than two fragments each one takes the basis set of the whole system.
 - The energy of a correlated method includes its correlation energy.
@@ -89,10 +94,11 @@ article: ideally an sp³ C–C single bond is cut; polar bonds such as C–O and
 bond of an atom should be cut (a warning names the atoms); and the cut should be three bonds away from a reaction. The methanol of the
 tests cuts a C–O bond: it checks the arithmetic and is no example of a good partition.
 
-**What acts on the layers.** The external point charges act on all three runs, on the link atoms too. In the difference `E_high,model − E_low,model` their
+**What acts on the layers.** The external point charges, the electric field and the Hubbard U of the input act on all three runs, on the link atoms
+too. In the difference `E_high,model − E_low,model` their
 action on the links cancels only as far as the two methods agree on the density there. The model system does not feel the
 charges of the atoms outside it (mechanical embedding). Layers in a solvent throw `NotImplemented`: a separate cavity for the model
-system, link atoms included, has no published basis.
+system, link atoms included, is not built, and none of the sources opened for this page supports one.
 
 ## Input files
 
