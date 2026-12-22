@@ -1,0 +1,9 @@
+[define]
+ginf = "(exp(-log1p(8 * y0) / 4) + exp(-log1p(80 * y0^2) / 8)) / 2"
+om0 = "-(expm1(-log1p(8 * y0) / 4) + expm1(-log1p(80 * y0^2) / 8)) / 2"
+H0 = "b1c * log1p(w0 * om0)"
+e0 = "ifelse(ginf < 1//2, b1c * log1p(ginf * expm1(e0lda / b1c)), e0lda + H0) * Gc"
+g1 = "(exp(-log1p(8 * y1) / 4) + exp(-log1p(80 * y1^2) / 8)) / 2"
+om1 = "-(expm1(-log1p(8 * y1) / 4) + expm1(-log1p(80 * y1^2) / 8)) / 2"
+H1 = "gamma * phi^3 * log1p(w1 * om1)"
+e1 = "ifelse(g1 < 1//2, gamma * phi^3 * log1p(g1 * expm1(lda_c_pw_mod / (gamma * phi^3))), lda_c_pw_mod + H1)"
