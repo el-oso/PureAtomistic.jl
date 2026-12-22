@@ -536,7 +536,8 @@ The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has four:
 - Double-hybrid gradient. `optimization/optimizer.rs:112-136` adds that MP2 gradient, scaled, on Kohn–Sham orbitals. Its response has the full
   exchange of Hartree–Fock and no exchange-correlation kernel (`gradients/mp2.rs:193-214`), and no term holds the derivative of the
   exchange-correlation potential, so it is not the derivative of a double-hybrid energy ([Correlation](correlation.md), "The oracle's double-hybrid
-  gradient"). No capture has it.
+  gradient"). No capture has it. The speed of the double-hybrid gradient is judged by the optimization of H2 (`opt_dh`, in total and per evaluation) and by `g_dh` of water; `g_dh` of H2 is
+  shown and does not decide, because its time is that of the grid terms the oracle leaves out.
 - D3 dispersion. `dispersion/d3.rs` and `dispersion/parameters.rs` count neighbors with another function and unscaled radii, hold 18
   pair coefficients, not the published ones, and take `C6 = 10` for every other pair; `dispersion true` prints the energy without adding it
   ([Dispersion](dispersion.md), "The oracle's dispersion code"). No capture has a dispersion energy, and the `check` of the `d3_energy` and `d3_gradient` rows is no reference: QuantumEngine's values

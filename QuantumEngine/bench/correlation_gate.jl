@@ -25,7 +25,8 @@ const ROUNDS_CORRELATION = 7
 # value depends on the signs of the orbitals, which differ between the programs ("triples: oracle kernel" compares them). `g_mp2` is the correlation part of the MP2 gradient, the
 # relaxed density included and the Hartree–Fock gradient not, with the default frozen core, `g_mp2_all` with every orbital correlated, the oracle's setting; the oracle's gradient
 # is no reference. `g_dh` is the PT2 part of the B2PLYP gradient on Kohn–Sham orbitals of grid level 1, the kernel of the functional and its potential's derivative
-# included: the oracle calls the function of its `g_mp2` cell for it, which uses nothing of the functional. `opt_mp2` is the optimization of H2 from 1.40 bohr at the default criteria.
+# included: the oracle calls the function of its `g_mp2` cell for it, which uses nothing of the functional. `opt_mp2` is the optimization of H2 from 1.40 bohr at the default criteria,
+# `opt_dh` the same with B2PLYP on grid level 1.
 const CORRELATION_CELLS = (
     (kernel = "ri_mo3", oracle = "ri_mo3", same = true, cases = ("water", "methane")),
     (kernel = "drpa", oracle = "drpa", same = true, cases = ("water", "benzene")),
@@ -38,7 +39,14 @@ const CORRELATION_CELLS = (
     (kernel = "g_mp2", oracle = "g_mp2", same = false, cases = ("h2_140", "water")),
     (kernel = "g_dh", oracle = "g_mp2", same = false, cases = ("h2_140", "water")),
     (kernel = "opt_mp2", oracle = "opt_total", same = false, cases = ("h2_140",)),
+    (kernel = "opt_dh", oracle = "opt_total", same = false, cases = ("h2_140",)),
 )
+
+# The functional of the oracle's run that a cell is compared with, `nothing` for a run on Hartree–Fock orbitals.
+cell_functional(kernel) = kernel == "opt_dh" ? "b2plyp" : nothing
+
+# A cell that is shown and does not decide: the oracle's gradient has none of the grid terms of `g_dh`, which are nearly all of its time for H2. `opt_dh` and `g_dh` of water decide.
+shown_only(kernel, case) = kernel == "g_dh" && case == "h2_140"
 
 # The basis set of a cell: the oracle's gradient cell of water is in STO-3G.
 cell_basis(kernel, case) = kernel in ("mp2_density_all", "g_mp2_all", "g_mp2", "g_dh") && case == "water" ? "sto-3g" : "6-31g"
@@ -47,7 +55,7 @@ cell_basis(kernel, case) = kernel in ("mp2_density_all", "g_mp2_all", "g_mp2", "
 check_tolerance(cell, case) = cell.kernel == "bws2_pair" && case == "o2" ? 5.0e-6 : TOL_CHECK
 
 # The method of a cell's converged result.
-cell_method(kernel) = kernel == "g_dh" ? KohnSham(resolve_functional(Val(:b2plyp)), PackedJK(); grid = grid_level_spec(1)) : HartreeFock(PackedJK())
+cell_method(kernel) = kernel in ("g_dh", "opt_dh") ? KohnSham(resolve_functional(Val(:b2plyp)), PackedJK(); grid = grid_level_spec(1)) : HartreeFock(PackedJK())
 
 function correlation_setup(case, basis, method)
     mol0, _ = arm_case(case)
@@ -134,7 +142,7 @@ function correlation_call(kernel, s, threads)
         function dh_call()
             ctx = RIContext(s.bs, s.aux; nworkers = threads, relative_cutoff = ORACLE_RELATIVE_CUTOFF, deriv_order = 1)
             w_xc, response_workers = _response_workers(s.builder.xc, threads)
-            xc, _ = _response_kernel(s.builder.xc, s.bs, s.mol, w_xc, 512_000_000, length(s.r.density))
+            xc, _ = _response_kernel(s.builder.xc, s.bs, s.mol, w_xc, 512_000_000, length(s.r.density), 0)
             ws = MP2GradientWorkspace(s.r, s.builder, ctx, s.mol; frozen = s.fc, response_workers, xc)
             mp2_relaxed_density!(ws, s.r; c = pt2(resolve_functional(Val(:b2plyp))))
             close(ws)
@@ -147,10 +155,11 @@ function correlation_call(kernel, s, threads)
             return (ws.density.E, G, ws.density.iterations)
         end
         return dh_call, x -> (; check = sum_squares(x[2]), count = x[3], gradient = vec(x[2]))
-    elseif kernel == "opt_mp2"
+    elseif kernel in ("opt_mp2", "opt_dh")
         calls = Ref(0)
         function run_opt()
-            ev = MP2Evaluator(Evaluator(HartreeFock(PackedJK()), "6-31g"; scf_options = SCFOptions(energy_tol = CORRELATION_CONVERGENCE)))
+            nworkers = kernel == "opt_dh" ? threads : 1
+            ev = MP2Evaluator(Evaluator(cell_method(kernel), "6-31g"; scf_options = SCFOptions(energy_tol = CORRELATION_CONVERGENCE), nworkers))
             calls[] = 0
             return optimize(m -> (calls[] += 1; ev(m)), s.mol)
         end
@@ -218,7 +227,7 @@ function measure_correlation(args)
         cell_lines = [l for l in lines if l["kernel"] == cell.kernel && l["case"] == case && l["threads"] == threads]
         mine = [l for l in cell_lines if haskey(l, "samples_ns")]
         isempty(mine) && continue
-        run = only(r for r in runs if r.case == case && r.threads == threads && cell.oracle in r.kernels && !haskey(r.dft, :functional))
+        run = only(r for r in runs if r.case == case && r.threads == threads && cell.oracle in r.kernels && get(r.dft, :functional, nothing) == cell_functional(cell.kernel))
         ref = Dict(b => only(l for l in oracle_part(run, oracle[(run, b)], cell.oracle).entry["lines"] if get(l, "kernel", "") == cell.oracle) for b in BUILDS)
         build = argmin(b -> pooled_median([ref[b]]), collect(BUILDS))
         t_qe, t_or = pooled_median(mine), pooled_median([ref[build]])
@@ -231,9 +240,9 @@ function measure_correlation(args)
         )
         push!(table, row)
         println(json_line(row))
-        row.speedup > 1 || push!(bad, "$(cell.kernel) $case at $threads threads: speed-up $(row.speedup)")
+        row.speedup > 1 || shown_only(cell.kernel, case) || push!(bad, "$(cell.kernel) $case at $threads threads: speed-up $(row.speedup)")
         cell.same && abs(d) > check_tolerance(cell, case) * max(1, abs(row.check)) && push!(bad, "$(cell.kernel) $case at $threads threads: check differs by $d")
-        cell.kernel == "opt_mp2" && d > 1.0e-6 && push!(bad, "opt_mp2 at $threads threads: the energy is $d above the oracle's")
+        cell.kernel in ("opt_mp2", "opt_dh") && d > 1.0e-6 && push!(bad, "$(cell.kernel) at $threads threads: the energy is $d above the oracle's")
         limit = row.maxrss_oracle_bytes
         (case == "benzene" || cell.kernel == "ccsd_t_total") && !isnothing(limit) && row.memory_qe_bytes > limit &&
             push!(bad, "$(cell.kernel) $case at $threads threads: $(row.memory_qe_bytes) bytes above the package, the oracle's peak is $limit")
@@ -251,10 +260,10 @@ function measure_correlation(args)
     end
     # Time per energy-and-gradient evaluation of the optimization: the two gradients take different numbers of steps.
     for r in table
-        r.kernel == "opt_mp2" || continue
+        r.kernel in ("opt_mp2", "opt_dh") || continue
         per = (r.t_oracle_ns / r.count_oracle) / (r.t_qe_ns / r.count)
-        println(json_line((; kernel = "opt_mp2_evaluation", r.case, r.threads, t_qe_ns = r.t_qe_ns / r.count, t_oracle_ns = r.t_oracle_ns / r.count_oracle, speedup = per)))
-        per > 1 || push!(bad, "opt_mp2 per evaluation at $(r.threads) threads: speed-up $per")
+        println(json_line((; kernel = r.kernel * "_evaluation", r.case, r.threads, t_qe_ns = r.t_qe_ns / r.count, t_oracle_ns = r.t_oracle_ns / r.count_oracle, speedup = per)))
+        per > 1 || push!(bad, "$(r.kernel) per evaluation at $(r.threads) threads: speed-up $per")
     end
     lock = getopt(args, "lock", "")
     if !isempty(lock)
