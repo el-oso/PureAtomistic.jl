@@ -18,6 +18,8 @@ Proves that the workspace resolves. The converter adds no dependency.
 
 Measured: 124 s with the first precompilation of every package.
 
+The per-push suite of the package with `PUREXC_CHECKS=1` takes 380 s, 1.7 GiB, with an empty table.
+
 ## 1. The math files
 
 ```sh

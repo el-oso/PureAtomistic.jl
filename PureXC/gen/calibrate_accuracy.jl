@@ -11,40 +11,40 @@
 # hand-written functional.
 module CalibrateAccuracy
 
-using PureXC
-using StrictMode: @strict_policy
+    using PureXC
+    using StrictMode: @strict_policy
 
-entries(x::Real) = (x,)
-entries(x::Tuple) = x
+    entries(x::Real) = (x,)
+    entries(x::Tuple) = x
 
-# The largest error of the outputs `a` against `b`, field by field relative to the largest entry of the field.
-function largest_error(a::NamedTuple{names}, b::NamedTuple{names}) where {names}
-    return maximum(ntuple(i -> field_error(entries(getfield(a, i)), entries(getfield(b, i))), Val(length(names))))
-end
-function field_error(x::NTuple{N, Float64}, y::NTuple{N, BigFloat}) where {N}
-    m, d = zero(BigFloat), zero(BigFloat)
-    for i in 1:N
-        m = max(m, abs(y[i]))
-        d = max(d, abs(x[i] - y[i]))
+    # The largest error of the outputs `a` against `b`, field by field relative to the largest entry of the field.
+    function largest_error(a::NamedTuple{names}, b::NamedTuple{names}) where {names}
+        return maximum(ntuple(i -> field_error(entries(getfield(a, i)), entries(getfield(b, i))), Val(length(names))))
     end
-    return iszero(m) ? Float64(d) : Float64(d / m)
-end
-
-wide(x::Real) = big(x)
-wide(x::Tuple) = map(big, x)
-
-# The errors of the generated functional g and the hand-written h against `exact` over the inputs `points`.
-function errors(g, h, exact, k::Val, points::Vector{X}) where {X <: Tuple}
-    eg = eh = 0.0
-    for x in points
-        b = xc_derivatives(exact, k, map(wide, x)...)
-        eg = max(eg, largest_error(xc_derivatives(g, k, x...), b))
-        eh = max(eh, largest_error(xc_derivatives(h, k, x...), b))
+    function field_error(x::NTuple{N, Float64}, y::NTuple{N, BigFloat}) where {N}
+        m, d = zero(BigFloat), zero(BigFloat)
+        for i in 1:N
+            m = max(m, abs(y[i]))
+            d = max(d, abs(x[i] - y[i]))
+        end
+        return iszero(m) ? Float64(d) : Float64(d / m)
     end
-    return eg, eh
-end
 
-@strict_policy (:typestable, :noboxing)
+    wide(x::Real) = big(x)
+    wide(x::Tuple) = map(big, x)
+
+    # The errors of the generated functional g and the hand-written h against `exact` over the inputs `points`.
+    function errors(g, h, exact, k::Val, points::Vector{X}) where {X <: Tuple}
+        eg = eh = 0.0
+        for x in points
+            b = xc_derivatives(exact, k, map(wide, x)...)
+            eg = max(eg, largest_error(xc_derivatives(g, k, x...), b))
+            eh = max(eh, largest_error(xc_derivatives(h, k, x...), b))
+        end
+        return eg, eh
+    end
+
+    @strict_policy (:typestable, :noboxing)
 
 end
 
