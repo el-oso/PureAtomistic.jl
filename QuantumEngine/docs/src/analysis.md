@@ -17,7 +17,7 @@ that commit.
 | `dft/density_eval.rs:16-27` | Density at points; the GPU only when asked for | Same values, evaluated in blocks |
 | `analysis/qtaim.rs:211-245` | Grid from the smallest coordinate minus 4.5 bohr, `⌈extent/h⌉` points per axis, x slowest | Same |
 | `analysis/qtaim.rs:283-334` | Basins: each point climbs to its highest neighbor of 26, without dividing by the distance, and the end belongs to the nearest atom; points with ρ < 1e-6 are left out | Differs: the near-grid method is the default; the oracle's rule stays as `method = :grid_bader` |
-| `analysis/qtaim.rs:336-420` | Populations, volumes (all, ρ ≥ 0.001, ρ ≥ 0.002), dipoles, traceless quadrupoles, entropy; energy `−∫G` with the exact orbital kinetic energy density | Same |
+| `analysis/qtaim.rs:336-420` | Populations, volumes (all, ρ ≥ 0.001, ρ ≥ 0.002), dipoles, traceless quadrupoles, entropy; energy `−∫G` with the exact orbital kinetic energy density | Same sums; the populations of the default partition are corrected for the error of the sum next to a nucleus (below) |
 | `analysis/qtaim.rs:422-473` | `δ(A, B) = tr(P S_A P S_B)`, `λ(A) = ½ δ(A, A)` from the points with ρ > 1e-5, one in `n/200000` above 500,000 points | Same for a closed shell with every point; defect for an open shell (the total density is used) |
 | `analysis/qtaim.rs:475-498` | Lagrangian `−¼ ∫∇²ρ` with the Laplacian by differences on the grid | Differs: `basin_lagrangian`, the flux of the analytic `∇ρ` through the faces between the basins |
 | `analysis/qtaim.rs:504` | Charge `Z − N(A)`; the net charge is printed as if the molecule were neutral | Differs: the molecule's charge is reported |
@@ -51,6 +51,49 @@ Poincaré–Hopf sum is 1.
 | `water_rhf_631g_aimqb` | 0.15 | 3, 2, 0 | 10.0192 of 10 | O–H ρ 0.348857, ∇²ρ −1.672923; the two equivalent H hold 0.5361 and 0.5485 electrons |
 | `benzene_rhf_sto3g_aimqb` | 0.30 | 12, 12, 1 | 44.0689 of 42 | ring point ρ 0.023667; the six equivalent C hold 5.84 to 6.95 electrons |
 | `water_dimer_rhf_sto3g_aimqb` | 0.30 | 6, 5, 0 | 19.6414 of 20 | H···O ρ 0.022754, ∇²ρ 0.105995; three of the four H get no grid point at all |
+
+A uniform grid does not resolve the density next to a nucleus. `basin_properties` and `elf_basins` therefore add to the basin
+that holds a nucleus the exact integral minus the grid sum of `ρ_atom(r) exp(−(r/1.5)⁴)`, with `ρ_atom` the density of the spherical free
+atom in the same basis and `r` in bohr. This correction is QuantumEngine's own. The error of the total number of electrons in RHF/6-31G, in a box with a
+margin of 10 bohr:
+
+| Molecule | raw, 0.15 bohr | 0.10 | 0.07 | corrected, 0.15 bohr | 0.10 | 0.07 | outside the default box |
+|---|---|---|---|---|---|---|---|
+| HCl | −0.6648 | 2.0814 | 0.1549 | 0.0005 | −0.0006 | −0.0000 | 0.008 |
+| H2S | −0.3815 | 0.5402 | 0.1362 | 0.0008 | −0.0003 | −0.0001 | 0.013 |
+| NaH | −0.2031 | 0.3831 | 0.0291 | −0.0002 | −0.0002 | −0.0002 | 0.043 |
+| water | −0.0446 | 0.0218 | 0.0028 | 0.0003 | −0.0001 | −0.0000 | 0.0001 |
+| N2 | −0.0983 | 0.0787 | 0.0047 | 0.0003 | −0.0002 | −0.0000 | 0.001 |
+
+The last column is another loss: the electrons outside a box with the default margin of 4.5 bohr (at 0.07 bohr), which the correction does not
+restore. A larger `margin` of `cube_grid` does. The size of a raw error also depends on where the nucleus lies between the points: in the default box
+HCl has 8.62 electrons too many at 0.15 bohr. With 1.0 and 2.0 bohr instead of 1.5 every population is the same within 3e-5.
+
+What remains in a charge is the border between the basins, which follows the cells of the grid. Between the three spacings the corrected
+populations of HCl, H2S, NaH and water change by up to 0.016 electrons with a margin of 10 bohr, and by up to 0.021 in the default box. Those of N2, 7.000 for
+each atom by symmetry, change more. In the default box the two atoms have 6.870 and 7.128 at 0.15 bohr, 7.026 and 6.973 at 0.10, and 7.058 and 6.941
+at 0.07; with a margin of 10 bohr 6.975 and 7.025, 7.027 and 6.973, and 6.975 and 7.025. The N2 difference is
+explained by the place of the bond midpoint alone: a distance `d` from the middle between two planes of grid points
+moves `d ∫ρ dA` electrons, with 2.08 electrons per bohr for the integral over the dividing plane, and this holds within 2e-4 at all
+three spacings. Midway both atoms have 7.000, and with the midpoint on a plane of points 6.84 and 7.16 at 0.15 bohr, 6.90 and 7.10 at 0.10, and 6.93 and
+7.07 at 0.07. So this error is bounded by a constant times the spacing, but need not fall from one spacing to the next. A charge has
+this uncertainty, up to about one electron times the spacing in bohr for a bond like that of N2, and more digits than that mean nothing.
+
+The localization and delocalization indices are not corrected. They are quadratic in the overlaps of the basins, so the error next to a nucleus is
+larger in `λ` than in a population. RHF/6-31G, default box, at 0.15 / 0.10 / 0.07 bohr:
+
+| | HCl, Cl | H2S, S |
+|---|---|---|
+| `λ` | 71.52 / 22.97 / 16.56 | 25.78 / 15.99 / 14.69 |
+| `δ` with one H | 1.053 / 1.052 / 1.045 | 1.094 / 1.094 / 1.094 |
+| `λ(A) + ½ Σ δ(A, B)` | 72.05 / 23.49 / 17.08 | 26.88 / 17.09 / 15.78 |
+| population, raw | 25.79 / 19.24 / 17.13 | 18.96 / 16.41 / 15.83 |
+| population, corrected | 17.16 / 17.16 / 17.17 | 15.88 / 15.87 / 15.87 |
+| corrected population `− ½ Σ δ(A, B)` | 16.63 / 16.64 / 16.65 | 14.78 / 14.78 / 14.77 |
+
+`λ` of a third-row atom is not usable at these spacings; `δ` of these bonds changes by up to 0.01. With exact integrals the third row equals the population (for a density of one
+determinant). On the grid it does so for the H atoms, whose raw population it meets within 1e-3, but not for Cl and S, whose raw population it misses by up
+to 46 electrons. The last row uses the same identity to get `λ` from the corrected population. For O in water `λ` is 8.30, 8.34 and 8.26.
 
 The Lagrangian of a basin whose surface has zero flux of `∇ρ` is 0. For O in water (RHF/6-31G, the geometry of `water_rhf_631g_aimqb`) the flux
 gives, in atomic units:

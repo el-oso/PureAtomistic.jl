@@ -319,6 +319,7 @@ items = [
     "basins: brute force",
     "basins: atoms without points",
     "basins: lagrangian",
+    "basins: corrected populations",
     "elf: uniform gas",
     "elf: basin kinds",
     "elf: core radii",

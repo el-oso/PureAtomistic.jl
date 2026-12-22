@@ -3273,7 +3273,8 @@ function workload_analysis(io)
         o = SCFm.SCFOptions{T}(; max_iterations = 100)
         hf = SCFm.HartreeFock(SCFm.PackedJK())
         SCFm.atomic_densities(mol, bs)
-        g = An.cube_grid(mol; resolution = T(2))
+        g = An.cube_grid(mol; resolution = T(2), margin = 6)
+        An.cube_grid(mol; resolution = T(2))
         An.cube_grid(mol, (3, 3, 3))
         An.CubeGrid(T[0, 0, 0], T[1, 1, 1], (1, 2, 3))
         An.gridpoint(g, length(g))
@@ -3296,13 +3297,14 @@ function workload_analysis(io)
             fields = An.evaluate_density(scf, bs, g; derivatives = 2, tau = true)
             for method in (:near_grid, :grid_bader), n in (1, nw)
                 p = An.basins(sum(fields.rho), g, mol; method, nworkers = n)
-                An.basin_properties(fields, p, mol)
+                An.basin_properties(fields, p, mol, bs)
+                An.basin_properties(fields, p, mol, bs; raw = false, nworkers = n)
                 An.delocalization_indices(scf, bs, p; nworkers = n)
                 An.basin_lagrangian(scf, bs, p; nworkers = n)
             end
             values = An.elf(fields)
             An.elf(fields; damping = 0.002)
-            An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, zeros(T, 2); nworkers = nw)
+            An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, bs, zeros(T, 2); nworkers = nw)
         end
         P = T[0.6 0.6; 0.6 0.6]
         b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
@@ -3350,17 +3352,18 @@ function workload_analysis(io)
                 () -> An.grid_partition(ρ, g, :other; mask = trues(length(g))), () -> An.grid_partition(ρ, g, :near_grid; mask = trues(1)),
                 () -> An.grid_partition(ρ .* T(NaN), g, :near_grid; mask = trues(length(g))), () -> An.basins(ρ[1:2], g, mol),
                 () -> An.basins(ρ, g, Molecule([Atom("H@", T[0, 0, 0])])), () -> An.BasinPartition{T}(p.labels[1:1], g, :near_grid, 2),
-                () -> An.basin_properties(fields, p, cc), () -> An.basin_properties(An.evaluate_density((P,), bs, X; tau = true), p, mol),
-                () -> An.basin_properties(An.evaluate_density((P,), bs, g), p, mol),
-                () -> An.basin_properties(An.evaluate_density((P .* T(1.0e-3),), bs, g; tau = true), p, mol),
+                () -> An.basin_properties(fields, p, mol, bs; nworkers = 0), () -> An.elf_basins(ρ, fields, An.CubeGrid{T}(T[-1, -1, -1], T[1, 1, 1], g.n), mol, bs, radii),
+                () -> An.basin_properties(fields, p, cc, bs), () -> An.basin_properties(An.evaluate_density((P,), bs, X; tau = true), p, mol, bs),
+                () -> An.basin_properties(An.evaluate_density((P,), bs, g), p, mol, bs),
+                () -> An.basin_properties(An.evaluate_density((P .* T(1.0e-3),), bs, g; tau = true), p, mol, bs),
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p; memory_limit_bytes = 1),
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
                 () -> An.basin_lagrangian((P,), bs, p; memory_limit_bytes = 1), () -> An.basin_lagrangian((P, P, P), bs, p),
                 () -> An.basin_lagrangian((P,), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
                 () -> An.elf(An.evaluate_density((P,), bs, g)), () -> An.elf(fields; damping = 0),
                 () -> An.elf(An.DensityFields{T, 1}(fields.rho, fields.grad, fields.hess, (zero(ρ),))),
-                () -> An.elf_basins(ρ[1:2], fields, g, mol, radii), () -> An.elf_basins(ρ, An.evaluate_density((P,), bs, X), g, mol, radii),
-                () -> An.elf_basins(ρ, fields, g, mol, radii; rho_floor = -1), () -> An.elf_basins(ρ, fields, g, mol, radii[1:1]), () -> An.elf_basins(ρ, fields, g, Molecule([Atom("H", T[99, 0, 0])]), radii[1:1]),
+                () -> An.elf_basins(ρ[1:2], fields, g, mol, bs, radii), () -> An.elf_basins(ρ, An.evaluate_density((P,), bs, X), g, mol, bs, radii),
+                () -> An.elf_basins(ρ, fields, g, mol, bs, radii; rho_floor = -1), () -> An.elf_basins(ρ, fields, g, mol, bs, radii[1:1]), () -> An.elf_basins(ρ, fields, g, Molecule([Atom("H", T[99, 0, 0])]), bs, radii[1:1]),
                 () -> An.core_radii(Molecule([Atom("K", T[0, 0, 0])]), bs), () -> An.core_radii(Molecule([Atom("Li", T[0, 0, 0])]), bs),
                 () -> An.homa(cc; bonds = [(1, 7)]), () -> An.homa(cc; bonds = [(2, 2)]), () -> An.homa(cc; bonds = [(1, 2, 3)]),
                 () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("H@", T[1, 0, 0])]); bonds = [(1, 2)]),

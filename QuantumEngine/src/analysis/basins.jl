@@ -254,12 +254,85 @@ function basins(rho::AbstractVector{T}, grid::CubeGrid{G}, mol::Molecule; method
     return BasinPartition{G}(labels, grid, method, length(mol.atoms))
 end
 
+# The density of the free atom around a nucleus is taken times exp(-(r/NUCLEAR_RANGE)⁴), r in bohr. The factor is analytic, 1 within
+# rounding at the nucleus, and below 1e-16 from NUCLEAR_CUTOFF times the range on.
+const NUCLEAR_RANGE = 1.5
+const NUCLEAR_CUTOFF = 2.5
+
+# The exact integral minus the sum over `grid` of the density of the free atom near its nucleus, f(r) = ρ(r) exp(-(r/range)⁴), for
+# every atom: 0 for one without electrons or basis functions, and for one so far outside the grid that no point is near it.
+# Near a nucleus the density of a molecule is that of the free atom up to a smooth rest, and only this part is too narrow
+# for the grid. So the sum over the grid of the density of the molecule has the same error.
+function _integration_errors(mol::Molecule, bs::BasisSet{T}, grid::CubeGrid, nworkers::Int, range::Float64 = NUCLEAR_RANGE) where {T}
+    densities = atomic_densities(mol, bs)
+    errors = zeros(length(mol.atoms))
+    for (a, atom) in pairs(mol.atoms)
+        isempty(densities[a]) && continue
+        own, _ = _atom_basis(bs, a)
+        errors[a] = _integration_error(densities[a], own, grid, SVector{3, Float64}(atom.position), a, nworkers, range)
+    end
+    return errors
+end
+
+# The error of one atom at `center` with the density matrix `P` over its own functions `bs`.
+function _integration_error(P::Matrix{T}, bs::BasisSet{T}, grid::CubeGrid{G}, center::SVector{3, Float64}, a::Int, nworkers::Int, range::Float64) where {T, G}
+    h, R = SVector{3, Float64}(grid.step), NUCLEAR_CUTOFF * range
+    x = (center - SVector{3, Float64}(grid.origin)) ./ h
+    lo, hi = ceil.(x - R ./ h), floor.(x + R ./ h)
+    last_index = SVector(grid.n) .- 1
+    (any(hi .< 0) || any(lo .> last_index)) && return 0.0
+    (all(lo .>= 0) && all(hi .<= last_index)) ||
+        throw(ArgumentError(@msg("analysis: the nucleus of atom $a is closer than $R bohr to the edge of the grid, so the error of the sum over the grid cannot be computed; widen the grid (margin) or take the sums as they are (raw = true)")))
+    first_point = unsafe_trunc.(Int, lo)
+    n = unsafe_trunc.(Int, hi) - first_point .+ 1
+    near = CubeGrid{G}(_point(grid, first_point[1], first_point[2], first_point[3]), grid.step, (n[1], n[2], n[3]))
+    ρ = evaluate_density((P,), bs, near; nworkers).rho[1]
+    total = 0.0
+    for i in eachindex(ρ)
+        total += ρ[i] * _nuclear_weight(norm(SVector{3, Float64}(gridpoint(near, i)) - center), range)
+    end
+    return _radial_integral(P, bs, center, range) - total * prod(h)
+end
+
+_nuclear_weight(r::Float64, range::Float64) = exp(-(r / range)^4)
+
+# 4π ∫ r² ρ(r) exp(-(r/range)⁴) dr of a spherical density, by the trapezoidal rule in t = ln r. The integrand vanishes at both ends and is
+# analytic between them, so the rule converges exponentially with its step, whatever the largest exponent of the basis.
+function _radial_integral(P::Matrix{T}, bs::BasisSet{T}, center::SVector{3, Float64}, range::Float64, step::Float64 = 1 / 32) where {T}
+    t = log(NUCLEAR_CUTOFF * range)
+    n = ceil(Int, (t - log(1.0e-5)) / step)
+    X = zeros(3, n)
+    for k in 1:n
+        X[1, k], X[2, k], X[3, k] = center[1], center[2], center[3] + exp(t - (k - 1) * step)
+    end
+    ρ = evaluate_density((P,), bs, X).rho[1]
+    total = 0.0
+    for k in 1:n
+        r = exp(t - (k - 1) * step)
+        total += r^3 * ρ[k] * _nuclear_weight(r, range)
+    end
+    return 4 * Float64(pi) * step * total
+end
+
+# The sum of `errors` over the nuclei in each of the basins 1 to `n` of `labels`. The density is narrow next to a nucleus only, so its
+# error belongs to the basin that holds the grid point nearest to the nucleus.
+function _basin_errors(errors::Vector{Float64}, labels::Vector{Int32}, grid::CubeGrid, mol::Molecule, n::Int)
+    sums = zeros(n)
+    for (a, atom) in pairs(mol.atoms)
+        errors[a] == 0 && continue
+        l = labels[_nearest_point(grid, atom.position, a)]
+        l > 0 && (sums[l] += errors[a])
+    end
+    return sums
+end
+
 """
     BasinProperties{T}
 
 The integrals of the density ρ over the basin of one atom, in atomic units:
 
-- `population`, ∫ρ, and `charge`, the atomic number minus it;
+- `population`, ∫ρ, and `charge`, the atomic number minus it, both corrected for the error of the sum over the grid unless raw
+  sums were asked for;
 - `volume`, and the volumes `volume_001` and `volume_002` where ρ ≥ 0.001 and ρ ≥ 0.002;
 - `dipole`, `-∫ r ρ`, and `quadrupole`, `-∫ (3 r rᵀ - r² 1) ρ` (traceless), with `r` from the nucleus;
 - `kinetic`, ∫τ, and `energy`, its negative: the energy of the atom by the virial theorem, not scaled by the
@@ -280,19 +353,50 @@ struct BasinProperties{T <: AbstractFloat}
 end
 
 """
-    basin_properties(fields::DensityFields, partition::BasinPartition, mol::Molecule) -> Vector{BasinProperties}
+    basin_properties(fields::DensityFields, partition::BasinPartition, mol::Molecule, bs; raw = partition.method !== :near_grid, nworkers = 1)
+        -> (; atoms, grid_total, total, electrons)
 
-The [`BasinProperties`](@ref) of every atom of `mol`, in its order, as sums over the grid points of `partition`.
+The [`BasinProperties`](@ref) of every atom of `mol`, in its order, as sums over the grid points of `partition`: `atoms`.
 `fields` is the density that was partitioned, on the same grid, from [`evaluate_density`](@ref) with
-`tau = true`; two spin densities are added. An atom without a grid point, as every
-ghost atom, has integrals of 0. The charge is the full atomic number minus the population, also for an atom whose core
-electrons are replaced by an effective core potential. The sums are formed in `Float64` or higher precision.
+`tau = true`; two spin densities are added. The density of one spin alone needs `raw = true`, since the correction below is
+that of the total density. An atom without a grid point, as every
+ghost atom, has integrals of 0. The charge is the full atomic number minus the population. The sums are formed in `Float64` or
+higher precision.
+
+A uniform grid does not resolve the density next to a nucleus: in RHF/6-31G at 0.10 bohr the sum over the grid holds 20.07 electrons for
+the 18 of HCl, and 10.02 for the 10 of water. Unless `raw`, the populations and charges are therefore corrected. The density of the
+spherical free atom ([`atomic_densities`](@ref QuantumEngine.SCF.atomic_densities)) times `exp(-(r/c)⁴)`, `r` the distance from the
+nucleus and `c = $(NUCLEAR_RANGE)` bohr, is as narrow as that of the molecule there, and its integral is known. The exact integral minus the
+sum over the grid is added to the basin that holds the nucleus. The volumes, dipoles, quadrupoles, kinetic energies and entropies are always sums over
+the grid, whose error is not removed. So are the localization and delocalization indices of
+[`delocalization_indices`](@ref), and `λ` of a third-row atom is not usable at spacings of 0.07 bohr and above. By default the basins of `:near_grid` are corrected and
+those of `:grid_bader`, kept for the comparison with the oracle, are not.
+
+The form of this correction and `c` are not from a source. They were checked in RHF/6-31G for HCl, H2S, NaH, water and N2 at 0.15, 0.10 and 0.07
+bohr: in a box with a margin of 10 bohr the total is within 0.0008 electrons of the exact one, and with `c` of 1, 1.5 and 2 bohr no population
+changes by more than 1e-5 (3e-5 in the default box). The range `c` is larger than half of some bonds, so the term reaches into neighboring basins. That
+does no harm: the sum subtracted and the integral added both run over all space, so the part in another basin, which the grid
+resolves, cancels, and what is left is the error next to the nucleus.
+
+`grid_total` is the sum of the density over all points of the grid, `total` the same with the corrections (equal to it when `raw`), and
+`electrons` the number of electrons of `mol`. `total` misses the electrons outside the grid. With the default margin of 4.5 bohr of
+[`cube_grid`](@ref) it is short by up to 0.044 electrons for NaH, 0.015 for H2S, 0.011 for HCl, 0.002 for N2 and 0.0002 for water at these spacings. A larger
+`margin` removes this loss; the correction does not.
+
+What remains is the border between the basins, which follows the cells of the grid. A flat border that lies a distance `d` from the middle between two
+planes of points moves `d` times the integral of ρ over it from one atom to the other. In N2 that integral is 2.08 electrons per
+bohr, so a population is uncertain by up to 1.04 times the spacing: 0.16 electrons at 0.15 bohr and 0.07 at 0.07, and 7.000 for both atoms when the border
+is midway. Take no more digits from a charge than this leaves.
 
 Throws an `ArgumentError` for fields without τ, or whose density is not the partitioned
 one (a point of the partition is assigned exactly where ρ ≥ $(BASIN_RHO)), and a `DimensionMismatch` for fields on
-another number of points or a molecule with another number of atoms.
+another number of points or a molecule with another number of atoms. Unless `raw`, also an `ArgumentError` for `nworkers` below 1, a nucleus
+closer than $(NUCLEAR_CUTOFF * NUCLEAR_RANGE) bohr to the edge of the grid, and the errors of `atomic_densities`: an element beyond Kr, and a basis with fewer functions
+than the free atom needs, as one made for an effective core potential.
 """
-function basin_properties(fields::DensityFields{T}, partition::BasinPartition, mol::Molecule) where {T}
+function basin_properties(
+        fields::DensityFields{T}, partition::BasinPartition, mol::Molecule, bs::BasisSet; raw::Bool = partition.method !== :near_grid, nworkers::Integer = 1,
+    ) where {T}
     labels, grid, natoms = partition.labels, partition.grid, partition.natoms
     length(mol.atoms) == natoms ||
         throw(DimensionMismatch(@msg("analysis: the partition is one into $natoms atoms, but the molecule has $(length(mol.atoms))")))
@@ -326,7 +430,26 @@ function basin_properties(fields::DensityFields{T}, partition::BasinPartition, m
         sums[15, a] += ρ * log(S(ρ))
     end
     dv = prod(SVector{3, S}(grid.step))
-    return [_basin_properties(T, view(sums, :, a) .* dv, mol.atoms[a].Z) for a in 1:natoms]
+    sums .*= dv
+    errors = raw ? zeros(natoms) : _checked_errors(mol, bs, grid, nworkers)
+    sums[1, :] .+= _basin_errors(errors, labels, grid, mol, natoms)
+    grid_total = _grid_total(fields, dv)
+    atoms = [_basin_properties(T, sums[:, a], mol.atoms[a].Z) for a in 1:natoms]
+    return (; atoms, grid_total = T(grid_total), total = T(grid_total + sum(errors)), electrons = nelectrons(mol))
+end
+
+function _checked_errors(mol::Molecule, bs::BasisSet, grid::CubeGrid, nworkers::Integer)
+    _check_workers(nworkers)
+    return _integration_errors(mol, bs, grid, Int(nworkers))
+end
+
+# The sum of the total density over all points.
+function _grid_total(fields::DensityFields, dv::S) where {S}
+    total = zero(S)
+    for i in eachindex(fields.rho[1])
+        total += _spin_sum(fields.rho, i)
+    end
+    return total * dv
 end
 
 # The sum over the spins at point `i`.
@@ -429,7 +552,14 @@ The localization index of every atom, `λ(A) = Σ_σ tr(P_σ S_A P_σ S_A)`, and
 `δ(A, B) = 2 Σ_σ tr(P_σ S_A P_σ S_B)`, a symmetric matrix, whose diagonal is `2 λ(A)`. `P_σ` are the spin density matrices of
 `scf` over the AOs of `bs` (each half of the density of a closed shell), and `S_A` is the overlap of the AOs integrated over the
 points of atom A in `partition`, the partition of the density of `scf`. For a density of one determinant `λ(A) + ½ Σ_{B≠A} δ(A, B)` is the
-population of A, up to the error of the integration on the grid. An atom without a grid point has indices of 0.
+population of A when the integrals are exact. An atom without a grid point has indices of 0.
+
+The integrals are sums over the grid without the correction that [`basin_properties`](@ref) makes by default. The indices are quadratic in `S_A`, so
+the error next to a nucleus is larger in `λ` than in a population, and the identity holds only as far as the grid resolves the density at the nuclei: against the
+populations with `raw = true` within 1e-3 for the H atoms of HCl, H2S and water, but not for the heavy atoms, whose populations it misses raw and corrected.
+`λ` of a third-row atom is not usable at spacings of 0.07 bohr and above. In RHF/6-31G in the default box, at 0.15, 0.10 and 0.07 bohr, `λ(Cl)` of HCl is
+71.52, 22.97 and 16.56 and `λ(S)` of H2S 25.78, 15.99 and 14.69, while `δ(H, Cl)` is 1.053, 1.052 and 1.045. For a density of one determinant the
+corrected population minus `½ Σ_{B≠A} δ(A, B)` is a better `λ(A)`: 16.63, 16.64 and 16.65 for Cl, 14.77 to 14.78 for S.
 
 `S_A` is summed over blocks of at most $(BLOCK_POINTS) points, one matrix product per block and atom, on up to
 $(OVERLAP_LANES) of `nworkers` threads; the result is identical (`==`) for every number of workers.

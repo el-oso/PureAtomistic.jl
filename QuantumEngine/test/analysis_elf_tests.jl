@@ -8,17 +8,18 @@
     # Fields of a density without gradient, one per entry of `ρs` and `τs`.
     flat(ρs::NTuple{N, Vector{T}}, τs) where {N, T} =
         DensityFields{T, N}(ρs, map(ρ -> zeros(T, 3, length(ρ)), ρs), map(_ -> zeros(T, 6, 0), ρs), τs)
-    # The basins of a closed-shell molecule in 6-31G at a spacing of 0.10 bohr, and their number of electrons.
-    function basins_631g(name, mol)
+    # The basins of a closed-shell molecule in 6-31G at a spacing of 0.10 bohr, with `raw` sums or corrected ones.
+    function basins_631g(name, mol; raw = true)
         bs, scf = rhf(name, mol, "6-31g")
         g = cube_grid(mol; resolution = 0.1, margin = 4.0)
         nw = min(4, Threads.nthreads(:default))
         f = evaluate_density(scf, bs, g; derivatives = 1, tau = true, nworkers = nw)
-        found = elf_basins(elf(f), f, g, mol, core_radii(mol, bs); nworkers = nw)
+        r = elf_basins(elf(f), f, g, mol, bs, core_radii(mol, bs); raw, nworkers = nw)
+        found = r.basins
         foreach(b -> println(name, ": ", b), found)
         total = sum(b -> b.population, found)
         println(name, ": sum ", total)
-        @assert total ≈ prod(g.step) * sum(x for x in f.rho[1] if x >= 1.0e-3)
+        @assert total ≈ prod(g.step) * sum(x for x in f.rho[1] if x >= 1.0e-3) + r.total - r.grid_total
         return found
     end
     # The populations of the basins of a kind and of the atoms `synaptic`, largest first.
@@ -65,6 +66,9 @@ end
 # A line of points along z whose field has equal maxima at z = 2, 5, 8, 11 and 14 and minima between them.
 @testitem "elf: basin kinds" setup = [AnalysisRuns, ELFRuns] begin
     using QuantumEngine.Analysis: CubeGrid, elf_basins, gridpoint
+    # Sums over these points; the basis is not used for them.
+    any_basis = build_basis(Molecule([Atom("He", [0.0, 0, 0])]), "sto-3g")
+    split_basins(f, fields, grid, mol, radii; kw...) = elf_basins(f, fields, grid, mol, any_basis, radii; raw = true, kw...).basins
     g = CubeGrid([0.0, 0.0, 1.0], [0.5, 0.25, 0.2], (1, 1, 71))
     field = [0.6 + 0.3 * cos(2pi * (gridpoint(g, i)[3] - 2) / 3) for i in 1:71]
     # A Li, a F and an H off the grid points, and a ghost.
@@ -75,7 +79,7 @@ end
     ρα[1] = ρβ[1] = 4.0e-4
     closed, open = ELFRuns.flat((ρα + ρβ,), (zeros(71),)), ELFRuns.flat((ρα, ρβ), (zeros(71), zeros(71)))
     for fields in (closed, open)
-        found = elf_basins(field, fields, g, mol, [0.5, 0, 0.5, 0])
+        found = split_basins(field, fields, g, mol, [0.5, 0, 0.5, 0])
         @test [b.kind for b in found] == [:core, :valence, :core, :valence, :valence]
         # The last basin touches a valence basin only.
         @test [b.synaptic for b in found] == [[1], [1, 3], [3], [3, 4], Int[]]
@@ -86,33 +90,33 @@ end
         @test [b.maximum for b in found] ≈ fill(0.9, 5)
     end
     # A radius of 3.5 around the Li holds the maxima at 2 and 5, which make one core.
-    found = elf_basins(field, closed, g, mol, [3.5, 0, 0.5, 0])
+    found = split_basins(field, closed, g, mol, [3.5, 0, 0.5, 0])
     @test [b.kind for b in found] == [:core, :core, :valence, :valence]
     @test [b.synaptic for b in found] == [[1], [3], [3, 4], Int[]]
     @test [b.volume for b in found] ≈ 0.025 .* [27, 15, 15, 12]
     # A merged core has the highest maximum. The one at 8 is within the radius of the Li, but nearer to the F.
     peaks = copy(field)
     peaks[21] += 0.05
-    found = elf_basins(peaks, closed, g, mol, [6.5, 0, 0.5, 0])
+    found = split_basins(peaks, closed, g, mol, [6.5, 0, 0.5, 0])
     @test [b.synaptic for b in found] == [[1], [3], [3, 4], Int[]] && found[1].attractor[3] ≈ 5
-    found = elf_basins(field, closed, g, mol, [6.5, 0, 0, 0])
+    found = split_basins(field, closed, g, mol, [6.5, 0, 0, 0])
     @test [b.kind for b in found] == [:core, :valence, :valence, :valence]
     @test [b.synaptic for b in found] == [[1], [1, 3], [4], Int[]]
     # On a plateau the basin of the nucleus is the core, also when its representative point is far away.
-    plateau = only(elf_basins(ones(71), closed, g, Molecule([Atom("Li", [0.0, 0, 8])]), [0.5]))
+    plateau = only(split_basins(ones(71), closed, g, Molecule([Atom("Li", [0.0, 0, 8])]), [0.5]))
     @test plateau.kind === :core && plateau.synaptic == [1] && plateau.attractor[3] < 2
     # Two maxima next to each other, equal or nearly so, make one basin, whose attractor is the higher or the first one.
     line = CubeGrid(zeros(3), ones(3), (1, 1, 10))
-    joined = elf_basins([1, 2, 3, 3, 2, 1, 2, 3, 3 * (1 + 1.0e-11), 2.0], ELFRuns.flat((ones(10),), (zeros(10),)), line, Molecule([Atom("H", [0.0, 0, 2.6])]), [0])
+    joined = split_basins([1, 2, 3, 3, 2, 1, 2, 3, 3 * (1 + 1.0e-11), 2.0], ELFRuns.flat((ones(10),), (zeros(10),)), line, Molecule([Atom("H", [0.0, 0, 2.6])]), [0])
     @test [b.attractor[3] for b in joined] == [2, 8]
     @test [b.synaptic for b in joined] == [[1], Int[]]
     @test sum(b -> b.volume, joined) == 10 && all(b -> b.volume >= 4, joined)
-    @test sum(b -> b.volume, elf_basins(field, closed, g, mol, zeros(4); rho_floor = 0)) ≈ 0.025 * 70
-    @test_throws "the field has 3 entries" elf_basins(field[1:3], closed, g, mol, zeros(4))
-    @test_throws "the density has 1 points, but the grid has 71" elf_basins(field, ELFRuns.flat(([1.0],), ([0.0],)), g, mol, zeros(4))
-    @test_throws "the density floor must be finite and not negative, got -1.0" elf_basins(field, closed, g, mol, zeros(4); rho_floor = -1)
-    @test_throws "need one core radius per atom, got 3 for 4 atoms" elf_basins(field, closed, g, mol, zeros(3))
-    @test_throws "the nucleus of atom 1 is outside the grid" elf_basins(field, closed, g, Molecule([Atom("H", [0.0, 0, 0.5])]), [0])
+    @test sum(b -> b.volume, split_basins(field, closed, g, mol, zeros(4); rho_floor = 0)) ≈ 0.025 * 70
+    @test_throws "the field has 3 entries" split_basins(field[1:3], closed, g, mol, zeros(4))
+    @test_throws "the density has 1 points, but the grid has 71" split_basins(field, ELFRuns.flat(([1.0],), ([0.0],)), g, mol, zeros(4))
+    @test_throws "the density floor must be finite and not negative, got -1.0" split_basins(field, closed, g, mol, zeros(4); rho_floor = -1)
+    @test_throws "need one core radius per atom, got 3 for 4 atoms" split_basins(field, closed, g, mol, zeros(3))
+    @test_throws "the nucleus of atom 1 is outside the grid" split_basins(field, closed, g, Molecule([Atom("H", [0.0, 0, 0.5])]), [0])
 end
 
 @testitem "elf: one orbital" tags = [:checks] setup = [Fixtures, AnalysisRuns, ELFRuns] begin
@@ -202,7 +206,7 @@ end
         P = T.(AnalysisRuns.rhf(:h2, Fixtures.h2(), "sto-3g")[2].density[1])
         g = cube_grid(mol; resolution = 0.2, margin = 4.0)
         f = evaluate_density((P,), bs, g; derivatives = 1, tau = true)
-        found = elf_basins(elf(f), f, g, mol, core_radii(mol, bs))
+        found = elf_basins(elf(f), f, g, mol, bs, core_radii(mol, bs); raw = true).basins
         println("elf: h2 basin: ", T, " ", found)
         @test length(found) == 1
         @test found[1].kind === :valence && found[1].synaptic == [1, 2]
@@ -304,8 +308,9 @@ end
 # The core of Cl is one basin, and the lone pairs, a ring of maxima, belong to Cl alone.
 @testitem "elf: hcl basins" tags = [:checks] setup = [AnalysisRuns, ELFRuns] begin
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
-    found = ELFRuns.basins_631g(:hcl, Molecule([Atom("Cl", [0.0, 0, 0]), Atom("H", [0.0, 0, 1.27 * ANGSTROM_TO_BOHR])]))
-    @test length(ELFRuns.populations(found, :core, [1])) == 1 == count(b -> b.kind === :core, found)
+    found = ELFRuns.basins_631g(:hcl, Molecule([Atom("Cl", [0.0, 0, 0]), Atom("H", [0.0, 0, 1.27 * ANGSTROM_TO_BOHR])]); raw = false)
+    @test abs(only(ELFRuns.populations(found, :core, [1])) - 10) <= 0.15
+    @test count(b -> b.kind === :core, found) == 1
     @test length(ELFRuns.populations(found, :valence, [1, 2])) == 1
     lone = ELFRuns.populations(found, :valence, [1])
     @test length(lone) == length(found) - 2 && !isempty(lone)
@@ -319,14 +324,14 @@ end
     bs, scf = AnalysisRuns.uhf(:li, mol, "6-31g")
     g = cube_grid(mol; resolution = 0.2, margin = 4.0)
     f = evaluate_density(scf, bs, g; derivatives = 1, tau = true)
-    core = only(elf_basins(elf(f)[2], f, g, mol, core_radii(mol, bs)))
+    core = only(elf_basins(elf(f)[2], f, g, mol, bs, core_radii(mol, bs)).basins)
     println("elf: li atom: ", core)
     @test core.kind === :core && core.synaptic == [1]
 end
 
 # The lone pairs of F in the salt stay valence basins, though the core radius of Na is large.
 @testitem "elf: naf basins" tags = [:checks] setup = [AnalysisRuns, ELFRuns] begin
-    found = ELFRuns.basins_631g(:naf, Molecule([Atom("Na", [0.0, 0, 0]), Atom("F", [0.0, 0, 3.64])]))
+    found = ELFRuns.basins_631g(:naf, Molecule([Atom("Na", [0.0, 0, 0]), Atom("F", [0.0, 0, 3.64])]); raw = false)
     @test abs(only(ELFRuns.populations(found, :core, [1])) - 10) <= 0.5
     @test abs(only(ELFRuns.populations(found, :core, [2])) - 2) <= 0.5
     @test abs(sum(b.population for b in found if b.kind === :valence) - 8) <= 0.5

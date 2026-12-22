@@ -3015,6 +3015,13 @@ replace = "N == 1 && (traces ./= 4)"
 expect = "basins: h2"
 
 [[mutation]]
+name = "basins-radial-weight"
+file = "src/analysis/basins.jl"
+find = "total += r^3 * ρ[k]"
+replace = "total += r^2 * ρ[k]"
+expect = "basins: corrected populations"
+
+[[mutation]]
 name = "basins-lagrangian-box"
 file = "src/analysis/basins.jl"
 find = "inside && side == -1 && continue"

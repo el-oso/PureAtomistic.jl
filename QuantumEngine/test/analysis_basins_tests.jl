@@ -188,7 +188,7 @@ end
     p = basins(fields.rho[1], g, mol)
     @test p isa BasinPartition{Float64}
     @test p.method === :near_grid && sort!(unique(p.labels)) ⊆ 0:2
-    a = basin_properties(fields, p, mol)
+    a = basin_properties(fields, p, mol, bs).atoms
     @test a isa Vector{BasinProperties{Float64}}
     @test [x.population for x in a] ≈ [1, 1] atol = 1.0e-3
     @test all(x -> x.charge == 1 - x.population && x.energy == -x.kinetic, a)
@@ -256,24 +256,98 @@ end
 
 # The dividing plane of N2 against the planes of a grid that moves along the axis. At shift 0 it is midway between two of them.
 @testitem "basins: lagrangian of n2" tags = [:checks] setup = [Fixtures, AnalysisRuns, BasinRuns] begin
-    using QuantumEngine.Analysis: CubeGrid, basin_lagrangian, basins, evaluate_density
+    using QuantumEngine.Analysis: CubeGrid, basin_lagrangian, basin_properties, basins, evaluate_density
     B = BasinRuns
     mol = Fixtures.n2()
     bs, scf = AnalysisRuns.rhf(:n2, mol, "6-31g")
     h, middle = 0.15, (mol.atoms[1].position + mol.atoms[2].position) / 2
     shifts = [-0.4, -0.2, 0.0, 0.2, 0.4]
     # Half the difference of the two atoms, which leaves out the flux through the box.
-    D = map(shifts) do s
+    D, dN = zeros(5), zeros(5)
+    for (k, s) in enumerate(shifts)
         g = CubeGrid(middle - h * [29.5, 29.5, 39.5 - s], fill(h, 3), (60, 60, 80))
-        L = basin_lagrangian(scf, bs, basins(evaluate_density(scf, bs, g; nworkers = B.workers()).rho[1], g, mol; nworkers = B.workers()); nworkers = B.workers())
-        println("basins: lagrangian of n2: shift ", s, " h: ", L)
-        (L[1] - L[2]) / 2
+        fields = evaluate_density(scf, bs, g; tau = true, nworkers = B.workers())
+        p = basins(fields.rho[1], g, mol; nworkers = B.workers())
+        L = basin_lagrangian(scf, bs, p; nworkers = B.workers())
+        N = [a.population for a in basin_properties(fields, p, mol, bs; nworkers = B.workers()).atoms]
+        println("basins: lagrangian of n2: shift ", s, " h: L ", L, " N ", N)
+        D[k], dN[k] = (L[1] - L[2]) / 2, (N[1] - N[2]) / 2
     end
     slope = sum(shifts .* D) / sum(abs2, shifts)
     println("basins: lagrangian of n2: slope ", slope, " per h, largest deviation ", maximum(abs, D .- slope .* shifts))
     @test abs(D[3]) < 1.0e-6
     @test abs(slope) > 0.02
     @test D ≈ slope .* shifts atol = 0.01 * abs(slope)
+    # The electrons between the dividing plane and the border on the grid.
+    x = -6:0.1:6
+    plane = 0.1^2 * sum(evaluate_density(scf, bs, stack([middle + [a, b, 0] for a in x for b in x])).rho[1])
+    println("basins: lagrangian of n2: populations ", dN, " electrons per bohr ", plane)
+    @test dN ≈ shifts .* h .* plane atol = 5.0e-4
+end
+
+# A Ne atom, whose density next to the nucleus is known: the sum over the grid holds other than its 10 electrons.
+@testitem "basins: corrected populations" setup = [AnalysisRuns] begin
+    using QuantumEngine.Analysis: CubeGrid, basins, basin_properties, elf, elf_basins, evaluate_density
+    mol = Molecule([Atom("Ne", [0.02, 0.05, -0.03]), Atom("He@", [0.0, 0, 1])])
+    bs, scf = AnalysisRuns.rhf(:ne, mol, "sto-3g")
+    g = CubeGrid(fill(-6.0, 3), fill(0.2, 3), (61, 61, 61))
+    f = evaluate_density(scf, bs, g; derivatives = 1, tau = true)
+    p = basins(f.rho[1], g, mol)
+    r, raw = basin_properties(f, p, mol, bs), basin_properties(f, p, mol, bs; raw = true)
+    println("basins: corrected populations: ", r.atoms[1].population, " raw ", raw.atoms[1].population, " total ", r.total, " raw ", raw.total)
+    @test r.electrons == raw.electrons == 10
+    @test raw.total == raw.grid_total == r.grid_total ≈ sum(f.rho[1]) * 0.2^3
+    @test abs(raw.total - 10) > 0.1
+    @test abs(r.total - 10) < 1.0e-3 && abs(r.atoms[1].population - 10) < 1.0e-3
+    # The range of the free atom's density hardly matters.
+    corrections = [QuantumEngine.Analysis._integration_errors(mol, bs, g, 1, c)[1] for c in (1.0, 1.5, 2.0)]
+    println("basins: corrected populations: corrections ", corrections)
+    @test corrections[2] ≈ r.total - raw.total atol = 1.0e-12
+    @test all(x -> abs(x - corrections[2]) < 5.0e-4, corrections)
+    @test r.atoms[1].charge == 10 - r.atoms[1].population && r.atoms[2].population == 0
+    # Everything else is a sum over the grid.
+    @test all(s -> getproperty(r.atoms[1], s) == getproperty(raw.atoms[1], s), (:volume, :volume_002, :dipole, :quadrupole, :kinetic, :entropy))
+    # The oracle's partition stays as it is, unless asked for.
+    q = basins(f.rho[1], g, mol; method = :grid_bader)
+    @test basin_properties(f, q, mol, bs).total == raw.total
+    @test basin_properties(f, q, mol, bs; raw = false, nworkers = 2).total == r.total
+    # The correction of an ELF basin is that of the nucleus in it.
+    e, e0 = elf_basins(elf(f), f, g, mol, bs, [0.5, 0]), elf_basins(elf(f), f, g, mol, bs, [0.5, 0]; raw = true)
+    @test (e.total, e.grid_total, e.electrons) == (r.total, r.grid_total, 10)
+    change = [a.population - b.population for (a, b) in zip(e.basins, e0.basins)]
+    @test change ≈ [b.kind === :core ? r.total - raw.total : 0 for b in e.basins] atol = 1.0e-10
+    @test count(b -> b.kind === :core, e.basins) == 1 && all(b -> 1 in b.synaptic, e.basins)
+    # Too close to the edge of the grid.
+    small = CubeGrid(fill(-3.0, 3), fill(0.5, 3), (13, 13, 13))
+    f = evaluate_density(scf, bs, small; tau = true)
+    @test_throws "analysis: the nucleus of atom 1 is closer than 3.75 bohr to the edge of the grid" basin_properties(f, basins(f.rho[1], small, mol), mol, bs)
+end
+
+# The error of the integration alone: the box is so large that no density is outside it.
+@testitem "basins: corrected totals" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
+    using QuantumEngine.Analysis: basins, basin_properties, cube_grid, evaluate_density
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    B = BasinRuns
+    s, c = 1.34 .* sincosd(46)
+    molecules = (
+        (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])]), (:h2s, [("S", [0.0, 0, 0]), ("H", [s, 0, c]), ("H", [-s, 0, c])]),
+        (:nah, [("Na", [0.0, 0, 0]), ("H", [0, 0, 1.89])]), (:n2_bohr, [("N", [0.0, 0, 0]), ("N", [0, 0, 2.074 / ANGSTROM_TO_BOHR])]),
+        (:water_plane, [("O", [0.0, 0, 0]), ("H", [0.757, 0, 0.586]), ("H", [-0.757, 0, 0.586])]),
+    )
+    charges = Dict{Symbol, Vector{Float64}}()
+    for (name, atoms) in molecules, h in (0.15, 0.1)
+        mol = Molecule([Atom(a, x .* ANGSTROM_TO_BOHR) for (a, x) in atoms])
+        bs, scf = AnalysisRuns.rhf(name, mol, "6-31g")
+        g = cube_grid(mol; resolution = h, margin = 10)
+        f = evaluate_density(scf, bs, g; tau = true, nworkers = B.workers())
+        r = basin_properties(f, basins(f.rho[1], g, mol; nworkers = B.workers()), mol, bs; nworkers = B.workers())
+        println("basins: corrected totals: ", name, " ", h, " error raw ", r.grid_total - r.electrons, " corrected ", r.total - r.electrons, " charges ", [x.charge for x in r.atoms])
+        @test abs(r.total - r.electrons) < 0.01
+        # The basins of the two N depend on where the bond midpoint lies in the grid.
+        q = get!(charges, name, [x.charge for x in r.atoms])
+        name === :n2_bohr || @test [x.charge for x in r.atoms] ≈ q atol = 0.02 norm = v -> maximum(abs, v)
+        @test abs(r.grid_total - r.electrons) > 20 * abs(r.total - r.electrons)
+    end
 end
 
 @testitem "basins: orientation" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
@@ -328,7 +402,7 @@ end
     g = cube_grid(mol; resolution = 0.15)
     fields = evaluate_density(scf, bs, g; tau = true, nworkers = B.workers())
     p = basins(fields.rho[1], g, mol; method = :grid_bader)
-    a = basin_properties(fields, p, mol)
+    a = basin_properties(fields, p, mol, bs).atoms
     r = delocalization_indices(scf, bs, p)
     show_max(name, x, y) = println("basins: oracle: ", name, " largest difference ", maximum(abs, x .- y))
     N = [x.population for x in a]
@@ -375,7 +449,7 @@ end
     ρ = fields.rho[1]
     p = basins(ρ, g, mol)
     @test (p.labels .> 0) == (ρ .>= 1.0e-6)
-    a = basin_properties(fields, p, mol)
+    a = basin_properties(fields, p, mol, bs; raw = true).atoms
     N = [x.population for x in a]
     expected = B.integrals(ρ, p)
     for (k, name) in enumerate((:volume_002, :entropy))
@@ -420,7 +494,7 @@ end
     @test r.lambda ≈ [expected[1, 1], expected[2, 2]] ./ 2 rtol = 1.0e-12
     # The total density alone gives another index.
     @test !isapprox(r.delta[1, 2], B.closed_shell(scf.density[1] .+ scf.density[2], S)[1, 2]; rtol = 1.0e-2)
-    a = basin_properties(fields, p, mol)
+    a = basin_properties(fields, p, mol, bs; raw = true).atoms
     expected = B.integrals(fields.rho[1] .+ fields.rho[2], p)
     @test [x.entropy for x in a] ≈ [x[2] for x in expected] rtol = 1.0e-10
     N = [x.population for x in a]
@@ -483,7 +557,7 @@ end
     fields = evaluate_density(scf, bs, g; tau = true)
     p = basins(fields.rho[1], g, mol)
     @test sort!(unique(p.labels)) == [0, 2, 3] || sort!(unique(p.labels)) == [2, 3]
-    a = basin_properties(fields, p, mol)
+    a = basin_properties(fields, p, mol, bs).atoms
     @test [x.population for x in a[[1, 4]]] == [0, 0] && [x.charge for x in a[[1, 4]]] == [0, 2]
     @test a[1].dipole == zeros(3) && a[4].entropy == 0
     r = delocalization_indices(scf, bs, p)
@@ -491,11 +565,11 @@ end
     q = basins(fields.rho[1], g, h2)
     @test r.delta[2:3, 2:3] == delocalization_indices(scf, bs, q).delta
     @test_throws "analysis: a partition into atoms needs a molecule with at least one nucleus" basins(fields.rho[1], g, Molecule([Atom("H@", [0.0, 0, 0])]))
-    @test_throws "analysis: the partition is one into 4 atoms, but the molecule has 2" basin_properties(fields, p, h2)
-    @test_throws "tau = true" basin_properties(evaluate_density(scf, bs, g), q, h2)
+    @test_throws "analysis: the partition is one into 4 atoms, but the molecule has 2" basin_properties(fields, p, h2, bs)
+    @test_throws "tau = true" basin_properties(evaluate_density(scf, bs, g), q, h2, bs)
     other = cube_grid(h2; resolution = 0.35)
-    @test_throws "but the partition has $(length(g))" basin_properties(evaluate_density(scf, bs, other; tau = true), q, h2)
-    @test_throws "is not the one that was partitioned" basin_properties(evaluate_density((scf.density[1] ./ 1.0e4,), bs, g; tau = true), q, h2)
+    @test_throws "but the partition has $(length(g))" basin_properties(evaluate_density(scf, bs, other; tau = true), q, h2, bs)
+    @test_throws "is not the one that was partitioned" basin_properties(evaluate_density((scf.density[1] ./ 1.0e4,), bs, g; tau = true), q, h2, bs)
     one = basins(fields.rho[1], g, Molecule(h2.atoms[1:1]))
     @test_throws "analysis: the partition is one into 1 atoms, but the basis has functions on more" delocalization_indices(scf, bs, one)
     @test_throws "analysis: a partition needs one label per grid point, got 2 for" typeof(q)(q.labels[1:2], g, :near_grid, 2)

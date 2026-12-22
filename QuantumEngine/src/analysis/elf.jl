@@ -179,11 +179,11 @@ struct ELFBasin{T <: AbstractFloat}
 end
 
 """
-    elf_basins(field, fields::DensityFields, grid::CubeGrid, mol::Molecule, radii; rho_floor = 1e-3, nworkers = 1)
-        -> Vector{ELFBasin}
+    elf_basins(field, fields::DensityFields, grid::CubeGrid, mol::Molecule, bs, radii; raw = false, rho_floor = 1e-3, nworkers = 1)
+        -> (; basins, grid_total, total, electrons)
 
 The basins of the maxima of `field`, an electron localization function on `grid` from [`elf`](@ref), by the near-grid
-method of [`grid_partition`](@ref), in the order of the first maximum of each. `fields` is the density on the same
+method of [`grid_partition`](@ref), in the order of the first maximum of each: `basins`, a vector of [`ELFBasin`](@ref). `fields` is the density on the same
 grid, and `radii` are the [`core_radii`](@ref) of the atoms. A point belongs to no basin where the total density is
 below `rho_floor`, or where `field` is 0.
 
@@ -200,7 +200,8 @@ that holds a proton also belongs to that atom.
 
 For an open shell `field` is the function of one spin, `elf(fields)[1]` or `elf(fields)[2]`, and the basins are those
 of that spin; the density floor and the populations are still those of the total density. With the density of that
-spin alone as `fields`, a `DensityFields{T, 1}`, they are those of its electrons. The core radii are those of the
+spin alone as `fields`, a `DensityFields{T, 1}`, they are those of its electrons; this needs `raw = true`, since the correction
+below is that of the total density. The core radii are those of the
 total density. The fields of both spins were checked for the atoms Li, Na and Cl, OH and O2 in 6-31G at 0.10 bohr: every
 atom from Li on has one core, with the electrons of its inner shells. The β field of Li is one core that also holds
 the density of the outer α electron, and that of Na has no valence basin either.
@@ -209,13 +210,18 @@ Maxima of the grid that are neighbors (of 26) make one basin, over each connecte
 a maximum midway between two grid points. Its attractor is the highest of these points, the first in the order of the
 grid among equal ones, so on a plateau the position is arbitrary: H2, whose function is 1 everywhere, is one basin.
 
+Unless `raw`, the populations are corrected for the error of the sum over the grid next to every nucleus, as those of
+[`basin_properties`](@ref) are, in the basin that holds the nucleus: the core of an atom that has one, and a valence basin for H. The
+volumes are not. `grid_total`, `total` and `electrons` are those of `basin_properties` too: the sum of the density over the grid, the same
+with the corrections, and the number of electrons.
+
 What to know when reading the result:
 
 - The lone pairs of a linear molecule have a ring of maxima, which need not touch on a grid. Each piece is then a
   basin of its own, and their number depends on the grid: HF in 6-31G has 22 basins at 0.10 bohr, 20 of them such pieces.
-- The populations are sums over the grid, and the core density of a third-row atom is narrow. In 6-31G at 0.10 and 0.07
-  bohr the core of Cl in HCl holds 12.15 and 10.23 electrons, that of S in H2S 10.60 and 10.18. The excess is an error
-  of the sum: at 0.10 bohr the whole grid holds 20.06 electrons for the 18 of HCl.
+- With `raw` sums the core of a third-row atom holds a wrong number of electrons, too many or too few as the points of the grid lie: that of Cl in
+  HCl (6-31G) 18.73 or 9.41 at 0.15 bohr, 12.15 at 0.10, and 10.03 or 10.23 at 0.07.
+  Corrected it holds 10.07 to 10.09 at every spacing from 0.15 to 0.07, and that of S in H2S 10.06 to 10.07.
 - Where one orbital of a spin holds nearly all of the density, the function is 1 up to rounding, and points that are equal but do
   not touch are basins of their own: the α field of the Li atom has 856 of them in its tail, with 0.66 electrons together.
 - In LiH/6-31G at 0.10 bohr a basin of 0.04 electrons, 0.9 bohr from Li, is part of the core of Li.
@@ -223,11 +229,11 @@ What to know when reading the result:
 
 Throws a `DimensionMismatch` for a `field` or density of another length than the grid or `radii` that are not one per
 atom, and an `ArgumentError` for a `rho_floor` that is negative or not finite, a nucleus outside the grid, a `field`
-that is not finite and `nworkers` below 1.
+that is not finite and `nworkers` below 1. Unless `raw`, also the errors of the correction, listed there.
 """
 function elf_basins(
-        field::AbstractVector{T}, fields::DensityFields{T}, grid::CubeGrid, mol::Molecule, radii::AbstractVector{<:Real};
-        rho_floor::Real = 1.0e-3, nworkers::Integer = 1,
+        field::AbstractVector{T}, fields::DensityFields{T}, grid::CubeGrid, mol::Molecule, bs::BasisSet, radii::AbstractVector{<:Real};
+        raw::Bool = false, rho_floor::Real = 1.0e-3, nworkers::Integer = 1,
     ) where {T <: AbstractFloat}
     f = _on_grid(T, field, grid, "field")
     length(fields.rho[1]) == length(grid) ||
@@ -263,10 +269,14 @@ function elf_basins(
     end
     synaptic = _synaptic_atoms(held, core, labels, grid.n)
     dv = prod(SVector{3, S}(grid.step))
-    return [
-        ELFBasin{T}(core[l] ? :core : :valence, synaptic[l], population[l] * dv, points[l] * dv, gridpoint(grid, i), f[i])
+    errors = raw ? zeros(length(mol.atoms)) : _checked_errors(mol, bs, grid, nworkers)
+    corrections = _basin_errors(errors, labels, grid, mol, length(maxima))
+    basins = [
+        ELFBasin{T}(core[l] ? :core : :valence, synaptic[l], population[l] * dv + corrections[l], points[l] * dv, gridpoint(grid, i), f[i])
             for (l, i) in pairs(maxima)
     ]
+    grid_total = _grid_total(fields, dv)
+    return (; basins, grid_total = T(grid_total), total = T(grid_total + sum(errors)), electrons = nelectrons(mol))
 end
 
 # The atom whose nucleus is the nearest to `r`, when `r` lies within its core radius, and 0 otherwise.
