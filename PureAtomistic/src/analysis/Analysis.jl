@@ -10,10 +10,12 @@ include("rdf.jl")
 include("coordination.jl")
 include("msd.jl")
 include("rmsd.jl")
+include("vacf.jl")
 
 export reference_sites, reference_sites!, wigner_seitz_occupancy!, VacancyTracker, update!, hop_rate, msd_diffusion, arrhenius_fit
 export rdf, rdf!, rdf_histogram!, coordination_numbers, coordination_numbers!, unwrap!, msd, msd!, diffusion_coefficient
 export rmsd, rmsd!
+export vacf!, velocity_spectrum!
 
 @strict_exempt :noalloc reference_sites reason = "entry point: allocates the site matrix for `reference_sites!`"
 @strict_exempt :noalloc VacancyTracker reason = "entry point: tracker constructor"

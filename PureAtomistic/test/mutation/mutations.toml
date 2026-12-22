@@ -1534,3 +1534,16 @@ file = "src/systems/init.jl"
 find = '    trace <= (16 * eps(T))^2 * scale && return sys'
 replace = '    iszero(trace) && return sys'
 expect = "remove_rotation!: points and bent chains"
+
+name = "vacf-origins-not-counted"
+file = "src/analysis/vacf.jl"
+find = '        C = total / (nf - τ)'
+replace = '        C = total / nf'
+expect = "vacf!: cosine"
+
+[[mutation]]
+name = "spectrum-window-period"
+file = "src/analysis/vacf.jl"
+find = '    y = hann ? inv(T(n)) : zero(T)'
+replace = '    y = hann ? 2 * inv(T(n)) : zero(T)'
+expect = "velocity_spectrum!: BigFloat"

@@ -400,6 +400,9 @@ end
             hist_pair(h, p, c, s, r) = rdf_histogram!(h, p, c, s, r; species_pair = ("Cu", "Cu"))
             msd_in(l, m, u, p, g, f) = msd!(l, m, u, p, g, f; dt = 1.0)
             rmsd_in_al(o, f, y) = rmsd!(o, f, y; align = true)
+            vacf_dt(l, c, f, m) = vacf!(l, c, f; masses = m, dt = 1.0)
+            vacf_t(l, c, f, m) = vacf!(l, c, f; masses = m)
+            spectrum_none(i, w, l, c) = velocity_spectrum!(i, w, l, c; window = :none)
         end,
         rdf(Vector{S64}, Float64, Int),
         rdf(Vector{S32}, Float32, Int),
@@ -432,6 +435,12 @@ end
         rmsd!(Vector{Float64}, Vector{S64}, Matrix{Float64}),
         rmsd_in_al(Vector{Float64}, Vector{S64}, Matrix{Float64}),
         rmsd_in_al(Vector{Float32}, Vector{S32}, Matrix{Float32}),
+        vacf_dt(Vector{Float64}, Vector{Float64}, Vector{S64}, Vector{Float64}),
+        vacf_dt(Vector{Float32}, Vector{Float32}, Vector{S32}, Vector{Float32}),
+        vacf_t(Vector{Float64}, Vector{Float64}, Vector{Frame{Float64}}, Vector{Float64}),
+        vacf_t(Vector{Float64}, Vector{Float64}, TrajectoryReader, Vector{Float64}),
+        velocity_spectrum!(Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}),
+        spectrum_none(Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{Float32}),
     )
 end
 
@@ -609,4 +618,177 @@ end
         G = sum(abs2, Xd .- sum(Xd; dims = 2) / n) + sum(abs2, Yd .- sum(Yd; dims = 2) / n)
         @test n * abs(Float64(rmsd(fr, Y; align = true)[1])^2 - ToolOracles.horn_rmsd(Xd, Yd)^2) <= 64 * eps(T) * G
     end
+end
+
+@testmodule VelocityFixtures begin
+    using PureAtomistic.Systems
+    # A frame of velocities at the time `t` (fs).
+    struct VelocityFrame{M}
+        velocities::M
+        time::Float64
+    end
+    # `n` frames `dt` apart of the velocities `v(t)` (3 × atoms).
+    frames(v, n, dt) = [VelocityFrame(v(k * dt), k * dt) for k in 0:(n - 1)]
+    # Three atoms whose velocity components are cosines of different frequencies.
+    waves(::Type{T}) where {T} = t -> T[cos(0.05 * (3a + k) * t) for k in 0:2, a in 0:2]
+    # c(τ) from the definition, in BigFloat.
+    function reference(fs, masses, L)
+        C = [
+            sum(sum(big(masses[a]) * big(fs[t].velocities[k, a]) * big(fs[t + τ].velocities[k, a]) for k in 1:3, a in eachindex(masses)) for t in 1:(length(fs) - τ)) /
+                (length(fs) - τ) for τ in 0:L
+        ]
+        return C ./ C[1]
+    end
+end
+
+@testitem "vacf!: normalized" tags = [:analysis] setup = [VelocityFixtures] begin
+    using PureAtomistic.Analysis, PureAtomistic.IO
+    using OffsetArrays
+    F = VelocityFixtures
+    m = [15.9949, 1.00783, 1.00783]
+    for T in (Float64, Float32)
+        fs = F.frames(F.waves(T), 60, 0.5)
+        lag, c = zeros(T, 21), zeros(T, 21)
+        r = vacf!(lag, c, fs; masses = T.(m))
+        @test r.lag_fs === lag && r.c === c
+        @test c[1] == 1
+        @test lag ≈ 0.5 .* (0:20) rtol = 4 * eps(T)
+        # Each lag is a sum of at most 60 · 9 products.
+        @test maximum(abs, c .- F.reference(fs, T.(m), 20)) <= 64 * eps(T)
+        # Only the ratios of the masses matter, and `dt` replaces the times of the frames.
+        c2 = zeros(T, 21)
+        vacf!(lag, c2, fs; masses = T.(4 .* m), dt = 2.0)
+        @test c2 ≈ c rtol = 64 * eps(T)
+        @test lag ≈ 2.0 .* (0:20) rtol = 4 * eps(T)
+        # Views and frames of the trajectory type.
+        vs = [F.VelocityFrame(view(hcat(f.velocities, f.velocities), :, 4:6), f.time) for f in fs]
+        @test vacf!(lag, c2, vs; masses = T.(m)).c == c
+        io = [Frame(["O", "H", "H"], zeros(T, 3, 3); velocities = f.velocities, time = f.time) for f in fs]
+        @test vacf!(lag, c2, io; masses = T.(m)).c == c
+        # Frames on other indices.
+        @test vacf!(lag, c2, OffsetArray(fs, -7); masses = T.(m)).c == c
+    end
+end
+
+@testitem "vacf!: cosine" tags = [:analysis] setup = [VelocityFixtures] begin
+    using PureAtomistic.Analysis
+    F = VelocityFixtures
+    # One atom with v = cos ωt along x, N frames h apart: the average over the N - τ origins of
+    # cos(ωt) cos(ω(t + τ)) = (cos ωτ + cos(ω(2t + τ)))/2, whose second part sums to
+    # cos(ωh(N - 1)) sin(ωh(N - τ))/sin(ωh) with τ in frames.
+    ω, h, N, L = 0.13, 0.5, 400, 100
+    fs = F.frames(t -> [cos(ω * t); 0.0; 0.0;;], N, h)
+    θ = ω * h
+    C(τ) = (cos(θ * τ) + cos(θ * (N - 1)) * sin(θ * (N - τ)) / sin(θ) / (N - τ)) / 2
+    lag, c = zeros(L + 1), zeros(L + 1)
+    vacf!(lag, c, fs; masses = [2.0])
+    @test maximum(abs, c .- C.(0:L) ./ C(0)) <= 1.0e-12
+end
+
+@testitem "velocity_spectrum!: BigFloat" tags = [:analysis] begin
+    using PureAtomistic.Analysis
+    using OffsetArrays
+    function reference(ν, lag, c, hann)
+        n, Δt = length(c) - 1, big(lag[2])
+        return [
+            Δt * sum((k in (0, n) ? big(1) / 2 : big(1)) * (hann ? (1 + cospi(big(k) / n)) / 2 : big(1)) * big(c[k + 1]) * cospi(2 * parse(BigFloat, "2.99792458e-5") * big(x) * k * Δt) for k in 0:n)
+                for x in ν
+        ]
+    end
+    for T in (Float64, Float32), n in (1, 2, 63, 64, 65, 1000), window in (:hann, :none)
+        lag = T.(0.5 .* (0:n))
+        c = T[exp(-0.004 * k) * cos(0.31 * k) for k in 0:n]
+        ν = T[0, 5, 100, 1650, 3700.5, 4000]
+        I = zeros(T, 6)
+        @test velocity_spectrum!(I, ν, lag, c; window) === I
+        # Of the summed |c|; measured at n = 1000: 6e-7 in Float32.
+        bound = T === Float64 ? 1.0e-12 : 64 * eps(Float32)
+        err = Float64(maximum(abs, I .- reference(ν, lag, c, window === :hann))) / (0.5 * sum(abs, c))
+        @test err <= bound
+        off = OffsetArray(zeros(T, 6), 3)
+        velocity_spectrum!(off, OffsetArray(ν, 3), OffsetArray(lag, -2), OffsetArray(c, -2); window)
+        @test collect(off) == I
+    end
+end
+
+# Lags in Float32, whose rounding errors are those of their type, with a function in Float64; and a
+# trajectory file, whose frames are Float32.
+@testitem "vacf! and velocity_spectrum!: precisions and files" tags = [:analysis] setup = [VelocityFixtures] begin
+    using PureAtomistic.Analysis, PureAtomistic.IO
+    F = VelocityFixtures
+    fs = F.frames(F.waves(Float32), 40, 0.1)
+    m = [15.9949, 1.00783, 1.00783]
+    lag, c = zeros(Float32, 21), zeros(21)
+    vacf!(lag, c, fs; masses = m)
+    ν = [0.0, 1000.0, 3000.0]
+    a = velocity_spectrum!(zeros(3), ν, lag, c)
+    b = velocity_spectrum!(zeros(3), ν, 0.1 .* (0:20), c)
+    @test maximum(abs, a - b) <= 64 * eps(Float32) * 0.1 * sum(abs, c)
+    mktempdir() do dir
+        path = joinpath(dir, "v.traj")
+        w = TrajectoryWriter(path, 3, ["O", "H", "H"]; cell = false)
+        for f in fs
+            write_frame(w, f.time, zeros(3, 3); velocities = f.velocities)
+        end
+        close(w)
+        r = TrajectoryReader(path)
+        lag2, c2 = zeros(Float32, 21), zeros(21)
+        vacf!(lag2, c2, r; masses = m)
+        @test c2 == c && lag2 == lag
+        close(r)
+    end
+end
+
+@testitem "velocity_spectrum!: peak" tags = [:analysis] begin
+    using PureAtomistic.Analysis, PureAtomistic.Systems
+    using Random
+    # An atom of 1 amu on a spring in the velocity Verlet dynamics, whose frequency ω̃ satisfies
+    # cos(ω̃ h) = 1 - (ω h)²/2.
+    h, nsteps, L = 0.5, 4000, 2000
+    k = 30.0
+    ω = sqrt(k / AMU_IN_EV_FS2_PER_A2)
+    sys = System([0.1; 0.0; 0.0;;], zeros(3, 1), [1.0], [1], [50.0 0 0; 0 50 0; 0 0 50])
+    sim = Simulation(sys, HarmonicPotential(zeros(3, 1), k), VelocityVerlet(h); rng = Xoshiro(1))
+    fs = [deepcopy(sys)]
+    run!(sim, nsteps; observer = s -> push!(fs, deepcopy(s.system)))
+    lag, c = zeros(L + 1), zeros(L + 1)
+    vacf!(lag, c, fs; masses = [1.0], dt = h)
+    ν = collect(0.0:5.0:4000.0)
+    I = velocity_spectrum!(zeros(length(ν)), ν, lag, c)
+    light = 2.99792458e-5
+    expected = acos(1 - (ω * h)^2 / 2) / h / (2π * light)
+    @test 1000 < expected < 3500
+    @test abs(ν[argmax(I)] - expected) <= max(5.0 / 2, 1 / (2 * light * L * h))
+end
+
+@testitem "vacf!: errors" tags = [:analysis] setup = [VelocityFixtures] begin
+    using PureAtomistic.Analysis, PureAtomistic.IO
+    F = VelocityFixtures
+    m = [16.0, 1.0, 1.0]
+    fs = F.frames(F.waves(Float64), 5, 0.5)
+    lag, c = zeros(4), zeros(4)
+    @test_throws "pureatomistic: vacf! has 5 frames, too few for a lag of 5 frames" vacf!(zeros(6), zeros(6), fs; masses = m)
+    @test_throws "pureatomistic: vacf! needs at least 2 lags, got 1" vacf!(zeros(1), zeros(1), fs; masses = m)
+    @test_throws "pureatomistic: lag_fs has length 3, c 4" vacf!(zeros(3), c, fs; masses = m)
+    @test_throws "pureatomistic: dt must be positive, got 0.0" vacf!(lag, c, fs; masses = m, dt = 0.0)
+    @test_throws "pureatomistic: masses axes (Base.OneTo(2),) differ from the atom axis Base.OneTo(3)" vacf!(lag, c, fs; masses = m[1:2])
+    none = [Frame(["O", "H", "H"], zeros(3, 3); time = 0.5 * k) for k in 0:4]
+    @test_throws "pureatomistic: these frames carry no velocities" vacf!(lag, c, none; masses = m)
+    @test_throws "pureatomistic: every velocity is zero" vacf!(lag, c, F.frames(t -> zeros(3, 3), 5, 0.5); masses = m)
+    @test_throws "pureatomistic: the average of the squared velocities is NaN" vacf!(lag, c, F.frames(t -> fill(NaN, 3, 3), 5, 0.5); masses = m)
+    @test_throws "pureatomistic: the average of the squared velocities is Inf" vacf!(lag, c, F.frames(t -> fill(Inf, 3, 3), 5, 0.5); masses = m)
+    @test_throws "pureatomistic: vacf! has 1 frames, too few for a lag of 3 frames" vacf!(lag, c, fs[1:1]; masses = m)
+    @test_throws "frame 5 has velocities (Base.OneTo(3), Base.OneTo(2)), frame 1 (Base.OneTo(3), Base.OneTo(3))" vacf!(lag, c, [fs[1:4]; F.VelocityFrame(zeros(3, 2), 2.0)]; masses = m)
+    @test_throws "pureatomistic: velocities need 3 rows, got 2" vacf!(lag, c, F.frames(t -> ones(2, 3), 5, 0.5); masses = m)
+    at(ts) = [F.VelocityFrame(ones(3, 3), t) for t in ts]
+    @test_throws "pureatomistic: frame times must increase, got 0.0 after 0.0" vacf!(lag, c, at([0.0, 0.0, 1.0, 2.0]); masses = m)
+    @test_throws "pureatomistic: frame times are not evenly spaced: 2.5 after 1.0, interval 1.0" vacf!(lag, c, at([0.0, 1.0, 2.5, 3.0]); masses = m)
+    # The spectrum.
+    ν, I = [0.0, 1.0], zeros(2)
+    @test_throws "pureatomistic: a spectrum needs at least 2 lags, got 1" velocity_spectrum!(I, ν, [0.0], [1.0])
+    @test_throws "pureatomistic: the lags must start at 0 and increase" velocity_spectrum!(I, ν, [1.0, 2.0], [1.0, 0.5])
+    @test_throws "pureatomistic: the lags are not evenly spaced: lag 2 is 3.0 fs at an interval of 1.0 fs" velocity_spectrum!(I, ν, [0.0, 1.0, 3.0], ones(3))
+    @test_throws "pureatomistic: unknown window :flat (expected :hann or :none)" velocity_spectrum!(I, ν, [0.0, 1.0], ones(2); window = :flat)
+    @test_throws "pureatomistic: the spectrum has axes (Base.OneTo(2),), the wavenumbers (Base.OneTo(3),)" velocity_spectrum!(I, zeros(3), [0.0, 1.0], ones(2))
+    @test_throws "pureatomistic: the autocorrelation function has axes (Base.OneTo(3),), the lags (Base.OneTo(2),)" velocity_spectrum!(I, ν, [0.0, 1.0], ones(3))
 end
