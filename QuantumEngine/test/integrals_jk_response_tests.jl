@@ -98,6 +98,25 @@ end
     end
 end
 
+# A symmetric call after an antisymmetric one on the same workspace equals (`==`) the call on a new
+# workspace, and `antisymmetric = false` is the default.
+@testitem "jk response: symmetric unchanged" setup = [Fixtures, JKResponseRef] begin
+    using QuantumEngine.Integrals: MDEngine, PackedERI, JKResponseWorkspace, jk_response!
+    bs = build_basis(Fixtures.water(), "sto-3g")
+    n = bs.nao
+    D, A = random_stack(12, n, 3), random_stack(13, n, 3; sym = false)
+    eng = MDEngine(bs)
+    for src in (eng, PackedERI(eng; memory_limit_bytes = 10^7))
+        J, K, J1, K1 = (zeros(n, n, 3) for _ in 1:4)
+        jk_response!(J, K, JKResponseWorkspace(src, n; nmax = 3), src, D)
+        ws = JKResponseWorkspace(src, n; nmax = 3)
+        jk_response!(J1, K1, ws, src, A; antisymmetric = true)
+        jk_response!(J1, K1, ws, src, D; antisymmetric = false)
+        @test J1 == J
+        @test K1 == K
+    end
+end
+
 # `ri_exchange_density!` of `C Cᵀ` equals `ri_exchange!` of `C`, and of a general square density it is
 # `Σ_P B^P D B^P` from the three-center tensor, each within the class (b) bound of `ri_tests.jl`
 # (`8 eps · naux · cond_kept · Σ|terms|`; two such bounds between two computed results). Forming
@@ -141,6 +160,12 @@ end
         "ri exchange density: def2-universal-jkfit, metric condition ", c, ", against ri_exchange! ",
         rel(K[:, :, 1], Kc), " eps, against the explicit sum ", rel(K[:, :, 2], Kx), " eps",
     )
+    # The antisymmetric part of a density gives the antisymmetric part of its exchange matrix, which
+    # is the exchange of antisymmetric densities on the fitted paths.
+    Dt = (D[:, :, 2:2] .- permutedims(D[:, :, 2:2], (2, 1, 3))) ./ 2
+    Kt = zeros(n, n, 1)
+    ri_exchange_density!(Kt, ctx, Dt)
+    @test all(abs.(Kt[:, :, 1] .- (Kx .- Kx') ./ 2) .<= 2 .* bound_K((Kxa .+ Kxa') ./ 2, aux.nao, Float64, c))
     # With the orbital set STO-3G as the auxiliary set the metric is well conditioned, and the two
     # agree within 16 eps of the largest entry.
     ctx3 = RIContext(bs, build_basis(mol, "sto-3g"))

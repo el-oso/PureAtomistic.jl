@@ -354,6 +354,7 @@ items = [
     "jk response: equals jk",
     "jk response: errors",
     "jk response: generic",
+    "jk response: symmetric unchanged",
     "jk response: two workers",
     "perturbed: generic",
     "fock derivative: contraction equals gradient",
