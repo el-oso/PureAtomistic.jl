@@ -23,7 +23,7 @@
         QE.Geometry => (QE.Gradients, QE.SCF, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Vibrations => (QE.Geometry, QE.Gradients, QE.SCF, QE.Solvation, QE.DFT, QE.Integrals, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Analysis => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
-        QE.Response => (QE.Vibrations, QE.Gradients, QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
+        QE.Response => (QE.Vibrations, QE.Geometry, QE.Gradients, QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Dynamics => (QE.Vibrations, QE.Geometry, QE.Gradients, QE.SCF, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Embedding => (QE.Geometry, QE.Correlation, QE.Gradients, QE.SCF, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
     )

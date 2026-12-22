@@ -4018,6 +4018,35 @@ function workload_embedding(io)
     return nothing
 end
 
+# The excited states of an input file, singlets with triplets and spin flip, its tables, and its refusals.
+function workload_response_input()
+    Re = QuantumEngine.Response
+    mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        text = "run tddft\nnum_tddft_states 1\ntddft_triplets true\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\nbasis sto-3g\nmethod hf\n"
+        write(path, text)
+        Re.tddft_from_input(path)
+        Re.tddft_from_input(path; output = joinpath(dir, "b.log"), nworkers = 2)
+        for (from, to) in (("tddft_triplets true", "tddft_method spin_flip\nmultiplicity 3"), ("tddft_triplets true", "multiplicity 3"), ("tddft_triplets true", "tddft_method rpa"))
+            write(path, replace(text, from => to))
+            Re.tddft_from_input(path)
+        end
+        for (from, to) in (
+                ("run tddft", "run tddft\ntddft_method spin_flip"), ("run tddft", "run freq"), ("run tddft", "run tddft\ncompute_soc true"),
+                ("method hf", "method pbe"), ("method hf", "method uhf"), ("num_tddft_states 1", "num_tddft_states 0"),
+                ("tddft_triplets true", "tddft_triplets true\ntddft_method spin_flip\nmultiplicity 3"),
+            )
+            write(path, replace(text, from => to))
+            try
+                Re.tddft_from_input(path)
+            catch err
+                err isa Union{ArgumentError, QuantumEngine.Errors.NotImplemented} || rethrow()
+            end
+        end
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -4046,6 +4075,7 @@ function run_workload()
     part("solvation", workload_solvation)
     part("solvated_scf", workload_solvated_scf)
     part("response", workload_response, io)
+    part("response_input", workload_response_input)
     part("embedding", workload_embedding, io)
     return part("9", workload_part_9, io)
 end

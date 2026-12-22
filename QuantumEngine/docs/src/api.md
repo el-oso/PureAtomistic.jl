@@ -761,6 +761,10 @@ QuantumEngine.Response.ResponseOperator
 Base.close(::QuantumEngine.Response.ResponseOperator)
 QuantumEngine.SCF.products!(::AbstractMatrix, ::QuantumEngine.Response.ResponseOperator, ::AbstractMatrix)
 QuantumEngine.Response.tddft
+QuantumEngine.Response.tddft_from_input
+QuantumEngine.Response.write_uv_table
+QuantumEngine.Response.write_nto_table
+QuantumEngine.Response.write_spin_flip_table
 QuantumEngine.Response.spin_square
 QuantumEngine.Response.ROTATORY_CGS
 QuantumEngine.Response.cphf_electric
