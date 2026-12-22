@@ -73,7 +73,10 @@ const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = 
 # The per-push suite runs only the items named in test/enabled.toml. QUANTUMENGINE_TEST_ITEMS (the
 # mutation runner), QUANTUMENGINE_NIGHTLY=1 and QUANTUMENGINE_ALL_TESTS=1 (a full local run) bypass the
 # list. An enabled name that no item carries is an error after the run.
+# QUANTUMENGINE_NOT_ENABLED=1 (with ALL_TESTS) runs the items that are not on the list: the nightly job runs
+# those, and takes the coverage of the listed items from the last per-push run.
 const ALL_TESTS = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
+const NOT_ENABLED = get(ENV, "QUANTUMENGINE_NOT_ENABLED", "") == "1"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const ALLOWLIST_ACTIVE = !(ALL_TESTS || NIGHTLY || !isempty(ITEMS))
 
@@ -86,6 +89,7 @@ in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
 function selected(ti)
     (:nightly in ti.tags) == NIGHTLY || return false
     ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
+    NOT_ENABLED && ti.name in ENABLED && return false
     in_shard(basename(ti.filename)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:oracle in ti.tags) && !ORACLE && return false

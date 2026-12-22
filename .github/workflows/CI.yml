@@ -155,9 +155,10 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
-  # The whole QuantumEngine suite (every item not tagged :nightly, with the :checks items) under coverage,
-  # judged at the 0.95 per-file floor of the ratchet table ratchet_full.toml: the per-push gate below
-  # judges the allowlisted items at 0.75. It runs every night and not on a push.
+  # The QuantumEngine items that are not on the per-push list (not tagged :nightly, with the :checks items)
+  # under coverage. With the per-push coverage files added, the union is judged at the 0.95 per-file floor of
+  # the ratchet table ratchet_full.toml; the per-push gate judges the listed items at 0.75. It runs every night
+  # and not on a push.
   quantumengine-full-coverage:
     name: QuantumEngine full-suite coverage (nightly)
     needs: plan
@@ -176,6 +177,7 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_NOT_ENABLED: '1'
           QUANTUMENGINE_CHECKS: '1'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
@@ -183,6 +185,25 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'true'
+      # The coverage of the listed items comes from the last per-push run, whose .cov files are of the same
+      # source: the step fails when QuantumEngine/src has changed since that run.
+      - name: Add the coverage of the per-push items
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          found=
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/CI.yml/runs?branch=main&event=push&per_page=50" --jq '.workflow_runs[].id'); do
+            if gh run download "$id" -R "$GITHUB_REPOSITORY" -n quantumengine-cov-1 -D "$RUNNER_TEMP/perpush" 2>/dev/null; then
+              found=$id
+              break
+            fi
+          done
+          test -n "$found" || { echo "no per-push run of the last 50 holds the coverage files"; exit 1; }
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$found" --jq .head_sha)
+          git fetch --quiet --depth=1 origin "$sha"
+          git diff --quiet "$sha" HEAD -- QuantumEngine/src || { echo "QuantumEngine/src changed since the per-push run $found ($sha)"; exit 1; }
+          tar -xzf "$RUNNER_TEMP/perpush/cov-1.tgz" -C QuantumEngine
       - name: Install coverage checker
         run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
