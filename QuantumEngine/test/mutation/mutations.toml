@@ -11,6 +11,7 @@
 "src/analysis/elf.jl" = ["analysis_elf_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/hirshfeld.jl" = ["analysis_hirshfeld_tests.jl"]
+"src/analysis/igmh.jl" = ["analysis_igmh_tests.jl"]
 "src/analysis/input.jl" = ["analysis_input_tests.jl"]
 "src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
@@ -3710,6 +3711,21 @@ file = "src/analysis/hirshfeld.jl"
 find = "job.electrons[a, k] += w[a, p] * x"
 replace = "job.electrons[a, k] = w[a, p] * x"
 expect = "hirshfeld: charges"
+
+# The gradient of the density w ρ of an atom, in the place of the difference that defines the method.
+[[mutation]]
+name = "igmh-gradient-sign"
+file = "src/analysis/igmh.jl"
+find = "x = w[a, p] * ∇ρ - ρ * SVector"
+replace = "x = w[a, p] * ∇ρ + ρ * SVector"
+expect = "igmh: diatomic"
+
+[[mutation]]
+name = "igmh-largest-fragment-only"
+file = "src/analysis/igmh.jl"
+find = "fragments += norm(x)\n"
+replace = "fragments = max(fragments, norm(x))\n"
+expect = "igmh: fragments|igmh: diatomic"
 
 [[mutation]]
 name = "xc-potential-gradient-first-order-gradient-dropped"

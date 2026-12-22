@@ -11,7 +11,8 @@ basins of a field, `grid_partition`, or of the atoms, `basins`, with the integra
 the localization and delocalization indices, `delocalization_indices`, and the Lagrangian, `basin_lagrangian`; and the electron localization function, `elf`, with
 its basins, `elf_basins`, and the core radii of the atoms, `core_radii`; and the index of non-covalent interactions,
 `nci`, also of the density of the free atoms, `promolecular_density`, with its files, `write_nci_files`; and the
-shares of the free atoms in the density, `hirshfeld_weights!` of `FreeAtoms`, with the charges `hirshfeld_charges`; the Fukui functions of the
+shares of the free atoms in the density, `hirshfeld_weights!` of `FreeAtoms`, with the charges `hirshfeld_charges`; the independent
+gradient model based on them, `igmh`, with its files, `write_igmh_files`; the Fukui functions of the
 frontier orbitals per atom, `condensed_fukui`, and their difference on a grid, `dual_descriptor`, with its files,
 `write_dual_files`; and the aromaticity of rings, `homa`. `analyze_density` runs the critical points, the
 partition into atoms and its integrals in one call, whose `DensityAnalysis` `write_reports` writes to the files of the oracle
@@ -46,6 +47,7 @@ include("basins.jl")
 include("elf.jl")
 include("nci.jl")
 include("hirshfeld.jl")
+include("igmh.jl")
 include("report.jl")
 include("input.jl")
 
@@ -59,6 +61,7 @@ export grid_partition, BasinPartition, basins, BasinProperties, basin_properties
 export elf, core_radii, ELFBasin, elf_basins
 export nci, NCIClass, NCIResult, promolecular_density, write_nci_files
 export FreeAtoms, hirshfeld_weights!, hirshfeld_charges
+export igmh, IGMHResult, write_igmh_files
 export DensityAnalysis, analyze_density, write_ext, write_int, write_sum, write_sumviz, write_reports, report
 export analysis_from_input
 

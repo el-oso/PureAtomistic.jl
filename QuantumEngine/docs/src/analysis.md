@@ -3,7 +3,7 @@
 QuantumEngine finds the critical points of the density with their bond paths, divides the density into
 atomic basins with their integrals and the localization and delocalization indices, and computes the
 electron localization function (ELF) with its basins, the index of non-covalent interactions (NCI), the charges
-of Hirshfeld, the Fukui functions of the frontier orbitals with the dual descriptor, and HOMA; IGMH is not written yet.
+of Hirshfeld, the independent gradient model based on them (IGMH), the Fukui functions of the frontier orbitals with the dual descriptor, and HOMA.
 This page describes the functions of `QuantumEngine.Analysis`, records the oracle's analysis code, and gives the data captured from it. The
 [API page](api.md#Real-space-analysis) has the full description of each function.
 
@@ -67,6 +67,7 @@ The other analyses are not part of the reports:
 | `nci`, `write_nci_files` | the reduced gradient and `sign(λ₂)ρ`, the points of weak interactions in three classes, and their files | hydrogen bonds, dispersion contacts and steric clashes |
 | `promolecular_density` | the density matrix of the free atoms side by side | `nci` without a calculation of the molecule |
 | `hirshfeld_charges`, `hirshfeld_weights!` | charges, or weights at any points, from the shares of the free atoms (`FreeAtoms`) in the density | atomic charges without borders between the atoms |
+| `igmh`, `write_igmh_files` | the IGMH descriptors `δg`, between and within fragments, with `sign(λ₂)ρ`, an index for every pair of atoms, and their files | which contacts hold two molecules together, and the share of each atom |
 | `condensed_fukui` | the shares of each atom in the LUMO (`f⁺`) and HOMO (`f⁻`) | where a nucleophile or an electrophile attacks |
 | `dual_descriptor`, `write_dual_files` | `f⁺ − f⁻` on a grid, and cube files | the same in space: positive where a nucleophile attacks |
 | `homa` | the HOMA index of every ring from its bond lengths | aromaticity: 1 for a ring of ideal aromatic bonds |
@@ -78,7 +79,12 @@ field = elf(f)                                                       # closed sh
 elf_basins(field, f, g, mol, bs, core_radii(mol, bs)).basins
 nci(f, g).classes
 write_cube("elf.cube", mol, g, field; title = "ELF")
+igmh(scf, bs, mol, g; nworkers = 4).delta_g_inter                    # the fragments are the molecules, or given as lists of atoms
 ```
+
+IGMH is the method as its authors define it in the erratum (T. Lu and Q. Chen, doi:10.26434/chemrxiv-2022-g1m34; the article is J. Comput. Chem. 43, 539
+(2022), read as the preprint doi:10.26434/chemrxiv-2021-628vh-v2): with the Hirshfeld weight `w` of an atom it takes `w ∇ρ − ρ ∇w`. The gradient of the atom's
+density `w ρ` has a plus. The authors found the variant with the plus worse for showing interactions, and QuantumEngine does not offer it.
 
 Every result is identical (`==`) for every number of workers. Positions and lengths are in bohr, energies in hartree.
 
@@ -88,8 +94,9 @@ QuantumEngine against the oracle's cached times on the Linux timing host (`bench
 verified before and after. The QuantumEngine arm runs in a warm process per thread count, 3 rounds of 10 calls; a time is the median of
 the calls, and the oracle's is the faster of its release and native builds. Speed-up is the oracle's time divided by QuantumEngine's.
 Water is in RHF/6-31G at 0.15 bohr, benzene and the water dimer in RHF/STO-3G at 0.30 bohr. The raw samples are in `bench/results/`:
-`oracle_gate_scf_measure_2026-12-22_analysis.json`, `oracle_gate_qtaim_elf_nci_2026-12-22.json` and `oracle_gate_dual_aimqb_2026-12-22.json`, timed
-at the tags `archive/qe13-cells-timed-final`, `archive/qe13-qtaim-elf-nci-timed` and `archive/qe13-dual-aimqb-timed`.
+`oracle_gate_scf_measure_2026-12-22_analysis.json`, `oracle_gate_qtaim_elf_nci_2026-12-22.json`, `oracle_gate_dual_aimqb_2026-12-22.json` and
+`oracle_gate_igmh_2026-12-23.json`, timed at the tags `archive/qe13-cells-timed-final`, `archive/qe13-qtaim-elf-nci-timed`,
+`archive/qe13-dual-aimqb-timed` and `archive/qe13-igmh-timed`.
 
 | Kernel | Case | QuantumEngine, 1 and 4 threads (ms) | Oracle, 1 and 4 threads (ms) | Speed-up |
 |:-------|:-----|------------------------------------:|-----------------------------:|---------:|
@@ -110,13 +117,17 @@ at the tags `archive/qe13-cells-timed-final`, `archive/qe13-qtaim-elf-nci-timed`
 | `nci_total` | water | 508, 367 | 14372, 3634 | 28.3, 9.9 |
 | `nci_total` | benzene | 291, 166 | 16501, 4196 | 56.7, 25.3 |
 | `nci_total` | water dimer | 125, 85.4 | 3740, 957 | 30.0, 11.2 |
+| `igmh_total` | water | 756, 259 | 6453, 1924 | 8.5, 7.4 |
+| `igmh_total` | benzene | 499, 173 | 7573, 2173 | 15.2, 12.6 |
+| `igmh_total` | water dimer | 216, 74.3 | 1890, 608 | 8.7, 8.2 |
 | `dual_total` | water | 62.0, 40.5 | 202, 113 | 3.3, 2.8 |
 | `dual_total` | benzene | 311, 150 | 1279, 495 | 4.1, 3.3 |
 | `homa` | benzene, 1 thread | 0.00254 | 0.00603 | 2.4 |
 
 `cube_total` is the density on 40³ points with its cube file, and `density_grid` the density on the grid of the topology analysis. `qtaim_total` is
-`analyze_density`, and `aimqb_total` also writes the four report files; the oracle's `aimqb` runs the analysis twice. `elf_total`, `nci_total` and
-`dual_total` write one, three and three files on both sides.
+`analyze_density`, and `aimqb_total` also writes the four report files; the oracle's `aimqb` runs the analysis twice. `elf_total`, `nci_total`,
+`dual_total` and `igmh_total` write one, three, three and four files on both sides. The values of `igmh_total` differ by definition ([Parity with the oracle](parity.md)):
+the oracle takes the other sign and one exponential per free atom, and QuantumEngine all second derivatives and every pair index.
 
 A grid point takes 8 bytes for each quantity in Float64 and 4 for the label of its basin. Benzene in STO-3G at 0.30 bohr has about 10⁵ points, less than 1 MB for
 the density. The grid of a molecule of 100 atoms in a box of 40 × 40 × 40 bohr at 0.15 bohr has 1.9·10⁷ points: 152 MB for the density and 76 MB for the labels.
@@ -133,6 +144,7 @@ Memory on benzene, in MiB, at 1 and 4 threads. The oracle's value is the peak of
 | `qtaim_total`, `:near_grid` | 17.9, 31.4 | 13.9, 17.4 | 24, 24 |
 | `aimqb_total`, `:near_grid` | 19.5, 33.0 | 11.1, 48.8 | 25, 26 |
 | `dual_total` | 7.0, 7.7 | 19.5, 22.0 | 33, 31 |
+| `igmh_total` | 6.5, 12.4 | 6.2, 14.4 | 13, 16 |
 
 One call of `aimqb_total` adds at most 8.5 MiB to a session that has run the kernel on H2 only, counted as in [the correlation cells](correlation.md), against 26 MiB of
 the oracle; three calls in a row without a garbage collection between them can hold 49 MiB at 4 threads.

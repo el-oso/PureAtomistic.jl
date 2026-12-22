@@ -749,6 +749,9 @@ QuantumEngine.Analysis.write_nci_files
 QuantumEngine.Analysis.FreeAtoms
 QuantumEngine.Analysis.hirshfeld_weights!
 QuantumEngine.Analysis.hirshfeld_charges
+QuantumEngine.Analysis.igmh
+QuantumEngine.Analysis.IGMHResult
+QuantumEngine.Analysis.write_igmh_files
 QuantumEngine.Analysis.DensityAnalysis
 QuantumEngine.Analysis.analyze_density
 QuantumEngine.Analysis.write_reports
