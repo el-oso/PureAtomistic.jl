@@ -29,7 +29,7 @@ function check_item_budget()
     runs = [(ts.description, ts.time_end - ts.time_start - compile[ts.description]) for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64]
     times = ItemBudget.Times(runs)
     total = sum((ts.time_end - ts.time_start for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64); init = 0.0)
-    println("\nItem time in total: ", round(total; digits = 1), " s, of which ", round(sum(last, runs; init = 0.0); digits = 1), " s run time and ", round(total - sum(last, runs; init = 0.0); digits = 1), " s compile time; ", round((total - 1500) / 60; digits = 1), " min above the 25 min target")
+    println("\nItem time in total: ", round(total; digits = 1), " s, of which ", round(sum(last, runs; init = 0.0); digits = 1), " s run time and ", round(total - sum(last, runs; init = 0.0); digits = 1), " s compile time; ", round(abs(total - 1500) / 60; digits = 1), total > 1500 ? " min above" : " min below", " the 25 min target")
     total > 10 && iszero(sum(values(compile))) && error("the compile-time counter reads zero over $(round(total; digits = 1)) s of items")
     shown = ItemBudget.slowest(times, budget)
     isempty(shown) || println("\nTest items ", isinf(budget) ? "(20 slowest by run time; columns: run, compile)" : "over the $(budget) s run-time budget", ":\n", join((string(rpad(round(t; digits = 2), 9), rpad(round(get(compile, n, 0.0); digits = 2), 9), n, haskey(exceptions, n) ? "  [exception: $(exceptions[n])]" : "") for (n, t) in shown), "\n"))

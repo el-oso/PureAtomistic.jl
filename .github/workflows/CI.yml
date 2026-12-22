@@ -22,12 +22,6 @@ concurrency:
 permissions:
   contents: read
   actions: write
-# Compiled packages target x86-64-v3, which every runner CPU model supports, so that the cache one runner
-# saves loads on another; the default target of the runner's own CPU is rejected on a CPU that lacks its
-# features and the packages are compiled again.
-env:
-  JULIA_CPU_TARGET: x86-64-v3
-
 jobs:
   # The jobs that run: for each job, the packages with a file changed since the last commit on which
   # that job passed, and those that depend on one (see .github/plan.jl). A change outside the package
@@ -53,6 +47,7 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - name: Check the plan logic
         run: julia .github/plan_test.jl
       # One line per job, `<name><TAB><commit>`. On a pull request the commit is the base of the pull
@@ -99,8 +94,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
@@ -127,8 +124,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
@@ -156,8 +155,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
@@ -211,8 +212,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
@@ -262,8 +265,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
@@ -310,8 +315,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
@@ -345,8 +352,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: actions/download-artifact@v8
@@ -390,8 +399,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
@@ -404,8 +415,6 @@ jobs:
           QE_SHARD: ${{ matrix.shard }}
           # Prints the item table and stops before the job's 25 minute limit does.
           QE_DEADLINE_S: '1260'
-          # Prints why a restored compiled cache file is rejected ("Rejecting cache file" lines).
-          JULIA_DEBUG: ${{ matrix.shard == 1 && 'loading' || '' }}
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
@@ -431,8 +440,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: actions/download-artifact@v8

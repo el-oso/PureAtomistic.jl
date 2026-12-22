@@ -13,10 +13,6 @@ on:
 permissions:
   contents: read
   actions: write
-# Compiled packages target x86-64-v3, which every runner CPU model supports, so that the cache one runner
-# saves loads on another.
-env:
-  JULIA_CPU_TARGET: x86-64-v3
 jobs:
   vdw-table:
     name: vdW-DF kernel table regenerates (Julia 1.13)
@@ -27,8 +23,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      - uses: ./.github/actions/portable-julia
       - uses: julia-actions/cache@v3
         with:
+          key-prefix: x86-64-v3
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
       - uses: julia-actions/julia-buildpkg@v1
