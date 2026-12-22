@@ -135,9 +135,11 @@ Modified: `src/scf/decorators.jl`, `src/QuantumEngine.jl`, `src/input/{types,inp
 
 ### Task 0: Oracle record, harness kernels, capture and cells
 
+Step 1 complete (2026-12-22): `df679225c`, reviewed against the oracle's source. Step 2: `6ff13802b`; the harness compiles in the release build. The QuantumEngine arms of `oniom_total` and `bsse_total` come with Task 6.
+
 **Files:** `docs/src/{embedding,parity}.md`, `bench/oracle_harness/src/main.rs`, `bench/oracle_gate.jl`, `bench/oracle_cases/methanol.xyz`, `test/oracle/{capture_gradients.jl,references.toml,tolerances.toml}`, `bench/results/oracle_cache/`.
 
-- [ ] **Step 1 (any agent, now): the record** of E1 in `docs/src/embedding.md`, each item with file and line and "same", "differs" or "defect"; the defects also under "Known oracle defects" of `parity.md`. Commit `Record the oracle's embedding code`.
+- [x] **Step 1 (any agent, now): the record** of E1 in `docs/src/embedding.md`, each item with file and line and "same", "differs" or "defect"; the defects also under "Known oracle defects" of `parity.md`. Commit `Record the oracle's embedding code`.
 - [ ] **Step 2 (any agent, now): harness and gate code**, compiled by the coordinator, writers silent:
   - `oniom_total` with `--oniom-high`, `--oniom-low`, `--oniom-model i,j,…` (0-based): one `run_oniom` per call. The check is the energy; extra fields `gradient` and `peak_rss_bytes`.
   - `bsse_total` with `--fragments "0,1,2;3,4,5"`: one `run_bsse_correction`. The check is the corrected energy; extra field `peak_rss_bytes`.
@@ -148,19 +150,23 @@ Modified: `src/scf/decorators.jl`, `src/QuantumEngine.jl`, `src/input/{types,inp
 
 ### Task 1: The energy in a field, and a sum rule with charges
 
+Task 1: complete (2026-12-22), `4ef960cf3`. `−dE/df` against the dipole moment: 2.4e-8 for water, 4.0e-9 for OH; the shift of OH⁻ gives `f·d` within 5.0e-14 Ha; the sum rule beside charges leaves 2.1e-15 (water), 4.1e-14 (PBE) and 2.8e-15 (OH). A/B on the timing host, one thread, three processes per arm: plain RHF of water 3.61 to 3.62 ms before and 3.60 to 3.62 ms after. The 14 mutations of the field are killed. The items other than "field: builder" and "field: input stage" run by name, not per push (coordinator, 2026-12-22: only what the coverage of new public methods needs).
+
 **Files:** `src/scf/decorators.jl`, `test/{scf_input_tests,scf_population_tests}.jl`, `docs/src/{scf,parity}.md`.
 
 **Interfaces:** `FieldBuilder` gains `nuclear::T`, `−Σ_k f_k Σ_A Z_A R_A,k` over atoms with `Z > 0`, set by one helper that both `fock_builder` and `_state_builder` call; `fock!` adds it to the `field` component, once and not per spin. The Fock matrix does not change.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - `"field: total dipole"`: `(E(+f) − E(−f))/2f` against `−dipole_moment(r₀)`, `f = 1e-4`, along z for water RHF/6-31G within 4e-8 (the truncation, measured at 2.4e-8 by the present item, which this one replaces) and along a general direction for OH UHF/STO-3G within 1.2e-6: two energies within `energy_tol = 1e-10` divided by `2f` give 1e-6, and 2e-7 is ten times water's truncation. The spec asks for 1e-5.
   - `"field: translation"` (`:checks`): shifted by `d`, neutral water keeps its energy and OH⁻ gains `F·d`, which is `−Q F·d` for `Q = −1`, both within 2e-10 Ha: two runs, each within `energy_tol = 1e-10`.
   - `"field: oracle parity"` changes: run minus `−F·Σ Z R` against the stored capture, 1e-9 Ha.
   - `"charges: gradient sum rule"`: water RHF/STO-3G with two charges: `Σ_A G_A − Σ_c q_c 𝓔(r_c) = 0`, with `𝓔` the field of the nuclei and, by `Integrals.field!`, of the electrons at the charges, within 1e-10. Moving nuclei, basis functions and charges together changes no integral, so at fixed orbital coefficients every term sums to zero by itself, for any density, converged or not: the residual holds no SCF error, only rounding and integral screening. A larger residual is a finding, not a reason for a larger tolerance. Read the sign convention of `field!` first. Repeated for PBE, whose grid moves with the atoms, and for OH UHF (`:checks`).
-- [ ] **Step 2: Implement**; mutations (the sign, the factor `Z`, once per spin); A/B of `scf_rhf` base against head. `parity.md`: the row "a uniform electric field" states the term, S2 and the oracle's omission; the oracle's energy is QE's plus `F·Σ Z R`. Docs state the origin, the sign of `F` (S2; ORCA's manual uses the same) and that a polarizable molecule in a strong field is not bound in a large basis.
-- [ ] **Step 3:** Review; push `Add the nuclear term of the field energy`.
+- [x] **Step 2: Implement**; mutations (the sign, the factor `Z`, once per spin); A/B of `scf_rhf` base against head. `parity.md`: the row "a uniform electric field" states the term, S2 and the oracle's omission; the oracle's energy is QE's plus `F·Σ Z R`. Docs state the origin, the sign of `F` (S2; ORCA's manual uses the same) and that a polarizable molecule in a strong field is not bound in a large basis.
+- [x] **Step 3:** Review; push `Add the nuclear term of the field energy`.
 
 ### Task 2: DFT+U against the literature
+
+Task 2: complete (2026-12-22), `1bcd1235b`, Steps 1 and 3 in one push. Turning O2 by 0.7 rad changes its energy by 4.0e-13 Ha, with the Cartesian form by 9.1e-5 Ha. [CuCl4]²⁻: `tr n` 5.083 and 4.160 (Cartesian 6.770 and 5.850), `E_U` 0.0197 Ha (0.1723); the turned density gives the same numbers within 8.9e-16. The scan of `Input` and `SCF` finds nothing after one finding, which is in `docs/strictmode-log.md`. The mutation entries run at the step gate.
 
 **Files:** `src/scf/{decorators,input,SCF}.jl`, `src/input/{types,inp,vocabulary,structured,Input}.jl`, `docs/src/{scf,input,parity}.md`, `test/{scf_input_tests,dft_ks_tests}.jl`.
 
@@ -173,15 +179,17 @@ The energy is S3, eq. (9), and the potential `U(½ − n)` its derivative with r
 
 **The spherical form.** `T` is block diagonal over **all** shells of the basis, not only the correlated ones, and square: it takes each Cartesian shell of angular momentum `l` to its pure-`l` functions followed by the contaminants, sorted by their own angular momentum (`l − 2`, `l − 4`, …), all functions of one angular momentum with one common norm. A rotation then acts on the new basis by an orthogonal matrix. s and p shells keep the identity. With `S' = Tᵀ S T`, the Löwdin orbitals of the new basis give `n = Scᵀ P Sc`, `Sc = S T (Tᵀ S T)^{−1/2}[:, pure]`, where `pure` selects the pure columns of the d and f shells. Applying a matrix `B` to the columns of the Cartesian `S^{1/2}` is not enough: the orientation is already in `S^{1/2}`. `Sc` replaces the builder's columns; `fock!` does not change. One block per atom and `l`: all radial d shells of an atom together, because in a split basis the 3d orbital is a combination of them, an occupied one has eigenvalue 1 only in the joint block, and separate blocks would penalize it as fractional. `:cartesian` keeps the oracle's single block of all d and f functions.
 
-- [ ] **Step 1: Measure and record (now).** `"hubbard: occupations"` (O2 UHF/6-31G*, U = 4 eV on O, both projections once Step 2 exists): the eigenvalues of every `n_σ` lie in `[0, 1]` within 1e-12. A `:checks` item prints, for [CuCl4]²⁻ (the input of the gate case `cucl4`), `tr n_σ` and `E_U` of the Cartesian form at two orientations 45° apart. `parity.md`: a row for the s and p content and one for the orientation dependence, with these numbers. Push `Check the +U projection against its source`.
-- [ ] **Step 2: Failing tests.**
+- [x] **Step 1: Measure and record (now).** `"hubbard: occupations"` (O2 UHF/6-31G*, U = 4 eV on O, both projections once Step 2 exists): the eigenvalues of every `n_σ` lie in `[0, 1]` within 1e-12. A `:checks` item prints, for [CuCl4]²⁻ (the input of the gate case `cucl4`), `tr n_σ` and `E_U` of the Cartesian form at two orientations 45° apart. `parity.md`: a row for the s and p content and one for the orientation dependence, with these numbers. Push `Check the +U projection against its source`.
+- [x] **Step 2: Failing tests.**
   - `"hubbard: spherical transform"`: the self-overlap of each transformed d, f and g shell is diagonal with one value per angular momentum (`16 eps`); 5 and 7 pure columns; the contaminant of a d shell is `x² + y² + z²`.
   - `"hubbard: rotation"`: O2 UHF/6-31G*, bond along z, and the same rotated by 0.7 rad about (1, 2, 3): the total energies agree within 2e-10 Ha, two converged runs each within `energy_tol = 1e-10`. The Cartesian form must fail the same check, which shows that the angle is generic: 90° about an axis only permutes the Cartesian functions and proves nothing.
   - `"hubbard: Fock is the energy derivative"` on both projections; `"ks word: equals the typed method"` on the default.
   - The parity items (`"hubbard: parity"`, `"hubbard: restricted parity"`) select `:cartesian`; their tolerances do not change.
-- [ ] **Step 3: Implement.** `T` from one table for `l = 2 … 6` in QE's component order and normalization, checked by the first item; `(TᵀST)^{−1/2}` by `lowdin_orthogonalizer!`, whose `NumericalError` for a nearly dependent basis stays. Input keyword `hubbard_projection` (`spherical`, `cartesian`). Mutations: the contaminant kept, `T` applied to correlated shells only, one radial shell per block. Review; push `Project the Hubbard U on true d and f orbitals`.
+- [x] **Step 3: Implement.** `T` from one table for `l = 2 … 5` (changed 2026-12-22, coordinator: no basis set here holds `l = 6`, which throws) in QE's component order and normalization, checked by the first item; `(TᵀST)^{−1/2}` by `lowdin_orthogonalizer!`, whose `NumericalError` for a nearly dependent basis stays. Input keyword `hubbard_projection` (`spherical`, `cartesian`). Mutations: the contaminant kept, `T` applied to correlated shells only, one radial shell per block. Review; push `Project the Hubbard U on true d and f orbitals`.
 
 ### Task 3: Counterpoise
+
+Task 3: complete (2026-12-22), `93934aab8`. Water dimer (S22), RHF/STO-3G: raw −0.008814, corrected −0.002233 Ha, both negative as amendment 8 asks; at 500 bohr beside two charges 7.7e-13 Ha. Additions after the review: multiplicities that cannot couple to that of the system and an ONIOM block throw, and the isolated fragments run first. Floats are compared within 8 eps where this plan writes `==` (`AGENTS.md`). Per push: "counterpoise: fragments" alone, 1.7 s after the items before it. The mutation entries run at the step gate.
 
 **Files:** `src/embedding/{Embedding,counterpoise}.jl`, `src/input/{types,Input}.jl`, `test/embedding_counterpoise_tests.jl`, `docs/src/embedding.md`.
 
@@ -192,14 +200,16 @@ The energy is S3, eq. (9), and the potential `U(½ − n)` its derivative with r
 - Equations (S4): `raw = E_AB(AB) − Σ_i E_i(i)`, eq. (1); `corrected = E_AB(AB) − Σ_i E_i(AB)`, eq. (3); `correction = Σ_i [E_i(i) − E_i(AB)]`, the negative of eq. (2). Fragments keep their geometry in the complex; the energy to deform them is not included (S4, eqs. (5)–(9)). For `n > 2` all fragments use the basis of the whole system. Both energies are corrected by D6.
 - A ghost is `Atom(symbol * "@", position)`, or the atom itself when it is one already, so that no code that compares symbols takes it for the element. Per-atom `guess_charges` and `guess_spins` are cut to the fragment and zero on ghosts; `load_checkpoint` throws.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - `"counterpoise: h2 dimer"` (RHF/STO-3G, 4 bohr apart, four hydrogens): `raw + correction == corrected` to `8 eps`; `ghosted ≤ isolated + 2e-10` for each fragment (a larger basis cannot raise a variational energy; each run is converged to 1e-10) and `correction ≥ −4e-10`; the same through a direct `run_scf` with ghosts, `==`; at 500 bohr with `scf_convergence = 1e-10`, `|raw|` and `|correction|` below 1e-9 Ha, without and with two external charges (size consistency, D6; at most five runs of 1e-10 enter, and the interaction of two H2 quadrupoles falls as `R⁻⁵`, to 1e-13).
   - `"counterpoise: fragments"`: overlapping, incomplete, out-of-range, one fragment only, charges that do not sum, a charged system without fragment charges, an impossible multiplicity: each throws before any SCF. The caller's input is unchanged.
   - `:checks`: `"counterpoise: water dimer"` (S22 geometry, RHF/STO-3G and PBE/6-31G with ghost grid points: correction positive; raw and corrected energy negative, after the measurement of amendment 8; basis count of a ghosted fragment equal to that of the dimer); `"counterpoise: ions"` (LiF, charges `1, −1`: the fragments are Li⁺ and F⁻); `"counterpoise: mp2"` (each energy `==` its `scf_from_input` run, ghosts without core orbitals); `"counterpoise: three fragments"` (invariant under a permutation of the fragments to 1e-9).
-- [ ] **Step 2: Implement.** All runs use one named callback, so `scf_from_input` compiles once. Mutations (the sign of the correction, `n − 1` in D6, the ghost symbol).
-- [ ] **Step 3:** Workload; review; push `Add counterpoise-corrected interaction energies`.
+- [x] **Step 2: Implement.** All runs use one named callback, so `scf_from_input` compiles once. Mutations (the sign of the correction, `n − 1` in D6, the ghost symbol).
+- [x] **Step 3:** Workload; review; push `Add counterpoise-corrected interaction energies`.
 
 ### Task 4: ONIOM evaluator
+
+Task 4: complete (2026-12-22), `db15fd642`. The chain rule agrees with finite differences within 5.0e-13 on model evaluators and within 2.8e-10 Ha/bohr for PBE0:RHF and MP2:RHF methanol; size consistency 8.0e-15 Ha; an optimization starts its low-level runs warm, 7 and 8 iterations against 14 and 17. Per push: "oniom: chain rule" and "oniom: errors", 2.0 s. The mutation entries run at the step gate.
 
 **Files:** `src/embedding/oniom.jl`, `test/embedding_oniom_tests.jl`, `docs/src/embedding.md`.
 
@@ -209,14 +219,14 @@ The energy is S3, eq. (9), and the potential `U(½ − n)` its derivative with r
 - `oniom_gradient!(G, p, Gh, Gl) -> G`: adds `(Gh − Gl) J` (S1, eqs. (22), (23)): a model atom's column to its atom, `1 − g` of a link's column to `model`, `g` to `real`. `3 × n` matrices of any axes; allocates nothing.
 - `ONIOMEvaluator(high, low_model, low_real, p)`: `ev(mol) -> (E, G)`, `E = E_high,model + E_low,real − E_low,model` (S1, eq. (20)); `ev.energies` holds the three parts. It throws when `mol` has other symbols than at construction, and names the layer when an SCF does not converge.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - `"oniom: links"`: methanol gives one link with `g = 0.97/1.42` and an O–H distance of 0.97 Å (`8 eps`); two cut bonds on one atom; a cut X–H bond (`g = 1`, the link on the outside hydrogen); no link to a ghost; none for a separate molecule; the partition built at one geometry keeps its links at another where the bond is 1.3 times longer (amendment 5).
   - `"oniom: chain rule"`: evaluators from `geometry_models.jl` (analytic, no SCF), a chain with two links on one model atom and one outside atom bonded to two: `G` against `fd_reference` of `E` at `h = 1e-3` within 1e-9 (the rounding `3δ/2h` is 2e-12 for energies rounded to 1e-15; the spec asks for 1e-6); `Σ_A G_A = 0` to `64 eps` of `Σ|G|`; Float32; offset axes; no allocation.
   - `"oniom: identities"` (model evaluators): high and low the same function gives `E_real` and `G_real` exactly up to `8 eps` of the parts (spec 1e-10); the model equal to the whole system gives `E_high`; `[2, 1]` gives the result of `[1, 2]`.
   - `"oniom: errors"`: an empty model, an index out of range or given twice, a model whose electron count and multiplicity do not fit.
   - `:checks`, real methods: `"oniom: size consistency"` (two H2 500 bohr apart, PBE:RHF/STO-3G: `E_PBE(A) + E_HF(B)` to 1e-9 Ha at `scf_convergence = 1e-10`, five runs); `"oniom: gradient"` (methanol, PBE0:RHF/STO-3G: three coordinates, one each on C, O and H, against finite differences within `fd_reference`'s bound and the spec's 1e-6); `"oniom: mp2 layer"` (MP2:RHF, the same coordinates); `"oniom: optimization"` (methanol converges from `methanol.xyz` with fewer SCF iterations per step than a cold start, both low-level evaluators warm).
-- [ ] **Step 2: Implement**; mutations (`g` and `1 − g` exchanged, the sign of the low model part, the host index); workload in both precisions.
-- [ ] **Step 3:** Review; push `Add a two-layer ONIOM evaluator`.
+- [x] **Step 2: Implement**; mutations (`g` and `1 − g` exchanged, the sign of the low model part, the host index); workload in both precisions.
+- [x] **Step 3:** Review; push `Add a two-layer ONIOM evaluator`.
 
 ### Task 5: Input paths
 
