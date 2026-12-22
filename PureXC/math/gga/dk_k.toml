@@ -1,0 +1,16 @@
+format = 1
+name = "dk_k"
+libxc = "gga_k_dk"
+id = 516
+frame = "gga_k"
+[source]
+doi = ["10.1103/PhysRevA.35.438"]
+checked = "libxc"
+[params.arrays]
+num = ["1", "0.95", "14.281111", "-19.57962", "26.64765"]
+den = ["1", "-0.05", "9.99802", "2.96805"]
+[define]
+v = "5//27 * s^2"
+F = "poly(v, num) / poly(v, den)"
+[result]
+enhancement = "F"

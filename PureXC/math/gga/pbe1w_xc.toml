@@ -1,0 +1,15 @@
+format = 1
+name = "pbe1w_xc"
+libxc = "gga_xc_pbe1w"
+id = 173
+frame = "mix"
+use = ["pbe_x", "pbe_c", "lda_c_vwn"]
+[source]
+doi = ["10.1021/jp052436c"]
+checked = "libxc"
+[params]
+w = "0.74"
+[result.weights]
+pbe_x = "1"
+pbe_c = "w"
+lda_c_vwn = "1 - w"

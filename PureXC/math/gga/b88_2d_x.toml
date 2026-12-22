@@ -1,0 +1,18 @@
+format = 1
+name = "b88_2d_x"
+libxc = "gga_x_2d_b88"
+id = 127
+frame = "gga_x"
+dimension = 2
+[source]
+doi = ["10.1021/ct4010728"]
+checked = "libxc"
+[constants]
+cx = "8 / (3 * sqrt(pi))"
+[params]
+beta = "0.007"
+gamma = "8"
+[define]
+F = "1 + beta * x_s^2 / (cx * (1 + gamma * beta * x_s * asinh(x_s)))"
+[result]
+enhancement = "F"

@@ -1,0 +1,17 @@
+format = 1
+name = "mpbe_x"
+libxc = "gga_x_mpbe"
+id = 122
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.1458927"]
+checked = "libxc"
+[params]
+a = "0.157"
+c1 = "0.21951"
+c2 = "-0.015"
+[define]
+v = "s^2 / (1 + a * s^2)"
+F = "1 + c1 * v + c2 * v^2"
+[result]
+enhancement = "F"

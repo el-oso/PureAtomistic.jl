@@ -1,0 +1,21 @@
+format = 1
+name = "csk1_k"
+libxc = "mgga_k_csk1"
+id = 629
+frame = "general"
+[source]
+doi = ["10.1063/1.4942016"]
+checked = "libxc"
+[constants]
+dmin = "1//1000"
+[params]
+a = "1"
+[spin]
+d_s = "20 * q_s / 9 - 40 * s_s^2 / 27"
+I_s = "ifelse(d_s < 0, (-expm1(-1 / max(-d_s, dmin)^a))^(1 / a), 1)"
+[result]
+spin_enhancement_k = "1 + 5 * s_s^2 / 3 + d_s * I_s"
+[variant.csk4_k]
+libxc = "mgga_k_csk4"
+id = 630
+a = "4"

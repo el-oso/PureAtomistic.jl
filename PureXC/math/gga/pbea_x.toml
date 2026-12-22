@@ -1,0 +1,16 @@
+format = 1
+name = "pbea_x"
+libxc = "gga_x_pbea"
+id = 121
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.75.195108"]
+checked = "libxc"
+[params]
+kappa = "0.804"
+mu_x = "0.00361218645365094697"
+a = "0.52"
+[define]
+F = "1 + kappa * (1 - (1 + mu_x * x_s^2 / (a * kappa))^(-a))"
+[result]
+enhancement = "F"

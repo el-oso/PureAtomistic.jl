@@ -1,0 +1,28 @@
+format = 1
+name = "chachiyo_lda_c"
+libxc = "lda_c_chachiyo"
+id = 287
+frame = "lda_c"
+[source]
+doi = ["10.1063/1.4958669"]
+checked = "libxc"
+[params]
+a0 = "-0.01554535"
+b0 = "20.4562557"
+c0 = "20.4562557"
+a1 = "-0.007772675"
+b1 = "27.4203609"
+c1 = "27.4203609"
+[define]
+e0 = "a0 * log1p(b0 / rs + c0 / rs^2)"
+e1 = "a1 * log1p(b1 / rs + c1 / rs^2)"
+f = "((1 + zeta)^(4//3) + (1 - zeta)^(4//3) - 2) / (2 * cbrt(2) - 2)"
+[result]
+energy_per_particle = "e0 + (e1 - e0) * f"
+[variant.karasiev_c]
+libxc = "lda_c_karasiev"
+id = 579
+b0 = "21.7392245"
+b1 = "28.3559732"
+doi = ["10.1063/1.4964758"]
+checked = "libxc"

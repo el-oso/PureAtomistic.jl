@@ -1,0 +1,16 @@
+format = 1
+name = "q1d_x"
+libxc = "gga_x_q1d"
+id = 734
+frame = "gga_x"
+use = ["pbe_sol_x"]
+[source]
+doi = []
+checked = "libxc"
+[params]
+a = "0.06525"
+[define]
+F0 = "pbe_sol_x(s)"
+F = "F0 + (s^2 + s^4) * (a - s^2 * F0) / (1 + s^4 + s^6)"
+[result]
+enhancement = "F"

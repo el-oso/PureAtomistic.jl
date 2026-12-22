@@ -1,0 +1,17 @@
+format = 1
+name = "rae_x"
+libxc = "lda_x_rae"
+id = 549
+frame = "lda_x"
+use = ["slater_x"]
+external = ["electrons"]
+[source]
+doi = ["10.1016/0009-2614(73)80469-5"]
+checked = "libxc"
+[params]
+electrons = "1"
+[define]
+d = "1 / cbrt(4 * electrons)"
+f = "1 - 8 * d / 3 + 2 * d^2 - d^4 / 3"
+[result]
+energy_per_particle = "f * slater_x(n)"

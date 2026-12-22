@@ -1,0 +1,27 @@
+format = 1
+name = "vt84_x"
+libxc = "mgga_x_vt84"
+id = 541
+frame = "mgga_x"
+[source]
+doi = ["10.1016/j.cplett.2012.06.025"]
+checked = "libxc"
+[constants]
+vc = "1//1000"
+[params]
+mu = "10//81"
+g = "0.000023"
+b = "0.4"
+c = "2.14951"
+e = "1.987"
+[define]
+p = "s^2"
+k = "1 + g / mu + g / mu^2"
+qt = "9 * (alpha - 1) / (20 * sqrt(1 + b * alpha * (alpha - 1))) + 2 * p / 3"
+num = "(mu + c * z_s^3 / (1 + z_s^2)^2) * p + 146 * qt^2 / 2025 - 73 * qt / 405 * sqrt((9 * z_s^2 / 25 + p^2) / 2) + k * mu^2 * p^2 + 18 * sqrt(e) * mu * z_s^2 / 25 + e * mu * p^3"
+X = "num / (1 + sqrt(e) * p)^2"
+v = "g * X^2 / mu^2"
+ratio = "ifelse(v < vc, poly(v, 1, -1//2, 1//6, -1//24, 1//120, -1//720, 1//5040, -1//40320, 1//362880, -1//3628800), -expm1(-v) / max(v, vc))"
+F = "1 + X * exp(-g * X / mu) / (1 + X) + g * X * ratio / mu + expm1(-v)"
+[result]
+enhancement = "F"

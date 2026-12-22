@@ -1,0 +1,16 @@
+format = 1
+name = "lp96_k"
+libxc = "lda_k_lp96"
+id = 580
+frame = "lda_c"
+[source]
+doi = ["10.1103/PhysRevA.53.2211", "10.1016/S0166-1280(99)00410-8"]
+checked = "libxc"
+[params]
+C1 = "0.03777"
+C2 = "-0.01002"
+C3 = "0.00039"
+[define]
+d = "cbrt(4 * pi / 3) * rs"
+[result]
+energy_per_particle = "C1 + C2 * d + C3 * d^2"

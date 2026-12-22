@@ -1,0 +1,28 @@
+format = 1
+name = "regtm_x"
+libxc = "mgga_x_regtm"
+id = 626
+frame = "mgga_x"
+[source]
+doi = ["10.1063/5.0025173"]
+checked = "libxc"
+[params]
+lambda = "0.6866"
+beta = "79.873"
+c = "3"
+d = "1.475"
+[define]
+p = "s^2"
+y = "(2 * lambda - 1)^2 * p"
+f = "(1 + 700 * y / 27 + beta * y^2)^(1//10)"
+r = "alpha + 5 * p / 3"
+R = "1 + 595 * y / 54 - (r - 3 * (lambda^2 - lambda + 1//2) * (r - 1 - 5 * p / 27))"
+Fdme = "1 / f^2 + 7 * R / (9 * f^4)"
+qt = "9 * (alpha - 1) / 20 + 2 * p / 3"
+zw = "min(z_s, 1)"
+Fsc = "(1 + 10 * ((10//81 + 50 * p / 729) * p + 146 * qt^2 / 2025 - 73 * qt / 405 * (3 * zw / 5) * (1 - zw)))^(1//10)"
+g = "(1 - alpha)^3 / (1 + (d * alpha)^2)^(3//2) * exp(-c * p)"
+zr = "(p + g) / (p + g + 3 * alpha / 5)"
+w = "(zr^2 + 3 * zr^3) / (1 + zr^3)^2"
+[result]
+enhancement = "w * Fdme + (1 - w) * Fsc"

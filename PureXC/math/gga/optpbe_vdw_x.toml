@@ -1,0 +1,23 @@
+format = 1
+name = "optpbe_vdw_x"
+libxc = "gga_x_optpbe_vdw"
+id = 141
+frame = "mix"
+[source]
+doi = ["10.1088/0953-8984/22/2/022201"]
+checked = "libxc"
+[params]
+kappa = "1.04804"
+mu = "0.175519"
+w = "0.054732"
+[component.rational_part]
+of = "pbe_x"
+kappa = "kappa"
+mu = "mu"
+[component.exponential_part]
+of = "rpbe_x"
+kappa = "kappa"
+mu = "mu"
+[result.weights]
+rational_part = "1 - w"
+exponential_part = "w"

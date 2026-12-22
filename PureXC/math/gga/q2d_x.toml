@@ -1,0 +1,16 @@
+format = 1
+name = "q2d_x"
+libxc = "gga_x_q2d"
+id = 48
+frame = "gga_x"
+use = ["pbe_sol_x"]
+[source]
+doi = ["10.1103/PhysRevLett.108.126402"]
+checked = "libxc"
+[params]
+c = "100"
+d = "0.5217"
+[define]
+F = "(pbe_sol_x(s) * (c - s^4) + d * s^(7//2) * (1 + s^2)) / (c + s^6)"
+[result]
+enhancement = "F"

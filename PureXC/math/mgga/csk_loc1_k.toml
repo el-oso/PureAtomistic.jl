@@ -1,0 +1,23 @@
+format = 1
+name = "csk_loc1_k"
+libxc = "mgga_k_csk_loc1"
+id = 631
+frame = "general"
+[source]
+doi = ["10.1063/1.4942016"]
+checked = "libxc"
+[constants]
+dmin = "1//1000"
+[params]
+a = "1"
+cp = "-0.275"
+cq = "2.895"
+[spin]
+d_s = "(cp - 5//3) * s_s^2 + cq * q_s"
+I_s = "ifelse(d_s < 0, (-expm1(-1 / max(-d_s, dmin)^a))^(1 / a), 1)"
+[result]
+spin_enhancement_k = "1 + 5 * s_s^2 / 3 + d_s * I_s"
+[variant.csk_loc4_k]
+libxc = "mgga_k_csk_loc4"
+id = 632
+a = "4"

@@ -1,0 +1,15 @@
+format = 1
+name = "bcgp_x"
+libxc = "gga_x_bcgp"
+id = 38
+frame = "gga_x"
+[source]
+doi = []
+checked = "libxc"
+[params]
+kappa = "0.804"
+mu = "0.249"
+[define]
+F = "1 + kappa * (1 - kappa / (kappa + mu * s^2))"
+[result]
+enhancement = "F"

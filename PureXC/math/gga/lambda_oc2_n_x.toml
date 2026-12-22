@@ -1,0 +1,28 @@
+format = 1
+name = "lambda_oc2_n_x"
+libxc = "gga_x_lambda_oc2_n"
+id = 40
+frame = "gga_x"
+external = ["electrons"]
+[source]
+doi = ["10.1021/ct8005634"]
+checked = "libxc"
+[params]
+electrons = "1e23"
+mu = "0.2195149727645171"
+lambda_many = "2.00"
+lambda_one = "1.48"
+[define]
+lambda = "(1 - 1 / electrons) * lambda_many + lambda_one / electrons"
+kappa = "lambda / cbrt(2) - 1"
+F = "1 + kappa * (1 - kappa / (kappa + mu * s^2))"
+[result]
+enhancement = "F"
+[variant.lambda_ch_n_x]
+libxc = "gga_x_lambda_ch_n"
+id = 44
+lambda_many = "2.215"
+[variant.lambda_lo_n_x]
+libxc = "gga_x_lambda_lo_n"
+id = 45
+lambda_many = "2.273"

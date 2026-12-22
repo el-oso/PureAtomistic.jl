@@ -1,0 +1,16 @@
+format = 1
+name = "pbepow_x"
+libxc = "gga_x_pbepow"
+id = 539
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.4972815"]
+checked = "libxc"
+[params]
+kappa = "0.804"
+mu = "0.2195149727645171"
+[define]
+y = "100 * mu * s^2 / (kappa + 100 * mu * s^2)"
+F = "1 + mu * s^2 * (1 - y^100)"
+[result]
+enhancement = "F"

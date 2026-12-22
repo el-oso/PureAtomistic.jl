@@ -1,0 +1,10 @@
+format = 1
+name = "lp_k"
+libxc = "lda_k_lp"
+id = 51
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevA.35.2377"]
+checked = "libxc"
+[result]
+spin_energy = "3 * pi / 2 * n_s^(5//3)"

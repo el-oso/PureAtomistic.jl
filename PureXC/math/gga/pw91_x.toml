@@ -1,0 +1,29 @@
+format = 1
+name = "pw91_x"
+libxc = "gga_x_pw91"
+id = 109
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.46.6671", "10.1103/PhysRevB.48.4978.2"]
+checked = "libxc"
+[params]
+a = "0.19645"
+b = "7.7956"
+c = "0.2743"
+d = "-0.1508"
+f = "0.004"
+g = "100"
+[define]
+num = "(c + d * exp(-g * s^2)) * s^2 - f * s^4"
+den = "1 + a * s * asinh(b * s) + f * s^4"
+F = "1 + num / den"
+[result]
+enhancement = "F"
+[variant.pw91_mod_x]
+libxc = "gga_x_pw91_mod"
+id = 316
+a = "6 * (42//10000) * 2 * cbrt(6 * pi^2)"
+b = "2 * cbrt(6 * pi^2)"
+c = "(42//10000) * (2 * cbrt(6 * pi^2))^2 / ((3//4) * cbrt(6 / pi))"
+d = "-(42//10000 - 5 * (36 * pi)^(-5//3)) * (2 * cbrt(6 * pi^2))^2 / ((3//4) * cbrt(6 / pi))"
+f = "(1//1000000) * (2 * cbrt(6 * pi^2))^4 / ((3//4) * cbrt(6 / pi))"

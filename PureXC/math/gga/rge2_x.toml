@@ -1,0 +1,16 @@
+format = 1
+name = "rge2_x"
+libxc = "gga_x_rge2"
+id = 142
+frame = "gga_x"
+[source]
+doi = ["10.1021/ct8005369"]
+checked = "libxc"
+[params]
+kappa = "0.804"
+mu = "10//81"
+[define]
+v = "mu * s^2 / kappa"
+F = "1 + kappa * (1 - 1 / (1 + v + v^2))"
+[result]
+enhancement = "F"

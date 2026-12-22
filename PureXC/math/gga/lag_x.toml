@@ -1,0 +1,17 @@
+format = 1
+name = "lag_x"
+libxc = "gga_x_lag"
+id = 193
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.62.10046"]
+checked = "libxc"
+[params]
+a1 = "0.041106"
+a2 = "2.626712"
+a3 = "0.092070"
+a4 = "0.657946"
+[define]
+F = "1 + a1 * s^a2 / (1 + a3 * s^a2)^a4"
+[result]
+enhancement = "F"
