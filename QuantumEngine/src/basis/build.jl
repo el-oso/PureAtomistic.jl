@@ -40,9 +40,9 @@ function build_basis(
         mol::Molecule, name::AbstractString, ::Type{T};
         paths::AbstractVector{<:AbstractString} = basis_search_paths(), logger::Union{Nothing, Logger} = nothing,
     ) where {T <: AbstractFloat}
-    file = locate_basis_file(name; paths)
-    data = open(io -> parse_gbs(io; source = file), file)
-    bs = _build_basis(mol, data, T, file, String(name))
+    basis_file = BasisFile(name; paths)
+    file = basis_file.file
+    bs = build_basis(mol, basis_file, T)
     if logger !== nothing
         if lowercase(strip(name)) == "def2-svp-jkfit"
             log_print(
@@ -54,6 +54,31 @@ function build_basis(
     end
     return bs
 end
+
+"""
+    BasisFile(name::AbstractString; paths = basis_search_paths())
+
+The parsed file of the basis `name`: the `name` as given, the `file` that `locate_basis_file(name; paths)` finds and its
+`data`, the elements [`parse_gbs`](@ref) reads from it. `build_basis(mol, basis_file, T)` places its shells on a
+molecule without reading the file again. Throws a `BasisError` when the name has no file or the file does not parse.
+"""
+struct BasisFile
+    name::String
+    file::String
+    data::Dict{String, ElementBasis{Float64}}
+    function BasisFile(name::AbstractString; paths::AbstractVector{<:AbstractString} = basis_search_paths())
+        file = locate_basis_file(name; paths)
+        return new(String(name), file, open(io -> parse_gbs(io; source = file), file))
+    end
+end
+
+"""
+    build_basis(mol::Molecule, basis_file::BasisFile, ::Type{T}) -> BasisSet{T}
+
+The basis set `build_basis(mol, basis_file.name, T)` builds, from the file as [`BasisFile`](@ref) read it.
+"""
+build_basis(mol::Molecule, basis_file::BasisFile, ::Type{T}) where {T <: AbstractFloat} =
+    _build_basis(mol, basis_file.data, T, basis_file.file, basis_file.name)
 
 # `basis <name>: <text>`, written with `write` calls: `*` on a `SubString` name indexes a tuple at
 # run time, which boxes.

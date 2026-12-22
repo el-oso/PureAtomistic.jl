@@ -7,10 +7,11 @@
 
 The energy and nuclear gradient of `method` (a `HartreeFock`, a `KohnSham` or a `KohnShamWord` on `PackedJK`, `DirectJK`,
 `RIJ`, `RIJK` or `RIK`, or one of them in a [`WithSolvation`](@ref QuantumEngine.SCF.WithSolvation)) in the basis set `basis_name`. `ev(mol)` returns `(E, G)`: the energy in Ha
-and the gradient `G` in Ha/bohr (`3 × natom`) of `mol`. Each call builds the basis set on `mol`, runs
-the SCF with `scf_options` and then [`gradient!`](@ref); the reference is restricted for a singlet and
+and the gradient `G` in Ha/bohr (`3 × natom`) of `mol`. The constructor finds and reads the
+basis-set files ([`basis_search_paths`](@ref QuantumEngine.Basis.basis_search_paths) at that time); each call places the shells
+on `mol`, runs the SCF with `scf_options` and then [`gradient!`](@ref); the reference is restricted for a singlet and
 unrestricted otherwise. A density-fitted `method` keeps its path and relative cutoff, and its auxiliary
-basis set is rebuilt on every `mol` from `aux_basis`.
+basis set, `aux_basis`, is placed on every `mol`.
 
 The SCF starts from the converged density of the previous call when `mol` has the same element
 symbols in the same order, the same charge and the same multiplicity (a [`DensityGuess`](@ref
@@ -24,12 +25,12 @@ gradient), and `ev.iterations` its SCF iteration count. A run that does not conv
 `SCFNotConverged` and leaves the starting guess of the next call unchanged.
 
 Throws `NotImplemented` for a method with a field or Hubbard term, whose gradient
-is not built.
+is not built, and a `BasisError` for a basis set without a readable file.
 """
 mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
     method::M
-    basis_name::String
-    aux_basis::String
+    basis::BasisFile
+    aux::Vector{BasisFile}      # one file for a density-fitted method, none otherwise
     options::SCFOptions{T}
     nworkers::Int
     memory_limit_bytes::Int
@@ -47,6 +48,12 @@ _check_method(m::WithSolvation) = _check_method(m.method)
 _check_method(m::AbstractMethod) =
     throw(NotImplemented("06-gradients §decorators", @msg("the gradient of a $(nameof(typeof(m))) method is not built")))
 
+# The auxiliary basis file of a method on a density-fitted path, none for an exact one.
+_aux_files(::Union{PackedJK, DirectJK}, ::AbstractString) = BasisFile[]
+_aux_files(::Union{RIJ, RIJK, RIK}, name::AbstractString) = BasisFile[BasisFile(name)]
+_aux_files(m::Union{HartreeFock, KohnSham, KohnShamWord}, name::AbstractString) = _aux_files(m.jk, name)
+_aux_files(m::WithSolvation, name::AbstractString) = _aux_files(m.method, name)
+
 function Evaluator(
         method::AbstractMethod, basis_name::AbstractString; aux_basis::AbstractString = "def2-universal-jkfit",
         scf_options::SCFOptions{T} = SCFOptions(), nworkers::Integer = scf_options.nworkers,
@@ -56,27 +63,27 @@ function Evaluator(
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be ≥ 1, got $(nworkers)")))
     options = _with_resources(scf_options, Int(nworkers), Int(memory_limit_bytes))
     return Evaluator{T, typeof(method)}(
-        method, String(basis_name), String(aux_basis), options, Int(nworkers), Int(memory_limit_bytes),
+        method, BasisFile(basis_name), _aux_files(method, aux_basis), options, Int(nworkers), Int(memory_limit_bytes),
         String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0,
     )
 end
 
 # `ev` without its solvation decorator; the two share the density of the previous call.
 unsolvated(ev::Evaluator{T, <:WithSolvation}) where {T} = Evaluator{T, typeof(ev.method.method)}(
-    ev.method.method, ev.basis_name, ev.aux_basis, ev.options, ev.nworkers, ev.memory_limit_bytes, ev.symbols, ev.charge,
+    ev.method.method, ev.basis, ev.aux, ev.options, ev.nworkers, ev.memory_limit_bytes, ev.symbols, ev.charge,
     ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations,
 )
 
 # The method of the evaluator on `mol`: the density-fitted paths on an auxiliary basis set built there.
-_jk_for(jk::Union{PackedJK, DirectJK}, ::Molecule, ::String, ::Type) = jk
-_jk_for(jk::RIJ, mol::Molecule, aux::String, ::Type{T}) where {T} = RIJ(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)
-_jk_for(jk::RIJK, mol::Molecule, aux::String, ::Type{T}) where {T} = RIJK(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)
-_jk_for(jk::RIK, mol::Molecule, aux::String, ::Type{T}) where {T} = RIK(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)
-_method_for(m::HartreeFock, mol::Molecule, aux::String, ::Type{T}) where {T} = HartreeFock(_jk_for(m.jk, mol, aux, T))
-_method_for(m::KohnSham, mol::Molecule, aux::String, ::Type{T}) where {T} =
+_jk_for(jk::Union{PackedJK, DirectJK}, ::Molecule, ::Vector{BasisFile}, ::Type) = jk
+_jk_for(jk::RIJ, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = RIJ(build_basis(mol, only(aux), T); relative_cutoff = jk.relative_cutoff)
+_jk_for(jk::RIJK, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = RIJK(build_basis(mol, only(aux), T); relative_cutoff = jk.relative_cutoff)
+_jk_for(jk::RIK, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = RIK(build_basis(mol, only(aux), T); relative_cutoff = jk.relative_cutoff)
+_method_for(m::HartreeFock, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = HartreeFock(_jk_for(m.jk, mol, aux, T))
+_method_for(m::KohnSham, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} =
     KohnSham(m.spec, _jk_for(m.jk, mol, aux, T); grid = m.grid)
-_method_for(m::KohnShamWord, mol::Molecule, aux::String, ::Type{T}) where {T} = _word_on(m, _jk_for(m.jk, mol, aux, T))
-_method_for(m::WithSolvation, mol::Molecule, aux::String, ::Type{T}) where {T} = WithSolvation(_method_for(m.method, mol, aux, T), m.options)
+_method_for(m::KohnShamWord, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = _word_on(m, _jk_for(m.jk, mol, aux, T))
+_method_for(m::WithSolvation, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = WithSolvation(_method_for(m.method, mol, aux, T), m.options)
 # The method of `m` on the path `jk`, with its one grid or its grid per element.
 _word_on(m::KohnShamWord, jk) = isempty(m.grids) ? KohnShamWord(m.word, jk; grid = m.grid) : KohnShamWord(m.word, jk; grid = m.grids)
 
@@ -89,8 +96,8 @@ function _same_atoms(ev::Evaluator, mol::Molecule)
 end
 
 function (ev::Evaluator{T})(mol::Molecule) where {T}
-    bs = build_basis(mol, ev.basis_name, T)
-    method = _method_for(ev.method, mol, ev.aux_basis, T)
+    bs = build_basis(mol, ev.basis, T)
+    method = _method_for(ev.method, mol, ev.aux, T)
     warm = _same_atoms(ev, mol)
     if mol.multiplicity == 1
         return _evaluate(ev, RestrictedReference(), mol, bs, method, warm, ev.guess1)

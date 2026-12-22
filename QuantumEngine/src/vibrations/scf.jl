@@ -42,8 +42,8 @@ Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on
 """
 function hessian(ev::Evaluator{T}, mol::Molecule; response_tol::Real = 1.0e-8, dipole::Bool = true) where {T}
     _check_scf_hessian(ev.method)
-    bs = build_basis(mol, ev.basis_name, T)
-    method = _method_for(ev.method, mol, ev.aux_basis, T)
+    bs = build_basis(mol, ev.basis, T)
+    method = _method_for(ev.method, mol, ev.aux, T)
     tol = T(response_tol)
     # One branch per reference, so that each call below is concretely typed.
     if mol.multiplicity == 1

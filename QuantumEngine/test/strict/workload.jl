@@ -116,6 +116,7 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     Integrals = QuantumEngine.Integrals
     orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
     bs = build_basis(water, "6-31g", T; paths = data)
+    build_basis(water, QuantumEngine.Basis.BasisFile("6-31g"; paths = data), T)
     aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
     n = bs.nao
     S, H = Integrals.overlap(bs), Integrals.core_hamiltonian(bs, water)
