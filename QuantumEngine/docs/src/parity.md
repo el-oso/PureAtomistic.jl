@@ -165,9 +165,10 @@ continuous integration needs no oracle binary. The harness lives in `test/oracle
 - `harness.jl`, the test module `OracleHarness`: it locates and runs the oracle, reads its
   outputs, and reads the stored references and tolerances;
 - `references.toml`: one `[case.<name>]` table per case, with the input text, the oracle file it
-  is copied or derived from, the oracle command that runs it (`run` or `aimext`), the extractors
+  is copied or derived from, the oracle command that runs it (`run`, `aimext` or `aimqb`, with its `args`), the extractors
   and exports, the map from each compared quantity to its tolerance row, the extracted values and
-  the SHA-256 of each captured file; and one `[fixture."<path>"]` table per vendored fixture file,
+  the SHA-256 of each captured file; one `[gradient.<name>]` table per captured gradient and one `[md.<name>]`
+  table per captured trajectory; and one `[fixture."<path>"]` table per vendored fixture file,
   with the settings the oracle echoes for it;
 - `tolerances.toml`: one row per class and quantity, with its value and its justification;
 - `captured/`: the oracle's standard output of each case, its log for a `run` case and the files
@@ -187,7 +188,9 @@ with the names of the cases to capture. For each case, `capture.jl` writes the c
 `<case>.inp` into a fresh temporary directory, links the basis directory there as `basis_sets`
 (the oracle resolves basis files relative to its working directory) and runs the oracle command
 that the case's `command` names in that directory: `quantum_engine run <case>.inp` for every case
-but `h2_qtaim`, which runs `quantum_engine aimext h2_qtaim.inp` (see below). It then writes
+but `h2_qtaim`, which runs `quantum_engine aimext h2_qtaim.inp` (see below), and the `*_aimqb` cases, which run
+`quantum_engine aimqb <case>.inp --resolution <spacing>`. An exported cube file is stored as its header and every
+97th value. It then writes
 `captured/<case>.stdout`, `captured/<case>.log` for a `run`, and the exported files, rewriting the
 `Reading input:` and `Logging to:` lines to name the case's files and dropping the lines that
 report elapsed time; it stops if an output still names the temporary directory, the home
@@ -245,7 +248,7 @@ for a quantity in the case's `defects` table (see below).
   in the log: `Total MP2 Correlation:` (`correlation/mp2.rs:69`) and `FINAL CCSD CORRELATION:`
   (`correlation/ccsd.rs:499`).
 - The `SCF converged … E =` line includes the nuclear repulsion (`scf/scf_cycle.rs:600-601`), so
-  it equals the `Total Energy:` line; the item "harness: nuclear repulsion and the converged line"
+  it equals the `Total Energy:` line except in an SMD run, which adds its surface term to the latter only; the item "harness: nuclear repulsion and the converged line"
   checks this in every restricted capture. The harness reads the total energy only from the `Total
   Energy:` line. The oracle prints the nuclear repulsion nowhere, so it is not a captured quantity;
   the same item checks QuantumEngine's nuclear repulsion of the water capture against a BigFloat
@@ -356,6 +359,41 @@ The oracle's UHF has one defect:
   optimized energy of `water_optfreq`; they are listed in `defects`. Water PBE/6-31G: QuantumEngine minus the oracle is −1.53e-6 Ha.
   Measurements: "Kohn–Sham residuals against the oracle". The
   hydrogen-atom captures have no p function and stay compared.
+
+The oracle's dynamics code at 8871d5f1 (`docs/src/dynamics.md`) has three defects:
+
+- Masses. `system/periodic_table.rs:36-50` ends at Ne, and `run_bomd` gives every heavier element 1 amu
+  (`dynamics/bomd.rs:70-78`). The captures hold H and O only; the `[md]` tables store their masses, and
+  the parity items use them.
+- Rotation of a diatomic. A thermostatted diatomic is counted with `3N − 5 = 1` degree of freedom
+  (`dynamics/bomd.rs:84-108`), but the drift removal leaves its angular momentum in place
+  (`dynamics/analysis.rs:48`), so its temperature is wrong. The captured diatomic (`md.h2_nve`) starts at rest.
+- CSVR from 31 degrees of freedom on. The sum of `N_f − 1` squared normal numbers comes from the Wilson–Hilferty
+  approximation from 30 terms on (`dynamics/thermostat.rs:208-226`), not from its distribution. No capture uses CSVR.
+
+The oracle's SMD model at 8871d5f1 (`docs/src/solvation.md`) has three:
+
+- Solvent surface tensions. `solvation/smd.rs:39-41` and the 19 solvents of `:84-278` convert mN/m to
+  cal mol⁻¹ Å⁻² with 14.3932; the factor is 1.43932, so every stored tension is ten times too large (water
+  1036.17 against 103.62).
+- Surface term. `:473-548` takes the tension of each element from a linear table without a source, without the pair
+  terms of the published model, and divides the solvent's tension by 100. The total energy of
+  `water_rhf_631g_smd_1e10` holds this term and is listed in its `defects`; its converged energy, which does not
+  hold it, is a reference.
+- Gradient of the surface term. `:600-628` differences areas that are constant except where a point crosses a surface: it is
+  exactly 0 for every atom of water and benzene (the `cds_gradient` cells).
+
+The oracle's analysis code at 8871d5f1 (`docs/src/analysis.md`) has six:
+
+- Open-shell `δ(A, B)` and `λ(A)` from the total density (`analysis/qtaim.rs:422-473`). The captures are closed-shell.
+- IGMH free atoms. `analysis/igmh.rs:130-153` gives every element one exponential of norm 1.
+- IGMH `sign(λ₂)`. `:157-181` diagonalizes the three diagonal second differences without the off-diagonal ones.
+- IGMH fragments. `:183-221` joins atoms closer than 3.8 bohr, so the S22 water dimer, whose H···O distance is
+  1.95 Å (3.69 bohr), is one fragment and its integrated `δg_inter` is 1e-14.
+- IGMH pairs. The loop that finds the atoms of a pair (`analysis/igmh.rs:293-313`) leaves only its inner level, so every pair gets the
+  last one: all 15 integrals of the dimer are 1.345500 and all 66 of benzene 0.219358.
+- Basins. The ascent of `analysis/qtaim.rs:283-334` gives equivalent atoms different charges, and on a coarse grid an atom may get
+  no point: three hydrogens of the water dimer in STO-3G at 0.30 bohr have population 0.
 
 The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
 compared again at the parity tolerance of their case:
