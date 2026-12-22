@@ -2625,9 +2625,10 @@ function density_args(run)
     return ["--density-file", joinpath(DENSITY_DIR[], "$(run.case)_$(run_basis(run))_$(get(run.dft, :functional, "hf")).chk")]
 end
 
-# The harness command line of `kernels` on `run`. `timeout_s > 0` ends the process after that many seconds.
-function harness_cmd(binary, run, kernels, build; timeout_s = 0, dir = "", env = nothing)
-    limit = timeout_s > 0 ? `timeout $timeout_s` : ``
+# The harness command line of `kernels` on `run`, under `timeout` with the limit `timeout_s` in seconds (0 for none) unless
+# that is `nothing`.
+function harness_cmd(binary, run, kernels, build; timeout_s = nothing, dir = "", env = nothing)
+    limit = isnothing(timeout_s) ? `` : `timeout $timeout_s`
     return Cmd(
         `$limit $binary --xyz $(case_path(run.case)) --basis $(run_basis(run)) --kernels $(join(kernels, ',')) $(run_args(run)) $(density_args(run)) --build $build`;
         dir, env,
@@ -2647,9 +2648,12 @@ function run_oracle_arm(run, build, harness, c, env, meta; timeout_s = 0)
     batches = oracle_batches(todo, build, harness)
     run = oracle_run(run)
     mkpath(ORACLE_CACHE_DIR)
+    # On Linux a process takes over the `ru_maxrss` of the one that starts it. `timeout`, which forks the harness, stands
+    # between it and this process, whose peak the harness would otherwise report as its own.
+    limit = Sys.islinux() || timeout_s > 0 ? timeout_s : nothing
     for (commit, binary, kernels) in batches
         hash = git_hash(binary)
-        cmd = harness_cmd(binary, run, kernels, build; timeout_s, dir = oracle_workdir(), env)
+        cmd = harness_cmd(binary, run, kernels, build; timeout_s = limit, dir = oracle_workdir(), env)
         started = Libc.strftime("%Y-%m-%dT%H:%M:%S%z", time())
         lines, maxrss = json_lines_maxrss(cmd)
         git_hash(binary) == hash || error("bench: $binary changed during the drive")
