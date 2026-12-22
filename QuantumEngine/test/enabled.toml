@@ -122,6 +122,7 @@ items = [
     "rhf: h2 sto-3g against Fermi.jl",
     "rhf: oracle parity",
     "ri hessian contract: fd",
+    "ri hessian contract: fd ill-conditioned",
     "ri: Float32",
     "ri: errors",
     "ri: exchange against its formula",

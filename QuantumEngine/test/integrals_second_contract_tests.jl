@@ -213,39 +213,60 @@ end
 
 # Against `fd_reference` of central differences of the RI gradient of the same energy (built in the
 # test from `ri_three_center_gradient!` and `ri_two_center_gradient!`) with the orbital factors held,
-# on every RI path, restricted and (RIJK) unrestricted. With def2-universal-jkfit the metric has a
-# condition number near 1e10, whose rounding the central differences divide by the step, so the step
-# is 1e-2 and `δ = eps κ` times the largest gradient component; with the well-conditioned
-# oracle-def2-svp-jkfit the step is 1e-3 and the same `δ`. Measured largest `|H − R| / bound`: printed.
-@testitem "ri hessian contract: fd" setup = [Fixtures, FDHessian, SecondContract] begin
+# on every RI path, restricted and (RIJK) unrestricted.
+#
+# The tolerance is that of the reference, not of the analytic value. The reference divides gradients
+# by the step, and the rounding `δ` of one gradient component is what `fd_reference` charges for.
+# The test gradient applies the pseudo-inverse of the metric `V` to fitted vectors, so its relative
+# rounding is about `eps κ(V)`; hence `δ = eps κ(V) max|g|`, an allowance for the reference only.
+#
+# With STO-3G as the auxiliary set the metric is well conditioned: that item uses the tolerance of the
+# other contractions, `δ = 64 eps max|g|`, and catches an error in any term, the metric derivative
+# included. The fitting sets are ill conditioned (`κ` near 1e6 for oracle-def2-svp-jkfit, 5e11 for
+# def2-universal-jkfit, measured), so their item takes `δ = eps κ max|g|`, which only checks that the
+# contraction runs and agrees on such metrics. Both items print `κ` and the measured largest
+# `|H − R|` against the allowed bound.
+@testmodule RIHessianFD begin
+    using Test, QuantumEngine
     using QuantumEngine.Integrals: RIContext, RIHessianWorkspace, ri_hessian_contract!
     using Random: MersenneTwister
-    mol = Fixtures.water()
-    na = length(mol.atoms)
-    bs = build_basis(mol, "sto-3g")
-    n = bs.nao
-    rng = MersenneTwister(5)
-    Xa, Xb = rand(rng, n, 3) .- 0.5, rand(rng, n, 2) .- 0.5
-    cases = (((Xa,), 1.0, 0.0), ((Xa,), 0.0, 1.0), ((Xa,), 1.0, 1.0), ((Xa, Xb), 1.0, 1.0))
-    for (auxname, h) in (("def2-universal-jkfit", 1.0e-2), ("oracle-def2-svp-jkfit", 1.0e-3))
-        ctx = RIContext(bs, aux_basis(mol, auxname))
+    using ..Fixtures, ..FDHessian, ..SecondContract
+    function check(auxname, h, δfactor)
+        mol = Fixtures.water()
+        na = length(mol.atoms)
+        bs = build_basis(mol, "sto-3g")
+        n = bs.nao
+        rng = MersenneTwister(5)
+        Xa, Xb = rand(rng, n, 3) .- 0.5, rand(rng, n, 2) .- 0.5
+        cases = (((Xa,), 1.0, 0.0), ((Xa,), 0.0, 1.0), ((Xa,), 1.0, 1.0), ((Xa, Xb), 1.0, 1.0))
+        ctx = RIContext(bs, SecondContract.aux_basis(mol, auxname))
         ws = RIHessianWorkspace(ctx, 3)
-        worst = Ref(0.0)
+        worst, κmax = 0.0, 0.0
         for (Xs, coulomb, exx) in cases
             H = zeros(3na, 3na)
             @test ri_hessian_contract!(H, ctx, ws, Xs; exx, coulomb) === H
-            g(m) = (0.0, ri_gradient(m, "sto-3g", auxname, Xs; exx, coulomb)[1])
-            D = map(s -> fd_hessian(g, mol; h = s)[1], (h, 2h, 4h))
-            g0, κ = ri_gradient(mol, "sto-3g", auxname, Xs; exx, coulomb)
-            R, bound = fd_reference(D..., eps(Float64) * κ * maximum(abs, g0), h)
+            g(m) = (0.0, SecondContract.ri_gradient(m, "sto-3g", auxname, Xs; exx, coulomb)[1])
+            D = map(s -> FDHessian.fd_hessian(g, mol; h = s)[1], (h, 2h, 4h))
+            g0, κ = SecondContract.ri_gradient(mol, "sto-3g", auxname, Xs; exx, coulomb)
+            R, bound = FDHessian.fd_reference(D..., eps(Float64) * δfactor(κ) * maximum(abs, g0), h)
             @test all(abs.(H .- R) .<= bound)
-            worst[] = max(worst[], maximum(abs.(H .- R) ./ bound))
+            worst = max(worst, maximum(abs.(H .- R) ./ bound))
+            κmax = max(κmax, κ)
         end
         close(ctx)
-        println("ri hessian contract: ", auxname, " largest |H − R| / bound = ", worst[])
+        println("ri hessian contract: ", auxname, " κ = ", κmax, ", largest |H − R| / allowed = ", worst)
+        return nothing
     end
 end
 
+@testitem "ri hessian contract: fd" setup = [Fixtures, FDHessian, SecondContract, RIHessianFD] begin
+    RIHessianFD.check("sto-3g", 1.0e-3, κ -> 64)
+end
+
+@testitem "ri hessian contract: fd ill-conditioned" setup = [Fixtures, FDHessian, SecondContract, RIHessianFD] begin
+    RIHessianFD.check("oracle-def2-svp-jkfit", 1.0e-3, κ -> κ)
+    RIHessianFD.check("def2-universal-jkfit", 1.0e-2, κ -> κ)
+end
 # Against `fd_reference` of central differences of `Σ P ∂h − Σ W ∂S` at h = 1e-3, 2e-3, 4e-3 with
 # `P` and `W` held, `δ = 64 eps` times the largest gradient component.
 @testitem "one-electron hessian contract: fd" setup = [Fixtures, FDHessian, SecondContract] begin
