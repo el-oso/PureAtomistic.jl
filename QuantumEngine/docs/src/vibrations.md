@@ -157,8 +157,8 @@ The oracle has no benzene `hessian_total` cell; the benzene row is a derived low
 measured cell, and is not counted among the gated cells (user ruling of 2026-12-21). Its
 derivation: the oracle's Hessian of 12 atoms is the central difference of the gradient along each
 of the `3N = 36` coordinates, two displaced points each, so 72 gradients, each after its own SCF.
-The cached oracle cell `g_total` of benzene RHF/6-31G times one gradient at 659 s (1 thread) and
-206 s (4 threads) without its SCF, so 72 times it, 47 400 s and 14 800 s, leaves out the 72 SCFs
+One oracle `g_total` call of benzene RHF/6-31G, recorded in Gradients (no cached cell), takes
+659 s (1 thread) and 206 s (4 threads) without its SCF, so 72 times it, 47 400 s and 14 800 s, leaves out the 72 SCFs
 and understates the oracle's Hessian time. The probe is serial: its 4-thread times equal its 1-thread times.
 
 Route B's parts (seconds, 1 thread):
