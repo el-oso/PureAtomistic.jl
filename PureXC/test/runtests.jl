@@ -35,7 +35,8 @@ end
 #
 # The per-push suite runs only the items listed in test/enabled.toml. An item runs regardless of the
 # list when PUREXC_TEST_ITEMS names it, and every item runs (subject to the tags above) with
-# PUREXC_EXHAUSTIVE=1 or PUREXC_ALL_TESTS=1. A listed name that no test item has fails the run.
+# PUREXC_EXHAUSTIVE=1 or PUREXC_ALL_TESTS=1. A listed name that no test item has, or such a name
+# in PUREXC_TEST_ITEMS, fails the run.
 #
 # With PUREXC_SWEEP=1 the :sweep items run first, in a second Julia process with this process's
 # options and threads and PUREXC_SWEEP=only, which selects only them; this process runs the other
@@ -109,6 +110,8 @@ end
 check_item_budget()
 missing_enabled = sort!(collect(setdiff(ENABLED, ALL_ITEM_NAMES)))
 isempty(missing_enabled) || error("test/enabled.toml names no test item: ", join(missing_enabled, "; "))
+unknown_items = sort!(collect(setdiff(ITEMS, ALL_ITEM_NAMES)))
+isempty(unknown_items) || error("PUREXC_TEST_ITEMS names no test item: ", join(unknown_items, "; "))
 isnothing(late_failure) || throw(late_failure)
 sweep_passed || error("the :sweep items failed; their test summary is above")
 early_passed || error("the items run before the others failed; their test summary is above")

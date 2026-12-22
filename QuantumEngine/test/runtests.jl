@@ -58,7 +58,7 @@ include(joinpath(@__DIR__, "shards.jl"))
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
 # comma-separated list of test file names, runs only the items of those files, and
 # QUANTUMENGINE_TEST_ITEMS, a newline-separated list of item names, only the items of those names (the
-# mutation runner sets both).
+# mutation runner sets both). A name in QUANTUMENGINE_TEST_ITEMS that no item carries is an error after the run.
 const JULIAC = get(ENV, "QUANTUMENGINE_JULIAC_BUILD", "") == "1"
 const ORACLE = !isempty(get(ENV, "QUANTUM_ENGINE_ORACLE", ""))
 const SLOW = get(ENV, "QUANTUMENGINE_SLOW", "") == "1"
@@ -116,5 +116,7 @@ if ALLOWLIST_ACTIVE
     missing_items = sort!(collect(setdiff(ENABLED, COLLECTED_NAMES)))
     isempty(missing_items) || error("test/enabled.toml names items that do not exist: ", join(missing_items, "; "))
 end
+unknown_items = sort!(collect(setdiff(ITEMS, COLLECTED_NAMES)))
+isempty(unknown_items) || error("QUANTUMENGINE_TEST_ITEMS names items that do not exist: ", join(unknown_items, "; "))
 check_item_budget()
 isnothing(failure) || throw(failure)
