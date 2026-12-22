@@ -777,7 +777,7 @@ function lower_text!(st::State, c::Context, text::String, own::Bool)::Int
         return id
     end
     x = read_tree(text)
-    isnothing(x) && return fail(st, concat("`", text, "` does not parse"))
+    x.kind === :none && return fail(st, concat("`", text, "` does not parse"))
     return lower!(st, c, x, own)
 end
 
@@ -1235,7 +1235,6 @@ function is_exponent_array(st::State, name::Symbol)::Bool
     return all(e -> occursin(CheckMath.DECIMAL, e) || exponent_only(read_tree(e), name, false), all_texts(st.file))
 end
 # Whether `name` occurs in `x` only as the exponent of `^` or in the list of arrays of a `sum`, or not at all.
-exponent_only(::Nothing, ::Symbol, ::Bool)::Bool = true
 function exponent_only(x::Tree, name::Symbol, allowed::Bool)::Bool
     x.kind === :name && x.name === name && return allowed
     for i in eachindex(x.args)

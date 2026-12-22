@@ -86,8 +86,8 @@ print_line(text::String)::Nothing = println(Core.stdout, text)
 
 # --- expressions ---------------------------------------------------------------------------------------
 
-# An expression as a tree. `kind` is :integer or :decimal (a number, its digits in `text`), :name (`name`) or :call
-# (the function or operator `name` of `args`). A chain of `+` or of `*` is one call, as in Julia.
+# An expression as a tree. `kind` is :integer or :decimal (a number, its digits in `text`), :name (`name`), :call
+# (the function or operator `name` of `args`) or :none for a text that is no expression of the format. A chain of `+` or of `*` is one call, as in Julia.
 struct Tree
     kind::Symbol
     name::Symbol
@@ -126,7 +126,7 @@ end
 function failure!(r::Reader)::Tree
     r.failed = true
     r.at = ncodeunits(r.text) + 1
-    return name_tree(:none)
+    return Tree(:none, :none, "", Tree[])
 end
 
 function comparison!(r::Reader)::Tree
@@ -209,13 +209,13 @@ function token!(r::Reader, token::Regex)::String
     return String(SubString(r.text, first(m), last(m)))
 end
 
-# The tree of the expression `text`, or `nothing` where it is not one of the format: names, numbers, operators,
+# The tree of the expression `text`, of the kind :none where it is not one of the format: names, numbers, operators,
 # comparisons, calls and parentheses, with the precedence they have in Julia.
-function read_tree(text::String)::Union{Tree, Nothing}
+function read_tree(text::String)::Tree
     r = Reader(text, 1, false)
     x = comparison!(r)
     peek_byte!(r)
-    return r.failed || r.at <= ncodeunits(text) ? nothing : x
+    return r.failed || r.at <= ncodeunits(text) ? Tree(:none, :none, "", Tree[]) : x
 end
 
 # The names `<stem>_a` and `<stem>_b` of the name `<stem>_s`.
@@ -455,7 +455,7 @@ function check_value!(errs::Vector{String}, value::String, where_::String, scope
         return refs
     end
     ex = read_tree(value)
-    if isnothing(ex)
+    if ex.kind === :none
         push!(errs, concat(where_, ": `", value, "` does not parse"))
         return refs
     end
@@ -836,6 +836,8 @@ function dimension!(errs::Vector{String}, top::Table, frame::Symbol)::Int
     return d
 end
 
+names_of(t::Dict{String, String})::Set{Symbol} = Set{Symbol}(Symbol[Symbol(k) for k in keys(t)])
+
 # The expression tables, components, results and variants of a file with a known frame. A name
 # `<stem>_s` of [spin] and the channel value `c_s` of a component `c` are `_a` and `_b` outside [spin].
 function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension::Int, use::Vector{String}, external::Vector{String})::Nothing
@@ -849,7 +851,8 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
 
     channel_names = Set{Symbol}(channel_inputs(frame, dimension))
     total_names = Set{Symbol}(total_inputs(frame, dimension))
-    seen = union(channel_names, total_names, RAW_INPUTS)
+    seen = union(channel_names, total_names)
+    union!(seen, RAW_INPUTS)
     check_names!(errs, seen, "component", components)
     check_names!(errs, seen, "constants", sort!(collect(keys(constants))))
     check_names!(errs, seen, "params", sort!(collect(keys(params))))
@@ -857,7 +860,7 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
     check_names!(errs, seen, "spin", sort!(collect(keys(spin))))
 
     deps = Dict{Symbol, Vector{Symbol}}()
-    constant_scope = Scope(Set{Symbol}(Symbol.(keys(constants))))
+    constant_scope = Scope(names_of(constants))
     for (k, v) in constants
         deps[Symbol(k)] = check_value!(errs, v, concat("[constants].", k), constant_scope, true)
     end
@@ -877,10 +880,11 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
         arrays[Symbol(k)] = isnothing(shape) ? (0, 0) : shape
     end
 
-    number_names = union(constant_scope.values, Set{Symbol}(Symbol.(keys(params))))
-    callable = Set{Symbol}(Symbol.(components))
+    number_names = union(constant_scope.values, names_of(params))
+    callable = Set{Symbol}(Symbol[Symbol(c) for c in components])
     union!(channel_names, number_names)
-    union!(total_names, number_names, callable)
+    union!(total_names, number_names)
+    union!(total_names, callable)
     outside = Dict{Symbol, Symbol}()
     for k in sort!(collect(keys(spin)))
         if endswith(k, "_s")
@@ -907,7 +911,7 @@ function check_formula!(errs::Vector{String}, doc::Doc, frame::Symbol, dimension
     end
     check_names!(errs, seen, "define", sort!(collect(keys(define))))
     check_names!(errs, seen, "thresholds", sort!(collect(keys(thresholds))))
-    union!(total_names, Symbol.(keys(define)))
+    union!(total_names, names_of(define))
 
     numbers = Scope(number_names)
     channel = Scope(channel_names, arrays, callable)

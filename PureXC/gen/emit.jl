@@ -437,7 +437,13 @@ end
 # points that holds one does not vectorize.
 const LOOP_CALLS = (:erf, :erfc, :erfcx, :expint_e1, :expint_e1x, :lambertw, :dilog, :besseli0, :besseli1, :besselk0, :besselk1)
 is_loop(n::Node)::Bool = n.op === :root || n.op === :integral || (n.op === :call && n.name in LOOP_CALLS)
-has_loop(g::Graph, i::Int)::Bool = is_loop(g.nodes[i]) || any(a -> has_loop(g, a), g.nodes[i].args)
+function has_loop(g::Graph, i::Int)::Bool
+    is_loop(g.nodes[i]) && return true
+    for a in g.nodes[i].args
+        has_loop(g, a) && return true
+    end
+    return false
+end
 
 # Whether the selection i is written as a branch, which evaluates one side: inside a function of one variable, where
 # both sides have the type of the variable, if a side has a loop. Elsewhere both sides are evaluated and the loop over

@@ -181,7 +181,7 @@ end
     using TOML
     C = CheckMath
     # Julia reads the literal -1 as a number and one beyond Int64 as a macro call.
-    same(::Nothing, x) = false
+    same(::C.Tree, x) = false
     same(t::C.Tree, x::Integer) = x < 0 ? C.is_call(t, :-, 1) && same(t.args[1], -x) : t.kind === :integer && parse(BigInt, t.text) == x
     same(t::C.Tree, x::Symbol) = t.kind === :name && t.name === x
     same(t::C.Tree, x::Expr) = x.head === :macrocall ? t.kind === :integer && t.text == x.args[3] :
@@ -189,7 +189,7 @@ end
     for s in ("-2^2", "a^-b^c", "a - b + c + d", "(a + b) + c", "a / b * c * d", "-3//4*x", "2^-3//4", "a*-b", "f(a, -1)", "a <= b + 1", "sum( a , b )", "+a - (-b)")
         @test same(C.read_tree(s), Meta.parse(s))
     end
-    @test all(s -> isnothing(C.read_tree(s)), ("", "a +", "2x", "a b", "a[1]", "a < b < c", "f(a)(b)", "f(a", "a = 1", "a // * b", "é"))
+    @test all(s -> C.read_tree(s).kind === :none, ("", "a +", "2x", "a b", "a[1]", "a < b < c", "f(a)(b)", "f(a", "a = 1", "a // * b", "é"))
     value(i) = i.kind === :string ? i.text : i.kind === :integer ? i.number : i.kind === :strings ? i.list : i.rows
     hints = joinpath(MATH, "..", "gen", "hints")
     files = [joinpath(d, f) for d in (joinpath.(MATH, ("lda", "gga", "mgga", "hyb"))..., hints) for f in readdir(d) if endswith(f, ".toml")]
