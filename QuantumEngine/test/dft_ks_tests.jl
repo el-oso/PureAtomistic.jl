@@ -207,10 +207,13 @@ end
     pbe = findfirst(v -> SCF._val_symbol(v) === :pbe, KOHN_SHAM_WORDS)
     aux = build_basis(cation, "def2-universal-jkfit")
     long = SCFOptions(energy_tol = 1.0e-10, max_iterations = 300)
+    # The d shell of O carries the U.
+    bsd = build_basis(cation, "6-31g*")
     decorate(m) = WithField(WithHubbard(m, ["O" => 0.15]), SVector(0.0, 0.0, 0.01))
-    typed = run_scf(UnrestrictedReference(), cation, bsc, decorate(KohnSham(spec(:pbe), RIJK(aux))); options = long)
-    word = run_scf(UnrestrictedReference(), cation, bsc, decorate(KohnShamWord(pbe, RIJK(aux))); options = long)
+    typed = run_scf(UnrestrictedReference(), cation, bsd, decorate(KohnSham(spec(:pbe), RIJK(aux))); options = long)
+    word = run_scf(UnrestrictedReference(), cation, bsd, decorate(KohnShamWord(pbe, RIJK(aux))); options = long)
     @test word.energy == typed.energy
+    @test !iszero(word.energy_components.hubbard)
     @test word.iterations == typed.iterations
     # A grid dictionary is held as one concrete type and gives the grid of the typed method.
     g = QuantumEngine.DFT.grid_level_spec(0)

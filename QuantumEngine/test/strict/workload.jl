@@ -260,6 +260,7 @@ function hubbard_builder_calls(m, ref, bs::QuantumEngine.Basis.BasisSet{T}, mol)
     C = zeros(T, n, n)
     occ, occ1 = [T(k <= 5 ? 2 : 0) for k in 1:n], [T(k <= 5 ? 1 : 0) for k in 1:n]
     Fa, Fb = zeros(T, n, n), zeros(T, n, n)
+    close(SCFm.fock_builder(SCFm.WithHubbard(m, ["O" => 0.15]; projection = :cartesian), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8))
     b = SCFm.fock_builder(SCFm.WithHubbard(m, ["O" => 0.15]), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
     SCFm.fock!((Fa,), b, (P,), (C,), (occ,))
     SCFm.fock!((Fa, Fb), b, (P, P), (C, C), (occ1, occ1))
@@ -962,7 +963,7 @@ function workload_part_2(io, sym, w)
     words = (
         In.run_mode_word, In.solvation_word, In.vdw_kernel_word, In.tddft_method_word,
         In.grid_word, In.irc_direction_word, In.thermostat_word, In.compute_mode_word, In.diis_word, In.population_word,
-        In.surface_word, In.switching_word,
+        In.surface_word, In.switching_word, In.hubbard_projection_word,
     )
     for w in ("Opt", sym("Di-chloro_methane"), "unknown")
         foreach(f -> f(w), words)
@@ -978,7 +979,7 @@ function workload_part_2(io, sym, w)
         f -> f(), (
             In.accepted_run_modes, In.accepted_methods, In.accepted_solvation_models, In.accepted_solvents,
             In.accepted_vdw_kernels, In.accepted_tddft_methods, In.accepted_grids, In.accepted_irc_directions, In.accepted_thermostats,
-            In.accepted_compute_modes, In.accepted_diis_methods, In.accepted_populations, In.accepted_surfaces, In.accepted_switchings,
+            In.accepted_compute_modes, In.accepted_diis_methods, In.accepted_populations, In.accepted_surfaces, In.accepted_switchings, In.accepted_hubbard_projections,
         )
     )
     # The `.inp` parser on an input with every keyword and block, through its default and its
@@ -995,6 +996,7 @@ function workload_part_2(io, sym, w)
     scf_convergence 1e-8
     max_iterations 75
     diis_method ediis
+    hubbard_projection cartesian
     conv_tol_density 1e-7
     diis_reset 0.2
     damping 0.1

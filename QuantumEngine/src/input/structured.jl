@@ -7,7 +7,7 @@
 
 # The keys each map accepts. A key of `scf` with a top-level fallback is accepted at both levels.
 const TOP_KEYS = [
-    "title", "charge", "multiplicity", "basis", "method", "dispersion", "zora", "mode", "task", "hubbard",
+    "title", "charge", "multiplicity", "basis", "method", "dispersion", "zora", "mode", "task", "hubbard", "hubbard_projection",
     "vdw_kernel", "scf", "max_iterations", "scf_convergence", "gpu", "compute_mode", "pw_cutoff", "lattice",
     "pbc", "k_grid", "kpoints", "k_path", "use_dmft", "dmft", "solvation", "oniom", "tddft", "exports", "f12",
     "f12_gamma", "gamma", "f12_model", "geometry", "atoms", "unit", "irc_step_size", "irc_step",
@@ -284,6 +284,11 @@ function _top(w::_Walk, d::_InputDraft, doc::_At)
     end
     a = _at(doc, "hubbard")
     a.present && (d.hubbard = _hubbard_map(w, a))
+    a = _at(doc, "hubbard_projection")
+    if _sstring(w, a)
+        x = hubbard_projection_word(a.node.s)
+        x === :unknown ? _unknown_word(w, a, :yaml_unknown_value, accepted_hubbard_projections()) : (d.hubbard_projection = x)
+    end
     a = _at(doc, "vdw_kernel")
     if _sstring(w, a)
         k = vdw_kernel_word(a.node.s)

@@ -13,6 +13,7 @@ const INP_KEYWORDS = (
     ("basis", :basis, 1, 1), ("method", :method, 1, 3),
     ("scf_convergence", :scf_convergence, 1, 1), ("max_iterations", :max_iterations, 1, 1),
     ("diis_method", :diis_method, 1, 1), ("conv_tol_density", :conv_tol_density, 1, 1),
+    ("hubbard_projection", :hubbard_projection, 1, 1),
     ("diis_reset", :diis_reset, 1, 1), ("diis_reset_threshold", :diis_reset, 1, 1),
     ("damping", :damping, 1, 1), ("smearing", :smearing, 1, 1), ("smear", :smearing, 1, 1),
     ("grid", :grid, 1, 1), ("grid_level", :grid, 1, 1), ("xc_grid", :grid, 1, 1),
@@ -749,6 +750,9 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
         else
             d.diis_method = x
         end
+    elseif c === :hubbard_projection
+        x = hubbard_projection_word(t)
+        x === :unknown ? _unknown(st, n, kw, t, accepted_hubbard_projections()) : (d.hubbard_projection = x)
     elseif c === :conv_tol_density
         d.conv_tol_density = _float_optional(st, n, kw, t, :number_fallback)
     elseif c === :diis_reset

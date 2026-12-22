@@ -168,8 +168,8 @@ The J/K path: `use_ri_j` and `use_ri_k` give `RIJK`, `use_ri_j` alone `RIJ` and 
 Without density fitting the path is `PackedJK` when the packed integral store and, with
 `nworkers > 1`, the buffers of its workspace fit `memory_limit_bytes`, and `DirectJK` otherwise. The chosen path is logged at
 `Normal`. `nworkers` is an upper limit: the SCF takes [`run_workers`](@ref QuantumEngine.SCF.run_workers), and a smaller number is logged at `Normal`. With `inp.hubbard` the method is [`WithHubbard`](@ref) with each U converted from eV to
-hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, each
-applied U logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
+hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, on the orbitals
+`inp.hubbard_projection` names, each applied U and the projection logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
 `bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
 [`WithField`](@ref) in that field, logged at `Normal` too, with a note for a charged molecule, whose energy in a field depends on the origin. With the solvation model `pcm` the method, so
 decorated, is in the solvent of [`WithSolvation`](@ref): the C-PCM of the input's `epsilon`, `radii_scaling`, `grid_order`,
@@ -259,11 +259,12 @@ _post_hf_term(result::SCFResult{<:Union{RestrictedReference, UnrestrictedReferen
 _post_hf_term(::SCFResult{RestrictedOpenReference, N, T}, kind, mol, bs, aux, logger, nworkers, limit) where {N, T} =
     throw(ArgumentError("scf: a correlation energy needs a restricted or unrestricted reference"))
 
-# What the input fixes once per run, as values of one type each: the Hubbard U, the field, the
+# What the input fixes once per run, as values of one type each: the Hubbard U and its projection, the field, the
 # index of the Kohn–Sham word (0 for the methods on Hartree–Fock orbitals), the grid, the solvation, and the auxiliary basis as
 # a vector of one element when density fitting or a correlation energy needs it, else of none.
 struct _InputPlan{T <: AbstractFloat}
     hubbard::Vector{Pair{String, Float64}}
+    projection::Symbol
     field::SVector{3, Float64}
     word::Int
     grid::AtomicGridSpec
@@ -278,7 +279,7 @@ function _input_plan(inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logge
     grid = hf ? grid_level_spec(1) : grid_level_spec(inp.grid_level)
     needs_aux = correlated || inp.use_ri_j || inp.use_ri_k
     aux = needs_aux ? [_aux_basis(inp, mol, T, logger)] : BasisSet{T}[]
-    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), _input_field(inp, mol, logger), word, grid, _input_solvation(inp, logger), aux)
+    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), inp.hubbard_projection, _input_field(inp, mol, logger), word, grid, _input_solvation(inp, logger), aux)
 end
 
 # The Hubbard U of the input (an empty set when off). Each U is converted from eV as the oracle
@@ -299,6 +300,7 @@ function _input_hubbard(inp::Input.InputFile, mol::Molecule, bs::BasisSet, logge
             )
         end
     end
+    isempty(U) || log_print(logger, Normal, @msg("scf: Hubbard U on the $(inp.hubbard_projection) d and f orbitals"))
     return U
 end
 
@@ -408,10 +410,10 @@ function _stage_leaf(
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     if iszero(plan.word)
-        method = WithSolvation(WithField(WithHubbard(HartreeFock(path), plan.hubbard), plan.field), plan.solvation)
+        method = WithSolvation(WithField(WithHubbard(HartreeFock(path), plan.hubbard; plan.projection), plan.field), plan.solvation)
         return _stage_run(f, ref, method, start, mol, bs, logger, options, cancel)
     end
-    method = WithSolvation(WithField(WithHubbard(KohnShamWord(plan.word, path; grid = plan.grid), plan.hubbard), plan.field), plan.solvation)
+    method = WithSolvation(WithField(WithHubbard(KohnShamWord(plan.word, path; grid = plan.grid), plan.hubbard; plan.projection), plan.field), plan.solvation)
     return _stage_run(f, ref, method, start, mol, bs, logger, options, cancel)
 end
 

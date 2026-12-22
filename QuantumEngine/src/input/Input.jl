@@ -57,10 +57,10 @@ export InputFormat, INP, JSON_INPUT, YAML_INPUT, XYZ, PDB, CIF
 export MethodSpec, Constraint, HubbardU, ONIOMSpec, SolvationSpec, MDSpec, InputFile, ParsedInput,
     use_fock_damping
 export run_mode_word, method_word, solvation_word, vdw_kernel_word, tddft_method_word,
-    grid_word, irc_direction_word, thermostat_word, compute_mode_word, diis_word, population_word, surface_word, switching_word
+    grid_word, irc_direction_word, thermostat_word, compute_mode_word, diis_word, population_word, surface_word, switching_word, hubbard_projection_word
 export accepted_run_modes, accepted_methods, accepted_solvation_models, accepted_solvents,
     accepted_vdw_kernels, accepted_tddft_methods, accepted_grids, accepted_irc_directions, accepted_thermostats,
-    accepted_compute_modes, accepted_diis_methods, accepted_populations, accepted_surfaces, accepted_switchings
+    accepted_compute_modes, accepted_diis_methods, accepted_populations, accepted_surfaces, accepted_switchings, accepted_hubbard_projections
 export Solvent, SolventRow, solvent_index, shipped_solvents, solvent_table, parse_solvents, check_solvents
 export parse_inp, molecule, accepted_keywords
 export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, MapNode, Node

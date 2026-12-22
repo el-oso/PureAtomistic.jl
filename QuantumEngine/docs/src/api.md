@@ -164,6 +164,7 @@ QuantumEngine.Input.compute_mode_word
 QuantumEngine.Input.diis_word
 QuantumEngine.Input.population_word
 QuantumEngine.Input.surface_word
+QuantumEngine.Input.hubbard_projection_word
 QuantumEngine.Input.switching_word
 QuantumEngine.Input.accepted_run_modes
 QuantumEngine.Input.accepted_methods
@@ -179,6 +180,7 @@ QuantumEngine.Input.accepted_diis_methods
 QuantumEngine.Input.accepted_populations
 QuantumEngine.Input.accepted_surfaces
 QuantumEngine.Input.accepted_switchings
+QuantumEngine.Input.accepted_hubbard_projections
 ```
 
 ## Modules

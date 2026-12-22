@@ -171,6 +171,7 @@ end
         run_mode freq
         basis 6-31G*
         diis_method EDIIS
+        hubbard_projection Cartesian
         conv_tol_density 1e-7
         diis_reset 0.2
         smear 0.01
@@ -228,7 +229,7 @@ end
         dmft_bath 6
         """ * replace(w, "end\n" => "He 2.0 0.0 0.0\nend\n")
     )
-    @test inp.run_mode == Frequency && inp.basis == "6-31g*" && inp.diis_method == EDIIS
+    @test inp.run_mode == Frequency && inp.basis == "6-31g*" && inp.diis_method == EDIIS && inp.hubbard_projection === :cartesian
     @test (inp.conv_tol_density, inp.diis_reset_threshold, inp.smearing, inp.grid_level, inp.level_shift) == (1.0e-7, 0.2, 0.01, 2, 0.3)
     @test (inp.auto_stabilize, inp.robust_convergence, inp.electric_field) == (false, true, [0.0, 0.0, 0.01])
     @test (inp.use_ri_j, inp.use_ri_k, inp.aux_basis, inp.compute_mode) == (true, true, "def2-SVP-JKFIT", Hybrid)

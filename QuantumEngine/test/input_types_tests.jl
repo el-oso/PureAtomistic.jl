@@ -207,6 +207,7 @@ end
     thermostats = ["nve" => :nve, "berendsen" => :berendsen, "nose_hoover" => :nose_hoover, "nhc" => :nhc, "nose_hoover_chain" => :nhc, "csvr" => :csvr]
     compute = ["cpu" => CPU, "gpu" => GPU, "hybrid" => Hybrid]
     diis = ["cdiis" => CDIIS, "ediis" => EDIIS]
+    projections = ["spherical" => :spherical, "cartesian" => :cartesian]
     population = ["mulliken" => Mulliken, "lowdin" => Lowdin]
     surfaces = ["vdw" => VdwSurface, "sas" => SASSurface, "smd" => SMDSurface]
 
@@ -223,6 +224,7 @@ end
             (thermostat_word, thermostats, accepted_thermostats()),
             (compute_mode_word, compute, accepted_compute_modes()),
             (diis_word, diis, accepted_diis_methods()),
+            (hubbard_projection_word, projections, accepted_hubbard_projections()),
             (population_word, population, accepted_populations()),
             (surface_word, surfaces, accepted_surfaces()),
         )

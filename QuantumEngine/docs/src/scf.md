@@ -361,23 +361,60 @@ medians of 10 whole SCFs, `energy_tol = 1e-8`) serial `PackedJK` took 0.92 ms (w
 286 ms (benzene/6-31G), against 3.05 ms and 831 ms for `DirectJK` on four workers and 8.44 ms and
 2538 ms for `DirectJK` serially, and `auto` chose `PackedJK` at one and at four threads.
 
-### Hubbard +U: the oracle's form against the literature
+### Hubbard +U
 
-This record compares the oracle's `src/scf/hubbard.rs` at be9ed6b (115 lines; callers
-`scf_cycle.rs:654-716` and `:465` for RHF, `uhf.rs:170-208` for UHF) with the published form, and
-fixes the form the `WithHubbard` decorator ports.
+[`WithHubbard`](@ref QuantumEngine.SCF.WithHubbard)`(method, U; projection)` adds the energy of the simplified rotationally
+invariant +U functional (Cococcioni and de Gironcoli, *Phys. Rev. B* **71**, 035105 (2005), arXiv:cond-mat/0405160, eq. (9)),
 
-**Literature.** Dudarev, Botton, Savrasov, Humphreys and Sutton, *Phys. Rev. B* **57**, 1505 (1998),
-doi:10.1103/PhysRevB.57.1505 (bibliographic record checked against Crossref): the rotationally
-invariant simplified +U energy `E_U = (U − J)/2 Σ_σ [tr n^σ − tr(n^σ n^σ)]` and its potential
-`V^σ = (U − J)(½ I − n^σ)`, with `n^σ` the on-site occupation matrix of the correlated shell. The
-oracle's `U` is the effective `U − J`. The equation is quoted in this form throughout the
-DFT+U literature; the paper's text was not re-read here. The occupation matrices come from
+`E_U = (U/2) Σ_{I,σ} tr[n^{Iσ}(1 − n^{Iσ})]`,
+
+where `n^{Iσ}` is the occupation matrix of the localized orbitals of the shell `I` and `U` stands for `U − J`. That paper
+attributes this use of one parameter to Dudarev, Botton, Savrasov, Humphreys and Sutton, *Phys. Rev. B* **57**, 1505 (1998). The
+derivative of `E_U` with respect to `n^{Iσ}` is the potential `V^{Iσ} = U (½ I − n^{Iσ})`, which the builder adds to the Fock
+matrix. In the eigenvalues `λ` of `n^{Iσ}`, which lie between 0 and 1, the energy is `(U/2) Σ λ(1 − λ)`: it vanishes for empty and
+for full orbitals and penalizes a fractional occupation.
+
+**The localized orbitals.** The paper projects on the `2l + 1` orbitals of a localized shell. The basis functions here are
+Cartesian: a d shell has six components, whose combination `x² + y² + z²` is an s function, and an f shell has ten, of which three combinations
+are p functions. The projection `:spherical`, the default, separates them. `T` is the block-diagonal matrix that takes each Cartesian
+shell of the basis set to an orthonormal set of functions of pure angular momentum `l`, `l − 2`, …. In that basis the density is
+`T⁻¹ P_σ T⁻ᵀ` and the overlap matrix `S′ = Tᵀ S T`, and the occupations of its Löwdin orbitals are
+
+`n_σ = Qᵀ P_σ Q`, `Q = T⁻ᵀ (Tᵀ S T)^{1/2}`,
+
+of which the columns of the `2l + 1` pure functions of the correlated shells are kept. Every shell is transformed, not only the correlated ones. The
+Löwdin orbitals of one atom depend on the whole overlap matrix, and `S^{1/2}` follows a change of basis only when that change
+is orthogonal. A rotation of the molecule mixes functions of one pure angular momentum by an orthogonal matrix, but not normalized Cartesian
+components: a turn by 45° about z takes `xx` to `½ xx + ½ yy + xy/√3`, whose squared coefficients sum to 5/6.
+
+All d shells of an atom form one block of `n_σ`, and all f shells another. In a split basis set the 3d orbital is a combination of
+several radial functions, and an occupied one has the eigenvalue 1 in the joint block only.
+
+The projection `:cartesian` is the form of the oracle: the components of all d and f shells of an atom in one block, in the
+Löwdin orbitals of the Cartesian basis. `U` then acts on s and p electrons too, and the energy depends on the orientation of the molecule:
+
+| | `:spherical` | `:cartesian` |
+|---|---|---|
+| [CuCl4]²⁻, UHF/def2-SVP, U = 4 eV on Cu: `tr n_α`, `tr n_β` | 5.083, 4.160 | 6.770, 5.850 |
+| the same: `E_U` (Ha) at the density without a U | 0.019700 | 0.172252 |
+| change of `E_U` when the ion is turned by 45° (Ha) | 1.6e-12 | 4.2e-5 |
+| O2, UHF/6-31G*, U = 4 eV: change of the total energy on a turn by 0.7 rad about (1, 2, 3) (Ha) | 4.0e-13 | 9.1e-5 |
+| O2, the same runs: `E_U` (Ha) | 0.015698 | 0.070950 |
+
+The numbers are those of the items "hubbard: copper chloride", "hubbard: rotation" and "hubbard: occupations". Löwdin orbitals of the
+basis functions are one choice of localized orbitals; a `U` fitted with other projectors does not carry over to them.
+
+An input file sets the values with the block `hubbard` and the projection with the keyword `hubbard_projection`.
+
+#### The oracle's form
+
+This record covers the oracle's `src/scf/hubbard.rs` at be9ed6b (115 lines; callers
+`scf_cycle.rs:654-716` and `:465` for RHF, `uhf.rs:170-208` for UHF). Its occupation matrices come from
 symmetric (Löwdin) orthogonalization, Löwdin, *J. Chem. Phys.* **18**, 365 (1950),
 doi:10.1063/1.1747632 (checked against Crossref): `P′ = S^{1/2} P S^{1/2}` is the density in the
 Löwdin-orthogonalized atomic orbitals, and `n_A` is its block on atom A's correlated orbitals.
 
-**The oracle's form** (every item read in the source):
+Every item was read in the source:
 
 - Projection set: on each atom whose geometry symbol is a key of the `hubbard` map, the atomic
   orbitals of its shells with `l = 2` or `l = 3`, Cartesian components (6 per d shell, 10 per f
@@ -407,24 +444,24 @@ Löwdin-orthogonalized atomic orbitals, and `n_A` is its block on atom A's corre
   matrix is the derivative of the Dudarev energy, so the converged density is the Dudarev one;
   only the printed restricted energy carries the extra term. This is an oracle defect.
 
-**The port.** [`WithHubbard`](@ref QuantumEngine.SCF.WithHubbard)`(method, U)` takes `symbol => U` pairs in hartree and
-keeps the projection set, the spin factors, `E_U` and the Fock terms above, for both references,
+`WithHubbard(method, U; projection = :cartesian)` takes `symbol => U` pairs in hartree and
+has the projection set, the spin factors, `E_U` and the Fock terms above, for both references,
 returning `E_U` in the `hubbard` energy component; an atom with `U = 0` adds nothing. The input
 conversion applies the eV conversion and the `|U| < 1e-10` eV skip, and logs a warning naming the
 symbol and the basis for a U that selects no orbital (the oracle applies such a U silently, to no
 effect). Its
-[`HubbardBuilder`](@ref QuantumEngine.SCF.HubbardBuilder) forms the correlated block of
-`S^{1/2} P S^{1/2}` and the potential `S^{1/2} V S^{1/2}` from the `K` correlated columns of `S^{1/2}`
-only (`O(n² K)` per spin, not the `O(n³)` products of the whole matrices). Two departures:
+[`HubbardBuilder`](@ref QuantumEngine.SCF.HubbardBuilder) forms the occupations `Qᵀ P Q` and the potential `Q V Qᵀ` from the `K`
+correlated columns `Q` only (`O(n² K)` per spin, not the `O(n³)` products of the whole matrices). Two departures:
 
 - The total energy is the Dudarev energy under both references, as the oracle's at 8871d5f1; at
   be9ed6b the restricted oracle energy carried the term above (`parity.md`, "Known oracle defects").
-- `S^{1/2}` is the `Shalf` that `lowdin_orthogonalizer!` forms once per geometry for the run.
+- `lowdin_orthogonalizer!` forms the Löwdin orbitals once per geometry for the run.
   An overlap eigenvalue below its threshold throws a `NumericalError`, or is raised to the
-  threshold with `lenient` and logged. The oracle's silent 1e-12 floor and its panic do not occur.
+  threshold with `lenient` and logged. The spherical projection applies the same threshold to `Tᵀ S T`, whose eigenvalues differ from
+  those of `S`, and logs a raised one in a line of its own. The oracle's silent 1e-12 floor and its panic do not occur.
   For a well-conditioned basis the two `S^{1/2}` agree to rounding.
 
-Parity therefore uses an unrestricted case, whose oracle energy is the Dudarev energy: O2 triplet,
+Parity is checked with the Cartesian projection, on an unrestricted case, whose oracle energy is the Dudarev energy at both commits: O2 triplet,
 6-31G* (a Cartesian d shell on each O), `hubbard` with `O 4.0` (`test/scf_input_tests.jl`,
 `energy_tol = 1e-10`): run minus the `o2_uhf_631gs_hubbard_1e10` capture -1.45e-9 Ha, within the
 UHF tolerance 1e-7 Ha. The restricted energy is checked on water RHF/6-31G* with `O 4.0`: run

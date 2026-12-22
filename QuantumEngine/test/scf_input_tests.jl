@@ -443,7 +443,7 @@ end
     read_fields = (
         :atoms, :point_charges, :charge, :multiplicity, :basis, :method, :scf_convergence, :max_iterations,
         :conv_tol_density, :diis_reset_threshold, :damping, :smearing, :level_shift, :auto_stabilize,
-        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard, :solvation, :grid_level,
+        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard, :hubbard_projection, :solvation, :grid_level,
         :guess, :guess_charges, :guess_spins,
     )
     thrown_fields = (
@@ -739,9 +739,9 @@ end
     using QuantumEngine.SCF: run_scf, HartreeFock, DirectJK, SCFOptions, WithHubbard
     using QuantumEngine.Units: HARTREE_TO_EV
     using QuantumEngine.Basis: ao_range
-    using LinearAlgebra: Symmetric, eigen, Diagonal
+    using LinearAlgebra: Symmetric, eigen, Diagonal, I
 
-    export OPTIONS_U, U_O, hubbard_run, hubbard_terms
+    export OPTIONS_U, U_O, hubbard_run, hubbard_terms, turned
 
     "The options of the converged runs."
     const OPTIONS_U = SCFOptions(energy_tol = 1.0e-10)
@@ -750,29 +750,64 @@ end
     const U_O = ["O" => 4.0 / HARTREE_TO_EV]
 
     """
-        hubbard_run(ref, mol, basis, U; options = OPTIONS_U, kw...) -> SCFResult
+        hubbard_run(ref, mol, basis, U; projection = :spherical, options = OPTIONS_U, kw...) -> SCFResult
 
     The Hartree–Fock run of `mol` in `basis` on `DirectJK` with the Hubbard parameters `U`.
     """
-    hubbard_run(ref, mol, basis::AbstractString, U; options = OPTIONS_U, kw...) =
-        run_scf(ref, mol, build_basis(mol, basis), WithHubbard(HartreeFock(DirectJK()), U); options, kw...)
+    hubbard_run(ref, mol, basis::AbstractString, U; projection = :spherical, options = OPTIONS_U, kw...) =
+        run_scf(ref, mol, build_basis(mol, basis), WithHubbard(HartreeFock(DirectJK()), U; projection); options, kw...)
+
+    "`mol` turned by the angle `θ` about the axis `u` through the origin (Rodrigues' formula)."
+    function turned(mol, u, θ)
+        x, y, z = u ./ sqrt(sum(abs2, u))
+        K = [0 -z y; z 0 -x; -y x 0]
+        R = I + sin(θ) * K + (1 - cos(θ)) * K^2
+        return Molecule([Atom(a.symbol, R * a.position) for a in mol.atoms]; charge = mol.charge, multiplicity = mol.multiplicity)
+    end
 
     """
-        hubbard_terms(bs, mol, S, P, U; floor = 0.0) -> (E_U, V)
+        pure_matrix(bs) -> T
 
-    Dudarev's +U energy and its Fock terms, formed here from their definitions: `S½` from the
-    eigenpairs of `S`, each eigenvalue raised to `floor`, `P′_σ = S½ P_σ S½`, on each non-ghost atom whose symbol is a key of `U` the
-    block `n_σ` of `P′_σ` on the Cartesian components of its d and f shells (with one density `P`,
-    the total, both spins take `n = P′/2`), `E_U = Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)` and
-    `V_σ = S½ V_A,σ S½` with `V_A,σ = U_A (½ I − n_σ)` on the block. With one density `V[1]` is
+    The block-diagonal matrix that takes the shells of `bs`, up to d shells, to functions of pure angular momentum: the five d
+    functions `√¾ (xx − yy)`, `zz − ½ xx − ½ yy`, `xy`, `xz` and `yz` and the s function `(xx + yy + zz)/√5`, in the
+    normalized components xx, yy, zz, xy, xz, yz, whose overlaps between two of the first three are 1/3.
+    """
+    function pure_matrix(bs)
+        T = Matrix{Float64}(I, bs.nao, bs.nao)
+        for sh in bs.shells
+            sh.l < 2 && continue
+            sh.l == 2 || error("pure_matrix holds s, p and d shells")
+            q = sqrt(0.75)
+            T[ao_range(sh), ao_range(sh)] = [
+                q -0.5 0 0 0 1 / sqrt(5)
+                -q -0.5 0 0 0 1 / sqrt(5)
+                0 1 0 0 0 1 / sqrt(5)
+                0 0 1 0 0 0
+                0 0 0 1 0 0
+                0 0 0 0 1 0
+            ]
+        end
+        return T
+    end
+
+    """
+        hubbard_terms(bs, mol, S, P, U; floor = 0.0, projection = :spherical) -> (E_U, V)
+
+    The +U energy and its Fock terms, formed here from their definitions. In the basis of the columns of `T`
+    (`pure_matrix(bs)`, or the identity for `:cartesian`), with the overlap `S′ = Tᵀ S T` and the density `T⁻¹ P_σ T⁻ᵀ`: `S½` from
+    the eigenpairs of `S′`, each eigenvalue raised to `floor`, `P′_σ = S½ T⁻¹ P_σ T⁻ᵀ S½`, on each non-ghost atom whose
+    symbol is a key of `U` the blocks `n_σ` of `P′_σ` on its five d functions of every d shell (`:cartesian`: on all components of its
+    d and f shells) (with one density `P`, the total, both spins take `n = P′/2`), `E_U = Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)` and
+    `V_σ = T⁻ᵀ S½ V_A,σ S½ T⁻¹` with `V_A,σ = U_A (½ I − n_σ)` on the block. With one density `V[1]` is
     `∂E_U/∂P` (the α copy, as the oracle adds it, `scf_cycle.rs:712`).
     """
-    function hubbard_terms(bs, mol, S, P::Tuple, U; floor = 0.0)
-        e = eigen(Symmetric(Matrix(S)))
+    function hubbard_terms(bs, mol, S, P::Tuple, U; floor = 0.0, projection = :spherical)
+        T = projection === :spherical ? pure_matrix(bs) : Matrix{Float64}(I, bs.nao, bs.nao)
+        e = eigen(Symmetric(T' * Matrix(S) * T))
         Sh = e.vectors * Diagonal(sqrt.(max.(e.values, floor))) * e.vectors'
-        Sh = (Sh + Sh') / 2
+        L = (Sh + Sh') / 2 * inv(T)
         restricted = length(P) == 1
-        Pp = [Sh * Matrix(p) * Sh for p in P]
+        Pp = [L * Matrix(p) * L' for p in P]
         n = bs.nao
         V = ntuple(_ -> zeros(n, n), length(P))
         E = 0.0
@@ -783,7 +818,7 @@ end
             u = last(U[k])
             aos = Int[]
             for sh in bs.shells
-                sh.atom == a && sh.l in (2, 3) && append!(aos, ao_range(sh))
+                sh.atom == a && sh.l in (2, 3) && append!(aos, projection === :spherical ? ao_range(sh)[1:5] : ao_range(sh))
             end
             isempty(aos) && continue
             for σ in 1:(restricted ? 2 : length(P))
@@ -792,7 +827,7 @@ end
                 restricted && σ == 2 && continue
                 Vb = zeros(n, n)
                 Vb[aos, aos] = u .* (0.5 .* [i == j for i in eachindex(aos), j in eachindex(aos)] .- nσ)
-                V[σ] .+= Sh * Vb * Sh
+                V[σ] .+= L' * Vb * L
             end
         end
         return E, V
@@ -800,13 +835,13 @@ end
 end
 
 # Class (a): the UHF parity tolerance, `tolerance(case, "total_energy")` (uhf.energy, 1e-7 Ha). The
-# unrestricted oracle energy is the Dudarev energy (`uhf.rs:198-208`). The default run meets it, so
+# unrestricted oracle energy is the Dudarev energy (`uhf.rs:198-208`) on Cartesian components. The default run meets it, so
 # the accurate Boys function is used. Measured, run minus capture: -5.9e-11 Ha (17 iterations;
 # E_U = 0.0709503 Ha).
 @testitem "hubbard: parity" setup = [Fixtures, HubbardRef, OracleHarness] begin
     using QuantumEngine.SCF: UnrestrictedReference
     case = "o2_uhf_631gs_hubbard_1e10"
-    r = hubbard_run(UnrestrictedReference(), Fixtures.o2_triplet(), "6-31g*", U_O)
+    r = hubbard_run(UnrestrictedReference(), Fixtures.o2_triplet(), "6-31g*", U_O; projection = :cartesian)
     d = r.energy - OracleHarness.reference(case, "total_energy")
     println("hubbard: O2 UHF/6-31G*, $(r.iterations) iterations, E − capture = $(d), E_U = $(r.energy_components.hubbard)")
     @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
@@ -814,12 +849,12 @@ end
 end
 
 # The oracle's restricted +U energy is the Dudarev energy `½ tr(P (H + F)) − ½ tr(P V) + E_U`
-# (`scf_cycle.rs:477-479`), as QuantumEngine's. Class (a): the HF parity tolerance,
+# (`scf_cycle.rs:477-479`), as QuantumEngine's with the Cartesian projection. Class (a): the HF parity tolerance,
 # `tolerance(case, "total_energy")` (hf.energy, 1e-9 Ha). Measured: run minus capture −1.1e-12 Ha (17 iterations).
 @testitem "hubbard: restricted parity" setup = [Fixtures, HubbardRef, OracleHarness] begin
     using QuantumEngine.SCF: RestrictedReference
     case = "water_rhf_631gs_hubbard_1e10"
-    r = hubbard_run(RestrictedReference(), Fixtures.water(), "6-31g*", U_O)
+    r = hubbard_run(RestrictedReference(), Fixtures.water(), "6-31g*", U_O; projection = :cartesian)
     d = r.energy - OracleHarness.reference(case, "total_energy")
     println("hubbard: water RHF/6-31G*, $(r.iterations) iterations, E − capture = $(d), E_U = $(r.energy_components.hubbard)")
     @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
@@ -866,32 +901,34 @@ end
 # for the two solvers and the matrix-product sums (whose order differs between BLAS libraries).
 # Water/6-31G*: n = 19, κ = 210; the bounds are 7.7e-14 and 8.4e-14 for F, 1.5e-14 and 3.2e-14 for
 # E_U; measured 7.8e-16 and 9.8e-16 for F, 2.1e-17 and 6.2e-17 Ha for E_U (one and two densities).
-# F, the correlated block and the +U term stay exactly symmetric.
+# F, the correlated block and the +U term stay exactly symmetric. The spherical projection runs in def2-SVPD, which has two d
+# shells on O that share one block; measured 7.7e-16 and 8.3e-16 for F, 9.7e-17 and 8.3e-17 Ha for E_U.
 @testitem "hubbard: builder" setup = [Fixtures, HubbardRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, UnrestrictedReference, WithHubbard, fock_builder, fock!
     using QuantumEngine.Integrals: overlap, core_hamiltonian
     using LinearAlgebra: Symmetric, eigvals
     using Random: MersenneTwister
     mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g*")
-    S, H = overlap(bs), core_hamiltonian(bs, mol)
-    n = bs.nao
     kw = (nworkers = 1, memory_limit_bytes = 10^8)
-    for ref in (RestrictedReference(), UnrestrictedReference())
+    for ref in (RestrictedReference(), UnrestrictedReference()), (projection, basis, blocks) in ((:cartesian, "6-31g*", [6]), (:spherical, "def2-svpd", [10]))
+        bs = build_basis(mol, basis)
+        S, H = overlap(bs), core_hamiltonian(bs, mol)
+        n = bs.nao
         N = QuantumEngine.SCF.nspin(ref)
         P = ntuple(N) do σ
             A = rand(MersenneTwister(σ), n, n)
             (A + A') / 20
         end
         C, occ = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n), N)
-        b = fock_builder(WithHubbard(HartreeFock(DirectJK()), U_O), ref, bs, mol, S, H; kw...)
+        b = fock_builder(WithHubbard(HartreeFock(DirectJK()), U_O; projection), ref, bs, mol, S, H; kw...)
+        @test diff(b.ptr) == blocks
         b0 = fock_builder(HartreeFock(DirectJK()), ref, bs, mol, S, H; kw...)
         F, F0 = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n, n), N)
         e = fock!(F, b, P, C, occ)
         e0 = fock!(F0, b0, P, C, occ)
-        E_U, V = hubbard_terms(bs, mol, S, P, U_O)
+        E_U, V = hubbard_terms(bs, mol, S, P, U_O; projection)
         dV = maximum(maximum(abs, F[σ] - F0[σ] - V[σ]) for σ in 1:N)
-        println("hubbard: builder, N = $(N), E_U − reference = $(e.hubbard - E_U), max |ΔF − V| = $(dV)")
+        println("hubbard: builder, $(projection), N = $(N), E_U − reference = $(e.hubbard - E_U), max |ΔF − V| = $(dV)")
         λ = eigvals(Symmetric(S))
         c = 4 * n * eps() * sqrt(λ[end] / λ[1])
         @test abs(e.hubbard - E_U) <= c * sum(sum(abs.(V[σ] .* P[σ])) for σ in 1:N)
@@ -902,6 +939,13 @@ end
         @test (e.one_electron, e.coulomb, e.exchange, e.field) == (e0.one_electron, e0.coulomb, e0.exchange, e0.field)
         close(b)
         close(b0)
+    end
+    # The d and the f shells of an atom are separate blocks of pure functions, and one block of Cartesian components.
+    copper = Molecule([Atom("Cu", [0.0, 0.0, 0.0])]; multiplicity = 2)
+    cbs = build_basis(copper, "def2-svp")
+    for (projection, blocks) in ((:spherical, [10, 7]), (:cartesian, [22]))
+        idx, ptr, u = QuantumEngine.SCF._hubbard_blocks(Float64, WithHubbard(HartreeFock(DirectJK()), ["Cu" => 0.1]; projection), cbs, copper)
+        @test diff(ptr) == blocks && length(idx) == sum(blocks) && length(u) == length(blocks)
     end
     # A ghost atom carries the shells of its element but no electrons of its own: its symbol never
     # selects it, so the builder adds nothing.
@@ -922,7 +966,7 @@ end
 
 # The Fock term is the derivative of E_U: a central difference of the builder's E_U along a symmetric
 # direction Δ equals tr(Δ V). E_U is quadratic in P, so the central difference is exact up to
-# rounding. Class (c): measured -1.0e-14 (tr(Δ V) = 0.0915) and -2.5e-14 (tr(Δ V) = -0.552), bounded
+# rounding. Class (c): measured at most 2.5e-14 (tr(Δ V) = -0.552) over both projections and references, bounded
 # by 1e-12.
 @testitem "hubbard: Fock is the energy derivative" setup = [Fixtures, HubbardRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, UnrestrictedReference, WithHubbard, fock_builder, fock!
@@ -932,9 +976,9 @@ end
     bs = build_basis(mol, "6-31g*")
     S, H = overlap(bs), core_hamiltonian(bs, mol)
     n = bs.nao
-    for ref in (RestrictedReference(), UnrestrictedReference())
+    for ref in (RestrictedReference(), UnrestrictedReference()), projection in (:spherical, :cartesian)
         N = QuantumEngine.SCF.nspin(ref)
-        b = fock_builder(WithHubbard(HartreeFock(DirectJK()), U_O), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+        b = fock_builder(WithHubbard(HartreeFock(DirectJK()), U_O; projection), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
         b0 = fock_builder(HartreeFock(DirectJK()), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
         rng = MersenneTwister(7)
         sym(A) = (A + A') / 2
@@ -949,10 +993,143 @@ end
         Em = fock!(ntuple(_ -> zeros(n, n), N), b, P .- h .* Δ, C, occ).hubbard
         fd = (Ep - Em) / (2h)
         an = sum(sum((F[σ] - F0[σ]) .* Δ[σ]) for σ in 1:N)
-        println("hubbard: derivative, N = $(N), tr(ΔV) = $(an), central difference − tr(ΔV) = $(fd - an)")
+        println("hubbard: derivative, $(projection), N = $(N), tr(ΔV) = $(an), central difference − tr(ΔV) = $(fd - an)")
         @test abs(fd - an) <= 1.0e-12
         close(b)
         close(b0)
+    end
+end
+
+# Each transformed shell is orthonormal, so its self-overlap is diagonal with one value for every angular momentum;
+# the first 2l + 1 columns are harmonic polynomials, whose Laplacian vanishes, and the other columns are not: the largest
+# coefficient of a Laplacian is 1.1e-14 on a pure column and at least 2.7 on another. Class (c): `Tᵀ S T` deviates from the identity by at most
+# 1.6e-15 and `T⁻¹ T` by as little, bounded by 16 eps.
+@testitem "hubbard: spherical transform" begin
+    using QuantumEngine
+    using QuantumEngine.Basis: Shell, BasisSet, ncart, cartesian_component, primitive_norm
+    using QuantumEngine.Integrals: overlap
+    using QuantumEngine.SCF: PURE_TRANSFORMS, PURE_DUALS
+    using LinearAlgebra: I
+    for l in 2:5
+        T = PURE_TRANSFORMS[l - 1]
+        n = ncart(l)
+        bs = BasisSet{Float64}([Shell{Float64}([0.1, -0.4, 0.2], 1, l, [0.9], [1.0], 0)], n, "one shell")
+        @test size(T) == (n, n)
+        dev = maximum(abs, T' * overlap(bs) * T - I)
+        # The coefficients of the monomials, and the Laplacian of each column on the monomials of degree l − 2.
+        components = [cartesian_component(l, i) for i in 1:n]
+        A = [primitive_norm(1.0, components[i]...) / primitive_norm(1.0, l, 0, 0) for i in 1:n] .* T
+        laplacian = zeros(ncart(l - 2), n)
+        for (j, b) in enumerate(cartesian_component(l - 2, j) for j in 1:ncart(l - 2)), k in 1:3
+            a = ntuple(d -> b[d] + (d == k ? 2 : 0), 3)
+            laplacian[j, :] .+= a[k] * (a[k] - 1) .* A[findfirst(==(a), components), :]
+        end
+        harmonic = [maximum(abs, laplacian[:, q]) for q in 1:n]
+        println("hubbard: transform, l = $(l), overlap − 1 = $(dev), largest Laplacian of a pure column $(maximum(harmonic[1:(2l + 1)])), smallest of the others $(minimum(harmonic[(2l + 2):n]))")
+        @test dev <= 16 * eps()
+        @test maximum(abs, PURE_DUALS[l - 1]' * T - I) <= 16 * eps()
+        @test count(<(1.0e-12), harmonic) == 2l + 1
+        @test all(<(1.0e-12), harmonic[1:(2l + 1)])
+    end
+    d = PURE_TRANSFORMS[1][:, 6]
+    @test all(isapprox.(d[1:3], 1 / sqrt(5); rtol = 4 * eps())) && all(iszero, d[4:6])
+end
+
+# The energy does not depend on the orientation of the molecule. The bound is the stopping error of two runs, each converged to
+# 1e-10 Ha; measured -4.0e-13 (O2) and 1.1e-13 Ha (CO). The Cartesian projection fails the same check, by -9.1e-5 and
+# 4.0e-5 Ha, so the rotation is a generic one: a quarter turn about an axis only permutes
+# the Cartesian components. In CO the d shell of C carries no U, and its s contaminant has to be split off all the same;
+# 6-311+G* gives it another exponent than the d shell of O.
+@testitem "hubbard: rotation" setup = [Fixtures, HubbardRef] begin
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
+    o2 = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("O", [0.0, 0.0, 2.283])]; multiplicity = 3)
+    co = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("C", [0.0, 0.0, 2.132])])
+    for (name, basis, ref, mol) in (("O2", "6-31g*", UnrestrictedReference(), o2), ("CO", "6-311+g*", RestrictedReference(), co)), projection in (:spherical, :cartesian)
+        E(m) = hubbard_run(ref, m, basis, U_O; projection).energy
+        δ = E(turned(mol, (1, 2, 3), 0.7)) - E(mol)
+        println("hubbard: rotation, $(name), $(projection), E(turned) − E = $(δ)")
+        if projection === :spherical
+            @test abs(δ) <= 2.0e-10
+        else
+            @test abs(δ) > 1.0e-6
+        end
+    end
+end
+
+# The eigenvalues of every occupation matrix of a converged run lie in [0, 1]: the orbitals are orthonormal and the
+# density of one spin has occupations 0 and 1. Class (b): S½ is rounded within 4 n eps √κ λ_max (see "hubbard: builder"), 1e-12 for n = 30.
+# Measured, the smallest eigenvalue is -4.8e-17 and the largest 0.26.
+@testitem "hubbard: occupations" setup = [Fixtures, HubbardRef] begin
+    using QuantumEngine.SCF: UnrestrictedReference, HartreeFock, DirectJK, WithHubbard, fock_builder
+    using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using LinearAlgebra: Symmetric, eigvals
+    mol = Fixtures.o2_triplet()
+    bs = build_basis(mol, "6-31g*")
+    ref = UnrestrictedReference()
+    for (projection, K) in ((:spherical, 5), (:cartesian, 6))
+        r = hubbard_run(ref, mol, "6-31g*", U_O; projection)
+        b = fock_builder(WithHubbard(HartreeFock(DirectJK()), U_O; projection), ref, bs, mol, overlap(bs), core_hamiltonian(bs, mol); nworkers = 1, memory_limit_bytes = 10^8)
+        λ = [eigvals(Symmetric(b.Sc[:, k]' * P * b.Sc[:, k])) for P in r.density for k in (1:K, (K + 1):(2K))]
+        close(b)
+        println("hubbard: occupations, $(projection), smallest $(minimum(minimum, λ)), largest $(maximum(maximum, λ)), tr n = $(sum.(λ)), E_U = $(r.energy_components.hubbard)")
+        @test size(b.Sc, 2) == 2K
+        @test all(v -> all(x -> -1.0e-12 <= x <= 1 + 1.0e-12, v), λ)
+    end
+end
+
+# The d shell of Cu in [CuCl4]²⁻: the occupation of the correlated orbitals and E_U of both projections at two orientations 45° apart
+# about the axis of the ion, on the converged density without a U and on that density turned with the ion. The spherical projection gives
+# the same numbers, class (b) within the bound of "hubbard: builder", 4 n eps √κ λ_max of the numbers; measured 8.9e-16 in tr n and 9.7e-17 Ha in E_U. Those of the
+# Cartesian one hold the s function of each d shell, and differ by 5.6e-5 in tr n and 4.2e-5 Ha in E_U.
+@testitem "hubbard: copper chloride" tags = [:checks] setup = [Fixtures, HubbardRef] begin
+    using QuantumEngine.SCF: UnrestrictedReference, HartreeFock, PackedJK, DirectJK, WithHubbard, SCFOptions, SADGuess, fock_builder, fock!, run_scf
+    using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using QuantumEngine.Units: HARTREE_TO_EV
+    using QuantumEngine.Input: parse_input, molecule
+    using QuantumEngine.Basis: ao_range, ncart, cartesian_component, primitive_norm
+    ion = molecule(parse_input(joinpath(pkgdir(QuantumEngine), "bench", "survey", "inputs", "cucl4.inp")).input)
+    ref = UnrestrictedReference()
+    basis(mol) = build_basis(mol, "def2-svp")
+    r = run_scf(
+        ref, ion, basis(ion), HartreeFock(PackedJK()); options = SCFOptions(energy_tol = 1.0e-8, max_iterations = 200, newton_below = 1.0e-2, nworkers = 2),
+        guess = SADGuess(; charges = [2, 0, 0, 0, 0], spins = [1, 0, 0, 0, 0]),
+    )
+    # The components of a function turned by θ about z: xᵃ yᵇ zᶜ becomes (x cos θ + y sin θ)ᵃ (y cos θ − x sin θ)ᵇ zᶜ.
+    function component_rotation(l, θ)
+        components = [cartesian_component(l, i) for i in 1:ncart(l)]
+        norm(c) = primitive_norm(1.0, c...)
+        D = zeros(ncart(l), ncart(l))
+        for (j, (a, b, c)) in enumerate(components), p in 0:a, q in 0:b
+            i = findfirst(==((p + b - q, a - p + q, c)), components)
+            D[i, j] += binomial(a, p) * cos(θ)^p * sin(θ)^(a - p) * binomial(b, q) * cos(θ)^q * (-sin(θ))^(b - q) * norm(components[j]) / norm(components[i])
+        end
+        return D
+    end
+    D = zeros(size(r.density[1]))
+    for sh in basis(ion).shells
+        D[ao_range(sh), ao_range(sh)] = component_rotation(sh.l, π / 4)
+    end
+    function numbers(mol, P, projection)
+        bs = basis(mol)
+        S = overlap(bs)
+        b = fock_builder(WithHubbard(HartreeFock(DirectJK()), ["Cu" => 4.0 / HARTREE_TO_EV]; projection), ref, bs, mol, S, core_hamiltonian(bs, mol); nworkers = 1, memory_limit_bytes = 10^9)
+        n = map(p -> b.Sc' * p * b.Sc, P)
+        blocks = [b.ptr[k]:(b.ptr[k + 1] - 1) for k in eachindex(b.u)]
+        E_U = sum(b.u[k] / 2 * (sum(nσ[i, i] for i in blocks[k]) - sum(abs2, nσ[blocks[k], blocks[k]])) for nσ in n for k in eachindex(blocks))
+        close(b)
+        # The turned density has the electrons of the ion.
+        return (sum(sum(p .* S) for p in P), sum(n[1][i, i] for i in axes(n[1], 1)), sum(n[2][i, i] for i in axes(n[2], 1)), E_U)
+    end
+    for projection in (:spherical, :cartesian)
+        a = numbers(ion, r.density, projection)
+        b = numbers(turned(ion, (0, 0, 1), π / 4), map(p -> D * p * D', r.density), projection)
+        println("hubbard: [CuCl4]²⁻, $(projection), tr n = $(a[2:3]), E_U = $(a[4]); turned by 45°: change $(b .- a)")
+        @test b[1] ≈ a[1] rtol = 1.0e-12
+        if projection === :spherical
+            @test maximum(abs, b .- a) <= 1.0e-13
+        else
+            @test maximum(abs, b[2:4] .- a[2:4]) > 1.0e-5
+        end
     end
 end
 
@@ -960,15 +1137,32 @@ end
 # converts it; the default J/K path for water is `PackedJK`.
 @testitem "hubbard: input stage" setup = [Fixtures, InputRef, HubbardRef] begin
     using QuantumEngine.SCF: run_scf, HartreeFock, PackedJK, WithHubbard, SCFOptions, RestrictedReference
-    using QuantumEngine.Input: HubbardU
+    using QuantumEngine.Input: HubbardU, parse_inp
     water = Fixtures.water()
-    s, r, _ = run_input(mk(water; basis = "6-31g*", scf_convergence = 1.0e-10, hubbard = [HubbardU("O", 4.0)]))
+    s, r, log = run_input(mk(water; basis = "6-31g*", scf_convergence = 1.0e-10, hubbard = [HubbardU("O", 4.0)]))
     direct = run_scf(
         RestrictedReference(), water, build_basis(water, "6-31g*"), WithHubbard(HartreeFock(PackedJK()), U_O);
         options = SCFOptions(energy_tol = 1.0e-10),
     )
     @test s.energy == direct.energy
     @test r.energy_components.hubbard == direct.energy_components.hubbard != 0
+    @test occursin("scf: Hubbard U on the spherical d and f orbitals", log)
+    cinp = mk(water; basis = "6-31g*", scf_convergence = 1.0e-10, hubbard = [HubbardU("O", 4.0)], hubbard_projection = :cartesian)
+    cs, _, clog = run_input(cinp)
+    cdirect = run_scf(
+        RestrictedReference(), water, build_basis(water, "6-31g*"), WithHubbard(HartreeFock(PackedJK()), U_O; projection = :cartesian);
+        options = SCFOptions(energy_tol = 1.0e-10),
+    )
+    @test cs.energy ≈ cdirect.energy rtol = 8 * eps()
+    @test abs(cs.energy - s.energy) > 1.0e-6
+    @test occursin("scf: Hubbard U on the cartesian d and f orbitals", clog)
+    # An unknown or a missing word is an error, and in lenient mode a warning that leaves the default.
+    atom = "geometry\nO 0 0 0\nend\n"
+    for (line, case) in (("hubbard_projection zzz\n", :unknown_value), ("hubbard_projection\n", :missing_value))
+        @test_throws "`hubbard_projection`" parse_inp(line * atom)
+        lenient = parse_inp(line * atom; lenient = true)
+        @test lenient.input.hubbard_projection === :spherical && only(lenient.warnings).case === case
+    end
     # U below the oracle's 1e-10 eV is skipped (`hubbard.rs:57`): the run is the undecorated one.
     s0, _, _ = run_input(mk(water; basis = "6-31g*", scf_convergence = 1.0e-10))
     st, _, _ = run_input(mk(water; basis = "6-31g*", scf_convergence = 1.0e-10, hubbard = [HubbardU("O", 5.0e-11)]))
@@ -978,10 +1172,13 @@ end
 @testitem "hubbard: argument errors" setup = [Fixtures] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, WithHubbard, fock_builder, fock!, exact_exchange, on_iteration!
     using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using QuantumEngine.Basis: BasisSet, Shell
     m = HartreeFock(DirectJK())
     @test_throws "scf: WithHubbard needs a finite U for O, got Inf" WithHubbard(m, ["O" => Inf])
     @test_throws "scf: WithHubbard gives O twice" WithHubbard(m, ["O" => 0.1, "O" => 0.2])
+    @test_throws "scf: the projection of WithHubbard is :spherical or :cartesian, got :pure" WithHubbard(m, ["O" => 0.1]; projection = :pure)
     two = WithHubbard(m, ["O" => 0.1, "H" => 0.2])
+    @test two.projection === :spherical
     @test two.symbols == ["O", "H"]
     @test two.U ≈ [0.1, 0.2] rtol = 1.0e-15
     @test_throws "scf: WithHubbard needs one U per symbol, got 1 symbols and 2 values" WithHubbard{typeof(m)}(m, ["O"], [0.1, 0.2])
@@ -996,6 +1193,11 @@ end
     @test_throws "scf: fock! needs F that shares no memory with the builder" fock!((b.G,), b, P, C, occ)
     @test_throws "scf: fock! needs F of axes 1:$(n) × 1:$(n), got 1:2 × 1:2" fock!((zeros(2, 2),), b, P, C, occ)
     close(b)
+    # A basis set made by hand can hold an l = 6 shell, which no basis file here gives.
+    h6 = BasisSet{Float64}([bs.shells; Shell{Float64}([0.0, 0.0, 0.0], 1, 6, [1.0], [1.0], n)], n + 28, "l = 6")
+    @test_throws "scf: WithHubbard with the spherical projection takes shells up to l = 5, got l = 6" fock_builder(
+        WithHubbard(m, ["O" => 0.1]), RestrictedReference(), h6, mol, zeros(n + 28, n + 28), zeros(n + 28, n + 28); nworkers = 1, memory_limit_bytes = 10^8,
+    )
     @test_throws "scf: fock_builder needs S of size" fock_builder(WithHubbard(m, ["O" => 0.1]), RestrictedReference(), bs, mol, zeros(2, 2), H; nworkers = 1, memory_limit_bytes = 10^8)
 end
 
@@ -1044,8 +1246,9 @@ end
 # eigenvalue is raised to t = 1e-10, logged once by the state, and the run converges. Löwdin
 # occupations depend on the basis, so E_U differs from the run without the duplicate (measured
 # -1.34e-4 Ha); the builder of a lenient state is checked against the definition with S½ from the
-# eigenvalues raised to t, at the converged density. Class (c): measured 1.4e-17 Ha, bounded by
-# 1e-14 (the raised direction enters S½ as √t v vᵀ in both, with v fixed by the duplicate).
+# eigenvalues raised to t, at the converged density. Class (c): measured at most 1.4e-17 Ha over the two projections, bounded by
+# 1e-14 (the raised direction enters S½ as √t v vᵀ in both, with v fixed by the duplicate). The spherical projection
+# raises the eigenvalue of its own overlap matrix and logs that.
 @testitem "hubbard: nearly linearly dependent basis" setup = [Fixtures, HubbardRef, OrthoSetup] begin
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, SCFState, WithHubbard, fock_builder, fock!
     using QuantumEngine.Integrals: overlap, core_hamiltonian
@@ -1053,23 +1256,26 @@ end
     using QuantumEngine.IO: Logger, Normal
     mol = Fixtures.water()
     bs = duplicated_first_shell(build_basis(mol, "6-31g*"), 1.0)
-    m = WithHubbard(HartreeFock(DirectJK()), U_O)
-    @test_throws NumericalError run_scf(RestrictedReference(), mol, bs, m; options = OPTIONS_U)
-    @test_throws "the basis is nearly linearly dependent" fock_builder(
-        m, RestrictedReference(), bs, mol, overlap(bs), core_hamiltonian(bs, mol); nworkers = 1, memory_limit_bytes = 10^8,
-    )
-    io = IOBuffer()
-    r = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(lenient = true), logger = Logger(io, devnull; verbosity = Normal))
-    log = String(take!(io))
-    E_U, _ = hubbard_terms(bs, mol, overlap(bs), r.density, U_O; floor = 1.0e-10)
-    st = SCFState(RestrictedReference(), mol, bs, m; options = SCFOptions(lenient = true))
-    nao = bs.nao
-    d = fock!((zeros(nao, nao),), st.builder, r.density, (zeros(nao, nao),), (zeros(nao),)).hubbard - E_U
-    close(st)
-    println("hubbard: lenient duplicated shell, $(r.iterations) iterations, E_U = $(r.energy_components.hubbard), E_U − definition = $(d)")
-    @test count("eigenvalues below", log) == 1
-    @test occursin("they were raised to 1.0e-10 (lenient)", log)
-    @test abs(d) <= 1.0e-14
+    for projection in (:spherical, :cartesian)
+        m = WithHubbard(HartreeFock(DirectJK()), U_O; projection)
+        @test_throws NumericalError run_scf(RestrictedReference(), mol, bs, m; options = OPTIONS_U)
+        @test_throws "the basis is nearly linearly dependent" fock_builder(
+            m, RestrictedReference(), bs, mol, overlap(bs), core_hamiltonian(bs, mol); nworkers = 1, memory_limit_bytes = 10^8,
+        )
+        io = IOBuffer()
+        r = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(lenient = true), logger = Logger(io, devnull; verbosity = Normal))
+        log = String(take!(io))
+        E_U, _ = hubbard_terms(bs, mol, overlap(bs), r.density, U_O; floor = 1.0e-10, projection)
+        st = SCFState(RestrictedReference(), mol, bs, m; options = SCFOptions(lenient = true))
+        nao = bs.nao
+        d = fock!((zeros(nao, nao),), st.builder, r.density, (zeros(nao, nao),), (zeros(nao),)).hubbard - E_U
+        close(st)
+        println("hubbard: lenient duplicated shell, $(projection), $(r.iterations) iterations, E_U = $(r.energy_components.hubbard), E_U − definition = $(d)")
+        @test count("eigenvalues below", log) == 1
+        @test count("scf: Hubbard U: 1 eigenvalues of the overlap of the spherical functions were raised (lenient)", log) == (projection === :spherical)
+        @test occursin("they were raised to 1.0e-10 (lenient)", log)
+        @test abs(d) <= 1.0e-14
+    end
 end
 
 # A U whose symbol selects no orbital (no atom of that symbol, or none with a d or f shell in the

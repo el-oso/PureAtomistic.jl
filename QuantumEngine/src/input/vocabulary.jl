@@ -117,6 +117,7 @@ const POPULATION_WORDS = (("mulliken", Mulliken), ("lowdin", Lowdin))
 const SURFACE_WORDS = (("vdw", VdwSurface), ("sas", SASSurface), ("smd", SMDSurface))
 
 const SWITCHING_WORDS = (("none", HardCut), ("iswig", ISWIG))
+const HUBBARD_PROJECTION_WORDS = (("spherical", :spherical), ("cartesian", :cartesian))
 
 # The word lists are built from Base functions alone at load time, so the package owns no
 # allocating function that only builds them.
@@ -133,6 +134,7 @@ const ACCEPTED_DIIS_METHODS = collect(map(first, DIIS_WORDS))
 const ACCEPTED_POPULATIONS = collect(map(first, POPULATION_WORDS))
 const ACCEPTED_SURFACES = collect(map(first, SURFACE_WORDS))
 const ACCEPTED_SWITCHINGS = collect(map(first, SWITCHING_WORDS))
+const ACCEPTED_HUBBARD_PROJECTIONS = collect(map(first, HUBBARD_PROJECTION_WORDS))
 
 """
     run_mode_word(w::AbstractString) -> Union{Nothing,RunMode}
@@ -226,6 +228,19 @@ surface_word(w::AbstractString) = _lookup(w, SURFACE_WORDS)
 The switching function `w` names for the points of a solvent cavity (`none`, `iswig`), or `nothing`.
 """
 switching_word(w::AbstractString) = _lookup(w, SWITCHING_WORDS)
+
+"""
+    hubbard_projection_word(w::AbstractString) -> Symbol
+
+The orbitals `w` names for a Hubbard U, in any ASCII case: `:spherical` or `:cartesian`, the `projection` of
+`SCF.WithHubbard`; `:unknown` for an unknown word.
+"""
+function hubbard_projection_word(w::AbstractString)
+    for (t, v) in HUBBARD_PROJECTION_WORDS
+        _word_eq(w, t) && return v
+    end
+    return :unknown
+end
 
 # The decimal integer spelled by the code units `lo:hi` of `s` (an optional sign when `signed`,
 # then one or more ASCII digits) when it lies in `-(limit + 1):limit`, or `nothing`.
@@ -424,3 +439,11 @@ The words [`switching_word`](@ref) accepts. The same vector is returned on every
 be modified.
 """
 accepted_switchings() = ACCEPTED_SWITCHINGS
+
+"""
+    accepted_hubbard_projections() -> Vector{String}
+
+The words [`hubbard_projection_word`](@ref) accepts. The same vector is returned on every call; it must not
+be modified.
+"""
+accepted_hubbard_projections() = ACCEPTED_HUBBARD_PROJECTIONS

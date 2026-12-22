@@ -184,6 +184,7 @@ parses as a non-finite number (`nan`, `inf`, `1e500`) is `:nonfinite` and keeps 
 | `irc_direction` | `Both` | unchanged | `:unknown_value` / `:missing_value` |
 | `tddft_method` | `TDA` | unchanged | `:unknown_value` / `:missing_value` |
 | `diis_method` | `CDIIS` | unchanged | `:unknown_value` / `:missing_value` |
+| `hubbard_projection` | unchanged | unchanged | `:unknown_value` / `:missing_value` |
 | `model_charge`, `model_multiplicity`, `oniom_model_charge`, `oniom_model_multiplicity` | `nothing`; a charge outside the `Int32` range also `nothing` | `nothing` | `:number_fallback` / `:missing_value` |
 
 ### Other cases
@@ -289,6 +290,7 @@ The values are those of the field of `InputFile` named in the last column. Notat
 | `compute_soc`, `soc`; `tddft_triplets`, `triplets` | `Bool` | `compute_soc`; `tddft_triplets` |
 | `dmft`, `use_dmft`; `dmft_temp`; `dmft_n_freq`, `dmft_matsubara`; `dmft_n_bath`, `dmft_bath` | `Bool`; `Float`; `Int`; `Int` | `use_dmft`; `dmft_temperature`; `dmft_n_freq`; `dmft_n_bath` |
 | `geometry`, `product_geometry`, `charges` | `[unit]`, then the block | `atoms`, `product_atoms`, `point_charges` |
+| `hubbard_projection` | `spherical` (the default) or `cartesian` (the oracle's form): the orbitals a Hubbard U acts on, an addition to the oracle's keywords | `hubbard_projection` |
 | `hubbard`; `cell`; `pbc`; `oniom` | none, then the block | `hubbard`; `lattice`; `pbc`; `oniom` |
 | `fragments` | fragments on the line, or none and a block | `fragments` |
 
@@ -338,6 +340,7 @@ listed is converted.
 | `mode`, else `task.mode` | a run-mode word of `.inp` | `run_mode` |
 | `dispersion`; `zora` | Boolean | `dispersion`; `zora` |
 | `hubbard` | a map of element symbol to number | `hubbard` |
+| `hubbard_projection` | `spherical` or `cartesian` | `hubbard_projection` |
 | `vdw_kernel` | a kernel word of `.inp` | `vdw_kernel` |
 | `geometry` or `atoms` (not both) | a list of `{symbol, position: [x, y, z]}` or `{symbol, x, y, z}` | `atoms` |
 | `unit` | `angstrom` or `ang` (the default), `bohr` or `au`, in any case | the geometry unit |
@@ -397,7 +400,7 @@ no field holds.
 | `:yaml_lattice_row` | a lattice row that is not 3 values | `lattice[2]: expected 3 numbers` | a row of zeros |
 | `:yaml_both_keys` | a key and its fallback (`scf.max_iter` and `max_iterations`), `geometry` and `atoms`, `gpu` and `compute_mode`, `position` and `x`, two of `model`, `pcm`, `smd` | `` `scf.max_iter` and `max_iterations` are both given; give one `` | as the oracle reads them: the key, or the fallback when the key is absent (for a scalar key, also when the key has another type); `compute_mode` after `gpu`; `position` before `x`, `y`, `z`; `model`, then `pcm`, then `smd` |
 | `:yaml_list_length` | `field` of other than 3 values; `lattice`, `pbc` or `kpoints` of other than 3; a `position` of more than 3 | `scf.field: expected 3 numbers, got 2` | `field`: the first 3, ignored when shorter; `position`: the first 3; the others ignored |
-| `:yaml_unknown_value` | an unknown word of `vdw_kernel`, `compute_mode`, `diis_method`, `population`, `irc_direction`, `tddft.method`, `solvation.model`, `solvation.switching` | ``unknown value `d9` for `vdw_kernel` `` | `nothing`; unchanged; CDIIS; the default list; Both; TDA; no solvation; no switching |
+| `:yaml_unknown_value` | an unknown word of `vdw_kernel`, `compute_mode`, `diis_method`, `hubbard_projection`, `population`, `irc_direction`, `tddft.method`, `solvation.model`, `solvation.switching` | ``unknown value `d9` for `vdw_kernel` `` | `nothing`; unchanged; CDIIS; the default list; Both; TDA; no solvation; no switching |
 | `:nonfinite` | `"damping": 1e400` | `scf.damping: expected a finite number, got Inf` | the value |
 
 An entry of `pbc` that is not a Boolean is `:yaml_wrong_type` and reads as true, an entry of

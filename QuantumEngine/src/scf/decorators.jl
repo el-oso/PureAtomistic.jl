@@ -139,24 +139,33 @@ function fock!(
 end
 
 """
-    WithHubbard(method::AbstractMethod, U)
+    WithHubbard(method::AbstractMethod, U; projection = :spherical)
 
-`method` with Dudarev's rotationally invariant +U (Phys. Rev. B 57, 1505 (1998)) on the atoms
-named in `U`, a collection of `symbol => U` pairs with `U` in hartree. On each non-ghost atom whose
-symbol equals a key of `U`, case included, the correlated orbitals are the Cartesian components of
-its d and f shells, and `n_σ` is the block of the Löwdin density `S^{1/2} P_σ S^{1/2}` on them
-(with one density, the total `P`, each spin takes half of it). The builder adds
-`S^{1/2} V_σ S^{1/2}`, `V_σ = U (½ I − n_σ)` on the block, to the Fock matrix of each spin (with one
-density, the potential of one spin, which is `∂E_U/∂P`) and reports
-`hubbard = Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)`. An atom with no d or f shell, or with `U` equal to
-zero, adds nothing. Throws an `ArgumentError` for a `U` that is not finite and for a symbol given
-twice.
+`method` with the rotationally invariant +U of one parameter, `E_U = (U/2) Σ_σ tr[n_σ(1 − n_σ)]` (Cococcioni and
+de Gironcoli, Phys. Rev. B 71, 035105 (2005), eq. (9)), on the atoms named in `U`, a collection of `symbol => U`
+pairs with `U` in hartree. The correlated orbitals are those of the d and f shells of each non-ghost atom whose symbol
+equals a key of `U`, case included, and `n_σ` is the block of the density `P_σ` on them in a Löwdin-orthogonalized
+basis (with one density, the total `P`, each spin takes half of it):
+
+- `projection = :spherical`: the Cartesian components of every shell of the molecule are first combined into functions
+  of pure angular momentum. `n_σ` holds the `2l + 1` functions of angular momentum `l` of all shells of that `l` on
+  the atom, one block for the d and one for the f shells. The energy does not depend on the orientation of the
+  molecule.
+- `projection = :cartesian`: the Cartesian components of the d and f shells themselves, 6 per d and 10 per f shell, in one
+  block per atom. They include an s function per d shell and three p functions per f shell, and the energy depends on
+  the orientation of the molecule.
+
+With `Q` the correlated columns such that `n_σ = Qᵀ P_σ Q`, the builder adds `Q V_σ Qᵀ`, `V_σ = U (½ I − n_σ)` on each block,
+to the Fock matrix of each spin (with one density, the potential of one spin, which is `∂E_U/∂P`) and reports
+`hubbard = Σ_blocks Σ_σ (U/2)(tr n_σ − tr n_σ²)`. An atom with no d or f shell, or with `U` equal to zero, adds nothing.
+Throws an `ArgumentError` for a `U` that is not finite, a symbol given twice and another `projection`.
 """
 struct WithHubbard{M <: AbstractMethod} <: AbstractMethod
     method::M
     symbols::Vector{String}
     U::Vector{Float64}
-    function WithHubbard{M}(method, symbols, U) where {M}
+    projection::Symbol
+    function WithHubbard{M}(method, symbols, U, projection = :spherical) where {M}
         s = Vector{String}(symbols)
         u = Vector{Float64}(U)
         length(s) == length(u) ||
@@ -167,18 +176,21 @@ struct WithHubbard{M <: AbstractMethod} <: AbstractMethod
                 s[j] == s[i] && throw(ArgumentError(@msg("scf: WithHubbard gives $(s[i]) twice")))
             end
         end
-        return new{M}(method, s, u)
+        projection === :spherical || projection === :cartesian ||
+            throw(ArgumentError(@msg("scf: the projection of WithHubbard is :spherical or :cartesian, got :$(projection)")))
+        return new{M}(method, s, u, projection)
     end
 end
-WithHubbard(method::AbstractMethod, U) =
-    WithHubbard{typeof(method)}(method, String[String(first(p)) for p in U], Float64[Float64(last(p)) for p in U])
+WithHubbard(method::AbstractMethod, U; projection::Symbol = :spherical) =
+    WithHubbard{typeof(method)}(method, String[String(first(p)) for p in U], Float64[Float64(last(p)) for p in U], projection)
 
 """
     HubbardBuilder{T,B} <: AbstractFockBuilder{T}
 
 The builder of a [`WithHubbard`](@ref) method: the builder `inner` of the wrapped method and, for
-the `K` correlated orbitals of all atoms with a nonzero `U`, their AO indices `idx` (block `a` is
-`idx[ptr[a]:ptr[a+1]-1]`, its `U` in `u[a]`), the columns `Sc = S^{1/2}[:, idx]` and the scratch
+the `K` correlated orbitals of all atoms with a nonzero `U`, their indices `idx` in the orthogonalized
+basis (block `a` is `idx[ptr[a]:ptr[a+1]-1]`, its `U` in `u[a]`), their columns `Sc` (`nao × K`), which give the
+occupations `n_σ = Scᵀ P_σ Sc`, and the scratch
 `W` (`nao × K`), `M`, `Vk` (`K × K`) and `G` (`nao × nao`). [`fock_builder`](@ref) makes one and
 `close` closes `inner`.
 """
@@ -198,8 +210,8 @@ end
 """
     fock_builder(m::WithHubbard, ref, bs::BasisSet{T}, mol, S, H; kw...) -> HubbardBuilder{T}
 
-`S^{1/2}` of `S` by [`lowdin_orthogonalizer!`](@ref) (whose `NumericalError` a nearly linearly
-dependent basis throws), the correlated orbitals of `m` in `bs` and `mol`, and the builder of
+The correlated orbitals of `m` in `bs` and `mol`, orthogonalized by [`lowdin_orthogonalizer!`](@ref) (whose
+`NumericalError` a nearly linearly dependent basis throws), and the builder of
 `m.method` (`fock_builder(m.method, ref, bs, mol, S, H; kw...)`), wrapped. Everything of the
 decorator is computed first, so no pool of the inner builder is open when it throws.
 """
@@ -207,36 +219,131 @@ function fock_builder(
         m::WithHubbard, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix; kw...
     ) where {T <: AbstractFloat}
     idx, ptr, u = _hubbard_blocks(T, m, bs, mol)
-    Shalf = _hubbard_shalf(T, bs.nao, S, false, idx)
-    return _hubbard_builder(Shalf, idx, ptr, u, fock_builder(m.method, ref, bs, mol, S, H; kw...))
+    Sc = _hubbard_columns(T, m, bs, S, false, idx, Logger(devnull, devnull; verbosity = Silent))
+    return _hubbard_builder(Sc, idx, ptr, u, fock_builder(m.method, ref, bs, mol, S, H; kw...))
 end
 
 _check_builder(m::WithHubbard, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int) =
     _check_builder(m.method, bs, nworkers, memory_limit_bytes, max_occupied)
 
-# In a state, S^{1/2} is formed as the state forms its own: the same `lowdin_orthogonalizer!` call on
-# the same S under the run's `lenient`, so the two are equal.
+# In a state, the correlated orbitals are orthogonalized under the run's `lenient`, as the state's own basis is.
 function _state_builder(
         m::WithHubbard, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     T = _options_type(o)
     idx, ptr, u = _hubbard_blocks(T, m, bs, mol)
-    Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient, idx)
-    return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))
+    Sc = _hubbard_columns(T, m, bs, S, o.lenient, idx, logger)
+    return _hubbard_builder(Sc, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))
 end
 
 _options_type(::SCFOptions{T}) where {T} = T
 
-# `S^{1/2}` of `S`; for no correlated orbital (`idx` empty) the builder needs none, and it is
-# `0 × 0`, after the same check of `S`.
-function _hubbard_shalf(::Type{T}, n::Int, S::AbstractMatrix, lenient::Bool, idx::Vector{Int}) where {T}
+# `(m − 1)!!` for an even `m` and 0 for an odd one: the integral of `x^m` against a Gaussian, up to a power of its width.
+_even_moment(m::Int) = isodd(m) ? 0.0 : prod(1.0:2.0:(m - 1.0); init = 1.0)
+
+# The square of `1/N` of the component `c`, with `N` its normalization constant, up to a factor that depends on `l` alone.
+_component_norm2(c::NTuple{3, Int}) = _even_moment(2c[1]) * _even_moment(2c[2]) * _even_moment(2c[3])
+
+# The overlap of two normalized Cartesian components of one shell.
+_component_overlap(a::NTuple{3, Int}, b::NTuple{3, Int}) =
+    _even_moment(a[1] + b[1]) * _even_moment(a[2] + b[2]) * _even_moment(a[3] + b[3]) / sqrt(_component_norm2(a) * _component_norm2(b))
+
+# The square matrix that takes the normalized Cartesian components of a shell of angular momentum `l` to an orthonormal
+# basis of functions of pure angular momentum: the `2l + 1` of angular momentum `l`, then `r²` times the columns `inner` of
+# `l − 2`, which hold the angular momenta `l − 2`, `l − 4`, …. Modulo `r²` every monomial is a combination of those
+# with a power of z below 2, `2l + 1` in number, so their parts orthogonal to the other columns span the functions of angular momentum `l`.
+function _pure_transform(l::Int, inner::Matrix{Float64})
+    c = [cartesian_component(l, i) for i in 1:ncart(l)]
+    G = [_component_overlap(a, b) for a in c, b in c]
+    T = zeros(length(c), length(c))
+    pure = 2l + 1
+    for j in axes(inner, 1), k in 1:3
+        b = cartesian_component(l - 2, j)
+        a = ntuple(d -> b[d] + (d == k ? 2 : 0), Val(3))
+        i = findfirst(==(a), c)::Int
+        T[i, (pure + 1):end] .+= sqrt(_component_norm2(a) / _component_norm2(b)) .* view(inner, j, :)
+    end
+    for q in (pure + 1):lastindex(T, 2)
+        u = view(T, :, q)
+        u ./= sqrt(dot(u, G, u))
+    end
+    done = collect((pure + 1):lastindex(T, 2))
+    for (q, i) in enumerate(findall(a -> a[3] < 2, c))
+        u = view(T, :, q)
+        u[i] = 1
+        # The second pass removes the rounding of the first.
+        for _ in 1:2, p in done
+            v = view(T, :, p)
+            u .-= dot(v, G, u) .* v
+        end
+        u ./= sqrt(dot(u, G, u))
+        push!(done, q)
+    end
+    return T
+end
+
+# `_pure_transform` for l = 2 to 5, the largest angular momentum of a basis set.
+const PURE_TRANSFORMS = let d = _pure_transform(2, ones(1, 1)), f = _pure_transform(3, [1.0 0.0 0.0; 0.0 1.0 0.0; 0.0 0.0 1.0])
+    (d, f, _pure_transform(4, d), _pure_transform(5, f))
+end
+
+# The inverse transposes of `PURE_TRANSFORMS`: `Tᵀ G T = I` for the overlap matrix `G` of the components, so `T⁻ᵀ = G T`.
+const PURE_DUALS = map((2, 3, 4, 5), PURE_TRANSFORMS) do l, T
+    c = [cartesian_component(l, i) for i in 1:ncart(l)]
+    return [_component_overlap(a, b) for a in c, b in c] * T
+end
+
+# Whether the components of the shell mix functions of several angular momenta. An s or p shell holds pure functions already.
+_mixes(sh) = sh.l >= 2
+
+# `A T` for the block-diagonal `T` that takes the shells of `bs` to functions of pure angular momentum.
+function _times_pure(A::Matrix{T}, bs::BasisSet) where {T}
+    B = copy(A)
+    for sh in bs.shells
+        _mixes(sh) || continue
+        r = ao_range(sh)
+        mul!(view(B, :, r), view(A, :, r), Matrix{T}(PURE_TRANSFORMS[sh.l - 1]))
+    end
+    return B
+end
+
+# `T⁻ᵀ A` for the same `T`.
+function _dual_times(bs::BasisSet, A::Matrix{T}) where {T}
+    B = copy(A)
+    for sh in bs.shells
+        _mixes(sh) || continue
+        r = ao_range(sh)
+        mul!(view(B, r, :), Matrix{T}(PURE_DUALS[sh.l - 1]), view(A, r, :))
+    end
+    return B
+end
+
+# The columns `Q` of the correlated orbitals `idx`, with `n = Qᵀ P Q`. For the Cartesian projection they are columns of
+# `S^{1/2}`. For the spherical one the density in the basis of pure functions is `T⁻¹ P T⁻ᵀ` and its overlap matrix `S' = Tᵀ S T`, so
+# `Q = T⁻ᵀ S'^{1/2}`. All shells are transformed, not only the correlated ones: the Löwdin orbitals of an
+# atom depend on the whole basis, and they follow a rotation only when the rotation mixes each part of the basis by an
+# orthogonal matrix, which it does not do to Cartesian components. The eigenvalues of `S'` are not those of `S`, whose
+# raised ones the state logs, so those of `S'` get a line of their own. For no correlated orbital (`idx` empty) the
+# result is `0 × 0`, after the same check of `S`.
+function _hubbard_columns(::Type{T}, m::WithHubbard, bs::BasisSet, S::AbstractMatrix, lenient::Bool, idx::Vector{Int}, logger::Logger) where {T}
+    n = bs.nao
     _check_square(S, n, "fock_builder", "S")
     isempty(idx) && return Matrix{T}(undef, 0, 0)
     Sm = Matrix{T}(undef, n, n)
     copyto!(Sm, S)
-    X, Shalf = Matrix{T}(undef, n, n), Matrix{T}(undef, n, n)
-    lowdin_orthogonalizer!(X, Shalf, Sm, EigenWorkspace{T}(n); lenient)
-    return Shalf
+    X, Shalf, ws = Matrix{T}(undef, n, n), Matrix{T}(undef, n, n), EigenWorkspace{T}(n)
+    if m.projection === :cartesian
+        lowdin_orthogonalizer!(X, Shalf, Sm, ws; lenient)
+        return Shalf[:, idx]
+    end
+    for sh in bs.shells
+        sh.l <= 5 || throw(ArgumentError(@msg("scf: WithHubbard with the spherical projection takes shells up to l = 5, got l = $(sh.l)")))
+    end
+    pure = _times_pure(permutedims(_times_pure(Sm, bs)), bs)
+    lowdin_orthogonalizer!(X, Shalf, pure, ws; lenient)
+    iszero(ws.nfloored) ||
+        log_print(logger, Normal, @msg("scf: Hubbard U: $(ws.nfloored) eigenvalues of the overlap of the spherical functions were raised (lenient)"))
+    return _dual_times(bs, Shalf[:, idx])
 end
 
 # Whether `sh` is a correlated shell (d or f) of atom `a`.
@@ -251,28 +358,34 @@ function _hubbard_selects(sym::AbstractString, mol::Molecule, bs::BasisSet)
     return false
 end
 
-# The AO indices of the d and f shells of each non-ghost atom whose symbol has a nonzero U, one block
-# per atom in the order of `mol.atoms`.
+# The indices of the correlated orbitals of each non-ghost atom whose symbol has a nonzero U, in the order of
+# `mol.atoms`: for the spherical projection the pure functions, which come first in each shell, in one block for all d
+# shells of an atom and one for its f shells; for the Cartesian one all components in one block per atom. The shells of one
+# `l` share a block because a d orbital of the atom is a combination of all its radial functions: an occupied one has the
+# eigenvalue 1 in the joint block only.
 function _hubbard_blocks(::Type{T}, m::WithHubbard, bs::BasisSet, mol::Molecule) where {T}
     idx, ptr, u = Int[], Int[1], T[]
+    spherical = m.projection === :spherical
     for (a, atom) in enumerate(mol.atoms)
         atom.ghost && continue
         k = findfirst(==(atom.symbol), m.symbols)
         (isnothing(k) || iszero(m.U[k])) && continue
-        n0 = length(idx)
-        for sh in bs.shells
-            _correlated(sh, a) && append!(idx, ao_range(sh))
+        for l in 2:3
+            for sh in bs.shells
+                (sh.atom == a && sh.l == l) || continue
+                r = ao_range(sh)
+                append!(idx, spherical ? r[1:(2l + 1)] : r)
+            end
+            (spherical || l == 3) && length(idx) >= last(ptr) || continue
+            push!(ptr, length(idx) + 1)
+            push!(u, T(m.U[k]))
         end
-        length(idx) == n0 && continue
-        push!(ptr, length(idx) + 1)
-        push!(u, T(m.U[k]))
     end
     return idx, ptr, u
 end
 
-function _hubbard_builder(Shalf::Matrix{T}, idx::Vector{Int}, ptr::Vector{Int}, u::Vector{T}, inner::B) where {T, B}
-    n, K = size(Shalf, 1), length(idx)
-    Sc = Shalf[:, idx]
+function _hubbard_builder(Sc::Matrix{T}, idx::Vector{Int}, ptr::Vector{Int}, u::Vector{T}, inner::B) where {T, B}
+    n, K = size(Sc, 1), length(idx)
     return HubbardBuilder{T, B}(inner, idx, ptr, u, Sc, zeros(T, n, K), zeros(T, K, K), zeros(T, K, K), zeros(T, n, n))
 end
 
@@ -291,10 +404,10 @@ on_iteration!(b::HubbardBuilder, F, S, iter::Int) = on_iteration!(b.inner, F, S,
     fock!(F, b::HubbardBuilder{T}, P, C, occ) -> EnergyComponents{T}
 
 `fock!` of the inner builder, then for each channel the +U terms of [`WithHubbard`](@ref) on the
-densities as the inner builder converted them to `T`: `M = Scᵀ P_σ Sc` (the correlated block of
-`S^{1/2} P_σ S^{1/2}`, mirrored from its lower triangle so it is exactly symmetric, halved for one
+densities as the inner builder converted them to `T`: `M = Scᵀ P_σ Sc` (the occupations of the correlated
+orbitals, mirrored from the lower triangle so it is exactly symmetric, halved for one
 density), `V` block by block, and `F_σ += Sc V Scᵀ`, mirrored from its lower triangle. The
-`hubbard` term is the inner builder's plus `Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)`; the other terms are
+`hubbard` term is the inner builder's plus `Σ_blocks Σ_σ (U/2)(tr n_σ − tr n_σ²)`; the other terms are
 the inner builder's. Throws the errors of the inner `fock!`, an `ArgumentError` when `Base.mightalias`
 finds an `F` sharing memory with the builder's `nao × nao` scratch `G` (the only scratch an `F` of
 the checked axes can be), and a `DimensionMismatch` when an `F` does not have the axes of `G`

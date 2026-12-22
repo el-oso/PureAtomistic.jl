@@ -1571,8 +1571,8 @@ expect = "hubbard: builder|hubbard: unrestricted|hubbard: Fock is the energy der
 [[mutation]]
 name = "hubbard-projection-set"
 file = "src/scf/decorators.jl"
-find = "_correlated(sh, a::Int) = sh.atom == a && (sh.l == 2 || sh.l == 3)"
-replace = "_correlated(sh, a::Int) = sh.atom == a && sh.l >= 1"
+find = "        for l in 2:3\n            for sh in bs.shells"
+replace = "        for l in 1:3\n            for sh in bs.shells"
 expect = "hubbard: builder|hubbard: parity|hubbard: zero U"
 
 [[mutation]]
@@ -1599,7 +1599,7 @@ expect = "hubbard: argument errors"
 [[mutation]]
 name = "hubbard-state-builder-unwrapped"
 file = "src/scf/decorators.jl"
-find = "return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))"
+find = "return _hubbard_builder(Sc, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))"
 replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger)"
 expect = "hubbard: parity|hubbard: restricted parity|hubbard: input stage"
 
@@ -1620,8 +1620,8 @@ expect = "hubbard: input stage"
 [[mutation]]
 name = "hubbard-state-lenient-dropped"
 file = "src/scf/decorators.jl"
-find = "Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient, idx)"
-replace = "Shalf = _hubbard_shalf(T, bs.nao, S, false, idx)"
+find = "Sc = _hubbard_columns(T, m, bs, S, o.lenient, idx, logger)"
+replace = "Sc = _hubbard_columns(T, m, bs, S, false, idx, logger)"
 expect = "hubbard: nearly linearly dependent basis"
 
 [[mutation]]
@@ -1658,6 +1658,42 @@ file = "src/scf/decorators.jl"
 find = "        mul!(M, transpose(Sc), W)\n        _mirror_lower!(M)\n"
 replace = "        mul!(M, transpose(Sc), W)\n"
 expect = "hubbard: builder"
+
+[[mutation]]
+name = "hubbard-contaminant-kept"
+file = "src/scf/decorators.jl"
+find = "append!(idx, spherical ? r[1:(2l + 1)] : r)"
+replace = "append!(idx, r)"
+expect = "hubbard: builder|hubbard: occupations"
+
+[[mutation]]
+# In 6-311+G* the d shell of C, which carries no U, has the exponent 0.626; that of O has 1.292.
+name = "hubbard-correlated-shells-only"
+file = "src/scf/decorators.jl"
+find = "_mixes(sh) = sh.l >= 2"
+replace = "_mixes(sh) = sh.l >= 2 && first(sh.exponents) > 0.7"
+expect = "hubbard: rotation"
+
+[[mutation]]
+name = "hubbard-d-and-f-in-one-block"
+file = "src/scf/decorators.jl"
+find = "(spherical || l == 3) && length(idx)"
+replace = "l == 3 && length(idx)"
+expect = "hubbard: builder"
+
+[[mutation]]
+name = "hubbard-block-per-shell"
+file = "src/scf/decorators.jl"
+find = "                append!(idx, spherical ? r[1:(2l + 1)] : r)\n"
+replace = "                append!(idx, spherical ? r[1:(2l + 1)] : r)\n                spherical && (push!(ptr, length(idx) + 1); push!(u, T(m.U[k])))\n"
+expect = "hubbard: builder"
+
+[[mutation]]
+name = "hubbard-transform-norm"
+file = "src/scf/decorators.jl"
+find = "sqrt(_component_norm2(a) / _component_norm2(b))"
+replace = "sqrt(_component_norm2(b) / _component_norm2(a))"
+expect = "hubbard: spherical transform"
 
 # The restricted open-shell effective Fock operator and the energy-weighted density.
 

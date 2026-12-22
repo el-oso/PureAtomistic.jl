@@ -321,7 +321,8 @@ targets are in bohr and angle targets in radians. `basis` holds the basis-set na
 alias resolution belongs to the basis-set reader. `dos_sigma` is in eV. `guess` is the SCF starting
 guess, `:default`, `:sad`, `:gwh` or `:core`, and `guess_charges` and `guess_spins` the per-atom
 charges and spins of `:sad` (empty: zero on every atom); `bader_method` is the partition of the density into
-atoms, `:near_grid` or `:grid_bader`; these four have no oracle counterpart. `md` holds the
+atoms, `:near_grid` or `:grid_bader`; these four have no oracle counterpart. `hubbard_projection`
+is `:spherical` or `:cartesian`, the orbitals a Hubbard U acts on; the oracle has the second only. `md` holds the
 settings of a molecular-dynamics run ([`MDSpec`](@ref)).
 """
 Base.@kwdef struct InputFile
@@ -401,6 +402,7 @@ Base.@kwdef struct InputFile
     dmft_u::Vector{HubbardU} = HubbardU[]
     dmft_j::Vector{HubbardU} = HubbardU[]
     hubbard::Vector{HubbardU} = HubbardU[]
+    hubbard_projection::Symbol = :spherical
     fragments::Vector{Vector{Int}} = Vector{Int}[]
     guess::Symbol = :default
     guess_charges::Vector{Int} = Int[]

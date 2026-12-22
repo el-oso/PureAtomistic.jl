@@ -456,7 +456,7 @@ end
     using .Structured: nd, H2, strict, strict3
     i = strict3(
         "title" => "t", "charge" => 0, "multiplicity" => 1, "basis" => "6-31G*", "method" => "B3LYP",
-        "dispersion" => true, "zora" => true, "mode" => "opt", "hubbard" => nd("Fe" => 4.0, "Ni" => 6),
+        "dispersion" => true, "zora" => true, "mode" => "opt", "hubbard" => nd("Fe" => 4.0, "Ni" => 6), "hubbard_projection" => "Cartesian",
         "vdw_kernel" => "d3bj",
         "scf" => nd(
             "max_iter" => 75, "conv_energy" => 1.0e-8, "use_ri_j" => true, "use_ri_k" => true, "aux_basis" => "def2-jkfit",
@@ -483,7 +483,7 @@ end
     @test i.method == MethodSpec(B3LYP, AutoReference, (0, 0), 0.0)
     @test i.dispersion && i.zora
     @test i.run_mode == Optimization
-    @test i.hubbard == [HubbardU("Fe", 4.0), HubbardU("Ni", 6.0)]
+    @test i.hubbard == [HubbardU("Fe", 4.0), HubbardU("Ni", 6.0)] && i.hubbard_projection === :cartesian
     @test i.vdw_kernel == D3BJ
     @test i.max_iterations == 75
     @test i.scf_convergence == 1.0e-8
@@ -579,6 +579,7 @@ end
         (("mode" => "opt", "task" => nd("mode" => "freq")), "`task.mode` and `mode` are both given", i -> i.run_mode, Frequency, [:yaml_both_keys]),
         (("task" => nd("compute_gradients" => true)), "task.compute_gradients: unknown key; accepted keys: mode", i -> i.run_mode, SinglePoint, [:yaml_unknown_key]),
         (("task" => "opt",), "task: expected a map, got a string", i -> i.run_mode, SinglePoint, [:yaml_wrong_type]),
+        (("hubbard_projection" => "pure"), "unknown value `pure` for `hubbard_projection`", i -> i.hubbard_projection, :spherical, [:yaml_unknown_value]),
         (("hubbard" => [1],), "hubbard: expected a map, got a list", i -> i.hubbard, HubbardU[], [:yaml_wrong_type]),
         (("hubbard" => nd("Fe" => "x")), "hubbard.Fe: expected a number, got a string", i -> i.hubbard, HubbardU[], [:yaml_wrong_type]),
         (("vdw_kernel" => "d9",), "unknown value `d9` for `vdw_kernel`", i -> i.vdw_kernel, nothing, [:yaml_unknown_value]),
