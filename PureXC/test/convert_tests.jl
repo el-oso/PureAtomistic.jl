@@ -437,6 +437,13 @@ end
         plain, _ = C.read_library(math, joinpath(gen, "no hints"))
         foreach(println, failures)
         @test isempty(failures)
+        # NaN where the expression has no value, so that the item goes on and names every such file.
+        value(library, name, key, x) = try
+            C.result_value(library, name, key, x)
+        catch err
+            err isa C.NotGenerated || rethrow()
+            BigFloat(NaN)
+        end
         for file in readdir(joinpath(gen, "hints"))
             name = String(chop(file; tail = 5))
             @test haskey(plain.files, name) && haskey(hinted.files, name) || (println(name, " has hints and no math file"); false)
@@ -445,7 +452,7 @@ end
             entries = C.sorted_keys(C.texts(f.doc, "result"))
             @test entries == C.sorted_keys(C.texts(g.doc, "result"))
             for x in HintSupport.points(f.frame), key in entries
-                a, b = C.result_value(hinted, name, key, x), C.result_value(plain, name, key, x)
+                a, b = value(hinted, name, key, x), value(plain, name, key, x)
                 close = abs(a - b) <= 1.0e-14 * abs(b)
                 close || println(name, ".", key, ": ", Float64(a), " against ", Float64(b), " at ", Dict(k => Float64(v) for (k, v) in x))
                 @test close

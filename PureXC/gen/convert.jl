@@ -1063,6 +1063,9 @@ function component_value!(st::State, c::Context, name::Symbol, args::Vector{Int}
     if c.kind === :numbers
         # The number that stands for the component, made to depend on ζ.
         haskey(c.names, name) || return fail(st, concat("no number is given for the component `", name, "`"))
+        # An enhancement factor is positive, and a formula may take its root.
+        owner = get(st.library.owner, comp.of, "")
+        !isempty(owner) && st.library.files[owner].frame in (:gga_x, :gga_k, :mgga_x) && return negate!(st.g, c.names[name])
         length(args) < 2 && return c.names[name]
         return multiply!(st.g, c.names[name], add!(st.g, [one!(st.g), multiply!(st.g, number!(st.g, -1, 2), args[2])]))
     end
