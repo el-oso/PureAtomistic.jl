@@ -42,6 +42,7 @@
 "src/integrals/mo.jl" = ["mo_tests.jl"]
 "src/integrals/one_electron.jl" = ["one_electron_tests.jl", "scf_float32_tests.jl"]
 "src/integrals/packed.jl" = ["packed_tests.jl"]
+"src/integrals/perturbed.jl" = ["integrals_perturbed_tests.jl"]
 "src/integrals/properties.jl" = ["properties_tests.jl"]
 "src/integrals/ri.jl" = ["ri_tests.jl"]
 "src/integrals/second_contract.jl" = ["integrals_second_contract_tests.jl"]
@@ -2465,3 +2466,52 @@ file = "src/analysis/reactivity.jl"
 find = "< 1.3 * r"
 replace = "< 1.8 * r"
 expect = "homa: benzene"
+
+[[mutation]]
+name = "perturbed-operator-term-dropped"
+file = "src/integrals/perturbed.jl"
+find = "(op && n == atom) ? 0 : -1"
+replace = "-1"
+expect = "perturbed one-electron: fd"
+
+[[mutation]]
+name = "perturbed-dipole-ket-origin"
+file = "src/integrals/perturbed.jl"
+find = "O - (B - sb.center))"
+replace = "O)"
+expect = "dipole derivative: fd"
+
+[[mutation]]
+name = "perturbed-block-offset-dropped"
+file = "src/integrals/perturbed.jl"
+find = "o3 = firstindex(X, 3) - first(coords)"
+replace = "o3 = 1 - first(coords)"
+expect = "perturbed: generic"
+
+[[mutation]]
+name = "fock-derivative-coulomb-half"
+file = "src/integrals/perturbed.jl"
+find = "y2 = y + y"
+replace = "y2 = y"
+expect = "fock derivative: contraction equals gradient"
+
+[[mutation]]
+name = "fock-derivative-fixed-atom-sign"
+file = "src/integrals/perturbed.jl"
+find = "gk = -(g1 + g2 + g3)"
+replace = "gk = g1 + g2 + g3"
+expect = "fock derivative: contraction equals gradient"
+
+[[mutation]]
+name = "fock-derivative-ri-metric-term"
+file = "src/integrals/perturbed.jl"
+find = "mul!(r.gam, dV, r.d, -one(T), one(T))"
+replace = "mul!(r.gam, dV, r.d, one(T), one(T))"
+expect = "fock derivative: fd"
+
+[[mutation]]
+name = "fock-derivative-ri-exchange-metric"
+file = "src/integrals/perturbed.jl"
+find = "mul!(r.Tm, r.M, WC, -one(T), one(T))"
+replace = "mul!(r.Tm, r.M, WC, one(T), one(T))"
+expect = "fock derivative: fd"

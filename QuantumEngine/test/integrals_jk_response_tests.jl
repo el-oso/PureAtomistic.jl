@@ -101,8 +101,10 @@ end
 # `ri_exchange_density!` of `C Cᵀ` equals `ri_exchange!` of `C`, and of a general square density it is
 # `Σ_P B^P D B^P` from the three-center tensor, each within the class (b) bound of `ri_tests.jl`
 # (`8 eps · naux · cond_kept · Σ|terms|`; two such bounds between two computed results). Forming
-# `B^P` first sums terms far larger than the result: measured, the two differ from `ri_exchange!`
-# and from the explicit sum by 1.8e3 and 1.6e3 eps relative to the largest entry.
+# `B^P` first sums terms far larger than the result, and the metric of def2-universal-jkfit on water
+# has condition 4.6e11: measured, the two differ from `ri_exchange!` and from the explicit sum by
+# 1.0e3 to 1.8e3 (by machine) and 1.6e3 eps relative to the largest entry. With STO-3G as the auxiliary set (condition 188)
+# the difference from `ri_exchange!` is 2.2 eps, held to 16 eps.
 @testitem "ri exchange density: equals ri_exchange" setup = [Fixtures, RIRef, JKResponseRef] begin
     using QuantumEngine.Integrals: RIContext, ri_exchange!, ri_exchange_density!, RI_INVSQRT_CUTOFF
     using Random: MersenneTwister
@@ -134,6 +136,20 @@ end
     end
     @test all(abs.(K[:, :, 2] .- Kx) .<= 2 .* bound_K(Kxa, aux.nao, Float64, c))
     @test maximum(abs, K[:, :, 2] .- transpose(K[:, :, 2])) > 0.1
+    rel(A, B) = maximum(abs, A .- B) / (eps() * maximum(abs, B))
+    println(
+        "ri exchange density: def2-universal-jkfit, metric condition ", c, ", against ri_exchange! ",
+        rel(K[:, :, 1], Kc), " eps, against the explicit sum ", rel(K[:, :, 2], Kx), " eps",
+    )
+    # With the orbital set STO-3G as the auxiliary set the metric is well conditioned, and the two
+    # agree within 16 eps of the largest entry.
+    ctx3 = RIContext(bs, build_basis(mol, "sto-3g"))
+    K3, Kc3 = zeros(n, n, 1), zeros(n, n)
+    ri_exchange_density!(K3, ctx3, D[:, :, 1:1])
+    ri_exchange!(Kc3, ctx3, C)
+    c3, w3 = cond_kept(ctx3, RI_INVSQRT_CUTOFF), rel(K3[:, :, 1], Kc3)
+    println("ri exchange density: sto-3g, metric condition ", c3, ", against ri_exchange! ", w3, " eps")
+    @test w3 <= 16
 end
 
 # `OffsetArray` and `view` stacks give `==` the `Array` results, written through their own axes.

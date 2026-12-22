@@ -1612,6 +1612,45 @@ function workload_part_5(B, atom, d, gdir, io)
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
+        # The first-order perturbed matrices: the workspace with a density-fitting context, the
+        # one-electron, dipole and Fock derivatives on the engine and the context with one and two
+        # densities, into arrays and views of a coordinate block; a workspace on two workers (with
+        # two default threads); and the errors: the memory limit, the worker count, a context the
+        # workspace was not built for, the array sizes, the coordinates and a block too long.
+        nc = 3 * length(water.atoms)
+        pws = Integrals.PerturbedWorkspace(bs, water; ri = ric)
+        Sx, hx = zeros(T, n, n, nc), zeros(T, n, n, nc)
+        Integrals.perturbed_one_electron!(Sx, hx, pws, bs, water)
+        Integrals.perturbed_one_electron!(view(Sx, :, :, 1:2), view(hx, :, :, 1:2), pws, bs, water; coords = 4:5)
+        Dx = zeros(T, 3, n, n, nc)
+        Integrals.dipole_derivative!(Dx, pws, bs)
+        Integrals.dipole_derivative!(view(Dx, :, :, :, 1:2), pws, bs; origin = SVector{3, T}(1, 0, 0), coords = 2:3)
+        Gx1, Gx2 = (zeros(T, n, n, nc),), (zeros(T, n, n, nc), zeros(T, n, n, nc))
+        Integrals.fock_derivative!(Gx1, pws, eng, (P,); exx = 1)
+        Integrals.fock_derivative!(Gx2, pws, eng, (P, P); exx = 1, coulomb = 0)
+        Integrals.fock_derivative!((view(Gx1[1], :, :, 1:3),), pws, eng, (P,); exx = 0, coords = 1:3)
+        Integrals.fock_derivative!(Gx1, pws, ric, (P,); exx = 1)
+        Integrals.fock_derivative!(Gx2, pws, ric, (P, P); exx = 1)
+        close(pws)
+        if Threads.nthreads(:default) >= 2
+            tpws = Integrals.PerturbedWorkspace(bs, water; nworkers = 2)
+            Integrals.fock_derivative!(Gx1, tpws, eng, (P,); exx = 1)
+            Integrals.fock_derivative!(Gx2, tpws, eng, (P, P); exx = 1)
+            close(tpws)
+        end
+        pw1 = Integrals.PerturbedWorkspace(bs, water; memory_limit_bytes = 10 * n * n * sizeof(T))
+        for f in (
+                () -> Integrals.PerturbedWorkspace(bs, water; memory_limit_bytes = 1), () -> Integrals.PerturbedWorkspace(bs, water; nworkers = 0),
+                () -> Integrals.fock_derivative!(Gx1, pw1, ric, (P,); exx = 1), () -> Integrals.fock_derivative!(Gx1, pw1, eng, (P,); exx = 1),
+                () -> Integrals.perturbed_one_electron!(Sx, zeros(T, 1, 1, 1), pw1, bs, water),
+                () -> Integrals.dipole_derivative!(Dx, pw1, bs; coords = 0:1),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
         # The second derivatives in Float64: the hessian workspace and its three forms, the nuclear one
         # on one atom and across two (in both orders), with and without the operator term; the
         # convenience forms; their errors; and the shell-quartet ERIs of an engine whose basis set has
