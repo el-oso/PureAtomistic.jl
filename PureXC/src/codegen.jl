@@ -13,7 +13,7 @@ using StrictMode: @strict_policy
 
 # The entry points PureXC's generators and macros call, qualified as `CodeGen._name`. They are not
 # part of PureXC's API.
-public _seed, _outputs, _outputs_in, _mirrored, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
+public _seed, _outputs, _outputs_laplacian, _laplacian_merge, _outputs_in, _mirrored, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
     _store_all_dense, _store_round_robin_dense, _outputs_like, _interleave, _marked,
     _tpss_c_chain, _m06_c_scaled, _scan_c_merge, _tpss_x_merge, _p86_expand,
     _p86_shifted_derivatives, _pbe_x_merge, _pbe_x_embed, _pbe_c_mu_series, _lyp_finite,
@@ -68,14 +68,50 @@ function _outputs(K, nρ, nσ, nτ, L)
     return :(NamedTuple{$(Tuple(names))}($(Expr(:tuple, vals...))))
 end
 
+# The output fields of a functional of the density, σ, the Laplacian and τ, over `nρ`, `nσ`, `nl` and `nτ`
+# variables, named and ordered as those of a meta-GGA with `lapl` between `sigma` and `tau`.
+function _outputs_laplacian(K, nρ, nσ, nl, nτ, L)
+    N = nρ + nσ + nl + nτ
+    pos = positions(N, K)
+    length(pos) == L || error("PureXC: $L derivatives given for $N variables at order $K")
+    names = Symbol[:e]
+    vals = Any[:(d[$(pos[ntuple(_ -> 0, N)])])]
+    for j in 1:K, a in j:-1:0, b in (j - a):-1:0, c in (j - a - b):-1:0
+        t = j - a - b - c
+        push!(names, Symbol("v", exponent(j), a > 0 ? "rho" : "", exponent(a), b > 0 ? "sigma" : "", exponent(b), c > 0 ? "lapl" : "", exponent(c), t > 0 ? "tau" : "", exponent(t)))
+        αs = [(counts(r, nρ)..., counts(s, nσ)..., counts(l, nl)..., counts(u, nτ)...) for r in multisets(nρ, a) for s in multisets(nσ, b) for l in multisets(nl, c) for u in multisets(nτ, t)]
+        terms = [:(d[$(pos[α])]) for α in αs]
+        push!(vals, nρ == 1 ? only(terms) : Expr(:tuple, terms...))
+    end
+    return :(NamedTuple{$(Tuple(names))}($(Expr(:tuple, vals...))))
+end
+
+# The derivatives over (ρα, ρβ, σαα, σαβ, σββ, lα, lβ, τα, τβ) of a sum of two channel terms, from those of the
+# α term over (ρα, σαα, lα, τα), `a`, and of the β term over (ρβ, σββ, lβ, τβ), `b`.
+function _laplacian_merge(K)
+    pos = positions(4, K)
+    terms = map(PureTaylor.multi_indices(Val(9), Val(K))) do α
+        if all(iszero, α)
+            :(a[$(pos[(0, 0, 0, 0)])] + b[$(pos[(0, 0, 0, 0)])])
+        elseif all(iszero, (α[2], α[4], α[5], α[7], α[9]))
+            :(a[$(pos[(α[1], α[3], α[6], α[8])])])
+        elseif all(iszero, (α[1], α[3], α[4], α[6], α[8]))
+            :(b[$(pos[(α[2], α[5], α[7], α[9])])])
+        else
+            :(zero(a[1]))
+        end
+    end
+    return Expr(:tuple, terms...)
+end
+
 _outputs_in(names) = :(NamedTuple{names}($(Expr(:tuple, (:(_output_in(R, r.$n)) for n in names)...))))
 
 # The entry of a polarized output field that mirrors each entry under α↔β. A field named
-# `v[j]rho[a]sigma[b]tau[c]` is a tuple over the product of the multisets of its groups (ρ and τ
-# over the two spins, σ over αα, αβ, ββ), outer to inner in that order, each in lexicographic order
-# (`_outputs`). α↔β swaps the spin indices 1 and 2 of ρ and τ and the σ indices 1 and 3.
+# `v[j]rho[a]sigma[b]lapl[c]tau[d]` is a tuple over the product of the multisets of its groups (ρ, ∇²ρ
+# and τ over the two spins, σ over αα, αβ, ββ), outer to inner in that order, each in lexicographic order
+# (`_outputs`). α↔β swaps the spin indices 1 and 2 of ρ, ∇²ρ and τ and the σ indices 1 and 3.
 function mirror_permutation(name::Symbol, L)
-    groups = [(Symbol(m[1]), isempty(m[2]) ? 1 : parse(Int, m[2])) for m in eachmatch(r"(rho|sigma|tau)(\d*)", replace(String(name), r"^v\d*" => ""))]
+    groups = [(Symbol(m[1]), isempty(m[2]) ? 1 : parse(Int, m[2])) for m in eachmatch(r"(rho|sigma|lapl|tau)(\d*)", replace(String(name), r"^v\d*" => ""))]
     sets = [multisets(g === :sigma ? 3 : 2, e) for (g, e) in groups]
     labels(s) = isempty(s) ? [()] : [(a, r...) for a in s[1] for r in labels(s[2:end])]
     ls = labels(sets)

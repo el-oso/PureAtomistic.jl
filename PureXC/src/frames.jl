@@ -1,0 +1,1041 @@
+# The functionals generated from the math files of `math/` by `gen/convert.jl`: their types, the threshold
+# rules, spin handling, seeds and drivers of the frames of `math/FORMAT.md`, and the functions that the
+# generated formulas call. `src/generated/` holds the formulas alone, as methods of the functions declared
+# here; `gen/DESIGN.md` describes the division.
+
+# --- types --------------------------------------------------------------------------------------------
+
+"""
+    AbstractLaplacianMGGA{T}
+
+A functional of the density, σ, the Laplacian ∇²ρ and τ. It is evaluated at (ρ, σ, lapl, τ), restricted as
+four numbers, polarized with lapl = (∇²ρα, ∇²ρβ); its output fields are those of a meta-GGA with `lapl`
+between `sigma` and `tau` (`vlapl`, `v2rholapl`, `v2lapltau`). It cannot be a term of an `XC`.
+"""
+abstract type AbstractLaplacianMGGA{T} <: AbstractFunctional{T} end
+family(::AbstractLaplacianMGGA) = _LAPLACIAN_FAMILY
+const _LAPLACIAN_FAMILY = :mgga
+
+"""
+    MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, MathLaplacian{name, T}
+
+The functional of the math file `name` (a `Symbol`) in the number type `T`, as an LDA, a GGA, a meta-GGA or a
+functional that also takes the Laplacian: `params` holds the parameters of the file and the values derived
+from them, `components` the functionals the formula refers to, both `NamedTuple`s. The variants of a file
+differ in `params` alone and share the compiled code. Built by [`math_functional`](@ref).
+"""
+struct MathLDA{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractLDA{T}
+    params::Q
+    components::C
+    thresholds::Thresholds{T}
+end
+struct MathGGA{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractGGA{T}
+    params::Q
+    components::C
+    thresholds::Thresholds{T}
+end
+struct MathMGGA{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractMGGA{T}
+    params::Q
+    components::C
+    thresholds::Thresholds{T}
+    tau_threshold::T
+end
+struct MathLaplacian{name, T, Q <: NamedTuple, C <: NamedTuple} <: AbstractLaplacianMGGA{T}
+    params::Q
+    components::C
+    thresholds::Thresholds{T}
+    tau_threshold::T
+end
+
+"""
+    MathPotential{name, T}
+
+A potential without an energy, of the math file `name`: it is evaluated by [`xc_potential`](@ref) only and
+is not an `AbstractFunctional`. Built by [`math_functional`](@ref).
+"""
+struct MathPotential{name, T, Q <: NamedTuple, C <: NamedTuple}
+    params::Q
+    components::C
+    thresholds::Thresholds{T}
+    tau_threshold::T
+end
+
+const _MathFunctional = Union{MathLDA, MathGGA, MathMGGA, MathLaplacian}
+const _MathTau = Union{MathMGGA, MathLaplacian}
+
+# The τ threshold, `nothing` for a functional without τ.
+@inline _math_tau_threshold(f::Union{MathLDA, MathGGA}) = nothing
+@inline _math_tau_threshold(f::Union{MathMGGA, MathLaplacian, MathPotential}) = f.tau_threshold
+
+# The number type of the parameters: a generated functional is evaluated in Float64 at every order of a
+# Float32 call, so its parameters are held in Float64, rounded once from their decimals.
+@inline _parameter_type(::Type{T}) where {T} = T
+@inline _parameter_type(::Type{Float32}) = Float64
+_float32_max_order(::Type{<:_MathFunctional}) = _MATH_FLOAT32_ORDER
+const _MATH_FLOAT32_ORDER = -1
+
+# --- the functions with a method per math file or variant ----------------------------------------------
+
+# `_math_file(Val(variant))`: the `Val` of the file. `_math_defaults(Val(variant), P)`: the parameters and
+# arrays as a `NamedTuple` in P. `_math_external(Val(variant))`: the names a caller may set.
+# `_math_construct(Val(file), T, q)`: the functional of the parameters q. `_math_constants(Val(file), R)`:
+# the constants of the formulas in R.
+function _math_file end
+function _math_defaults end
+function _math_external end
+function _math_construct end
+function _math_constants end
+
+# `_math_channel(f, s)`: the energy per volume of the spin channel s, `energy` (`nothing` where the
+# formula has none), and the values of [spin] that `_math_total` uses, as a `NamedTuple`.
+# `_math_total(f, p, a, b)`: the energy per volume at the point p that is not a sum over the channels, with
+# the results a and b of `_math_channel`. `_math_value(f, args...)`: the result of a short frame at given
+# inputs. `_math_potential(f, s)` and `_math_potential(f, p)`: a potential. `_math_shape(f)`: see below.
+function _math_channel end
+function _math_total end
+function _math_value end
+function _math_potential end
+function _math_shape end
+
+# BigFloat is the number type in which the generated decimals are given beside Float64; every other type
+# converts them.
+@inline _math_defaults(v::Val, ::Type{P}) where {P} = _math_in(P, _math_defaults(v, BigFloat))
+@inline _math_constants(v::Val, ::Type{R}) where {R} = _math_in(R, _math_constants(v, BigFloat))
+
+# How an energy is composed. `_ChannelSum`: a sum over the two spin channels. `_ReducedTotal`: a function of
+# n_α, n_β, σ = |∇n|² and τ_α + τ_β. `_JointTotal`: `_math_total` alone, of all inputs. `_ChannelsAndTotal`: both.
+struct _ChannelSum end
+struct _ReducedTotal end
+struct _JointTotal end
+struct _ChannelsAndTotal end
+
+# --- construction --------------------------------------------------------------------------------------
+
+# x, a tuple of numbers, a `NamedTuple` or a component with its numbers in P. An `Int` is an exponent and
+# stays one.
+@inline _math_in(::Type{P}, x::Real) where {P} = convert(P, x)
+@inline _math_in(::Type{P}, x::Int) where {P} = x
+@inline _math_in(::Type{P}, x::NTuple{N, Any}) where {P, N} = ntuple(i -> _math_in(P, x[i]), Val(N))
+@inline _math_in(::Type{P}, x::NamedTuple{names}) where {P, names} =
+    NamedTuple{names}(ntuple(i -> _math_in(P, getfield(x, i)), Val(length(names))))
+@inline _math_in(::Type{P}, f::AbstractFunctional) where {P} = _number_type(f) === P ? f : _with_number_type(f, P)
+
+for F in (:MathLDA, :MathGGA)
+    @eval @inline $F{name, T}(params::Q, components::C, thresholds) where {name, T, Q, C} =
+        $F{name, T, Q, C}(params, components, thresholds)
+    @eval _with_number_type(f::$F{name}, ::Type{S}) where {name, S} =
+        $F{name, S}(_math_in(_parameter_type(S), f.params), _math_in(_parameter_type(S), f.components), _thresholds_in(S, f.thresholds))
+end
+for F in (:MathMGGA, :MathLaplacian, :MathPotential)
+    @eval @inline $F{name, T}(params::Q, components::C, thresholds, tau_threshold) where {name, T, Q, C} =
+        $F{name, T, Q, C}(params, components, thresholds, tau_threshold)
+end
+for F in (:MathMGGA, :MathLaplacian)
+    @eval _with_number_type(f::$F{name}, ::Type{S}) where {name, S} =
+        $F{name, S}(
+        _math_in(_parameter_type(S), f.params), _math_in(_parameter_type(S), f.components),
+        _thresholds_in(S, f.thresholds), convert(S, f.tau_threshold),
+    )
+end
+
+# The thresholds of a generated functional: n_thr = 1e-15, the σ floor (n_thr^(4/3))², ε_ζ = eps(Float64) and
+# τ_thr = 1e-20, those of most hand-written functionals (`lda_x`, `pbe_x`, `tpss_x`).
+_math_thresholds(::Type{T}) where {T} = default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16)
+_math_tau_default(::Type{T}) where {T} = convert(T, 1.0e-20)
+
+@noinline _throw_math_name(::Val{name}) where {name} = throw(ArgumentError(lazy"xc: no math file or variant has the name $name"))
+_math_file(v::Val) = _throw_math_name(v)
+@noinline _throw_math_parameter(names, known) = throw(ArgumentError(lazy"xc: the functional has no settable parameter among $names; it has $known"))
+@noinline _throw_math_finite(q) = throw(ArgumentError(lazy"xc: the parameters of a functional must be finite, got $q"))
+@noinline _throw_math_taylor(T) = throw(ArgumentError(lazy"xc: a generated functional needs a number type that is not a Taylor, got $T"))
+
+# The parameters `d` with those of `o`, a `NamedTuple` whose names are all among `d`'s, in P.
+@inline function _math_merge(::Type{P}, d::NamedTuple, o::NamedTuple) where {P}
+    all(k -> haskey(d, k), keys(o)) || _throw_math_parameter(keys(o), keys(d))
+    all(isfinite, values(o)) || _throw_math_finite(o)
+    return merge(d, _math_in(P, map(float, o)))
+end
+
+# The functional `name` with the parameters `o` in the place of its own; a component may have any
+# parameter of its file changed, a caller only the external ones (`math_functional`).
+@inline function _math_build(v::Val, ::Type{T}, o::NamedTuple = (;)) where {T}
+    file = _math_file(v)
+    P = _parameter_type(T)
+    return _math_construct(file, T, _math_merge(P, _math_defaults(v, P), o))
+end
+
+"""
+    math_functional(Val(name), T = Float64; parameters...)
+
+The functional of the math file or variant `name` (a `Symbol`, for example `Val(:rpbe_x)`) in the number type
+`T`, generated from `PureXC/math/` by `PureXC/gen/convert.jl`. The keywords are the external parameters of the
+file, such as `omega`; any other name throws an `ArgumentError`. A weighted sum of functionals is an
+[`XC`](@ref) where its terms allow one, inside a [`RangeSeparatedHybrid`](@ref) where it is range-separated.
+"""
+@inline function math_functional(v::Val, ::Type{T} = Float64; kw...) where {T}
+    T <: Taylor && _throw_math_taylor(T)
+    _math_file(v)
+    o = NamedTuple(kw)
+    all(k -> k in _math_external(v), keys(o)) || _throw_math_parameter(keys(o), _math_external(v))
+    return _math_build(v, T, o)
+end
+
+# --- exact exchange -----------------------------------------------------------------------------------
+
+"""
+    AttenuatedExchange{kind, T}(alpha, beta, omega)
+
+A term of the exact exchange that a caller adds: the operator [alpha + beta·a(omega·r)]/r, with the
+short-range function a of `kind`: `:erf`, erfc(ωr); `:erfgau`, erfc(ωr) + (2ωr/√π)·exp(−ω²r²/3); `:yukawa`,
+exp(−ωr).
+"""
+struct AttenuatedExchange{kind, T}
+    alpha::T
+    beta::T
+    omega::T
+end
+
+"""
+    exact_exchange_terms(f)
+
+The exact exchange that a caller adds to the functional `f`, as a tuple of [`AttenuatedExchange`](@ref) terms whose
+operators add up. A functional outside `math/` gives its [`exact_exchange`](@ref) as one term of kind `:erf`.
+"""
+function exact_exchange_terms(f::AbstractFunctional{T}) where {T}
+    x = exact_exchange(f)
+    return (AttenuatedExchange{:erf, T}(x.long_range, x.short_range - x.long_range, x.omega),)
+end
+exact_exchange_terms(f::_MathFunctional) = _math_exchange_terms(f)
+# A generated functional without exact exchange has no term.
+_math_exchange_terms(::_MathFunctional) = ()
+
+@noinline _throw_exchange_kind() = throw(ArgumentError("xc: exact_exchange: the operator is not of the form [α + β·erfc(ωr)]/r; use exact_exchange_terms"))
+@noinline _throw_exchange_fraction() = throw(ArgumentError("xc: exx_fraction: the functional is range-separated; use exact_exchange"))
+
+_operator(::Tuple{}, ::Type{T}) where {T} = ExactExchange{T}(zero(T), zero(T), zero(T))
+_operator(t::Tuple{AttenuatedExchange{:erf}}, ::Type{T}) where {T} = ExactExchange{T}(t[1].omega, t[1].alpha + t[1].beta, t[1].alpha)
+_operator(::Tuple, ::Type) = _throw_exchange_kind()
+_fraction(::Tuple{}, ::Type{T}) where {T} = zero(T)
+_fraction(t::Tuple, ::Type{T}) where {T} = (all(x -> iszero(x.beta), t) || _throw_exchange_fraction(); convert(T, sum(x -> x.alpha, t)))
+
+exact_exchange(f::Union{MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, MathLaplacian{name, T}}) where {name, T} = _operator(exact_exchange_terms(f), T)
+exx_fraction(f::Union{MathLDA{name, T}, MathGGA{name, T}, MathMGGA{name, T}, MathLaplacian{name, T}}) where {name, T} = _fraction(exact_exchange_terms(f), T)
+
+"""
+    RangeSeparatedHybrid(semilocal, terms)
+
+A weighted sum `semilocal` of functionals together with the range-separated exact exchange `terms`
+([`exact_exchange_terms`](@ref)) a caller adds. The evaluation functions act on `semilocal`; no output includes
+the exact exchange. It cannot be a term of an `XC`.
+"""
+struct RangeSeparatedHybrid{T, F <: AbstractFunctional{T}, X <: Tuple} <: AbstractFunctional{T}
+    semilocal::F
+    terms::X
+    RangeSeparatedHybrid(semilocal::AbstractFunctional{T}, terms::Tuple) where {T} = new{T, typeof(semilocal), typeof(terms)}(semilocal, terms)
+end
+family(f::RangeSeparatedHybrid) = family(f.semilocal)
+kind(f::RangeSeparatedHybrid) = kind(f.semilocal)
+exact_exchange_terms(f::RangeSeparatedHybrid) = f.terms
+exact_exchange(f::RangeSeparatedHybrid{T}) where {T} = _operator(f.terms, T)
+exx_fraction(f::RangeSeparatedHybrid{T}) where {T} = _fraction(f.terms, T)
+nonlocal_term(f::RangeSeparatedHybrid) = nonlocal_term(f.semilocal)
+_with_number_type(f::RangeSeparatedHybrid, ::Type{S}) where {S} = RangeSeparatedHybrid(_with_number_type(f.semilocal, S), map(t -> _exchange_in(S, t), f.terms))
+_exchange_in(::Type{S}, t::AttenuatedExchange{kind}) where {S, kind} = AttenuatedExchange{kind, S}(t.alpha, t.beta, t.omega)
+_float32_max_order(::Type{<:RangeSeparatedHybrid{T, F}}) where {T, F} = _float32_max_order(F)
+xc_derivatives(f::RangeSeparatedHybrid, k::Val, x::Vararg{Any, N}) where {N} = xc_derivatives(f.semilocal, k, x...)
+xc_outputs(f::RangeSeparatedHybrid, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} = xc_outputs(f.semilocal, k, ρ, x...)
+xc_evaluate!(out::NamedTuple, f::RangeSeparatedHybrid, k::Val, ρ::AbstractArray, x::Vararg{AbstractArray, N}) where {N} =
+    xc_evaluate!(out, f.semilocal, k, ρ, x...)
+
+# The functional that a weighted sum takes as its term.
+@inline _math_semilocal(f::AbstractFunctional) = f
+@inline _math_semilocal(f::RangeSeparatedHybrid) = f.semilocal
+
+@noinline _throw_no_rvv10() = throw(ArgumentError("xc: nonlocal_term: PureXC has no rVV10 kernel; the semilocal part of the functional is complete"))
+
+# --- inputs after the threshold rules ------------------------------------------------------------------
+
+# One spin channel: n, σ_σσ, ∇²n_σ and τ_σ after the threshold rules, `nothing` where the functional does not take
+# the input, and whether the channel is at or below n_thr, where it contributes nothing.
+struct MathChannel{N, S, L, U}
+    n::N
+    sigma::S
+    lapl::L
+    tau::U
+    cut::Bool
+end
+
+# ζ, 1 + ζ and 1 − ζ formed without cancellation (`_zeta_parts`), and the last two with a value below ε_ζ
+# (`threshold`) replaced by the constant ε_ζ, for non-integer powers and logarithms.
+struct MathZeta{Z, P, M, PF, MF, R}
+    zeta::Z
+    up::P
+    um::M
+    upf::PF
+    umf::MF
+    threshold::R
+end
+# ζ = 0 exactly.
+struct MathUnpolarized{R}
+    threshold::R
+end
+
+# A point: the channels, the total density, ζ, σ = |∇n|², σ_αβ, ∇²n and τ.
+struct MathPoint{A, B, N, Z, S, D, L, U}
+    a::A
+    b::B
+    n::N
+    z::Z
+    sigma::S
+    sigma_ab::D
+    lapl::L
+    tau::U
+end
+const _MathRestricted = MathPoint{A, B, N, <:MathUnpolarized} where {A, B, N}
+
+@inline _math_scaled(x, d::Int) = x / d
+@inline _math_scaled(::Nothing, ::Int) = nothing
+@inline _math_plus(x, y) = x + y
+@inline _math_plus(::Nothing, ::Nothing) = nothing
+@inline _math_entry(x::Tuple, i::Int) = x[i]
+@inline _math_entry(::Nothing, ::Int) = nothing
+
+# σ raised to its floor and τ to τ_thr, then σ lowered to 8nτ (rules 3 and 4 of `mgga/mgga_rules.jl`).
+@inline _math_floors(t::Thresholds, tt, n, ::Nothing, ::Nothing) = (nothing, nothing)
+@inline _math_floors(t::Thresholds, tt, n, σ, ::Nothing) = (_raise(σ, t.sigma_floor), nothing)
+@inline function _math_floors(t::Thresholds, tt, n, σ, τ)
+    u = _raise(τ, tt)
+    return _mgga_cap(_raise(σ, t.sigma_floor), value(n), value(u)), u
+end
+
+@inline _math_epsilon(t::Thresholds, n) = convert(typeof(value(n)), t.zeta)
+
+# The restricted point: each channel holds half the density, half of ∇²n and τ and a quarter of σ.
+@inline function _math_restricted(t::Thresholds, tt, ρ, σ, l, τ)
+    n = _raise(ρ, t.density)
+    g, u = _math_floors(t, tt, n, σ, τ)
+    q = _math_scaled(g, 4)
+    s = MathChannel(n / 2, q, _math_scaled(l, 2), _math_scaled(u, 2), value(ρ) / 2 <= t.density)
+    return MathPoint(s, s, n, MathUnpolarized(_math_epsilon(t, n)), g, q, l, u)
+end
+
+@inline function _math_one_channel(t::Thresholds, tt, ρ, σ, l, τ)
+    n = _raise(ρ, t.density)
+    g, u = _math_floors(t, tt, n, σ, τ)
+    return MathChannel(n, g, l, u, value(ρ) <= t.density)
+end
+
+# σ_αβ after the cap has shortened ∇n_α and ∇n_β (`_mgga_sigma_ab`).
+@inline _math_sigma_ab(t::Thresholds, ::Nothing, a, b, τ) = nothing
+@inline _math_sigma_ab(t::Thresholds, σ::Tuple, a, b, ::Nothing) = σ[2]
+@inline function _math_sigma_ab(t::Thresholds, σ::Tuple, a, b, τ)
+    fl = t.sigma_floor
+    return _mgga_sigma_ab(σ[2], a.sigma, value(_raise(σ[1], fl)), b.sigma, value(_raise(σ[3], fl)))
+end
+
+@inline function _math_polarized(t::Thresholds, tt, ρ, σ, l, τ)
+    a = _math_one_channel(t, tt, ρ[1], _math_entry(σ, 1), _math_entry(l, 1), _math_entry(τ, 1))
+    b = _math_one_channel(t, tt, ρ[2], _math_entry(σ, 3), _math_entry(l, 2), _math_entry(τ, 2))
+    return _math_point(t, a, b, _math_sigma_ab(t, σ, a, b, τ))
+end
+
+@inline _math_sigma_total(t::Thresholds, ::Nothing, ::Nothing, ::Nothing) = nothing
+@inline _math_sigma_total(t::Thresholds, a, ab, b) = _raise(_sigma_total(a, ab, b), t.sigma_floor)
+
+# The point of two channels and σ_αβ.
+@inline function _math_point(t::Thresholds, a::MathChannel, b::MathChannel, ab)
+    n = a.n + b.n
+    return MathPoint(
+        a, b, n, _math_zeta(a.n, b.n, _math_epsilon(t, n)), _math_sigma_total(t, a.sigma, ab, b.sigma), ab,
+        _math_plus(a.lapl, b.lapl), _math_plus(a.tau, b.tau),
+    )
+end
+
+# The point of n_α, n_β, σ and τ alone (`_ReducedTotal`): the channels hold their densities only.
+@inline function _math_reduced(t::Thresholds, na, nb, σ, τ)
+    n = na + nb
+    a, b = MathChannel(na, nothing, nothing, nothing, false), MathChannel(nb, nothing, nothing, nothing, false)
+    return MathPoint(a, b, n, _math_zeta(na, nb, _math_epsilon(t, n)), σ, nothing, nothing, τ)
+end
+
+# The constant ε where the value of y is below it, else y.
+@inline _math_zeta_floor(y, ε) = _math_select(value(y) < ε, zero(y) + ε, y)
+@inline function _math_zeta(a, b, ε)
+    ζ, up, um = _zeta_parts(a, b)
+    p, m = _zeta_factors(ζ, value(up), value(um))
+    return MathZeta(ζ, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)
+end
+# ζ given as a number or series x.
+@inline function _math_zeta(x, ε)
+    p, m = 1 + x, 1 - x
+    return MathZeta(x, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)
+end
+
+# The gas that holds the channel s alone: ζ = 1, the other channel at its floors and cut.
+@inline function _math_single(t::Thresholds, tt, s::MathChannel)
+    R = typeof(value(s.n))
+    ε = _math_epsilon(t, s.n)
+    e = MathChannel(convert(R, t.density), _like(s.sigma, R, t.sigma_floor), _like(s.lapl, R, 0), _like(s.tau, R, tt), true)
+    z = MathZeta(one(R), 2 * one(R), zero(R), 2 * one(R), ε, ε)
+    return MathPoint(s, e, s.n, z, s.sigma, _like(s.sigma, R, 0), s.lapl, s.tau)
+end
+@inline _like(::Nothing, ::Type, x) = nothing
+@inline _like(::Any, ::Type{R}, x) where {R} = convert(R, x)
+
+# The point p with the inputs of a component replaced: every input is given, in the restricted case those of
+# one channel.
+@inline _math_replaced(p::MathPoint, na, nb, sa, sab, sb, la, lb, ta, tb) =
+    _math_point_of(p.z.threshold, MathChannel(na, sa, la, ta, p.a.cut), MathChannel(nb, sb, lb, tb, p.b.cut), sab)
+@inline function _math_replaced(p::_MathRestricted, na, sa, sab, la, ta)
+    s = MathChannel(na, sa, la, ta, p.a.cut)
+    return MathPoint(s, s, 2 * na, p.z, _twice(_math_plus(sa, sab)), sab, _twice(la), _twice(ta))
+end
+@inline _twice(::Nothing) = nothing
+@inline _twice(x) = 2 * x
+@inline function _math_point_of(ε, a::MathChannel, b::MathChannel, ab)
+    n = a.n + b.n
+    return MathPoint(
+        a, b, n, _math_zeta(a.n, b.n, ε), _math_sigma_sum(a.sigma, ab, b.sigma), ab,
+        _math_plus(a.lapl, b.lapl), _math_plus(a.tau, b.tau),
+    )
+end
+@inline _math_sigma_sum(::Nothing, ::Nothing, ::Nothing) = nothing
+@inline _math_sigma_sum(a, ab, b) = _sigma_total(a, ab, b)
+
+# --- energies ------------------------------------------------------------------------------------------
+
+@inline _math_uncut(e, cut::Bool) = ifelse(cut, zero(e), e)
+@inline _math_uncut(::Nothing, ::Bool) = nothing
+# The energy e_α + e_β + t, where a formula without a sum over the channels has `nothing` for e_α and e_β.
+@inline _math_with_channels(::Nothing, ::Nothing, t) = t
+@inline _math_with_channels(a, b, t) = (a + b) + t
+
+# The energy per volume of the generated functional f at the point p.
+@inline _math_energy(f::_MathFunctional, p::MathPoint) = _math_energy(_math_shape(f), f, p)
+@inline function _math_energy(::_ChannelSum, f, p::MathPoint)
+    a, b = _math_channel(f, p.a), _math_channel(f, p.b)
+    return _math_uncut(a.energy, p.a.cut) + _math_uncut(b.energy, p.b.cut)
+end
+@inline _math_energy(::_ChannelSum, f, p::_MathRestricted) = 2 * _math_uncut(_math_channel(f, p.a).energy, p.a.cut)
+@inline _math_energy(::Union{_ReducedTotal, _JointTotal}, f, p::MathPoint) = _math_total(f, p, nothing, nothing)
+@inline function _math_energy(::_ChannelsAndTotal, f, p::MathPoint)
+    a, b = _math_channel(f, p.a), _math_channel(f, p.b)
+    return _math_with_channels(_math_uncut(a.energy, p.a.cut), _math_uncut(b.energy, p.b.cut), _math_total(f, p, a, b))
+end
+@inline function _math_energy(::_ChannelsAndTotal, f, p::_MathRestricted)
+    a = _math_channel(f, p.a)
+    e = _math_uncut(a.energy, p.a.cut)
+    return _math_with_channels(e, e, _math_total(f, p, a, a))
+end
+
+# The energy per volume at the caller's inputs. Polarized, an energy that is not a sum over the channels is
+# that per particle at the raised channels times the caller's density, as in the hand-written functionals
+# (`_wb97_caller_density`).
+@inline _math_energy_at(f, ρ, σ, l, τ) = _math_energy(f, _math_restricted(f.thresholds, _math_tau_threshold(f), ρ, σ, l, τ))
+@inline function _math_energy_at(f, ρ::Tuple, σ, l, τ)
+    p = _math_polarized(f.thresholds, _math_tau_threshold(f), ρ, σ, l, τ)
+    return _math_caller(_math_shape(f), _math_energy(f, p), value(ρ[1]) + value(ρ[2]), value(p.n))
+end
+@inline _math_caller(::_ChannelSum, e, n, nr) = e
+@inline _math_caller(::Any, e, n, nr) = _wb97_caller_density(e, n, nr)
+
+@inline _energy_density(f::MathLDA, ρ) = _math_energy_at(f, ρ, nothing, nothing, nothing)
+@inline _energy_density(f::MathLDA, ρ::Tuple) = _math_energy_at(f, ρ, nothing, nothing, nothing)
+@inline _energy_density(f::MathGGA, ρ, σ) = _math_energy_at(f, ρ, σ, nothing, nothing)
+@inline _energy_density(f::MathGGA, ρ::Tuple, σ::Tuple) = _math_energy_at(f, ρ, σ, nothing, nothing)
+@inline _energy_density(f::MathMGGA, ρ, σ, τ) = _math_energy_at(f, ρ, σ, nothing, τ)
+@inline _energy_density(f::MathMGGA, ρ::Tuple, σ::Tuple, τ::Tuple) = _math_energy_at(f, ρ, σ, nothing, τ)
+@inline _energy_density(f::MathLaplacian, ρ, σ, l, τ) = _math_energy_at(f, ρ, σ, l, τ)
+@inline _energy_density(f::MathLaplacian, ρ::Tuple, σ::Tuple, l::Tuple, τ::Tuple) = _math_energy_at(f, ρ, σ, l, τ)
+
+# Zero below n_thr: the total density (strict), or for a sum over the channels a restricted channel at n_thr.
+@inline _math_cutoff(f, ρ::Real) = _math_cutoff(_math_shape(f), f.thresholds.density, ρ)
+@inline _math_cutoff(f, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
+@inline _math_cutoff(::_ChannelSum, t, ρ::Real) = ρ / 2 <= t
+@inline _math_cutoff(::Any, t, ρ::Real) = ρ < t
+@inline _cutoff(f::MathLDA, ρ::Real) = _math_cutoff(f, ρ)
+@inline _cutoff(f::MathLDA, ρ::Tuple) = _math_cutoff(f, ρ)
+@inline _cutoff(f::MathGGA, ρ::Real, σ::Real) = _math_cutoff(f, ρ)
+@inline _cutoff(f::MathGGA, ρ::Tuple, σ::Tuple) = _math_cutoff(f, ρ)
+@inline _cutoff(f::MathMGGA, ρ::Real, σ::Real, τ::Real) = _math_cutoff(f, ρ)
+@inline _cutoff(f::MathMGGA, ρ::Tuple, σ::Tuple, τ::Tuple) = _math_cutoff(f, ρ)
+@inline _cutoff(f::MathLaplacian, ρ::Real, σ::Real, l::Real, τ::Real) = _math_cutoff(f, ρ)
+@inline _cutoff(f::MathLaplacian, ρ::Tuple, σ::Tuple, l::Tuple, τ::Tuple) = _math_cutoff(f, ρ)
+
+# --- components -----------------------------------------------------------------------------------------
+
+# A hand-written kernel takes series for all its inputs: a plain number beside a series becomes a constant
+# series.
+@inline _math_like(x::Taylor, z) = x
+@inline _math_like(x::Real, z) = z + x
+@inline _math_pair(a, b) = (_math_like(a, zero(b)), _math_like(b, zero(a)))
+@inline _math_sigmas(p::MathPoint) = (_math_like(p.a.sigma, zero(p.sigma)), _math_like(p.sigma_ab, zero(p.sigma)), _math_like(p.b.sigma, zero(p.sigma)))
+
+# The energy per volume of the component c at the point p.
+@inline _component_energy(c::_ZetaLDA, p::MathPoint) = p.n * _component_per_particle(c, p)
+@inline _component_energy(c::AbstractLDA, p::_MathRestricted) = _energy_density(c, p.n)
+@inline _component_energy(c::AbstractLDA, p::MathPoint) = _energy_density(c, _math_pair(p.a.n, p.b.n))
+@inline _component_energy(c::AbstractGGA, p::_MathRestricted) = _energy_density(c, p.n, p.sigma)
+@inline _component_energy(c::AbstractGGA, p::MathPoint) = _energy_density(c, _math_pair(p.a.n, p.b.n), _math_sigmas(p))
+@inline _component_energy(c::AbstractMGGA, p::_MathRestricted) = _energy_density(c, p.n, p.sigma, p.tau)
+@inline _component_energy(c::AbstractMGGA, p::MathPoint) = _energy_density(c, _math_pair(p.a.n, p.b.n), _math_sigmas(p), _math_pair(p.a.tau, p.b.tau))
+# A generated functional is evaluated at the point itself. The methods name each type and both kinds of
+# point, so that none is ambiguous with those of the supertypes above.
+for F in (:MathLDA, :MathGGA, :MathMGGA, :MathLaplacian), P in (:MathPoint, :_MathRestricted)
+    @eval @inline _component_energy(c::$F, p::$P) = _math_energy(c, p)
+end
+@inline _component_energy(c::_ZetaLDA, p::_MathRestricted) = p.n * _component_per_particle(c, p)
+@inline _component_energy(c::XC, p::MathPoint) = _component_sum(c.terms, p)
+@inline _component_sum(t::Tuple{Any}, p) = t[1][1] * _component_energy(t[1][2], p)
+@inline _component_sum(t::Tuple, p) = _component_sum((t[1],), p) + _component_sum(Base.tail(t), p)
+@inline _component_energy(c::RangeSeparatedHybrid, p::MathPoint) = _component_energy(c.semilocal, p)
+
+# The energy per particle of the component c at the point p.
+@inline _component_per_particle(c, p::MathPoint) = _component_energy(c, p) / p.n
+@inline _component_per_particle(c::_ZetaLDA, p::MathPoint) = _component_value(c, _seitz_radius(p.n), p.z)
+
+# The result of a component at given inputs: r_s and ζ for a correlation of the uniform gas.
+@inline _component_value(c::_MathFunctional, x::Vararg{Any, N}) where {N} = _math_value(c, x...)
+@inline _component_value(c::_ZetaLDA, rs, z::MathZeta) = _eps_c(c, rs, z.zeta, value(z.up), value(z.um), z.threshold)
+@inline _component_value(c::_ZetaLDA, rs, z::MathUnpolarized) = _eps_c(c, rs)
+
+# The energy per volume of the component c in the gas that holds the channel s alone, zero for a cut channel.
+@inline _component_channel(c, s::MathChannel) = _math_uncut(_component_single(c, s), s.cut)
+@inline _component_single(c::PW92Correlation, s::MathChannel) = _ueg_same(c, s.n)
+@inline _component_single(c::_ZetaLDA, s::MathChannel) = _component_energy(c, _math_single(c.thresholds, nothing, MathChannel(s.n, nothing, nothing, nothing, s.cut)))
+@inline _component_single(c::AbstractLDA, s::MathChannel) = _energy_density(c, (s.n, zero(s.n)))
+@inline _component_single(c::AbstractGGA, s::MathChannel) = _energy_density(c, (s.n, zero(s.n)), (s.sigma, zero(s.sigma), zero(s.sigma)))
+@inline _component_single(c::AbstractMGGA, s::MathChannel) =
+    _energy_density(c, (s.n, zero(s.n)), (s.sigma, zero(s.sigma), zero(s.sigma)), (s.tau, zero(s.tau)))
+for F in (:MathLDA, :MathGGA, :MathMGGA, :MathLaplacian)
+    @eval @inline _component_single(c::$F, s::MathChannel) = _math_single_energy(_math_shape(c), c, s)
+end
+@inline _component_single(c::RangeSeparatedHybrid, s::MathChannel) = _component_single(c.semilocal, s)
+@inline _component_single(c::XC, s::MathChannel) = _component_single_sum(c.terms, s)
+@inline _component_single_sum(t::Tuple{Any}, s) = t[1][1] * _component_single(t[1][2], s)
+@inline _component_single_sum(t::Tuple, s) = _component_single_sum((t[1],), s) + _component_single_sum(Base.tail(t), s)
+@inline _math_single_energy(::_ChannelSum, c, s::MathChannel) = _math_channel(c, s).energy
+@inline _math_single_energy(::Any, c, s::MathChannel) = _math_energy(c, _math_single(c.thresholds, _math_tau_threshold(c), s))
+
+# n·ε_c − e_α − e_β of the component c, with e_α and e_β its channel energies `ea` and `eb`: the opposite-spin
+# part. For PW92 it is formed without that difference (`_ueg_opposite`), which cancels near full
+# polarization; a cut channel, whose channel energy is zero, has its own energy added back.
+@inline _component_opposite(c, p::MathPoint, ea, eb) = _component_energy(c, p) - ea - eb
+@inline function _component_opposite(c::PW92Correlation, p::MathPoint, ea, eb)
+    e = _ueg_opposite(c, p.a.n, p.b.n, p.z.threshold)
+    z = zero(e)
+    return e + (ifelse(p.a.cut, z + _ueg_same(c, p.a.n), z) + ifelse(p.b.cut, z + _ueg_same(c, p.b.n), z))
+end
+@inline function _component_opposite(c::PW92Correlation, p::_MathRestricted, ea, eb)
+    same, opposite = _ueg_restricted(c, p.n)
+    return opposite + ifelse(p.a.cut, same + same, zero(same))
+end
+
+# --- seeds ----------------------------------------------------------------------------------------------
+
+# The seeds of one channel's n, σ, ∇²n and τ: each input at the larger of its size and its natural size at the
+# channel's density, the σ at which s is 1, τ of the uniform gas and the ∇²n at which q is of order 1.
+@inline _math_sigma_seed(::Nothing, n, m) = nothing
+@inline _math_sigma_seed(σ, n::R, m::R) where {R} = max(abs(σ), _pbe_x_c6(R) * _pow8(fast_cbrt(n)), m)
+@inline _math_tau_seed(::Nothing, n, m) = nothing
+@inline _math_tau_seed(τ, n::R, m::R) where {R} = max(abs(τ), _tau_size(n), m)
+@inline _math_lapl_seed(::Nothing, n, m) = nothing
+@inline _math_lapl_seed(l, n::R, m::R) where {R} = max(abs(l), _tau_size(n), m)
+@inline function _math_channel_seeds(f, n::R, σ, l, τ) where {R}
+    m = _seed_minimum(R)
+    nr = max(n, convert(R, f.thresholds.density), m)
+    return (_density_seed_of(f, n, m), _math_sigma_seed(σ, nr, m), _math_lapl_seed(l, nr, m), _math_tau_seed(τ, nr, m))
+end
+@inline _density_seed_of(f, n::R, m::R) where {R} = max(abs(n), convert(R, f.thresholds.density), m)
+
+# The seeds of n_α and n_β of an energy of n and ζ: the larger channel at the total density, the smaller at its
+# share of it, at least ε_ζ (as the ζ-LDAs, `_seed_scales`).
+@inline function _math_density_seeds(f, ρ::NTuple{2, R}) where {R}
+    t = convert(R, f.thresholds.density)
+    a, b = max(ρ[1], t), max(ρ[2], t)
+    m = _seed_minimum(R)
+    s = max(a + b, m)
+    small = max(min(2 * min(a, b), s), s * convert(R, f.thresholds.zeta), m)
+    return a >= b ? (s, small, s) : (small, s, s)
+end
+
+# All seeds in input order: restricted (n, σ, ∇²n, τ), polarized the components of ρ, σ, ∇²n and τ in turn, without
+# those of absent inputs.
+@inline _math_seeds(f, ρ::Real, σ, l, τ) = _math_present(_math_channel_seeds(f, ρ, σ, l, τ))
+@inline _math_seeds(f, ρ::Tuple, σ, l, τ) = _math_seeds(_math_shape(f), f, ρ, σ, l, τ)
+@inline function _math_seeds(::_ChannelSum, f, ρ::NTuple{2, R}, σ, l, τ) where {R}
+    a = _math_channel_seeds(f, ρ[1], _math_entry(σ, 1), _math_entry(l, 1), _math_entry(τ, 1))
+    b = _math_channel_seeds(f, ρ[2], _math_entry(σ, 3), _math_entry(l, 2), _math_entry(τ, 2))
+    ab = _math_cross_seed(σ, _seed_minimum(R))
+    return _math_present((a[1], b[1], a[2], ab, b[2], a[3], b[3], a[4], b[4]))
+end
+@inline _math_cross_seed(::Nothing, m) = nothing
+@inline _math_cross_seed(σ::Tuple, m) = max(abs(σ[2]), m)
+@inline function _math_seeds(::Any, f, ρ::NTuple{2, R}, σ, l, τ) where {R}
+    m = _seed_minimum(R)
+    sa, sb, n = _math_density_seeds(f, ρ)
+    g(i) = _math_sigma_seed(_math_entry(σ, i), n, m)
+    t = _math_tau_seed(_math_plus(_math_entry(τ, 1), _math_entry(τ, 2)), n, m)
+    return _math_present((sa, sb, g(1), g(2), g(3), _math_lapl_seed(_math_entry(l, 1), n, m), _math_lapl_seed(_math_entry(l, 2), n, m), t, t))
+end
+# The entries of a tuple that are not `nothing`.
+@inline _math_present(::Tuple{}) = ()
+@inline _math_present(t::Tuple{Nothing, Vararg}) = _math_present(Base.tail(t))
+@inline _math_present(t::Tuple) = (t[1], _math_present(Base.tail(t))...)
+
+@inline _seed_scales(f::MathLDA, ::Val{K}, ρ::Real) where {K} = _math_seeds(f, ρ, nothing, nothing, nothing)
+@inline _seed_scales(f::MathLDA, ::Val{K}, ρ::NTuple{2, R}) where {K, R} = _math_seeds(f, ρ, nothing, nothing, nothing)
+@inline _seed_scales(f::MathGGA, ::Val{K}, ρ::R, σ::R) where {K, R} = _math_seeds(f, ρ, σ, nothing, nothing)
+@inline _seed_scales(f::MathGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {K, R} = _math_seeds(f, ρ, σ, nothing, nothing)
+@inline _seed_scales(f::MathMGGA, ::Val{K}, ρ::R, σ::R, τ::R) where {K, R} = _math_seeds(f, ρ, σ, nothing, τ)
+@inline _seed_scales(f::MathMGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}, τ::NTuple{2, R}) where {K, R} = _math_seeds(f, ρ, σ, nothing, τ)
+
+# --- derivatives ----------------------------------------------------------------------------------------
+
+# Every derivative zero where `cut` holds.
+@inline _math_cut_all(d::NTuple{N}, cut::Bool) where {N} = ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(N))
+# The derivatives of the channel term of the inputs x (without absent ones) at the seeds s.
+@inline function _math_channel_derivatives(f, ::Val{K}, x::NTuple{N}, s::NTuple{N}) where {K, N}
+    v = _seed(Val(K), x, s)
+    c = _math_one_channel(f.thresholds, _math_tau_threshold(f), _math_inputs(f, v)...)
+    return derivatives(_math_uncut(_math_channel(f, c).energy, c.cut), map(inv, s))
+end
+# The variables v of one channel as (n, σ, ∇²n, τ), `nothing` for an absent one.
+@inline _math_inputs(::MathLDA, v) = (v[1], nothing, nothing, nothing)
+@inline _math_inputs(::MathGGA, v) = (v[1], v[2], nothing, nothing)
+@inline _math_inputs(::MathMGGA, v) = (v[1], v[2], nothing, v[3])
+@inline _math_inputs(::MathLaplacian, v) = (v[1], v[2], v[3], v[4])
+
+# Polarized: a sum over the channels is differentiated channel by channel and the derivatives merged (as
+# `pbe_x` and `tpss_x`), a function of the total σ and τ in those variables (as `p86_c` and `scan_c`), any
+# other energy in all inputs, whose masks keep each channel's terms in its own variables.
+@inline _derivatives_at(f::MathGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _math_derivatives(_math_shape(f), f, k, ρ, σ)
+@inline function _math_derivatives(::Any, f::MathGGA, ::Val{K}, ρ, σ) where {K}
+    r, g = _math_gga_point(f, ρ, σ)
+    return _derive(f, Val(K), Val(2), Val(3), (r..., g...), _seed_scales(f, Val(K), r, g))
+end
+@inline function _math_gga_point(f, ρ, σ)
+    R = _result_type(f, ρ, σ)
+    return (convert(R, ρ[1]), convert(R, ρ[2])), (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
+end
+@inline function _math_derivatives(::_ChannelSum, f::MathGGA, ::Val{K}, ρ, σ) where {K}
+    r, g = _math_gga_point(f, ρ, σ)
+    s = _seed_scales(f, Val(K), r, g)
+    a = _math_channel_derivatives(f, Val(K), (r[1], g[1]), (s[1], s[3]))
+    b = _math_channel_derivatives(f, Val(K), (r[2], g[3]), (s[2], s[5]))
+    return _outputs(Val(K), Val(2), Val(3), _math_cut_all(_pbe_x_merge(Val(K), a, b), _math_cutoff(f, r)))
+end
+@inline function _math_derivatives(::_ReducedTotal, f::MathGGA, ::Val{K}, ρ, σ) where {K}
+    r, g = _math_gga_point(f, ρ, σ)
+    p = _math_polarized(f.thresholds, nothing, r, g, nothing, nothing)
+    sa, sb, n = _math_density_seeds(f, r)
+    s = (sa, sb, _math_sigma_seed(p.sigma, n, _seed_minimum(typeof(n))))
+    v = _seed(Val(K), (p.a.n, p.b.n, p.sigma), s)
+    e = _math_total(f, _math_reduced(f.thresholds, v[1], v[2], v[3], nothing), nothing, nothing)
+    d = _p86_expand(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), map(inv, s)))
+    return _outputs(Val(K), Val(2), Val(3), _math_cut_all(d, _math_cutoff(f, r)))
+end
+
+@inline _derivatives_at(f::MathMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) = _math_derivatives(_math_shape(f), f, k, ρ, σ, τ)
+@inline function _math_derivatives(::Any, f::MathMGGA, ::Val{K}, ρ, σ, τ) where {K}
+    r, g, t = _mgga_point(_result_type(f, ρ, σ, τ), ρ, σ, τ)
+    return _derive(f, Val(K), Val(2), Val(3), Val(2), (r..., g..., t...), _seed_scales(f, Val(K), r, g, t))
+end
+@inline function _math_derivatives(::_ChannelSum, f::MathMGGA, ::Val{K}, ρ, σ, τ) where {K}
+    r, g, t = _mgga_point(_result_type(f, ρ, σ, τ), ρ, σ, τ)
+    s = _seed_scales(f, Val(K), r, g, t)
+    a = _math_channel_derivatives(f, Val(K), (r[1], g[1], t[1]), (s[1], s[3], s[6]))
+    b = _math_channel_derivatives(f, Val(K), (r[2], g[3], t[2]), (s[2], s[5], s[7]))
+    return _outputs(Val(K), Val(2), Val(3), Val(2), _math_cut_all(_tpss_x_merge(Val(K), a, b), _math_cutoff(f, r)))
+end
+@inline function _math_derivatives(::_ReducedTotal, f::MathMGGA, ::Val{K}, ρ, σ, τ) where {K}
+    r, g, t = _mgga_point(_result_type(f, ρ, σ, τ), ρ, σ, τ)
+    p = _math_polarized(f.thresholds, f.tau_threshold, r, g, nothing, t)
+    sa, sb, n = _math_density_seeds(f, r)
+    m = _seed_minimum(typeof(n))
+    s = (sa, sb, _math_sigma_seed(p.sigma, n, m), _math_tau_seed(p.tau, n, m))
+    v = _seed(Val(K), (p.a.n, p.b.n, p.sigma, p.tau), s)
+    e = _math_total(f, _math_reduced(f.thresholds, v...), nothing, nothing)
+    d = _scan_c_merge(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), map(inv, s)))
+    return _outputs(Val(K), Val(2), Val(3), Val(2), _math_cut_all(d, _math_cutoff(f, r)))
+end
+
+# A generated meta-GGA raises no seed: the loop at the default seeds evaluates `_derivatives_at`.
+@inline _derivatives_default(f::MathMGGA, k::Val, ρ::Real, σ::Real, τ::Real) = (_derivatives_at(f, k, ρ, σ, τ), false)
+@inline _derivatives_default(f::MathMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) = (_derivatives_at(f, k, ρ, σ, τ), false)
+
+# --- the Laplacian: point layer and array layer -----------------------------------------------------------
+
+@generated function _outputs_laplacian(::Val{K}, ::Val{nρ}, ::Val{nσ}, ::Val{nl}, ::Val{nτ}, d::NTuple{L}) where {K, nρ, nσ, nl, nτ, L}
+    return CodeGen._outputs_laplacian(K, nρ, nσ, nl, nτ, L)
+end
+@generated function _laplacian_merge(::Val{K}, a::Tuple, b::Tuple) where {K}
+    return CodeGen._laplacian_merge(K)
+end
+
+@inline function _derivatives_at(f::MathLaplacian, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
+    R = _result_type(f, ρ, σ, l, τ)
+    x = (convert(R, ρ), convert(R, σ), convert(R, l), convert(R, τ))
+    s = _math_seeds(f, x...)
+    d = derivatives(_energy_density(f, _seed(Val(K), x, s)...), map(inv, s))
+    return _outputs_laplacian(Val(K), Val(1), Val(1), Val(1), Val(1), _math_cut_all(d, _math_cutoff(f, x[1])))
+end
+@inline function _derivatives_at(f::MathLaplacian, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real})
+    R = _result_type(f, ρ, σ, l, τ)
+    r, g, t = _mgga_point(R, ρ, σ, τ)
+    return _math_derivatives(_math_shape(f), f, k, r, g, (convert(R, l[1]), convert(R, l[2])), t)
+end
+@inline function _math_derivatives(::_ChannelSum, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
+    s = _math_seeds(f, r, g, l, t)
+    a = _math_channel_derivatives(f, Val(K), (r[1], g[1], l[1], t[1]), (s[1], s[3], s[6], s[8]))
+    b = _math_channel_derivatives(f, Val(K), (r[2], g[3], l[2], t[2]), (s[2], s[5], s[7], s[9]))
+    return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(_laplacian_merge(Val(K), a, b), _math_cutoff(f, r)))
+end
+@inline function _math_derivatives(::Any, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
+    s = _math_seeds(f, r, g, l, t)
+    v = _seed(Val(K), (r..., g..., l..., t...), s)
+    e = _energy_density(f, (v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7]), (v[8], v[9]))
+    return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(derivatives(e, map(inv, s)), _math_cutoff(f, r)))
+end
+
+@inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) =
+    _mirror_entries(r, isequal(ρ[1], ρ[2]) & isequal(σ[1], σ[3]) & isequal(l[1], l[2]) & isequal(τ[1], τ[2]))
+
+# The input checks of a meta-GGA, and a finite Laplacian.
+@inline _laplacian_ok(l::Real) = isfinite(l)
+@inline _laplacian_ok(l::Tuple) = isfinite(l[1]) & isfinite(l[2])
+function _check_inputs(f::AbstractLaplacianMGGA, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
+    _check_nonnegative(ρ, :ρ)
+    _check_nonnegative(σ, :σ)
+    _check_finite(l, :lapl)
+    _check_nonnegative(τ, :τ)
+    return _check_laplacian_density(Val(K), convert(_domain_type(f, (ρ, σ, l, τ)), ρ))
+end
+function _check_inputs(f::AbstractLaplacianMGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) where {K}
+    _check_nonnegative(ρ[1], :ρα)
+    _check_nonnegative(ρ[2], :ρβ)
+    _check_nonnegative(σ[1], :σαα)
+    _check_finite(σ[2], :σαβ)
+    _check_nonnegative(σ[3], :σββ)
+    _check_finite(l[1], :lα)
+    _check_finite(l[2], :lβ)
+    _check_nonnegative(τ[1], :τα)
+    _check_nonnegative(τ[2], :τβ)
+    _sigma_ab_bounded(σ) || _throw_input(lazy"xc: σαβ = $(σ[2]) exceeds √(σαα·σββ) for σαα = $(σ[1]), σββ = $(σ[3])")
+    return _check_laplacian_density(Val(K), _total_density(_domain_type(f, (ρ..., σ..., l..., τ...)), ρ))
+end
+_check_inputs(::AbstractLaplacianMGGA, ::Val, x::Vararg{Any, N}) where {N} = _throw_input("xc: this functional takes (ρ, σ, lapl, τ)")
+# The bound of `_check_inputs` on a polarized σαβ.
+@inline function _sigma_ab_bounded(σ::NTuple{3, Real})
+    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
+    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    return !(abs(ab) > sqrt(abs(aa)) * sqrt(abs(bb)) * (1 + 8 * eps(S)))
+end
+function _check_laplacian_density(::Val{K}, n::R) where {K, R}
+    m = _gga_density_max(R, Val(K))
+    n > m && _throw_input(lazy"xc: total density n = $n exceeds $m, the largest a meta-GGA accepts at order $K in $R")
+    return nothing
+end
+@inline function _inputs_ok(f::AbstractLaplacianMGGA, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
+    R = _domain_type(f, (ρ, σ, l, τ))
+    return _nonnegative_ok(ρ) & _nonnegative_ok(σ) & _laplacian_ok(l) & _nonnegative_ok(τ) & !(convert(R, ρ) > _gga_density_max(R, Val(K)))
+end
+@inline function _inputs_ok(f::AbstractLaplacianMGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) where {K}
+    R = _domain_type(f, (ρ..., σ..., l..., τ...))
+    signs = _nonnegative_ok(ρ[1]) & _nonnegative_ok(ρ[2]) & _nonnegative_ok(σ[1]) & isfinite(σ[2]) & _nonnegative_ok(σ[3]) &
+        _laplacian_ok(l) & _nonnegative_ok(τ[1]) & _nonnegative_ok(τ[2])
+    return signs & _sigma_ab_bounded(σ) & !(_total_density(R, ρ) > _gga_density_max(R, Val(K)))
+end
+
+"""
+    xc_derivatives(f::AbstractLaplacianMGGA, Val(k), ρ, σ, lapl, τ)
+
+The energy per volume `e` of a functional that takes the Laplacian and all its partial derivatives up to order
+`k`, as a `NamedTuple` whose fields are those of a meta-GGA with `lapl` between `sigma` and `tau`. Polarized,
+lapl = (∇²ρα, ∇²ρβ). Invalid inputs throw an `ArgumentError`.
+"""
+function xc_derivatives(f::AbstractLaplacianMGGA, k::Val, x::Vararg{Any, N}) where {N}
+    _check_inputs(f, k, x...)
+    return _xc_derivatives_unchecked(f, k, x...)
+end
+@inline _xc_derivatives_unchecked(f::AbstractLaplacianMGGA, k::Val, x::Vararg{Any, N}) where {N} = _evaluate(f, k, x...)
+
+@inline _inputs(ρ::AbstractVector, σ::AbstractVector, l::AbstractVector, τ::AbstractVector, j) = (ρ[j], σ[j], l[j], τ[j])
+@inline _inputs(ρ::AbstractMatrix, σ::AbstractMatrix, l::AbstractMatrix, τ::AbstractMatrix, j) =
+    (_point(ρ, j, Val(2)), _point(σ, j, Val(3)), _point(l, j, Val(2)), _point(τ, j, Val(2)))
+_point_input_types(ρ, σ, l, τ) = (_point_input_types(ρ, σ)..., _point_input_type(l, Val(2)), _point_input_type(τ, Val(2)))
+function _check_axes(ρ::AbstractVector, σ::AbstractVector, l::AbstractVector, τ::AbstractVector)
+    _check_axes(ρ, σ, τ)
+    axes(ρ) == axes(l) || _throw_axes(lazy"xc: ρ and lapl must have the same axes: $(axes(ρ)) vs $(axes(l))")
+    return nothing
+end
+function _check_axes(ρ::AbstractMatrix, σ::AbstractMatrix, l::AbstractMatrix, τ::AbstractMatrix)
+    _check_axes(ρ, σ, τ)
+    size(l, 1) == 2 || _throw_axes(lazy"xc: a polarized lapl has two rows (α, β), got $(size(l, 1))")
+    axes(ρ, 2) == axes(l, 2) || _throw_axes(lazy"xc: ρ and lapl must have the same points: $(axes(ρ, 2)) vs $(axes(l, 2))")
+    return nothing
+end
+_check_axes(ρ::AbstractArray, σ::AbstractArray, l::AbstractArray, τ::AbstractArray) =
+    _throw_axes("xc: ρ, σ, lapl and τ must all be vectors (restricted) or all be matrices (polarized)")
+
+"""
+    xc_evaluate!(out, f::AbstractLaplacianMGGA, Val(k), ρ, σ, lapl, τ)
+
+`xc_evaluate!` of a functional that takes the Laplacian: lapl has the shape of τ. Outputs, axes and errors are
+those of the other functionals; the arrays are read and written one point at a time.
+"""
+function xc_evaluate!(out::NamedTuple, f::AbstractLaplacianMGGA, k::Val, ρ::AbstractArray, σ::AbstractArray, l::AbstractArray, τ::AbstractArray)
+    _check_axes(ρ, σ, l, τ)
+    _check_out(out, _point_type(f, k, ρ, σ, l, τ), ρ)
+    _check_views_in_bounds(out, ρ, σ, l, τ)
+    _check_no_overlap(_fields(out), (ρ, σ, l, τ))
+    _laplacian_points!(out, f, k, ρ, σ, l, τ) || _throw_invalid(f, k, ρ, σ, l, τ)
+    return out
+end
+# Whether every point passes `_inputs_ok`; a point that does not is evaluated at ones.
+@noinline function _laplacian_points!(out::NamedTuple, f, k::Val, ρ::AbstractArray, σ::AbstractArray, l::AbstractArray, τ::AbstractArray)
+    R, fe = _loop_functional(f, k, ρ, σ, l, τ)
+    ok = true
+    for j in _points(ρ)
+        x = _inputs(ρ, σ, l, τ, j)
+        okj = _inputs_ok(f, k, x...)
+        _store_all!(out, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _valid_inputs(okj, x)...)), j)
+        ok &= okj
+    end
+    return ok
+end
+
+# --- potentials without an energy ---------------------------------------------------------------------------
+
+"""
+    xc_potential(f::MathPotential, ρ[, σ[, lapl, τ]])
+
+The potential v = "∂E/∂n" of a functional that is defined by its potential: restricted a number, polarized the
+tuple (v_α, v_β). The inputs are those of `xc_derivatives` as far as the formula takes them; a missing one
+throws an `ArgumentError`. The potential is zero below the density threshold. No energy and no derivative of the
+potential is given.
+"""
+function xc_potential(f::MathPotential, ρ::Union{Real, NTuple{2, Real}}, σ = nothing, l = nothing, τ = nothing)
+    _check_potential_inputs(_math_potential_inputs(f), σ, l, τ)
+    foreach(x -> _check_nonnegative(x, :ρ), ρ)
+    g = _math_potential_inputs(f)[1] ? σ : nothing
+    h = _math_potential_inputs(f)[2] ? l : nothing
+    t = _math_potential_inputs(f)[3] ? τ : nothing
+    return _math_potential_at(f, ρ, g, h, t)
+end
+# Whether the potential takes σ, the Laplacian and τ: one method per math file.
+function _math_potential_inputs end
+function _check_potential_inputs(needs::NTuple{3, Bool}, σ, l, τ)
+    (needs[1] & isnothing(σ)) | (needs[2] & isnothing(l)) | (needs[3] & isnothing(τ)) && _throw_input("xc: xc_potential: the potential takes more inputs (ρ, σ, lapl, τ)")
+    return nothing
+end
+@inline function _math_potential_at(f, ρ::Real, σ, l, τ)
+    p = _math_restricted(f.thresholds, f.tau_threshold, float(ρ), σ, l, τ)
+    return _math_uncut(_math_potential_of(f, p, p.a), p.a.cut)
+end
+@inline function _math_potential_at(f, ρ::Tuple, σ, l, τ)
+    p = _math_polarized(f.thresholds, f.tau_threshold, map(float, promote(ρ...)), σ, l, τ)
+    return (_math_uncut(_math_potential_of(f, p, p.a), p.a.cut), _math_uncut(_math_potential_of(f, p, p.b), p.b.cut))
+end
+# A potential of the channel's inputs has a method of `_math_potential` for a channel; one of the total inputs,
+# the same for both spins, has a method of `_math_potential_of`.
+@inline _math_potential_of(f, p, s) = _math_potential(f, s)
+
+# --- the functions of the format ------------------------------------------------------------------------------
+
+# The number type in which a function with the argument x is evaluated.
+@inline _math_type(x) = typeof(value(x))
+# x^(p/q) of a parameter.
+@inline _math_low_power(x::R, p::Int, q::Int) where {R} = x^(convert(R, p) / q)
+
+@inline _math_lt(a, b) = value(a) < value(b)
+@inline _math_le(a, b) = value(a) <= value(b)
+@inline _math_eq(a, b) = value(a) == value(b)
+# a where c holds, else b, in the common type of both: both are evaluated.
+@inline function _math_select(c::Bool, a, b)
+    x, y = promote(a, b)
+    return ifelse(c, x, y)
+end
+@inline _math_max(a, b) = _math_select(value(a) >= value(b), a, b)
+@inline _math_min(a, b) = _math_select(value(a) <= value(b), a, b)
+@inline _math_abs(a) = ifelse(value(a) < 0, -a, a)
+
+# exp and expm1 on every argument: the fast functions inside their domain |x| ≤ D, 0 and −1 with every derivative
+# zero below it, and the value at D, above 1e304 in Float64, beyond it.
+@inline function _math_exp(x)
+    D = _seed_exp_bound(typeof(value(x)))
+    y = fast_exp(_series_with_value(x, clamp(value(x), -D, D)))
+    return ifelse(value(x) < -D, zero(y), y)
+end
+@inline function _math_expm1(x)
+    D = _seed_exp_bound(typeof(value(x)))
+    y = fast_expm1(_series_with_value(x, clamp(value(x), -D, D)))
+    return ifelse(value(x) < -D, zero(y) - 1, y)
+end
+
+# v^(P/Q) of a positive normal number v, from square and cube roots where Q divides 12.
+@inline _math_root_part(v, ::Val{1}) = v
+@inline _math_root_part(v, ::Val{2}) = fast_sqrt(v)
+@inline _math_root_part(v, ::Val{3}) = fast_cbrt(v)
+@inline _math_root_part(v, ::Val{4}) = fast_sqrt(fast_sqrt(v))
+@inline _math_root_part(v, ::Val{6}) = fast_sqrt(fast_cbrt(v))
+@inline _math_root_part(v, ::Val{8}) = fast_sqrt(fast_sqrt(fast_sqrt(v)))
+@inline _math_root_part(v, ::Val{12}) = fast_sqrt(fast_sqrt(fast_cbrt(v)))
+@inline _math_root_part(v, ::Val{Q}) where {Q} = _math_exp(fast_log(v) / Q)
+@inline function _math_rational_power(v, ::Val{P}, q::Val) where {P}
+    w = Base.literal_pow(^, _math_root_part(v, q), Val(abs(P)))
+    return P < 0 ? inv(w) : w
+end
+# x^(P/Q) of a positive x, as one power series for a `Taylor` (see `_pow43`).
+@inline _math_rpow(x::Real, p::Val, q::Val) = _math_rational_power(x, p, q)
+@inline _math_rpow(x::Taylor, p::Val{P}, q::Val{Q}) where {P, Q} =
+    power_series(x, convert(typeof(value(x)), P) / Q, _math_rational_power(value(x), p, q))
+# x^(P/Q) of an x ≥ 0 that may be zero, P > 0: zero with every derivative zero at x = 0 for P ≥ Q, where the
+# derivatives up to order P/Q are zero and the higher ones do not exist; the singular series for P < Q; NaN for
+# x < 0.
+@inline function _math_rpow0(x, p::Val{P}, q::Val{Q}) where {P, Q}
+    zero_ = iszero(value(x))
+    y = _math_rpow(ifelse(zero_ & (P >= Q), one(x), x), p, q)
+    return ifelse(value(x) < 0, y * convert(typeof(value(x)), NaN), ifelse(zero_ & (P >= Q), zero(y), y))
+end
+# x^b of a positive x with a number or series b.
+@inline _math_pow(x, b) = _math_exp(b * fast_log(x))
+@inline _math_pow(x::Taylor, b::AbstractFloat) = power_series(x, b, _math_pow(value(x), b))
+@inline _math_pow(x::Taylor, b::Integer) = _math_pow(x, convert(typeof(value(x)), b))
+# x^b of an x ≥ 0 that may be zero, b ≥ 0: 0^0 = 1, and 0 with every derivative zero otherwise; NaN for x < 0.
+@inline function _math_pow0(x, b)
+    zero_ = iszero(value(x))
+    y = _math_pow(ifelse(zero_, one(x), x), b)
+    at0 = zero(y) + ifelse(iszero(value(b)), 1, 0)
+    return ifelse(value(x) < 0, y * convert(typeof(value(x)), NaN), ifelse(zero_, at0, y))
+end
+# x^k for an integer k ≥ 0 known only at run time; x^0 = 1.
+@inline function _math_ipow(x, k::Int)
+    y = one(x)
+    for _ in 1:k
+        y = y * x
+    end
+    return y
+end
+
+# Polynomials and Legendre series over a tuple of coefficients, evaluated on a univariate series and composed
+# once (`_scan_through`).
+@inline _math_poly(x, c::NTuple{N, Real}) where {N} = _scan_through(@inline(u -> _m06_poly(c, u)), x)
+@inline _math_poly2(x, y, c::NTuple{N, Tuple}) where {N} = _m06_poly(ntuple(i -> _math_poly(y, c[i]), Val(N)), x)
+# Σ c_k P_k(x) with (k + 1)P_{k+1} = (2k + 1)x P_k − k P_{k−1} (DLMF 18.9.2). The c_k may be series.
+@inline function _math_legendre_sum(x, c::NTuple{N, Any}) where {N}
+    isone(N) && return c[1] + zero(x)
+    p, q = one(x), x
+    s = c[1] + c[2] * x
+    for k in 1:(N - 2)
+        p, q = q, ((2 * k + 1) * (x * q) - k * p) / (k + 1)
+        s += c[k + 2] * q
+    end
+    return s
+end
+@inline _math_legendre(x, c::NTuple{N, Real}) where {N} = _scan_through(@inline(u -> _math_legendre_sum(u, c)), x)
+@inline _math_legendre2(x, y, c::NTuple{N, Tuple}) where {N} = _math_legendre_sum(x, ntuple(i -> _math_legendre(y, c[i]), Val(N)))
+
+# Σ_k g(a_k, b_k, …) over tuples of one length.
+@inline function _math_sum(g::G, a::NTuple{N, Any}, rest::Vararg{NTuple{N, Any}, M}) where {G, N, M}
+    s = g(a[1], ntuple(i -> rest[i][1], Val(M))...)
+    for k in 2:N
+        s += g(a[k], ntuple(i -> rest[i][k], Val(M))...)
+    end
+    return s
+end
+
+# --- implicit and integral quantities ---------------------------------------------------------------------------
+
+# The zero in v of h(v, x...), between lo and hi, of which there is exactly one and a simple one. The value is
+# found in plain arithmetic; the series follows from K steps v ← v − h(v, x...)/h_v with the derivative h_v at
+# the value, each of which makes one more order right.
+@inline function _math_root(h::H, lo, hi, x::Vararg{Any, M}) where {H, M}
+    v0 = _math_root_value(h, float(value(lo)), float(value(hi)), map(value, x)...)
+    return _math_root_series(h, v0, _math_zero(x...), x...)
+end
+@inline _math_zero() = false
+@inline _math_zero(x) = zero(x)
+@inline _math_zero(x, y::Vararg{Any, M}) where {M} = zero(x) + _math_zero(y...)
+@inline _math_root_series(h::H, v0, ::Real, x::Vararg{Any, M}) where {H, M} = v0
+@inline function _math_root_series(h::H, v0, z::Taylor{N, K}, x::Vararg{Any, M}) where {H, N, K, M}
+    r = inv(_math_slope(h, v0, map(value, x)...)[2])
+    v = z + v0
+    for _ in 1:K
+        v -= h(v, x...) * r
+    end
+    return v
+end
+# h and its derivative in v at the number v.
+@inline function _math_slope(h::H, v::R, x::Vararg{Any, M}) where {H, R, M}
+    c = h(variable(Val(1), Val(1), Val(1), v), x...).c
+    return c[1], c[2]
+end
+
+# Newton's method kept inside a bracket [a, b] that shrinks with every step, bisection where a step leaves it. An
+# infinite bound is replaced by a point beyond the zero, found by doubling the distance. NaN where no sign change
+# is found.
+@noinline function _math_root_value(h::H, lo::R, hi::R, x::Vararg{Any, M}) where {H, R, M}
+    a = isfinite(lo) ? lo : isfinite(hi) ? hi - 1 : -one(R)
+    b = isfinite(hi) ? hi : a + 1
+    ha, hb = h(a, x...), h(b, x...)
+    for _ in 1:2000
+        # A bound at which h is not a number has the sign opposite to the other's.
+        sign(ha) == sign(hb) || break
+        isfinite(lo) & isfinite(hi) && return convert(R, NaN)
+        w = 2 * (b - a)
+        isfinite(hi) || (b = a + w; hb = h(b, x...))
+        isfinite(lo) || (a = b - w; ha = h(a, x...))
+    end
+    iszero(ha) && return a
+    iszero(hb) && return b
+    sb = isnan(hb) ? -sign(ha) : sign(hb)
+    v = (a + b) / 2
+    for _ in 1:(4 * precision(R))
+        hv, slope = _math_slope(h, v, x...)
+        iszero(hv) && return v
+        sign(hv) == sb ? (b = v) : (a = v)
+        w = v - hv / slope
+        w = a < w < b ? w : (a + b) / 2
+        done = abs(w - v) <= 2 * eps(R) * abs(v)
+        v = w
+        done && return v
+    end
+    return v
+end
+
+# ∫ g(v) dv from lo to hi by the trapezoidal rule in t after a substitution v(t) that takes the ends to t = ∓∞
+# with a doubly exponential decay of dv/dt: v = lo + (hi − lo)/(1 + exp(−π·sinh t)) between finite ends,
+# v = lo + exp((π/2)·sinh t) and v = sinh((π/2)·sinh t) for infinite ones. It converges fast for a g that is
+# analytic between the ends, with integrable singularities at them. The ends may be series.
+@inline _math_integral_step(::Type{R}) where {R} = 5 / convert(R, precision(R))
+@inline _math_integral_range(::Type{R}) where {R} = asinh(convert(R, precision(R)) / 3)
+@noinline function _math_integral(g::G, lo, hi) where {G}
+    R = float(typeof(value(lo) + value(hi)))
+    h = _math_integral_step(R)
+    n = ceil(Int, _math_integral_range(R) / h)
+    s = _math_integrand(g, lo, hi, zero(R))
+    for k in 1:n
+        s += _math_integrand(g, lo, hi, k * h) + _math_integrand(g, lo, hi, -k * h)
+    end
+    return s * h
+end
+# g(v(t))·v′(t).
+@inline function _math_integrand(g::G, lo, hi, t::R) where {G, R}
+    p = convert(R, π)
+    if isfinite(value(lo)) & isfinite(value(hi))
+        e = exp(-p * sinh(t))
+        u = inv(1 + e)
+        w = hi - lo
+        return g(lo + w * u) * (w * ((p * cosh(t)) * (u * (e * u))))
+    elseif isfinite(value(lo))
+        e = exp(p / 2 * sinh(t))
+        return g(lo + zero(hi) + e) * ((p / 2 * cosh(t)) * e)
+    elseif isfinite(value(hi))
+        e = exp(p / 2 * sinh(t))
+        return g(zero(lo) + hi - e) * ((p / 2 * cosh(t)) * e)
+    else
+        q = p / 2 * sinh(t)
+        return g(zero(lo) + zero(hi) + sinh(q)) * ((p / 2 * cosh(t)) * cosh(q))
+    end
+end
