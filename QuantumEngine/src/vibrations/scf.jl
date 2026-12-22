@@ -3,8 +3,8 @@
 """
     hessian(ev::Evaluator{T}, mol::Molecule; response_tol = 1e-8, response_maxiter = 50, dipole::Bool = true) -> HessianResult{T}
 
-The nuclear Hessian of the Hartree–Fock or Kohn–Sham energy of `ev` at `mol` (restricted for a singlet,
-unrestricted otherwise), in a solvent for a [`WithSolvation`](@ref QuantumEngine.SCF.WithSolvation)
+The nuclear Hessian of the Hartree–Fock or Kohn–Sham energy of `ev` at `mol` (unrestricted for
+an open shell and where `ev` asks for it, restricted otherwise), in a solvent for a [`WithSolvation`](@ref QuantumEngine.SCF.WithSolvation)
 method, with its energy, gradient and atomic polar tensor, by implicit
 differentiation of the converged SCF. The basis set and the method are built on `mol` as `ev(mol)`
 builds them, and the SCF runs from the default guess with `ev.options`. With `P` the total density,

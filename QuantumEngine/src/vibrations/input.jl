@@ -214,13 +214,14 @@ The vibrational frequencies of the input file `path`, for the run modes `freq` a
 for `optfreq`, at the minimum found by a [`RICOptimizer`](@ref QuantumEngine.Geometry.RICOptimizer)
 under the oracle's settings (largest gradient component below `5e-4`, at most `max_iterations` steps, the
 oracle's stopping rule, the input's constraints); its harmonic analysis ([`analyze`](@ref)) with the
-average atomic weights the oracle uses; the thermochemistry ([`thermochemistry`](@ref)) at the input's
+standard atomic weights; the thermochemistry ([`thermochemistry`](@ref)) at the input's
 `temperature`, `pressure` and `symmetry_number`; and the infrared intensities ([`ir_intensities`](@ref)).
 The SCF of the Hessian converges to `1e-10` of the energy, as the oracle's displaced SCFs do, whatever
 the input's `scf_convergence`. The result is a named tuple of the [`HessianResult`](@ref),
 [`VibrationalAnalysis`](@ref), [`Thermochemistry`](@ref) and the intensities in km/mol.
 Hartree–Fock and Kohn–Sham methods run, with and without density fitting; an input of a double hybrid or MP2
-throws `NotImplemented`.
+throws `NotImplemented`. The rigid motions of the molecule are projected out also when the input holds point charges, which fix it
+in place; `analyze(r.hessian, mol; project = false)` keeps them.
 
 The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): for
 `optfreq` the oracle's `[OPT]` line of each optimization step, then, for both modes, the tables of

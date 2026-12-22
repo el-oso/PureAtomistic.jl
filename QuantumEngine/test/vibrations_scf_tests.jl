@@ -643,6 +643,29 @@ end
     @test_throws "scf: no exchange-correlation slot 0" QuantumEngine.SCF._on_slot(identity, (), 0, 1)
 end
 
+# A word's Hessian is that of its functional where the finite-difference items above check the functional: an unrestricted
+# hybrid with fitted exchange, a restricted meta-GGA and an unrestricted GGA in a solvent. The unrestricted meta-GGA is
+# checked here against finite differences along one direction.
+@testitem "scf hessian: words of every kind" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck, SolvatedGradients] begin
+    using QuantumEngine.Vibrations: hessian
+    using QuantumEngine.SCF: SCFOptions, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RIJK, WithSolvation
+    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine: build_basis
+    opts = SCFOptions(; energy_tol = 1.0e-10)
+    h2, h3 = Fixtures.h2_rhf_sto3g_min(), Fixtures.h3_ts_guess()
+    solvent = SolvatedGradients.options(; switching = :iswig)
+    for (name, mol, jk, o) in ((:pbe0, h3, RIJK(build_basis(h3, "sto-3g")), nothing), (:tpss, h2, PackedJK(), nothing), (:pbe, h3, PackedJK(), solvent))
+        wrap(m) = isnothing(o) ? m : WithSolvation(m, o)
+        word = KohnShamWord(findfirst(==(Val(name)), KOHN_SHAM_WORDS), jk)
+        spec = KohnSham(resolve_functional(Val(name), Float64), jk)
+        a, b = map(m -> hessian(Evaluator(wrap(m), "sto-3g"; aux_basis = "sto-3g", scf_options = opts), mol), (word, spec))
+        println("word ", name, ": largest difference ", maximum(abs, a.hessian - b.hessian))
+        @test all(isapprox.(a.hessian, b.hessian; rtol = 8eps(), atol = 1.0e-13)) && all(isapprox.(a.apt, b.apt; rtol = 8eps(), atol = 1.0e-13))
+    end
+    SCFHessianCheck.check_direction(h3; name = :tpss)
+end
+
 @testitem "scf hessian: word from input, water pbe" tags = [:checks] setup = [OracleHarness, FDHessian] begin
     using QuantumEngine.Vibrations: freq_from_input, analyze
     using QuantumEngine.SCF: SCFOptions, KohnSham, PackedJK

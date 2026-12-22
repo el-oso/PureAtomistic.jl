@@ -21,7 +21,7 @@ thermochemistry and infrared intensities.
   4e-5 cm⁻¹ in a frequency at a cutoff of 1e-7, and at the default 1e-10, where
   rounding hides it, the two together reach 1.1e-6 Ha/bohr², 1.1e-3 cm⁻¹ and 2.9e-8 e in the polar tensor; the fit
   itself moves the frequencies by 0.02 to 0.19 cm⁻¹.
-- Every error of the module starts with `vibrations:`.
+- The argument errors of the module start with `vibrations:`; those of the SCF, the gradient and the optimization it runs keep their own prefix.
 
 ## The oracle's vibrations code
 
@@ -34,7 +34,7 @@ numbers are of that commit.
 | `vibrations/hessian.rs:63-94` | Central difference `(G(R+h) − G(R−h)) / 2h` by rows (forward with `--forward-hessian`, `:63-78`) | Not needed (AD); `test/fd_hessian.jl` keeps a central difference as the test oracle |
 | `vibrations/hessian.rs:53` | The `6N` displaced gradients run in parallel (rayon, one row per task) | Not needed (AD) |
 | `vibrations/hessian.rs:134-140` | Each displaced SCF at `conv_tol = 1e-10`, started from the reference density | Not needed (AD) |
-| `vibrations/hessian.rs:104-111` | Symmetrization `(H + Hᵀ)/2` | Ported: `hessian` symmetrizes after checking the asymmetry |
+| `vibrations/hessian.rs:104-111` | Symmetrization `(H + Hᵀ)/2` | Ported; the Hessian of a generic evaluator is checked for asymmetry first |
 | `vibrations/hessian.rs:20-31`, `runners/mod.rs:56-62` | `--analytical-hessian` calls `src/hessian/`; `--forward-hessian` | `src/hessian/` is not ported; the flags have no counterpart |
 | `vibrations/mod.rs:33-35` | Masses from `units.rs` standard atomic weights | Ported with `average_masses = true`; the default is the most abundant isotope |
 | `vibrations/mod.rs:38-49` | Mass weighting `H_ij / √(m_i m_j)` | Ported (`_mass_weight!`) |
@@ -202,7 +202,7 @@ from the converged SCF. Speed-up is oracle / QuantumEngine.
 | Benzene RHF/6-31G | 4 | ≥ 14 800 s (derived) | 125.2 s | ≥ 118 (derived lower bound) | not run |
 
 The oracle has no benzene `hessian_total` cell; the benzene row is a derived lower bound, not a
-measured cell, and is not counted among the gated cells (user ruling of 2026-12-21). Its
+measured cell, and is not counted among the gated cells. Its
 derivation: the oracle's Hessian of 12 atoms is the central difference of the gradient along each
 of the `3N = 36` coordinates, two displaced points each, so 72 gradients, each after its own SCF.
 One oracle `g_total` call of benzene RHF/6-31G, recorded in Gradients (no cached cell), takes

@@ -23,7 +23,8 @@ rotations about the principal axes through the center of mass: 3 rotations, 2 fo
 (`_islinear` with `linear_tol`; the rotation about the molecular axis is dropped), none for one
 atom. Of the eigenpairs of `K`, the `3N − 6` (`3N − 5`, `0`) that overlap least with `D` are the
 vibrations, in ascending order of eigenvalue, and the eigenvalues of the others are
-`tr_eigenvalues`; with `project = false` every eigenpair is a mode and `tr_eigenvalues` is empty.
+`tr_eigenvalues`; with `project = false` every eigenpair is a mode and `tr_eigenvalues` is empty. External point charges hold a
+molecule in place, so its rigid motions then have frequencies of their own, which the projection takes out.
 
 A mode's frequency is `sign(λ) √|λ| FREQ_CM1` cm⁻¹ (negative for an imaginary mode); its column of
 `modes` is the mass-weighted unit vector `q`, signed so that its component of largest magnitude
