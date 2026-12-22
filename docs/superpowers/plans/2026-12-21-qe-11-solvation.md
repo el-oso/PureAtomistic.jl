@@ -212,6 +212,8 @@ Task 0: complete (2026-12-22; a413d4279, 8b30cc9cd, 760c94d25): the record, the 
 - [ ] **Step 1:** `_InputPlan` gains the `SolvationOptions`; `_stage_leaf` wraps every method in `WithSolvation` (empty by default, so no new method types per option); the refusal in `_check_input_built` stays for `smd` until Task 7. `SolvationSpec` gains `switching` (keyword `pcm_switching none|iswig`, new). The log prints `Solv Energy:` in the oracle's format (`runners/context.rs:49`). Tests: `"solvation input: pcm"` (`==` to the library call), errors, the oracle's defaults.
 - [ ] **Step 2 (after Task 4):** `gradient_from_input`, `optimize_from_input` and `neb_from_input` pass the solvation through; frequency inputs refuse until Task 8. Test on H2/STO-3G each. Push `Read solvation input`.
 
+Task 5: complete (2026-12-22; adb3b0321). MP2 and the double hybrids run in a solvent by the PTE scheme, as the oracle does; they have no gradient. The scan, the input items (checks included) and the review are done; the task has no cells.
+
 ### Task 6: Solvent descriptors, surface areas and their gradient
 
 **Files:** `data/solvents/solvents.txt`, `src/input/solvents.jl`, `src/solvation/smd.jl`, `test/solvation_smd_tests.jl`.
@@ -245,6 +247,21 @@ Task 0: complete (2026-12-22; a413d4279, 8b30cc9cd, 760c94d25): the record, the 
   - fixed-density second derivative: `G^{xy} = q·V^{xy} + (1/2f) qᵀ A^{xy} q − (1/f) (f V^x + A^x q)ᵀ A⁻¹ (f V^y + A^y q)`.
 
   The rest of step 08's assembly holds unchanged with the solvated `F`, `F^x` and `G`; the dipole derivative gains no term of its own. `A^x`, `A^{xy}` and, for `:iswig`, the derivatives of `F_i` by second-order PureTaylor numbers on the per-pair functions; `V^{xy}` and `E^x` by the same generic Hermite kernels step 03's `nuclear_attraction_hessian!` uses, with the points as centers carried by their atoms.
+
+**Design note (2026-12-22, before the code).** Notation of the equations above; point `i` sits on the sphere of atom `b(i)` and moves with it, `x`, `y` are nuclear coordinates, `∂` acts at a fixed density matrix `P` with moving basis functions.
+
+1. *Fixed-density Hessian.* `G(P)` is the value at its stationary point of `L(q) = q·V + qᵀA q/(2f)`. With `w^x = V^x + A^x q/f` (`n` points × `3N`) and `A q^x = −f w^x`:
+   `G^{xy} = q·V^{xy} + qᵀA^{xy} q/(2f) + w^x·q^y`.
+   This is the form above, since `q^y = −f A⁻¹ w^y`. It asks nothing of the sign of `A`, so it holds for the indefinite hard matrix.
+   - `V^x`: nuclei and external charges in closed form (a nucleus and a point of its own atom keep their distance; external charges stay). Electrons: `potential_derivative!(dV, bs, P, points, ws)`, `−tr(P ∂E_i)` along the center of each basis function for each point, by the Hermite pair densities of `potential_gradient!` with the point index kept; the derivative along `s_i` is minus their sum, and goes to atom `b(i)`.
+   - `A^x q`: the pair function of `_pair_derivative`, accumulated per point and atom. `A^{xy}`: its second-order PureTaylor series, a `3 × 3` block per pair of points of different atoms. `:iswig` adds the diagonal `A_ii = ζ_i √(2/π)/F_i`, with `1/F_i = exp(−Σ_J ln f_J)`: its derivatives need `(ln f_J)'` and `(ln f_J)''` alone.
+   - `q·V^{xy}`, electrons: `−Σ_i q_i tr(P ∂²E_i)`. The points of one atom `c` are summed first, in plain floats: `W^c_t = Σ_{i on c} q_i R_t(P_c − s_i)` up to order `L + 2`. The contraction then runs once per pair and atom `c` over second-order Taylor numbers in the two basis centers, and the rows of `c` follow from translation (`_add_translated!`). The cost is that of one `potential!` with two more Hermite orders plus `natom` small contractions per pair, not `natom²` passes over the points.
+2. *First-order Fock matrix at a fixed density.* `F^x += −Σ_i (q^x_i E_i + q_i ∂E_i)`, the same for each spin. The first part is `potential_fock!` with the charges `q^x`, all right-hand sides solved in one block with the stored factor. The second is the matrix form of the same `W^c_t` sums (order `L + 1`, first-order Taylor numbers). Both are added in `_perturbed!` to the coordinate block step 08 asks for, so `tr(F^x P^y)` and the derivative of the energy-weighted density need no change. The overlap terms and the polar tensor gain nothing.
+3. *Response operator.* For a first-order density `D`: `V_i[D] = −tr(D E_i)`, `A q̃ = −f V[D]`, `G[D] = −Σ_i q̃_i E_i`. This is `solvation_response!`, which exists and is tested. It is added to the Coulomb part of each spin's slice in the block application of `ResponseWorkspace`, whose constructor learns `SolvationBuilder` and passes everything else to the inner builder, so HF, KS and the RI paths share one method. With the integrals in core a slice costs two matrix–vector products and one solve.
+4. *Hard cavity.* The Hessian is that of a fixed set of points, as the gradient is. The points that appear or vanish are not in it; the manual says so and names `:iswig` for frequencies.
+5. *Tests.* Finite differences of functions already in main, each at a frozen density matrix: `G^{xy}` against `solvation_gradient!`, the first-order Fock matrix against `solvation_fock!`; the total against the solvated gradient of the evaluator, for both cavities (the hard one with its set of points asserted constant), RHF, UHF and LDA. Also: rows sum to zero under translation, symmetry, the gas limit, and the captured frequencies of `water_rhf_sto3g_pcm_freq` within 1 cm⁻¹.
+6. *Files.* `src/integrals/potential_derivatives.jl` (the three contractions), `src/solvation/hessian.jl` (items 1 and 2), two methods in `src/scf/response.jl` and one in `src/vibrations/scf.jl` in place of the refusal.
+7. *Proposed change of scope.* `surface_area_hessian!` moves to Task 7. It is used only by the SMD surface term, whose surface tensions wait for the paper; until then it would be code without a caller.
 
 - [ ] **Step 1: Failing tests** (H2 and water, STO-3G, both cavities; the hard one with its point set asserted constant over the displacements):
   - `"solvation hessian: response operator"`: `G[D]` equals the change of the solvent Fock matrix from `P` to `P + D`, exact to rounding, since the term is linear.
