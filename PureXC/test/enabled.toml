@@ -65,4 +65,5 @@ items = [
     "array layer on OffsetArray and view inputs",
     "spin symmetry: GGA",
     "Aqua",
+    "mutation entries: each find occurs exactly once",
 ]

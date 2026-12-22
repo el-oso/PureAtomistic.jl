@@ -9,6 +9,7 @@
 "../PureTaylor/src/arith.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl"]
 "../PureTaylor/src/loops.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl"]
 "src/array.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "mgga_tests.jl", "mgga_array_tests.jl", "mgga_array_alloc_tests.jl"]
+"src/codegen.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "mgga_tests.jl", "mgga_array_tests.jl", "mgga_array_alloc_tests.jl", "double_hybrid_tests.jl", "hybrid_tests.jl", "per_entry_tests.jl", "driver_tests.jl", "blyp_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
 "src/composite.jl" = ["double_hybrid_tests.jl", "hybrid_tests.jl", "per_entry_tests.jl"]
 "src/driver.jl" = ["driver_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
@@ -238,15 +239,15 @@ expect = "reference values of the LDA functionals|reference values of the VWN fu
 [[mutation]]
 name = "pbe-x-kappa"
 file = "src/gga/pbe_x.jl"
-find = '_pbe_x_params(::Type) = (0.804, 0.2195149727645171)'
-replace = '_pbe_x_params(::Type) = (0.814, 0.2195149727645171)'
+find = '_pbe_x_params(::Type{T}) where {T} = (0.804, 0.2195149727645171)'
+replace = '_pbe_x_params(::Type{T}) where {T} = (0.814, 0.2195149727645171)'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
 name = "pbe-x-mu"
 file = "src/gga/pbe_x.jl"
-find = '_pbe_x_params(::Type) = (0.804, 0.2195149727645171)'
-replace = '_pbe_x_params(::Type) = (0.804, 0.2295149727645171)'
+find = '_pbe_x_params(::Type{T}) where {T} = (0.804, 0.2195149727645171)'
+replace = '_pbe_x_params(::Type{T}) where {T} = (0.804, 0.2295149727645171)'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
@@ -370,16 +371,16 @@ expect = "pbe_x cut-off and per-channel rule"
 
 [[mutation]]
 name = "pbe-x-merge-beta-index"
-file = "src/gga/pbe_x.jl"
+file = "src/codegen.jl"
 find = ':(b[$(pos[(α[2], α[5])])])'
 replace = ':(b[$(pos[(α[5], α[2])])])'
 expect = "pbe_x cut-off and per-channel rule"
 
 [[mutation]]
 name = "pbe-x-merge-mixed"
-file = "src/gga/pbe_x.jl"
-find = 'elseif α[1] == α[3] == α[4] == 0'
-replace = 'elseif α[1] == α[3] == 0'
+file = "src/codegen.jl"
+find = 'elseif all(iszero, (α[1], α[3], α[4]))'
+replace = 'elseif all(iszero, (α[1], α[3]))'
 expect = "pbe_x polarized entries that couple the channels are zero"
 
 # The dense stores of pbe_x, b88_x and mpw91_x go round robin over the fields; stored field by
@@ -423,7 +424,7 @@ expect = "array loop vectorizes"
 
 [[mutation]]
 name = "pbe-x-embed-mask"
-file = "src/gga/pbe_x.jl"
+file = "src/codegen.jl"
 find = '| (isodd(M >> 1) ? 1 << (j - 1) : 0)'
 replace = '| (isodd(M >> 1) ? 1 << (j - 2) : 0)'
 expect = "reference values of the PBE functionals"
@@ -538,8 +539,16 @@ expect = "Thresholds and their Float32 defaults"
 [[mutation]]
 name = "sigma-ab-bound-check"
 file = "src/validate.jl"
-find = 'abs(ab) > sqrt(aa) * sqrt(bb) * (1 + 8 * eps(S))'
-replace = 'abs(ab) > sqrt(aa) * sqrt(bb) * (1 + 32 * eps(S))'
+find = '''
+    _check_nonnegative(σ[3], :σββ)
+    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
+    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    abs(ab) > sqrt(aa) * sqrt(bb) * (1 + 8 * eps(S))'''
+replace = '''
+    _check_nonnegative(σ[3], :σββ)
+    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
+    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    abs(ab) > sqrt(aa) * sqrt(bb) * (1 + 32 * eps(S))'''
 expect = "the σαβ bound"
 
 [[mutation]]
@@ -554,14 +563,22 @@ expect = "the input predicate agrees with the input checks"
 
 [[mutation]]
 name = "layout-field-order"
-file = "src/driver.jl"
-find = 'for j in 1:K, a in j:-1:0'
-replace = 'for j in 1:K, a in 0:j'
+file = "src/codegen.jl"
+find = '''
+    for j in 1:K, a in j:-1:0
+        b = j - a
+        b > 0 && iszero(nσ) && continue
+'''
+replace = '''
+    for j in 1:K, a in 0:j
+        b = j - a
+        b > 0 && iszero(nσ) && continue
+'''
 expect = "field names and restricted values|polarized layout"
 
 [[mutation]]
 name = "layout-multiset-order"
-file = "src/driver.jl"
+file = "src/codegen.jl"
 find = 'if isempty(r) || r[1] >= i]'
 replace = 'if isempty(r) || r[1] <= i]'
 expect = "polarized layout"
@@ -572,22 +589,22 @@ expect = "polarized layout"
 [[mutation]]
 name = "derive-outlined-order"
 file = "src/driver.jl"
-find = 'K > 3 ? _derive_outlined('
-replace = 'K > 4 ? _derive_outlined('
+find = 'K > 3 ? _derive_outlined(f, Val(K), gρ, gσ, x, s)'
+replace = 'K > 4 ? _derive_outlined(f, Val(K), gρ, gσ, x, s)'
 expect = "derivatives above order 3 are one method shared by the callers"
 
 [[mutation]]
 name = "derive-inlined-order"
 file = "src/driver.jl"
-find = 'K > 3 ? _derive_default_outlined('
-replace = 'K > 2 ? _derive_default_outlined('
+find = 'K > 3 ? _derive_default_outlined(f, Val(K), gρ, gσ, x, s)'
+replace = 'K > 2 ? _derive_default_outlined(f, Val(K), gρ, gσ, x, s)'
 expect = "derivatives above order 3 are one method shared by the callers"
 
 [[mutation]]
 name = "derive-outlined-inlined"
 file = "src/driver.jl"
-find = '@noinline _derive_outlined('
-replace = '@inline _derive_outlined('
+find = '@noinline _derive_outlined(f, ::Val{K}, gρ::Val, gσ::Val, x::'
+replace = '@inline _derive_outlined(f, ::Val{K}, gρ::Val, gσ::Val, x::'
 expect = "derivatives above order 3 are one method shared by the callers"
 
 # The change of variables to (n, ζ) of the polarized correlations: the series of ζ = (n_α − n_β)/n_r in
@@ -634,7 +651,7 @@ expect = "reference values of the PBE functionals|PBE functionals agree with Big
 
 [[mutation]]
 name = "pbe-c-mu-series-binomial"
-file = "src/gga/pbe_c.jl"
+file = "src/codegen.jl"
 find = 'c = binom(1 - α[2], α[1] - l)'
 replace = 'c = binom(2 - α[2], α[1] - l)'
 expect = "reference values of the PBE functionals|PBE functionals agree with BigFloat"
@@ -1193,8 +1210,8 @@ expect = "VWN h\\(p\\) above the series cut|VWN functionals agree with BigFloat"
 [[mutation]]
 name = "b88-x-beta"
 file = "src/gga/b88_x.jl"
-find = '_b88_x_beta(::Type) = 0.0042'
-replace = '_b88_x_beta(::Type) = 0.0043'
+find = '_b88_x_beta(::Type{T}) where {T} = 0.0042'
+replace = '_b88_x_beta(::Type{T}) where {T} = 0.0043'
 expect = "reference values of b88_x"
 
 [[mutation]]
@@ -1240,7 +1257,7 @@ expect = "b88_x h\\(y\\) against BigFloat"
 
 [[mutation]]
 name = "b88-x-h-recurrence"
-file = "src/gga/b88_x.jl"
+file = "src/codegen.jl"
 find = '$(T((2j + 1)^2)) * $(c[j + 1])'
 replace = '$(T((2j + 1)^2 + 1)) * $(c[j + 1])'
 expect = "b88_x h\\(y\\) against BigFloat"
@@ -1250,8 +1267,8 @@ expect = "b88_x h\\(y\\) against BigFloat"
 [[mutation]]
 name = "lyp-c-a"
 file = "src/gga/lyp_c.jl"
-find = '_lyp_c_params(::Type) = (0.04918,'
-replace = '_lyp_c_params(::Type) = (0.04928,'
+find = '_lyp_c_params(::Type{T}) where {T} = (0.04918,'
+replace = '_lyp_c_params(::Type{T}) where {T} = (0.04928,'
 expect = "reference values of lyp_c"
 
 [[mutation]]
@@ -1470,8 +1487,8 @@ expect = "b2plyp fractions"
 [[mutation]]
 name = "xc-pt2-widened"
 file = "src/composite.jl"
-find = "_widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)"
-replace = "_widened(t[2], S)), xc.terms); exx = xc.exx)"
+find = 'exx = xc.exx, pt2 = xc.pt2, nlc = xc.nlc)'
+replace = 'exx = xc.exx, nlc = xc.nlc)'
 expect = "b2plyp number type"
 
 # The measured `_float32_max_order` of an XC of b88_x and lyp_c.
@@ -1479,8 +1496,8 @@ expect = "b2plyp number type"
 [[mutation]]
 name = "b2plyp-float32-order"
 file = "src/composite.jl"
-find = "Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1"
-replace = "Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 2"
+find = 'Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER_ONE'
+replace = 'Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 2'
 expect = "b2plyp\\(Float32\\) stays Float32"
 
 # DSD-PBEP86 and mPW2PLYP: the weights 1 − a_x and c_C of (E2) of
@@ -1542,8 +1559,8 @@ expect = "mpw2plyp reference values|dsd_pbep86 and mpw2plyp weights and fraction
 [[mutation]]
 name = "mpw2plyp-float32-order"
 file = "src/composite.jl"
-find = "Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1"
-replace = "Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 0"
+find = 'Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER_ONE'
+replace = 'Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER'
 expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
 
 # The measured `_float32_max_order` of an XC of pbe_x and p86_c.
@@ -1551,15 +1568,15 @@ expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
 [[mutation]]
 name = "dsd-float32-order"
 file = "src/composite.jl"
-find = "Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 1"
-replace = "Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 0"
+find = 'Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = _XC_FLOAT32_ORDER_ONE'
+replace = 'Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = _XC_FLOAT32_ORDER'
 expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
 
 # The σ fields of an LDA term in a GGA-family XC are exact zeros.
 
 [[mutation]]
 name = "xc-lda-term-sigma-zero"
-file = "src/composite.jl"
+file = "src/codegen.jl"
 find = 'z = :(zero(typeof(r.e)))'
 replace = 'z = :(one(typeof(r.e)))'
 expect = "mixed-family layout|PerEntry: the σ entries of an LDA term in a GGA sum"
@@ -1722,50 +1739,50 @@ expect = "PZ81 ζ-factor kept at u± = ε_ζ"
 [[mutation]]
 name = "p86-a"
 file = "src/gga/p86_c.jl"
-find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
-replace = '_p86_params(::Type) = (0.001668, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+find = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type{T}) where {T} = (0.001668, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
 expect = "reference values of p86_c|P86 constants"
 
 [[mutation]]
 name = "p86-b"
 file = "src/gga/p86_c.jl"
-find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
-replace = '_p86_params(::Type) = (0.001667, 0.002569, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+find = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002569, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
 expect = "reference values of p86_c|P86 constants"
 
 [[mutation]]
 name = "p86-alpha"
 file = "src/gga/p86_c.jl"
-find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
-replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023267, 7.389e-6, 8.723, 0.472, 0.19195)'
+find = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023267, 7.389e-6, 8.723, 0.472, 0.19195)'
 expect = "reference values of p86_c|P86 constants"
 
 [[mutation]]
 name = "p86-beta"
 file = "src/gga/p86_c.jl"
-find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
-replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.388e-6, 8.723, 0.472, 0.19195)'
+find = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.388e-6, 8.723, 0.472, 0.19195)'
 expect = "reference values of p86_c|P86 constants"
 
 [[mutation]]
 name = "p86-gamma"
 file = "src/gga/p86_c.jl"
-find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
-replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.724, 0.472, 0.19195)'
+find = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.724, 0.472, 0.19195)'
 expect = "reference values of p86_c|P86 constants"
 
 [[mutation]]
 name = "p86-delta"
 file = "src/gga/p86_c.jl"
-find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
-replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.473, 0.19195)'
+find = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.473, 0.19195)'
 expect = "reference values of p86_c|P86 constants"
 
 [[mutation]]
 name = "p86-ftilde"
 file = "src/gga/p86_c.jl"
-find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
-replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19196)'
+find = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19196)'
 expect = "reference values of p86_c|P86 constants"
 
 [[mutation]]
@@ -2220,36 +2237,36 @@ expect = "tpss_x domain limits"
 [[mutation]]
 name = "tpss-c-c0"
 file = "src/mgga/tpss_c.jl"
-find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
-replace = '_tpss_c_params(::Type) = (2.8, (0.54, 0.87, 0.5, 2.26))'
+find = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.54, 0.87, 0.5, 2.26))'
 expect = "tpss_c reference rows"
 
 [[mutation]]
 name = "tpss-c-c1"
 file = "src/mgga/tpss_c.jl"
-find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
-replace = '_tpss_c_params(::Type) = (2.8, (0.53, 0.88, 0.5, 2.26))'
+find = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.88, 0.5, 2.26))'
 expect = "tpss_c reference rows"
 
 [[mutation]]
 name = "tpss-c-c2"
 file = "src/mgga/tpss_c.jl"
-find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
-replace = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.51, 2.26))'
+find = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.51, 2.26))'
 expect = "tpss_c reference rows"
 
 [[mutation]]
 name = "tpss-c-c3"
 file = "src/mgga/tpss_c.jl"
-find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
-replace = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.27))'
+find = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.5, 2.27))'
 expect = "tpss_c reference rows"
 
 [[mutation]]
 name = "tpss-c-d"
 file = "src/mgga/tpss_c.jl"
-find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
-replace = '_tpss_c_params(::Type) = (2.9, (0.53, 0.87, 0.5, 2.26))'
+find = '_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type{T}) where {T} = (2.9, (0.53, 0.87, 0.5, 2.26))'
 expect = "tpss_c reference rows"
 
 [[mutation]]
@@ -2334,8 +2351,18 @@ expect = "tpss_c form 7"
 [[mutation]]
 name = "tpss-c-form7-rule7-f"
 file = "src/lda/pw92.jl"
-find = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)'
-replace = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, zero(εζ))) * inv(c43 - 2)'
+find = '''
+    εm = _pw92_G(rsm, rm, pw.params[2])
+    dε1 = _pw92_G_difference(rs, r, rsm, rm, dx, pw.params[2])
+    c43 = _pw92_c43(R)
+    omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)
+'''
+replace = '''
+    εm = _pw92_G(rsm, rm, pw.params[2])
+    dε1 = _pw92_G_difference(rs, r, rsm, rm, dx, pw.params[2])
+    c43 = _pw92_c43(R)
+    omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, zero(εζ))) * inv(c43 - 2)
+'''
 expect = "tpss_c form 7"
 
 # Rule 7: the replacement is strict (u± == ε_ζ keeps the factor) and does not act in C.
@@ -3284,36 +3311,56 @@ expect = "m06l_c reference rows"
 [[mutation]]
 name = "m06l-c-gamma-exchanged"
 file = "src/mgga/m06_c.jl"
-find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
-replace = '    0.0031, 0.06, 0.00515088, 0.00304966, 1.0e-10,'
+find = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'''
+replace = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.0031, 0.06, 0.00515088, 0.00304966, 1.0e-10,'''
 expect = "m06l_c reference rows"
 
 [[mutation]]
 name = "m06l-c-alpha-exchanged"
 file = "src/mgga/m06_c.jl"
-find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
-replace = '    0.06, 0.0031, 0.00304966, 0.00515088, 1.0e-10,'
+find = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'''
+replace = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00304966, 0.00515088, 1.0e-10,'''
 expect = "m06l_c reference rows"
 
 [[mutation]]
 name = "m06l-c-gamma-ss"
 file = "src/mgga/m06_c.jl"
-find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
-replace = '    0.061, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
+find = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'''
+replace = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.061, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'''
 expect = "m06l_c reference rows"
 
 [[mutation]]
 name = "m06l-c-alpha-ab"
 file = "src/mgga/m06_c.jl"
-find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
-replace = '    0.06, 0.0031, 0.00515088, 0.00314966, 1.0e-10,'
+find = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'''
+replace = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00314966, 1.0e-10,'''
 expect = "m06l_c reference rows"
 
 [[mutation]]
 name = "m06l-c-cD"
 file = "src/mgga/m06_c.jl"
-find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
-replace = '    0.06, 0.0031, 0.00515088, 0.00304966, 2.0e-10,'
+find = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'''
+replace = '''
+    (0.3957626, -0.5614546, 0.01403963, 0.0009831442, -0.003577176, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00304966, 2.0e-10,'''
 expect = "m06l_c small-τ factor"
 
 [[mutation]]
@@ -3382,8 +3429,18 @@ expect = "m06l_c rules 1 to 5"
 [[mutation]]
 name = "m06l-c-rule6"
 file = "src/lda/pw92.jl"
-find = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)'
-replace = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, zero(εζ))) * inv(c43 - 2)'
+find = '''
+    εm = _pw92_G(rsm, rm, pw.params[2])
+    dε1 = _pw92_G_difference(rs, r, rsm, rm, dx, pw.params[2])
+    c43 = _pw92_c43(R)
+    omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)
+'''
+replace = '''
+    εm = _pw92_G(rsm, rm, pw.params[2])
+    dε1 = _pw92_G_difference(rs, r, rsm, rm, dx, pw.params[2])
+    c43 = _pw92_c43(R)
+    omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, zero(εζ))) * inv(c43 - 2)
+'''
 expect = "m06l_c rule 6"
 
 [[mutation]]
@@ -3396,15 +3453,39 @@ expect = "m06l_c reference rows"
 [[mutation]]
 name = "m06l-c-a3-log1p"
 file = "src/lda/pw92.jl"
-find = '    l = fast_log1p(u * -half)'
-replace = '    l = fast_log(1 + u * -half)'
+find = '''
+εζ)
+    R = typeof(value(n))
+    u = 2 * no / n
+    half, third = inv(convert(R, 2)), inv(convert(R, 3))
+    l = fast_log1p(u * -half)
+'''
+replace = '''
+εζ)
+    R = typeof(value(n))
+    u = 2 * no / n
+    half, third = inv(convert(R, 2)), inv(convert(R, 3))
+    l = fast_log(1 + u * -half)
+'''
 expect = "m06l_c uniform gas near full polarization"
 
 [[mutation]]
 name = "m06l-c-a3-expm1"
 file = "src/lda/pw92.jl"
-find = '    dx = rsm * fast_expm1(l * third)'
-replace = '    dx = rsm * (fast_exp(l * third) - 1)'
+find = '''
+    dx = rsm * fast_expm1(l * third)
+    r, rm = fast_sqrt(rs), fast_sqrt(rsm)
+    ε0 = _pw92_G(rs, r, pw.params[1])
+    ε1 = _pw92_G(rs, r, pw.params[2])
+    αc = -_pw92_G(rs, r, pw.params[3])
+    εm ='''
+replace = '''
+    dx = rsm * (fast_exp(l * third) - 1)
+    r, rm = fast_sqrt(rs), fast_sqrt(rsm)
+    ε0 = _pw92_G(rs, r, pw.params[1])
+    ε1 = _pw92_G(rs, r, pw.params[2])
+    αc = -_pw92_G(rs, r, pw.params[3])
+    εm ='''
 expect = "m06l_c uniform gas near full polarization"
 
 [[mutation]]
