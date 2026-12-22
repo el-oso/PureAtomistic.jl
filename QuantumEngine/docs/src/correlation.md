@@ -291,6 +291,18 @@ numbers are of that commit.
 | `gradients/mp2.rs:213` | A failed Z-vector solve is replaced by zeros | Differs: an error |
 | `gradients/mp2.rs:523-601` | The finite-difference fallback | Never reached for a closed shell |
 | `optimization/optimizer.rs:112-135` | The only caller of the MP2 gradient | Differs: `gradient_from_input` takes it too |
+| `optimization/optimizer.rs:112-136` | The gradient of a double hybrid: the Kohn–Sham gradient plus `c_mp2` times the function that computes the MP2 gradient, on the Kohn–Sham orbitals; an auxiliary set that does not load drops the correlation without a message | Defect: see below |
+| `runners/single_point.rs:232-251` | The PT2 energy of a double hybrid with one factor for both spin parts (0.27, 0.25 and 0.46 for B2PLYP, mPW2PLYP and DSD-PBEP86) | Differs: `(c_os, c_ss)` of the functional |
+
+### The oracle's double-hybrid gradient
+
+The orbital response of a double hybrid is that of its own Kohn–Sham matrix. The oracle's is the Hartree–Fock one on Kohn–Sham orbitals
+(`gradients/mp2.rs:193-214`): its matrix is `Δε + 4(ia|jb) − (ib|ja) − (ij|ab)`, with the full exchange and without an exchange-correlation
+kernel, and a solve that fails gives zeros. Its derivative terms (`gradients/mp2.rs:323-518`) are the one-electron, overlap and two-electron ones, the exchange
+part of the cross term again with the factor of Hartree–Fock, and the derivative of the exchange-correlation potential at fixed density is missing. So three kernel terms are absent and the
+exact-exchange fraction is wrong, besides the defects of its MP2 gradient. It is no reference for QuantumEngine; finite differences of QuantumEngine's own energy are.
+Because it calls one function for MP2 and for a double hybrid and that function reads nothing of the functional, its stored `g_mp2` cells are also its
+times for the PT2 part of a double-hybrid gradient. It does less work than the gradient needs.
 
 ### Captured post-HF runs
 
