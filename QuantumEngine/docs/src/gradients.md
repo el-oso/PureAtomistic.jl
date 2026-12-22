@@ -340,23 +340,22 @@ row in `bench/oracle_overrides.toml`:
   which reproduces QuantumEngine's Σg² within 3e-15 relative; the oracle's is lower by 3.4e-7 to 9.8e-7
   relative.
 
-Peak resident memory on the `g_total` rows. QuantumEngine: the arm process's peak since the row's group
-began, Julia's runtime and compiled code included (the runtime alone is 332 MiB, above). Oracle: the peak of
-the harness process that timed the row's build, read by `getrusage` after its last call and stored on the
-cached `g_total` line (`peak_rss_bytes`). All rows are water and O2, so none is a scaling row and the
-comparison is reported only.
+Peak resident memory of QuantumEngine on the `g_total` rows: the arm process's peak since the row's group
+began, Julia's runtime and compiled code included (the runtime alone is 332 MiB, above). All rows are water and O2, so none is a
+scaling row. The oracle's peak is not given: the stored value (`peak_rss_bytes`) is `ru_maxrss`, which on Linux a process takes over from
+the one that starts it, here the Julia process that ran the harness.
 
-| Case | Method | RI | QuantumEngine, 1 thread | QuantumEngine, 4 threads | Oracle, 1 thread | Oracle, 4 threads |
-|:-----|:-------|:---|------------------------:|-------------------------:|-----------------:|------------------:|
-| water | RHF | — | 1614 MiB | 1664 MiB | 834 MiB | 834 MiB |
-| water | RHF | RI-J + RI-K | 1191 MiB | 1220 MiB | 835 MiB | 835 MiB |
-| o2 | UHF | — | 1191 MiB | 1218 MiB | 835 MiB | 870 MiB |
-| water | PBE | — | 1598 MiB | 1814 MiB | 842 MiB | 842 MiB |
-| water | PBE | RI-J | 1344 MiB | 1416 MiB | 842 MiB | 842 MiB |
-| o2 | UKS PBE | — | 1344 MiB | 1417 MiB | 843 MiB | 843 MiB |
-| water | PBE0 | — | 1631 MiB | 1617 MiB | 842 MiB | 842 MiB |
-| water | B3LYP | — | 1622 MiB | 1872 MiB | 842 MiB | 842 MiB |
-| water | TPSS | — | 1657 MiB | 1645 MiB | 847 MiB | 847 MiB |
+| Case | Method | RI | QuantumEngine, 1 thread | QuantumEngine, 4 threads |
+|:-----|:-------|:---|------------------------:|-------------------------:|
+| water | RHF | — | 1614 MiB | 1664 MiB |
+| water | RHF | RI-J + RI-K | 1191 MiB | 1220 MiB |
+| o2 | UHF | — | 1191 MiB | 1218 MiB |
+| water | PBE | — | 1598 MiB | 1814 MiB |
+| water | PBE | RI-J | 1344 MiB | 1416 MiB |
+| o2 | UKS PBE | — | 1344 MiB | 1417 MiB |
+| water | PBE0 | — | 1631 MiB | 1617 MiB |
+| water | B3LYP | — | 1622 MiB | 1872 MiB |
+| water | TPSS | — | 1657 MiB | 1645 MiB |
 
 The `g_xc_uks` cells are derived from the samples of their timing at ef713e5d, after the O2 check joined
 `ORACLE_DEFECT_CHECKS`. The `g_total` rows were timed under the timing queue's clock cap; the TPSS rows use the converged SCF of their

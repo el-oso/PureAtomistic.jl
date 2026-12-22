@@ -704,13 +704,12 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | irc_total (irc_total_model) | h3 | 3 points per branch | 4 | 14 ms | 99.7 ms | 7.14 | not comparable |
 
 The `irc_total` rows are `bench/results/oracle_gate_irc_quadratic_2026-12-22.json` (tag `archive/qe07b-quad-cells`), the `ts_total` and `neb_total` rows `bench/results/oracle_gate_ts_small_work_2026-12-22.json` and the H₂ `opt_total` rows
-`bench/results/oracle_gate_opt_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_water_threaded_2026-12-22.json`, timed at 8cf8fba2 (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 2.36 to 2.42 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 2.34 to 2.39 GB and 0.88 GB the `ts_total` rows at 1.92 to 1.97 GB and the `irc_total` rows at 2.37 to 2.39 GB, both against 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
+`bench/results/oracle_gate_opt_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_water_threaded_2026-12-22.json`, timed at 8cf8fba2 (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). QuantumEngine's process peaks at 2.36 to 2.42 GB of resident memory on the water `opt_total` rows, 2.34 to 2.39 GB on the `neb_total`, 1.92 to 1.97 GB on the `ts_total` and 2.37 to 2.39 GB on the `irc_total` rows. The oracle's peak is not given for any row here: the stored value is `ru_maxrss`, which on Linux a process takes over from the one that starts it, here the Julia process that ran the harness. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
 
 `n` is the matrix dimension `3N` (`lindh`), the number of primitives (`ric_build`,
 `ric_backtransform`), the number of constraints (`constraint_step`) or the number of evaluations
 (`opt_total`, whose oracle run takes 5 steps). The H₂ `opt_total` rows peak at 2.41 to 2.44 GB of resident
-memory in QuantumEngine's process, which includes the Julia runtime and compiled code, and 0.86 GB in
-the oracle's.
+memory in QuantumEngine's process, which includes the Julia runtime and compiled code.
 
 `ts_total` is the transition-state search from the capture's start. From the exact Hessian (4.3 ms of the call at one thread) at the
 default criteria it ends 4.8e-7 Ha below the oracle's end point, in 9 steps against 19. The variants that start from the Lindh model
