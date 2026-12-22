@@ -202,3 +202,21 @@ end
     @test eltype(single) === Float32
     @test single ≈ double rtol = 4 * sqrt(eps(Float32))
 end
+
+# Fitted Coulomb integrals beyond the memory limit are formed anew in each product, by a serial builder beside the workers of the response.
+@testitem "polarizability: fitted integrals beyond the memory limit" tags = [:checks] setup = [TDARef] begin
+    using QuantumEngine.Response: polarizability
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: HartreeFock, RIJ, RIJK
+    using Base.Threads: nthreads
+    # Many functions and few electrons, so that the three-center integrals are the largest array.
+    mol = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [1.4, 0.1, 0.0]), Atom("H", [0.2, 2.6, 0.3]), Atom("H", [1.5, 2.9, -0.4])])
+    bs, aux = build_basis(mol, "6-31g**"), build_basis(mol, "def2-universal-jkfit")
+    limit = bs.nao * (bs.nao + 1) ÷ 2 * aux.nao * sizeof(Float64) - 1
+    ev(P, memory_limit_bytes, nworkers) = Evaluator(HartreeFock(P(aux)), "6-31g**"; scf_options = TIGHT, memory_limit_bytes, nworkers)
+    α = polarizability(ev(RIJ, 2^31, 1), mol)
+    for nworkers in 1:min(2, nthreads())
+        @test polarizability(ev(RIJ, limit, nworkers), mol) ≈ α rtol = 1.0e-7
+    end
+    @test_throws "scf: the fitted exchange of the response needs an in-core RIContext" polarizability(ev(RIJK, limit, 1), mol)
+end

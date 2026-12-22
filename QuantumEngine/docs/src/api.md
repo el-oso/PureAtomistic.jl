@@ -474,6 +474,8 @@ QuantumEngine.Integrals.kinetic_gradient!
 QuantumEngine.Integrals.nuclear_attraction_gradient!
 QuantumEngine.Integrals.ERIGradientWorkspace
 QuantumEngine.Integrals.eri_gradient_contract!
+QuantumEngine.Integrals.FieldGradientWorkspace
+QuantumEngine.Integrals.field_gradient_contract!
 QuantumEngine.Integrals.ri_three_center_gradient!
 QuantumEngine.Integrals.ThreeCenterGradientWorkspace
 Base.close(::QuantumEngine.Integrals.ThreeCenterGradientWorkspace)
@@ -789,6 +791,15 @@ QuantumEngine.Response.tddft_from_input
 QuantumEngine.Response.write_uv_table
 QuantumEngine.Response.write_nto_table
 QuantumEngine.Response.write_spin_flip_table
+QuantumEngine.Response.spectroscopy_from_input
+QuantumEngine.Response.write_raman_table
+QuantumEngine.Response.write_polarizability_table
+QuantumEngine.Response.write_pes_table
+QuantumEngine.Response.field_second_order
+QuantumEngine.Response.FieldSecondOrder
+QuantumEngine.Response.FIELD_PAIRS
+QuantumEngine.Response.polarizability_gradient
+QuantumEngine.Response.raman_activities
 QuantumEngine.Response.spin_square
 QuantumEngine.Response.ROTATORY_CGS
 QuantumEngine.Response.cphf_electric

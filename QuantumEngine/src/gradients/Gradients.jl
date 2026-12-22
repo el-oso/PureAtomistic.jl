@@ -52,7 +52,7 @@ public mp2_evaluator, mp2_energy_gradient, cross_workspace_bytes
 
 # The refusals of `gradient_from_input` for inputs whose energy it does not differentiate, repeated by the
 # input paths of `Geometry`.
-public _check_gradient_input
+public _check_gradient_input, _fitted_cross!
 
 # The D3(BJ) term of an evaluator, added by the evaluators of other modules.
 public _with_dispersion

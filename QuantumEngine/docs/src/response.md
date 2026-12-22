@@ -1,7 +1,7 @@
 # Excited states and spectroscopy
 
 `QuantumEngine.Response` computes excited states of a converged Hartree–Fock or Kohn–Sham result, what follows from them (natural
-transition orbitals, spectra) and the static polarizability. Raman activities are not written yet. The page also records the
+transition orbitals, spectra), the static polarizability and the Raman activities. The page also records the
 oracle's code for excited states and the data captured from it.
 
 ## Excitation energies
@@ -64,6 +64,40 @@ the captured ones byte for byte (`tddft tables: oracle bytes`). It is built for 
 overlap derivative enters. It agrees with central differences of the self-consistent dipole moment within their error, at most 2e-7 a₀³ for water (Hartree–Fock,
 LDA, PBE0), its cation, distorted H3O+ and NH3+, and OH (`polarizability: finite field`). A double hybrid is refused: its PT2 term has a response of its own. The π hole of OH turns freely about the axis, so only the response along the axis is compared.
 
+## Raman activities
+
+[`polarizability_gradient`](@ref QuantumEngine.Response.polarizability_gradient) gives `∂α_ij/∂x` for every nuclear coordinate `x` of a Hartree–Fock or Kohn–Sham molecule, and
+[`raman_activities`](@ref QuantumEngine.Response.raman_activities) the activity `45 α'² + 7 γ'²` (Å⁴/amu) of each normal mode. No finite difference enters. The energy in a
+field is stationary in the density, so the derivative of the energy gradient by two field components needs the first- and second-order densities in the field alone:
+
+`−∂α_ij/∂x = tr(P^ij h^x) − tr(W^ij S^x) + tr(P^i D_j^x) + tr(P^j D_i^x) + b^x(P^ij, P) + b^x(P^i, P^j) + E_xc^{x,ij}`,
+
+with `b^x` the derivative integrals of the bilinear form of the two-electron energy and `W^ij` the second derivative of the energy-weighted density `P F P`. `E_xc^{x,ij}` is the second field derivative of the
+gradient of the exchange-correlation energy, with the moving grid points and their weights; it takes the derivatives of the functional to third order. The occupied–occupied and
+virtual–virtual blocks of `P^ij` follow from `P = P²`; the rest solves the equations of the polarizability with another right-hand side, which for a functional
+holds the second derivative of its potential along `P^i` and `P^j`. The six pairs of field components share one pass over
+the derivative quartets ([`field_gradient_contract!`](@ref QuantumEngine.Integrals.field_gradient_contract!)), whose cost is that of 2.1 (water/6-31G) to 2.4 (benzene/6-31G) passes of
+one energy gradient; the same sums from separate gradients would take 22. The density-fitted paths `RIJ`, `RIK` and `RIJK` differentiate their fitted terms.
+
+| Test item | What is compared | Largest difference (a₀²) |
+|---|---|---|
+| `raman: gradient of alpha` | central differences of `α` over displaced geometries, H2/6-31G | 5.9e-10 of 6.8 |
+| `raman: gradient of alpha, water and an open shell` | the same for water, its cation, distorted H3O+ and NH3+, STO-3G | 1.2e-9, 2.9e-8, 2.1e-9, 2.1e-9 |
+| `raman: gradient of alpha, fitted paths` | the same for water and its cation, `RIJ`, `RIK` and `RIJK` | 2.4e-9, 2.1e-8 |
+| `raman: ks gradient of alpha` | the same with functionals: H2 and H2+ (PBE, TPSS), water (LDA, TPSS), its cation (PBE0), the fitted paths on H2 (PBE, PBE0) | 6.9e-10, 1.0e-10, 5.0e-9, 1.5e-8, 6.9e-10 |
+| `raman: rigid motions` | translations leave `α` unchanged, rotations turn it | 1e-8 of the largest value |
+| `raman: oracle` | the activities of water/STO-3G | see below |
+
+The oracle takes nested finite differences. The same differences taken with our runs give the analytic activities to 1e-5, and the third activity of water/STO-3G agrees with the oracle to 6e-6. The first two
+differ by 1.3e-3 and −2.6e-4 while their sum agrees to 1e-6: the oracle's numerical Hessian leaves the two a₁ modes turned into each other by 1.45e-3 rad. That angle, taken from the activities, also takes our
+infrared intensities of these modes, 7.2363 and 44.2793 km/mol, to 7.2884 and 44.2273; the oracle prints 7.2885 and 44.2265.
+
+With PBE/6-31G the oracle and ours agree to 4e-4 and 5e-3 in the symmetric modes of water and differ by 10 % in the antisymmetric stretch ([Parity with the oracle](parity.md)).
+
+[`spectroscopy_from_input`](@ref QuantumEngine.Response.spectroscopy_from_input) runs an input file with `run_mode spectroscopy`: one self-consistent field, then its Hessian, polarizability, Raman
+activities, ionization energies and excited states, with the oracle's tables and two CSV files (lines and curve) for each of the infrared, Raman, photoelectron, absorption
+and circular-dichroism spectra. Vibrational circular dichroism and Raman optical activity are not computed, and the log says so.
+
 ## Natural transition orbitals
 
 An [`Excitation`](@ref QuantumEngine.Response.Excitation) holds the amplitudes `X` of a state, one `n_virtual × n_occupied` matrix
@@ -85,6 +119,36 @@ of intensity 1 for an orbital of two electrons and ½ for one of a single electr
 [`write_spectrum_csv`](@ref QuantumEngine.Response.write_spectrum_csv) writes the oracle's CSV format, checked byte for byte on
 the captured files of `water_tda_lda_sto3g` and `water_pbe_631g_spectroscopy`; the Raman and photoelectron curves of the latter check both
 line shapes.
+
+## Speed against the oracle
+
+Measured on the Linux gate host with its clock locked at 2000 MHz before and after, by `bench/response_gate.jl`; the samples are in `bench/results/response_gate_2026-12-22_*.json` (O2 and the Raman activities with Hartree–Fock) and `response_gate_2026-12-23_*.json`. Medians of the
+time per call in ms at 1 \| 4 threads; speed-up = t_oracle / t_QuantumEngine. The states are timed from a converged self-consistent field, once with the default iteration and once with the dense matrix, as
+the oracle does it; the polarizability from the geometry; the Raman activities from the geometry and the normal modes.
+
+| Molecule | Method | Work | Solver | QuantumEngine | Oracle | Speed-up |
+|---|---|---|---|---|---|---|
+| water | LDA/STO-3G | 10 TDA states | default | 53.7 \| 19.1 | 211 \| 85.9 | 3.93 \| 4.49 |
+| water | LDA/STO-3G | 10 TDA states | dense | 53.7 \| 19.3 | 211 \| 85.9 | 3.92 \| 4.45 |
+| water | LDA/STO-3G | 10 states of the full response | default | 53.8 \| 19.4 | 210 \| 78.1 | 3.91 \| 4.01 |
+| water | LDA/STO-3G | 10 states of the full response | dense | 53.8 \| 19.4 | 210 \| 78.1 | 3.91 \| 4.02 |
+| water | PBE0/6-31G | 10 TDA states | default | 396 \| 137 | 1344 \| 399 | 3.39 \| 2.91 |
+| water | PBE0/6-31G | 10 TDA states | dense | 373 \| 129 | 1344 \| 399 | 3.61 \| 3.10 |
+| water | PBE0/6-31G | 10 TDA triplets | default | 423 \| 147 | 592 \| 186 | 1.40 \| 1.27 |
+| water | PBE0/6-31G | 10 TDA triplets | dense | 400 \| 138 | 592 \| 186 | 1.48 \| 1.35 |
+| water | HF/6-31G | polarizability | – | 5.44 \| 2.97 | 6775 \| 1769 | 1245 \| 595 |
+| water | PBE/6-31G | polarizability | – | 749 \| 260 | 19093 \| 4894 | 25.5 \| 18.9 |
+| O2 | HF/6-31G | 10 spin-flip states | default | 12.7 \| 10.1 | 2469 \| 645 | 194 \| 63.9 |
+| O2 | HF/6-31G | 10 spin-flip states | dense | 6.23 \| 4.02 | 2469 \| 645 | 396 \| 160 |
+| O2 | HF/6-31G | 10 TDA states | default | 17.2 \| 14.6 | 4900 \| 1354 | 285 \| 92.5 |
+| O2 | HF/6-31G | 10 TDA states | dense | 14.8 \| 10.8 | 4900 \| 1354 | 331 \| 125 |
+| benzene | PBE0/STO-3G | 10 TDA states | default | 7345 \| 2495 | 271597 \| 69001 | 37.0 \| 27.7 |
+| benzene | PBE0/STO-3G | 10 TDA states | dense | 27282 \| 9173 | 271597 \| 69001 | 9.96 \| 7.52 |
+| water | HF/STO-3G | Raman activities | – | 11.8 \| 6.64 | 14563 \| 3913 | 1239 \| 589 |
+| water | PBE/6-31G | Raman activities | – | 1928 \| 631 | 116071 \| 29284 | 60.2 \| 46.4 |
+
+The oracle's triplets hold no exchange-correlation kernel, so its row is the time of a smaller problem: without the kernel ours take 2.5 ms (default) and 1.7 ms (dense) at one thread. Its O2 states hold neither
+exchange nor the coupling of the spins, and its Raman activities and polarizability come from finite differences.
 
 ## The oracle's excited-state and response code
 

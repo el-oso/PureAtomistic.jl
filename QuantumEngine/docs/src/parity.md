@@ -378,6 +378,12 @@ Two response captures differ from ours by more than their tolerance. Neither dif
   densities, which is the shift to first order; no self-consistent run with the screening was made. With it y and z agree to 4e-5. In x 1.3e-3
   remain, cause not established (`@test_broken`). Ours agrees with finite fields in all three components
   ("polarizability: oracle, pbe").
+- The PBE Raman activities of `water_pbe_631g_spectroscopy` are 14.4973, 83.169 and 43.0507 Å⁴/amu, ours 14.5034, 83.5594 and 39.0637: −4e-4, −5e-3 and +10 % relative. The
+  third mode, the antisymmetric stretch, is the only one of its symmetry, so no rotation of modes explains it. Our derivatives of the polarizability agree with
+  finite differences to 3e-9 of the largest for LDA and TPSS on water ("raman: ks gradient of alpha"). In Hartree–Fock the oracle and ours agree
+  to 1e-5 in this mode ("raman: oracle"), so the difference lies in the oracle's Kohn–Sham part. It takes `∂α_xz/∂Q` from two geometries 0.02 bohr·√amu apart (`spectroscopy/raman.rs`,
+  `calculate_raman_activities`), so the 5 % of that derivative, 0.24 a₀² per √amu, are 4.8e-3 a₀³ in the difference of two polarizabilities, the size
+  of its known deviation in `α_xx` above. The capture holds the activities only, no derivatives per atom. Cause not established (`@test_broken`, "raman: ks oracle").
 
 A `[gradient]` case whose captured gradient is wrong carries a `defect` string with what is wrong.
 
