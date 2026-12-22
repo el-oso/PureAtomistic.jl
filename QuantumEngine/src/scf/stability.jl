@@ -664,9 +664,9 @@ function _analysis(
         return _davidson(_running_workspace(r, b, kind, F), nroots, tol, max_products)
     end
     wx, wr = _kernel_workers(term, free ? options.nworkers : 1)
-    xc = _kernel_workspace(term, bs, mol, wx, N == 2 || kind === :rhf_triplet ? 2nmax : nmax)
+    xc, left = _kernel_workspace(term, bs, mol, wx, N == 2 ? 2nmax : nmax, N, options.memory_limit_bytes)
     try
-        ws = _analyzed_workspace(r, b, kind, F, nmax, wr, options.memory_limit_bytes, xc)
+        ws = _analyzed_workspace(r, b, kind, F, nmax, wr, left, xc)
         return try
             _davidson(ws, nroots, tol, max_products)
         finally

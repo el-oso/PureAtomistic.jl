@@ -220,6 +220,51 @@ end
     end
 end
 
+# A triplet, against the two-spin form along `(D/2, −D/2)`, which "xc kernel contract: unrestricted pbe" checks by finite differences; and the kernel that a
+# workspace keeps, in an order in which a table of another kernel or of another density would be read if it were not filled again.
+@testitem "xc kernel contract: triplet and kept kernel" setup = [Fixtures, XCSecondCheck] tags = [:checks] begin
+    using QuantumEngine.SCF: total_density
+    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, xc_hessian_fixed!, xc_kernel_contract!
+    mol = Fixtures.water()
+    bs, grid, r = XCSecondCheck.setup_rhf(mol)
+    P = total_density(r)
+    D = XCSecondCheck.perturbations(r.mo_coefficients[1], r.n_alpha)
+    Q = P .+ 0.01 .* D[:, :, 3]
+    for method in (:lda, :pbe, :tpss)
+        spec = resolve_functional(Val(method), Float64)
+        fresh(; keep = 0, nmax = 4, nworkers = 1) = XCSecondWorkspace{Float64}(spec, grid, bs, mol; keep, nmax, nworkers)
+        closed(ws, P, triplet) = xc_kernel_contract!(similar(D), ws, P, D; triplet)
+        function pair(ws, P)
+            V, W = similar(D), similar(D)
+            xc_kernel_contract!(V, W, ws, P ./ 2, P ./ 2, D ./ 2, D ./ -2)
+            return V, W
+        end
+        V, W = pair(fresh(), P)
+        T = closed(fresh(), P, true)
+        d = maximum(abs, T - V) / maximum(abs, V)
+        println("xc kernel contract $(method): triplet against the two-spin form $(d), the two spins $(maximum(abs, V + W) / maximum(abs, V))")
+        # Class (a): the same sum over the points; the largest entry is a sum of terms of one sign near the nuclei.
+        @test d < 1.0e-12
+        S = closed(fresh(), P, false)
+        TQ = closed(fresh(), Q, true)
+        for keep in (1, 2), nworkers in (1, 2)
+            ws = fresh(; keep, nmax = 2, nworkers)
+            @test closed(ws, P, true) ≈ T rtol = 1.0e-13
+            again = closed(ws, P, true)
+            @test again == closed(ws, P, true)
+            @test closed(ws, P, false) ≈ S rtol = 1.0e-13
+            @test closed(ws, P, true) == again
+            @test pair(ws, P)[1] ≈ V rtol = 1.0e-13
+            @test pair(ws, P)[1] ≈ V rtol = 1.0e-13
+            @test closed(ws, Q, true) ≈ TQ rtol = 1.0e-13
+            # The Hessian at another density voids the kept kernel.
+            xc_hessian_fixed!(zeros(9, 9), ws, P)
+            @test closed(ws, P, true) == again
+            close(ws)
+        end
+    end
+end
+
 @testitem "xc kernel contract: errors" setup = [Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.System: Atom, Molecule
@@ -242,6 +287,13 @@ end
     @test_throws "dft: V must have the third axis of the densities" xc_kernel_contract!(zeros(n, n, 3), ws, P, zeros(n, n, 2))
     @test_throws "dft: the density matrix must be" xc_kernel_contract!(zeros(n, n, 2), ws, zeros(n, 2), zeros(n, n, 2))
     @test_throws "dft: Dβ must have the third axis" xc_kernel_contract!(zeros(n, n, 2), zeros(n, n, 2), ws, P, P, zeros(n, n, 2), zeros(n, n, 1))
+    @test_throws "dft: terms must be Val(:all) or Val(:kernel), got Val(:hessian)" XCSecondWorkspace{Float64}(spec, grid, bs, mol, Val(:hessian))
+    alone = XCSecondWorkspace(spec, grid, bs, mol, Val(:kernel))
+    Q, D = [Float64(i == j) for i in 1:n, j in 1:n], [1.0 / (i + j) for i in 1:n, j in 1:n, _ in 1:1]
+    @test xc_kernel_contract!(similar(D), alone, Q, D) == xc_kernel_contract!(similar(D), ws, Q, D)
+    @test_throws "dft: a workspace of Val(:kernel) contracts the kernel only" QuantumEngine.DFT.xc_hessian_fixed!(zeros(9, 9), alone, P)
+    close(alone)
+    @test_throws "dft: keep must be 0, 1 or 2, got 3" XCSecondWorkspace{Float64}(spec, grid, bs, mol; keep = 3)
     close(ws)
 end
 

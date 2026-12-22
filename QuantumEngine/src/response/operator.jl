@@ -43,9 +43,9 @@ function ResponseOperator(
     term = _xc_term(builder)
     _check_term(term)
     wx, wr = _kernel_workers(term, nworkers)
-    xc = _kernel_workspace(term, bs, mol, wx, N == 2 || triplet ? 2nmax : nmax)
+    xc, left = _kernel_workspace(term, bs, mol, wx, N == 2 ? 2nmax : nmax, N, memory_limit_bytes)
     rws = try
-        ResponseWorkspace(scf, builder; nrhs = nmax, memory_limit_bytes, nworkers = wr, xc, triplet)
+        ResponseWorkspace(scf, builder; nrhs = nmax, memory_limit_bytes = left, nworkers = wr, xc, triplet)
     catch
         isnothing(xc) || close(xc)
         rethrow()

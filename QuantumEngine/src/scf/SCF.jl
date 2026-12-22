@@ -48,7 +48,7 @@ using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, carte
 using ..Integrals.Special: erfc
 import ..DFT
 using ..Dispersion: Dispersion
-using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
+using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, _kernel_rows, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
 using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives
 using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
     dipole, hermite_E!, hermite_index, _comp_offset,

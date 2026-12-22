@@ -155,6 +155,12 @@ end
     @test op.rws.xc isa QuantumEngine.DFT.XCSecondWorkspace && iszero(op.rws.cx)
     close(op)
     @test_throws "above memory_limit_bytes = 100" ResponseOperator(ks...; nmax = 1, memory_limit_bytes = 100)
+    # The kernel is kept at the grid points where the limit has room for it, and formed for each product where it has not.
+    weights = op.rws.xc.job.grid.weights
+    @test size(op.rws.xc.job.table) == (1, length(weights))
+    tight = ResponseOperator(ks...; nmax = 1, memory_limit_bytes = 2 * sizeof(weights) - 1)
+    @test isempty(tight.rws.xc.job.table)
+    close(tight)
     # One iteration would end the self-consistent field with another error.
     o = SCFOptions(; max_iterations = 1)
     @test_throws "(KohnShamWord) is not built" polarizability(Evaluator(KohnShamWord(1, PackedJK()), "sto-3g"; scf_options = o), h2)
