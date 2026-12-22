@@ -525,6 +525,120 @@
         _float(_last_match(r"^  FINAL CCSD CORRELATION:\s+(\S+) Hartree$", stdout, "FINAL CCSD CORRELATION:", "stdout")[1])
 
     """
+        ccsd_triples(stdout) -> Float64
+
+    The perturbative triples of the restricted CCSD driver: the last `FINAL (T) CORRECTION:` line
+    (`correlation/ccsd.rs:500`, `{:18.10}`), printed with `println!`, so only in the standard output.
+    """
+    ccsd_triples(stdout::AbstractString) =
+        _float(_last_match(r"^  FINAL \(T\) CORRECTION:\s+(\S+) Hartree$", stdout, "FINAL (T) CORRECTION:", "stdout")[1])
+
+    """
+        ccsd_iterations(stdout) -> Vector{Float64}
+
+    The correlation energies of the `Iter` lines of the restricted CCSD driver (`correlation/ccsd.rs:138`, `"    Iter {:2}
+    | E corr = {:18.10} | dE = {:.2e}"`), in order; the first is the MP2 energy.
+    """
+    function ccsd_iterations(stdout::AbstractString)
+        e = [_float(m[1]) for m in eachmatch(r"^    Iter\s+\d+ \| E corr =\s+(\S+) \| dE ="m, stdout)]
+        isempty(e) && error("oracle stdout: no CCSD `Iter` line")
+        return e
+    end
+
+    """
+        rpa_correlation(log) -> Float64
+
+    The last `RPA Correlation:` line of a `method rpa` run (`runners/single_point.rs`, `{:18.10}`).
+    """
+    rpa_correlation(log::AbstractString) =
+        _float(_last_match(r"^  RPA Correlation:\s+(\S+) Hartree$", log, "RPA Correlation:")[1])
+
+    # The rows of the BWs2 report (`runners/single_point.rs`, `{:18.10}`) by quantity.
+    const _BWS2_ROWS = Dict(
+        "bws2_mp2" => r"^  Standard MP2 Energy:\s+(\S+) Hartree$", "bws2_bw2" => r"^  Standard BW2 Energy:\s+(\S+) Hartree$",
+        "bws2_correlation" => r"^  Modified BWs2 Corr:\s+(\S+) Hartree$", "bws2_max_shift" => r"^  Max Pair Regulariz\.:\s+(\S+) Hartree$",
+    )
+
+    """
+        bws2(log, key) -> Float64
+
+    The quantity `key` (a key of `_BWS2_ROWS`) of the last report of a `method bws2` run: the MP2 and global BW2
+    correlation energies, the pair-shifted correlation energy, and the largest pair shift.
+    """
+    bws2(log::AbstractString, key::AbstractString) = _float(_last_match(_BWS2_ROWS[key], log, "BWs2 $key")[1])
+
+    # The rows of a table: from the last line that holds `title` to the first line after it that starts with `╚`,
+    # the captures of `row` as numbers.
+    function _table(log::AbstractString, title::AbstractString, row::Regex)
+        lines = split(log, '\n')
+        start = findlast(l -> occursin(title, l), lines)
+        isnothing(start) && error("oracle log: no `$title` line")
+        rows = Vector{Float64}[]
+        for line in lines[(start + 1):end]
+            startswith(line, "╚") && return rows
+            m = match(row, line)
+            isnothing(m) || push!(rows, _float.(String.(m.captures)))
+        end
+        error("oracle log: the `$title` table has no closing line")
+    end
+
+    """
+        raman_activities(log) -> Vector{Float64}
+
+    The activities, in Å⁴/amu, of the last `RAMAN SCATTERING ACTIVITIES` table (rows `"║ {:4} │ {:16.4} │
+    Vibrational │ {:10.4} ║"`, one per mode at or above 50 cm⁻¹), in table order.
+    """
+    raman_activities(log::AbstractString) =
+        [r[1] for r in _table(log, "RAMAN SCATTERING ACTIVITIES", r"^║\s+\d+ │\s+\S+ │ Vibrational │\s+(\S+) ║$")]
+
+    """
+        polarizability(log) -> Vector{Float64}
+
+    The nine elements, in atomic units and row by row, of the last `STATIC POLARIZABILITY TENSOR` table (rows
+    `"║ x │ {:9.4} │ {:9.4} │ {:9.4} ║"`).
+    """
+    function polarizability(log::AbstractString)
+        rows = _table(log, "STATIC POLARIZABILITY TENSOR", r"^║ [xyz] │\s+(\S+) │\s+(\S+) │\s+(\S+) ║$")
+        length(rows) == 3 || error("oracle log: the polarizability table has $(length(rows)) rows")
+        return reduce(vcat, rows)
+    end
+
+    # The columns of the excitation table (`spectroscopy/uv.rs:56-79`): state, energy (Ha, eV), wavelength, strengths.
+    _excitations(log::AbstractString) =
+        _table(log, "ELECTRONIC EXCITATION & CIRCULAR DICHROISM", r"^║\s+\d+ │\s+(\S+) │\s+(\S+) │\s+(\S+) │\s+(\S+) │\s+(\S+) ║$")
+
+    """
+        tda_energies(log) -> Vector{Float64}
+
+    The energies, in Ha (`{:16.6}`), of the last excitation table (`spectroscopy/uv.rs:56-79`), in table order.
+    """
+    tda_energies(log::AbstractString) = [r[1] for r in _excitations(log)]
+
+    """
+        oscillator_strengths(log) -> Vector{Float64}
+
+    The oscillator strengths (`{:15.4}`) of the table [`tda_energies`](@ref) reads.
+    """
+    oscillator_strengths(log::AbstractString) = [r[4] for r in _excitations(log)]
+
+    _spin_flip(log::AbstractString) =
+        _table(log, "SPIN-FLIP TD-DFT (SF-TDDFT) STATES", r"^║\s+\d+ ║\s+(\S+) ║\s+(\S+) ║\s+(\S+) ║\s+(\S+) ║ .* ║$")
+
+    """
+        spin_flip_energies(log) -> Vector{Float64}
+
+    The excitation energies, in eV (`{:14.4}`), of the last spin-flip table (`spectroscopy/uv.rs:102-143`).
+    """
+    spin_flip_energies(log::AbstractString) = [r[1] for r in _spin_flip(log)]
+
+    """
+        spin_flip_s2(log) -> Vector{Float64}
+
+    The ⟨S²⟩ (`{:12.4}`) of the table [`spin_flip_energies`](@ref) reads.
+    """
+    spin_flip_s2(log::AbstractString) = [r[3] for r in _spin_flip(log)]
+
+    """
         dh_full_mp2(log) -> Float64
 
     The last `Full MP2 Correlation:` line of a double-hybrid run (`runners/single_point.rs:248`,
@@ -830,6 +944,9 @@
     function quantity_extractor(key::AbstractString)
         key in ("total_energy", "converged_energy", "solvation_energy", "mp2_correlation", "ccsd_correlation", "frequencies", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy") &&
             return String(key)
+        key in ("ccsd_triples", "ccsd_iterations", "rpa_correlation", "raman_activities", "polarizability", "tda_energies", "oscillator_strengths", "spin_flip_energies", "spin_flip_s2") &&
+            return String(key)
+        haskey(_BWS2_ROWS, key) && return "bws2"
         key == "fallback_total_energy" && return "total_energy"
         key in ("opt_energy", "opt_gnorm", "opt_first_gnorm") && return "opt_steps"
         key == "opt_geometry" && return "final_geometry"
@@ -855,6 +972,16 @@
         key == "solvation_energy" && return solvation_energy(log)
         key == "mp2_correlation" && return mp2_correlation(stdout)
         key == "ccsd_correlation" && return ccsd_correlation(stdout)
+        key == "ccsd_triples" && return ccsd_triples(stdout)
+        key == "ccsd_iterations" && return ccsd_iterations(stdout)
+        key == "rpa_correlation" && return rpa_correlation(log)
+        haskey(_BWS2_ROWS, key) && return bws2(log, key)
+        key == "raman_activities" && return raman_activities(log)
+        key == "polarizability" && return polarizability(log)
+        key == "tda_energies" && return tda_energies(log)
+        key == "oscillator_strengths" && return oscillator_strengths(log)
+        key == "spin_flip_energies" && return spin_flip_energies(log)
+        key == "spin_flip_s2" && return spin_flip_s2(log)
         key == "dh_full_mp2" && return dh_full_mp2(log)
         key == "dh_scaled_pt2" && return dh_scaled_pt2(log)
         key == "dh_total_energy" && return dh_total_energy(log)

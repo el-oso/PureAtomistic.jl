@@ -29,7 +29,11 @@ use quantum_engine::analysis::homa::run_homa_analysis;
 use quantum_engine::analysis::igmh::run_igmh_analysis;
 use quantum_engine::analysis::nci::{NciDomainType, NciOptions, run_nci_analysis_with_options};
 use quantum_engine::analysis::qtaim::{CriticalPoint, QtaimBasinResult, run_qtaim_analysis};
+use quantum_engine::correlation::bws2::calculate_bws2_ri;
+use quantum_engine::correlation::ccsd::calculate_ccsd_ri;
+use quantum_engine::correlation::ccsd_t::compute_rhf_triples_t;
 use quantum_engine::correlation::mp2::calculate_mp2_ri;
+use quantum_engine::correlation::rpa::calculate_rpa_ri_corr;
 use quantum_engine::dft::density_eval::eval_density;
 use quantum_engine::dft::grid::{DftGrid, GridPoint, get_grid_params};
 use quantum_engine::dft::vxc::{XcMethod, build_vxc, build_vxc_uhf};
@@ -39,6 +43,7 @@ use quantum_engine::dynamics::bomd::{MdOptions, run_bomd};
 use quantum_engine::gradients::dft_xc::grad_xc_rks;
 use quantum_engine::gradients::dft_xc_spin::grad_xc_udft;
 use quantum_engine::gradients::kinetic::second_deriv_kinetic_shell_shell;
+use quantum_engine::gradients::mp2::{compute_mp2_correlation_gradient, compute_mp2_relaxed_density};
 use quantum_engine::gradients::nuclear::grad_nuclear_repulsion;
 use quantum_engine::gradients::nuclear_attraction::second_deriv_nuclear_attraction_shell_shell;
 use quantum_engine::gradients::one_electron::grad_one_electron;
@@ -73,6 +78,7 @@ use quantum_engine::scf::ri_j::{
 use quantum_engine::scf::ri_k::build_k_ri_mode;
 use quantum_engine::scf::ri_mo::build_ri_mo_tensors;
 use quantum_engine::scf::scf_cycle::{ScfOptions, ScfResult, scf_dispatch};
+use quantum_engine::scf::tddft::{TdMethod, solve_tddft, solve_tddft_triplets};
 use quantum_engine::scf::utils::{
     apply_level_shift, build_kinetic_matrix, build_one_electron_matrix, build_overlap_matrix,
     solve_roothaan,
@@ -92,6 +98,8 @@ use quantum_engine::optimization::optimizer::{OptimizationMethod, OptimizationOp
 use quantum_engine::optimization::redundant_internals::{Primitive, RedundantInternalCoordinates};
 use quantum_engine::optimization::synchronous_transit::linear_synchronous_transit;
 use quantum_engine::spectroscopy::ir::calculate_ir_intensities;
+use quantum_engine::spectroscopy::polarizability::calculate_polarizability;
+use quantum_engine::spectroscopy::raman::calculate_raman_activities;
 use quantum_engine::vibrations::calculate_frequencies;
 use quantum_engine::vibrations::hessian::compute_numerical_hessian;
 use quantum_engine::vibrations::thermo::calculate_thermodynamics;
@@ -176,6 +184,16 @@ const ALL_KERNELS: &[&str] = &[
     "igmh_total",
     "dual_total",
     "homa",
+    "drpa",
+    "bws2",
+    "ccsd_t_total",
+    "ccsd_triples",
+    "ri_mo3",
+    "mp2_density",
+    "g_mp2",
+    "tddft",
+    "polarizability",
+    "raman",
 ];
 
 const RI_KERNELS: &[&str] = &[
@@ -191,6 +209,11 @@ const RI_KERNELS: &[&str] = &[
     "scf_rij",
     "scf_rijk",
     "mp2",
+    "drpa",
+    "bws2",
+    "ccsd_t_total",
+    "ccsd_triples",
+    "ri_mo3",
 ];
 
 /// The kernels on the SCF iterates of `ScfSetup`.
@@ -248,6 +271,15 @@ const RESOLUTION_KERNELS: &[&str] = &["density_grid", "qtaim_total", "aimqb_tota
 /// `PcmOptions::default()` (ε 78.39, Bondi radii times 1.2, 110 points per sphere), the options the
 /// `pcm_*` kernels and `scf_pcm` always use.
 const SOLVATION_KERNELS: &[&str] = &["g_total", "hessian_total"];
+
+/// The correlation kernels (`correlation_kernel`), on a converged Hartree-Fock result, and the response kernels
+/// (`response_kernel`), which take `--method` and `--grid-level` as `g_total` does. `CORRELATION_KERNELS` and `tddft` may
+/// read a restricted result from `--density-file`, as `ANALYSIS_KERNELS` do.
+const CORRELATION_KERNELS: &[&str] = &["drpa", "bws2", "ccsd_t_total", "ccsd_triples", "ri_mo3", "mp2_density", "g_mp2"];
+const RESPONSE_KERNELS: &[&str] = &["tddft", "polarizability", "raman"];
+
+/// The states of `tddft`: the CLI's default (`runners/mod.rs:202`).
+const TD_STATES: usize = 10;
 
 /// The margin (bohr) of the topology grid (`analysis/qtaim.rs:205`) and of `write_cube` in the CLI's
 /// `export_cube` (`runners/context.rs:115`), and the points per axis of the latter.
@@ -330,6 +362,12 @@ struct Args {
     md_temperature: Option<f64>,
     md_tau: Option<f64>,
     md_dt: Option<f64>,
+    /// The method of `tddft`: `tda`, `rpa`, `spin_flip` or `triplet`.
+    td: Option<String>,
+    /// The Hessian (Ha/bohr², one row per line) whose modes `raman` takes.
+    hessian: Option<String>,
+    /// `mp2`: `opt_total` optimizes the MP2 energy.
+    correlation: Option<String>,
 }
 
 fn fail(msg: &str) -> ! {
@@ -364,6 +402,9 @@ fn parse_args() -> Args {
     let mut md_temperature = None;
     let mut md_tau = None;
     let mut md_dt = None;
+    let mut td = None;
+    let mut hessian = None;
+    let mut correlation = None;
     let mut i = 0;
     while i < argv.len() {
         let key = argv[i].as_str();
@@ -415,6 +456,19 @@ fn parse_args() -> Args {
             "--md-temperature" => md_temperature = Some(real(&value)),
             "--md-tau" => md_tau = Some(real(&value)),
             "--md-dt" => md_dt = Some(real(&value)),
+            "--td" => {
+                if !["tda", "rpa", "spin_flip", "triplet"].contains(&value.as_str()) {
+                    fail(&format!("{key} is tda, rpa, spin_flip or triplet, got {value}"));
+                }
+                td = Some(value);
+            }
+            "--hessian" => hessian = Some(value),
+            "--correlation" => {
+                if value != "mp2" {
+                    fail(&format!("{key} is mp2, got {value}"));
+                }
+                correlation = Some(value);
+            }
             "--ri" => {
                 if value != "rij" && value != "rijk" {
                     fail(&format!("{key} is rij or rijk, got {value}"));
@@ -460,6 +514,9 @@ fn parse_args() -> Args {
         md_temperature,
         md_tau,
         md_dt,
+        td,
+        hessian,
+        correlation,
     };
     if args.threads == 0 || args.nocc == 0 || args.reps == 0 || args.multiplicity == 0 {
         fail("--threads, --nocc, --reps and --multiplicity must be at least 1");
@@ -475,7 +532,7 @@ fn parse_args() -> Args {
         // `g_total` needs one with `--ri`.
         let needs_aux = if k == "scf_dft" {
             args.method.as_deref().is_some_and(|m| is_double_hybrid(&dft_method(m)))
-        } else if WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) || k == "g_total" {
+        } else if WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) || RESPONSE_KERNELS.contains(&k.as_str()) || k == "g_total" {
             args.ri.is_some()
         } else {
             RI_KERNELS.contains(&k.as_str())
@@ -485,9 +542,9 @@ fn parse_args() -> Args {
                 "kernel {k}: the RI kernels (and `scf_dft` with a double hybrid, `g_total` with --ri) need --aux and the others run without it"
             ));
         }
-        if k == "g_total" || WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) {
+        if k == "g_total" || WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) || RESPONSE_KERNELS.contains(&k.as_str()) {
             if args.grid_level.is_some() != args.method.is_some() {
-                fail("kernels g_total, opt_total, neb_total, ts_total, irc_total, hessian_total, freq_ir_total: --grid-level comes with a --method and Hartree-Fock takes neither");
+                fail("kernels g_total, opt_total, neb_total, ts_total, irc_total, hessian_total, freq_ir_total, tddft, polarizability, raman: --grid-level comes with a --method and Hartree-Fock takes neither");
             }
             continue;
         }
@@ -516,8 +573,14 @@ fn parse_args() -> Args {
     if args.resolution.is_some() != has(RESOLUTION_KERNELS) || args.resolution == Some(0.0) {
         fail(&format!("--resolution, above 0, is needed by {} and is an option of these only", RESOLUTION_KERNELS.join(", ")));
     }
-    if args.density_file.is_some() && !only(ANALYSIS_KERNELS) {
-        fail(&format!("--density-file is an option of {} only", ANALYSIS_KERNELS.join(", ")));
+    if args.density_file.is_some() && (args.multiplicity != 1 || !args.kernels.iter().all(|k| shares_density(k))) {
+        fail("--density-file is an option of the analysis and correlation kernels and tddft, at multiplicity 1");
+    }
+    if args.td.is_some() != has(&["tddft"]) || args.hessian.is_some() != has(&["raman"]) {
+        fail("tddft needs --td and raman needs --hessian, options of these only");
+    }
+    if args.correlation.is_some() && !only(&["opt_total"]) {
+        fail("--correlation is an option of opt_total only");
     }
     let md = [args.md_thermostat.is_some(), args.md_steps.is_some(), args.md_temperature.is_some(), args.md_dt.is_some()];
     if has(&["md_total"]) {
@@ -539,7 +602,7 @@ fn parse_args() -> Args {
         .kernels
         .iter()
         .map(String::as_str)
-        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || WHOLE_RUN_KERNELS.contains(k) || ANALYSIS_KERNELS.contains(k) || ["scf_dft", "scf_pcm", "md_total"].contains(k))
+        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || WHOLE_RUN_KERNELS.contains(k) || ANALYSIS_KERNELS.contains(k) || CORRELATION_KERNELS.contains(k) || RESPONSE_KERNELS.contains(k) || ["scf_dft", "scf_pcm", "md_total"].contains(k))
         .collect();
     if scf.is_empty() {
         if args.scf_convergence.is_some() || (args.multiplicity != 1 && !uks) || args.charge != 0 {
@@ -555,7 +618,7 @@ fn parse_args() -> Args {
             let open = args.multiplicity > 1;
             let bad = match *k {
                 "scf_uhf" | "vxc_uks" => !open,
-                "scf_dft" | "mp2" | "g_total" | "opt_total" | "neb_total" | "ts_total" | "irc_total" | "hessian_total" | "freq_ir_total" => false,
+                "scf_dft" | "mp2" | "g_total" | "opt_total" | "neb_total" | "ts_total" | "irc_total" | "hessian_total" | "freq_ir_total" | "bws2" | "tddft" | "polarizability" => false,
                 _ => open,
             };
             if bad {
@@ -567,6 +630,11 @@ fn parse_args() -> Args {
         }
     }
     args
+}
+
+/// Whether the kernel `k` works on the converged result of the setup that `--density-file` may hold.
+fn shares_density(k: &str) -> bool {
+    ANALYSIS_KERNELS.contains(&k) || CORRELATION_KERNELS.contains(&k) || k == "tddft"
 }
 
 /// The oracle's method for a `--method` name.
@@ -920,7 +988,9 @@ fn dft_options(args: &Args, method: Option<&str>, grid_level: usize) -> ScfOptio
     if args.solvation.is_some() {
         input.solvation = SolvationModel::PCM(PcmOptions::default());
     }
-    ScfOptions::from_input(&input)
+    let mut opts = ScfOptions::from_input(&input);
+    opts.is_mp2 = args.correlation.is_some();
+    opts
 }
 
 /// The oracle's XC definition of `--method`.
@@ -936,10 +1006,10 @@ fn converge(shells: &[Shell], atoms: &[Atom], nelec: usize, h: &DMatrix<f64>, s:
     scf_dispatch(shells, atoms, nelec, h, s, opts, &mut writer).unwrap_or_else(|e| fail(&format!("setup SCF: {e}")))
 }
 
-/// The converged density the `ANALYSIS_KERNELS` share: read from `--density-file` when that file exists, else
+/// The converged result that several processes share (`shares_density`): read from `--density-file` when that file exists, else
 /// converged by `converge` and, with the option, written there (to a temporary name first, so that the file is
-/// complete once it exists). A read result holds the energy, the density and the orbitals only.
-fn shared_reference(args: &Args, converge: impl FnOnce() -> ScfResult) -> ScfResult {
+/// complete once it exists). A read result holds the energy, the density and the orbitals with `nocc` of them filled.
+fn shared_reference(args: &Args, nocc: usize, converge: impl FnOnce() -> ScfResult) -> ScfResult {
     let Some(path) = &args.density_file else { return converge() };
     if std::path::Path::new(path).exists() {
         let s = load_checkpoint(path).unwrap_or_else(|e| fail(&format!("--density-file: {e}")));
@@ -947,6 +1017,7 @@ fn shared_reference(args: &Args, converge: impl FnOnce() -> ScfResult) -> ScfRes
             energy: s.energy,
             density: s.density,
             mo_coeffs: s.mo_coeffs,
+            occupations: s.mo_energies.as_ref().map(|e| (0..e.len()).map(|i| if i < nocc { 2.0 } else { 0.0 }).collect()),
             mo_energies: s.mo_energies,
             n_iter: s.n_iter,
             ..Default::default()
@@ -1042,10 +1113,10 @@ fn main() {
     let reference = args
         .kernels
         .iter()
-        .any(|k| SETUP_SCF_KERNELS.contains(&k.as_str()) || ANALYSIS_KERNELS.contains(&k.as_str()))
+        .any(|k| SETUP_SCF_KERNELS.contains(&k.as_str()) || shares_density(k))
         .then(|| {
             let opts = dft_options(&args, args.method.as_deref(), args.grid_level.unwrap_or(1));
-            shared_reference(&args, || converge(&shells, &atoms, nelec, &h, &s, &opts))
+            shared_reference(&args, nelec / 2, || converge(&shells, &atoms, nelec, &h, &s, &opts))
         });
     let setup = Setup {
         atoms,
@@ -1741,6 +1812,8 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
         "md_total" | "vacf" | "vdos" => dynamics_kernel(kernel, st, args),
         "homa" => analysis_kernel(kernel, st, args),
         k if ANALYSIS_KERNELS.contains(&k) => analysis_kernel(k, st, args),
+        k if CORRELATION_KERNELS.contains(&k) => correlation_kernel(k, st, args),
+        k if RESPONSE_KERNELS.contains(&k) => response_kernel(k, st, args),
         // One whole SCF from the in-memory H and S per call, populations included (the oracle
         // runs them inside its cycle); check = the total energy, nuclear repulsion included.
         k if SCF_KERNELS.contains(&k) => {
@@ -2303,6 +2376,188 @@ fn homa_bonds(atoms: &[Atom]) -> Vec<(usize, usize, f32)> {
     bonds
 }
 
+/// Runs `f` with the process's standard output sent to a file, and returns its result with what was printed there:
+/// the oracle's correlation modules print with `println!`.
+fn with_stdout_captured<R>(f: impl FnOnce() -> R) -> (R, String) {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    unsafe extern "C" {
+        fn dup(fd: i32) -> i32;
+        fn dup2(from: i32, to: i32) -> i32;
+        fn close(fd: i32) -> i32;
+    }
+    let path = std::env::temp_dir().join(format!("qe_oracle_stdout_{}", std::process::id()));
+    let file = std::fs::File::create(&path).unwrap_or_else(|e| fail(&format!("stdout file: {e}")));
+    std::io::stdout().flush().unwrap();
+    let saved = unsafe { dup(1) };
+    if saved < 0 || unsafe { dup2(file.as_raw_fd(), 1) } < 0 {
+        fail("cannot redirect the standard output");
+    }
+    let r = f();
+    std::io::stdout().flush().unwrap();
+    if unsafe { dup2(saved, 1) } < 0 {
+        fail("cannot restore the standard output");
+    }
+    unsafe { close(saved) };
+    let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap_or_default()).into_owned();
+    let _ = std::fs::remove_file(&path);
+    (r, text)
+}
+
+/// The energies of the `Iter` lines (`correlation/ccsd.rs:138`) of the first CCSD run printed in `text`.
+fn ccsd_iterations(text: &str) -> Vec<f64> {
+    text.lines()
+        .take_while(|l| !l.contains("FINAL CCSD CORRELATION"))
+        .filter_map(|l| l.trim_start().strip_prefix("Iter ")?.split("E corr =").nth(1)?.split('|').next()?.trim().parse().ok())
+        .collect()
+}
+
+/// The frozen core orbitals the oracle's correlation modules count: 1 per atom from Li to Ne, 5 from Na to Ar.
+fn frozen_core(atoms: &[Atom]) -> usize {
+    atoms.iter().map(|a| match a.atomic_number { 1..=2 => 0, 3..=10 => 1, 11..=18 => 5, z => fail(&format!("frozen core of Z = {z}")) }).sum()
+}
+
+/// The correlation kernels on the converged SCF result of the setup, with the oracle's frozen core and its
+/// printed output captured. `drpa` is `calculate_rpa_ri_corr` (the check is E_c), `bws2` `calculate_bws2_ri` (the check is
+/// the pair-shifted energy, `count` the pairs), `ccsd_t_total` `calculate_ccsd_ri`, which runs CCSD and (T) (the
+/// check is the CCSD energy, `count` the iterations; the line adds their energies and the triples), `ccsd_triples`
+/// `compute_rhf_triples_t` with `t1[i, a] = 0.01/(1 + i + a)` and the MP2 `t2`, `ri_mo3` the inverse square root of
+/// the metric and the three tensor blocks (the check is their sum of squares). `mp2_density` is `compute_mp2_relaxed_density` (the
+/// check is its MP2 energy) and `g_mp2` `compute_mp2_correlation_gradient`, which contains it; both correlate every orbital.
+fn correlation_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    let sh = &st.shells;
+    let atoms = &st.atoms;
+    let r = st.reference.as_ref().unwrap();
+    let or_fail = |e: String| -> ! { fail(&format!("{kernel}: {e}")) };
+    let c = r.mo_coeffs.as_ref().unwrap_or_else(|| fail("no orbitals"));
+    let nocc = r.occupations.as_ref().map_or(0, |o| o.iter().filter(|&&x| x > 0.5).count());
+    let nvirt = c.ncols() - nocc;
+    let core = frozen_core(atoms);
+    let nfrozen = if core >= nocc { 0 } else { core };
+    let (result, text) = with_stdout_captured(|| match kernel {
+        "drpa" => {
+            let (a, b, e) = time_calls(reps, || calculate_rpa_ri_corr(sh, &st.aux, atoms, r).unwrap_or_else(|e| or_fail(e)));
+            (a, b, 0, vec![e])
+        }
+        "bws2" => {
+            let (a, b, q) = time_calls(reps, || calculate_bws2_ri(sh, &st.aux, atoms, r).unwrap_or_else(|e| or_fail(e)));
+            add_field("e_mp2", jx(q.e_mp2));
+            add_field("e_bw2", jx(q.e_bw2_standard));
+            add_field("max_shift", jx(q.max_pair_shift));
+            add_field("pair_energies", json_nums(q.pair_energies.iter().map(|p| p.1)));
+            (a, b, q.n_pairs, vec![q.e_bws2])
+        }
+        "ccsd_t_total" => {
+            let (a, b, q) = time_calls(reps, || calculate_ccsd_ri(sh, &st.aux, atoms, r).unwrap_or_else(|e| or_fail(e)));
+            add_field("e_triples", jx(q.e_triples));
+            (a, b, 0, vec![q.e_ccsd])
+        }
+        "ccsd_triples" => {
+            let vis = build_2c2e_inv_sqrt(&st.aux);
+            let t = build_ri_mo_tensors(sh, &st.aux, c, nfrozen, nocc, nvirt, &vis);
+            let e = r.mo_energies.as_ref().unwrap_or_else(|| fail("no orbital energies"));
+            let no = nocc - nfrozen;
+            let t1 = DMatrix::from_fn(no, nvirt, |i, a| 0.01 / (1 + i + a) as f64);
+            let t2 = DMatrix::from_fn(no * nvirt, no * nvirt, |ia, jb| {
+                let (i, a, j, b) = (ia / nvirt, ia % nvirt, jb / nvirt, jb % nvirt);
+                t.get_ia_jb(i, a, j, b) / (e[nfrozen + i] + e[nfrozen + j] - e[nocc + a] - e[nocc + b])
+            });
+            let (a, b, x) = time_calls(reps, || compute_rhf_triples_t(&t1, &t2, &t, e, nfrozen, no, nvirt));
+            (a, b, no, vec![x])
+        }
+        "ri_mo3" => {
+            let (a, b, t) = time_calls(reps, || {
+                let vis = build_2c2e_inv_sqrt(&st.aux);
+                build_ri_mo_tensors(sh, &st.aux, c, nfrozen, nocc, nvirt, &vis)
+            });
+            (a, b, t.naux, vec![sum_squares(&t.b_ij) + sum_squares(&t.b_ab) + sum_squares(&t.b_ia)])
+        }
+        "mp2_density" => {
+            let (a, b, d) = time_calls(reps, || compute_mp2_relaxed_density(sh, r).unwrap_or_else(|e| or_fail(e)));
+            add_field("density_mo", json_nums(d.d_relaxed_mo.transpose().iter().copied()));
+            (a, b, 0, vec![d.e_mp2_corr])
+        }
+        "g_mp2" => {
+            let opts = dft_options(args, None, 1);
+            let (a, b, g) = time_calls(reps, || compute_mp2_correlation_gradient(sh, &args.basis, atoms, r, &opts));
+            add_field("gradient", json_gradient(&g));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        _ => unreachable!(),
+    });
+    add_field("reference_nocc", nocc.to_string());
+    add_field("frozen", nfrozen.to_string());
+    let (a, b, mut count, checks) = result;
+    if kernel == "ccsd_t_total" {
+        let e = ccsd_iterations(&text);
+        count = e.len();
+        add_field("iteration_energies", json_nums(e));
+    }
+    add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+    (a, b, count, checks)
+}
+
+/// The response kernels. `tddft` is `solve_tddft` on the converged SCF of the setup for `--td` `tda`, `rpa` or
+/// `spin_flip`, or `solve_tddft_triplets` for `triplet`, `TD_STATES` states; Hartree-Fock is handed over as a functional with
+/// exact exchange 1, as `run tddft` does (`runners/spectroscopy.rs:60`). `count` is the number of states and the check the
+/// sum of their energies (eV); the line adds energies, strengths and ⟨S²⟩. `polarizability` is `calculate_polarizability`
+/// (six SCFs in a field; the check is the trace), `raman` `calculate_raman_activities` on the normal modes of the
+/// Hessian in `--hessian` (the check is the sum of the activities, `count` the modes above 50 cm⁻¹).
+fn response_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    let sh = &st.shells;
+    let atoms = &st.atoms;
+    let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+    let result = match kernel {
+        "tddft" => {
+            let r = st.reference.as_ref().unwrap();
+            let xc = opts.xc_method.clone();
+            let td = args.td.as_deref().unwrap();
+            let hf = XcMethod::HybridGGA { id_xc: 0, exx: 1.0 };
+            let method = xc.clone().unwrap_or(hf);
+            let (a, b, q) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                match td {
+                    "triplet" => solve_tddft_triplets(sh, atoms, r, xc.as_ref(), TD_STATES, &mut writer),
+                    "rpa" => solve_tddft(sh, atoms, r, &method, TdMethod::RPA, TD_STATES, &mut writer),
+                    "spin_flip" => solve_tddft(sh, atoms, r, &method, TdMethod::SpinFlip, TD_STATES, &mut writer),
+                    _ => solve_tddft(sh, atoms, r, &method, TdMethod::TDA, TD_STATES, &mut writer),
+                }
+            });
+            add_field("energies_ev", json_nums(q.energies_ev.iter().copied()));
+            add_field("oscillator_strengths", json_nums(q.oscillator_strengths.iter().copied()));
+            add_field("rotatory_strengths", json_nums(q.rotatory_strengths.iter().copied()));
+            if let Some(s) = &q.s2_values {
+                add_field("s2", json_nums(s.iter().copied()));
+            }
+            (a, b, q.energies_ev.len(), vec![q.energies_ev.iter().sum()])
+        }
+        "polarizability" => {
+            let (a, b, m) = time_calls(reps, || {
+                calculate_polarizability(atoms, &args.basis, st.nelec, &opts, &mut OutputWriter::silent())
+                    .unwrap_or_else(|e| fail(&format!("polarizability: {e}")))
+            });
+            add_field("polarizability", json_rows(&m));
+            (a, b, 0, vec![m.trace()])
+        }
+        "raman" => {
+            let h = read_matrix(args.hessian.as_deref().unwrap(), 3 * atoms.len());
+            let va = calculate_frequencies(atoms, &h);
+            let (a, b, q) = time_calls(reps, || {
+                calculate_raman_activities(atoms, &args.basis, st.nelec, &opts, &va, &mut OutputWriter::silent())
+                    .unwrap_or_else(|e| fail(&format!("raman: {e}")))
+            });
+            add_field("frequencies", json_nums(q.frequencies.iter().copied()));
+            add_field("activities", json_nums(q.activities.iter().copied()));
+            (a, b, q.frequencies.iter().filter(|f| **f >= 50.0).count(), vec![q.activities.iter().sum()])
+        }
+        _ => unreachable!(),
+    };
+    add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+    result
+}
+
 /// An `n × n` matrix from a text file of `n` lines of `n` numbers each.
 fn read_matrix(path: &str, n: usize) -> DMatrix<f64> {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
@@ -2509,6 +2764,9 @@ mod tests {
             md_temperature: None,
             md_tau: None,
             md_dt: None,
+            td: None,
+            hessian: None,
+            correlation: None,
         };
         let path = std::env::temp_dir().join(format!("qe_oracle_density_{}.chk", std::process::id()));
         let args = argv(path.to_str().unwrap());
@@ -2520,11 +2778,12 @@ mod tests {
             n_iter: 9,
             ..Default::default()
         };
-        let first = shared_reference(&args, made);
-        let read = shared_reference(&args, || panic!("the file exists"));
+        let first = shared_reference(&args, 1, made);
+        let read = shared_reference(&args, 1, || panic!("the file exists"));
         std::fs::remove_file(&path).unwrap();
         assert!(read.energy == first.energy && read.density == first.density && read.mo_coeffs == first.mo_coeffs);
         assert_eq!(read.mo_energies, first.mo_energies);
+        assert_eq!(read.occupations, Some(vec![2.0, 0.0, 0.0]));
     }
 
     #[test]
@@ -2534,5 +2793,21 @@ mod tests {
             std::env::current_dir().unwrap()
         });
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn printed_iterations_are_read_from_the_first_run() {
+        let (x, text) = with_stdout_captured(|| {
+            use std::io::Write;
+            let mut out = std::io::stdout();
+            for _ in 0..2 {
+                writeln!(out, "    Iter {:2} | E corr = {:18.10} | dE = {:.2e}", 1, -0.125, 1e-3).unwrap();
+                writeln!(out, "    Iter {:2} | E corr = {:18.10} | dE = {:.2e}", 12, -0.25, 1e-8).unwrap();
+                writeln!(out, "  FINAL CCSD CORRELATION:  {:18.10} Hartree", -0.25).unwrap();
+            }
+            7
+        });
+        assert_eq!(x, 7);
+        assert_eq!(ccsd_iterations(&text), [-0.125, -0.25]);
     }
 }

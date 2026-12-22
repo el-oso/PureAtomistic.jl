@@ -62,6 +62,8 @@ end
             "water_rhf_631g_pcm_1e10", "water_rhf_631g_pcm302_1e10", "oh_uhf_631g_pcm_1e10", "water_pbe_631g_pcm_1e10",
             "water_rhf_631g_smd_1e10", "water_rhf_sto3g_pcm_freq", "water_rhf_631g_aimqb", "benzene_rhf_sto3g_aimqb",
             "water_dimer_rhf_sto3g_aimqb", "water_rhf_631g_cube",
+            "water_rpa_631g", "water_ccsd_1e10", "water_bws2_631g", "o2_bws2_631g", "h2_mp2_631g_opt", "water_tda_lda_sto3g",
+            "water_tda_pbe0_631g", "water_rpa_lda_sto3g", "o2_sf_631g", "water_pbe_631g_spectroscopy",
         ]
     )
     @testset "$case" for case in names
@@ -133,7 +135,16 @@ end
     @test iszero(OracleHarness.thermo(h2, "s_vib"))
     # captured/water_rhf_sto3g_spectroscopy.log, lines 158-160: the IR intensities (km/mol) of the
     # three vibrations, in the order of the frequency table (the Raman table follows it).
-    @test OracleHarness.ir_intensities(log("water_rhf_sto3g_spectroscopy")) == [7.2885, 44.2265, 29.963]
+    spec = log("water_rhf_sto3g_spectroscopy")
+    @test OracleHarness.ir_intensities(spec) == [7.2885, 44.2265, 29.963]
+    # The other tables of the same log and the iterations of the CCSD capture, stored without a new run.
+    for key in ("raman_activities", "polarizability", "tda_energies", "oscillator_strengths")
+        @test OracleHarness.quantity("water_rhf_sto3g_spectroscopy", key, spec, "", "") == reference_vector("water_rhf_sto3g_spectroscopy", key)
+    end
+    cc = read(captured("water_ccsd.stdout"), String)
+    @test OracleHarness.ccsd_iterations(cc) == reference_vector("water_ccsd", "ccsd_iterations")
+    @test last(OracleHarness.ccsd_iterations(cc)) == reference("water_ccsd", "ccsd_correlation")
+    @test OracleHarness.ccsd_triples(cc) == reference("water_ccsd", "ccsd_triples")
     ext = OracleHarness.ext_report(captured("h2_qtaim.ext"))
     # One nuclear attractor per nucleus, and the report's Poincaré–Hopf sum is 1.
     @test ext["n_nacp"] == reference("h2_qtaim", "ext_report.n_nacp") == 2
@@ -337,6 +348,15 @@ end
         ], '\n'
     )
     @test H.frequencies(table) == [-120.0, 1650.25]
+    # runners/single_point.rs: the RPA line and the BWs2 report; spectroscopy/uv.rs:102-143: the spin-flip table.
+    @test H.rpa_correlation("  RPA Correlation:       " * fmt_fixed(-0.25, 18, 10) * " Hartree") == -0.25
+    bw = "  Standard MP2 Energy:   " * fmt_fixed(-0.125, 18, 10) * " Hartree\n  Standard BW2 Energy:   " * fmt_fixed(-0.12, 18, 10) *
+        " Hartree\n  Modified BWs2 Corr:    " * fmt_fixed(-0.121, 18, 10) * " Hartree\n  Max Pair Regulariz.:   " * fmt_fixed(0.01, 18, 10) * " Hartree"
+    @test [H.bws2(bw, k) for k in ("bws2_mp2", "bws2_bw2", "bws2_correlation", "bws2_max_shift")] == [-0.125, -0.12, -0.121, 0.01]
+    @test_throws "oracle log: no `RPA Correlation:` line" H.rpa_correlation(bw)
+    sf = "║      SPIN-FLIP TD-DFT (SF-TDDFT) STATES & BIRADICALS      ║\n║ State ║ Exc. E (eV)    ║ Rel. E (eV) ║ <S²>         ║ Multiplicity   ║ Assignment                ║\n" *
+        "║ " * lpad(1, 5) * " ║ " * fmt_fixed(-1.5, 14, 4) * " ║ " * fmt_fixed(0.0, 11, 4) * " ║ " * fmt_fixed(2.0, 12, 4) * " ║ " * fmt_fixed(3.0, 14, 2) * " ║ " * rpad("Triplet (T1)", 25) * " ║\n╚═══╝"
+    @test H.spin_flip_energies(sf) == [-1.5] && H.spin_flip_s2(sf) == [2.0]
     # analysis/aim.rs:229-232 and 256-259.
     ext = joinpath(mktempdir(), "h2.ext")
     write(
