@@ -61,7 +61,6 @@ struct MathPotential{name, T, Q <: NamedTuple, C <: NamedTuple}
 end
 
 const _MathFunctional = Union{MathLDA, MathGGA, MathMGGA, MathLaplacian}
-const _MathTau = Union{MathMGGA, MathLaplacian}
 
 # The τ threshold, `nothing` for a functional without τ.
 @inline _math_tau_threshold(f::Union{MathLDA, MathGGA}) = nothing
@@ -540,11 +539,11 @@ end
 
 # The seeds of one channel's n, σ, ∇²n and τ: each input at the larger of its size and its natural size at the
 # channel's density, the σ at which s is 1, τ of the uniform gas and the ∇²n at which q is of order 1.
-@inline _math_sigma_seed(::Nothing, n, m) = nothing
+@inline _math_sigma_seed(::Nothing, n::R, m::R) where {R} = nothing
 @inline _math_sigma_seed(σ, n::R, m::R) where {R} = max(abs(σ), _pbe_x_c6(R) * _pow8(fast_cbrt(n)), m)
-@inline _math_tau_seed(::Nothing, n, m) = nothing
+@inline _math_tau_seed(::Nothing, n::R, m::R) where {R} = nothing
 @inline _math_tau_seed(τ, n::R, m::R) where {R} = max(abs(τ), _tau_size(n), m)
-@inline _math_lapl_seed(::Nothing, n, m) = nothing
+@inline _math_lapl_seed(::Nothing, n::R, m::R) where {R} = nothing
 @inline _math_lapl_seed(l, n::R, m::R) where {R} = max(abs(l), _tau_size(n), m)
 @inline function _math_channel_seeds(f, n::R, σ, l, τ) where {R}
     m = _seed_minimum(R)
@@ -887,8 +886,15 @@ end
 @inline _math_root_part(v, ::Val{8}) = fast_sqrt(fast_sqrt(fast_sqrt(v)))
 @inline _math_root_part(v, ::Val{12}) = fast_sqrt(fast_sqrt(fast_cbrt(v)))
 @inline _math_root_part(v, ::Val{Q}) where {Q} = _math_exp(fast_log(v) / Q)
+# v^P, P ≥ 1, by squarings: Base's integer power is an out-of-line call that keeps a loop over points from
+# vectorizing (as `_pow8`).
+@inline _math_product(v, ::Val{1}) = v
+@inline function _math_product(v, ::Val{P}) where {P}
+    w = _math_product(v, Val(P ÷ 2))
+    return isodd(P) ? (w * w) * v : w * w
+end
 @inline function _math_rational_power(v, ::Val{P}, q::Val) where {P}
-    w = Base.literal_pow(^, _math_root_part(v, q), Val(abs(P)))
+    w = _math_product(_math_root_part(v, q), Val(abs(P)))
     return P < 0 ? inv(w) : w
 end
 # x^(P/Q) of a positive x, as one power series for a `Taylor` (see `_pow43`).
@@ -1014,7 +1020,9 @@ end
 # v = lo + exp((π/2)·sinh t) and v = sinh((π/2)·sinh t) for infinite ones. It converges fast for a g that is
 # analytic between the ends, with integrable singularities at them. The ends may be series.
 @inline _math_integral_step(::Type{R}) where {R} = 5 / convert(R, precision(R))
-@inline _math_integral_range(::Type{R}) where {R} = asinh(convert(R, precision(R)) / 3)
+# exp(−(π/2)·sinh t) at the last point is exp(−(π/4)·p) for p bits of precision, below 2^(−p): the part of a
+# half-infinite interval that is left out.
+@inline _math_integral_range(::Type{R}) where {R} = asinh(convert(R, precision(R)) / 2)
 @noinline function _math_integral(g::G, lo, hi) where {G}
     R = float(typeof(value(lo) + value(hi)))
     h = _math_integral_step(R)
