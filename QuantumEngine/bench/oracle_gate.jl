@@ -239,6 +239,11 @@ const QE_HESSIAN_KERNELS = ("hessian_total", "freq_ir_total")
 const QE_DYNAMICS_KERNELS = ("md_total", "vacf", "vdos")
 const MD_ENERGY_TOL = 1.0e-7
 
+# The QuantumEngine and oracle `check` of `hessian_total` (the sum of squares of H) differ by the oracle's central-difference error, 1.4e-3
+# relative at most on the gate's cases; the sums of the `freq_ir_total` intensities agree within the 5% of the oracle IR parity.
+const HESSIAN_CHECK_TOL = 5.0e-3
+const IR_CHECK_TOL = 5.0e-2
+
 # The QuantumEngine kernels of the solvation rows `measure` times against the oracle's cache (`solvation_arm.jl`).
 const QE_SOLVATION_KERNELS = ("scf_pcm", "pcm_setup", "pcm_first", "pcm_iter", "g_pcm", "sasa", "cds_gradient")
 
@@ -2247,6 +2252,14 @@ function guard_group(lines, case, nocc, threads; overridden = ())
                 problems,
                 "$kernel count: $(ref["arm"])/$(ref["build"]) $(ref["count"]), $(l["arm"])/$(l["build"]) $(l["count"]), difference $(l["count"] - ref["count"])",
             )
+            if kernel in QE_HESSIAN_KERNELS
+                tol = kernel == "hessian_total" ? HESSIAN_CHECK_TOL : IR_CHECK_TOL
+                relclose(l["check"], ref["check"], tol) || push!(
+                    problems,
+                    "$kernel check: $(ref["arm"])/$(ref["build"]) $(ref["check"]), $(l["arm"])/$(l["build"]) $(l["check"]), difference above the relative $tol",
+                )
+                continue
+            end
             # A kernel timed against an oracle stand-in has no oracle `check` of its own: its energy is
             # checked by its whole-SCF guard (`whole_scf_guard`) alone.
             # An override row's `check` is guarded by `override_guard` against its reference value.
