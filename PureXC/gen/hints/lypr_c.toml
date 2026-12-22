@@ -1,0 +1,2 @@
+[define]
+G1 = "n_a * n_b * P - (4//3) * n^2 * sigma_ab - n_a^2 * sigma_b - n_b^2 * sigma_a"

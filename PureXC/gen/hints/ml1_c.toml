@@ -1,0 +1,2 @@
+[define]
+Q = "-b1 / (1 + b2 * k) + b3 * log1p(b4 / k) / k + b5 / k - b6 / k^2"

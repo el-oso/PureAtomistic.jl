@@ -1,0 +1,2 @@
+[define]
+gx = "-expm1(-a1 / sqrt(s))"

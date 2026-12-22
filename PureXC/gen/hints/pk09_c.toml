@@ -1,0 +1,14 @@
+[constants]
+k24 = "0.268418671319107341"
+k25 = "0.471060597934991862"
+k80 = "0.0720485831127149779"
+k81 = "0.252882919616989509"
+k82 = "0.25"
+d0 = "k80 - k24^2"
+d1 = "k81 - 2 * k24 * k25"
+d2 = "k82 - k25^2"
+
+[define]
+Q3_uu = "(c19 * atan(c20 / (c21 * k_uu + c22)) - c23 * log((r8_uu + c24 + c25 * k_uu)^2 / poly(k_uu, d0, d1, d2)) / 2 - c15 * log(poly(k_uu, p7)) - c29 * r8_uu / k_uu) / k_uu"
+Q3_dd = "(c19 * atan(c20 / (c21 * k_dd + c22)) - c23 * log((r8_dd + c24 + c25 * k_dd)^2 / poly(k_dd, d0, d1, d2)) / 2 - c15 * log(poly(k_dd, p7)) - c29 * r8_dd / k_dd) / k_dd"
+Q3_ud = "(c19 * atan(c20 / (c21 * k_ud + c22)) - c23 * log((r8_ud + c24 + c25 * k_ud)^2 / poly(k_ud, d0, d1, d2)) / 2 - c15 * log(poly(k_ud, p7)) - c29 * r8_ud / k_ud) / k_ud"

@@ -1,0 +1,6 @@
+[define]
+lp = "alpha_c * t^3 * log(g)"
+whole = "gamma * g^3 * log1p(expm1(lda_c_pw_mod / (gamma * g^3)) / (1 + w + w^2))"
+
+[result]
+energy_per_particle = "ifelse(w > 1, exp(lp) * whole - expm1(lp) * lda_c_pw_mod, lda_c_pw_mod + exp(lp) * H)"

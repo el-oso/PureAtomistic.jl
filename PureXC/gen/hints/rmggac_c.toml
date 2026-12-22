@@ -1,0 +1,9 @@
+[define]
+ginf = "exp(-log1p(4 * chi * s^2) / 4)"
+om0 = "-expm1(-log1p(4 * chi * s^2) / 4)"
+H0 = "b1c * log1p(w0 * om0)"
+e0 = "ifelse(ginf < 1//2, b1c * log1p(ginf * expm1(e0lda / b1c)), e0lda + H0) * Gc"
+gt = "exp(-log1p(4 * A * t^2) / 4)"
+omt = "-expm1(-log1p(4 * A * t^2) / 4)"
+H1 = "gamma0 * phi^3 * log1p(w1 * omt)"
+e1 = "ifelse(gt < 1//2, gamma0 * phi^3 * log1p(gt * expm1(lda_c_pw_mod / (gamma0 * phi^3))), lda_c_pw_mod + H1)"
