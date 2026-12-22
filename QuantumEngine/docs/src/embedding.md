@@ -138,6 +138,25 @@ A single point takes every method [`scf_from_input`](@ref QuantumEngine.SCF.scf_
 a gradient. Its `energy` is that of the three runs, whose components the log lists with 12 decimals. The `method` line of the
 input is not read by either.
 
+## Speed
+
+Linux timing host locked at 2000 MHz, `bench/oracle_gate.jl measure --kernels scf_field,scf_charges,scf_hubbard,bsse_total,oniom_total`
+(`bench/results/oracle_gate_scf_measure_2026-12-22_embedding.json`, raw samples included): QuantumEngine's median over 3 rounds of 10 calls
+in one warm process per thread count against the cached oracle cell, the faster of its two builds. Speed-up is oracle / QuantumEngine. The
+oracle's `oniom_total` and `bsse_total`, and its `scf_hubbard` at one thread, are one sample each.
+
+| Kernel | Oracle, 1 thread | QuantumEngine | Speed-up | Oracle, 4 threads | QuantumEngine | Speed-up |
+|---|---|---|---|---|---|---|
+| `oniom_total`, methanol B3LYP:RHF/6-31G, energy and gradient | 45.1 s | 914 ms | 49 | 12.0 s | 320 ms | 37 |
+| `bsse_total`, water dimer RHF/6-31G | 35.1 s | 142 ms | 247 | 11.0 s | 56.7 ms | 194 |
+| `scf_field`, water RHF/6-31G | 1.123 s | 8.12 ms | 138 | 367 ms | 6.63 ms | 55 |
+| `scf_charges`, water RHF/6-31G | 1.125 s | 8.16 ms | 138 | 367 ms | 6.37 ms | 58 |
+| `scf_hubbard`, water RHF/6-31G*, U = 4 eV on O | 2.730 s | 17.3 ms | 158 | 925 ms | 10.8 ms | 85 |
+
+`scf_hubbard` runs the default projection on pure d and f functions, the oracle the Cartesian one; the energies are compared with
+`projection = :cartesian`. The peak memory of the process is 3.1 GB for `oniom_total` and 3.2 GB for `bsse_total` at one thread, and 3.2 GB for both at four,
+Julia's compiler and compiled code included; that of the oracle is 18 and 8 MB at one thread, 28 and 8 MB at four.
+
 ## The oracle's code
 
 This section records what the oracle's embedding code does at 8871d5f1, the commit of every stored
