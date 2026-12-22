@@ -3299,7 +3299,8 @@ function workload_analysis(io)
                 p = An.basins(sum(fields.rho), g, mol; method, nworkers = n)
                 An.basin_properties(fields, p, mol, bs)
                 An.basin_properties(fields, p, mol, bs; raw = false, nworkers = n)
-                An.delocalization_indices(scf, bs, p; nworkers = n)
+                An.delocalization_indices(scf, bs, p; raw = true, nworkers = n)
+                An.delocalization_indices(scf, bs, p, T[1, 1]; raw = false, nworkers = n)
                 An.basin_lagrangian(scf, bs, p; nworkers = n)
             end
             values = An.elf(fields)
@@ -3360,8 +3361,13 @@ function workload_analysis(io)
                 () -> An.basin_properties(fields, p, cc, bs), () -> An.basin_properties(An.evaluate_density((P,), bs, X; tau = true), p, mol, bs),
                 () -> An.basin_properties(An.evaluate_density((P,), bs, g), p, mol, bs),
                 () -> An.basin_properties(An.evaluate_density((P .* T(1.0e-3),), bs, g; tau = true), p, mol, bs),
-                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p; memory_limit_bytes = 1),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p; raw = true, memory_limit_bytes = 1),
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p, T[1, 1]; raw = true),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p, T[1]),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, p, T[9, 9]),
+                () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = SCFm.SCFOptions{T}(; smearing = :fermi_dirac, smearing_width = 0.2)), bs, p, T[1, 1]),
                 () -> An.basin_lagrangian((P,), bs, p; memory_limit_bytes = 1), () -> An.basin_lagrangian((P, P, P), bs, p),
                 () -> An.basin_lagrangian((P,), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
                 () -> An.nci(An.evaluate_density((P,), bs, g), g), () -> An.nci(fields, An.CubeGrid{T}(T[0, 0, 0], T[1, 1, 1], (1, 1, 1))),

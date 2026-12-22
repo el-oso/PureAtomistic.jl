@@ -3016,6 +3016,13 @@ replace = "N == 1 && (traces ./= 4)"
 expect = "basins: h2"
 
 [[mutation]]
+name = "basins-localization-half"
+file = "src/analysis/basins.jl"
+find = "init = zero(T)) / 2 for a in 1:natoms"
+replace = "init = zero(T)) for a in 1:natoms"
+expect = "basins: atoms without points"
+
+[[mutation]]
 name = "basins-radial-weight"
 file = "src/analysis/basins.jl"
 find = "total += r^3 * ρ[k]"
