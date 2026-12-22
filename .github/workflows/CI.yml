@@ -379,6 +379,8 @@ jobs:
           QE_SHARD: ${{ matrix.shard }}
           # Prints the item table and stops before the job's 25 minute limit does.
           QE_DEADLINE_S: '1260'
+          # Prints why a restored compiled cache file is rejected ("Rejecting cache file" lines).
+          JULIA_DEBUG: ${{ matrix.shard == 1 && 'loading' || '' }}
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
