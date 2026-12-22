@@ -57,15 +57,16 @@ Measured: 0.9 s once precompiled.
 ## 4. StrictMode proofs of the new functions
 
 ```sh
-PUREXC_CHECKS=1 PUREXC_TEST_ITEMS=$'generated functionals: StrictMode signatures of the runtime\nconverter: StrictMode signatures' \
+PUREXC_CHECKS=1 PUREXC_TEST_ITEMS=$'generated functionals: StrictMode signatures of the runtime\nconverter: StrictMode signatures\ncheck_math: StrictMode signatures' \
     julia --project=PureXC/test PureXC/test/runtests.jl
 ```
 
 Proves `:typestable` and `:noboxing` of the functions the generated code calls, at the series types of orders 0 to 2,
-and of the converter. The first suspects are the function `h` in `root_number!` and the closures of `_math_through`. No
-`@strict_exempt`: change the code.
+and of those functions of the checker and the converter that do not calculate in BigFloat or touch files, which box inside
+Base and are judged by the scan at load. The scan warns of six functions there, `attempt` and its callers: a false
+finding (`docs/strictmode-log.md`). No `@strict_exempt`: change the code.
 
-Measured: @S4@
+Measured: 146 s for the runtime, the checker and the converter, 1.8 GiB; all pass.
 
 ## 5. The converter on small files
 
@@ -129,7 +130,7 @@ not load, leave its name out of the first command and go on with the others.
 
 Measured: 16 s for the conversion, which writes 14 files (`b88_x` and `ityh_x` as components); none is refused. Precompiling
 the package with them: 48 s against 50 s without, equal within the variation of the machine;
-`using PureXC` 0.25 s against 0.28 s; the cache files grow by 0.2 MiB per generated file. The first calls of one
+`using PureXC` 0.25 s against 0.28 s; the cache files grow by 0.2 MiB per generated file, and reading one takes about 15 ms. The first calls of one
 functional at orders 0 to 2, both spins, compile for 0.2 to 6.4 s, 2.6 s on average.
 
 ## 8. Accuracy where the best known code exists
