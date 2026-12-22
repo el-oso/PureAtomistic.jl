@@ -148,6 +148,7 @@ parses as a non-finite number (`nan`, `inf`, `1e500`) is `:nonfinite` and keeps 
 | `charge`, `multiplicity`, `scf_convergence`, `max_iterations`, `ts_target_mode`, `ts_trust_radius`, `neb_k`, `neb_images`, `temperature`, `pressure`, `symmetry_number` and their aliases | error | error | — |
 | `time_step`, `max_steps`, `thermostat`, `thermostat_chain_length`, `thermostat_tau`, `remove_drift`, `md_seed`, `trajectory_file` | error | error | — |
 | `basis` | — | error | — |
+| `bader_method` | error | unchanged | — / `:missing_value` |
 | `method`, `oniom_high`, `oniom_low`, and `high`, `low` in an oniom block | error | error | — |
 | a `geometry` or `product_geometry` unit | error | — | — |
 | `climbing_image`, `density_fitting`/`ri_j`, `ri_k`, `gpu`, `load_checkpoint`/`restart`, `dispersion`, `zora`, `f12`, `nbo`, `auto_stabilize`, `robust_convergence`, `dmft`, `admm` | true (`gpu`: GPU) | true | `:bool_fallback` |
@@ -273,6 +274,7 @@ The values are those of the field of `InputFile` named in the last column. Notat
 | `output`; `verbosity` | `word`; `Int` | `output`; `verbosity` |
 | `export_molden`, `export_cube`, `export_wfx` | `Bool` | `export_molden`, `export_cube`, `export_wfx` |
 | `population`, `pop_analysis` | `1+` of `mulliken`, `lowdin` | `population` |
+| `bader_method` | `near_grid` (the default) or `grid`, the partition of the density into atoms of `Analysis.analysis_from_input`; no oracle counterpart | `bader_method` (`:near_grid` or `:grid_bader`) |
 | `pw_cutoff`, `cutoff` | `Float` | `pw_cutoff` |
 | `kpoints`, `k_points`, `kgrid`; `dos_k_grid`, `dos_kgrid`; `dos_sigma` | `Int Int Int`; `Int Int Int`; `Float` (eV) | `kpoints`; `dos_k_grid`; `dos_sigma` |
 | `kpath`, `k_path` | `1+ words` | `kpath` |

@@ -84,6 +84,9 @@ include("input.jl")
 # options of the input and its plan.
 public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _stage_reference, _input_options, _check_input_built, _pt2_fractions, _word_pt2, _word_name
 
+# Whether an input's method adds a correlation energy, whose density no result holds: `Analysis.analysis_from_input` refuses it.
+public _is_correlated
+
 # The free-atom densities, which `Analysis` builds promolecular densities from.
 public atomic_densities
 

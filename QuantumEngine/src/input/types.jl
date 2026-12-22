@@ -320,7 +320,8 @@ positions are in bohr, and every atom index (`constraints`, `fragments`, the ONI
 targets are in bohr and angle targets in radians. `basis` holds the basis-set name in lowercase;
 alias resolution belongs to the basis-set reader. `dos_sigma` is in eV. `guess` is the SCF starting
 guess, `:default`, `:sad`, `:gwh` or `:core`, and `guess_charges` and `guess_spins` the per-atom
-charges and spins of `:sad` (empty: zero on every atom); these three have no oracle counterpart. `md` holds the
+charges and spins of `:sad` (empty: zero on every atom); `bader_method` is the partition of the density into
+atoms, `:near_grid` or `:grid_bader`; these four have no oracle counterpart. `md` holds the
 settings of a molecular-dynamics run ([`MDSpec`](@ref)).
 """
 Base.@kwdef struct InputFile
@@ -404,6 +405,7 @@ Base.@kwdef struct InputFile
     guess::Symbol = :default
     guess_charges::Vector{Int} = Int[]
     guess_spins::Vector{Int} = Int[]
+    bader_method::Symbol = :near_grid
     md::MDSpec = MDSpec()
 end
 

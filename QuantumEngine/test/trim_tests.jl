@@ -1051,3 +1051,18 @@ end
         freq_kw(String, String, Int),
     )
 end
+
+# The analysis of an input file: its SCF, grid evaluations, reports and cube file.
+@testitem "TrimCheck: analysis_from_input" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            analysis_kw(path, output, nworkers) = QuantumEngine.Analysis.analysis_from_input(path; output, nworkers)
+            report_kw(a, format) = QuantumEngine.Analysis.report(a; format)
+            const Whole = QuantumEngine.Analysis.DensityAnalysis{Float64, Float64, Molecule{Float64, Vector{Atom{Float64}}}}
+        end,
+        analysis_kw(String, String, Int),
+        report_kw(Whole, Symbol),
+    )
+end

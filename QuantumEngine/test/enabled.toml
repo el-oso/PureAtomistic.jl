@@ -357,6 +357,8 @@ items = [
     "report: ext",
     "report: formats",
     "report: warnings",
+    "analysis input: h2",
+    "analysis input: errors",
     "cube: foreign files",
     "cube: format",
     "density: analysis errors",
