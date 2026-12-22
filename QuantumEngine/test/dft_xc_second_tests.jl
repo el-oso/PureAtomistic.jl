@@ -479,7 +479,7 @@ end
     mol, P = XCDerivCheck.water(Fixtures.water())
     bs, grid = XCDerivCheck.setup(mol, 1)
     n, n3, npts = bs.nao, 3 * length(mol.atoms), length(grid.weights)
-    ws = XCSecondWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs, mol)
+    ws = XCSecondWorkspace(resolve_functional(Val(:pbe), Float64), grid, bs, mol)
     # The kernel along one symmetric perturbation; measured max |K − R| / bound 7.1e-6.
     D = reshape([0.1 * (sin(i + 2j) + sin(j + 2i)) for i in 1:n, j in 1:n], n, n, 1)
     K = similar(D)
