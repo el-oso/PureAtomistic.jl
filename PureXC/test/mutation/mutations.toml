@@ -3854,8 +3854,8 @@ expect = "attenuation function agrees with the spec|erf of the attenuation funct
 [[mutation]]
 name = "wb97x-d-series-term"
 file = "src/lda/erf_attenuation.jl"
-find = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1)), Val(_ATTENUATION_TERMS))'''
-replace = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 3)), Val(_ATTENUATION_TERMS))'''
+find = '''_attenuation_coefficient(j::Int) = 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1))'''
+replace = '''_attenuation_coefficient(j::Int) = 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 3))'''
 expect = "attenuation function agrees with the spec|wb97x_d agrees with the spec"
 
 [[mutation]]
