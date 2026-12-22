@@ -148,9 +148,9 @@ function make_env(dir, tree, chairmarks)
 end
 
 function run_child(env)
-    cmd = setenv(`$(Base.julia_cmd()) -t 1 --project=$env $(@__FILE__) --child`, merge(ENV, Dict("OPENBLAS_NUM_THREADS" => "1")))
+    cmd = `$(Base.julia_cmd()) -t 1 --project=$env $(@__FILE__) --child`
     results = Dict{String, NTuple{3, Float64}}()
-    for line in split(read(cmd, String), '\n')
+    for line in split(withenv(() -> read(cmd, String), "OPENBLAS_NUM_THREADS" => "1"), '\n')
         f = split(line, '\t')
         f[1] == "RESULT" && (results[f[2]] = (parse(Float64, f[3]), parse(Float64, f[4]), parse(Float64, f[5])))
     end

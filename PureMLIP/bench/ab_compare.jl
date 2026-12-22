@@ -205,11 +205,8 @@ end
 function run_child(env, structures, cases, load, threads = 1, nchunks = 1, edge_chunk = 0)
     spec = join(("$N:$(T === Float64 ? 64 : 32)" for (N, T) in cases), ",")
     tflags = threads == 1 ? `-t 1` : `-t $threads,0 --gcthreads=1,0`
-    cmd = setenv(
-        `$(Base.julia_cmd()) $tflags --project=$env $(@__FILE__) --child $structures $spec $load $threads $nchunks $edge_chunk`,
-        merge(ENV, Dict("OPENBLAS_NUM_THREADS" => "1")),
-    )
-    out = read(cmd, String)
+    cmd = `$(Base.julia_cmd()) $tflags --project=$env $(@__FILE__) --child $structures $spec $load $threads $nchunks $edge_chunk`
+    out = withenv(() -> read(cmd, String), "OPENBLAS_NUM_THREADS" => "1")
     results = Dict{Tuple{String, String}, NTuple{3, Float64}}()
     blas = String[]
     energy_ws = ""

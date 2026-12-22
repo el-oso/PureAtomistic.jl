@@ -839,7 +839,7 @@ function time_run(arm, npoints)
     env = Base.active_project()
     cmd = `$(Base.julia_cmd()) -t 1 --heap-size-hint=6G --project=$(dirname(env)) $(@__FILE__) --child $arm $npoints`
     res = Dict{String, Float64}()
-    for line in eachline(setenv(cmd, merge(ENV, Dict("OMP_NUM_THREADS" => "1"))))
+    for line in split(withenv(() -> read(cmd, String), "OMP_NUM_THREADS" => "1"), '\n')
         p = split(line, '\t')
         p[1] == "RESULT" && (res[p[2]] = parse(Float64, p[3]))
     end

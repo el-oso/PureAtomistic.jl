@@ -260,7 +260,7 @@ end
     println(ok[] ? "THREADS OK" : "THREADS FAIL")
     """
     cmd = `$(Base.julia_cmd()) --startup-file=no --threads=4 --project=$(Base.active_project()) -e $code`
-    out = read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+    out = withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     occursin("THREADS OK", out) || print(out)
     @test occursin("THREADS OK", out)
 end

@@ -365,11 +365,8 @@ function run_child(env, mode, arm, N, threads, pureblas)
     tflags = arm == "cpu" ? `-t $threads,0 --gcthreads=1,0` : `-t 1`
     extra = Dict("OPENBLAS_NUM_THREADS" => "1")
     Sys.isapple() && !haskey(ENV, "HWLOC_COMPONENTS") && (extra["HWLOC_COMPONENTS"] = "-darwin")
-    cmd = setenv(
-        `$(Base.julia_cmd()) $tflags --project=$env $(@__FILE__) --child $mode $arm $N $threads $pureblas`,
-        merge(ENV, extra),
-    )
-    out = read(cmd, String)
+    cmd = `$(Base.julia_cmd()) $tflags --project=$env $(@__FILE__) --child $mode $arm $N $threads $pureblas`
+    out = withenv(() -> read(cmd, String), extra...)
     r = Dict{String, Any}()
     for line in split(out, '\n')
         f = split(line, '\t')
@@ -387,7 +384,7 @@ end
 function run_external(N)
     cmd = get(ENV, "PUREMLIP_GPU_EXTERNAL_CMD", "")
     isempty(cmd) && error("the external arm needs PUREMLIP_GPU_EXTERNAL_CMD")
-    out = read(setenv(`sh -c $cmd`, merge(ENV, Dict("PUREMLIP_GPU_EXTERNAL_N" => string(N), "PUREMLIP_GPU_EXTERNAL_PRECISION" => "32"))), String)
+    out = withenv(() -> read(`sh -c $cmd`, String), "PUREMLIP_GPU_EXTERNAL_N" => string(N), "PUREMLIP_GPU_EXTERNAL_PRECISION" => "32")
     r = JSON.parse(last(filter(!isempty, split(out, '\n'))))
     r["fits"] = get(r, "fits", true)
     if r["fits"]

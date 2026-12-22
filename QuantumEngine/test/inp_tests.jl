@@ -541,8 +541,8 @@ end
     h2 = joinpath(dir, "h2.inp")
     write(h2, Fixtures.oracle_input("examples/h2.inp"))
     env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
-    cmd = addenv(`$(Base.julia_cmd()) --startup-file=no --project=$root $entry $h2`, env...)
-    out = read(cmd, String)
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $entry $h2`
+    out = withenv(() -> read(cmd, String), env...)
     @test out == join(["Hydrogen molecule", "2", "1", "1", QuantumEngine.IO.fmt_fixed(1 / 1.4, 20, 12)], "\n") * "\n"
     @test split(out, '\n'; keepempty = false) |> length == 5
     bad = joinpath(dir, "bad.inp")

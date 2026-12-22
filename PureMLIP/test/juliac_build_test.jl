@@ -7,14 +7,11 @@
     exe = joinpath(root, "juliac", "build", "bin", "mace_inspect" * (Sys.iswindows() ? ".exe" : ""))
     # A ReTestItems/TestItemRunner worker restricts JULIA_LOAD_PATH; the juliac subprocess
     # needs the default path (including @stdlib).
-    cmd = addenv(
-        `$(Base.julia_cmd()) --startup-file=no --project=$root $buildjl`,
-        "JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing
-    )
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $buildjl`
     # The trim verifier reports its findings as "Error #N: unresolved call ..." lines but still
     # writes the executable, so the build log is the only place a finding shows. It must have none.
     build_log = joinpath(mktempdir(), "build.log")
-    @test success(pipeline(cmd; stdout = build_log, stderr = build_log))
+    @test withenv(() -> success(pipeline(cmd; stdout = build_log, stderr = build_log)), "JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
     print(stderr, read(build_log, String))
     @test isempty(filter(l -> occursin("unresolved call", l) || occursin("Error #", l), readlines(build_log)))
     @test isfile(exe)
@@ -37,13 +34,10 @@ end
     buildjl = joinpath(root, "juliac", "build.jl")
     exe = joinpath(root, "juliac", "build", "bin", "mace_threads" * (Sys.iswindows() ? ".exe" : ""))
     entry = joinpath(root, "juliac", "entry_threads.jl")
-    cmd = addenv(
-        `$(Base.julia_cmd()) --startup-file=no --project=$root $buildjl mace_threads entry_threads.jl`,
-        "JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing
-    )
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $buildjl mace_threads entry_threads.jl`
     # As in the mace_inspect item, the build log must hold no trim finding.
     build_log = joinpath(mktempdir(), "build.log")
-    @test success(pipeline(cmd; stdout = build_log, stderr = build_log))
+    @test withenv(() -> success(pipeline(cmd; stdout = build_log, stderr = build_log)), "JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
     print(stderr, read(build_log, String))
     @test isempty(filter(l -> occursin("unresolved call", l) || occursin("Error #", l), readlines(build_log)))
     @test isfile(exe)

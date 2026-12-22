@@ -661,7 +661,7 @@ end
 
 function selfcheck_child(arm)
     cmd = `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --selfcheck $arm`
-    out = read(setenv(cmd, merge(ENV, Dict("OMP_NUM_THREADS" => "1"))), String)
+    out = withenv(() -> read(cmd, String), "OMP_NUM_THREADS" => "1")
     return Dict(f[2] => f[3] for f in (split(l, '\t') for l in split(out, '\n')) if f[1] == "CHECK")
 end
 
@@ -818,12 +818,9 @@ end
 
 # Starts the child of `arm` and waits for its READY line.
 function start_child(arm, npoints)
-    p = open(
-        setenv(
-            `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --child $arm $npoints`,
-            merge(ENV, Dict("OMP_NUM_THREADS" => "1")),
-        ), "r+",
-    )
+    p = withenv("OMP_NUM_THREADS" => "1") do
+        open(`$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --child $arm $npoints`, "r+")
+    end
     try
         ready = false
         while !ready && !eof(p)
@@ -899,13 +896,10 @@ calibrations(r) = Dict(k => [v[2], v[3]] for (k, v) in r)
 
 # The probes of every cell, from a child of their own: (; host, cells).
 function run_probes(npoints)
-    cmd = setenv(
-        `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --probe-child $npoints`,
-        merge(ENV, Dict("OMP_NUM_THREADS" => "1")),
-    )
+    cmd = `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --probe-child $npoints`
     host = nothing
     cells = Dict{String, Any}()
-    for line in split(read(cmd, String), '\n')
+    for line in split(withenv(() -> read(cmd, String), "OMP_NUM_THREADS" => "1"), '\n')
         f = split(line, '\t')
         f[1] == "HOST" && (host = JSON.parse(f[2]))
         f[1] == "PROBE" && (cells[f[2]] = JSON.parse(f[3]))

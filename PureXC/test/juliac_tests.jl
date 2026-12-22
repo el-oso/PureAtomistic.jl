@@ -9,12 +9,12 @@
     # A TestItemRunner worker restricts JULIA_LOAD_PATH; the juliac subprocess needs the default
     # path (including @stdlib).
     env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
-    cmd = addenv(`$(Base.julia_cmd()) --startup-file=no --project=$root $(joinpath(root, "juliac", "build.jl"))`, env...)
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $(joinpath(root, "juliac", "build.jl"))`
     dir = mktempdir()
     # The trim verifier reports its findings as "Error #N: unresolved call ..." lines but still
     # writes the executable, so the build log is the only place a finding shows. It must have none.
     build_log = joinpath(dir, "build.log")
-    @test success(pipeline(cmd; stdout = build_log, stderr = build_log))
+    @test withenv(() -> success(pipeline(cmd; stdout = build_log, stderr = build_log)), env...)
     print(stderr, read(build_log, String))
     @test isempty(filter(l -> occursin("unresolved call", l) || occursin("Error #", l), readlines(build_log)))
     @test isfile(exe)
@@ -24,7 +24,7 @@
     entry = joinpath(root, "juliac", "entry.jl")
     # The reference runs with the executable's bounds-check setting: the vectorized pair sums of the VV10
     # term associate differently under `--check-bounds=yes`, which the test suite passes to its workers.
-    @test success(addenv(`$(Base.julia_cmd()) --startup-file=no --check-bounds=auto --project=$root $entry $ref`, env...))
+    @test withenv(() -> success(`$(Base.julia_cmd()) --startup-file=no --check-bounds=auto --project=$root $entry $ref`), env...)
     errf, outf = joinpath(dir, "stderr.txt"), joinpath(dir, "stdout.txt")
     # 64 points: 6 restricted fields of one row and 21 polarized rows, in Float64, for each of `pbe()`,
     # `b3lyp()` and `dsd_pbep86()`, then 10 restricted fields of one row and 36 polarized rows for `scan()`, then 3 restricted fields of one row and 6 polarized rows for each of the VV10 and vdW-DF1 terms.
@@ -36,7 +36,7 @@
     strictmode_env = ("JULIA_LOAD_PATH" => string("@:", testenv, ":@stdlib"), "JULIA_PROJECT" => testenv)
     for e in (env, strictmode_env)
         rm(out; force = true)
-        @test success(pipeline(addenv(`$exe $out`, e...); stdout = outf, stderr = errf))
+        @test withenv(() -> success(pipeline(`$exe $out`; stdout = outf, stderr = errf)), e...)
         @test isempty(read(outf, String))
         @test isempty(read(errf, String))
         @test read(out) == read(ref)

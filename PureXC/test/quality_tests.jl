@@ -32,12 +32,7 @@ end
     end
     println("DONE ", length(man))
     """
-    out = read(
-        setenv(
-            `$(Base.julia_cmd()) --startup-file=no -e $script $root`,
-            merge(ENV, Dict("JULIA_PKG_PRECOMPILE_AUTO" => "0"))
-        ), String
-    )
+    out = withenv(() -> read(`$(Base.julia_cmd()) --startup-file=no -e $script $root`, String), "JULIA_PKG_PRECOMPILE_AUTO" => "0")
     @test occursin(r"^DONE \d+$"m, out)
     @test !occursin(r"^(JLL|ARTIFACTS) "m, out)
 end

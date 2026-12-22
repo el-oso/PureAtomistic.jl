@@ -11,12 +11,12 @@
     # A TestItemRunner worker restricts JULIA_LOAD_PATH; the juliac subprocess needs the default
     # path (including @stdlib).
     env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
-    cmd = addenv(`$(Base.julia_cmd()) --startup-file=no --project=$root $(joinpath(root, "juliac", "build.jl"))`, env...)
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $(joinpath(root, "juliac", "build.jl"))`
     dir = mktempdir()
     # The trim verifier reports its findings as "Error #N: unresolved call ..." lines but still
     # writes the executable, so the build log is the only place a finding shows. It must have none.
     build_log = joinpath(dir, "build.log")
-    @test success(pipeline(cmd; stdout = build_log, stderr = build_log))
+    @test withenv(() -> success(pipeline(cmd; stdout = build_log, stderr = build_log)), env...)
     print(stderr, read(build_log, String))
     @test isempty(filter(l -> occursin("unresolved call", l) || occursin("Error #", l), readlines(build_log)))
     @test isfile(exe)

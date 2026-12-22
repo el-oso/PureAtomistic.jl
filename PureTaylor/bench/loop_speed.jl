@@ -191,7 +191,7 @@ end
 function run_child(arm, project, values_wanted)
     cmd = `$(Base.julia_cmd()) -t 1 --startup-file=no --project=$project $(@__FILE__) --child $arm $(values_wanted ? "values" : "")`
     env = ("PURETAYLOR_LOOP_MODE" => MODE, "PURETAYLOR_LOOP_SAMPLES" => string(SAMPLES), "PURETAYLOR_LOOP_SIZES" => SIZES)
-    for line in split(read(addenv(cmd, env...), String), '\n')
+    for line in split(withenv(() -> read(cmd, String), env...), '\n')
         startswith(line, "RESULT\t") || continue
         r = JSON.parse(line[8:end])
         r["arm"] == arm || error("the child for ", arm, " reported ", r["arm"])

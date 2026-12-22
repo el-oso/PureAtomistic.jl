@@ -7,7 +7,7 @@
     function run_check(args...)
         script = joinpath(pkgdir(PureXC), "test", "strict", "check.jl")
         cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script $args`
-        return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+        return withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
     # The output of the package run, produced by the first item that needs it.

@@ -58,7 +58,7 @@ end
     out = tempname()
     script = joinpath(root, "gen", "boys_table.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(joinpath(root, "gen")) $script $out`
-    @test success(addenv(cmd, "JULIA_LOAD_PATH" => join(["@", "@stdlib"], Sys.iswindows() ? ";" : ":")))
+    @test withenv(() -> success(cmd), "JULIA_LOAD_PATH" => join(["@", "@stdlib"], Sys.iswindows() ? ";" : ":"))
     @test read(out) == read(joinpath(root, "src", "integrals", "boys_table.jl"))
     rm(out; force = true)
 end

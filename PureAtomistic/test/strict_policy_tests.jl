@@ -5,7 +5,7 @@
 @testitem "StrictMode policy holds in every module" tags = [:checks] begin
     script = joinpath(pkgdir(PureAtomistic), "test", "strict", "check.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
-    out = read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+    out = withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
@@ -33,4 +33,3 @@
     m = match(r"^CHECKED OTHER (\d+)$"m, out)
     @test !isnothing(m) && parse(Int, m[1]) > 0
 end
-

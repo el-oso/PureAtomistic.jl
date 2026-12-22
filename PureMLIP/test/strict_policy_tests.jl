@@ -7,7 +7,7 @@
     script = joinpath(pkgdir(PureMLIP), "test", "strict", "check.jl")
     # Two threads, so that the workload's two-chunk ThreadedChunks starts its worker.
     cmd = `$(Base.julia_cmd()) --startup-file=no -t 2,0 --project=$(Base.active_project()) $script`
-    out = read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+    out = withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)

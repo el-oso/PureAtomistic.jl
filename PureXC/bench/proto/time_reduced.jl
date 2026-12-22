@@ -45,9 +45,9 @@ function proto_cells(PX, LX, arm, npoints)
 end
 
 function proto_run(arm, npoints)
-    cmd = setenv(`$(Base.julia_cmd()) -t 1 --heap-size-hint=6G --project=$(dirname(@__DIR__)) $(@__FILE__) --proto-child $arm $npoints`, merge(ENV, Dict("OMP_NUM_THREADS" => "1")))
+    cmd = `$(Base.julia_cmd()) -t 1 --heap-size-hint=6G --project=$(dirname(@__DIR__)) $(@__FILE__) --proto-child $arm $npoints`
     res = Dict{String, Float64}()
-    for line in split(read(cmd, String), '\n')
+    for line in split(withenv(() -> read(cmd, String), "OMP_NUM_THREADS" => "1"), '\n')
         f = split(line, '\t')
         f[1] == "RESULT" && (res[f[2]] = parse(Float64, f[3]))
     end

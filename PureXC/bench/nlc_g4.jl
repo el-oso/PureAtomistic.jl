@@ -35,7 +35,8 @@ include(joinpath(BENCH, "nlc_grid.jl"))
 haskey(ENV, "NLC_ERKALE_HARNESS") && include(ENV["NLC_ERKALE_HARNESS"])
 
 pin(cmd) = Sys.islinux() ? `taskset -c $(get(ENV, "NLC_CPU", "6")) $cmd` : cmd
-child_env() = merge(ENV, Dict("OMP_NUM_THREADS" => "1"))
+# One OpenMP thread for the child processes that `f` starts.
+one_thread(f) = withenv(f, "OMP_NUM_THREADS" => "1")
 
 function hardware()
     Sys.isapple() && return strip(read(`sysctl -n machdep.cpu.brand_string`, String))
@@ -59,7 +60,7 @@ end
 function run_cell(args, budget)
     cmd = pin(`$(Base.julia_cmd()) --startup-file=no -t 1 --project=$BENCH $(joinpath(BENCH, "nlc_cell.jl")) $args $budget`)
     before = machine_state()
-    out = read(setenv(cmd, child_env()), String)
+    out = one_thread(() -> read(cmd, String))
     after = machine_state()
     line = first(filter(l -> startswith(l, "RESULT\t"), split(out, '\n')))
     rec = JSON.parse(line[(length("RESULT\t") + 1):end])
@@ -73,7 +74,7 @@ function erkale_run(grid_file, reps)
     b, C, thr = ERKALE_PARAMS
     args = String[joinpath(ref, "vv10_driver"), grid_file, string(b), string(C), string(thr), string(reps)]
     before = machine_state()
-    r = ErkaleCompare.parse_driver_output(read(setenv(pin(Cmd(args)), child_env()), String))
+    r = ErkaleCompare.parse_driver_output(one_thread(() -> read(pin(Cmd(args)), String)))
     return Dict{String, Any}("npoints" => r.npoints, "energy" => r.E_nl, "median_seconds" => r.median_seconds, "min_seconds" => r.min_seconds, "machine_before" => before, "machine_after" => machine_state())
 end
 
@@ -84,7 +85,7 @@ end
 function write_doc(path, doc)
     tmp = path * ".tmp"
     open(io -> JSON.print(io, doc, 1), tmp, "w")
-    mv(tmp, path; force = true)
+    return mv(tmp, path; force = true)
 end
 
 function cells_main(out, rounds, budget)
@@ -128,7 +129,7 @@ end
 function start_child(tree)
     bench = joinpath(tree, "PureXC", "bench")
     cmd = pin(`$(Base.julia_cmd()) --startup-file=no -t 1 --project=$bench $(joinpath(bench, "libxc_speed.jl")) --child purexc 1000000`)
-    p = open(setenv(cmd, child_env()), "r+")
+    p = one_thread(() -> open(cmd, "r+"))
     ready = false
     try
         while !ready && !eof(p)

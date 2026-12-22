@@ -76,7 +76,7 @@ function run_child(N, T, threads, nchunks, entries, warmup, samples, blas)
     tflags = `-t $threads,0 --gcthreads=1,0`
     spec = "$N:$(T === Float64 ? 64 : 32)"
     cmd = `$(Base.julia_cmd()) $tflags --project=$(Base.active_project()) $(@__FILE__) --child $spec $threads $nchunks $(join(entries, ',')) $warmup $samples $blas`
-    out = read(setenv(cmd, merge(ENV, Dict("OPENBLAS_NUM_THREADS" => "1"))), String)
+    out = withenv(() -> read(cmd, String), "OPENBLAS_NUM_THREADS" => "1")
     times = Dict{String, Float64}()
     libs = String[]
     for line in split(out, '\n')

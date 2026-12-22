@@ -71,12 +71,9 @@ swap_used_mb() = parse(Float64, match(r"used = ([0-9.]+)M", read(`sysctl -n vm.s
 
 function lammps_step_time(data, model)
     rssfile = tempname()
-    cmd = setenv(
-        `/usr/bin/time -l -o $rssfile $LMP -in $(joinpath(@__DIR__, "in.bench")) -log none -var data $data -var model $model -var symbols Cu`,
-        merge(ENV, Dict("OMP_NUM_THREADS" => "1", "HWLOC_COMPONENTS" => "-darwin")),
-    )
+    cmd = `/usr/bin/time -l -o $rssfile $LMP -in $(joinpath(@__DIR__, "in.bench")) -log none -var data $data -var model $model -var symbols Cu`
     out = IOBuffer()
-    run(pipeline(cmd; stdout = out, stderr = out))
+    withenv(() -> run(pipeline(cmd; stdout = out, stderr = out)), "OMP_NUM_THREADS" => "1", "HWLOC_COMPONENTS" => "-darwin")
     text = String(take!(out))
     rss_mib = parse(Float64, match(r"(\d+)\s+maximum resident set size", read(rssfile, String))[1]) / 2^20
     m = collect(eachmatch(LOOP, text))
@@ -162,7 +159,7 @@ function main()
             end
         end
     end
-    lammps_version = JULIA_ONLY ? nothing : strip(match(r"Large-scale Atomic/Molecular Massively Parallel Simulator - (.+)", read(setenv(`$LMP -h`, merge(ENV, Dict("HWLOC_COMPONENTS" => "-darwin"))), String))[1])
+    lammps_version = JULIA_ONLY ? nothing : strip(match(r"Large-scale Atomic/Molecular Massively Parallel Simulator - (.+)", withenv(() -> read(`$LMP -h`, String), "HWLOC_COMPONENTS" => "-darwin"))[1])
     entries = []
     for c in cases
         s = state[c.key]

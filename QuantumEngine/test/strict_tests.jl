@@ -7,7 +7,7 @@
     function run_check()
         script = joinpath(pkgdir(QuantumEngine), "test", "strict", "check.jl")
         cmd = `$(Base.julia_cmd()) --threads=2 --startup-file=no --project=$(Base.active_project()) $script`
-        return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+        return withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     end
     const OUTPUT = Ref{Union{Nothing, String}}(nothing)
     # The package section and the control section of the one run.
