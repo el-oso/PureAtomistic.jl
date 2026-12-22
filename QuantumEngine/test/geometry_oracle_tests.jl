@@ -169,7 +169,8 @@ end
     using QuantumEngine.Geometry: Geometry
     using QuantumEngine.Gradients: Gradients
     using QuantumEngine.Input: molecule, parse_inp
-    using QuantumEngine.SCF: CORE_GUESS, DEFAULT_GUESS, GWH_GUESS, SAD_GUESS, RestrictedReference, UnrestrictedReference
+    using QuantumEngine.SCF: CORE_GUESS, DEFAULT_GUESS, DENSITY_GUESS, GWH_GUESS, SAD_GUESS, CoreGuess, DefaultGuess, DensityGuess, GWHGuess, SADGuess, StartGuess,
+        RestrictedReference, UnrestrictedReference, _start_guess
     input(method, more = "") = parse_inp("basis sto-3g\nmethod $(method)\n$(more)geometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "h2.inp").input
     evaluator(inp) = Geometry._with_input_evaluator(make -> make(), inp, 1, 512_000_000, 0.0)
     for (method, unrestricted) in (("hf", false), ("rhf", false), ("uhf", true), ("lda", false))
@@ -184,6 +185,18 @@ end
     end
     g = Gradients._first_guess(evaluator(input("uhf", "guess sad\nguess_charges 1 -1\nguess_spins 0 0\n")), UnrestrictedReference())
     @test g.charges == [1, -1] && g.spins == [0, 0]
+    # Every guess becomes a `StartGuess` of the reference's spin channels in the element type of the run.
+    for (guess, kind) in ((DefaultGuess(), DEFAULT_GUESS), (GWHGuess(), GWH_GUESS), (CoreGuess(), CORE_GUESS), (SADGuess([0, 0], [0, 0]), SAD_GUESS))
+        start = _start_guess(guess, UnrestrictedReference(), Float32)
+        @test start isa StartGuess{2, Float32} && start.kind == kind
+        @test _start_guess(start, UnrestrictedReference(), Float32) === start
+        @test_throws "scf: a StartGuess of element type Float32 for a run in Float64" _start_guess(start, UnrestrictedReference(), Float64)
+    end
+    density = DensityGuess((ones(2, 2),), (ones(2, 2),), ([2.0, 0.0],))
+    same = _start_guess(density, RestrictedReference(), Float64)
+    @test same.kind == DENSITY_GUESS && only(same.density) === density
+    converted = only(_start_guess(density, RestrictedReference(), Float32).density)
+    @test converted isa DensityGuess{1, Float32} && all(isone, converted.P[1]) && all(isapprox.(converted.occ[1], [2, 0]; rtol = 8 * eps(Float32)))
     for method in ("hf", "mp2")
         inp = input(method, "checkpoint a.qchk\nload_checkpoint true\n")
         run = method == "hf" ? evaluator : i -> Geometry._with_mp2_evaluator(make -> make(), i, 1, 512_000_000)
