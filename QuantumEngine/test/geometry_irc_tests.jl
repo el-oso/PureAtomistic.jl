@@ -275,8 +275,8 @@ end
     )
     @test sp.converged
     ts = h3_at(sp.geometry)
-    # At the default step of 0.1 the fixed-length steps overshoot the narrowing H–H valley and the energy zigzags before
-    # the stop rule ends the branch; the strict decrease holds at a step of 0.02. The default is recorded below.
+    # At the default step of 0.1 the energy rises at some points before the stop rule ends the branch; it falls at each of the
+    # first 40 points at a step of 0.02. That path stops before the asymptote. The default step's path is printed, not tested.
     dflt = irc(H3Band.evaluator(), hessian_of, ts; hessian = :exact, branch_evaluator = H3Band.evaluator)
     println("irc: h3: default step: points = ", (dflt.ts_index - 1, length(dflt.energies) - dflt.ts_index), ", reasons = ", dflt.reasons, ", end energies = ", (dflt.energies[1], dflt.energies[end]))
     r = irc(H3Band.evaluator(), hessian_of, ts; hessian = :exact, branch_evaluator = H3Band.evaluator, step = 0.02, max_points = 40)

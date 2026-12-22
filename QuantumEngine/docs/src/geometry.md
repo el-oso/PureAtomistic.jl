@@ -346,6 +346,23 @@ transition state; from point 3, the energy more than `0.1 / HARTREE_TO_KCAL` Ha 
 `max_points` (default 30) points. The oracle's code compares point `k` with `points[k − 2]` of its zero-based list, which is
 point `k − 1`; the captured path stops this way after three points on each side.
 
+The Euler step has a fixed length and no correction back to the path. On H₃ UHF/STO-3G, from the saddle of `saddle_point` with the
+exact Hessian (the forward branch, up to `s` = 6), `‖g‖` the mass-weighted gradient norm
+in Ha/(amu^½ bohr):
+
+| `step` (amu^½ bohr) | points | first point above the one before | points above the one before | end of the branch |
+|--:|--:|--:|--:|:--|
+| 0.1 (default) | 21 | 15 | 4 | `:energy_rise`, E = −1.577119 Ha, `‖g‖` = 5.6e-2 |
+| 0.05 | 120 (`max_points = 120`) | 27 | 34 | `:max_points`, E = −1.582822 Ha, `‖g‖` = 2.8e-2 |
+| 0.02 | 300 (`max_points = 300`) | 91 | 57 | `:max_points`, E = −1.583704 Ha, `‖g‖` = 1.1e-2 |
+
+Where the energy zigzags the shorter H–H distance alternates between successive points, between 1.28 and 1.42 bohr at a step
+of 0.1 and between 1.31 and 1.38 bohr at 0.05, and `‖g‖` stays near 5.6e-2 and 2.9e-2. No step of the table reaches
+the gradient threshold. At a step of 0.02 the energy falls at each of the first 90 points. After 40 points of that path (`s` = ±0.8) one H–H distance is 1.347 bohr, near the 1.346 bohr of
+the optimized H₂ ("Input files"), while the other is 2.764 bohr and the energy is still falling. The path
+stops before the asymptote. The item "irc: h3" checks the first 40 points at a step of 0.02, not that the branch ends at H₂ + H; the
+rows of the table are measurements that no item asserts.
+
 The path of an [`IRCResult`](@ref QuantumEngine.Geometry.IRCResult) runs from the end of the backward branch through the
 transition state to the end of the forward branch, one array per quantity, with `ts_index` the index of the transition state
 and `reasons` the cause of each branch's stop (`:none` for a branch not followed). The mass-weighted gradient norm of each
@@ -356,8 +373,7 @@ point, `gnorms`, is stored because the profile file holds it. [`write_irc_xyz`](
 An evaluator that carries state (an SCF started from the previous geometry's density) can land in a higher state after a long walk, so before every branch but the first `irc` evaluates the transition state again with that branch's evaluator and throws a `geometry:` error when its energy differs from the first evaluation's by more than `energy_tol` (default 1e-6 Ha). With `branch_evaluator`, a function of no arguments returning a new evaluator, each branch takes a new evaluator, so no state is shared between branches (item "irc: branch state").
 
 The capture's path is not a reaction path (row "the IRC transition vector" of the parity page), so the comparison with it
-(item "irc: oracle") covers the energy and the mass-weighted gradient norm at the saddle; the items that need an exact UHF
-Hessian of H₃ wait for the Hessian items of the vibrational step.
+(item "irc: oracle") covers the energy and the mass-weighted gradient norm at the saddle.
 
 Memory: a path holds, per point, a `3 × natom` geometry, an energy, a gradient norm and a coordinate, `8 (3 natom + 3)` bytes in
 `Float64` (`2 max_points + 1` points at most); the step itself allocates nothing.

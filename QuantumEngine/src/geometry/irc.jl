@@ -129,6 +129,12 @@ or, from the third point, the energy is more than `0.1 / HARTREE_TO_KCAL` Ha abo
 (`:energy_rise`), or `max_points` points are taken (`:max_points`); the stopping point is kept. The transition
 state's own gradient is not tested. `direction` is `:both`, `:forward` or `:backward`.
 
+The step length is fixed and no step is corrected back to the path, so a `step` too long for the valley the path runs in makes
+the points alternate from side to side and the energy rise at some of them. On H₃ (UHF/STO-3G) the
+energy first rises at `s` = 1.5 for the default `0.1`, at 1.35 for `0.05` and at 1.8 for `0.02` (`docs/src/geometry.md`,
+"Intrinsic reaction coordinate"). A path whose `energies` do not fall from the transition state to the end of each branch needs a smaller `step`.
+A branch that stops by `max_points` or `:energy_rise` ends where the rule fired, not necessarily at a minimum.
+
 An evaluator that carries state between calls (an SCF started from the density of the previous geometry) can converge
 to another state after a long walk, so a second branch must not start from the state the first one left. Before
 every branch but the first, `irc` evaluates `ts` again with the evaluator of that branch and throws an `ErrorException`
