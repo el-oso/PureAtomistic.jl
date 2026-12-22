@@ -4,6 +4,7 @@
 # names a gap it closes and it fits the 10 s item budget under CI conditions.
 items = [
     "ks word: double hybrid on h2",
+    "coverage filter: the summary drops only the constant methods",
     "drpa: closed form",
     "drpa: rhf equals uhf",
     "drpa: small systems",
