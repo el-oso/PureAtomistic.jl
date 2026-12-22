@@ -55,6 +55,34 @@ velocities, as a `PureAtomistic` simulation of the evaluator; the chain takes th
 The autocorrelation function and the spectrum of the synthetic trajectory agree to 1e-10 of their largest value
 (the spectrum to 9e-14), after negative intensities are set to 0 as the oracle does.
 
+## Speed against the oracle
+
+QuantumEngine against the oracle's cached times on the Linux timing host (`bench/oracle_gate.jl measure`, raw samples in
+`bench/results/oracle_gate_dynamics_2026-12-22.json`), clock held at 2000 MHz and verified before and after. The QuantumEngine
+arm runs in a warm process per thread count, 3 rounds of 10 calls; a time is the median of the calls, and the oracle's is the faster
+of its release and native builds. Speed-up is the oracle's time divided by QuantumEngine's. Timed at commit 1a5174936 (the record
+names a snapshot of it that adds only the job's script).
+
+| Kernel | Case | Threads | QuantumEngine | Oracle | Speed-up |
+|:-------|:-----|--------:|--------------:|-------:|---------:|
+| `md_total` | H2, `:nve`, 100 steps | 1 | 220.5 ms | 611.0 ms | 2.77 |
+| `md_total` | H2, `:nve`, 100 steps | 4 | 249.1 ms | 443.6 ms | 1.78 |
+| `md_total` | water, `:nve`, 20 steps | 1 | 165.7 ms | 18.01 s | 108.7 |
+| `md_total` | water, `:nve`, 20 steps | 4 | 164.2 ms | 6.11 s | 37.2 |
+| `md_total` | water, `:nhc`, 20 steps | 1 | 166.1 ms | 17.98 s | 108.2 |
+| `md_total` | water, `:nhc`, 20 steps | 4 | 163.1 ms | 6.12 s | 37.5 |
+| `md_total` | water, `:berendsen`, 20 steps | 1 | 166.9 ms | 18.01 s | 107.9 |
+| `md_total` | water, `:berendsen`, 20 steps | 4 | 164.1 ms | 6.16 s | 37.6 |
+| `vacf` | 2000 frames of 3 atoms, 1000 lags | 1 | 2.26 ms | 7.78 ms | 3.44 |
+| `vdos` | 1000 lags, 801 wavenumbers | 1 | 3.65 ms | 27.46 ms | 7.52 |
+
+`md_total` is a whole RHF/STO-3G run with its evaluator; both arms evaluate the same number of geometries and end at the same
+energy within 1e-7 Ha. Molecules of this size are too small to share the work among threads: 4 threads gain nothing on water
+and cost 13% on H2.
+
+A frame holds positions, velocities and forces, `72 N` bytes in Float64: 864 bytes for benzene and 7.2 kB for 100 atoms, so
+100,000 steps of 100 atoms take 720 MB in memory. `vacf` adds a buffer of a third of that.
+
 ## The oracle's dynamics code
 
 What the oracle at commit 8871d5f1 does, and how QuantumEngine treats each part: "same", "differs", or
