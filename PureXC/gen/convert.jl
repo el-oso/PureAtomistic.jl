@@ -243,13 +243,15 @@ function intern!(g::Graph, key::String, n::Node, v::BigFloat)::Int
 end
 
 sign_of(v::BigFloat)::Int = v > 0 ? 2 : v < 0 ? -2 : 1
+# In BigInt: the overflow message of the `gcd` of two `Int` boxes.
+common_divisor(p::Int, q::Int)::Int = Int(gcd(big(p), big(q)))
 
 function number!(g::Graph, v::BigFloat)::Int
     isinteger(v) && abs(v) < 10^9 && return number!(g, Int(v), 1)
     return intern!(g, concat("c:", v), Node(:const, :none, Int[], 0, 0, 0, sign_of(v), Int[]), v)
 end
 function number!(g::Graph, p::Int, q::Int)::Int
-    d = gcd(p, q) * (q < 0 ? -1 : 1)
+    d = common_divisor(p, q) * (q < 0 ? -1 : 1)
     a, b = p ÷ d, q ÷ d
     v = BigFloat(a) / b
     return intern!(g, concat("r:", a, "/", b), Node(:const, :none, Int[], a, b, 0, sign_of(v), Int[]), v)
@@ -403,7 +405,7 @@ end
 
 # x^(p/q).
 function power!(g::Graph, x::Int, p0::Int, q0::Int)::Int
-    d = gcd(p0, q0)
+    d = common_divisor(p0, q0)
     p, q = p0 ÷ d, q0 ÷ d
     iszero(p) && return one!(g)
     p == q && return x
