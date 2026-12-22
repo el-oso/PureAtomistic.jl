@@ -2029,7 +2029,9 @@ function workload_part_6(data, io, m, water)
                 DFTm.xc_kernel_contract!(similar(Dd), ks, Pd, Dd)
                 DFTm.xc_kernel_contract!(similar(Dd), similar(Dd), ks, Pd, Pd, Dd, Dd)
                 DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 9), ks, Pd)
+                DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 9), zeros(T, bsd.nao, bsd.nao, 9), ks, Pd, Pd)
                 DFTm.xc_hessian_fixed!(zeros(T, 9, 9), ks, Pd)
+                DFTm.xc_hessian_fixed!(zeros(T, 9, 9), ks, Pd, Pd)
                 close(ks)
             end
             # The nuclear derivatives of the potential and the Hessian at a fixed density.
@@ -2038,6 +2040,9 @@ function workload_part_6(data, io, m, water)
                 DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 9), ks, Pd)
                 DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 3), ks, Pd; coords = 4:6)
                 DFTm.xc_hessian_fixed!(zeros(T, 9, 9), ks, Pd)
+                DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 9), zeros(T, bsd.nao, bsd.nao, 9), ks, Pd, Pd)
+                DFTm.xc_potential_derivative!(zeros(T, bsd.nao, bsd.nao, 3), zeros(T, bsd.nao, bsd.nao, 3), ks, Pd, Pd; coords = 4:6)
+                DFTm.xc_hessian_fixed!(zeros(T, 9, 9), ks, Pd, Pd)
                 close(ks)
             end
         end

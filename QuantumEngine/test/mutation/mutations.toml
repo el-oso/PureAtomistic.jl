@@ -2738,3 +2738,31 @@ file = "src/dft/xc_second.jl"
 find = "w.KZ[q + 2, ix] = wp * (ds2 * gx + 2 * vs * hx)"
 replace = "w.KZ[q + 2, ix] = wp * ds2 * gx"
 expect = "xc hessian fixed: fd of xc gradient"
+
+[[mutation]]
+name = "uxc-vx-cross-gradient-dropped"
+file = "src/dft/xc_second.jl"
+find = "d1 = 2 * dss * g1 + 2 * vss * h1 + dsab * o1 + vab * k1"
+replace = "d1 = 2 * dss * g1 + 2 * vss * h1 + dsab * o1"
+expect = "xc potential derivative: unrestricted"
+
+[[mutation]]
+name = "uxc-hessian-kernel-cross-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.KZ[q + 2, ix] = wp * (2 * dsaa * ax + dsab * bx + 2 * vaa * ha1 + vab * hb1)"
+replace = "w.KZ[q + 2, ix] = wp * (2 * dsaa * ax + dsab * bx + 2 * vaa * ha1)"
+expect = "xc hessian fixed: unrestricted"
+
+[[mutation]]
+name = "uxc-hessian-beta-ao-terms-dropped"
+file = "src/dft/xc_second.jl"
+find = "        _ao_second_terms!(w, b, fam, w.Xβ, w.Xjβ)"
+replace = "        nothing"
+expect = "xc hessian fixed: unrestricted"
+
+[[mutation]]
+name = "uxc-hessian-tau-beta-kernel-dropped"
+file = "src/dft/xc_second.jl"
+find = "w.KZ[q + 10, ix] = wp * _dv_tau(o, 2, p, ρ1, σ1, τ1, fam)"
+replace = "w.KZ[q + 10, ix] = zero(T)"
+expect = "xc hessian fixed: unrestricted tpss"

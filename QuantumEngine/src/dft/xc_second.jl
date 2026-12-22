@@ -11,8 +11,8 @@ const _Taylor6B{T} = Taylor{6, 2, 63, T, 28}
 # block are used as `xc_energy_potential!` uses them; its `V`, `Vβ` and `energy` are empty), the
 # perturbed densities of the batch (`r1`: `ρ¹` per spin, `g1`: `∇ρ¹` as `3 × spin × point`, `t1`:
 # `τ¹` per spin) and one `nao × nao` accumulator per slot. For the nuclear derivatives: `X = Pφ` and
-# `X^j = P ∂_jφ`, the AO derivatives along one coordinate `φx` and `∇φx` (also the blocks `G_k` of the
-# Hessian), the blocks `F_l` of the Hessian, the block `Bx`, the τ weights `wτx`, the per-point
+# `X^j = P ∂_jφ` (of α for spin densities, `Xβ` and `Xjβ` of β), the AO derivatives along one coordinate `φx` and `∇φx` (also the blocks `G_k` of the
+# Hessian), the blocks `F_l` of the Hessian, the blocks `Bx` and `Bxβ`, the τ weights `wτx` (two rows per spin), the per-point
 # coefficients `coef`, the AO third derivatives `D3` (xxx, xxy, xxz, xyy, xyz, xzz, yyy, yyz, yzz, zzz),
 # the batch's atoms other than the host (`atoms`, `mark`) and the slot of each AO's atom in that list
 # (`slot`, 0 on the host), the weight derivatives `Wd` (`point × 3natom`), the first-order densities
@@ -28,10 +28,13 @@ struct _XCSecondWorker{T <: AbstractFloat, W <: _XCWorker{T}}
     acc::Vector{Matrix{T}}
     X::Matrix{T}
     Xj::Array{T, 3}
+    Xβ::Matrix{T}
+    Xjβ::Array{T, 3}
     φx::Matrix{T}
     ∇φx::Array{T, 3}
     F::Array{T, 3}
     Bx::Matrix{T}
+    Bxβ::Matrix{T}
     wτx::Matrix{T}
     coef::Matrix{T}
     D3::Array{T, 3}
@@ -96,9 +99,9 @@ differentiates the potential along `nmax` coordinates, per pass over the grid, s
 passes; each is formed on its own, and `nmax` changes the time, not the result.
 
 The batch buffers per worker, with `b` the largest batch and `N` the atom count: the AO arrays
-(value, 3 first, 6 second and 10 third derivatives) and the products `Pφ`, `P∂φ` and the derivatives
-along a coordinate, about `35 · nao · b`; the first-order densities and their kernel images, the
-first-order energy densities and the weight derivatives, `12 · b · 3N`; the Hessian terms and the
+(value, 3 first, 6 second and 10 third derivatives), the products `P^σφ`, `P^σ∂φ` of each spin and the
+derivative blocks, `40 · nao · b`; the first-order densities and their kernel images, the
+first-order energy densities and the weight derivatives, `22 · b · 3N`; the Hessian terms and the
 Becke second-derivative scratch, about `130 N²` (the pair factors' second derivatives `36 N²` of
 it); all times `sizeof(T)`. `mol` must be the molecule of `bs` and `grid`: the same atom count, and each
 shell centered on its atom; each batch of `grid` holds the points of one atom (as
@@ -198,10 +201,10 @@ function _xc_second_worker(::Type{T}, f, nao::Int, max_batch::Int, nmax::Int, na
     mb, n3 = max_batch, 3nat
     return _XCSecondWorker{T, typeof(base)}(
         base, zeros(T, 2, max_batch), zeros(T, 3, 2, max_batch), zeros(T, 2, max_batch), [zeros(T, nao, nao) for _ in 1:nmax],
-        zeros(T, nao, mb), zeros(T, nao, mb, 3), zeros(T, nao, mb), zeros(T, nao, mb, 3), zeros(T, nao, mb, 3),
-        zeros(T, nao, mb), zeros(T, 2, mb), zeros(T, 5, mb), zeros(T, nao, mb, 10),
+        zeros(T, nao, mb), zeros(T, nao, mb, 3), zeros(T, nao, mb), zeros(T, nao, mb, 3), zeros(T, nao, mb), zeros(T, nao, mb, 3),
+        zeros(T, nao, mb, 3), zeros(T, nao, mb), zeros(T, nao, mb), zeros(T, 4, mb), zeros(T, 5, mb), zeros(T, nao, mb, 10),
         zeros(Int, nat), zeros(Int, nat), zeros(Int, nao),
-        zeros(T, mb, n3), zeros(T, 5mb, n3), zeros(T, 5mb, n3), zeros(T, mb, n3), zeros(T, n3, n3),
+        zeros(T, mb, n3), zeros(T, 10mb, n3), zeros(T, 10mb, n3), zeros(T, mb, n3), zeros(T, n3, n3),
         zeros(T, n3, n3, 3), zeros(T, n3, n3, 3), BeckeWorkspace{T}(nat),
         zeros(T, nat, nat), zeros(T, 6, nat, nat), zeros(T, 6, 6, nat, nat), zeros(T, nat), zeros(T, nat, n3), zeros(T, nat, n3),
         zeros(T, n3), zeros(T, n3), zeros(T, n3), zeros(T, n3, n3), zeros(T, n3, n3),
@@ -234,9 +237,9 @@ function chunk!(job::_XCSecondJob{T}, ::Int, c::Int) where {T}
         if mode == 1
             job.spin[1] == 1 ? _kernel_batch!(w, job, ib) : _kernel_batch_spin!(w, job, ib)
         elseif mode == 2
-            _vx_batch!(w, job, ib)
+            job.spin[1] == 1 ? _vx_batch!(w, job, ib) : _vx_batch_spin!(w, job, ib)
         else
-            _hessian_batch!(w, job, ib)
+            job.spin[1] == 1 ? _hessian_batch!(w, job, ib) : _hessian_batch_spin!(w, job, ib)
         end
     end
     return nothing
@@ -1352,4 +1355,294 @@ function _hessian_run!(H::AbstractMatrix, ws::XCSecondWorkspace{T}) where {T}
         H[o1 + x, o2 + y] += ws.hessian[x, y, 1] + ws.hessian[x, y, 2] + ws.hessian[x, y, 3]
     end
     return H
+end
+
+# The potential derivative of the batch `ib` along each coordinate of the block, for separate spin
+# densities, into the accumulators (α in slot `j`, β in `nd + j`). The block of spin `s` is
+# `B^s = w (v_ρs φ/2 + c^s·∇φ)`, `c^s = 2 v_σss ∇ρs + v_σαβ ∇ρs'`, and along `x`
+#     Bx^s = wx (v_ρs φ/2 + c^s·∇φ) + w (δv_ρs φ/2 + δc^s·∇φ) + w (v_ρs φx/2 + c^s·∇φx),
+# `δc^s = 2 δv_σss ∇ρs + 2 v_σss ∇ρs^x + δv_σαβ ∇ρs' + v_σαβ ∇ρs'^x`, with `δv` along
+# `σx = (2∇ρα·∇ρα^x, ∇ρα^x·∇ρβ + ∇ρα·∇ρβ^x, 2∇ρβ·∇ρβ^x)`; the τ part as the closed shell's per spin.
+function _vx_batch_spin!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, ib::Int) where {T}
+    base = w.base
+    b = base.batch
+    grid = job.grid
+    r = grid.batches[ib]
+    isempty(r) && return nothing
+    h = grid.atom_of_point[first(r)]
+    evaluate_aos!(b, job.bs, grid.points, r, grid.shell_lists[ib]; derivatives = 2)
+    density!(b, job.P, job.Pβ)
+    fam = Val(family(job.f))
+    _tau!(b, job.P, job.Pβ, fam)
+    n, m = b.npts, b.nφ
+    o = _kernel_views(base.outu, n)
+    _xc_eval2!(o, job.f, b, fam, Val(2))
+    _second_products!(w.X, w.Xj, b, job.P)
+    _second_products!(w.Xβ, w.Xjβ, b, job.Pβ)
+    _weight_derivatives!(w, job, r, h)
+    for p in 1:n
+        wp = grid.weights[first(r) + p - 1]
+        vaa, vab, vbb = _vsigma3(o, p, fam)
+        for s in 1:2
+            B = s == 1 ? base.B : base.Bβ
+            vss = s == 1 ? vaa : vbb
+            vr = o.vrho[s, p] / 2
+            c1 = 2 * vss * b.gρs[1, s, p] + vab * b.gρs[1, 3 - s, p]
+            c2 = 2 * vss * b.gρs[2, s, p] + vab * b.gρs[2, 3 - s, p]
+            c3 = 2 * vss * b.gρs[3, s, p] + vab * b.gρs[3, 3 - s, p]
+            for μ in 1:m
+                B[μ, p] = wp * (vr * b.φ[μ, p] + c1 * b.∇φ[μ, p, 1] + c2 * b.∇φ[μ, p, 2] + c3 * b.∇φ[μ, p, 3])
+            end
+        end
+    end
+    M = view(base.M, 1:m, 1:m)
+    nd = job.nd[1]
+    for j in 1:nd
+        x = job.cs[j]
+        A = (x - 1) ÷ 3 + 1
+        k = x - 3(A - 1)
+        _coordinate_aos!(w, b, job.ao_atom, A, k, h)
+        for p in 1:n
+            wp = grid.weights[first(r) + p - 1]
+            wx = w.Wd[p, x]
+            ρa, ha1, ha2, ha3, τa = _density_derivative(w, w.X, w.Xj, m, p)
+            ρb, hb1, hb2, hb3, τb = _density_derivative(w, w.Xβ, w.Xjβ, m, p)
+            ax, ay, az = b.gρs[1, 1, p], b.gρs[2, 1, p], b.gρs[3, 1, p]
+            bx, by, bz = b.gρs[1, 2, p], b.gρs[2, 2, p], b.gρs[3, 2, p]
+            ρ1 = (ρa, ρb)
+            σ1 = (
+                2 * (ax * ha1 + ay * ha2 + az * ha3),
+                ha1 * bx + ha2 * by + ha3 * bz + ax * hb1 + ay * hb2 + az * hb3,
+                2 * (bx * hb1 + by * hb2 + bz * hb3),
+            )
+            τ1 = (τa, τb)
+            vaa, vab, vbb = _vsigma3(o, p, fam)
+            dsaa = _dv_sigma(o, 1, p, ρ1, σ1, τ1, fam)
+            dsab = _dv_sigma(o, 2, p, ρ1, σ1, τ1, fam)
+            dsbb = _dv_sigma(o, 3, p, ρ1, σ1, τ1, fam)
+            for s in 1:2
+                Bx = s == 1 ? w.Bx : w.Bxβ
+                vss, dss = s == 1 ? (vaa, dsaa) : (vbb, dsbb)
+                g1, g2, g3 = b.gρs[1, s, p], b.gρs[2, s, p], b.gρs[3, s, p]
+                o1, o2, o3 = b.gρs[1, 3 - s, p], b.gρs[2, 3 - s, p], b.gρs[3, 3 - s, p]
+                h1, h2, h3 = s == 1 ? (ha1, ha2, ha3) : (hb1, hb2, hb3)
+                k1, k2, k3 = s == 1 ? (hb1, hb2, hb3) : (ha1, ha2, ha3)
+                vr = o.vrho[s, p] / 2
+                dr = _dv_rho(o, s, p, ρ1, σ1, τ1, fam) / 2
+                vt = _vtau(o, s, p, fam)
+                dt = _dv_tau(o, s, p, ρ1, σ1, τ1, fam)
+                c1 = 2 * vss * g1 + vab * o1
+                c2 = 2 * vss * g2 + vab * o2
+                c3 = 2 * vss * g3 + vab * o3
+                d1 = 2 * dss * g1 + 2 * vss * h1 + dsab * o1 + vab * k1
+                d2 = 2 * dss * g2 + 2 * vss * h2 + dsab * o2 + vab * k2
+                d3 = 2 * dss * g3 + 2 * vss * h3 + dsab * o3 + vab * k3
+                e0 = wx * vr + wp * dr
+                e1, e2, e3 = wx * c1 + wp * d1, wx * c2 + wp * d2, wx * c3 + wp * d3
+                a0 = wp * vr
+                a1, a2, a3 = wp * c1, wp * c2, wp * c3
+                for μ in 1:m
+                    Bx[μ, p] = e0 * b.φ[μ, p] + e1 * b.∇φ[μ, p, 1] + e2 * b.∇φ[μ, p, 2] + e3 * b.∇φ[μ, p, 3] +
+                        a0 * w.φx[μ, p] + a1 * w.∇φx[μ, p, 1] + a2 * w.∇φx[μ, p, 2] + a3 * w.∇φx[μ, p, 3]
+                end
+                w.wτx[2s - 1, p] = (wx * vt + wp * dt) / 4
+                w.wτx[2s, p] = wp * vt / 2
+            end
+        end
+        for s in 1:2
+            mul!(M, ao_values(b), transpose(view(s == 1 ? w.Bx : w.Bxβ, 1:m, 1:n)))
+            mul!(M, view(w.φx, 1:m, 1:n), transpose(view(s == 1 ? base.B : base.Bβ, 1:m, 1:n)), true, true)
+            _tau_block_x!(w, b, n, 2s - 1, fam)
+            _scatter_m!(w.acc[s == 1 ? j : nd + j], base.M, b)
+        end
+    end
+    return nothing
+end
+
+"""
+    xc_potential_derivative!(Vxα, Vxβ, ws::XCSecondWorkspace, Pα, Pβ; coords = 1:3natom) -> (Vxα, Vxβ)
+
+The derivative for separate spin density matrices: `Vxσ[:, :, j]` is the derivative of the potential
+`V^σ` of [`xc_energy_potential!`](@ref) at `(Pα, Pβ)` along the `j`-th coordinate of `coords`, with the
+same three terms per spin, the kernel along `(ρα^x, ρβ^x)`, `σ^x = (2∇ρα·∇ρα^x, ∇ρα^x·∇ρβ + ∇ρα·∇ρβ^x,
+2∇ρβ·∇ρβ^x)` and `(τα^x, τβ^x)` with the spin-resolved second derivatives of PureXC. A pass over the
+grid takes `max(nmax ÷ 2, 1)` coordinates. With `Pα = Pβ = P/2`, `Vxα = Vxβ` is the closed-shell `Vx`
+of `P`.
+"""
+function xc_potential_derivative!(
+        Vxα::AbstractArray{<:Any, 3}, Vxβ::AbstractArray{<:Any, 3}, ws::XCSecondWorkspace, Pα::AbstractMatrix, Pβ::AbstractMatrix;
+        coords::AbstractUnitRange{<:Integer} = 1:(3 * length(ws.job.mol.atoms))
+    )
+    job = ws.job
+    nao = size(job.P, 1)
+    n3 = 3 * length(job.mol.atoms)
+    _check_square(Pα, nao, "the α density matrix")
+    _check_square(Pβ, nao, "the β density matrix")
+    _check_stack(Vxα, nao, "Vxα")
+    _check_stack(Vxβ, nao, "Vxβ")
+    (size(Vxα, 3) == length(coords) && size(Vxβ, 3) == length(coords)) ||
+        throw(DimensionMismatch(@msg("dft: Vxα and Vxβ must have one slice per coordinate, $(length(coords)), got $(size(Vxα, 3)) and $(size(Vxβ, 3))")))
+    (isempty(coords) || (first(coords) >= 1 && last(coords) <= n3)) ||
+        throw(ArgumentError(@msg("dft: coords must lie in 1:$n3, got $(first(coords)):$(last(coords))")))
+    _copy_through_axes!(job.P, Pα)
+    _copy_through_axes!(job.Pβ, Pβ)
+    job.spin[1] = 2
+    job.mode[1] = 2
+    ka, kb = axes(Vxα, 3), axes(Vxβ, 3)
+    K = length(coords)
+    half = max(ws.nmax ÷ 2, 1)
+    for k0 in 0:half:(K - 1)
+        nd = min(half, K - k0)
+        job.nd[1] = nd
+        for j in 1:nd
+            job.cs[j] = Int(first(coords)) + k0 + j - 1
+        end
+        _run_job!(ws)
+        for j in 1:nd
+            _reduce_slot!(view(Vxα, :, :, ka[first(ka) + k0 + j - 1]), ws, j)
+            _reduce_slot!(view(Vxβ, :, :, kb[first(kb) + k0 + j - 1]), ws, nd + j)
+        end
+    end
+    return Vxα, Vxβ
+end
+
+# The first-order densities for separate spins: rows `10(p − 1) + 1:5` of `w.Z` hold `z^x` of α,
+# `6:10` of β; `w.KZ` the kernel images with `z^xᵀ K z^y = w (f''(x, y) + 2 v_σαα ∇ρα^x·∇ρα^y +
+# v_σαβ (∇ρα^x·∇ρβ^y + ∇ρβ^x·∇ρα^y) + 2 v_σββ ∇ρβ^x·∇ρβ^y)`; `w.E` the first-order energy densities.
+function _first_order_spin!(w::_XCSecondWorker{T}, b::AOBatch{T}, o, job::_XCSecondJob{T}, r::UnitRange{Int}, na::Int, fam::Val) where {T}
+    nx = 3na
+    for p in 1:b.npts
+        q = 10(p - 1)
+        for ix in 1:nx, i in 1:10
+            w.Z[q + i, ix] = zero(T)
+        end
+        for μ in 1:b.nφ
+            ia = w.slot[μ]
+            iszero(ia) && continue
+            for s in 1:2
+                X, Xj = s == 1 ? (w.X, w.Xj) : (w.Xβ, w.Xjβ)
+                qs = q + 5(s - 1)
+                x = X[μ, p]
+                x1, x2, x3 = Xj[μ, p, 1], Xj[μ, p, 2], Xj[μ, p, 3]
+                for k in 1:3
+                    ix = 3(ia - 1) + k
+                    dk = b.∇φ[μ, p, k]
+                    d1, d2, d3 = b.∇∇φ[μ, p, _d2(k, 1)], b.∇∇φ[μ, p, _d2(k, 2)], b.∇∇φ[μ, p, _d2(k, 3)]
+                    w.Z[qs + 1, ix] -= 2 * dk * x
+                    w.Z[qs + 2, ix] -= 2 * (d1 * x + dk * x1)
+                    w.Z[qs + 3, ix] -= 2 * (d2 * x + dk * x2)
+                    w.Z[qs + 4, ix] -= 2 * (d3 * x + dk * x3)
+                    w.Z[qs + 5, ix] -= d1 * x1 + d2 * x2 + d3 * x3
+                end
+            end
+        end
+        wp = job.grid.weights[first(r) + p - 1]
+        ax, ay, az = b.gρs[1, 1, p], b.gρs[2, 1, p], b.gρs[3, 1, p]
+        bx, by, bz = b.gρs[1, 2, p], b.gρs[2, 2, p], b.gρs[3, 2, p]
+        vaa, vab, vbb = _vsigma3(o, p, fam)
+        for ix in 1:nx
+            ρa, ha1, ha2, ha3, τa = w.Z[q + 1, ix], w.Z[q + 2, ix], w.Z[q + 3, ix], w.Z[q + 4, ix], w.Z[q + 5, ix]
+            ρb, hb1, hb2, hb3, τb = w.Z[q + 6, ix], w.Z[q + 7, ix], w.Z[q + 8, ix], w.Z[q + 9, ix], w.Z[q + 10, ix]
+            ρ1 = (ρa, ρb)
+            σ1 = (
+                2 * (ax * ha1 + ay * ha2 + az * ha3),
+                ha1 * bx + ha2 * by + ha3 * bz + ax * hb1 + ay * hb2 + az * hb3,
+                2 * (bx * hb1 + by * hb2 + bz * hb3),
+            )
+            τ1 = (τa, τb)
+            dsaa = _dv_sigma(o, 1, p, ρ1, σ1, τ1, fam)
+            dsab = _dv_sigma(o, 2, p, ρ1, σ1, τ1, fam)
+            dsbb = _dv_sigma(o, 3, p, ρ1, σ1, τ1, fam)
+            w.KZ[q + 1, ix] = wp * _dv_rho(o, 1, p, ρ1, σ1, τ1, fam)
+            w.KZ[q + 2, ix] = wp * (2 * dsaa * ax + dsab * bx + 2 * vaa * ha1 + vab * hb1)
+            w.KZ[q + 3, ix] = wp * (2 * dsaa * ay + dsab * by + 2 * vaa * ha2 + vab * hb2)
+            w.KZ[q + 4, ix] = wp * (2 * dsaa * az + dsab * bz + 2 * vaa * ha3 + vab * hb3)
+            w.KZ[q + 5, ix] = wp * _dv_tau(o, 1, p, ρ1, σ1, τ1, fam)
+            w.KZ[q + 6, ix] = wp * _dv_rho(o, 2, p, ρ1, σ1, τ1, fam)
+            w.KZ[q + 7, ix] = wp * (2 * dsbb * bx + dsab * ax + 2 * vbb * hb1 + vab * ha1)
+            w.KZ[q + 8, ix] = wp * (2 * dsbb * by + dsab * ay + 2 * vbb * hb2 + vab * ha2)
+            w.KZ[q + 9, ix] = wp * (2 * dsbb * bz + dsab * az + 2 * vbb * hb3 + vab * ha3)
+            w.KZ[q + 10, ix] = wp * _dv_tau(o, 2, p, ρ1, σ1, τ1, fam)
+            w.E[p, ix] = o.vrho[1, p] * ρa + o.vrho[2, p] * ρb + vaa * σ1[1] + vab * σ1[2] + vbb * σ1[3] +
+                _vtau(o, 1, p, fam) * τa + _vtau(o, 2, p, fam) * τb
+        end
+    end
+    return nothing
+end
+
+# The coefficients of the AO-derivative terms of spin `s`: `(w v_ρs, w c^s, w v_τs)`,
+# `c^s = 2 v_σss ∇ρs + v_σαβ ∇ρs'`.
+function _spin_coefficients!(w::_XCSecondWorker{T}, b::AOBatch{T}, o, job::_XCSecondJob{T}, r::UnitRange{Int}, s::Int, fam::Val) where {T}
+    for p in 1:b.npts
+        wp = job.grid.weights[first(r) + p - 1]
+        vaa, vab, vbb = _vsigma3(o, p, fam)
+        vss = s == 1 ? vaa : vbb
+        w.coef[1, p] = wp * o.vrho[s, p]
+        for c in 1:3
+            w.coef[1 + c, p] = wp * (2 * vss * b.gρs[c, s, p] + vab * b.gρs[c, 3 - s, p])
+        end
+        w.coef[5, p] = wp * _vtau(o, s, p, fam)
+    end
+    return nothing
+end
+
+# The Hessian terms of the batch `ib` for separate spin densities, into `w.H`.
+function _hessian_batch_spin!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, ib::Int) where {T}
+    base = w.base
+    b = base.batch
+    grid = job.grid
+    r = grid.batches[ib]
+    isempty(r) && return nothing
+    h = grid.atom_of_point[first(r)]
+    nat = w.bw.natoms
+    n3 = 3nat
+    evaluate_aos!(b, job.bs, grid.points, r, grid.shell_lists[ib]; derivatives = 2)
+    density!(b, job.P, job.Pβ)
+    fam = Val(family(job.f))
+    _tau!(b, job.P, job.Pβ, fam)
+    n = b.npts
+    o = _kernel_views(base.outu, n)
+    _xc_eval2!(o, job.f, b, fam, Val(2))
+    _second_products!(w.Xβ, w.Xjβ, b, job.Pβ)
+    _second_products!(w.X, w.Xj, b, job.P)
+    _ao_third!(w, b, job, ib, fam)
+    na = _batch_atoms!(w, b, job.ao_atom, h)
+    fill!(w.Hb, zero(T))
+    _hessian_weights!(w, job, r, h, o)
+    nx = 3na
+    if nx > 0
+        _first_order_spin!(w, b, o, job, r, na, fam)
+        _kernel_and_cross!(w, n, 10, nx, n3)
+        _spin_coefficients!(w, b, o, job, r, 1, fam)
+        _ao_second_terms!(w, b, fam, w.X, w.Xj)
+        _gather_density_matrix!(b, job.Pβ)
+        _spin_coefficients!(w, b, o, job, r, 2, fam)
+        _ao_second_terms!(w, b, fam, w.Xβ, w.Xjβ)
+    end
+    _sum_rule!(w.Hb, h, nat)
+    for i in eachindex(w.H)
+        w.H[i] += w.Hb[i]
+    end
+    return nothing
+end
+
+"""
+    xc_hessian_fixed!(H, ws::XCSecondWorkspace, Pα, Pβ) -> H
+
+The Hessian for separate spin density matrices, `Pα` and `Pβ` held fixed: the terms of the closed
+shell, with the first-order inputs of both spins and the spin-resolved second derivatives of PureXC
+in the kernel term, and the AO-derivative terms of each spin with its own `X^σ = P^σ φ` and the
+coefficients `v_ρσ`, `2 v_σσσ ∇ρσ + v_σαβ ∇ρσ'` and `v_τσ`. With `Pα = Pβ = P/2` the result is that of
+`P`. The three terms are left in `ws.hessian`.
+"""
+function xc_hessian_fixed!(H::AbstractMatrix, ws::XCSecondWorkspace{T}, Pα::AbstractMatrix, Pβ::AbstractMatrix) where {T}
+    job = ws.job
+    nao = size(job.P, 1)
+    _check_square(Pα, nao, "the α density matrix")
+    _check_square(Pβ, nao, "the β density matrix")
+    _check_hessian_size(H, ws)
+    _copy_through_axes!(job.P, Pα)
+    _copy_through_axes!(job.Pβ, Pβ)
+    job.spin[1] = 2
+    return _hessian_run!(H, ws)
 end

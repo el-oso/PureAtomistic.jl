@@ -208,7 +208,7 @@ end
 @testmodule XCDerivCheck begin
     using QuantumEngine: build_basis
     using QuantumEngine.System: Atom, Molecule
-    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, total_density
+    using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK, SCFOptions, total_density
     using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCWorkspace, xc_energy_potential!,
         XCGradientWorkspace, xc_gradient!, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!
 
@@ -227,9 +227,29 @@ end
         return MOL[], DENSITY[]
     end
 
+    # The OH radical moved off its axis and its UHF spin densities in STO-3G.
+    const OH = Ref{Any}(nothing)
+    const SPIN_DENSITY = Ref{Any}(nothing)
+    function oh(w)
+        if isnothing(OH[])
+            m = Molecule(
+                [Atom(x.symbol, [x.position[i] + 0.1 * sin(3n + i) for i in 1:3]) for (n, x) in enumerate(w.atoms)];
+                multiplicity = w.multiplicity, charge = w.charge,
+            )
+            OH[] = m
+            bs = build_basis(m, "sto-3g")
+            d = run_scf(UnrestrictedReference(), m, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10)).density
+            SPIN_DENSITY[] = (d[1], d[2])
+        end
+        return OH[], SPIN_DENSITY[]
+    end
+
     function moved(mol, x, s)
         a, k = (x - 1) ÷ 3 + 1, (x - 1) % 3 + 1
-        return Molecule([Atom(y.symbol, [y.position[i] + (n == a && i == k ? s : 0.0) for i in 1:3]) for (n, y) in enumerate(mol.atoms)])
+        return Molecule(
+            [Atom(y.symbol, [y.position[i] + (n == a && i == k ? s : 0.0) for i in 1:3]) for (n, y) in enumerate(mol.atoms)];
+            multiplicity = mol.multiplicity, charge = mol.charge,
+        )
     end
 
     setup(mol, level) = (bs = build_basis(mol, "sto-3g"); (bs, build_grid(mol, bs, grid_level_spec(level))))
@@ -242,13 +262,22 @@ end
         close(ws)
         return V, length(grid.weights)
     end
+    # Separate spins (`P` a pair): `[Vα; Vβ]`.
+    function vxc(mol, method, level, P::Tuple)
+        bs, grid = setup(mol, level)
+        ws = XCWorkspace{Float64}(resolve_functional(Val(method), Float64), grid, bs)
+        Vα, Vβ = zeros(bs.nao, bs.nao), zeros(bs.nao, bs.nao)
+        xc_energy_potential!(Vα, Vβ, ws, P...)
+        close(ws)
+        return vcat(Vα, Vβ), length(grid.weights)
+    end
 
     # The gradient in coordinate order `3(a − 1) + k`, and the largest magnitude of its two terms.
     function gradient(mol, method, level, P)
         bs, grid = setup(mol, level)
         ws = XCGradientWorkspace{Float64}(resolve_functional(Val(method), Float64), grid, bs, mol)
         G = zeros(length(mol.atoms), 3)
-        xc_gradient!(G, ws, P)
+        P isa Tuple ? xc_gradient!(G, ws, P...) : xc_gradient!(G, ws, P)
         scale = maximum(abs, ws.xc) + maximum(abs, ws.xc_weight)
         close(ws)
         return vec(permutedims(G)), scale, length(grid.weights)
@@ -257,6 +286,12 @@ end
     function potential_derivative(mol, method, level, P; nmax = 8, nworkers = 1, coords = 1:(3 * length(mol.atoms)))
         bs, grid = setup(mol, level)
         ws = XCSecondWorkspace{Float64}(resolve_functional(Val(method), Float64), grid, bs, mol; nmax, nworkers)
+        if P isa Tuple
+            Vα, Vβ = zeros(bs.nao, bs.nao, length(coords)), zeros(bs.nao, bs.nao, length(coords))
+            xc_potential_derivative!(Vα, Vβ, ws, P...; coords)
+            close(ws)
+            return vcat(Vα, Vβ)
+        end
         Vx = zeros(bs.nao, bs.nao, length(coords))
         xc_potential_derivative!(Vx, ws, P; coords)
         close(ws)
@@ -269,7 +304,7 @@ end
         ws = XCSecondWorkspace{Float64}(resolve_functional(Val(method), Float64), grid, bs, mol; nworkers)
         n3 = 3 * length(mol.atoms)
         H = zeros(n3, n3)
-        xc_hessian_fixed!(H, ws, P)
+        P isa Tuple ? xc_hessian_fixed!(H, ws, P...) : xc_hessian_fixed!(H, ws, P)
         terms = copy(ws.hessian)
         close(ws)
         return H, terms
@@ -284,18 +319,20 @@ end
         return reference(Ds..., δ, h)
     end
 
-    # The reference Hessian columns `xs` (the derivative of the gradient along each coordinate) and
-    # their bound, cached per method, level and columns. `δ` is the rounding of a gradient component,
-    # a sum over the grid points: `npts eps` times the larger of its two terms' magnitudes.
-    const HREF = Dict{Tuple{Symbol, Int, Vector{Int}}, Tuple{Matrix{Float64}, Matrix{Float64}}}()
-    function hessian_reference(reference, method, level; xs = 1:(3 * length(MOL[].atoms)), h = 1.0e-3)
-        get!(HREF, (method, level, collect(xs))) do
-            mol, P = MOL[], DENSITY[]
+    # The reference Hessian columns `xs` (the derivative of the gradient along each coordinate; all by
+    # default) and their bound, cached per system, method, level and columns. `δ` is the rounding of a
+    # gradient component, a sum over the grid points: `npts eps` times the larger of its two terms'
+    # magnitudes.
+    const HREF = Dict{Tuple{Symbol, Symbol, Int, Vector{Int}}, Tuple{Matrix{Float64}, Matrix{Float64}}}()
+    function hessian_reference(reference, method, level; system = :water, xs = nothing, h = 1.0e-3)
+        mol, P = system === :water ? (MOL[], DENSITY[]) : (OH[], SPIN_DENSITY[])
+        cols = isnothing(xs) ? collect(1:(3 * length(mol.atoms))) : collect(xs)
+        get!(HREF, (system, method, level, cols)) do
             g0, scale, npts = gradient(mol, method, level, P)
             δ = npts * eps() * scale
-            R = zeros(length(g0), length(xs))
-            B = zeros(length(g0), length(xs))
-            for (i, x) in pairs(xs)
+            R = zeros(length(g0), length(cols))
+            B = zeros(length(g0), length(cols))
+            for (i, x) in pairs(cols)
                 r, b = fd(reference, s -> gradient(moved(mol, x, s), method, level, P)[1], δ, h)
                 R[:, i] = r
                 B[:, i] = b
@@ -470,6 +507,13 @@ end
     Rv, bv = XCDerivCheck.fd(FDHessian.fd_reference, h -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, 5, h), :pbe, 1, P)[1], npts * eps() * maximum(abs, V0), 1.0e-3)
     println("xc second pbe potential derivative: coordinate 5, max |Vx − R| / bound = $(maximum(abs.(Vx[:, :, 5] .- Rv) ./ bv))")
     @test all(abs.(Vx[:, :, 5] .- Rv) .<= bv)
+    # The spin form at Pα = Pβ = P/2 gives the restricted slices in each spin (class (c)); measured
+    # 2.8e-17, pinned at 1e-12 max |Vx|.
+    Vxα, Vxβ = zeros(n, n, n3), zeros(n, n, n3)
+    xc_potential_derivative!(Vxα, Vxβ, ws, P ./ 2, P ./ 2)
+    dV = max(maximum(abs, Vxα .- Vx), maximum(abs, Vxβ .- Vx))
+    println("xc second pbe potential derivative closed shell: max |Vxσ − Vx| = $(dV)")
+    @test dV <= 1.0e-12 * maximum(abs, Vx)
     # The Hessian: each term's rows sum to zero over each direction (measured 1.7e-15 against
     # max |H| ≈ 0.46, pinned at 1e-12 max |H|), symmetric, and column 5 within its bound (measured
     # 8.0e-4 of it).
@@ -482,9 +526,78 @@ end
     Rh, bh = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 1; xs = 5:5)
     println("xc second pbe hessian: column 5, max |H − R| / bound = $(maximum(abs.(H[:, 5:5] .- Rh) ./ bh))")
     @test all(abs.(H[:, 5:5] .- Rh) .<= bh)
+    # The spin form at Pα = Pβ = P/2 gives the restricted Hessian (class (c)); measured 7.8e-16,
+    # pinned at 1e-12 max |H|.
+    Hs = zeros(n3, n3)
+    xc_hessian_fixed!(Hs, ws, P ./ 2, P ./ 2)
+    println("xc second pbe hessian closed shell: max |Hσ − H| = $(maximum(abs, Hs .- H))")
+    @test maximum(abs, Hs .- H) <= 1.0e-12 * maximum(abs, H)
     @test_throws "dft: V must be $n × $n × K, got 6 × $n × 2" xc_kernel_contract!(zeros(6, n, 2), ws, P, zeros(n, n, 2))
     @test_throws "dft: Vx must have one slice per coordinate, 9, got 2" xc_potential_derivative!(zeros(n, n, 2), ws, P)
     @test_throws "dft: coords must lie in 1:9, got 8:10" xc_potential_derivative!(zeros(n, n, 3), ws, P; coords = 8:10)
     @test_throws "dft: H must be 9 × 9, got 3 × 9" xc_hessian_fixed!(zeros(3, 9), ws, P)
     close(ws)
+end
+
+@testitem "xc potential derivative: unrestricted" setup = [Fixtures, FDHessian, XCDerivCheck] begin
+    # OH UHF, PBE: [Vxα; Vxβ] against the differences of [Vα; Vβ] on displaced molecules.
+    # Measured max |Vx − R| / bound 4.1e-5.
+    mol, P = XCDerivCheck.oh(Fixtures.oh_radical())
+    Vx = XCDerivCheck.potential_derivative(mol, :pbe, 1, P)
+    V0, npts = XCDerivCheck.vxc(mol, :pbe, 1, P)
+    δ = npts * eps() * maximum(abs, V0)
+    ratios = Float64[]
+    for x in axes(Vx, 3)
+        R, bound = XCDerivCheck.fd(FDHessian.fd_reference, s -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, x, s), :pbe, 1, P)[1], δ, 1.0e-3)
+        push!(ratios, maximum(abs.(Vx[:, :, x] .- R) ./ bound))
+        @test all(abs.(Vx[:, :, x] .- R) .<= bound)
+    end
+    println("xc potential derivative unrestricted pbe: max |Vx − R| / bound = $(maximum(ratios))")
+    @test XCDerivCheck.potential_derivative(mol, :pbe, 1, P; nmax = 1) == Vx
+    # A closed shell through the spin path: Pα = Pβ = P/2 gives the restricted derivative in each
+    # spin, the same terms summed in another order (class (c)); measured at most 5.6e-17 against
+    # max |Vx| ≈ 0.22, pinned at 1e-12 max |Vx|.
+    wmol, Pw = XCDerivCheck.water(Fixtures.water())
+    n = size(Pw, 1)
+    for method in (:lda, :pbe, :tpss)
+        Vr = XCDerivCheck.potential_derivative(wmol, method, 1, Pw)
+        Vs = XCDerivCheck.potential_derivative(wmol, method, 1, (Pw ./ 2, Pw ./ 2))
+        d = max(maximum(abs, Vs[1:n, :, :] .- Vr), maximum(abs, Vs[(n + 1):end, :, :] .- Vr))
+        println("xc potential derivative closed shell $(method): max |Vxσ − Vx| = $(d), max |Vx| = $(maximum(abs, Vr))")
+        @test d <= 1.0e-12 * maximum(abs, Vr)
+    end
+end
+
+@testitem "xc hessian fixed: unrestricted" setup = [Fixtures, FDHessian, XCDerivCheck] begin
+    # OH UHF, PBE, against the differences of the spin form of `xc_gradient!`.
+    # Measured max |H − R| / bound 9.3e-4; the row sums of each term measured 0.
+    mol, P = XCDerivCheck.oh(Fixtures.oh_radical())
+    H, terms = XCDerivCheck.hessian(mol, :pbe, 1, P)
+    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 1; system = :oh)
+    println("xc hessian fixed unrestricted pbe: max |H − R| / bound = $(maximum(abs.(H .- R) ./ bound)), max |H| = $(maximum(abs, H))")
+    @test all(abs.(H .- R) .<= bound)
+    for t in 1:3
+        r = maximum(abs, [sum(terms[i, k:3:end, t]) for i in axes(terms, 1), k in 1:3])
+        println("xc hessian fixed unrestricted term $(t): max row sum = $(r)")
+        @test r <= 1.0e-12 * maximum(abs, H)
+    end
+    # A closed shell through the spin path gives the restricted Hessian (class (c)); measured at most
+    # 1.2e-15 against max |H| ≈ 0.47, pinned at 1e-12 max |H|.
+    wmol, Pw = XCDerivCheck.water(Fixtures.water())
+    for method in (:lda, :pbe, :tpss)
+        Hr, _ = XCDerivCheck.hessian(wmol, method, 1, Pw)
+        Hs, _ = XCDerivCheck.hessian(wmol, method, 1, (Pw ./ 2, Pw ./ 2))
+        d = maximum(abs, Hs .- Hr)
+        println("xc hessian fixed closed shell $(method): max |Hσ − H| = $(d), max |H| = $(maximum(abs, Hr))")
+        @test d <= 1.0e-12 * maximum(abs, Hr)
+    end
+end
+
+@testitem "xc hessian fixed: unrestricted tpss" setup = [Fixtures, FDHessian, XCDerivCheck] begin
+    # Measured max |H − R| / bound 8.5e-4.
+    mol, P = XCDerivCheck.oh(Fixtures.oh_radical())
+    H, _ = XCDerivCheck.hessian(mol, :tpss, 1, P)
+    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :tpss, 1; system = :oh)
+    println("xc hessian fixed unrestricted tpss: max |H − R| / bound = $(maximum(abs.(H .- R) ./ bound))")
+    @test all(abs.(H .- R) .<= bound)
 end

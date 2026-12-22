@@ -884,7 +884,9 @@ the atoms other than the host with the point held, and the host's from the trans
 water (LDA, PBE, TPSS; STO-3G, grid level 1) they agree with central differences of the potential matrix
 and of `xc_gradient!` on displaced molecules with the grid rebuilt, within the bound of the three-step
 Richardson reference; dropping either the weight second derivatives or the cross terms of the weights
-puts the Hessian more than ten times that bound away.
+puts the Hessian more than ten times that bound away. The spin forms `xc_potential_derivative!(Vxα, Vxβ, ws, Pα, Pβ; coords)`
+and `xc_hessian_fixed!(H, ws, Pα, Pβ)` agree with the same differences on the OH radical (PBE, TPSS) and give the
+restricted results for `Pα = Pβ = P/2`.
 
 The first call in a session spends about 50 s compiling (water, STO-3G, PBE, in a fresh process; the
 same calls take about a second once compiled). It compiles, per element type `T` and functional: the
