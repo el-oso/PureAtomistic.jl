@@ -3458,6 +3458,13 @@ replace = "nothing"
 expect = "solvation hessian: fixed density"
 
 [[mutation]]
+name = "response-word-slot-shifted"
+file = "src/scf/response.jl"
+find = "_on_slot(f, xc.slots, xc.which, 1)"
+replace = "_on_slot(f, xc.slots, xc.which, 2)"
+expect = "response: kohn-sham word"
+
+[[mutation]]
 name = "response-solvent-dropped"
 file = "src/scf/response.jl"
 find = "solvation_response!(J, b.pcm[1], b.bs, view(P, :, :, block), b.ws[1], view(b.charges, :, block))"

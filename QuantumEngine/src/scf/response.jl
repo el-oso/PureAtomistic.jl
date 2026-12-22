@@ -16,6 +16,40 @@
 # `F^x` are those of one spin. `V_xc,σ^(1)[D]` is the derivative of the exchange-correlation potential
 # of spin σ along the pair `(D_α, D_β)` (zero for Hartree–Fock).
 
+# The exchange-correlation second derivatives of a `KohnShamWord`: one slot per word as in the
+# `XCSumTerm` it follows, each a vector of zero elements or, for the selected word, one
+# `XCSecondWorkspace`, so that the type is one concrete tuple and the selected slot is reached by
+# recursion over it.
+struct XCSecondSum{T <: AbstractFloat, L <: Tuple}
+    which::Int
+    slots::L
+    XCSecondSum{T}(which, slots) where {T} = new{T, typeof(slots)}(which, slots)
+end
+
+function XCSecondSum(t::XCSumTerm{T}, bs::BasisSet{T}, mol::Molecule; nworkers::Int = 1) where {T}
+    return XCSecondSum{T}(t.which, _second_slots(t.slots, bs, mol, nworkers))
+end
+_second_slots(::Tuple{}, bs, mol, nworkers::Int) = ()
+function _second_slots(slots::Tuple, bs, mol, nworkers::Int)
+    here = [XCSecondWorkspace(XCSpec(ws.name, ws.job.f, ws.family), ws.job.grid, bs, mol; nworkers) for ws in first(slots)]
+    return (here, _second_slots(Base.tail(slots), bs, mol, nworkers)...)
+end
+
+Base.close(xc::XCSecondSum) = _close_second_slots(xc.slots)
+_close_second_slots(::Tuple{}) = nothing
+function _close_second_slots(slots::Tuple)
+    foreach(close, first(slots))
+    return _close_second_slots(Base.tail(slots))
+end
+
+# `f` of the selected slot's workspace.
+_on_slot(f::F, xc::XCSecondSum) where {F} = _on_slot(f, xc.slots, xc.which, 1)
+_on_slot(f::F, ::Tuple{}, which::Int, k::Int) where {F} = throw(ArgumentError(@msg("scf: no exchange-correlation slot $(which)")))
+function _on_slot(f::F, slots::Tuple, which::Int, k::Int) where {F}
+    which == k && return f(only(first(slots)))
+    return _on_slot(f, Base.tail(slots), which, k + 1)
+end
+
 """
     ResponseWorkspace{T,N,B,S,W,X}
     ResponseWorkspace(scf::SCFResult{R, N, T}, builder; nrhs::Int, memory_limit_bytes::Int,
@@ -26,7 +60,8 @@ Hartree–Fock or Kohn–Sham result `scf` with the Fock builder `builder` of it
 [`HFBuilder`](@ref), an [`RIBuilder`](@ref), a [`KSBuilder`](@ref) or a [`SolvationBuilder`](@ref) of one of them, or one of the same method and
 basis), and for a functional the kernel workspace `xc`, an
 [`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace) of the functional, the grid and the
-basis of the run: the occupied orbitals `C_o` and the
+basis of the run (for a `KohnShamWord`, its `XCSecondSum`, which holds that workspace for the
+selected word): the occupied orbitals `C_o` and the
 virtual orbitals `C_v` of each spin (the columns of `scf.mo_coefficients` with occupation 2
 (restricted) or 1 (unrestricted), and those with occupation 0, in their order), the occupied
 energies, the denominators `ε_a − ε_i`, the products `F_σ C_o`, the iteration vectors of
@@ -104,7 +139,7 @@ ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; k
 
 function ResponseWorkspace(
         scf::SCFResult{R, N, T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}, SolvationBuilder{T}}; nrhs::Int, memory_limit_bytes::Int,
-        nworkers::Int = 1, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing, triplet::Bool = false,
+        nworkers::Int = 1, xc::Union{Nothing, XCSecondWorkspace{T}, XCSecondSum{T}} = nothing, triplet::Bool = false,
     ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
     _check_response_xc(builder, xc, scf)
     return _response_workspace(builder, xc, triplet, scf.density, scf.fock, scf.mo_coefficients, scf.mo_energies, scf.occupations, nrhs, memory_limit_bytes, nworkers)
@@ -217,13 +252,15 @@ function _check_response_xc(b::Union{HFBuilder, RIBuilder}, xc, scf::SCFResult)
     return nothing
 end
 _check_response_xc(b::SolvationBuilder, xc, scf::SCFResult) = _check_response_xc(b.inner, xc, scf)
+_second_nao(xc::XCSecondWorkspace) = size(xc.job.P, 1)
+_second_nao(xc::XCSecondSum) = _on_slot(_second_nao, xc)
 
 function _check_response_xc(b::KSBuilder, xc, scf::SCFResult)
     if isnothing(b.xc)
         return _check_response_xc(b.hf, xc, scf)
     end
     isnothing(xc) && throw(ArgumentError("scf: a Kohn–Sham builder needs the exchange-correlation kernel workspace `xc` (an XCSecondWorkspace)"))
-    n = size(xc.job.P, 1)
+    n = _second_nao(xc)
     n == _response_nao(b) ||
         throw(DimensionMismatch(@msg("scf: the XCSecondWorkspace has $(n) basis functions, the builder $(_response_nao(b))")))
     return nothing
@@ -311,6 +348,7 @@ end
 # The exchange-correlation kernel of the block's `nd` perturbations added to `rws.J`, through
 # `rws.K`: of the total densities (restricted) or of the spin pairs (unrestricted).
 _response_xc!(::ResponseWorkspace, ::Nothing, nd::Int) = nothing
+_response_xc!(rws::ResponseWorkspace, xc::XCSecondSum, nd::Int) = _on_slot(w -> _response_xc!(rws, w, nd), xc)
 function _response_xc!(rws::ResponseWorkspace{T, N}, xc::XCSecondWorkspace, nd::Int) where {T, N}
     if rws.triplet
         # `D/2` and `−D/2`; the density block is not read after this.

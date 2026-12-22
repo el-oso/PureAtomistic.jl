@@ -477,6 +477,33 @@ end
     close(xc)
 end
 
+# The method type that holds every functional (`KohnShamWord`) with its second derivatives (`XCSecondSum`) applies the
+# operator of the functional it selects: the same result as the functional's own type, within the rounding of a repeat.
+@testitem "response: kohn-sham word" tags = [:checks] setup = [Fixtures, RespRef] begin
+    using QuantumEngine.SCF: SCFState, resume_scf, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RestrictedReference, ResponseWorkspace,
+        XCSecondSum, _on_slot, response_apply!
+    using QuantumEngine.DFT: resolve_functional, XCSecondWorkspace, XCSpec
+    mol = Fixtures.h2_rhf_sto3g_min()
+    bs = build_basis(mol, "sto-3g")
+    word = findfirst(==(Val(:lda)), KOHN_SHAM_WORDS)
+    D = reshape([0.3, -0.2, -0.2, 0.7], 2, 2, 1)
+    function applied(method, second)
+        st = SCFState(RestrictedReference(), mol, bs, method; options = RespRef.TIGHT)
+        r = resume_scf(st)
+        xc = second(st.builder.xc)
+        rws = ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 2^30, xc)
+        V = (zeros(2, 2, 1),)
+        response_apply!(V, rws, (D,))
+        close(rws)
+        close(xc)
+        return V[1], xc
+    end
+    V, _ = applied(KohnSham(resolve_functional(Val(:lda), Float64), PackedJK()), t -> XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol))
+    Vw, sum = applied(KohnShamWord(word, PackedJK()), t -> XCSecondSum(t, bs, mol))
+    @test all(isapprox.(Vw, V; rtol = 8eps())) && maximum(abs, V) > 0.01
+    @test_throws "scf: no exchange-correlation slot 0" _on_slot(identity, XCSecondSum{Float64}(0, sum.slots))
+end
+
 # The right-hand side, the first-order density, the first-order energy-weighted density and the
 # operator against their formulas in dense matrix algebra, with `G` from `jk!`: random symmetric `F^x`,
 # `S^x` and a random orbital response, restricted (total densities) and unrestricted; the errors; and
