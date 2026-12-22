@@ -15,6 +15,8 @@ package.
 | TypeContracts | `0.14.7` | TypeContracts 0.14.7 (already in the closure through StrictMode) | Base64, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, StyledStrings | none |
 | PureTaylor | `0.2` (workspace member) | PureTaylor 0.2.0, StrictMode 0.5.25, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
 | PureXC | `0.1` (workspace member) | PureXC 0.1.0, PureTaylor 0.2.0, StrictMode 0.5.25, PrecompileTools 1.4.0, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
+| PureAtomistic | `0.1` (workspace member) | PureAtomistic 0.1.0, PureMLIP 0.1.0, PureDAQP 0.1.12, PureQPBase 0.1.10, ModifiableFactorizations 0.1.2, FillArrays 1.19.0, Inflate 0.1.5, Reexport 1.2.2, PrecompileTools 1.4.0, Preferences 1.6.1, StrictMode 0.5.25, TypeContracts 0.14.7 | Artifacts, Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Libdl, LinearAlgebra, Markdown, Printf, Random, SHA, Serialization, StyledStrings, TOML, Unicode; the standard-library `_jll` packages CompilerSupportLibraries_jll, OpenBLAS_jll and libblastrampoline_jll (through LinearAlgebra) | none outside the standard libraries |
+| Random | `1.11` | none: a standard library, already in the closure through StaticArrays | SHA | none |
 
 Parsers 3.0.6 comes from the General registry. It reads the exact-exchange fraction of a Libxc
 hybrid method. Its exact decimal path, the one that places a value the 64-bit paths cannot,
@@ -40,3 +42,9 @@ PureXC is the monorepo's exchange-correlation library, a sibling package found t
 reads its functionals and their exact-exchange and PT2 fractions.
 Resolved alone in a fresh environment, its closure is the table's row; it has no `_jll` package and
 no `Artifacts.toml`.
+
+PureAtomistic is the monorepo's simulation layer, a sibling package found through its workspace.
+`Dynamics` runs QuantumEngine's energies and gradients in its integrators and thermostats. Its closure
+is that of the table's row, PureMLIP included; it has no `_jll` package outside the standard libraries
+and no `Artifacts.toml`. PureAtomistic does not depend on QuantumEngine. Random gives the seeded
+generator of a run.

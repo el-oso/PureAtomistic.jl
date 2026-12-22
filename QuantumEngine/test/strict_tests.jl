@@ -19,15 +19,16 @@
         return String(parts[1]), String(parts[2])
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
-    # The gates: each engine with the guarantees it judges. Every function of another package that
-    # the package extends is listed for `:typestable` only.
+    # The gates: each engine with the guarantees it judges, for which the failing control has a
+    # violation. The functions of other packages that the package extends are all judged for
+    # `:typestable`, and the potential contract of PureAtomistic for `:noboxing` too.
     const GATES = (
         ("proof", "typestable"), ("proof", "noboxing"),
         ("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"),
-        ("other", "typestable"),
+        ("other", "typestable"), ("other", "noboxing"),
     )
-    const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==", "hash")
-    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis")
+    const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==", "hash", "n_atoms", "cutoff", "prepare!", "energy_forces!")
+    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Dynamics")
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
@@ -72,7 +73,7 @@ end
     using .StrictRun: sections
     out, _ = sections()
     @test !occursin(r"^FAIL calls "m, out)
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis")
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Dynamics")
         m = match(Regex("^CALLS $M (\\d+)\$", "m"), out)
         @test !isnothing(m) && parse(Int, m[1]) > 0
     end
@@ -82,7 +83,7 @@ end
 @testitem "every exemption is used and reasoned" tags = [:checks] setup = [StrictRun] begin
     using .StrictRun: sections
     out, _ = sections()
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis")
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Dynamics")
         @test occursin(Regex("^EXEMPT $M 0\$", "m"), out)
     end
     @test occursin(r"^REASONED true$"m, out)

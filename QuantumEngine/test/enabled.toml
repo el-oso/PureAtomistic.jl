@@ -351,4 +351,12 @@ items = [
     "homa: bond types",
     "homa: several shortest rings",
     "homa: non-finite position",
+    "TrimCheck: a molecular-dynamics step",
+    "link: axes",
+    "link: errors",
+    "link: molecule untouched",
+    "link: no cell",
+    "link: scan of the constructor and the step",
+    "link: units",
+    "link: warm start",
 ]

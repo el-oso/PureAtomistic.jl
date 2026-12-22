@@ -32,6 +32,15 @@ same(base) = Dict(n => base for n in ALL)
         @test TAYLOR_JOB ∉ run
     end
 
+    @testset "PureAtomistic and, through it, PureMLIP select QuantumEngine" begin
+        for f in ("PureAtomistic/src/driver.jl", "PureMLIP/src/PureMLIP.jl")
+            run = jobs(same("A"), Dict("A" => [f]))
+            @test "Coverage (QuantumEngine)" in run
+            @test all(k -> "Coverage (QuantumEngine shard $k)" in run, QE_SHARDS)
+            @test "Coverage (PureXC)" ∉ run
+        end
+    end
+
     @testset "no change selects the PureTaylor exhaustive job" begin
         @test TAYLOR_JOB ∉ jobs(same("A"), Dict("A" => ["PureTaylor/src/fast.jl"]))
         @test "Coverage (PureTaylor)" in jobs(same("A"), Dict("A" => ["PureTaylor/src/fast.jl"]))

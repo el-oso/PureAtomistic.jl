@@ -20,7 +20,7 @@
 # The module sweeps judge the functions the package owns, one submodule at a time; the top module
 # owns no functions and is not swept. The methods the package adds to functions it does not own are
 # judged afterwards, each compiled specialization against the guarantees `OTHER_METHODS` lists for
-# it, with JET (`test_signatures`).
+# it, by the scan (`findings`).
 #
 # Prints one line per finding and a summary line per gate, summed over the swept modules. Each
 # finding's text carries the guarantee and code the finding itself reports, as
@@ -50,7 +50,7 @@ const P = QuantumEngine
 # 1800 bodies), so the budget is set above the largest tree of the package.
 StrictMode._SCAN_BODY_BUDGET[] = 5000
 
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis)
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Dynamics)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
 const NOALLOC_ONLY = r"!$"
@@ -185,9 +185,15 @@ end
 # The `==` methods of `IO.QChkDataset`, `IO.QChkGroup` and `IO.QChkContainer` extend `Base.:(==)`, so
 # the listing is how the sweep names them; they are held to type stability here. The `hash` methods of
 # `DFT.ShellPartition` and `DFT.AtomicGridSpec` are held to it likewise.
+# `Dynamics.EvaluatorPotential` implements PureAtomistic's potential contract (`n_atoms`, `cutoff`,
+# `prepare!`, `energy_forces!`). Its `energy_forces!` runs a self-consistent field, which allocates its
+# workspaces, so the four are held to type stability and to no boxing.
 const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.iterate, Base.length, Base.eltype, Base.close, Base.push!, Base.:(==), Base.hash)
-const OTHER_GUARANTEES = (:typestable,)
-const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for f in OTHER_FUNCTIONS)
+const POTENTIAL_FUNCTIONS = (P.Dynamics.PureAtomistic.n_atoms, P.Dynamics.PureAtomistic.cutoff, P.Dynamics.PureAtomistic.prepare!, P.Dynamics.PureAtomistic.energy_forces!)
+const OTHER_GUARANTEES = (:typestable, :noboxing)
+const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(
+    [f => (:typestable,) for f in OTHER_FUNCTIONS]..., [f => OTHER_GUARANTEES for f in POTENTIAL_FUNCTIONS]...,
+)
 
 # Methods that `@enum` writes into the defining module (`Base.Enums.namemap`,
 # `Base.Enums._enum_hash`, `instances`, `typemin`, `typemax`); no listing names them.
@@ -224,12 +230,11 @@ function judge_other_methods()
             sig = (f, Tuple(mi.specTypes.parameters[2:end]))
             push!(judged, f)
             for g in gs
-                nother[g] += 1
-                try
-                    test_signatures([sig]; guarantees = (g,))
-                catch err
-                    err isa StrictMode.StrictViolation || rethrow()
-                    println("FAIL other ", g, " ", mi.specTypes, " | ", oneline(err))
+                fs = findings(sig...; guarantees = (g,))
+                isempty(fs) && println("FAIL other ", g, " ", mi.specTypes, " | not judged")
+                nother[g] += count(x -> x.status === :pass, fs)
+                for x in fs
+                    x.status === :pass || println("FAIL other ", g, " ", mi.specTypes, " | [✗ ", x.guarantee, " ", x.code, "] ", x.reason)
                 end
             end
         end
@@ -278,7 +283,8 @@ judge_other_methods()
 # `OTHER_METHODS` does not list, on a type of the package. The failing control of the gates: a
 # struct of `Errors` with an abstractly typed field, a function on it that is type-unstable,
 # allocates and boxes, a second such function whose name ends in `!` (the only names `:noalloc` is
-# judged on), and a `showerror` method that is type-unstable.
+# judged on), a `showerror` method that is type-unstable, and a method of `cutoff`, a function of
+# PureAtomistic's potential contract, that boxes.
 println("CONTROL")
 EXTRA_ENTRIES[:Errors] = [:_control_value, :_control_value!]
 @eval P.Errors struct _ControlReal
@@ -291,12 +297,14 @@ end
 @eval P.Errors _control_value(c::_Control) = [c.x][1] * c.x
 @eval P.Errors _control_value!(c::_Control) = [c.x][1] * c.x
 @eval P.Errors Base.showerror(io::Base.IO, c::_Control) = print(io, c.x * c.x)
+@eval P.Dynamics PureAtomistic.cutoff(c::$(P.Errors._Control)) = [c.x][1] * c.x
 
 abs2(P.Errors._ControlReal(2.0))
 c = P.Errors._Control(2.0)
 P.Errors._control_value(c)
 P.Errors._control_value!(c)
 showerror(IOBuffer(), c)
+P.Dynamics.PureAtomistic.cutoff(c)
 
 judge_modules((P.Errors,))
 judge_other_methods()

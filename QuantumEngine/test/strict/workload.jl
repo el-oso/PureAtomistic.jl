@@ -6,6 +6,7 @@ using QuantumEngine.Errors: @msg
 using StaticArrays: SVector, SMatrix
 using LinearAlgebra: Symmetric, I
 using PureTaylor: Taylor
+using Random: Xoshiro
 
 # Every error type that holds a message and `InputWarning`, each built from a plain message and
 # from an interpolated one, rendered into an `IOBuffer` (`showerror` for the errors, `show` for the warning); then the
@@ -3028,6 +3029,39 @@ function workload_geometry_input()
     return nothing
 end
 
+# Molecular dynamics: the PureAtomistic system and potential of a molecule in Float64 and Float32, with
+# their errors, and two steps on a Hartree-Fock evaluator.
+function workload_dynamics(io)
+    Dy = QuantumEngine.Dynamics
+    PA = Dy.PureAtomistic
+    Gr = QuantumEngine.Gradients
+    S = QuantumEngine.SCF
+    for T in (Float64, Float32)
+        mol = Molecule([Atom("H", T[0, 0, -0.7]), Atom("H", T[0, 0, 0.7])])
+        ev = Gr.Evaluator(S.HartreeFock(S.PackedJK()), "sto-3g"; scf_options = S.SCFOptions{T}())
+        p = Dy.EvaluatorPotential(ev, mol)
+        PA.cutoff(p)
+        sys = Dy.molecule_system(mol)
+        sim = PA.Simulation(sys, p, PA.VelocityVerlet(0.5); rng = Xoshiro(1))
+        PA.run!(sim, 2)
+        ghost = Molecule([Atom("H", T[0, 0, 0]), Atom("H@", T[0, 0, 1.4])])
+        for f in (
+                () -> Dy.EvaluatorPotential(ev, ghost),
+                () -> Dy.molecule_system(ghost; masses = T[1, 1]),
+                () -> Dy.molecule_system(mol; masses = T[1]),
+                () -> PA.energy_forces!(p, zeros(T, 3, 3), sys.cell),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
+            end
+        end
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -3048,5 +3082,6 @@ function run_workload()
     Base.invokelatest(workload_vibrations, io, water)
     Base.invokelatest(workload_analysis, io)
     Base.invokelatest(workload_geometry_input)
+    Base.invokelatest(workload_dynamics, io)
     return Base.invokelatest(workload_part_9, io)
 end

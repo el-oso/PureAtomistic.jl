@@ -1,6 +1,8 @@
 [deps]
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+PureAtomistic = "48bcfeca-9cba-41eb-9343-fd702b0553a7"
+PureMLIP = "e31974d8-f9c1-4d27-8220-1506e2a12d0a"
 PureTaylor = "afef06f6-54c7-4a99-a2ea-8612840565e0"
 PureXC = "044ac494-80fc-4ea7-b04d-a67dd3f5a0f9"
 QuantumEngine = "5d0a10cf-6393-458b-a3a8-70ec4cff3756"
@@ -10,6 +12,8 @@ StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
 StrictModeTest = "a64655d1-1e86-453c-b761-1219f9f51c2b"
 
 [sources]
+PureAtomistic = {path = "../../PureAtomistic"}
+PureMLIP = {path = "../../PureMLIP"}
 PureTaylor = {path = "../../PureTaylor"}
 PureXC = {path = "../../PureXC"}
 QuantumEngine = {path = ".."}

@@ -16,7 +16,8 @@ end
 end
 
 # The package's closure holds no binary besides the standard libraries'. The closure is the
-# resolved one: it holds the path dependencies PureTaylor and PureXC, so their closures are checked too.
+# resolved one: it holds the packages PureTaylor, PureXC, PureAtomistic and PureMLIP of this repository, so
+# their closures are checked too.
 @testitem "core closure is binary-free" tags = [:checks] begin
     using Pkg, TOML
     root = pkgdir(QuantumEngine)
@@ -45,6 +46,8 @@ end
     @test occursin(r"^DONE \d+$"m, out)
     @test occursin(r"^PKG PureTaylor$"m, out)
     @test occursin(r"^PKG PureXC$"m, out)
+    @test occursin(r"^PKG PureAtomistic$"m, out)
+    @test occursin(r"^PKG PureMLIP$"m, out)
     @test !occursin(r"^(JLL|ARTIFACTS) "m, out)
 end
 
