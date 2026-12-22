@@ -28,14 +28,14 @@ using ..SCF: AbstractMethod, WithSolvation, HartreeFock, PackedJK, DirectJK, RIJ
 using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, SolvationBuilder, XCTerm, exact_exchange
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
-using ..Gradients: _method_for
+using ..Gradients: _method_for, _with_workers
 using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives
 using ..Solvation: solvation_hessian!, solvation_fock_derivative!
 using ..Geometry: Geometry, Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
 using ..Input: Input
 using ..IO: check_outputs, fmt_fixed, fmt_int, fmt_str, log_path, output_base
 using ..Errors: OptimizationFailed
-using ..SCF: SCF, SCFOptions
+using ..SCF: SCF, SCFOptions, run_workers
 
 include("types.jl")
 include("masses.jl")

@@ -17,7 +17,8 @@ The SCF starts from the converged density of the previous call when `mol` has th
 symbols in the same order, the same charge and the same multiplicity (a [`DensityGuess`](@ref
 QuantumEngine.SCF.DensityGuess)), and from the default guess otherwise. The integral engines and
 Fock builders hold the shell centers of the basis set, so the workspaces of the SCF and of the
-gradient are built on every call; the gradient result is allocated per call.
+gradient are built on every call; the gradient result is allocated per call. `nworkers` is an upper limit: each call takes
+[`run_workers`](@ref QuantumEngine.SCF.run_workers), one worker for a few shells without a grid, and leaves the number in `ev.workers`.
 
 `ev.path` is the J/K path of the last call (a density-fitted path states whether its three-center
 tensor was held in core or computed in blocks within `memory_limit_bytes`, for the SCF and for the
@@ -41,6 +42,7 @@ mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
     guess2::Vector{DensityGuess{2, T}}
     path::String
     iterations::Int
+    workers::Int
 end
 
 _check_method(::Union{HartreeFock, KohnSham, KohnShamWord}) = nothing
@@ -64,7 +66,16 @@ function Evaluator(
     options = _with_resources(scf_options, Int(nworkers), Int(memory_limit_bytes))
     return Evaluator{T, typeof(method)}(
         method, BasisFile(basis_name), _aux_files(method, aux_basis), options, Int(nworkers), Int(memory_limit_bytes),
-        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0,
+        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0,
+    )
+end
+
+# `ev` with `n` workers; the two share the density of the previous call.
+function _with_workers(ev::Evaluator{T, M}, n::Int) where {T, M}
+    n == ev.nworkers && return ev
+    return Evaluator{T, M}(
+        ev.method, ev.basis, ev.aux, _with_resources(ev.options, n, ev.memory_limit_bytes), n, ev.memory_limit_bytes, ev.symbols, ev.charge,
+        ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n,
     )
 end
 
@@ -93,6 +104,7 @@ function (ev::Evaluator{T})(mol::Molecule) where {T}
     bs = build_basis(mol, ev.basis, T)
     method = _method_for(ev.method, mol, ev.aux, T)
     warm = _same_atoms(ev, mol)
+    ev.workers = run_workers(method, bs, ev.nworkers)
     if mol.multiplicity == 1
         return _evaluate(ev, RestrictedReference(), mol, bs, method, warm, ev.guess1)
     else
@@ -110,7 +122,7 @@ function _evaluate(ev::Evaluator, ref, mol, bs, method, warm::Bool, store)
 end
 
 function _run(ev::Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess, store) where {T}
-    st = SCFState(ref, mol, bs, method; options = ev.options, guess)
+    st = SCFState(ref, mol, bs, method; options = _with_resources(ev.options, ev.workers, ev.memory_limit_bytes), guess)
     try
         scf = resume_scf(st)
         # The gradient reads the builder's fields but not its workers, whose threads the gradient
@@ -123,7 +135,7 @@ function _run(ev::Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess, store)
 end
 
 function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N, T}, store) where {T, R, N}
-    gws = GradientWorkspace(mol, bs, builder; nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
+    gws = GradientWorkspace(mol, bs, builder; nworkers = ev.workers, memory_limit_bytes = ev.memory_limit_bytes)
     try
         res = GradientResult{T}(length(mol.atoms))
         gradient!(res, gws, scf)
@@ -291,8 +303,9 @@ function _input_method(ref, jk, plan, inp, mol, bs, scf, output, nworkers, memor
     return _write_gradient(ref, method, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
 end
 
-function _write_gradient(ref, method, mol, bs::BasisSet{T}, scf, output, nworkers, memory_limit_bytes, nocc) where {T}
+function _write_gradient(ref, method, mol, bs::BasisSet{T}, scf, output, limit, memory_limit_bytes, nocc) where {T}
     n = bs.nao
+    nworkers = run_workers(method, bs, limit)
     builder = _gradient_builder(method, ref, bs, mol, zeros(T, n, n), nworkers, memory_limit_bytes, nocc)
     try
         res = gradient(mol, bs, scf, builder; nworkers, memory_limit_bytes)

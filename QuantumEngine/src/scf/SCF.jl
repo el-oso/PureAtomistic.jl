@@ -66,6 +66,7 @@ include("fock.jl")
 include("decorators.jl")
 include("kohn_sham.jl")
 include("solvation.jl")
+include("workers.jl")
 include("stabilize.jl")
 include("rohf.jl")
 include("sad.jl")
@@ -90,7 +91,7 @@ public atomic_densities
 public _tolerances
 
 # The options of an evaluator with its own worker count and memory limit.
-public _with_resources
+public _with_resources, run_workers
 
 # The builder that carries the solvent of a converged run to its gradient.
 public _with_continuum

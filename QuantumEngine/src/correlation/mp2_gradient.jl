@@ -142,6 +142,7 @@ end
 
 function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess, store) where {T}
     ev = mev.ev
+    ev.workers = ev.nworkers
     st = SCFState(ref, mol, bs, method; options = ev.options, guess)
     scf = try
         resume_scf(st)
