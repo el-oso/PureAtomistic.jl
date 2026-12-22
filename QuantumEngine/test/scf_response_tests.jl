@@ -448,11 +448,9 @@ end
     end
 end
 
-# Kohn–Sham LDA on the smallest systems with occupied and virtual orbitals in both spins: H2
-# restricted and the H3 doublet unrestricted (its α and β densities differ). The checks of `ks_check`,
-# and the errors of a Kohn–Sham workspace.
+# Kohn–Sham LDA on the smallest closed shell with a virtual orbital, H2: the checks of `ks_check` and the errors of a Kohn–Sham workspace.
 @testitem "response: rks lda" setup = [Fixtures, FDHessian, RespRef, RespKS] begin
-    using QuantumEngine.SCF: ResponseWorkspace, RestrictedReference, UnrestrictedReference
+    using QuantumEngine.SCF: ResponseWorkspace, RestrictedReference
     using Random: Xoshiro
     rng = Xoshiro(29)
     r, st, xc = RespKS.ks_check(FDHessian.fd_reference, :lda, RestrictedReference(), Fixtures.h2_rhf_sto3g_min(), rng)
@@ -461,12 +459,10 @@ end
     rh, sth, _ = RespRef.shared_state(:h2, RestrictedReference(), Fixtures.h2_rhf_sto3g_min())
     @test_throws "scf: a Hartree–Fock builder takes no exchange-correlation kernel workspace" ResponseWorkspace(rh, sth.builder; nrhs = 1, memory_limit_bytes = 2^30, xc)
     close(xc)
-    _, _, xc = RespKS.ks_check(FDHessian.fd_reference, :lda, UnrestrictedReference(), Fixtures.h3_reactant(), rng)
-    close(xc)
 end
 
-# The checks of `ks_check` for LDA and PBE on restricted water and the unrestricted water cation.
-# `:checks`: it takes about 40 s; "response: rks lda" runs the same checks per push on H2 and H3.
+# The checks of `ks_check` for LDA and PBE on restricted water and the unrestricted water cation, and for LDA on the
+# H3 doublet, whose α and β densities differ. `:checks`: it takes about 40 s; "response: rks lda" runs the same checks per push on H2.
 @testitem "response: rks lda and pbe" tags = [:checks] setup = [Fixtures, FDHessian, RespRef, RespKS] begin
     using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
     using Random: Xoshiro
@@ -477,6 +473,8 @@ end
         _, _, xc = RespKS.ks_check(FDHessian.fd_reference, method, ref, mol, rng)
         close(xc)
     end
+    _, _, xc = RespKS.ks_check(FDHessian.fd_reference, :lda, UnrestrictedReference(), Fixtures.h3_reactant(), rng)
+    close(xc)
 end
 
 # The right-hand side, the first-order density, the first-order energy-weighted density and the

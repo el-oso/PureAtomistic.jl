@@ -878,8 +878,8 @@ checkpoint, the level shift, DIIS and damping are those of the Hartree–Fock ru
 `GWHGuess`. Smearing throws as for ROHF; a functional with a PT2 term (`pt2(spec) ≠ (0, 0)`: `b2plyp`,
 `dsd_pbep86`, `mpw2plyp`) throws `NotImplemented("09-post-hf §double hybrid", …)` in `SCFState`, before any
 integral is computed, because the PT2 term of a restricted open-shell determinant is not defined here;
-hybrids are accepted. `stability` of a Kohn–Sham result throws `NotImplemented("10 §KS stability", …)`
-(it needs the exchange-correlation kernel), and `run_scf(…; stability)` takes no request for the
+hybrids are accepted. `stability` of a restricted open-shell Kohn–Sham result throws `NotImplemented("10 §ROKS stability", …)`
+(its orbital Hessian is not built), and `run_scf(…; stability)` takes no request for the
 restricted open-shell reference. The input file converts only Hartree–Fock methods at present
 (`scf_from_input` throws `NotImplemented("05-dft", …)` for another one), so `reference restricted_open` with
 a functional method has no input route yet; the Julia call above is the only one.
@@ -924,7 +924,7 @@ reaches `commutator_tol = density_tol = 1e-7` at `energy_tol = 2e-12` in 13 to 1
 
 ### Stability analysis
 
-A converged Hartree–Fock solution is stationary, but it can be a saddle point of the energy over
+A converged Hartree–Fock or Kohn–Sham solution is stationary, but it can be a saddle point of the energy over
 orbital rotations. [`stability`](@ref QuantumEngine.SCF.stability)`(r, mol, bs, method; kind, nroots, tol, max_products, options)`
 returns the `nroots` lowest eigenvalues of the real orbital Hessian of the result `r` (R. Seeger,
 J. A. Pople, J. Chem. Phys. 66, 3045 (1977)) as a
@@ -938,16 +938,12 @@ rotation `C(t) = C exp(tX)`, with `X[a, i] = κ_ia` and `X[i, a] = −κ_ia`, ch
 first order by `D = C_o κ C_vᵀ + C_v κᵀ C_oᵀ` per channel, and the Hessian is the second derivative
 `d²E/dt² = κᵀHκ`. [`orbital_hessian_product!`](@ref QuantumEngine.SCF.orbital_hessian_product!)`(Hκ, ws, κ)`
 forms `Hκ` on a [`StabilityWorkspace`](@ref QuantumEngine.SCF.StabilityWorkspace) without
-allocating: the J and K of `D` from the run's own Fock builder (exact, since the Hartree–Fock Fock
-matrix is affine in the density) and the Fock term `κ F̃_vv − F̃_oo κ` in the basis of the result's
-orbitals, `4(… + C_oᵀ(2J(D) − K(D))C_v)` for the singlet, `4(… − C_oᵀK(D)C_v)` for the triplet and
-`2(… + C_oᵀ(J(D_α + D_β) − K(D_σ))C_v)` per channel for UHF. Every J/K path works: the density-fitted
-exchange of `RIJK` and `RIK`, which is formed from orbitals, takes `D` as `(U Uᵀ − W Wᵀ)/2` with
-`U, W = C_o ± C_v κᵀ`. A product costs one J/K build on one (RHF) or two (UHF) densities, two
-`ri_exchange!` calls per channel on `RIJK` and `RIK`, and `O(n² n_o)` matrix products. The workspace
-holds per channel `3n²` numbers for D, J and K, `n²` for `C_o` and `C_v` and `n_o² + n_v² + n n_v +
-3n n_o + 2n_o n_v` more, and one shared `n × n` scratch: 0.53 MB per channel at `nao = 102` with 21 occupied
-orbitals (benzene/6-31G*) and 51 MB at `nao = 1000` with 200, in Float64.
+allocating: the response of the Fock matrix to `D` (J, K with the exact-exchange fraction `c_x`, and the second derivative of the
+functional) from a [`ResponseWorkspace`](@ref QuantumEngine.SCF.ResponseWorkspace) on the integrals of the run's Fock builder, and the Fock term `κ F̃_vv − F̃_oo κ` in the basis of the result's
+orbitals, `4(… + C_oᵀ(2J(D) − c_x K(D) + V^(1)[2D])C_v)` for the singlet, `4(… + C_oᵀ(−c_x K(D) + V_α^(1)[D, −D])C_v)` for the triplet and
+`2(… + C_oᵀ(J(D_α + D_β) − c_x K(D_σ) + V_σ^(1)[D_α, D_β])C_v)` per channel for an unrestricted result. Every J/K path works. All new vectors of an
+iteration share one pass over the integrals and the grid. The workers of the run's builder stop before those of the response start. The
+Newton iteration, whose products fall between two Fock builds of a running self-consistent field, takes J and K from the running builder instead.
 
 Davidson's method finds the lowest eigenvalues from the unit vectors at the `nroots + 4` smallest
 diagonal entries of the Fock term, `4(ε_a − ε_i)` or `2(ε_a − ε_i)`, and two pseudo-random vectors of fixed seeds
@@ -972,9 +968,10 @@ followed UHF energy matches the broken-symmetry start to 4e-16 Ha; the lowest ei
 in STO-3G is unstable from the default guess (lowest eigenvalue −0.0613, a degenerate pair) and
 from the core guess (−0.525).
 
-A Kohn–Sham result, which carries an exchange-correlation energy term, throws
-`NotImplemented("10 §KS stability", …)`: its Hessian needs the XC kernel. Another method than
-`HartreeFock`, and a result with fractional occupations (smearing), throw an `ArgumentError`. So does a
+A Kohn–Sham result is analyzed with the method of its run (`KohnSham`); with `HartreeFock` it is an `ArgumentError`. The Hessian is checked against
+second differences of the Kohn–Sham energy for LDA, PBE, PBE0 and TPSS ("ks stability: second derivative"), and against the triplet matrix `A + B` of the
+excitation energies, which is a quarter of it ("ks stability: tddft link"). A restricted open-shell Kohn–Sham result throws
+`NotImplemented("10 §ROKS stability", …)`. Another method, and a result with fractional occupations (smearing), throw an `ArgumentError`. So does a
 restricted open-shell (ROHF) result passed to `StabilityWorkspace` (it takes a `ROHFStabilityWorkspace`), and
 `run_scf` with `RestrictedOpenReference()` and a stability request (call `stability` on its result).
 
@@ -2013,6 +2010,8 @@ QuantumEngine.SCF.run_scf_follow
 QuantumEngine.SCF.ResponseWorkspace
 Base.close(::QuantumEngine.SCF.ResponseWorkspace)
 QuantumEngine.SCF.response_apply!
+QuantumEngine.SCF.orbital_sum_product!
+QuantumEngine.SCF.orbital_difference_product!
 QuantumEngine.SCF.solve_response!
 QuantumEngine.SCF.response_rhs!
 QuantumEngine.SCF.perturbed_density!

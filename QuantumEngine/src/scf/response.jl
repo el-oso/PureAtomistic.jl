@@ -19,7 +19,7 @@
 """
     ResponseWorkspace{T,N,B,S,W,X}
     ResponseWorkspace(scf::SCFResult{R, N, T}, builder; nrhs::Int, memory_limit_bytes::Int,
-                      nworkers::Int = 1, xc = nothing) -> ResponseWorkspace{T, N}
+                      nworkers::Int = 1, xc = nothing, triplet::Bool = false) -> ResponseWorkspace{T, N}
 
 The buffers of the coupled-perturbed response of the converged restricted or unrestricted
 Hartree–Fock or Kohn–Sham result `scf` with the Fock builder `builder` of its run (an
@@ -43,8 +43,13 @@ are those of the builder's inner Hartree–Fock or RI builder. A [`SolvationBuil
 surface charges that the first-order density induces,
 [`solvation_response!`](@ref QuantumEngine.Solvation.solvation_response!), to J.
 
+With `triplet = true` (a restricted result only) the operator is that of the perturbations that move the α and β
+densities by opposite amounts, `D_α = D/2` and `D_β = −D/2`: `G[D] = −(c_x/2) K[D] + V_xc,α^(1)[D/2, −D/2]`, without
+J and without the solvent, which respond to the total density, the kernel in its unrestricted form at `P/2` per spin.
+
 Memory. The densities of a block of `m` perturbations, their J and K, take `3 N m nao² sizeof(T)`
-bytes, and the `JKResponseWorkspace` `(2 nworkers + 1) N m nao² sizeof(T)` more; the iteration
+bytes, and the `JKResponseWorkspace` `(2 nworkers + 1) N m nao² sizeof(T)` more (`2 m nao² sizeof(T)` for the
+triplet kernel); the iteration
 vectors take `5 nrhs Σ_σ n_o,σ n_v,σ sizeof(T)`. The block `m` is the largest in `1:nrhs` for which
 the sum stays within `memory_limit_bytes`, so the budget changes how many passes over the integrals
 an iteration takes, not the result. `close` stops the workers.
@@ -61,6 +66,7 @@ struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, 
     src::S
     jkr::W
     xc::X
+    triplet::Bool
     P::NTuple{N, Matrix{T}}
     cx::T
     nrhs::Int
@@ -73,6 +79,8 @@ struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, 
     D::Array{T, 3}
     J::Array{T, 3}
     K::Array{T, 3}
+    Dβ::Array{T, 3}
+    Vβ::Array{T, 3}
     M::Matrix{T}
     Y::NTuple{N, Matrix{T}}
     Z::NTuple{N, Matrix{T}}
@@ -87,8 +95,8 @@ struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, 
     bnorm::Vector{T}
     rz::Vector{T}
     active::Vector{Int}
-    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active) where {T, N, B, S, W, X} =
-        new{T, N, B, S, W, X}(builder, src, jkr, xc, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active)
+    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, Dβ, Vβ, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active) where {T, N, B, S, W, X} =
+        new{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, Dβ, Vβ, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active)
 end
 
 ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; kw...) =
@@ -96,21 +104,29 @@ ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; k
 
 function ResponseWorkspace(
         scf::SCFResult{R, N, T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}, SolvationBuilder{T}}; nrhs::Int, memory_limit_bytes::Int,
-        nworkers::Int = 1, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing,
+        nworkers::Int = 1, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing, triplet::Bool = false,
     ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
     _check_response_xc(builder, xc, scf)
+    return _response_workspace(builder, xc, triplet, scf.density, scf.fock, scf.mo_coefficients, scf.mo_energies, scf.occupations, nrhs, memory_limit_bytes, nworkers)
+end
+
+# The workspace at the orbitals `C` of energies `ε` and occupations `occ`, whose densities `P` have the Fock matrices `F`.
+function _response_workspace(
+        builder::AbstractFockBuilder{T}, xc, triplet::Bool, P::NTuple{N, Matrix{T}}, F::NTuple{N, Matrix{T}}, C::NTuple{N, Matrix{T}},
+        ε::NTuple{N, Vector{T}}, occ::NTuple{N, Vector{T}}, nrhs::Int, memory_limit_bytes::Int, nworkers::Int,
+    ) where {T, N}
+    triplet && N == 2 && throw(ArgumentError("scf: the triplet response takes a restricted result; an unrestricted one holds both spins"))
     nrhs >= 1 || throw(ArgumentError(@msg("scf: the response needs nrhs ≥ 1, got $(nrhs)")))
     nworkers >= 1 || throw(ArgumentError(@msg("scf: the response needs nworkers ≥ 1, got $(nworkers)")))
-    n = size(scf.mo_coefficients[1], 1)
+    n = size(C[1], 1)
     _response_nao(builder) == n ||
         throw(DimensionMismatch(@msg("scf: ResponseWorkspace needs a builder of $(n) basis functions, got $(_response_nao(builder))")))
     g = N == 1 ? 2 : 1
-    for occ in scf.occupations
-        all(x -> iszero(x) || x == g, occ) ||
+    for o in occ
+        all(x -> iszero(x) || x == g, o) ||
             throw(ArgumentError(@msg("scf: the response needs occupations of 0 or $(g) (no smearing)")))
     end
     _check_response_context(builder)
-    C, ε, occ = scf.mo_coefficients, scf.mo_energies, scf.occupations
     io = ntuple(σ -> findall(x -> x == g, occ[σ]), Val(N))
     iv = ntuple(σ -> findall(iszero, occ[σ]), Val(N))
     no = map(length, io)
@@ -118,7 +134,9 @@ function ResponseWorkspace(
     nov = sum(map(*, no, nv))
     w = _response_has_jk(builder) ? 2nworkers + 1 : 0
     s = sizeof(T)
-    per = (3 + w) * N * n * n * s
+    # The β densities and potentials of the triplet kernel.
+    kernel = triplet && !isnothing(xc)
+    per = ((3 + w) * N + (kernel ? 2 : 0)) * n * n * s
     fixed = 5 * nrhs * nov * s
     nblock = min(nrhs, (memory_limit_bytes - fixed) ÷ per)
     nblock >= 1 || throw(
@@ -128,14 +146,14 @@ function ResponseWorkspace(
     Cv = ntuple(σ -> C[σ][:, iv[σ]], Val(N))
     εo = ntuple(σ -> ε[σ][io[σ]], Val(N))
     Δε = ntuple(σ -> T[ε[σ][a] - ε[σ][i] for a in iv[σ], i in io[σ]], Val(N))
-    FCo = ntuple(σ -> scf.fock[σ] * Co[σ], Val(N))
+    FCo = ntuple(σ -> F[σ] * Co[σ], Val(N))
     vo3() = ntuple(σ -> zeros(T, nv[σ], no[σ], nrhs), Val(N))
     m = N * nblock
     src = _response_source(builder)
     jkr = _response_jk_workspace(builder, src, n, m, nworkers)
     return ResponseWorkspace{T, N, typeof(builder), typeof(src), typeof(jkr), typeof(xc)}(
-        builder, src, jkr, xc, map(copy, scf.density), exact_exchange(builder), nrhs, nblock, Co, Cv, εo, Δε, FCo,
-        zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n),
+        builder, src, jkr, xc, triplet, map(D -> triplet ? D ./ 2 : copy(D), P), exact_exchange(builder), nrhs, nblock, Co, Cv, εo, Δε, FCo,
+        zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, kernel ? m : 0), zeros(T, n, n, kernel ? m : 0), zeros(T, n, n),
         map(k -> zeros(T, n, k), no), map(k -> zeros(T, n, k), no), map(k -> zeros(T, k, k), no),
         map((a, b) -> zeros(T, a, b), nv, no), map((a, b) -> zeros(T, a, b), nv, no),
         vo3(), vo3(), vo3(), vo3(), vo3(), zeros(T, nrhs), zeros(T, nrhs), zeros(Int, nrhs),
@@ -172,8 +190,23 @@ function _check_response_context(b::RIBuilder{<:AbstractFloat, <:Union{RIJK, RIK
     b.ctx.in_core || throw(ArgumentError("scf: the fitted exchange of the response needs an in-core RIContext"))
     return nothing
 end
-_check_response_context(b::KSBuilder) = _check_response_context(b.hf)
+# A functional without exact exchange reads no fitted exchange.
+_check_response_context(b::KSBuilder) = iszero(b.ax) ? nothing : _check_response_context(b.hf)
 _check_response_context(b::SolvationBuilder) = _check_response_context(b.inner)
+
+# The exchange-correlation term of a builder, `nothing` for Hartree–Fock.
+_xc_term(::Union{HFBuilder, RIBuilder}) = nothing
+_xc_term(b::KSBuilder) = b.xc
+_xc_term(b::SolvationBuilder) = _xc_term(b.inner)
+
+# The kernel workspace of that term on the grid of the run, for `nmax` density matrices per pass.
+_kernel_workspace(::Nothing, bs, mol, nworkers::Int, nmax::Int) = nothing
+_kernel_workspace(t::XCTerm, bs, mol, nworkers::Int, nmax::Int) =
+    XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol; nworkers, nmax)
+
+# The workers of the kernel and of the integrals: two pools keep `nworkers − 1` threads together.
+_kernel_workers(::Nothing, nworkers::Int) = (0, nworkers)
+_kernel_workers(::XCTerm, nworkers::Int) = (cld(nworkers + 1, 2), nworkers + 1 - cld(nworkers + 1, 2))
 
 # The kernel workspace `xc` is given exactly when the builder has an exchange-correlation term; a
 # Kohn–Sham result is answered only by such a builder.
@@ -241,7 +274,7 @@ function _response_jk!(rws::ResponseWorkspace, ::HFBuilder, m::Int)
 end
 function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJ}, m::Int) where {T}
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    jk_response!(J, K, rws.jkr, rws.src, D; want_K = !iszero(rws.cx))
+    iszero(rws.cx) || jk_response!(J, K, rws.jkr, rws.src, D)
     for k in 1:m
         ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
     end
@@ -262,11 +295,34 @@ function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJK}, m::Int) 
     return nothing
 end
 
+# K alone of the leading `m` densities of `rws.D` into `rws.K`; with `antisymmetric`, of antisymmetric densities.
+_response_k!(rws::ResponseWorkspace, b::KSBuilder, m::Int, antisymmetric::Bool) = _response_k!(rws, b.hf, m, antisymmetric)
+_response_k!(rws::ResponseWorkspace, b::SolvationBuilder, m::Int, antisymmetric::Bool) = _response_k!(rws, b.inner, m, antisymmetric)
+function _response_k!(rws::ResponseWorkspace, ::Union{HFBuilder{T}, RIBuilder{T, <:RIJ}}, m::Int, antisymmetric::Bool) where {T}
+    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
+    jk_response!(J, K, rws.jkr, rws.src, D; antisymmetric)
+    return nothing
+end
+function _response_k!(rws::ResponseWorkspace, b::RIBuilder{T, <:Union{RIJK, RIK}}, m::Int, ::Bool) where {T}
+    ri_exchange_density!(view(rws.K, :, :, 1:m), b.ctx, view(rws.D, :, :, 1:m))
+    return nothing
+end
+
 # The exchange-correlation kernel of the block's `nd` perturbations added to `rws.J`, through
 # `rws.K`: of the total densities (restricted) or of the spin pairs (unrestricted).
 _response_xc!(::ResponseWorkspace, ::Nothing, nd::Int) = nothing
 function _response_xc!(rws::ResponseWorkspace{T, N}, xc::XCSecondWorkspace, nd::Int) where {T, N}
-    if N == 1
+    if rws.triplet
+        # `D/2` and `−D/2`; the density block is not read after this.
+        D, Dβ, P = rws.D, rws.Dβ, rws.P[1]
+        for k in 1:nd, j in axes(D, 2), i in axes(D, 1)
+            D[i, j, k] /= 2
+            Dβ[i, j, k] = -D[i, j, k]
+        end
+        xc_kernel_contract!(
+            view(rws.K, :, :, 1:nd), view(rws.Vβ, :, :, 1:nd), xc, P, P, view(D, :, :, 1:nd), view(Dβ, :, :, 1:nd),
+        )
+    elseif N == 1
         xc_kernel_contract!(view(rws.K, :, :, 1:nd), xc, rws.P[1], view(rws.D, :, :, 1:nd))
     else
         a, b = 1:nd, (nd + 1):(2nd)
@@ -284,9 +340,16 @@ end
 
 # G of the block's `nd` perturbations (densities in `rws.D`) into `rws.J`.
 function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int) where {T, N}
-    _response_jk!(rws, rws.builder, N * nd)
     J, K, c = rws.J, rws.K, rws.cx
     n = size(J, 1)
+    if rws.triplet
+        iszero(c) || _response_k!(rws, rws.builder, nd, false)
+        for k in 1:nd, j in 1:n, i in 1:n
+            J[i, j, k] = zero(T)
+        end
+    else
+        _response_jk!(rws, rws.builder, N * nd)
+    end
     if N == 2
         for k in 1:nd
             a, b = _slot(1, k, nd), _slot(2, k, nd)
@@ -371,42 +434,104 @@ function response_apply!(
     return V
 end
 
-# The response densities `g (C_v U C_oᵀ + C_o Uᵀ C_vᵀ)` of the columns `cols[j0:j0+nd-1]` of
-# `rws.p` into the block's slots, `g` 2 restricted (total density) and 1 unrestricted.
-function _rotation_densities!(rws::ResponseWorkspace{T, N}, cols::Vector{Int}, j0::Int, nd::Int) where {T, N}
-    g = N == 1 ? T(2) : one(T)
+# The densities `g (C_v U C_oᵀ ± C_o Uᵀ C_vᵀ)` of the slices `cols[j0:j0+nd-1]` of `p` into the block's slots.
+function _rotation_densities!(rws::ResponseWorkspace{T, N}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T, sym::Bool) where {T, N}
     M = rws.M
     n = size(M, 1)
     for σ in 1:N, k in 1:nd
         c = cols[j0 + k - 1]
-        mul!(rws.Y[σ], rws.Cv[σ], view(rws.p[σ], :, :, c))
+        mul!(rws.Y[σ], rws.Cv[σ], view(p[σ], :, :, c))
         mul!(M, rws.Y[σ], transpose(rws.Co[σ]))
         s = _slot(σ, k, nd)
         for j in 1:n, i in 1:n
-            rws.D[i, j, s] = g * (M[i, j] + M[j, i])
+            rws.D[i, j, s] = g * (sym ? M[i, j] + M[j, i] : M[i, j] - M[j, i])
         end
     end
     return nothing
 end
 
-# `Ap = (A + B) p` for the columns `cols[1:na]` of `rws.p`, in blocks.
-function _orbital_product!(rws::ResponseWorkspace{T, N}, na::Int) where {T, N}
-    cols = rws.active
-    for j0 in 1:rws.nblock:na
-        nd = min(rws.nblock, na - j0 + 1)
-        _rotation_densities!(rws, cols, j0, nd)
-        _apply_block!(rws, nd)
-        for σ in 1:N, k in 1:nd
-            c = cols[j0 + k - 1]
-            mul!(rws.Z[σ], view(rws.J, :, :, _slot(σ, k, nd)), rws.Co[σ])
-            Ap, p, Δ = view(rws.Ap[σ], :, :, c), view(rws.p[σ], :, :, c), rws.Δε[σ]
-            mul!(Ap, transpose(rws.Cv[σ]), rws.Z[σ])
-            for i in eachindex(Ap, p, Δ)
-                Ap[i] += Δ[i] * p[i]
-            end
+# `Ap = Δε p + f C_vᵀ V C_o` of the slices `cols[j0:j0+nd-1]`, `V` the block's matrices in `A`.
+function _project_block!(Ap::NTuple{N}, rws::ResponseWorkspace{T, N}, A::Array{T, 3}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, f::T) where {T, N}
+    for σ in 1:N, k in 1:nd
+        c = cols[j0 + k - 1]
+        mul!(rws.Z[σ], view(A, :, :, _slot(σ, k, nd)), rws.Co[σ])
+        y, x, Δ = view(Ap[σ], :, :, c), view(p[σ], :, :, c), rws.Δε[σ]
+        mul!(y, transpose(rws.Cv[σ]), rws.Z[σ], f, zero(T))
+        for i in eachindex(y, x, Δ)
+            y[i] += Δ[i] * x[i]
         end
     end
     return nothing
+end
+
+# `Ap = (A + B) p` for the slices `cols[1:na]` of `p`, in blocks.
+function _orbital_product!(Ap::NTuple{N}, rws::ResponseWorkspace{T, N}, p::NTuple{N}, cols::AbstractVector{Int}, na::Int) where {T, N}
+    for j0 in 1:rws.nblock:na
+        nd = min(rws.nblock, na - j0 + 1)
+        _rotation_densities!(rws, p, cols, j0, nd, N == 1 ? T(2) : one(T), true)
+        _apply_block!(rws, nd)
+        _project_block!(Ap, rws, rws.J, p, cols, j0, nd, one(T))
+    end
+    return nothing
+end
+_orbital_product!(rws::ResponseWorkspace, na::Int) = _orbital_product!(rws.Ap, rws, rws.p, rws.active, na)
+
+function _check_product(Y::NTuple{N, AbstractArray{T, 3}}, rws::ResponseWorkspace{T, N}, X::NTuple{N, AbstractArray{T, 3}}) where {T, N}
+    nv, no, nx = map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co), size(X[1], 3)
+    _check_stack(X, "X", nv, no, nx)
+    _check_stack(Y, "Y", nv, no, nx)
+    foreach(Base.require_one_based_indexing, X)
+    foreach(Base.require_one_based_indexing, Y)
+    for σ in 1:N, τ in 1:N
+        Base.mightalias(Y[σ], X[τ]) && throw(ArgumentError("scf: the block products need Y and X that share no memory"))
+    end
+    return nx
+end
+
+"""
+    orbital_sum_product!(Y::NTuple{N,AbstractArray{T,3}}, rws::ResponseWorkspace{T,N},
+                         X::NTuple{N,AbstractArray{T,3}}) -> Y
+
+The block product `Y = (A + B) X` of the linear response of the workspace's result, for every slice `k` of the
+`n_v,σ × n_o,σ × nx` arrays `X[σ]`: `Y_σ = (ε_a − ε_i) X_σ + C_vᵀ G_σ[P^(1)] C_o`, with the density `P^(1)` and the operator `G` of
+[`solve_response!`](@ref); on a workspace of `triplet = true` the operator of the triplet perturbations. The slices go
+through the integrals and the grid in blocks of the workspace's block size, one pass each. The matrix is symmetric.
+`X` and `Y` are one-based and must not share memory. Allocates nothing. Throws a `DimensionMismatch` for arrays of another shape
+and the errors of [`response_apply!`](@ref).
+"""
+function orbital_sum_product!(Y::NTuple{N, AbstractArray{T, 3}}, rws::ResponseWorkspace{T, N}, X::NTuple{N, AbstractArray{T, 3}}) where {T, N}
+    nx = _check_product(Y, rws, X)
+    _orbital_product!(Y, rws, X, 1:nx, nx)
+    return Y
+end
+
+"""
+    orbital_difference_product!(Y::NTuple{N,AbstractArray{T,3}}, rws::ResponseWorkspace{T,N},
+                                X::NTuple{N,AbstractArray{T,3}}) -> Y
+
+The block product `Y = (A − B) X` for arrays as [`orbital_sum_product!`](@ref) takes them:
+`Y_σ = (ε_a − ε_i) X_σ − c_x C_vᵀ K[N_σ] C_o` with the antisymmetric density `N_σ = C_v X_σ C_oᵀ − C_o X_σᵀ C_vᵀ`. A real antisymmetric density has
+neither a Coulomb matrix nor a first-order density on the grid, so the product is the same for singlet and triplet
+perturbations, and without exact exchange it is `(ε_a − ε_i) X_σ`. Allocates nothing. Throws what `orbital_sum_product!` throws.
+"""
+function orbital_difference_product!(Y::NTuple{N, AbstractArray{T, 3}}, rws::ResponseWorkspace{T, N}, X::NTuple{N, AbstractArray{T, 3}}) where {T, N}
+    nx = _check_product(Y, rws, X)
+    if iszero(rws.cx)
+        for σ in 1:N
+            y, x, Δ = Y[σ], X[σ], rws.Δε[σ]
+            for k in 1:nx, i in axes(Δ, 2), a in axes(Δ, 1)
+                y[a, i, k] = Δ[a, i] * x[a, i, k]
+            end
+        end
+        return Y
+    end
+    for j0 in 1:rws.nblock:nx
+        nd = min(rws.nblock, nx - j0 + 1)
+        _rotation_densities!(rws, X, 1:nx, j0, nd, one(T), false)
+        _response_k!(rws, rws.builder, N * nd, true)
+        _project_block!(Y, rws, rws.K, X, 1:nx, j0, nd, -rws.cx)
+    end
+    return Y
 end
 
 # Σ_σ of the dot product of column `c` of `A[σ]` and `B[σ]`.

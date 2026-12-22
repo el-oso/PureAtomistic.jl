@@ -952,7 +952,7 @@ A whole run: the [`SCFState`](@ref) of the arguments, [`resume_scf`](@ref) on it
 the state whether the run returns or throws. Throws the errors of both.
 
 `stability` asks for the stability analysis of the converged result ([`stability`](@ref), Hartree–Fock
-only), on the run's own Fock builder before it is closed, at `tol = √eps(T)`: `:check` logs the
+and Kohn–Sham), on the integrals of the run's own Fock builder, at `tol = √eps(T)`: `:check` logs the
 report at `Normal` (a restricted result gets the RHF → RHF and the RHF → UHF analyses, an
 unrestricted one the UHF → UHF analysis) and returns the result; `:follow` does the same, and when
 the result is unstable it rotates the orbitals along the lowest mode, `C ← C exp(−λX)` with `X` the
@@ -965,7 +965,7 @@ under `:follow`, which a restricted run cannot follow (an unrestricted run follo
 instability), and a mode along which no angle lowers the energy. `stability` other than `:none`,
 `:check` or `:follow`, `max_follow < 0`, `stability_max_products < 1`, a stability request on
 `RestrictedOpenReference()` (call `stability` on its result instead), or a stability request with another method than
-`HartreeFock` throws an `ArgumentError` before anything is computed.
+`HartreeFock` and `KohnSham` throws an `ArgumentError` before anything is computed.
 """
 function run_scf(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod;

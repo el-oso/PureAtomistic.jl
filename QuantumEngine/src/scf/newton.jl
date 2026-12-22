@@ -38,9 +38,10 @@ end
 function _orbital_gradient!(g::Vector{T}, ws::StabilityWorkspace{T, N}, F::NTuple{N, Matrix{T}}) where {T, N}
     j = 1
     for σ in 1:N
-        mul!(ws.W[σ], F[σ], ws.Co[σ])
+        W = ws.response.W[σ]
+        mul!(W, F[σ], ws.Co[σ])
         G = ws.Hκ[σ]
-        mul!(G, transpose(ws.W[σ]), ws.Cv[σ], ws.scale, zero(T))
+        mul!(G, transpose(W), ws.Cv[σ], ws.scale, zero(T))
         for k in eachindex(G)
             g[j] = G[k]
             j += 1
@@ -68,24 +69,29 @@ function _orbital_gradient!(g::Vector{T}, ws::ROHFStabilityWorkspace{T}, ::NTupl
 end
 
 # The solvent responds to the density of either spin as the Coulomb matrix does, so its response is a part of J.
-function _response_jk!(ws::StabilityWorkspace{T, 2}, b::SolvationBuilder{T}) where {T}
-    _response_jk!(ws, b.inner)
+function _response_jk!(r::_RunResponse{T, 2}, ws::StabilityWorkspace{T, 2}, b::SolvationBuilder{T}) where {T}
+    _response_jk!(r, ws, b.inner)
     isempty(b.pcm) && return nothing
     pcm, pws = b.pcm[1], b.ws[1]
     for σ in 1:2
         fill!(b.G, zero(T))
-        solvation_response!(b.G, pcm, b.bs, ws.D[σ], pws)
-        _accumulate!(ws.J[σ], b.G)
+        solvation_response!(b.G, pcm, b.bs, r.D[σ], pws)
+        _accumulate!(r.J[σ], b.G)
     end
     return nothing
 end
 
 # The workspace of the Hessian products at the orbitals of `st`, whose density has the Fock matrices `st.F`.
 _newton_workspace(st::SCFState{T, UnrestrictedReference, 2}) where {T} =
-    _stability_workspace(st.builder, :uhf, st.F, st.C, st.occ)
+    _stability_workspace(_newton_response(st), :uhf, st.F, st.C, st.occ)
 function _newton_workspace(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
-    u = _stability_workspace(st.builder, :rohf, st.F, st.C, st.occ)
-    return _rohf_workspace(st.builder, u, st.F, st.C[1], st.n_alpha, st.n_beta)
+    u = _stability_workspace(_newton_response(st), :rohf, st.F, st.C, st.occ)
+    return _rohf_workspace(u, st.F, st.C[1], st.n_alpha, st.n_beta)
+end
+function _newton_response(st::SCFState)
+    n = size(st.C[1], 1)
+    no = map(occ -> count(!iszero, occ), st.occ)
+    return _RunResponse(st.builder, n, no, map(o -> size(st.C[1], 2) - o, no))
 end
 
 # The generators of the rotation `κ`: one per channel, or the one shared by both channels of a

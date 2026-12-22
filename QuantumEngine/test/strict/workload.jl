@@ -369,7 +369,7 @@ function stability_run(::Type{T}, water) where {T}
             () -> SCFm.stability(rro, cation, bs, m; kind = :uhf),
             () -> SCFm.StabilityWorkspace(rro, strc.builder),
             () -> SCFm.run_scf(RO, cation, bs, m; options = o, stability = :check),
-            () -> SCFm._analyze(rro, strc, :check, 200, lg),
+            () -> SCFm._analyze(rro, strc.builder, rro.fock, :check, 200, cation, bs, o, lg),
             () -> SCFm.stability(r, water, bs, m; nroots = 0),
             () -> SCFm.stability(r, water, bs, m; nroots = 100),
             () -> SCFm.stability(r, water, bs, m; max_products = 1),

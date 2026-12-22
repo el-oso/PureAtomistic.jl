@@ -281,6 +281,7 @@ end
         @test sum(map(dot, q, Ap)) ≈ sum(map(dot, p, Aq)) rtol = 1.0e-12
         # The solvent's part is the change of its matrix from `P` to `P + p`, the same for each spin.
         b = st.builder
+        @test isnothing(QuantumEngine.SCF._xc_term(b))
         solvent(P) = (M = zeros(n, n); solvation_fock!(M, b.pcm[1], bs, sum(P), mol, b.ws[1]); M)
         change = solvent(map(+, scf.density, p)) - solvent(scf.density)
         @test all(isapprox(x - y, change; rtol = 1.0e-10) for (x, y) in zip(Ap, apply(b.inner, p)))

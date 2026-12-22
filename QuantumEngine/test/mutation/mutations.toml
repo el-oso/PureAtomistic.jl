@@ -795,25 +795,25 @@ expect = "stabilizer: triggers"
 # The stability analysis.
 
 [[mutation]]
-name = "stability-singlet-coulomb-factor"
+name = "stability-triplet-as-singlet"
 file = "src/scf/stability.jl"
-find = '(triplet ? zero(T) : 2 * ws.J[1][i, j])'
-replace = '(triplet ? zero(T) : ws.J[1][i, j])'
+find = 'kind === :rhf_triplet, r.density'
+replace = 'false, r.density'
 expect = "stability: product is the second derivative"
 
 [[mutation]]
-name = "stability-triplet-keeps-coulomb"
+name = "stability-response-scale"
 file = "src/scf/stability.jl"
-find = '(triplet ? zero(T) :'
-replace = '(triplet ? 2 * ws.J[1][i, j] :'
+find = 'h[i, a] = s * A[a, i, k]'
+replace = 'h[i, a] = A[a, i, k]'
 expect = "stability: product is the second derivative"
 
 [[mutation]]
 name = "stability-uhf-drops-beta-coulomb"
 file = "src/scf/stability.jl"
-find = 'ws.J[1][i, j] + ws.J[N][i, j]'
-replace = 'ws.J[1][i, j]'
-expect = "stability: product is the second derivative"
+find = 'r.J[1][i, j] + r.J[2][i, j]'
+replace = 'r.J[1][i, j]'
+expect = "stability: running builder equals block response"
 
 [[mutation]]
 name = "stability-occupied-fock-sign"
@@ -834,7 +834,7 @@ name = "stability-ri-exchange-half"
 file = "src/scf/stability.jl"
 find = 'K[k] = half * (K[k] - K2[k])'
 replace = 'K[k] = K[k] - K2[k]'
-expect = "stability: product is the second derivative"
+expect = "stability: running builder equals block response"
 
 # Unrestricted Hartree–Fock.
 
@@ -3472,8 +3472,8 @@ expect = "surface areas: hessian"
 [[mutation]]
 name = "newton-solvent-response-dropped"
 file = "src/scf/newton.jl"
-find = "_accumulate!(ws.J[σ], b.G)"
-replace = "_accumulate!(ws.J[σ], zero(b.G))"
+find = "_accumulate!(r.J[σ], b.G)"
+replace = "_accumulate!(r.J[σ], zero(b.G))"
 expect = "newton: hessian in a solvent"
 
 [[mutation]]
@@ -3730,3 +3730,10 @@ file = "src/dft/xc_second.jl"
 find = "w.coef[5, p] = wp * _dv_tau(o, 1, p, ρ1, σ1, τ1, fam)"
 replace = "w.coef[5, p] = zero(T)"
 expect = "xc potential gradient: matrices"
+
+[[mutation]]
+name = "stability-triplet-running-builder-coulomb"
+file = "src/scf/stability.jl"
+find = "c = triplet ? zero(T) : T(2)"
+replace = "c = triplet ? T(2) : T(2)"
+expect = "stability: running builder of a restricted result"

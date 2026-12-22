@@ -81,7 +81,7 @@
         P = map((C, o) -> C * Diagonal(o) * C', Cs, occs)
         F = map(_ -> similar(H), P)
         c = fock!(F, b, P, Cs, occs)
-        return sum(p -> tr(p * H), P) + c.coulomb + c.exchange
+        return sum(p -> tr(p * H), P) + c.coulomb + c.exchange + c.xc
     end
 
     """
@@ -217,7 +217,7 @@ end
 # enough to restart (more products than the limit) give the same lowest eigenvalue within the sum of
 # their residual bounds, 2 `√eps`.
 @testitem "stability: davidson with a restarted subspace" setup = [Fixtures, StabRef] begin
-    using QuantumEngine.SCF: SCF, RestrictedReference, StabilityWorkspace, stability
+    using QuantumEngine.SCF: SCF, RestrictedReference, StabilityWorkspace
     ang = 1 / 0.529177210903
     zn = Molecule(
         [
@@ -231,9 +231,10 @@ end
     # |E| = 2048 Ha puts the energy floor of Float64 at 1.5e-11 Ha, above the TIGHT options of the shared states.
     r, st = converged_state(RestrictedReference(), zn, bs, method; options = SCF.SCFOptions(energy_tol = 1.0e-8))
     try
-        ws = StabilityWorkspace(r, st.builder)
+        # The integrals of the run and blocks of the size `stability` takes for one root.
+        ws = StabilityWorkspace(r, st.builder; nmax = 7)
         tol = sqrt(eps())
-        rep = stability(r, zn, bs, method; max_products = 40)
+        rep = SCF._davidson(ws, 1, tol, 40)
         @test rep.products <= 40
         @test rep.eigenvalues[1] ≈ 0.8981739172 atol = 1.0e-8
         for limit in (8, 12)
@@ -389,8 +390,8 @@ end
         r.n_beta, EnergyComponents{Float64}(c.one_electron, c.coulomb, c.exchange, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, c.nuclear),
         r.history,
     )
-    @test_throws "not implemented (10 §KS stability)" stability(ks, mol, bs, m)
-    @test_throws "not implemented (10 §KS stability)" StabilityWorkspace(ks, st.builder)
+    @test_throws "scf: a Kohn–Sham result needs the response of its exchange-correlation kernel" stability(ks, mol, bs, m)
+    @test_throws "scf: a Kohn–Sham result needs the response of its exchange-correlation kernel" StabilityWorkspace(ks, st.builder)
     @test_throws "scf: stability kind = :uhf does not apply" stability(r, mol, bs, m; kind = :uhf)
     @test_throws "scf: stability kind = :rohf does not apply" stability(r, mol, bs, m; kind = :rohf)
     @test_throws "scf: stability needs nroots ≥ 1" stability(r, mol, bs, m; nroots = 0)
@@ -398,19 +399,19 @@ end
     @test_throws "scf: stability needs a finite positive tol" stability(r, mol, bs, m; tol = NaN)
     @test_throws "scf: stability needs max_products ≥ 1" stability(r, mol, bs, m; max_products = 0)
     @test_throws "stability: Davidson not converged within max_products = 1" stability(r, mol, bs, m; nroots = 2, max_products = 1)
-    @test_throws "scf: the stability analysis is built for HartreeFock, got WithField" stability(r, mol, bs, WithField(m, SVector(0.0, 0.0, 0.01)))
+    @test_throws "scf: the stability analysis is built for HartreeFock and KohnSham, got WithField" stability(r, mol, bs, WithField(m, SVector(0.0, 0.0, 0.01)))
     smeared = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(smearing = :fermi_dirac, smearing_width = 0.1))
     @test_throws "scf: the stability analysis needs occupations of 0 or 2 (no smearing)" stability(smeared, mol, bs, m)
     ws = StabilityWorkspace(r, st.builder)
     fst = SCF.SCFState(RestrictedReference(), mol, bs, WithField(m, SVector(0.0, 0.0, 0.01)))
-    @test_throws "scf: the stability analysis is built for Hartree–Fock builders, got FieldBuilder" SCF._response_jk!(ws, fst.builder)
+    @test_throws "scf: the Newton iteration is built for Hartree–Fock builders, got FieldBuilder" SCF._response_jk!(SCF._RunResponse(st.builder, 7, (5,), (2,)), ws, fst.builder)
     close(fst)
     κ = zeros(10)
     @test_throws "scf: orbital_hessian_product! needs κ and Hκ of length 10, got 9 and 10" orbital_hessian_product!(zeros(10), ws, zeros(9))
     @test_throws "scf: orbital_hessian_product! needs Hκ and κ that share no memory" orbital_hessian_product!(κ, ws, κ)
     @test_throws "scf: stability must be :none, :check or :follow, got :yes" run_scf(RestrictedReference(), mol, bs, m; stability = :yes)
     @test_throws "scf: max_follow must be ≥ 0, got -1" run_scf(RestrictedReference(), mol, bs, m; stability = :follow, max_follow = -1)
-    @test_throws "scf: the stability analysis is built for HartreeFock, got WithField" run_scf(RestrictedReference(), mol, bs, WithField(m, SVector(0.0, 0.0, 0.01)); stability = :check)
+    @test_throws "scf: the stability analysis is built for HartreeFock and KohnSham, got WithField" run_scf(RestrictedReference(), mol, bs, WithField(m, SVector(0.0, 0.0, 0.01)); stability = :check)
     @test_throws "scf: stability_max_products must be ≥ 1, got 0" run_scf(RestrictedReference(), mol, bs, m; stability = :check, stability_max_products = 0)
     @test_throws "raise `max_products` of `stability` or `stability_max_products` of `run_scf`" run_scf(
         RestrictedReference(), mol, bs, m; stability = :check, stability_max_products = 1
@@ -422,7 +423,7 @@ end
     msg = "scf: run_scf takes no stability request for a restricted open-shell run: call `stability` on its result"
     @test_throws "scf: stability kind = :uhf does not apply: a RestrictedOpenReference result takes :rohf" stability(rohf, o2, ubs, m; kind = :uhf)
     @test_throws "scf: a restricted open-shell result takes a ROHFStabilityWorkspace, not a StabilityWorkspace" StabilityWorkspace(rohf, ust.builder)
-    @test_throws msg SCF._analyze(rohf, nothing, :check, 200, QuantumEngine.IO.Logger(devnull, devnull))
+    @test_throws msg SCF._analyze(rohf, nothing, rohf.fock, :check, 200, o2, ubs, SCFOptions(), QuantumEngine.IO.Logger(devnull, devnull))
     @test_throws msg run_scf(SCF.RestrictedOpenReference(), o2, ubs, m; stability = :check)
     @test_throws "scf: stability kind = :rohf does not apply" stability(u, o2, ubs, m; kind = :rohf)
     rws = SCF.ROHFStabilityWorkspace(rohf, rst.builder)
@@ -435,8 +436,8 @@ end
         rohf.occupations, rohf.n_alpha, rohf.n_beta,
         EnergyComponents{Float64}(0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), rohf.history,
     )
-    @test_throws "not implemented (10 §KS stability)" stability(ks_r, o2, ubs, m)
-    @test_throws "not implemented (10 §KS stability)" SCF.ROHFStabilityWorkspace(ks_r, ust.builder)
+    @test_throws "not implemented (10 §ROKS stability)" stability(ks_r, o2, ubs, m)
+    @test_throws "not implemented (10 §ROKS stability)" SCF.ROHFStabilityWorkspace(ks_r, ust.builder)
     # The pair spaces need one orbital set and leading occupations.
     with(; mo_coefficients = rohf.mo_coefficients, occupations = rohf.occupations) = SCFResult{SCF.RestrictedOpenReference, 2, Float64}(
         rohf.reference, rohf.energy, rohf.iterations, rohf.density, rohf.fock, mo_coefficients, rohf.mo_energies,
@@ -646,4 +647,157 @@ end
     end
     Hr, Ho = dense(wr), dense(wo)
     @test maximum(abs, eigvals(Ho) .- eigvals(Hr)) <= sqrt(eps()) * norm(Hr)
+end
+
+# The products of the running builder, which the Newton iteration takes, are those of the block response on every J/K path:
+# the same matrices up to the order of their sums, and for the fitted exchange the factors `U Uᵀ − W Wᵀ`, whose rounding is
+# that of `C_o C_oᵀ`.
+@testitem "stability: running builder equals block response" setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: SCF, UnrestrictedReference, StabilityWorkspace, orbital_hessian_product!, products!
+    using Random: MersenneTwister
+    mol = Fixtures.o2_triplet()
+    for path in (:PackedJK, :DirectJK, :RIJ, :RIJK, :RIK)
+        r, st = shared_state(:o2, UnrestrictedReference(), mol, "sto-3g", path)
+        ws = StabilityWorkspace(r, st.builder; nmax = 2)
+        F = SCF._result_fock(r, st.builder)
+        n, no = size(F[1], 1), (9, 7)
+        run = SCF._stability_workspace(SCF._RunResponse(st.builder, n, no, n .- no), :uhf, F, r.mo_coefficients, r.occupations)
+        m = length(ws.diagonal)
+        @test ws.diagonal == run.diagonal
+        V = rand(MersenneTwister(5), m, 3) .- 0.5
+        A = products!(zeros(m, 3), ws, V)
+        for k in 1:3
+            # A column of a block and the product of one vector go through other blocks of the same sums.
+            x = orbital_hessian_product!(zeros(m), ws, V[:, k])
+            y = orbital_hessian_product!(zeros(m), run, V[:, k])
+            scale = maximum(abs, x)
+            @test maximum(abs, A[:, k] - x) <= 1.0e-13 * scale
+            @test maximum(abs, y - x) <= 1.0e-10 * scale
+        end
+    end
+end
+
+# A restricted result has the same two forms of its singlet and triplet products.
+@testitem "stability: running builder of a restricted result" setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: SCF, RestrictedReference, StabilityWorkspace, orbital_hessian_product!
+    using Random: MersenneTwister
+    for path in (:PackedJK, :RIK), kind in (:rhf_singlet, :rhf_triplet)
+        r, st = shared_state(:water, RestrictedReference(), Fixtures.water(), "sto-3g", path)
+        ws = StabilityWorkspace(r, st.builder; kind)
+        run = SCF._running_workspace(r, st.builder, kind, SCF._result_fock(r, st.builder))
+        m = length(ws.diagonal)
+        v = rand(MersenneTwister(6), m) .- 0.5
+        x, y = orbital_hessian_product!(zeros(m), ws, v), orbital_hessian_product!(zeros(m), run, v)
+        @test maximum(abs, y - x) <= 1.0e-10 * maximum(abs, x)
+    end
+end
+
+# A memory limit below the fitted three-center integrals makes the `RIContext` form them in each product; the analysis then keeps the
+# workers of the builder. Its eigenvalues are those of the integrals in memory, for each path, reference and worker count. Four hydrogen
+# atoms with many functions each make those integrals the largest array of the run. The residual `tol` bounds each eigenvalue to `tol` of the exact one.
+@testitem "stability: fitted integrals beyond the memory limit" setup = [Fixtures, StabRef] tags = [:checks] begin
+    using QuantumEngine.SCF: SCF, RestrictedReference, UnrestrictedReference, HartreeFock, KohnSham, RIJ, RIK, RIJK, SCFOptions, run_scf, stability
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
+    using Base.Threads: nthreads
+    h4 = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [1.4, 0.1, 0.0]), Atom("H", [0.2, 2.6, 0.3]), Atom("H", [1.5, 2.9, -0.4])])
+    cation = Molecule(h4.atoms; charge = 1, multiplicity = 2)
+    bs, aux, tol = build_basis(h4, "6-31g**"), build_basis(h4, "def2-universal-jkfit"), 1.0e-7
+    limit = bs.nao * (bs.nao + 1) ÷ 2 * aux.nao * sizeof(Float64) - 1
+    options(limit, nworkers) = SCFOptions{Float64}(; memory_limit_bytes = limit, nworkers, energy_tol = 1.0e-11, commutator_tol = 1.0e-9)
+    grid = grid_level_spec(1)
+    ks(xc) = path -> KohnSham(resolve_functional(Val(xc), Float64), path; grid)
+    for (method, paths) in ((HartreeFock, (RIJ, RIK, RIJK)), (ks(:pbe), (RIJ, RIJK)), (ks(:pbe0), (RIJ,))), path in paths
+        m = method(path(aux))
+        for (ref, mol) in ((RestrictedReference(), h4), (UnrestrictedReference(), cation))
+            r = run_scf(ref, mol, bs, m; options = options(2^31, 1))
+            λ = stability(r, mol, bs, m; tol, options = options(2^31, 1)).eigenvalues[1]
+            for nworkers in 1:min(2, nthreads())
+                @test stability(r, mol, bs, m; tol, options = options(limit, nworkers)).eigenvalues[1] ≈ λ atol = 2tol
+            end
+        end
+    end
+    # A run checks its own result on the same path, and a hybrid functional with a fitted exchange is refused before its SCF.
+    r = run_scf(RestrictedReference(), h4, bs, HartreeFock(RIJK(aux)); options = options(limit, min(2, nthreads())), stability = :check)
+    @test r.energy < 0
+    @test_throws "scf: the fitted exchange of the response needs an in-core RIContext" run_scf(
+        RestrictedReference(), h4, bs, ks(:pbe0)(RIJK(aux)); options = options(limit, 1), stability = :check,
+    )
+    @test_throws "scf: a Hartree–Fock result needs the stability analysis with HartreeFock, got KohnSham" stability(r, h4, bs, ks(:pbe)(RIJ(aux)))
+end
+
+# The Kohn–Sham Hessian against second differences of the Kohn–Sham energy along `C exp(tκ)`, by the checks of
+# "stability: product is the second derivative", with the exchange-correlation energy on the run's grid.
+@testmodule StabKS begin
+    using Test
+    using QuantumEngine
+    using QuantumEngine.SCF: SCFState, KohnSham, PackedJK, StabilityWorkspace, orbital_hessian_product!, resume_scf
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec, XCSecondWorkspace, XCSpec
+    using ..StabRef: TIGHT, generators, noise, fd_check
+    using LinearAlgebra: dot, norm
+
+    export ks_state, second_derivative
+
+    function ks_state(ref, mol, xc; basis = "sto-3g", options = TIGHT)
+        bs = build_basis(mol, basis)
+        m = KohnSham(resolve_functional(Val(xc), Float64), PackedJK(); grid = grid_level_spec(1))
+        st = SCFState(ref, mol, bs, m; options)
+        return resume_scf(st), st, bs, m
+    end
+
+    function second_derivative(ref, mol, xc, kinds, rng)
+        r, st, bs, _ = ks_state(ref, mol, xc)
+        t = st.builder.xc.ws
+        kernel = XCSecondWorkspace(XCSpec(t.name, t.job.f, t.family), t.job.grid, bs, mol)
+        for kind in kinds
+            ws = StabilityWorkspace(r, st.builder; kind, xc = kernel)
+            δE = noise(kind, r, st.builder, st.H, rng)
+            for _ in 1:2
+                κ = rand(rng, length(ws.diagonal)) .- 0.5
+                κ ./= norm(κ)
+                q = dot(κ, orbital_hessian_product!(zeros(length(κ)), ws, κ))
+                ok, err, bound = fd_check(kind, r, st.builder, st.H, generators(r, κ), q, δE; h = 1.0e-2)
+                println("ks stability: ", xc, " ", kind, ", κᵀHκ ", q, ", difference ", err, ", bound ", bound)
+                @test ok
+                # A Hessian without the kernel or with another exchange fraction is far outside the bound.
+                @test bound <= 1.0e-3 * abs(q)
+            end
+        end
+        close(kernel)
+        close(st)
+        return nothing
+    end
+end
+
+@testitem "ks stability: second derivative" tags = [:checks] setup = [Fixtures, StabRef, StabKS] begin
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
+    using Random: MersenneTwister
+    rng = MersenneTwister(8)
+    water = Fixtures.water()
+    for xc in (:lda, :pbe, :pbe0, :tpss)
+        second_derivative(RestrictedReference(), water, xc, (:rhf_singlet, :rhf_triplet), rng)
+    end
+    second_derivative(UnrestrictedReference(), Molecule(water.atoms; charge = 1, multiplicity = 2), :pbe0, (:uhf,), rng)
+end
+
+# PBE hydrogen: stable at 1.4 bohr; at 6 bohr the restricted solution has a negative triplet eigenvalue, which
+# `run_scf_follow` follows to an unrestricted solution of lower energy, stable in turn.
+@testitem "ks stability: h2" setup = [Fixtures, StabRef, StabKS] begin
+    using QuantumEngine.SCF: RestrictedReference, run_scf_follow, stability, SCFOptions
+    o = SCFOptions(; energy_tol = 1.0e-10, max_iterations = 300)
+    h2(d) = Molecule([Atom("H", [0.0, 0.0, -d / 2]), Atom("H", [0.0, 0.0, d / 2])])
+    r, st, bs, m = ks_state(RestrictedReference(), h2(1.4), :pbe; options = o)
+    close(st)
+    for kind in (:rhf_singlet, :rhf_triplet)
+        @test stability(r, h2(1.4), bs, m; kind).stable
+    end
+    far = h2(6.0)
+    r, st, bs, m = ks_state(RestrictedReference(), far, :pbe; options = o)
+    close(st)
+    t = stability(r, far, bs, m; kind = :rhf_triplet)
+    println("ks stability: h2 at 6 bohr, triplet eigenvalue ", t.eigenvalues[1])
+    @test !t.stable && t.eigenvalues[1] < -1.0e-3
+    u = run_scf_follow(far, bs, m; options = o)
+    println("ks stability: h2 at 6 bohr, followed energy − restricted energy ", u.energy - r.energy)
+    @test u.energy < r.energy - 1.0e-3
+    @test stability(u, far, bs, m).stable
 end

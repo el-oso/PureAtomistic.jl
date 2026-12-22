@@ -44,19 +44,8 @@ function davidson(
     max_products >= 1 || throw(ArgumentError(@msg("scf: davidson needs max_products ≥ 1, got $(max_products)")))
     maxsub = min(m, max(limit, nroots + 6))
     nkeep = _kept_vectors(maxsub, nroots)
-    V, AV = zeros(T, m, maxsub), zeros(T, m, maxsub)
-    x0 = zeros(T, m)
-    # The seeds: unit vectors at the smallest diagonal entries and two pseudo-random vectors of fixed
-    # seeds. A unit vector lies in one symmetry block of the operator; a random vector touches every
-    # block with generic weights, so a low root in a block holding no unit seed is still reached.
-    order = sortperm(d)
-    k = max(0, min(m, nroots + 4, maxsub - 2))
-    for c in 1:k
-        V[order[c], c] = one(T)
-    end
-    for seed in (0x5eed0001, 0x5eed0002)
-        k < maxsub && _append!(V, k, _random_fill!(x0, UInt64(seed))) && (k += 1)
-    end
+    V, k = _seed_subspace(d, nroots, maxsub)
+    AV = zeros(T, m, maxsub)
     products = _product!(op, AV, V, 1:k, 0, max_products)
     x, res, Vtmp, AVtmp = zeros(T, m), zeros(T, m), zeros(T, m, nkeep), zeros(T, m, nkeep)
     residuals = zeros(T, nroots)
@@ -95,6 +84,25 @@ function davidson(
         k += added
     end
     return θ[1:nroots], view(V, :, 1:k) * view(Y, :, 1:nroots), residuals, products
+end
+
+# A subspace for the `nroots` lowest roots of an operator of diagonal `d`, `length(d) × maxsub`, with its seeds in the first columns, and
+# their number: orthonormal vectors, the unit vectors at the smallest diagonal entries and two pseudo-random vectors of fixed
+# seeds. A unit vector lies in one symmetry block of the operator; a random vector touches every block with generic
+# weights, so a low root in a block holding no unit seed is still reached.
+function _seed_subspace(d::Vector{T}, nroots::Int, maxsub::Int) where {T}
+    m = length(d)
+    V = zeros(T, m, maxsub)
+    order = sortperm(d)
+    k = max(0, min(m, nroots + 4, maxsub - 2))
+    for c in 1:k
+        V[order[c], c] = one(T)
+    end
+    x = zeros(T, m)
+    for seed in (0x5eed0001, 0x5eed0002)
+        k < maxsub && _append!(V, k, _random_fill!(x, UInt64(seed))) && (k += 1)
+    end
+    return V, k
 end
 
 # The products of the columns `cols` of `V` into the same columns of `AV`; throws past `max_products`.

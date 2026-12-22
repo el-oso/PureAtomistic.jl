@@ -249,7 +249,7 @@ end
     end
     @test_throws "scf: run_scf takes no stability request for a restricted open-shell run" run_scf(RestrictedOpenReference(), mol, bs, KohnSham(spec(:pbe), DirectJK()); stability = :check)
     r = roks(mol, "sto-3g", :pbe)
-    @test_throws "not implemented (10 §KS stability)" stability(r, mol, bs, HartreeFock(DirectJK()))
+    @test_throws "not implemented (10 §ROKS stability)" stability(r, mol, bs, HartreeFock(DirectJK()))
 end
 
 # The ROKS energy minimized directly over the orbital rotations (`test/reference/fermi/roks.jl`:
