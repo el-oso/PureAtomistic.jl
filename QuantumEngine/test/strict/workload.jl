@@ -416,6 +416,66 @@ function stability_run(::Type{T}, water) where {T}
     return nothing
 end
 
+# The field-derivative contraction of `Integrals` in `T`: one and two spin channels on arrays and
+# views, a serial and (with two default threads) a threaded workspace, and the errors.
+function field_contract_run(::Type{T}, water) where {T}
+    I = QuantumEngine.Integrals
+    bs = build_basis(water, "6-31g*", T)
+    eng = I.MDEngine(bs; deriv_order = 1)
+    n = bs.nao
+    P0 = T[0.01 * cos(i + j) for i in 1:n, j in 1:n]
+    P1 = T[0.01 * cos(i + j + k) for i in 1:n, j in 1:n, k in 1:3]
+    P2 = T[0.01 * cos(i + 2j + k) for i in 1:n, j in 1:n, k in 1:6]
+    G = zeros(T, 3, 3, 6)
+    ws = I.FieldGradientWorkspace(eng)
+    I.field_gradient_contract!(G, ws, eng, (P0,), (P1,), (P2,); exx = 0.25)
+    I.field_gradient_contract!(G, ws, eng, (P0, P0), (P1, P1), (P2, P2); exx = 1)
+    I.field_gradient_contract!(G, ws, eng, (view(P0, :, :),), (view(P1, :, :, :),), (view(P2, :, :, :),); exx = 0, coulomb = 1)
+    if Threads.nthreads(:default) >= 2
+        wst = I.FieldGradientWorkspace(eng; nworkers = 2)
+        I.field_gradient_contract!(G, wst, eng, (P0,), (P1,), (P2,); exx = 0.25)
+        I.field_gradient_contract!(G, wst, eng, (P0, P0), (P1, P1), (P2, P2); exx = 0.25)
+        close(wst)
+    end
+    for f in (
+            () -> I.FieldGradientWorkspace(I.MDEngine(bs)), () -> I.FieldGradientWorkspace(eng; nworkers = 0),
+            () -> I.field_gradient_contract!(G, ws, I.MDEngine(bs; deriv_order = 1), (P0,), (P1,), (P2,); exx = 0),
+            () -> I.field_gradient_contract!(G, ws, eng, (P0, P0, P0), (P1, P1, P1), (P2, P2, P2); exx = 0),
+            () -> I.field_gradient_contract!(G, ws, eng, (zeros(T, 1, 1),), (P1,), (P2,); exx = 0),
+            () -> I.field_gradient_contract!(zeros(T, 1, 3, 6), ws, eng, (P0,), (P1,), (P2,); exx = 0),
+        )
+        try
+            f()
+        catch e
+            e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+        end
+    end
+    return nothing
+end
+
+# The second derivatives in a field of the exchange-correlation potential and gradient of `DFT`, for one
+# density and for spin densities, on one and two workers.
+function xc_field_run(::Type{T}, water) where {T}
+    DFTm = QuantumEngine.DFT
+    bs = build_basis(water, "sto-3g", T)
+    grid = DFTm.build_grid(water, bs, DFTm.grid_level_spec(0), T)
+    n = bs.nao
+    P = T[i == j ? 0.5 : 0.0 for i in 1:n, j in 1:n]
+    P1, P2 = repeat(P, 1, 1, 3), repeat(P, 1, 1, 6)
+    G = zeros(T, length(water.atoms), 3, 6)
+    for name in (:lda, :pbe, :tpss), nworkers in 1:min(2, Threads.nthreads(:default))
+        ws = DFTm.XCFieldWorkspace{T}(DFTm.resolve_functional(Val(name), T), grid, bs, water; nworkers, nspin = 2)
+        DFTm.xc_second_potential!(similar(P2), ws, P, P1)
+        DFTm.xc_second_potential!(similar(P2), similar(P2), ws, P, P, P1, P1)
+        DFTm.xc_gradient_field!(G, ws, P, P1, P2)
+        DFTm.xc_gradient_field!(G, ws, P, P, P1, P1, P2, P2)
+        close(ws)
+    end
+    DFTm.XCFieldWorkspace(DFTm.resolve_functional(Val(:pbe), T), grid, bs, water)
+    DFTm.xc_field_bytes(T, n, length(water.atoms), grid.max_batch)
+    return nothing
+end
+
 # The coupled-perturbed response of `SCF` in `T`: on a restricted water and an unrestricted water
 # cation (STO-3G) and every J/K path, the workspace, the operator, the right-hand side, the solver,
 # the first-order density and energy-weighted density on arrays and on views, one perturbation per
@@ -2551,6 +2611,10 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
     stability_run(Float64, water)
     stability_run(Float32, water)
 
+    field_contract_run(Float64, water)
+    field_contract_run(Float32, water)
+    xc_field_run(Float64, water)
+    xc_field_run(Float32, water)
     response_run(Float64, water)
     response_run(Float32, water)
     # The Newton iteration of `SCF`, one call per element type.
@@ -3907,6 +3971,38 @@ function response_states_run(::Type{T}, h2, triplet) where {T}
     return nothing
 end
 
+# The polarizability derivatives and Raman activities of closed and open shells on both exact paths, and their refusals.
+function raman_run(::Type{T}, h2, triplet) where {T}
+    Re, SCFm, G = QuantumEngine.Response, QuantumEngine.SCF, QuantumEngine.Gradients
+    ev(m; kw...) = G.Evaluator(m, "sto-3g"; scf_options = SCFm.SCFOptions{T}(), kw...)
+    for path in (SCFm.PackedJK(), SCFm.DirectJK())
+        e = ev(SCFm.HartreeFock(path))
+        dα = Re.polarizability_gradient(e, h2)
+        Re.polarizability_gradient(e, triplet)
+        Re.raman_activities(dα, QuantumEngine.Vibrations.analyze(QuantumEngine.Vibrations.hessian(e, h2), h2))
+    end
+    for xc in (:pbe0, :tpss), mol in (h2, triplet)
+        Re.polarizability_gradient(ev(SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(xc), T), SCFm.PackedJK())), mol)
+    end
+    for path in (SCFm.RIJ, SCFm.RIK, SCFm.RIJK), mol in (h2, triplet)
+        Re.polarizability_gradient(ev(SCFm.HartreeFock(path(build_basis(h2, "sto-3g", T)))), mol)
+        Re.polarizability_gradient(ev(SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe0), T), path(build_basis(h2, "sto-3g", T)))), mol)
+    end
+    va = QuantumEngine.Vibrations.VibrationalAnalysis{T}(T[4000], fill(T(1 / sqrt(2)), 6, 1), T[1], T[1, 1], true, zeros(T, 5), Symmetric(zeros(T, 6, 6)))
+    for f in (
+            () -> Re.raman_activities(zeros(T, 3, 3, 3), va),
+            () -> Re.polarizability_gradient(ev(SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:b2plyp), T), SCFm.PackedJK())), h2),
+            () -> Re.polarizability_gradient(ev(SCFm.HartreeFock(SCFm.PackedJK()); memory_limit_bytes = 1000), h2),
+        )
+        try
+            f()
+        catch err
+            err isa Union{ArgumentError, DimensionMismatch, QuantumEngine.Errors.NotImplemented} || rethrow()
+        end
+    end
+    return nothing
+end
+
 # The excited-state analysis of `Response` in both precisions: natural transition orbitals of restricted,
 # unrestricted, spin-flip and full-response amplitudes made by hand, the spectra and their text.
 function workload_response(io)
@@ -3929,6 +4025,7 @@ function workload_response(io)
             Re.nto(e, scf, bs, h2)
         end
         response_states_run(T, h2, triplet)
+        raman_run(T, h2, triplet)
         for broadening in (:gaussian, :lorentzian)
             Re.uv_spectrum([s], T[80, 90]; broadening)
             Re.ecd_spectrum([s], T[80, 90]; broadening, width = 10)
@@ -4096,6 +4193,20 @@ function workload_response_input()
             write(path, replace(text, from => to))
             try
                 Re.tddft_from_input(path)
+            catch err
+                err isa Union{ArgumentError, QuantumEngine.Errors.NotImplemented} || rethrow()
+            end
+        end
+        all_spectra = replace(text, "run tddft" => "run_mode spectroscopy")
+        write(path, all_spectra)
+        Re.spectroscopy_from_input(path)
+        Re.spectroscopy_from_input(path; output = joinpath(dir, "c.log"), nworkers = 2)
+        write(path, replace(all_spectra, "method hf" => "method hf\ncharge 1\nmultiplicity 2"))
+        Re.spectroscopy_from_input(path)
+        for (from, to) in (("spectroscopy", "spectroscopy\ncompute_soc true"), ("method hf", "method pbe"), ("method hf", "method mp2"), ("run_mode spectroscopy", "run tddft"))
+            write(path, replace(all_spectra, from => to))
+            try
+                Re.spectroscopy_from_input(path)
             catch err
                 err isa Union{ArgumentError, QuantumEngine.Errors.NotImplemented} || rethrow()
             end

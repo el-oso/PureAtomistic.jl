@@ -926,6 +926,30 @@ QuantumEngine.DFT.xc_potential_gradient!
 QuantumEngine.DFT.xc_hessian_fixed!
 ```
 
+## Second derivatives in a homogeneous field
+
+The derivative of the polarizability with respect to the nuclei is a third derivative of the energy, twice in a homogeneous
+field and once in the coordinates. For densities given to second order in the field, `P(F) = P + Σ F_i P^i + ½ Σ F_i F_j P^ij`,
+`xc_second_potential!(V2, ws, P, P1)` is the part of the second-order potential matrix that comes from the first-order
+densities, which enters the equations for `P^ij`, and `xc_gradient_field!(G, ws, P, P1, P2)` the second derivatives in the
+field of what `xc_gradient!` gives for `P(F)`, the Becke weight term included. Per grid point `ρ`, `∇ρ` and `τ` are
+polynomials of second order in the three field components, held as PureTaylor numbers with 10 coefficients; `σ`, the
+derivatives of the energy density (by composition with PureXC's derivatives up to order 3) and the coefficients of the
+potential follow by the arithmetic of these numbers, and all six pairs come from one pass over the grid. The matrix
+terms are then those of `xc_energy_potential!` and `xc_gradient!`, the latter by the product rule in the coefficients
+and the density matrix.
+
+On benzene (6-31G, grid level 0, one thread of an Apple M6) `xc_gradient_field!` takes 4.4 to 4.6 times as long as one
+`xc_gradient!` for a closed shell and 5.6 to 7.2 times for spin densities (LDA, PBE, TPSS), and `xc_second_potential!` 2.8 to 4.3 and 3.5 to
+5.4 times as long as one `xc_energy_potential!`. The workspace holds 8.7 and 14.9 MB per worker.
+
+```@docs
+QuantumEngine.DFT.XCFieldWorkspace
+QuantumEngine.DFT.xc_field_bytes
+QuantumEngine.DFT.xc_second_potential!
+QuantumEngine.DFT.xc_gradient_field!
+```
+
 ## Oracle speed gate
 
 `bench/oracle_gate.jl measure` on the DFT rows (`DFT_ROWS`), on the Linux gate host (AMD Ryzen AI 7 350,

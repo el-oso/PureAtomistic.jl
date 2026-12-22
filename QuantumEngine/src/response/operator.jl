@@ -88,7 +88,8 @@ _check_method(m::WithSolvation) = _check_method(m.method)
 _check_method(m::KohnShamWord) = _check_word(m.word)
 _check_method(m::AbstractMethod) = throw(NotImplemented("10 §response", @msg("response: the response of $(nameof(typeof(m))) is not built")))
 
-# The converged result of the evaluator's `method` at `mol` and the Fock builder of the run, whose workers have stopped. What the
+# The converged result of the evaluator's `method` at `mol` and the Fock builder of the run, whose workers have stopped. A builder that forms fitted
+# integrals anew in each product needs its workers, whose threads the response takes: a serial one replaces it. What the
 # response cannot take is refused before the self-consistent field.
 function _converged_run(ref, ev::Evaluator, method::AbstractMethod, mol::Molecule, bs::BasisSet)
     _check_method(method)
@@ -100,7 +101,9 @@ function _converged_run(ref, ev::Evaluator, method::AbstractMethod, mol::Molecul
     finally
         close(st)
     end
-    return scf, st.builder
+    _reads_integrals_only(st.builder) && return scf, st.builder
+    o = _with_resources(ev.options, 1, ev.memory_limit_bytes)
+    return scf, _state_builder(method, ref, bs, mol, st.S, st.H, o, nalpha(mol), boys!, boys!, Logger(devnull, devnull; verbosity = Silent))
 end
 
 function _check_products(op::ResponseOperator, V::AbstractMatrix, A::AbstractMatrix)

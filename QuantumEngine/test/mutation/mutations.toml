@@ -35,6 +35,7 @@
 "src/dft/grid.jl" = ["dft_pruning_tests.jl", "dft_de2_tests.jl"]
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
+"src/dft/xc_field.jl" = ["dft_xc_field_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
 "src/dft/xc_second.jl" = ["dft_xc_second_tests.jl", "dft_xc_potential_gradient_tests.jl"]
 "src/embedding/oniom.jl" = ["embedding_oniom_tests.jl"]
@@ -78,6 +79,8 @@
 "src/io/format.jl" = ["format_tests.jl"]
 "src/response/operator.jl" = ["response_tda_tests.jl", "response_polarizability_tests.jl"]
 "src/response/polarizability.jl" = ["response_polarizability_tests.jl"]
+"src/response/raman.jl" = ["response_raman_tests.jl"]
+"src/integrals/field_contract.jl" = ["integrals_field_contract_tests.jl"]
 "src/scf/workers.jl" = ["gradients_evaluator_tests.jl"]
 "src/scf/checkpoint.jl" = ["scf_checkpoint_tests.jl"]
 "src/scf/decorators.jl" = ["scf_input_tests.jl"]
@@ -3734,8 +3737,8 @@ expect = "xc potential gradient: spin"
 [[mutation]]
 name = "xc-potential-gradient-tau1-factor"
 file = "src/dft/xc_second.jl"
-find = "w.t1[s, p] = t / 2"
-replace = "w.t1[s, p] = t"
+find = "τ[p] = t / 2"
+replace = "τ[p] = t"
 expect = "xc potential gradient: matrices"
 
 [[mutation]]
@@ -3912,3 +3915,59 @@ file = "src/vibrations/scf.jl"
 find = "    foreach(d3 -> dispersion_hessian!(H, D3Workspace{T}(mol), d3, mol), ev.dispersion)\n"
 replace = ""
 expect = "dispersion: hessian job"
+
+[[mutation]]
+name = "raman-second-order-virtual-block-sign"
+file = "src/response/raman.jl"
+find = "P[(no + 1):m, (no + 1):m] = VV .+ transpose(VV)"
+replace = "P[(no + 1):m, (no + 1):m] = .-(VV .+ transpose(VV))"
+expect = "raman: gradient of alpha"
+
+[[mutation]]
+name = "raman-energy-weighted-term-dropped"
+file = "src/response/raman.jl"
+find = "s += P[μ, ν, k] * (dT[c][μ, ν] + dV[c][μ, ν]) - W[μ, ν, k] * dS[c][μ, ν]"
+replace = "s += P[μ, ν, k] * (dT[c][μ, ν] + dV[c][μ, ν])"
+expect = "raman: gradient of alpha"
+
+[[mutation]]
+name = "field-contract-exchange-of-two-channels"
+file = "src/integrals/field_contract.jl"
+find = "x = N == 1 ? job.exx : 2 * job.exx"
+replace = "x = job.exx"
+expect = "field contract: polarization identity"
+
+[[mutation]]
+name = "xc-field-third-derivative-dropped"
+file = "src/dft/xc_field.jl"
+find = "s += δ[j] * (t * T(0.5) + w.v2[i, j])"
+replace = "s += δ[j] * w.v2[i, j]"
+expect = "xc second potential: fd"
+
+[[mutation]]
+name = "xc-field-mixed-first-order-term-dropped"
+file = "src/dft/xc_field.jl"
+find = "_field_force(w.coef, αi, s, X2, D2, μ, p) .+"
+replace = ""
+expect = "xc gradient field: fd"
+
+[[mutation]]
+name = "xc-field-energy-density-second-order"
+file = "src/dft/xc_field.jl"
+find = "s += δ[i] * (t * T(0.5) + w.v1[i])"
+replace = "s += δ[i] * w.v1[i]"
+expect = "xc gradient field: fd"
+
+[[mutation]]
+name = "raman-second-potential-dropped"
+file = "src/response/raman.jl"
+find = "G[σ][i] += V[σ][i]"
+replace = "G[σ][i] += 0 * V[σ][i]"
+expect = "raman: ks gradient of alpha"
+
+[[mutation]]
+name = "raman-fitted-exchange-fraction"
+file = "src/response/raman.jl"
+find = "of, D, cx, do_j, do_k)"
+replace = "of, D, one(T), do_j, do_k)"
+expect = "raman: ks gradient of alpha"

@@ -630,6 +630,7 @@ end
 _reads_integrals_only(::HFBuilder) = true
 _reads_integrals_only(b::RIBuilder) = b.ctx.in_core
 _reads_integrals_only(b::KSBuilder) = _reads_integrals_only(b.hf)
+_reads_integrals_only(b::SolvationBuilder) = _reads_integrals_only(b.inner)
 
 # Stops the workers of `b` before the response starts its own, unless the products need them.
 _release_workers(b::AbstractFockBuilder) = _reads_integrals_only(b) ? close(b) : nothing

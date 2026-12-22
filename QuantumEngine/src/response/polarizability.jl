@@ -71,10 +71,11 @@ _polarizability(fr::FieldResponse{T, N}, D::NTuple{3, Matrix{T}}) where {T, N} =
 
 """
     polarizability(scf::SCFResult{R, N, T}, builder, mol, bs::BasisSet{T}; kw...) -> SMatrix{3, 3, T}
-    polarizability(ev::Evaluator{T}, mol) -> SMatrix{3, 3, T}
+    polarizability(ev::Evaluator{T}, mol; tol = max(1e-8, √eps(T)/2), maxiter = 50) -> SMatrix{3, 3, T}
 
 The static dipole polarizability `α_ij = ∂μ_i/∂E_j` (a₀³) of the converged result `scf` of `mol`, from the response of
-[`cphf_electric`](@ref), whose keywords it takes; the matrix returned is `(α + αᵀ)/2`. The second form runs the self-consistent field
+[`cphf_electric`](@ref), whose keywords it takes; the matrix returned is `(α + αᵀ)/2`. Its error is of first order in the relative residual
+`tol` of the solve. The second form runs the self-consistent field
 of the evaluator `ev` at `mol`, with the reference, the first guess, the options, workers and
 memory limit of `ev` ([`run_workers`](@ref QuantumEngine.SCF.run_workers)). Throws the errors of `cphf_electric` and of the run; a method, a smearing or a fitted
 exchange that the response does not take is refused before the self-consistent field.
@@ -84,16 +85,16 @@ function polarizability(scf::SCFResult{R, N, T}, builder::AbstractFockBuilder{T}
     return (α + transpose(α)) / 2
 end
 
-function polarizability(ev::Evaluator{T}, mol::Molecule) where {T}
+function polarizability(ev::Evaluator{T}, mol::Molecule; tol::Real = max(T(1.0e-8), sqrt(eps(T)) / 2), maxiter::Int = 50) where {T}
     bs = build_basis(mol, ev.basis, T)
     method = _method_for(ev.method, mol, ev.aux, T)
     limited = _with_workers(ev, run_workers(method, bs, ev.nworkers))
     # One branch per reference, so that each call below is concretely typed.
-    _runs_unrestricted(ev, mol) && return _run_polarizability(UnrestrictedReference(), limited, method, mol, bs)
-    return _run_polarizability(RestrictedReference(), limited, method, mol, bs)
+    _runs_unrestricted(ev, mol) && return _run_polarizability(UnrestrictedReference(), limited, method, mol, bs, tol, maxiter)
+    return _run_polarizability(RestrictedReference(), limited, method, mol, bs, tol, maxiter)
 end
 
-function _run_polarizability(ref, ev::Evaluator, method, mol::Molecule, bs::BasisSet)
+function _run_polarizability(ref, ev::Evaluator, method, mol::Molecule, bs::BasisSet, tol::Real, maxiter::Int)
     scf, builder = _converged_run(ref, ev, method, mol, bs)
-    return polarizability(scf, builder, mol, bs; nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
+    return polarizability(scf, builder, mol, bs; tol, maxiter, nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
 end

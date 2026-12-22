@@ -57,6 +57,9 @@ export ir_intensities, IR_KM_PER_MOL
 export ts_from_input, irc_from_input
 export freq_from_input, write_frequency_table, write_thermo_report, write_ir_table
 
+# What the spectroscopy run of `Response` takes: the Hessian of a converged result, the options of its self-consistent field, and the mode table.
+public _check_scf_hessian, _scf_hessian, _frequency_options, _write_mode_table, MODE_TR_CM1
+
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"

@@ -1093,14 +1093,15 @@ end
     )
 end
 
-# The excited states of an input file, validated on their own.
-@testitem "TrimCheck: tddft_from_input" tags = [:checks] begin
+# The excited states and all spectra of an input file, validated on their own.
+@testitem "TrimCheck: tddft_from_input and spectroscopy_from_input" tags = [:checks] begin
     using TrimCheck
     @validate(
         init = begin
             using QuantumEngine
             tddft_kw(path, output, nworkers) = QuantumEngine.Response.tddft_from_input(path; output, nworkers)
+            spectroscopy_kw(path, output, nworkers) = QuantumEngine.Response.spectroscopy_from_input(path; output, nworkers)
         end,
-        tddft_kw(String, String, Int),
+        tddft_kw(String, String, Int), spectroscopy_kw(String, String, Int),
     )
 end

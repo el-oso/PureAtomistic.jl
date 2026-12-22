@@ -67,6 +67,7 @@ include("derivatives.jl")
 include("second_derivatives.jl")
 include("second_contract.jl")
 include("jk_response.jl")
+include("field_contract.jl")
 include("perturbed.jl")
 include("potential.jl")
 include("potential_derivatives.jl")
@@ -90,6 +91,7 @@ export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
 export ERIHessianWorkspace, eri_hessian_contract!, RIHessianWorkspace, ri_hessian_contract!
 export one_electron_hessian_contract!, nuclear_repulsion_hessian!
 export JKResponseWorkspace, jk_response!, ri_exchange_density!
+export FieldGradientWorkspace, field_gradient_contract!
 export PerturbedWorkspace, perturbed_one_electron!, dipole_derivative!, fock_derivative!
 export PotentialWorkspace, compute_integrals!, potential!, potential_fock!, field!, potential_gradient!
 export PotentialDerivativeWorkspace, potential_derivative!, potential_fock_derivative!, potential_hessian!
@@ -97,7 +99,7 @@ public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 
 # The most workers of `ERIHessianWorkspace` and of the second derivatives of the electrostatic potential.
-public _HESS_CHUNKS
+public _HESS_CHUNKS, _FIELD_PAIRS
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `!`
 # functions it checks.

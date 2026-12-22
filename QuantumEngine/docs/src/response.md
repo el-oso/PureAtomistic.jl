@@ -1,7 +1,7 @@
 # Excited states and spectroscopy
 
 `QuantumEngine.Response` computes excited states of a converged Hartree–Fock or Kohn–Sham result, what follows from them (natural
-transition orbitals, spectra) and the static polarizability. Raman activities are not written yet. The page also records the
+transition orbitals, spectra), the static polarizability and the Raman activities. The page also records the
 oracle's code for excited states and the data captured from it.
 
 ## Excitation energies
@@ -63,6 +63,32 @@ the captured ones byte for byte (`tddft tables: oracle bytes`). It runs Hartree�
 ([`cphf_electric`](@ref QuantumEngine.Response.cphf_electric)): `(A + B) U^i = −C_vᵀ D_i C_o`, `α_ij = −tr(P^j D_i)`. The basis does not move with the field, so no
 overlap derivative enters. It agrees with central differences of the self-consistent dipole moment within their error, at most 2e-7 a₀³ for water (Hartree–Fock,
 LDA, PBE0), its cation, distorted H3O+ and NH3+, and OH (`polarizability: finite field`). A double hybrid is refused: its PT2 term has a response of its own. The π hole of OH turns freely about the axis, so only the response along the axis is compared.
+
+## Raman activities
+
+[`polarizability_gradient`](@ref QuantumEngine.Response.polarizability_gradient) gives `∂α_ij/∂x` for every nuclear coordinate `x` of a Hartree–Fock or Kohn–Sham molecule, and
+[`raman_activities`](@ref QuantumEngine.Response.raman_activities) the activity `45 α'² + 7 γ'²` (Å⁴/amu) of each normal mode. No finite difference enters. The energy in a
+field is stationary in the density, so the derivative of the energy gradient by two field components needs the first- and second-order densities in the field alone:
+
+`−∂α_ij/∂x = tr(P^ij h^x) − tr(W^ij S^x) + tr(P^i D_j^x) + tr(P^j D_i^x) + b^x(P^ij, P) + b^x(P^i, P^j) + E_xc^{x,ij}`,
+
+with `b^x` the derivative integrals of the bilinear form of the two-electron energy and `W^ij` the second derivative of the energy-weighted density `P F P`. `E_xc^{x,ij}` is the second field derivative of the
+gradient of the exchange-correlation energy, with the moving grid points and their weights; it takes the derivatives of the functional to third order. The occupied–occupied and
+virtual–virtual blocks of `P^ij` follow from `P = P²`; the rest solves the equations of the polarizability with another right-hand side, which for a functional
+holds the second derivative of its potential along `P^i` and `P^j`. The six pairs of field components share one pass over
+the derivative quartets ([`field_gradient_contract!`](@ref QuantumEngine.Integrals.field_gradient_contract!)), whose cost is that of 2.1 (water/6-31G) to 2.4 (benzene/6-31G) passes of
+one energy gradient; the same sums from separate gradients would take 22. The density-fitted paths `RIJ`, `RIK` and `RIJK` differentiate their fitted terms.
+
+| Test item | What is compared | Largest difference (a₀²) |
+|---|---|---|
+| `raman: gradient of alpha` | central differences of `α` over displaced geometries, H2/6-31G | 5.9e-10 of 6.8 |
+| `raman: gradient of alpha, water and an open shell` | the same for water, its cation, distorted H3O+ and NH3+, STO-3G | 1.2e-9, 2.9e-8, 2.1e-9, 2.1e-9 |
+| `raman: rigid motions` | translations leave `α` unchanged, rotations turn it | 1e-8 of the largest value |
+| `raman: oracle` | the activities of water/STO-3G | see below |
+
+The oracle takes nested finite differences. The same differences taken with our runs give the analytic activities to 1e-5, and the third activity of water/STO-3G agrees with the oracle to 6e-6. The first two
+differ by 1.3e-3 and −2.6e-4 while their sum agrees to 1e-6: the oracle's numerical Hessian leaves the two a₁ modes turned into each other by 1.45e-3 rad. That angle, taken from the activities, also takes our
+infrared intensities of these modes, 7.2363 and 44.2793 km/mol, to 7.2884 and 44.2273; the oracle prints 7.2885 and 44.2265.
 
 ## Natural transition orbitals
 

@@ -172,3 +172,76 @@ end
         @test r.excitation_energies ≈ [e.energy for e in states(open_shell; nstates = 2)] atol = 1.0e-6
     end
 end
+
+@testitem "spectroscopy tables: oracle bytes" begin
+    using QuantumEngine.Response: write_raman_table, write_polarizability_table, write_pes_table
+    using QuantumEngine.Vibrations: VibrationalAnalysis, write_ir_table
+    using LinearAlgebra: Symmetric
+    lines = split(read(joinpath(pkgdir(QuantumEngine), "test", "oracle", "captured", "water_pbe_631g_spectroscopy.log"), String), '\n')
+    table(title, n) = (i = findfirst(l -> occursin(title, l), lines) - 1; lines[i:(i + n - 1)])
+    written(f, args...) = split(rstrip(sprint(f, args...), '\n'), '\n')[2:end]
+    column(rows, k) = [parse(Float64, strip(split(l, '│')[k], [' ', '║'])) for l in rows]
+    raman, infrared = table("RAMAN SCATTERING", 9), table("INFRARED (IR)", 9)
+    va = VibrationalAnalysis{Float64}(column(raman[6:8], 2), zeros(9, 3), ones(3), ones(3), false, zeros(6), Symmetric(zeros(9, 9)))
+    @test written(write_raman_table, va, column(raman[6:8], 4)) == raman
+    @test written(write_ir_table, va, column(infrared[6:8], 4)) == infrared
+    tensor = table("STATIC POLARIZABILITY", 10)
+    α = reduce(hcat, [column(tensor[5:7], k) for k in 2:4])
+    out = written(write_polarizability_table, α)
+    @test out[1:8] == tensor[1:8] && out[10] == tensor[10]
+    # The mean of three printed values differs from the printed mean by a unit of the last digit at most.
+    mean(l) = parse(Float64, strip(split(l, ':')[2], [' ', '║']))
+    @test length(out[9]) == length(tensor[9]) && abs(mean(out[9]) - mean(tensor[9])) <= 1.01e-4
+    @test_throws "response: the polarizability is 2×3, not 3×3" write_polarizability_table(IOBuffer(), zeros(2, 3))
+    pes = table("Photoelectron Spectrum (PES) - ", 11)
+    values = [parse.(Float64, split(l)) for l in pes[7:11]]
+    @test written(write_pes_table, [(v[2], v[3]) for v in values]) == pes
+end
+
+@testitem "spectroscopy from input: h2" tags = [:checks] setup = [TDARef] begin
+    using QuantumEngine.Response: spectroscopy_from_input, polarizability, polarizability_gradient, raman_activities, tddft, TDOptions, koopmans_pes
+    using QuantumEngine.Vibrations: analyze, hessian
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.DFT: grid_level_spec, resolve_functional
+    using QuantumEngine.SCF: HartreeFock, KohnSham, PackedJK
+    text = "run_mode spectroscopy\nnum_tddft_states 1\ngeometry bohr\nH 0 0 -0.673\nH 0 0 0.673\nend\nbasis 6-31g\nmethod hf\n"
+    mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        write(path, text)
+        s = spectroscopy_from_input(path)
+        files = sort(["h2.$(kind)_$(part).csv" for kind in ("ir", "raman", "pes", "uv", "ecd") for part in ("peaks", "curve")])
+        @test sort(readdir(dir)) == sort([files; "h2.inp"; "h2.log"])
+        # Each quantity is that of its own function.
+        run = converged(Molecule([Atom("H", [0.0, 0.0, -0.673]), Atom("H", [0.0, 0.0, 0.673])]); basis = "6-31g")
+        @test s.energy ≈ run[1].energy atol = 1.0e-10
+        @test s.polarizability ≈ polarizability(run...) rtol = 1.0e-6
+        @test s.excitation_energies ≈ [e.energy for e in tddft(run...; options = TDOptions(; nstates = 1))] atol = 1.0e-7
+        @test first.(s.photoelectron_lines) ≈ first.(koopmans_pes(run[1])) atol = 1.0e-6
+        @test s.hessian.hessian ≈ hessian(Evaluator(HartreeFock(PackedJK()), "6-31g"; scf_options = TIGHT), run[3]).hessian atol = 1.0e-6
+        # The stretch of H2 is active in the Raman and dark in the infrared spectrum.
+        @test length(s.raman_activities) == 1 && s.raman_activities[1] > 1 && abs(s.ir_intensities[1]) < 1.0e-6
+        rows(name) = [parse.(Float64, split(l, ',')) for l in readlines(joinpath(dir, name))[2:end]]
+        @test rows("h2.raman_peaks.csv")[1] ≈ [s.analysis.frequencies_cm[1], s.raman_activities[1]] atol = 5.1e-5
+        @test map(kind -> length(rows("h2.$(kind)_curve.csv")), ["ir", "raman", "pes", "uv", "ecd"]) == [1801, 1801, 601, 601, 601]
+        log = read(joinpath(dir, "h2.log"), String)
+        @test all(t -> occursin(t, log), ("VIBRATIONAL FREQUENCIES", "INFRARED (IR)", "RAMAN SCATTERING", "STATIC POLARIZABILITY", "Photoelectron Spectrum", "ELECTRONIC EXCITATION"))
+        @test occursin("Vibrational circular dichroism and Raman optical activity are not computed.", log)
+        # A functional that the input names, against the one of its own type.
+        write(path, replace(text, "method hf" => "method pbe"))
+        k = spectroscopy_from_input(path)
+        pbe = Evaluator(KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK(); grid = grid_level_spec(1)), "6-31g"; scf_options = TIGHT)
+        @test k.raman_activities ≈ raman_activities(polarizability_gradient(pbe, run[3]), analyze(hessian(pbe, run[3]), run[3]; average_masses = true)) rtol = 1.0e-5
+        foreach(n -> rm(joinpath(dir, n)), [files; "h2.log"])
+        for (from, to, err) in (
+                ("run_mode spectroscopy", "run_mode spectroscopy\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
+                ("method hf", "method mp2", "the spectra of an input file are built for Hartree–Fock and Kohn–Sham methods, not for the method mp2"),
+                ("method hf", "method b2plyp", "the functional b2plyp has a PT2 term"),
+                ("num_tddft_states 1", "num_tddft_states 0", "num_tddft_states must be at least 1"),
+                ("run_mode spectroscopy", "run tddft", "spectroscopy_from_input runs the mode spectroscopy"),
+            )
+            write(path, replace(text, from => to))
+            @test_throws err spectroscopy_from_input(path)
+            @test readdir(dir) == ["h2.inp"]
+        end
+    end
+end

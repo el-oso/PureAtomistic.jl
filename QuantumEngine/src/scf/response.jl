@@ -648,8 +648,11 @@ Preconditioned conjugate gradients with the preconditioner `ε_a − ε_i`, each
 recurrence (the operator is symmetric, and positive definite at a stable minimum), from
 `U = rhs / (ε_a − ε_i)`; every iteration forms `(A + B) p` for the right-hand sides not yet
 converged, in blocks of the workspace's block size, one pass over the integrals each. A right-hand
-side is converged when `‖r‖ ≤ tol ‖rhs‖` over both spins (a zero right-hand side at once, with
-`U = 0`). Returns the number of iterations and the largest relative residual. Allocates nothing.
+side is converged when `‖r‖ ≤ tol ‖rhs‖` over both spins. One that is zero, or within the rounding `16 nao eps(T)` of the largest one of the call, as those that
+vanish by symmetry are, has the solution 0. Returns the number of iterations and the largest relative residual. Allocates nothing.
+
+On `DirectJK`, `RIJ` and `RIK` a residual below about 1e-10 cannot be relied on: the density screen of the exact integrals drops terms of 1e-12 whatever
+the size of the vector. Vectors scaled to norm one would lift that limit, at 6 to 7 % of the time of a solve for benzene/6-31G on `DirectJK`.
 
 Throws `SCFNotConverged` naming the response when a right-hand side is not converged after
 `maxiter` iterations; a `NumericalError` when `pᵀ (A + B) p ≤ 0` (the result is not a minimum); an
@@ -674,8 +677,17 @@ function solve_response!(
     for σ in 1:N, c in 1:nx
         _copy_slice!(view(r[σ], :, :, c), rhs[σ], _third(rhs[σ], c))
     end
+    largest = zero(T)
     for c in 1:nx
         rws.bnorm[c] = sqrt(_coldot(r, r, c))
+        largest = max(largest, rws.bnorm[c])
+    end
+    for c in 1:nx
+        rws.bnorm[c] > 16 * size(rws.M, 1) * eps(T) * largest && continue
+        rws.bnorm[c] = zero(T)
+        for σ in 1:N
+            fill!(view(r[σ], :, :, c), zero(T))
+        end
     end
     # x = rhs / Δε, then r = rhs − (A + B) x for the nonzero right-hand sides.
     na = 0

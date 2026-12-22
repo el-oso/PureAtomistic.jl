@@ -901,17 +901,15 @@ end
 _third_exp_floor(::Type{Float64}) = -700.0
 _third_exp_floor(::Type{Float32}) = -87.0f0
 
-# The weight derivatives of the batch: `w.Wd[p, 3(D − 1) + q] = w_p ∂w_h/∂X_{D,q} / w_h` for each
+# The weight derivatives of the batch: `Wd[p, 3(D − 1) + q] = w_p ∂w_h/∂X_{D,q} / w_h` for each
 # nucleus `D` other than the host `h` at the fixed point (the derivative of the grid weight), and for
 # the host the negative of their sum (the point moves with it), from the Becke contraction of
 # `becke_weight_gradient_contract!`.
-function _weight_derivatives!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, r::UnitRange{Int}, h::Int) where {T}
-    bw = w.bw
-    grid = job.grid
+function _weight_derivatives!(Wd::Matrix{T}, bw::BeckeWorkspace{T}, grid::MolecularGrid{T}, r::UnitRange{Int}, h::Int) where {T}
     nat = bw.natoms
     for (p, ip) in enumerate(r)
         for x in 1:(3nat)
-            w.Wd[p, x] = zero(T)
+            Wd[p, x] = zero(T)
         end
         wp = grid.weights[ip]
         iszero(wp) && continue
@@ -925,8 +923,8 @@ function _weight_derivatives!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, r::Un
             D == h && continue
             for q in 1:3
                 d = rr * (bw.dc[q, D, 2] - wH * bw.dc[q, D, 1])
-                w.Wd[p, 3(D - 1) + q] = d
-                w.Wd[p, 3(h - 1) + q] -= d
+                Wd[p, 3(D - 1) + q] = d
+                Wd[p, 3(h - 1) + q] -= d
             end
         end
     end
@@ -1020,7 +1018,7 @@ function _vx_batch!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, ib::Int) where 
     o = _kernel_views(base.out, n)
     _xc_eval2!(o, job.f, b, fam, Val(1))
     _second_products!(w.X, w.Xj, b, job.P)
-    _weight_derivatives!(w, job, r, h)
+    _weight_derivatives!(w.Wd, w.bw, grid, r, h)
     for p in 1:n
         wp = grid.weights[first(r) + p - 1]
         vr = o.vrho[1, p] / 2
@@ -1693,7 +1691,7 @@ function _vx_batch_spin!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, ib::Int) w
     _xc_eval2!(o, job.f, b, fam, Val(2))
     _second_products!(w.X, w.Xj, b, job.P)
     _second_products!(w.Xβ, w.Xjβ, b, job.Pβ)
-    _weight_derivatives!(w, job, r, h)
+    _weight_derivatives!(w.Wd, w.bw, grid, r, h)
     for p in 1:n
         wp = grid.weights[first(r) + p - 1]
         vaa, vab, vbb = _vsigma3(o, p, fam)
@@ -1963,17 +1961,18 @@ end
 # `Xj = D ∂_jφ` are given, into the row `s` of the worker's buffers.
 function _product_density!(w::_XCSecondWorker{T}, b::AOBatch{T}, X::Matrix{T}, Xj::Array{T, 3}, s::Int, fam::Val) where {T}
     _density_pass!(view(w.r1, s, :), view(w.g1, :, s, :), b, X)
-    _product_tau!(w, b, Xj, s, fam)
+    _product_tau!(view(w.t1, s, :), b, Xj, fam)
     return nothing
 end
-_product_tau!(::_XCSecondWorker, ::AOBatch, ::Array, ::Int, ::Union{Val{:lda}, Val{:gga}}) = nothing
-function _product_tau!(w::_XCSecondWorker{T}, b::AOBatch{T}, Xj::Array{T, 3}, s::Int, ::Val{:mgga}) where {T}
+_product_tau!(::AbstractVector, ::AOBatch, ::Array, ::Union{Val{:lda}, Val{:gga}}) = nothing
+# `τ[p] = ½ Σ_c Σ_μ ∂_cφ X^c` for the products `Xj` of a density matrix.
+function _product_tau!(τ::AbstractVector{T}, b::AOBatch{T}, Xj::Array{T, 3}, ::Val{:mgga}) where {T}
     for p in 1:b.npts
         t = zero(T)
         for c in 1:3, μ in 1:b.nφ
             t += b.∇φ[μ, p, c] * Xj[μ, p, c]
         end
-        w.t1[s, p] = t / 2
+        τ[p] = t / 2
     end
     return nothing
 end
