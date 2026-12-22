@@ -1,15 +1,16 @@
 name: Portable Julia
-description: Puts a julia first in PATH that compiles packages for x86-64-v3, which every runner CPU model supports.
+description: Puts a julia first in PATH that compiles packages for haswell (without rdrnd), which has fma, avx2 and bmi2 and which every runner CPU model supports.
 runs:
   using: composite
   steps:
     # `-C` is a command-line option: the environment variable JULIA_CPU_TARGET does not reach the
     # target that packages are compiled for. Child processes of Pkg inherit the option.
+    # The target x86-64-v3 would make Julia emulate fma in software; haswell uses the hardware instruction.
     - shell: bash
       run: |
         real=$(command -v julia)
         dir="$RUNNER_TEMP/portable-julia"
         mkdir -p "$dir"
-        printf '#!/bin/bash\nexec "%s" -C x86-64-v3 "$@"\n' "$real" > "$dir/julia"
+        printf '#!/bin/bash\nexec "%s" -C haswell,-rdrnd "$@"\n' "$real" > "$dir/julia"
         chmod +x "$dir/julia"
         echo "$dir" >> "$GITHUB_PATH"
