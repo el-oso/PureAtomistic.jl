@@ -56,7 +56,8 @@ and ρ with the sign of λ₂, the middle one of the eigenvalues λ₁ ≤ λ₂
 
 A point is selected when ρ lies in `rho_range` and `s ≤ s_max`. The selected points form three classes: attractive where
 sign(λ₂)ρ is below `-classes`, repulsive where it is above `classes`, and weak between, bounds included. The default
-limits are those of the oracle (`src/analysis/nci.rs:73-83` and `:351-357` at commit 8871d5f1).
+limits are those of the oracle (`src/analysis/nci.rs:73-83` and `:351-357` at commit 8871d5f1). It takes a margin of 4.0 bohr for this
+analysis (`:240`), `cube_grid(mol; resolution, margin = 4.0)`; the default of [`cube_grid`](@ref) is 4.5.
 
 Where ρ is below $(NCI_RHO), far from the molecule, `s` is set to $(NCI_TAIL) and sign(λ₂)ρ to 0, the values of the
 oracle, and the point is never selected.

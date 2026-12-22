@@ -69,7 +69,8 @@ end
     using QuantumEngine.Analysis: _checked_input
     A = AnalysisInputs
     # The checks alone: a call of `analysis_from_input` compiles the whole calculation.
-    check(path; resolution = 0.3, margin = 4.5, what = (:qtaim,), partition = nothing) = _checked_input(path, nothing, resolution, margin, what, partition, 1)
+    check(path; resolution = 0.3, margin = 4.5, what = (:qtaim,), partition = nothing, limit = 512_000_000) =
+        _checked_input(path, nothing, resolution, margin, what, partition, 1, limit)
     mktempdir() do dir
         @test_throws "analysis: unknown report :elf; the reports are qtaim, ext, int, sum, sumviz" check(A.input(dir); what = (:elf,))
         @test_throws "analysis: the partition method must be :near_grid or :grid_bader, got :grid" check(A.input(dir); partition = :grid)
@@ -79,6 +80,11 @@ end
         @test_throws "not implemented (13-analysis): the density of a method with a correlation energy" check(A.input(dir; method = "mp2"))
         @test_throws "use bader_method grid" check(A.input(dir, "smearing 300\n"))
         @test_throws "would overwrite the input file" check(A.input(dir; name = "h2.sum"))
+        # The density and τ on the grid, for each spin of an open shell, and the overlaps over the basins, which exceed a coarse grid.
+        @test_throws "analysis: 2 values at each of 31500 points need 504000 bytes, above memory_limit_bytes = 503999" check(A.input(dir); limit = 503_999)
+        @test_throws "analysis: 4 values at each of 31500 points need 1008000 bytes" check(A.input(dir; method = "uhf"); limit = 504_000)
+        @test_throws "analysis: the overlaps of 2 AOs over 2 atoms need 640 bytes, above memory_limit_bytes = 639" check(A.input(dir); resolution = 5, limit = 639)
+        @test check(A.input(dir); what = (), limit = 1).method === :near_grid
         # The keyword of the input counts when the argument is not given.
         @test check(A.input(dir, "bader_method grid\n")).method === :grid_bader
         @test check(A.input(dir, "bader_method grid\n"); partition = :near_grid).method === :near_grid

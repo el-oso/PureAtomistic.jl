@@ -276,7 +276,8 @@ function condensed_fukui(
     ) where {T <: AbstractFloat}
     scheme in (:mulliken, :lowdin) ||
         throw(ArgumentError(@msg("analysis: the scheme of the condensed Fukui indices is :mulliken or :lowdin, got :$(String(scheme))")))
-    _check_atoms(bs, mol)
+    Base.require_one_based_indexing(mol.atoms)
+    _check_atoms(bs, length(mol.atoms), "molecule")
     overlap = _density_matrix(S, bs, "overlap matrix")
     homo, lumo = _frontier_orbitals(scf, bs)
     natoms = length(mol.atoms)
@@ -310,7 +311,9 @@ criterion also joins orbitals that are only nearly degenerate.
 
 f⁺ and f⁻ are not negative and integrate to 1, and Δf to 0, up to the density outside the grid and the error of its spacing. The
 points are evaluated as by [`evaluate_density`](@ref), so the result is identical (`==`) for every number of workers. The
-result holds 3 values per point, checked against `memory_limit_bytes` before they are allocated.
+result holds 3 values per point, checked against `memory_limit_bytes` before they are allocated. The oracle takes a margin of
+4.0 bohr for this analysis (`src/analysis/dual_descriptor.rs:221` at commit 8871d5f1), `cube_grid(mol; resolution, margin = 4.0)`; the default of
+[`cube_grid`](@ref) is 4.5.
 
 Throws an `ArgumentError` for a result with α and β densities (the formula has one HOMO and one LUMO for both spins), for orbitals
 that are not full up to the HOMO and empty above it, for a basis without a virtual orbital, for a LUMO that is not above

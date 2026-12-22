@@ -34,7 +34,8 @@ densities.
 
 `damping = d` multiplies the values by `1 - exp(-(ρ/d)²)` with the total density `ρ`, also for two spin densities; it
 removes the high values of the tails, where one orbital dominates. `damping = 0.002` is the factor of the
-oracle (`src/analysis/elf.rs:166-198` at commit 8871d5f1).
+oracle (`src/analysis/elf.rs:166-198` at commit 8871d5f1). The oracle takes a margin of 4.0 bohr for this analysis (`:121`),
+`cube_grid(mol; resolution, margin = 4.0)`; the default of [`cube_grid`](@ref) is 4.5.
 
 Throws an `ArgumentError` for fields without ∇ρ or τ and for a `damping` that is not finite and positive.
 """
@@ -138,20 +139,17 @@ end
 # The radius of the outermost shell boundary of the free atom `a` (number `Z`) at `center` with the density matrix `P` over its
 # own functions, and the electrons inside it; 0 and 0 without a boundary.
 function _core_radius(P::Matrix{T}, bs::BasisSet{T}, a::Int, Z::Int, center::SVector{3}) where {T}
-    own = [μ for s in bs.shells if s.atom == a for μ in ao_range(s)]
-    whole = zeros(T, bs.nao, bs.nao)
-    whole[own, own] = P
     r = T[k * RADIAL_STEP for k in 1:round(Int, RADIAL_END / RADIAL_STEP)]
     X = zeros(T, 3, length(r))
     for k in eachindex(r)
         X[1, k], X[2, k], X[3, k] = center[1], center[2], center[3] + r[k]
     end
-    fields = evaluate_density((whole,), bs, X; derivatives = 1, tau = true)
+    fields = evaluate_density((P,), _atom_basis(bs, a)[1], X; derivatives = 1, tau = true)
     v = elf(fields)
     radius, electrons, inside = zero(T), 0.0, 0.0
     for k in 2:(length(r) - 1)
         inside += 4 * Float64(pi) * RADIAL_STEP * r[k]^2 * fields.rho[1][k]
-        # A boundary has a shell outside it, which holds at least one electron.
+        # A boundary has a shell outside it, which holds more than half an electron.
         0 < v[k] < ELF_BOUNDARY && v[k] < v[k - 1] && v[k] <= v[k + 1] && Z - inside > 0.5 && ((radius, electrons) = (r[k], inside))
     end
     return radius, electrons

@@ -42,7 +42,8 @@ end
 
 The critical points of the density of `scf`, its bond paths, and one partition into the basins of the atoms with everything
 integrated over it: populations, charges, volumes, multipoles, energies, localization and delocalization indices and the
-Lagrangian. The grid is `cube_grid(mol; resolution, margin)`, and `partition` is a method of [`basins`](@ref). The populations
+Lagrangian. The grid, also of the search for critical points, is `cube_grid(mol; resolution, margin)`, and `partition` is a method of
+[`basins`](@ref). The populations
 of `:near_grid` are corrected for the error of the grid next to a nucleus, and those of `:grid_bader` are the sums over the grid.
 [`write_reports`](@ref) and [`report`](@ref) print the result.
 
@@ -68,7 +69,7 @@ function analyze_density(
     populations = partition === :near_grid ? T[a.population for a in atoms] : nothing
     lambda, delta = delocalization_indices(scf, bs, p, populations; nworkers, memory_limit_bytes)
     lagrangian = basin_lagrangian(scf, bs, p; nworkers, memory_limit_bytes)
-    points, complete = critical_points(scf, bs, mol; resolution, nworkers, memory_limit_bytes)
+    points, complete = critical_points(scf, bs, mol; resolution, margin, nworkers, memory_limit_bytes)
     paths = bond_paths(points, DensityAt(scf, bs), mol)
     return DensityAnalysis(String(name), mol, T(scf.energy), points, complete, paths, p, atoms, total, electrons, lambda, delta, lagrangian)
 end
@@ -86,7 +87,8 @@ function _electron_warning(a::DensityAnalysis)
         (a.partition.method === :near_grid ? "" : ", or lost next to the nuclei by its spacing") * ". Widen the margin of the grid" *
         (a.partition.method === :near_grid ? "" : " or reduce the spacing") * "; the populations are too small."
     -lost > EXCESS_ELECTRONS && return "WARNING: " * fmt_fixed(-lost, 0, 3) *
-        " electrons too many: the grid does not resolve the density next to the nuclei. The populations there are too large."
+        " electrons too many: " *
+        (a.partition.method === :near_grid ? "the sum over the grid is too large; reduce the spacing." : "the grid does not resolve the density next to the nuclei. The populations there are too large.")
     return ""
 end
 
@@ -269,7 +271,7 @@ function write_int(io::Base.IO, a::DensityAnalysis)
     _title(io, '=', "             QUANTUM ENGINE - AIMINT (ATOMIC BASIN INTEGRATION)", "       " * _partition_name(a.partition))
     _line(io, "System: ", a.name)
     _line(io, "Grid Resolution: ", _spacing(a))
-    _line(io, "Number of Atomic Basins: ", string(length(a.atoms)), "\n")
+    _line(io, "Number of Atomic Basins: ", string(count(x -> !x.ghost, mol.atoms)), "\n")
     _title(io, '-', "1. ATOMIC POPULATIONS, CHARGES, VOLUMES & ENERGIES")
     _line(io, " Atom  Sym  Z    N(Omega)    q(Bader)    V_tot (b^3)  V_0.001 (b^3)  E(Omega) (Ha)    LI(A)       L(Omega)")
     _line(io, "-"^80)

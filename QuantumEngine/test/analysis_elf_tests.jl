@@ -173,7 +173,7 @@ end
     @test maximum(abs, vα .- 1) <= 1.0e-10 && all(iszero, vβ)
 end
 
-# The expected populations are those of a prototype of the near-grid partition on the same densities.
+# The expected populations here and in the next item are reference values, RHF/6-31G at 0.10 bohr.
 @testitem "elf: water basins" tags = [:checks] setup = [Fixtures, AnalysisRuns, ELFRuns] begin
     found = ELFRuns.basins_631g(:water, Fixtures.water())
     @test length(found) == 5

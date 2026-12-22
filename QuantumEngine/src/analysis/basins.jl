@@ -40,14 +40,6 @@ function chunk!(job::_PartitionJob, phase::Int, c::Int)
     return nothing
 end
 
-# The zero-based indices along x, y and z of point `i`, and the number of the point `x`.
-function _grid_indices(n::NTuple{3, Int}, i::Int)
-    ixy, iz = divrem(i - 1, n[3])
-    ix, iy = divrem(ixy, n[2])
-    return SVector(ix, iy, iz)
-end
-_grid_number(n::NTuple{3, Int}, x::SVector{3, Int}) = (x[1] * n[2] + x[2]) * n[3] + x[3] + 1
-
 # The index `x` with those next to it on an axis of `n` points.
 _around(x::Int, n::Int) = max(x - 1, 0):min(x + 1, n - 1)
 
@@ -540,9 +532,12 @@ function _add_overlaps!(job::_OverlapJob, w::_OverlapWorker, lane::Int, k::Int)
     return nothing
 end
 
-function _check_basis_atoms(bs::BasisSet, partition::BasinPartition)
-    all(s -> s.atom <= partition.natoms, bs.shells) ||
-        throw(DimensionMismatch(@msg("analysis: the partition is one into $(partition.natoms) atoms, but the basis has functions on more")))
+# Throws when the overlaps of the AOs of `bs` over the basins of `natoms` atoms, one array per lane and two for the sum and its products
+# with a density matrix, need more than `limit` bytes.
+function _check_overlap_memory(bs::BasisSet{T}, natoms::Int, limit::Integer) where {T}
+    need = Int128(OVERLAP_LANES + 2) * natoms * bs.nao^2 * sizeof(T)
+    need <= limit ||
+        throw(ArgumentError(@msg("analysis: the overlaps of $(bs.nao) AOs over $natoms atoms need $need bytes, above memory_limit_bytes = $limit")))
     return nothing
 end
 
@@ -625,8 +620,8 @@ function delocalization_indices(
         raw::Bool = partition.method !== :near_grid, nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
     ) where {R, N, T <: AbstractFloat}
     _check_workers(nworkers)
-    natoms, nao = partition.natoms, bs.nao
-    _check_basis_atoms(bs, partition)
+    natoms = partition.natoms
+    _check_atoms(bs, natoms, "partition")
     if populations === nothing
         raw || throw(ArgumentError("analysis: the localization index needs the corrected populations of basin_properties, one per atom, as the fourth argument, or raw = true"))
     else
@@ -634,9 +629,7 @@ function delocalization_indices(
         _check_populations(populations, scf, natoms)
     end
     P = map(p -> _density_matrix(p, bs), scf.density)
-    need = Int128(OVERLAP_LANES + 2) * natoms * nao^2 * sizeof(T)
-    need <= memory_limit_bytes ||
-        throw(ArgumentError(@msg("analysis: the overlaps of $nao AOs over $natoms atoms need $need bytes, above memory_limit_bytes = $memory_limit_bytes")))
+    _check_overlap_memory(bs, natoms, memory_limit_bytes)
     S = _basin_overlaps(bs, partition, Int(nworkers))
     traces = zeros(T, natoms, natoms)
     PS = similar(S)
@@ -762,7 +755,7 @@ function basin_lagrangian(
         Ps::NTuple{N, AbstractMatrix}, bs::BasisSet{T}, partition::BasinPartition{G}; nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
     ) where {N, T <: AbstractFloat, G}
     _check_workers(nworkers)
-    _check_basis_atoms(bs, partition)
+    _check_atoms(bs, partition.natoms, "partition")
     nw = Int(min(nworkers, OVERLAP_LANES))
     need = ((nw + 1) * Int128(bs.nao)^2 + 5 * nw * bs.nao * BLOCK_POINTS) * sizeof(T)
     need <= memory_limit_bytes ||

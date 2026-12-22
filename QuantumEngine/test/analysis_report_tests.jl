@@ -254,7 +254,8 @@ end
         @test occursin("Electrons on the grid: 9.94000 of 10", s(R.with(near; total = 9.94)))
         @test occursin("WARNING: 0.060 electrons are missing: they are outside the grid. Widen the margin of the grid", s(R.with(near; total = 9.94)))
         @test occursin("or lost next to the nuclei by its spacing. Widen the margin of the grid or reduce the spacing;", s(R.with(raw; total = 9.94)))
-        @test occursin("WARNING: 0.110 electrons too many", s(R.with(raw; total = 10.11)))
+        @test occursin("WARNING: 0.110 electrons too many: the grid does not resolve the density next to the nuclei.", s(R.with(raw; total = 10.11)))
+        @test occursin("WARNING: 0.110 electrons too many: the sum over the grid is too large; reduce the spacing.", s(R.with(near; total = 10.11)))
     end
     for f in (write_ext, write_sum)
         @test !occursin("incomplete", R.text(f, near)) && occursin("The search for critical points is incomplete", R.text(f, R.with(near; complete = false)))
@@ -276,6 +277,7 @@ end
     bs, scf = AnalysisRuns.uhf(:heh, mol, "sto-3g")
     a = analyze_density(scf, bs, mol; resolution = 0.2)
     println("report: cation: HeH total ", a.total, " charges ", [x.charge for x in a.atoms])
+    @test occursin("Number of Atomic Basins: 2\n", R.text(write_int, a))
     @test a.atoms[3].charge == 0 && abs(sum(x -> x.charge, a.atoms)) < 0.05
     ion = Molecule([Atom("H", [0.0, 0, -1]), Atom("H", [0.0, 0, 1])]; charge = 1, multiplicity = 2)
     bs, scf = AnalysisRuns.uhf(:h2_cation, ion, "sto-3g")

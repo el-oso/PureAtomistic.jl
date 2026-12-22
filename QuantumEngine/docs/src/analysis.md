@@ -120,6 +120,8 @@ at the tags `archive/qe13-cells-timed-final`, `archive/qe13-qtaim-elf-nci-timed`
 
 A grid point takes 8 bytes for each quantity in Float64 and 4 for the label of its basin. Benzene in STO-3G at 0.30 bohr has about 10⁵ points, less than 1 MB for
 the density. The grid of a molecule of 100 atoms in a box of 40 × 40 × 40 bohr at 0.15 bohr has 1.9·10⁷ points: 152 MB for the density and 76 MB for the labels.
+The overlaps of the atomic orbitals over the basins, from which `delocalization_indices` starts, take `10 natoms nao²` values: 500 MB for 100 atoms with
+250 AOs. `analysis_from_input` refuses a grid or overlaps above `memory_limit_bytes` before the calculation starts.
 The points are evaluated in blocks, so the atomic orbitals of the whole grid are never in memory. On benzene one call of `aimqb_total` adds at most 8.5 MiB to a session that has
 run the kernel on H2 only, and `dual_total` 7.3 MiB; the peak of the oracle's whole process is 26 and 31 MiB.
 
@@ -133,7 +135,7 @@ that commit.
 |---|---|---|
 | `dft/density_eval.rs:16-27` | Density at points; the GPU only when asked for | Same values, evaluated in blocks |
 | `analysis/qtaim.rs:211-245` | Grid from the smallest coordinate minus 4.5 bohr, `⌈extent/h⌉` points per axis, x slowest | Same |
-| `analysis/qtaim.rs:283-334` | Basins: each point climbs to its highest neighbor of 26, without dividing by the distance, and the end belongs to the nearest atom; points with ρ < 1e-6 are left out | Differs: the near-grid method is the default; the oracle's rule stays as `method = :grid_bader` |
+| `analysis/qtaim.rs:283-334` | Basins: each point climbs to its highest neighbor of 26, without dividing by the distance, and the end belongs to the nearest atom; points with ρ < 1e-6 are left out | Defect: equivalent atoms get different charges, and on a coarse grid an atom may get no point; the near-grid method is the default, and the oracle's rule stays as `method = :grid_bader` |
 | `analysis/qtaim.rs:336-420` | Populations, volumes (all, ρ ≥ 0.001, ρ ≥ 0.002), dipoles, traceless quadrupoles, entropy; energy `−∫G` with the exact orbital kinetic energy density | Same sums; the populations of the default partition are corrected for the error of the sum next to a nucleus (below) |
 | `analysis/qtaim.rs:422-473` | `δ(A, B) = tr(P S_A P S_B)`, `λ(A) = ½ δ(A, A)` from the points with ρ > 1e-5, one in `n/200000` above 500,000 points | Same for a closed shell with every point, except `λ` of the default partition, which follows from the corrected population (below); defect for an open shell (the total density is used) |
 | `analysis/qtaim.rs:475-498` | Lagrangian `−¼ ∫∇²ρ` with the Laplacian by differences on the grid | Differs: `basin_lagrangian`, the flux of the analytic `∇ρ` through the faces between the basins |
@@ -143,6 +145,7 @@ that commit.
 | `analysis/qtaim.rs:785-802` | Points closer than 0.01 bohr are one; sorted by falling density | Same distance; differs in the order: by kind (attractors, bond, ring and cage points), then by x, y and z |
 | `analysis/qtaim.rs:808-908` | Bond paths: steps of 0.07 bohr along `∇ρ`, at most 120, ending within 0.35 bohr of a nucleus; one path per seed that reaches a bond point | Differs: the midpoint rule with the same step and radius; a nucleus ends a path only when the path points toward it, and a path that turns back stops; one path per bond point |
 | `analysis/qtaim.rs:49-58` | Kinetic energy density of a critical point by Abramov's approximation, negative at a nucleus | Differs: the exact one; the approximation is kept as `G_abramov` |
+| `analysis/qtaim.rs:66-83` | Interaction energies `E_HB = −½V` and `E_NCI = −0.429 V` for every critical point; we could open no source for the second factor | Differs: `E_HB = ½V`, negative for an attraction, for bond points only; `E_NCI` is not ported |
 | `analysis/qtaim.rs:134-140` | Bond order `exp(1.8 (ρ − 0.25))`, without a source | Not ported |
 | `analysis/qtaim.rs:540-557` | Poincaré–Hopf sum with every nucleus counted as an attractor | Same count from the points found |
 | `analysis/aim.rs:133-362`, `:366-525`, `:527-728` | The `.ext`, `.int`, `.sum` and `.sumviz` reports; `aimqb` runs the whole analysis twice | Same layouts from one analysis; the differences in content are rows of [Parity with the oracle](parity.md) |
@@ -231,7 +234,8 @@ gives, in atomic units:
 With the oracle's partition it stays at about 0.11 at every spacing, a second and independent sign that this partition
 is biased, while that of the default falls from 0.025 to 0.008.
 
-At 0.30 bohr the basin numbers test the port of the oracle's ascent only; the critical points do not depend on the grid.
+At 0.30 bohr only sums over all basins are compared with the oracle, and these do not depend on the partition. The items "basins: oracle" (water, 0.15 bohr)
+and "basins: brute force" test the ascent. The critical points do not depend on the grid.
 `water_rhf_631g_cube` stores the header and every 97th value of the 40³ density cube.
 
 The cells in `bench/results/oracle_cache/` hold the full-precision results of each kernel: critical points, populations, `λ`, `δ`, NCI

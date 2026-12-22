@@ -119,6 +119,8 @@ end
     @test c.H == c.G + c.V
     @test c.G_abramov ≈ 0.15607 atol = 1.0e-5
     @test hydrogen_bond_energy(c) ≈ -0.522345 / 2 atol = 1.0e-5
+    wide = critical_points(scf, bs, mol; resolution = 0.5, margin = 6)
+    @test [p.kind for p in wide.points] == [p.kind for p in r.points] && all(isapprox(p.position, q.position; atol = 1.0e-6) for (p, q) in zip(wide.points, r.points))
     @test_throws "analysis: 2 values at each of 252000 points need 4032000 bytes, above memory_limit_bytes = 1000" critical_points(scf, bs, mol; memory_limit_bytes = 1000)
     @test_throws "analysis: nworkers must be at least 1, got 0" critical_points(scf, bs, mol; nworkers = 0)
     # In Float32 the rounding error of the gradient needs a larger tolerance.

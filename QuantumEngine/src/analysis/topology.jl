@@ -231,7 +231,7 @@ end
 
 """
     critical_points(f, mol::Molecule; seeds, tol = 1e-6) -> Vector{CriticalPoint}
-    critical_points(scf::SCFResult, bs, mol; resolution = 0.15, tol = 1e-6, nworkers = 1,
+    critical_points(scf::SCFResult, bs, mol; resolution = 0.15, margin = 4.5, tol = 1e-6, nworkers = 1,
                     memory_limit_bytes = 2^31) -> (; points, complete)
 
 The points where the gradient of a density vanishes, found by Newton's method.
@@ -241,7 +241,7 @@ of positions, `m ≤ $(BLOCK_POINTS)`, returns `(; rho, grad, hess, tau)`, with 
 without a kinetic-energy density. `seeds` are the starting points (3-vectors, bohr); by default the
 nuclei of `mol` and the midpoints of the pairs within $(PAIR_CUTOFF) bohr.
 
-The second method starts at those points and at every inner point of the grid `cube_grid(mol; resolution)`
+The second method starts at those points and at every inner point of the grid `cube_grid(mol; resolution, margin)`
 where ρ ≥ $(SEED_RHO) and |∇ρ|² is not larger than at the 26 neighbors. When the points do not satisfy the
 Poincaré–Hopf relation ([`poincare_hopf`](@ref) is not 1), it searches once more from every inner grid point with
 ρ ≥ $(SEED_RHO) and |∇ρ|² < $(SEED_GRADIENT2). `complete` tells whether the relation holds at the end. If it
@@ -263,7 +263,7 @@ point of $(SLAB_PLANES) grid planes, the buffers of the workers, and about 64 by
 point. Only the second search has many starting points: if every grid point were one, the peak would be about
 5 times the checked amount.
 
-Throws an `ArgumentError` for a `tol` that is not positive, a wrong `resolution` or `nworkers`, or a grid above
+Throws an `ArgumentError` for a `tol` that is not positive, a wrong `resolution`, `margin` or `nworkers`, or a grid above
 the memory limit.
 """
 function critical_points(f, mol::Molecule{T}; seeds = _molecule_seeds(mol, T), tol::Real = 1.0e-6) where {T}
@@ -278,12 +278,12 @@ function critical_points(f, mol::Molecule{T}; seeds = _molecule_seeds(mol, T), t
 end
 
 function critical_points(
-        scf::SCFResult, bs::BasisSet{T}, mol::Molecule; resolution::Real = 0.15, tol::Real = 1.0e-6,
+        scf::SCFResult, bs::BasisSet{T}, mol::Molecule; resolution::Real = 0.15, margin::Real = 4.5, tol::Real = 1.0e-6,
         nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
     ) where {T <: AbstractFloat}
     _check_tol(tol)
     _check_workers(nworkers)
-    grid = cube_grid(mol; resolution)
+    grid = cube_grid(mol; resolution, margin)
     _check_memory(grid, 2, sizeof(T), memory_limit_bytes)
     f = DensityAt(scf, bs)
     fs = [k == 1 ? f : DensityAt{T}(bs, f.extents, f.P, _DensityWorker{T}(bs, 2)) for k in 1:Int(nworkers)]
@@ -319,7 +319,7 @@ function _grid_seeds(grid::CubeGrid, rho::Vector{T}, g2::Vector{T}, flat::Bool) 
     nx, ny, nz = grid.n
     x = SVector{3, T}[]
     for ix in 1:(nx - 2), iy in 1:(ny - 2), iz in 1:(nz - 2)
-        i = (ix * ny + iy) * nz + iz + 1
+        i = _grid_number(grid.n, SVector(ix, iy, iz))
         rho[i] >= T(SEED_RHO) || continue
         (flat ? g2[i] < T(SEED_GRADIENT2) : _is_local_minimum(g2, i, ny * nz, nz)) && push!(x, _point(grid, ix, iy, iz))
     end

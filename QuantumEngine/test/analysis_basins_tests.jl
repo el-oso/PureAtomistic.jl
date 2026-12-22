@@ -237,10 +237,10 @@ end
     @test_throws "got 3" basin_lagrangian((P, P, P), bs, p)
     @test_throws "analysis: nworkers must be at least 1, got 0" basin_lagrangian(scf, bs, p; nworkers = 0)
     one = basins(evaluate_density(scf, bs, g).rho[1], g, Molecule(mol.atoms[1:1]))
-    @test_throws "analysis: the partition is one into 1 atoms, but the basis has functions on more" basin_lagrangian(scf, bs, one)
+    @test_throws "analysis: the partition has 1 atoms, but the basis has functions on more" basin_lagrangian(scf, bs, one)
 end
 
-# The expected values are those of a separate program.
+# The expected Lagrangians are reference values, RHF/6-31G at 0.15 bohr.
 @testitem "basins: lagrangian of water" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
     using QuantumEngine.Analysis: basin_lagrangian, basins
     B = BasinRuns
@@ -398,7 +398,7 @@ end
         println("basins: orientation ", k, ": near_grid ", round.(q; digits = 4), " spread ", round(B.spread(q[2:4]); digits = 4), "; grid_bader ", round.(o; digits = 4), " spread ", round(B.spread(o[2:4]); digits = 4))
         @test B.spread(q[2:4]) < 0.015
         @test B.spread(o[2:4]) > 0.04
-        # The spreads measured with a separate program.
+        # Reference values, RHF/6-31G at 0.10 bohr.
         @test B.spread(q[2:4]) ≈ near atol = 1.0e-3
         @test B.spread(o[2:4]) ≈ grid atol = 1.0e-3
     end
@@ -687,6 +687,6 @@ end
     @test_throws "but the partition has $(length(g))" basin_properties(evaluate_density(scf, bs, other; tau = true), q, h2, bs)
     @test_throws "is not the one that was partitioned" basin_properties(evaluate_density((scf.density[1] ./ 1.0e4,), bs, g; tau = true), q, h2, bs)
     one = basins(fields.rho[1], g, Molecule(h2.atoms[1:1]))
-    @test_throws "analysis: the partition is one into 1 atoms, but the basis has functions on more" delocalization_indices(scf, bs, one; raw = true)
+    @test_throws "analysis: the partition has 1 atoms, but the basis has functions on more" delocalization_indices(scf, bs, one; raw = true)
     @test_throws "analysis: a partition needs one label per grid point, got 2 for" typeof(q)(q.labels[1:2], g, :near_grid, 2)
 end

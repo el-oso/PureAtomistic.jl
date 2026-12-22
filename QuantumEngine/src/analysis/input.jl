@@ -24,7 +24,8 @@ The result has the `summary` of the calculation (an [`SCFSummary`](@ref QuantumE
 
 Before the calculation it throws an `ArgumentError` for a wrong `what` or `partition` and for a file that would overwrite the input, and a `NotImplemented`
 for a calculation that is not built (as `scf_from_input`). When `what` is not empty, it also refuses before the calculation: a wrong `resolution` or
-`margin`; with `:near_grid` the errors of the corrected populations of [`basin_properties`](@ref) (a nucleus too close to the edge of the grid, an element beyond Kr, a basis
+`margin`; a grid whose density, or basins whose overlaps ([`delocalization_indices`](@ref)), need more than `memory_limit_bytes`;
+with `:near_grid` the errors of the corrected populations of [`basin_properties`](@ref) (a nucleus too close to the edge of the grid, an element beyond Kr, a basis
 too small for the free atom) and a `smearing`, since the localization index needs orbitals that are empty or full; and, with a `NotImplemented`, a method with a
 correlation energy, whose density is not that of its orbitals.
 """
@@ -34,7 +35,7 @@ function analysis_from_input(
         memory_limit_bytes::Integer = 512_000_000,
     )
     nw, mem = Int(nworkers), Int(memory_limit_bytes)
-    (; inp, mol, bs, method, logfile, base) = _checked_input(path, output, resolution, margin, what, partition, nw)
+    (; inp, mol, bs, method, logfile, base) = _checked_input(path, output, resolution, margin, what, partition, nw, mem)
     # The file name of `base`, read by bytes: `basename` boxes in the error of its bounds check.
     name = String(SubString(base, something(findlast(is_path_separator, codeunits(base)), 0) + 1))
     analysis, files = DensityAnalysis{Float64, Float64, typeof(mol)}[], String[]
@@ -64,7 +65,9 @@ end
 
 # The input file, its molecule and basis, the partition method, the log file and that name without its extension, after every check
 # that `analysis_from_input` makes before the calculation.
-function _checked_input(path::AbstractString, output, resolution::Real, margin::Real, what::Tuple{Vararg{Symbol}}, partition, nworkers::Int)
+function _checked_input(
+        path::AbstractString, output, resolution::Real, margin::Real, what::Tuple{Vararg{Symbol}}, partition, nworkers::Int, memory_limit_bytes::Int,
+    )
     _check_what(what, (:qtaim, REPORT_FILES...))
     inp = Input.parse_input(path).input
     method = something(partition, inp.bader_method)
@@ -82,8 +85,13 @@ function _checked_input(path::AbstractString, output, resolution::Real, margin::
     end
     bs = build_basis(mol, inp.basis)
     if !isempty(what)
-        # The errors of the grid and of the corrected populations do not depend on the calculation.
+        # The errors of the grid, of the memory and of the corrected populations do not depend on the calculation.
         box = cube_grid(mol; resolution, margin)
+        r = inp.method.reference
+        closed = r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
+        # The density and the kinetic-energy density of each spin, or of both together for a closed shell.
+        _check_memory(box, closed ? 2 : 4, sizeof(Float64), memory_limit_bytes)
+        _check_overlap_memory(bs, length(mol.atoms), memory_limit_bytes)
         method === :near_grid && _integration_errors(mol, bs, box, nworkers)
     end
     return (; inp, mol, bs, method, logfile, base)

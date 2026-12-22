@@ -39,6 +39,14 @@ Base.length(g::CubeGrid) = prod(g.n)
 # The point with the zero-based indices `(ix, iy, iz)`.
 _point(g::CubeGrid{T}, ix::Int, iy::Int, iz::Int) where {T} = g.origin + SVector{3, T}(ix, iy, iz) .* g.step
 
+# The zero-based indices along x, y and z of point `i`, and the number of the point `x`.
+function _grid_indices(n::NTuple{3, Int}, i::Int)
+    ixy, iz = divrem(i - 1, n[3])
+    ix, iy = divrem(ixy, n[2])
+    return SVector(ix, iy, iz)
+end
+_grid_number(n::NTuple{3, Int}, x::SVector{3, Int}) = (x[1] * n[2] + x[2]) * n[3] + x[3] + 1
+
 """
     gridpoint(g::CubeGrid, i::Integer) -> SVector
 
@@ -47,9 +55,7 @@ an `i` outside the grid.
 """
 function gridpoint(g::CubeGrid, i::Integer)
     1 <= i <= length(g) || throw(ArgumentError(@msg("analysis: point $i is outside the grid of $(length(g)) points")))
-    ixy, iz = divrem(Int(i) - 1, g.n[3])
-    ix, iy = divrem(ixy, g.n[2])
-    return _point(g, ix, iy, iz)
+    return _point(g, _grid_indices(g.n, Int(i))...)
 end
 
 # The corners of the box of all atoms of `mol`, ghosts included, widened by `margin` on every side.
@@ -128,7 +134,7 @@ function _fill_block!(points::Matrix{T}, index::Vector{Int}, g::CubeGrid, k::Int
     m = 0
     for ix in x0:(min(x0 + BRICK[1], nx) - 1), iy in y0:(min(y0 + BRICK[2], ny) - 1), iz in z0:(min(z0 + BRICK[3], nz) - 1)
         m += 1
-        _set_point!(points, index, m, (ix * ny + iy) * nz + iz + 1, _point(g, ix, iy, iz))
+        _set_point!(points, index, m, _grid_number(g.n, SVector(ix, iy, iz)), _point(g, ix, iy, iz))
     end
     return m
 end

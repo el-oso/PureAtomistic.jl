@@ -3508,6 +3508,13 @@ function workload_analysis_input()
         An.analysis_from_input(path; what = (), output = joinpath(dir, "b.log"))
         write(path, "charge 1\nmultiplicity 2\nbader_method grid\nmethod uhf\n" * h2)
         An.analysis_from_input(path; resolution = 0.6)
+        for memory_limit_bytes in (1, 639)
+            try
+                An.analysis_from_input(path; resolution = 5, memory_limit_bytes)
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
         for (method, line) in (("mp2", ""), ("rhf", "smearing 300\n"), ("rhf", "ecp def2\n"))
             write(path, "multiplicity 1\nmethod $method\n" * line * h2)
             try

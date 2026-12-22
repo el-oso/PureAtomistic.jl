@@ -25,7 +25,8 @@ end
 
 function FreeAtoms(mol::Molecule, bs::BasisSet{T}; derivatives::Integer = 1) where {T <: AbstractFloat}
     derivatives in (0, 1) || throw(ArgumentError(@msg("analysis: the free atoms take derivatives 0 or 1, got $derivatives")))
-    _check_atoms(bs, mol)
+    Base.require_one_based_indexing(mol.atoms)
+    _check_atoms(bs, length(mol.atoms), "molecule")
     f = FreeAtoms{T}(length(mol.atoms), Int[], SVector{3, T}[], BasisSet{T}[], Vector{T}[], Matrix{T}[], _DensityWorker{T}[])
     for (a, P) in pairs(atomic_densities(mol, bs))
         isempty(P) && continue
@@ -44,13 +45,6 @@ end
 # The same atoms with buffers of their own, for another task.
 _with_own_buffers(f::FreeAtoms{T}, derivatives::Int) where {T} =
     FreeAtoms{T}(f.natoms, f.atom, f.center, f.bases, f.extents, f.P, [_DensityWorker{T}(b, derivatives) for b in f.bases])
-
-function _check_atoms(bs::BasisSet, mol::Molecule)
-    Base.require_one_based_indexing(mol.atoms)
-    all(s -> s.atom <= length(mol.atoms), bs.shells) ||
-        throw(DimensionMismatch(@msg("analysis: the molecule has $(length(mol.atoms)) atoms, but the basis has functions on more")))
-    return nothing
-end
 
 """
     hirshfeld_weights!(w, f::FreeAtoms, X) -> w

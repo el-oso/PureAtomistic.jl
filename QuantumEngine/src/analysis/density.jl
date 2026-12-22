@@ -129,9 +129,19 @@ function _density_matrix(P::AbstractMatrix, bs::BasisSet{T}, what::String = "den
     return copyto!(Matrix{T}(undef, bs.nao, bs.nao), P)
 end
 
+_check_density_count(N::Int) =
+    N in (1, 2) || throw(ArgumentError(@msg("analysis: a density has 1 (total) or 2 (α, β) density matrices, got $N")))
+
+# Throws when `bs` has functions on more than the `natoms` atoms of `owner`, "molecule" or "partition".
+function _check_atoms(bs::BasisSet, natoms::Int, owner::String)
+    all(s -> s.atom <= natoms, bs.shells) ||
+        throw(DimensionMismatch(@msg("analysis: the $owner has $natoms atoms, but the basis has functions on more")))
+    return nothing
+end
+
 # The sum of one or two density matrices.
 function _total_density_matrix(Ps::NTuple{N, AbstractMatrix}, bs::BasisSet) where {N}
-    N in (1, 2) || throw(ArgumentError(@msg("analysis: a density has 1 (total) or 2 (α, β) density matrices, got $N")))
+    _check_density_count(N)
     return reduce(+, map(p -> _density_matrix(p, bs), Ps))
 end
 
@@ -196,7 +206,7 @@ function evaluate_density(
         Ps::NTuple{N, AbstractMatrix}, bs::BasisSet{T}, points::Union{CubeGrid, AbstractMatrix}; derivatives::Integer = 0,
         tau::Bool = false, nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
     ) where {N, T <: AbstractFloat}
-    N in (1, 2) || throw(ArgumentError(@msg("analysis: a density has 1 (total) or 2 (α, β) density matrices, got $N")))
+    _check_density_count(N)
     derivatives in (0, 1, 2) || throw(ArgumentError(@msg("analysis: derivatives must be 0, 1 or 2, got $derivatives")))
     _check_workers(nworkers)
     _check_source(points)
