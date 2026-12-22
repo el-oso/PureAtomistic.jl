@@ -479,16 +479,8 @@ restricted open-shell result, analyzed with a [`ROHFStabilityWorkspace`](@ref)).
 [`SCFState`](@ref) builds it (the one-electron integrals with the options' workers and memory limit)
 and closed before the function returns; the products are those of [`orbital_hessian_product!`](@ref).
 
-Davidson's method on the products: the start is the unit vector at each of the `nroots` smallest
-diagonal entries of the Fock term; each iteration diagonalizes the projected matrix and adds, per
-root whose residual `‖Hx − θx‖` is above `tol`, the residual divided entry by entry by `θ − d_k`
-(`d` the diagonal; a divisor below `√eps(T)` in size takes that size with its sign), orthogonalized
-twice against the subspace and kept when at least `1e-3` of its norm remains (else the residual
-itself, under the same rule). The subspace holds at most `max(8 nroots, 2 nroots + 64)` vectors
-(and at most the space's dimension); when it is full it restarts from the `max(nroots, min(2 nroots + 8, half the subspace))`
-lowest Ritz vectors. The
-iteration stops when every residual is within `tol`, or when the subspace spans the whole space.
-`stable` holds when the lowest eigenvalue is at least `−tol`.
+The eigenvalues come from [`davidson`](@ref) with the diagonal of the Fock term as the preconditioner; its
+iteration stops when the residual `‖Hx − θx‖` of every root is within `tol`. `stable` holds when the lowest eigenvalue is at least `−tol`.
 
 Throws `NotImplemented("10 §KS stability", …)` for a Kohn–Sham result (an XC energy term) and, for
 another method than `HartreeFock`, an `ArgumentError`; an `ArgumentError` when `nroots` is not in
@@ -529,162 +521,30 @@ function _check_davidson(nroots::Int, tol::T, max_products::Int) where {T}
     return nothing
 end
 
-# Davidson's method for the `nroots` lowest eigenpairs of the orbital Hessian of `ws`.
+# The stability report of the `nroots` lowest eigenpairs of the orbital Hessian of `ws`, by `davidson`.
 function _davidson(
         ws::AnyStabilityWorkspace{T}, nroots::Int, tol::T, max_products::Int,
         limit::Int = _max_subspace(length(ws.diagonal), nroots),
     ) where {T}
-    d = ws.diagonal
-    m = length(d)
+    m = length(ws.diagonal)
     iszero(m) && return StabilityReport{T}(T[], zeros(T, 0, 0), ws.kind, true, 0)
     nroots <= m ||
         throw(ArgumentError(@msg("scf: stability needs nroots ≤ $(m), the dimension of the rotation space, got $(nroots)")))
-    maxsub = min(m, max(limit, nroots + 6))
-    nkeep = _kept_vectors(maxsub, nroots)
-    V, AV = zeros(T, m, maxsub), zeros(T, m, maxsub)
-    x0 = zeros(T, m)
-    # The seeds: unit vectors at the smallest diagonal entries and two pseudo-random vectors of fixed
-    # seeds. A unit vector lies in one symmetry block of the rotations; a random vector touches every
-    # block with generic weights, so a low root in a block holding no unit seed is still reached.
-    order = sortperm(d)
-    k = max(0, min(m, nroots + 4, maxsub - 2))
-    for c in 1:k
-        V[order[c], c] = one(T)
-    end
-    for seed in (0x5eed0001, 0x5eed0002)
-        k < maxsub && _append!(V, k, _random_fill!(x0, UInt64(seed))) && (k += 1)
-    end
-    products = 0
-    for c in 1:k
-        products = _product!(ws, AV, V, c, products, max_products)
-    end
-    x, res, Vtmp, AVtmp = zeros(T, m), zeros(T, m), zeros(T, m, nkeep), zeros(T, m, nkeep)
-    guard = sqrt(eps(T))
-    local θ, Y
-    while true
-        θ, Y = _ritz(V, AV, k)
-        converged = true
-        added = 0
-        for root in 1:nroots
-            _residual!(x, res, V, AV, Y, θ[root], k, root)
-            norm(res) <= tol && continue
-            converged = false
-            k + added < maxsub || continue
-            for i in eachindex(res, d, x)
-                δ = θ[root] - d[i]
-                x[i] = res[i] / (abs(δ) < guard ? copysign(guard, δ) : δ)
-            end
-            if _append!(V, k + added, x) || _append!(V, k + added, res)
-                added += 1
-            end
-        end
-        (converged || k == m) && break
-        if iszero(added)
-            k < maxsub && throw(NumericalError(@msg("stability: Davidson found no new direction after $(products) products")))
-            # The subspace is full: restart from the `nkeep` lowest Ritz vectors.
-            mul!(Vtmp, view(V, :, 1:k), view(Y, :, 1:nkeep))
-            mul!(AVtmp, view(AV, :, 1:k), view(Y, :, 1:nkeep))
-            copyto!(view(V, :, 1:nkeep), Vtmp)
-            copyto!(view(AV, :, 1:nkeep), AVtmp)
-            k = nkeep
-            continue
-        end
-        for c in (k + 1):(k + added)
-            products = _product!(ws, AV, V, c, products, max_products)
-        end
-        k += added
-    end
-    return _report(ws, V, θ, Y, k, nroots, tol, products)
-end
-
-# The subspace limit of Davidson's method for `nroots` roots in a space of dimension `m`: a product
-# costs far more than the orthogonalization of a vector, and the lowest roots of a large system sit in
-# a dense cluster that a long subspace resolves in fewer products. `limit` below `nroots + 6` is raised
-# to it, so that a restart leaves room for new vectors.
-_max_subspace(m::Int, nroots::Int) = min(m, max(8nroots, 2nroots + 64))
-
-# The Ritz vectors a restart keeps: the roots and a few more, half the subspace at most.
-_kept_vectors(maxsub::Int, nroots::Int) = max(nroots, min(2nroots + 8, maxsub ÷ 2))
-
-# Fills `x` with numbers in [-1, 1) from the SplitMix64 sequence of `seed`; a fixed seed keeps the
-# analysis deterministic.
-function _random_fill!(x::Vector{T}, seed::UInt64) where {T}
-    s = seed
-    for i in eachindex(x)
-        s += 0x9e3779b97f4a7c15
-        z = s
-        z = (z ⊻ (z >> 30)) * 0xbf58476d1ce4e5b9
-        z = (z ⊻ (z >> 27)) * 0x94d049bb133111eb
-        z ⊻= z >> 31
-        x[i] = T(2 * ((z >> 11) * 0x1p-53) - 1)
-    end
-    return x
-end
-
-# The product of column `c` of `V` into column `c` of `AV`; throws past `max_products`.
-function _product!(ws::AnyStabilityWorkspace, AV::Matrix, V::Matrix, c::Int, products::Int, max_products::Int)
-    products < max_products ||
-        throw(NumericalError(@msg("stability: Davidson not converged within max_products = $(max_products); raise `max_products` of `stability` or `stability_max_products` of `run_scf`")))
-    orbital_hessian_product!(view(AV, :, c), ws, view(V, :, c))
-    return products + 1
-end
-
-# The eigenvalues and eigenvectors of the projected matrix `Vᵀ AV` of the first `k` columns,
-# symmetrized.
-function _ritz(V::Matrix{T}, AV::Matrix{T}, k::Int) where {T}
-    A = transpose(view(V, :, 1:k)) * view(AV, :, 1:k)
-    for j in 1:k, i in (j + 1):k
-        a = (A[i, j] + A[j, i]) / 2
-        A[i, j] = a
-        A[j, i] = a
-    end
-    E = eigen(Symmetric(A))
-    return E.values, E.vectors
-end
-
-# The Ritz vector `x` of `root` and its residual `AV y − θ V y`.
-function _residual!(x::Vector{T}, res::Vector{T}, V::Matrix{T}, AV::Matrix{T}, Y::Matrix{T}, θ::T, k::Int, root::Int) where {T}
-    y = view(Y, :, root)
-    mul!(x, view(V, :, 1:k), y)
-    mul!(res, view(AV, :, 1:k), y)
-    for i in eachindex(res, x)
-        res[i] -= θ * x[i]
-    end
-    return nothing
-end
-
-# `x` normalized, orthogonalized twice against the first `k` columns of `V`, into column `k + 1`
-# when at least 1e-3 of its norm remains; returns whether it was added. `x` is left unchanged.
-function _append!(V::Matrix{T}, k::Int, x::Vector{T}) where {T}
-    v = view(V, :, k + 1)
-    nx = norm(x)
-    (isfinite(nx) && nx > 0) || return false
-    for i in eachindex(v, x)
-        v[i] = x[i] / nx
-    end
-    for _ in 1:2, c in 1:k
-        u = view(V, :, c)
-        p = dot(u, v)
-        for i in eachindex(v, u)
-            v[i] -= p * u[i]
-        end
-    end
-    nv = norm(v)
-    if nv < T(1.0e-3)
-        fill!(v, zero(T))
-        return false
-    end
-    for i in eachindex(v)
-        v[i] /= nv
-    end
-    return true
-end
-
-function _report(ws::AnyStabilityWorkspace{T}, V::Matrix{T}, θ::Vector{T}, Y::Matrix{T}, k::Int, nroots::Int, tol::T, products::Int) where {T}
-    X = view(V, :, 1:k) * view(Y, :, 1:nroots)
-    λ = θ[1:nroots]
+    λ, X, _, products = davidson(ws, ws.diagonal, nroots; tol, max_products, limit)
     return StabilityReport{T}(λ, X, ws.kind, λ[1] >= -tol, products)
 end
+
+# The orbital Hessian times each column of `V`.
+function products!(AV::AbstractMatrix, ws::AnyStabilityWorkspace, V::AbstractMatrix)
+    size(AV, 2) == size(V, 2) || throw(DimensionMismatch(@msg("scf: products! got $(size(V, 2)) vectors and $(size(AV, 2)) products")))
+    for (c, j) in zip(axes(AV, 2), axes(V, 2))
+        orbital_hessian_product!(view(AV, :, c), ws, view(V, :, j))
+    end
+    return AV
+end
+
+@noinline _davidson_error(::AnyStabilityWorkspace, max_products::Int) =
+    throw(NumericalError(@msg("stability: Davidson not converged within max_products = $(max_products); raise `max_products` of `stability` or `stability_max_products` of `run_scf`")))
 
 function _log_stability(logger::Logger, rep::StabilityReport)
     λ = isempty(rep.eigenvalues) ? "none" : fmt_exp(rep.eigenvalues[1], 6)

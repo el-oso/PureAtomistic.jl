@@ -1952,6 +1952,8 @@ QuantumEngine.SCF.scf_step!
 QuantumEngine.SCF.resume_scf
 QuantumEngine.SCF.run_scf
 QuantumEngine.SCF.run_workers
+QuantumEngine.SCF.davidson
+QuantumEngine.SCF.products!
 QuantumEngine.SCF.StabilityReport
 QuantumEngine.SCF.StabilityWorkspace
 QuantumEngine.SCF.ROHFStabilityWorkspace

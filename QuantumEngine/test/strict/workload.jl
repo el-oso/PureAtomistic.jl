@@ -341,6 +341,7 @@ function stability_run(::Type{T}, water) where {T}
                 ws = ref === RO ? SCFm.ROHFStabilityWorkspace(r, st.builder) : SCFm.StabilityWorkspace(r, st.builder; kind)
                 k = length(ws.diagonal)
                 SCFm.orbital_hessian_product!(zeros(T, k), ws, ones(T, k))
+                SCFm.products!(zeros(T, k, 2), ws, ones(T, k, 2))
                 SCFm.orbital_hessian_product!(view(zeros(T, k + 1), 2:(k + 1)), ws, view(ones(T, k + 1), 2:(k + 1)))
             end
             SCFm.stability(r, mol, bs, m)

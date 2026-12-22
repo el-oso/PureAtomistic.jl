@@ -21,7 +21,7 @@ the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`)
 `FieldBuilder`, `WithHubbard`, whose builder is a `HubbardBuilder`, and `WithSolvation`, whose builder is a `SolvationBuilder`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
-unrestricted, with the stability analysis of a converged Hartree–Fock result `stability`
+unrestricted, with the eigensolver `davidson` of a symmetric operator given by its `products!`, the stability analysis of a converged Hartree–Fock result `stability`
 (a `StabilityReport`, from the products of `orbital_hessian_product!` on a `StabilityWorkspace`) and
 the `stability = :check | :follow` of `run_scf`; and the coupled-perturbed response of a converged Hartree–Fock
 or Kohn–Sham result on a `ResponseWorkspace`: the operator `response_apply!`, the solver `solve_response!`, the
@@ -71,6 +71,7 @@ include("stabilize.jl")
 include("rohf.jl")
 include("sad.jl")
 include("state.jl")
+include("davidson.jl")
 include("stability.jl")
 include("newton.jl")
 include("response.jl")
@@ -110,6 +111,7 @@ export WithField, FieldBuilder, WithHubbard, HubbardBuilder, WithSolvation, Solv
 export KohnSham, KohnShamWord, KSBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
+export davidson, products!
 export StabilityReport, StabilityWorkspace, ROHFStabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
 export ResponseWorkspace, response_apply!, solve_response!, response_rhs!, perturbed_density!, energy_weighted_derivative!
 export spin_contamination, Mulliken, Lowdin, OracleDDAPC, Bloechl, DDAPC, population, dipole_moment
