@@ -1453,12 +1453,20 @@ source = "examples/legacy_inputs/h2o_ccsd_t.inp"
 command = "run"
 extract = ["ccsd_correlation", "ccsd_iterations", "ccsd_triples", "total_energy"]
 exports = []
-tolerance = {ccsd_correlation = "ccsd.energy", ccsd_iterations = "ccsd.energy", ccsd_triples = "ccsd.triples", total_energy = "hf.energy"}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "6-31g.gbs"
 ccsd_correlation = -0.1396483927
 ccsd_iterations = [-0.1280754001, -0.1196928797, -0.1273410721, -0.1395341705, -0.1394555654, -0.1396385837, -0.1396673481, -0.1396512185, -0.1396482378, -0.1396498432, -0.1396476501, -0.1396484545, -0.1396483927]
 ccsd_triples = -0.0010357715
 total_energy = -75.983974463913
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_ccsd.defects]
+ccsd_correlation = "seven wrong or missing terms of the residual (correlation/ccsd.rs:145-428), 5.55e-3 Ha below the CCSD energy on the same fitted integrals, docs/src/parity.md"
+ccsd_iterations = "as ccsd_correlation; the first entry, the MP2 energy, is right"
+ccsd_triples = "the triples formula is right, but its amplitudes are those of the defective CCSD"
 
 [case.water_ccsd.sha256]
 log = "cdc1de1496857a2ffa522ee9bdad836fda36fa99fde2477a0a6344a2c306ec09"
@@ -1486,12 +1494,20 @@ source = "examples/legacy_inputs/h2o_ccsd_t.inp (the input of water_ccsd): scf_c
 command = "run"
 extract = ["ccsd_correlation", "ccsd_iterations", "ccsd_triples", "total_energy"]
 exports = []
-tolerance = {ccsd_correlation = "ccsd.energy", ccsd_iterations = "ccsd.energy", ccsd_triples = "ccsd.triples", total_energy = "hf.energy"}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "6-31g.gbs"
 ccsd_correlation = -0.1396486108
 ccsd_iterations = [-0.1280755678, -0.1196930682, -0.1273412679, -0.1395343797, -0.1394557805, -0.1396388025, -0.1396675677, -0.1396514368, -0.1396484559, -0.1396500614, -0.1396478681, -0.1396486726, -0.1396486108]
 ccsd_triples = -0.0010357751
 total_energy = -75.983974465724
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_ccsd_1e10.defects]
+ccsd_correlation = "seven wrong or missing terms of the residual (correlation/ccsd.rs:145-428), 5.55e-3 Ha below the CCSD energy on the same fitted integrals, docs/src/parity.md"
+ccsd_iterations = "as ccsd_correlation; the first entry, the MP2 energy, is right"
+ccsd_triples = "the triples formula is right, but its amplitudes are those of the defective CCSD"
 
 [case.water_ccsd_1e10.sha256]
 log = "8a688e5523864310e0031ea7e176bb2d63819bc755973f2847790d17f4547027"

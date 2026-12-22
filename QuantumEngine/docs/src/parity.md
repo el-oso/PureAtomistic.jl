@@ -432,8 +432,23 @@ for the energy alone), its density changes there by 1.3e-9 and 7e-11 and the dif
 QuantumEngine's SCF does not explain it. The cause is not established; the oracle's SCF threshold and its AO screening
 are candidates. The sums over the grid agree within 1.6e-10 relative.
 
-The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has three:
+The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has four:
 
+- CCSD. The residual of `correlation/ccsd.rs:145-428` differs from the closed-shell CCSD equations in seven places. Two-electron integrals are `(pq|rs)`, `m`, `n`, `i`, `j`
+  occupied, `a`, `b`, `e`, `f` virtual:
+  1. the ring intermediate `A_mbej` takes `(mb|je)`, `(ef|mb)` and `(mn|je)` for `(me|jb)`, `(bf|me)` and `(nj|me)`;
+  2. `A_mbej` and `B_mbje` take `t_nj^bf` for `t_nj^fb` and the reverse;
+  3. the term of `A_mbej` in `t_j^f t_n^b` takes `(mf|ne)` for `(me|nf)`;
+  4. the contraction with `B_mbje` takes `t_im^ea` for `t_im^ae`;
+  5. `F_ae` and `F_mi` contain `½ t F_me` with the dressed `F_me`, where the bare Fock element belongs (zero for canonical orbitals), so a term quadratic in
+     the singles counts twice;
+  6. the terms `−P t_i^e t_m^a (me|jb)` and `−P t_j^e t_m^a (mi|be)` are missing;
+  7. `F_mi` takes the exchange integral `(mn|ie)` for `(me|ni)` in its term linear in the singles.
+
+  `test/scans/oracle_ccsd.jl` holds the evidence: a copy of the update with these terms as written follows the 13 printed energies of `water_ccsd_1e10` within
+  1.5e-9 Ha, and with all seven corrected it converges to QuantumEngine's −0.1340981435 Ha on the same integrals, 7e-12 Ha apart.
+  The oracle's −0.1396486108 lies 5.55e-3 Ha below, fifteen times the fitting error of CCSD in this basis (3.7e-4 Ha). QuantumEngine's CCSD agrees with Fermi.jl to 3.4e-12 Ha on
+  exact integrals. The (T) formula is right, its amplitudes are not. `ccsd_correlation`, `ccsd_iterations` and `ccsd_triples` of `water_ccsd` and `water_ccsd_1e10` are `defects`.
 
 - MP2 gradient. `gradients/mp2.rs:41-320` correlates every orbital with conventional integrals, where the energy
   (`correlation/mp2.rs`) freezes the core and is fitted, and its one-particle density blocks are a factor 4 too small, so it is

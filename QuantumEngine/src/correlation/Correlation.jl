@@ -14,10 +14,10 @@ module Correlation
 
 using StrictMode: @strict_function, @strict_policy
 using LinearAlgebra: mul!, BLAS, LAPACK
-using ..Errors: @msg, NumericalError
+using ..Errors: @msg, NumericalError, NotImplemented
 using ..System: Molecule
 using ..Basis: BasisSet
-using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, EigenWorkspace, symmetric_eigen!
+using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, EigenWorkspace, symmetric_eigen!, DIIS, extrapolate!
 using ..DFT: XCSpec, pt2
 using ..Integrals: RIContext, PackedERI, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers
 import ..Integrals: chunk!
@@ -27,9 +27,12 @@ include("double_hybrid.jl")
 include("rpa.jl")
 include("bws2.jl")
 include("factors.jl")
+include("ccsd.jl")
+include("triples.jl")
 
 export FrozenCore, frozen_core, MOIntegrals, ri_mo_integrals, MP2Workspace, mp2_energy!, mp2, double_hybrid_energy
 export DRPAWorkspace, drpa_energy!, drpa, BWS2Workspace, BWS2Result, bws2, exact_mo_integrals
+export CCSDResult, CCSDWorkspace, ccsd_residual!, ccsd, ccsd_t
 
 @strict_function signatures = [
     (MP2Workspace{Float64, _MP2Job{Float64, Array{Float64, 3}}}, MOIntegrals{Float64, Array{Float64, 3}}, Vector{Float64}, FrozenCore),

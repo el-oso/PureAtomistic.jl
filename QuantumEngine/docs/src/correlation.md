@@ -1,8 +1,8 @@
 # Correlation
 
 `QuantumEngine.Correlation` computes correlation energies on a converged self-consistent field
-result: RI-MP2, the PT2 term of double hybrids, the direct RPA and size-consistent
-second-order Brillouin–Wigner theory. All of them read the same three-index MO integrals, density-fitted or
+result: RI-MP2, the PT2 term of double hybrids, the direct RPA, size-consistent
+second-order Brillouin–Wigner theory, closed-shell CCSD and the (T) correction. All of them read the same three-index MO integrals, density-fitted or
 exact, with a frozen core.
 
 | Method | Function | References |
@@ -10,6 +10,7 @@ exact, with a frozen core.
 | RI-MP2 | `mp2` | restricted, unrestricted |
 | direct RPA | `drpa` | restricted, unrestricted |
 | BW-s2 | `bws2` | restricted, unrestricted |
+| CCSD, CCSD(T) | `ccsd`, `ccsd_t` | restricted |
 
 ```julia
 using QuantumEngine
@@ -161,6 +162,77 @@ The error of a fitting set is the energy on the fitted integrals less the one on
 
 An input without `aux_basis` uses def2-universal-jkfit. Both sets are made for Coulomb and exchange matrices, not for correlation energies.
 
+## CCSD
+
+`ccsd(scf, mo; frozen)` solves the closed-shell coupled-cluster equations with singles and doubles on a restricted Hartree–Fock result, on fitted
+or exact integrals. `mo` holds all three blocks (`blocks = (:ov, :oo, :vv)`).
+
+**Equations.** The singles are absorbed into the integrals: with the first index of every pair in the orbitals `φ_a − Σ_k t_k^a φ_k` and the
+second in `φ_i + Σ_c t_i^c φ_c`, `e^{−T₁} H e^{T₁}` is a Hamiltonian of the same form, and the equations are those of coupled-cluster doubles.
+On three-index factors the transformation costs `nvir² nocc naux`. The dressed quantities, the residuals and the intermediates are written out in the
+docstrings of `ccsd_residual!` and `_dress!`: the one-body blocks `F_kc`, `E_ac` and `E_ki`, the hole ladder `W_klij`, two ring intermediates
+and the particle ladder. The arrangement is this program's. The test suite checks it against `⟨Φ|e^{−T} H e^T|0⟩` evaluated by operators on Slater determinants, for random
+amplitudes and a random Fock matrix in STO-3G: water with one frozen orbital (eight electrons in six orbitals, 225 determinants, agreement 4e-15) and H3O+ distorted to have
+no symmetry, with one frozen orbital (1225 determinants) and with none (3136); and against full CI for two electrons.
+
+**Iteration.** Updates `r/D` from the MP2 amplitudes with DIIS over 8 pairs (`SCF.DIIS`, the doubles and the singles as one square matrix). It stops when
+the energy changes by less than `energy_tol = 1e-8` and no residual element exceeds `residual_tol = 1e-6`, and throws a `NumericalError` with the last residual after `maxiter = 50`
+evaluations.
+
+**Evaluation form.** With `N = nocc nvir`, multiplications per residual:
+
+| Term | Matrix product | Shapes | Multiplications |
+|---|---|---|---|
+| `V^P_ai = Σ_kc u_ik^ac B^P_kc` | `U · B` | `(N × N)(N × naux)` | `N² naux` |
+| Coulomb rings with the bare term, `(B + V)(B + V)ᵀ` | `Y · Yᵀ` | `(N × naux)(naux × N)` | `N² naux` |
+| exchange rings | four products of `u`, `t` and exchange integrals | `(N × N)(N × N)` | `4 N³` |
+| particle ladder, for each `a`: `(ac\|bd)`, `b ≤ a` | `B_a · Bᵀ` | `(nvir × naux)(naux × a nvir)` | `½ nvir⁴ naux` in all |
+| particle ladder, for each `a`: contraction | `(ac\|bd)ᵀ · t` | `(a × nvir²)(nvir² × nocc²)` | `½ nvir⁴ nocc²` in all |
+| hole ladder | `t · W` | `(nvir² × nocc²)(nocc² × nocc²)` | `nvir² nocc⁴` (twice, with `W`) |
+| `(ac\|ki)` | `B_vv · B_ooᵀ` | `(nvir² × naux)(naux × nocc²)` | `N² naux` |
+| one-index terms, for each `(b, j)` | `E · t`, `t · E` | `(nvir × nvir)(nvir × nocc)`, `(nvir × nocc)(nocc × nocc)` | `N² (nvir + nocc)` |
+
+`(ab|cd)` is formed for one `a` at a time and never stored. The products run by blocks of columns and the particle ladder by `a` on the worker pool; the product that builds `W` of the hole ladder runs on the calling thread.
+
+**Memory.** Ten arrays of `N²` numbers, two for each stored DIIS pair, and `nvir³` per worker. `ccsd` counts them against `memory_limit_bytes` (8 GiB by default) before it
+allocates.
+
+## The triples correction
+
+`ccsd_t(cc, scf, mo; frozen)` adds (T), from the spin-orbital expressions of Project 6 of the Crawford group's
+[programming projects](https://github.com/CrawfordGroup/ProgrammingProjects):
+
+```
+E_T = 1/36 Σ_ijkabc t(c) D [t(c) + t(d)],
+D t(c) = P(i/jk) P(a/bc) [Σ_e t_jk^ae ⟨ei‖bc⟩ − Σ_m t_im^bc ⟨ma‖jk⟩],   D t(d) = P(i/jk) P(a/bc) t_i^a ⟨jk‖bc⟩.
+```
+
+The closed-shell form runs over occupied triples `i ≥ j ≥ k`. For each of the six permutations of a triple, two products build the connected
+part, `(nvir × nvir)(nvir × nvir²)` for the particle term and `(nvir² × nocc)(nocc × nvir)` for the hole term, `6 (nvir⁴ + nocc nvir³)` multiplications per triple.
+The test suite compares it with the spin-orbital sums in loops for random amplitudes. The integrals `(db|kc)`, `nocc nvir³` numbers, are formed once; per worker there are two `nvir³` arrays.
+
+### Requirements for a tensor contraction package
+
+Every contraction above is a small kernel, one `mul!` on reshaped arrays with a permutation where the order of the indices needs one. These
+are the shapes and permutations a general contraction package has to serve to replace them. Arrays are named by their index order in memory, first index fastest; `P` is the
+auxiliary index.
+
+| Kernel | Contraction | Permutation before or after the product |
+|---|---|---|
+| `V` | `V[a,i,P] = u[a,i,c,k] B[c,k,P]` | none |
+| exchange amplitudes | `Tx[a,i,b,j] = t[a,j,b,i]` | `(1,4,3,2)` |
+| exchange integrals | `Gx[d,l,c,k] = B[d,k,P] B[c,l,P]` | `(1,4,3,2)` after |
+| `(ac\|ki)` | `X[a,i,c,k] = B[c,a,P] B[k,i,P]` | `(2,4,1,3)` after |
+| exchange rings | `Y[a,i,b,j] = C[a,i,c,k] Tx[c,k,b,j]` | `(1,4,3,2)` after, for one of the two uses |
+| particle ladder | `r[a,i,b,j] += B[c,a,P] B[d,b,P] t[c,i,d,j]` | `(1,3,2,4)` before (amplitudes) and after |
+| hole ladder | `r[a,i,b,j] += t[a,k,b,l] W[k,l,i,j]` | `(1,3,2,4)` before and after |
+| one-index terms | `H[a,i,b,j] += E[c,a] t[c,i,b,j]`, `−t[a,k,b,j] E[k,i]` | none, with `(b,j)` as a batch index |
+| triples, particle term | `M[A,B,C] = t[A,d,p,q] I[d,B,C,r]` | six orders of `(A,B,C)` after |
+| triples, hole term | `M[A,B,C] −= t[A,B,p,l] J[l,C,q,r]` | six orders of `(A,B,C)` after |
+
+Needed besides: views of leading blocks (`b ≤ a` in the particle ladder), strided middle indices (`t[A,B,p,l]` at a fixed `p`), accumulation (`α`, `β`),
+caller-owned buffers with no allocation, one-threaded products inside a caller's worker pool, and Float32.
+
 ## Differences from the oracle
 
 | | oracle (`correlation/mp2.rs`, 8871d5f1) | QuantumEngine |
@@ -185,7 +257,7 @@ numbers are of that commit.
 | `correlation/bws2.rs:12-28` | The header claims size consistency | Defect: the pair equation changes under a rotation of degenerate occupied orbitals |
 | `correlation/bws2.rs:295-483` | Unrestricted: one shift per spin pair; no global BW2 energy | Same as `variant = :pair` |
 | `correlation/ccsd.rs:17-145` | Closed-shell CCSD on RI integrals, each an `naux` dot product; MP2 start; stops at an energy change of 1e-7 after iteration 3 or after 50 iterations, without a message in the latter case | Differs: matrix products, energy and residual tests, an error when not converged |
-| `correlation/ccsd.rs:146-479` | Residuals with `F_me`, `F_ae`, `F_mi`, `W_mnij`, two ring terms and the ladder; two damped updates (0.4 old, 0.6 new), then DIIS of 8 | Open: its energy lies 5.2e-3 Ha below Fermi.jl's conventional one for water/6-31G, 20 times the MP2 fitting error |
+| `correlation/ccsd.rs:146-479` | Residuals with `F_me`, `F_ae`, `F_mi`, `W_mnij`, two ring terms and the ladder; two damped updates (0.4 old, 0.6 new), then DIIS of 8 | Defect: seven wrong or missing terms, 5.55e-3 Ha below the CCSD energy of water/6-31G on the same integrals |
 | `correlation/ccsd.rs:488-512` | (T) always runs, for `ccsd` as well | Differs: `ccsd(t)` only |
 | `correlation/ccsd_t.rs:18-190` | Closed-shell (T) over unique occupied triples | Same formula |
 | `input/parser.rs:1132` | `ccsd`, `ccsd(t)` and `uccsd` are one method | Differs |

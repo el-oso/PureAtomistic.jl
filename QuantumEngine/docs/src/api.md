@@ -566,6 +566,15 @@ QuantumEngine.Correlation.BWS2Result
 QuantumEngine.Correlation.bws2
 Base.close(::QuantumEngine.Correlation.BWS2Workspace)
 QuantumEngine.Correlation.exact_mo_integrals
+QuantumEngine.Correlation.CCSDWorkspace
+QuantumEngine.Correlation.CCSDResult
+QuantumEngine.Correlation.ccsd_residual!
+QuantumEngine.Correlation._dress!
+QuantumEngine.Correlation.ccsd
+Base.close(::QuantumEngine.Correlation.CCSDWorkspace)
+QuantumEngine.Correlation.ccsd_t
+QuantumEngine.Correlation._triple_energy!
+QuantumEngine.Correlation._add_connected!
 ```
 
 ## Geometry

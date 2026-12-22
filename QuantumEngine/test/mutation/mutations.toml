@@ -19,6 +19,8 @@
 "src/correlation/rpa.jl" = ["correlation_rpa_tests.jl"]
 "src/correlation/bws2.jl" = ["correlation_bws2_tests.jl"]
 "src/correlation/factors.jl" = ["correlation_factors_tests.jl"]
+"src/correlation/ccsd.jl" = ["correlation_ccsd_tests.jl"]
+"src/correlation/triples.jl" = ["correlation_ccsd_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/dft/density.jl" = ["analysis_grid_tests.jl"]
@@ -1775,6 +1777,83 @@ file = "src/correlation/factors.jl"
 find = "s = sqrt(λ[col])"
 replace = "s = λ[col]"
 expect = "exact factors: integrals|exact factors: mp2"
+
+[[mutation]]
+name = "ccsd-exchange-ring-sign"
+file = "src/correlation/ccsd.jl"
+find = "_product!(ws, H.m, Tx.m, ws.Gx.m, false, -T(1 // 2), one(T))"
+replace = "_product!(ws, H.m, Tx.m, ws.Gx.m, false, T(1 // 2), one(T))"
+expect = "ccsd: residual in determinants"
+
+[[mutation]]
+name = "ccsd-ring-exchanged-pair"
+file = "src/correlation/ccsd.jl"
+find = "H.a[a, i, b, j] = -Y.a[a, i, b, j] / 2 - Y.a[a, j, b, i]"
+replace = "H.a[a, i, b, j] = -Y.a[a, i, b, j] / 2"
+expect = "ccsd: residual in determinants"
+
+[[mutation]]
+name = "ccsd-dressed-virtual-occupied"
+file = "src/correlation/ccsd.jl"
+find = "mul!(Bvo, t1, Boo, minus, one_)"
+replace = "mul!(Bvo, t1, Boo, one_, one_)"
+expect = "ccsd: residual in determinants"
+
+[[mutation]]
+name = "ccsd-hole-ladder"
+file = "src/correlation/ccsd.jl"
+find = "mul!(W.m, transpose(K.m), ws.P.m, one(T), one(T))"
+replace = "mul!(W.m, transpose(K.m), ws.P.m, one(T), zero(T))"
+expect = "ccsd: residual in determinants"
+
+[[mutation]]
+name = "ccsd-particle-ladder-partner"
+file = "src/correlation/ccsd.jl"
+find = "for b in 1:(a - 1)"
+replace = "for b in 1:0"
+expect = "ccsd: residual in determinants"
+
+[[mutation]]
+name = "ccsd-fock-exchange"
+file = "src/correlation/ccsd.jl"
+find = "mul!(Fvv, ov, transpose(Zvo), minus, one_)"
+replace = "mul!(Fvv, ov, transpose(Zvo), one_, one_)"
+expect = "ccsd: residual in determinants"
+
+[[mutation]]
+name = "ccsd-stops-on-energy-alone"
+file = "src/correlation/ccsd.jl"
+find = "&& res <= max(residual_tol, 16 * eps(T) * scale)"
+replace = "&& res <= typemax(T)"
+expect = "ccsd: converged in determinants"
+
+[[mutation]]
+name = "triples-disconnected-exchange"
+file = "src/correlation/triples.jl"
+find = "3 * V[a, b, x] - V[x, b, a]"
+replace = "3 * V[a, b, x] + V[x, b, a]"
+expect = "triples: spin orbitals|ccsd: crawford"
+
+[[mutation]]
+name = "triples-index-order"
+file = "src/correlation/triples.jl"
+find = "order[1] == x ? 1 : order[2] == x ? nv : nv^2"
+replace = "order[2] == x ? 1 : order[1] == x ? nv : nv^2"
+expect = "triples: spin orbitals|ccsd: crawford"
+
+[[mutation]]
+name = "triples-weight"
+file = "src/correlation/triples.jl"
+find = "g = i == j || j == k ? one(T) : T(2)"
+replace = "g = T(2)"
+expect = "triples: spin orbitals|ccsd: crawford"
+
+[[mutation]]
+name = "triples-disconnected"
+file = "src/correlation/triples.jl"
+find = "W[a, b, x] + t1[a, i] * gbc"
+replace = "W[a, b, x] - t1[a, i] * gbc"
+expect = "triples: spin orbitals"
 
 [[mutation]]
 name = "sad-subshell-unspread"

@@ -601,7 +601,7 @@ function correlation_run(::Type{T}, mol) where {T}
     r = SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, SCFm.HartreeFock(SCFm.PackedJK()); options = o)
     C, n = r.mo_coefficients[1], r.n_alpha
     mo = Co.ri_mo_integrals(ctx, C, n, bs.nao - n; frozen = fc)
-    Co.ri_mo_integrals(ctx, view(C, :, :), n, bs.nao - n; blocks = (:ov, :oo, :vv), frozen = fc)
+    mo3 = Co.ri_mo_integrals(ctx, view(C, :, :), n, bs.nao - n; blocks = (:ov, :oo, :vv), frozen = fc)
     for w in 1:min(2, Threads.nthreads(:default))
         ws = Co.MP2Workspace{T}(mo; nworkers = w)
         Co.mp2_energy!(ws, mo, r.mo_energies[1], fc)
@@ -636,6 +636,11 @@ function correlation_run(::Type{T}, mol) where {T}
             Co.bws2(ru, mos; frozen = fc, variant, nworkers = w)
         end
     end
+    for w in 1:min(2, Threads.nthreads(:default))
+        cc = Co.ccsd(r, mo3; frozen = fc, nworkers = w)
+        Co.ccsd_t(cc, r, mo3; frozen = fc, nworkers = w)
+        Co.ccsd_t(view(cc.t1, :, :), view(cc.t2, :, :, :, :), r, mo3; frozen = fc)
+    end
     eri = QuantumEngine.Integrals.PackedERI(QuantumEngine.Integrals.MDEngine(bs); memory_limit_bytes = 10^8)
     Co.exact_mo_integrals(eri, C, n, bs.nao - n; frozen = fc, memory_limit_bytes = 10^8)
     Co.exact_mo_integrals(eri, view(C, :, :), n, bs.nao - n; memory_limit_bytes = 10^8)
@@ -663,11 +668,18 @@ function correlation_run(::Type{T}, mol) where {T}
             () -> Co.bws2(r, mo; frozen = fc, variant = :none),
             () -> Co.bws2(r, mo; frozen = fc, maxiter = 1),
             () -> Co.exact_mo_integrals(eri, C, n, 1; memory_limit_bytes = 1),
+            () -> Co.ccsd(ro, mo3; frozen = fc),
+            () -> Co.ccsd(ru, mo3; frozen = fc),
+            () -> Co.ccsd(r, mo; frozen = fc),
+            () -> Co.ccsd(r, mo3; frozen = fc, maxiter = 1),
+            () -> Co.ccsd_t(ones(T, 1, 1), ones(T, 1, 1, 1, 1), r, mo3; frozen = fc),
+            () -> Co.ccsd_t(ones(T, 1, 1), ones(T, 1, 1, 1, 1), ro, mo3; frozen = fc),
+            () -> Co.ccsd_t(ones(T, 1, 1), ones(T, 1, 1, 1, 1), ru, mo3; frozen = fc),
         )
         try
             f()
         catch e
-            e isa Union{ArgumentError, DimensionMismatch, NumericalError} || rethrow()
+            e isa Union{ArgumentError, DimensionMismatch, NumericalError, NotImplemented} || rethrow()
         end
     end
     return nothing
