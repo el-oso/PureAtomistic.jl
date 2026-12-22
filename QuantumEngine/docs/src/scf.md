@@ -1291,6 +1291,16 @@ cyclic permutation of the axes (x to y, y to z, z to x) change nothing. For any 
 potential at the new points, `q` the old charges and `C` the inverse of the normal matrix on the charges that sum to zero. On a distorted H3O+ (RHF/STO-3G, one
 rotation) the charges move by at most 7.3e-4 for CHELPG and 5.6e-4 for the Merz–Kollman points, whose circles keep the z axis; the bound there is 0.037 and 0.035.
 
+**Time.** The charges beside the converged Hartree–Fock run they follow, 6-31G, milliseconds, Linux gate host at 2000 MHz, medians
+(`bench/results/esp_charges_2026-12-22.jsonl`). The oracle has no such charges.
+
+| Molecule | Threads | SCF | CHELPG | Merz–Kollman |
+|---|---|---|---|---|
+| water | 1 | 3.9 | 58.2 | 4.4 |
+| water | 4 | 3.9 | 16.5 | 1.8 |
+| benzene | 1 | 1105 | 2880 | 222 |
+| benzene | 4 | 1111 | 757 | 67.7 |
+
 ### Level shift, damping and the stabilizer
 
 These change the iteration path only: the returned orbitals and energies come from the unshifted,
@@ -1647,7 +1657,7 @@ AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 | water | — | `diis` | 1 | 1.95 µs | 21.25 µs | native, be9ed6b | 10.87 | — | — |
 | water | — | `level_shift` | 1 | 15.59 µs | 19.93 µs | native, be9ed6b | 1.28 | — | — |
 | water | — | `gwh` | 1 | 14.09 µs | 41.32 µs | native, be9ed6b | 2.93 | — | — |
-| water | — | `populations` | 1 | 4.27 ms | 82.98 ms | native, 8871d5f | 19.46 | — | — |
+| water | — | `populations` | 1 | 4.22 ms | 82.98 ms | native, 8871d5f | 19.67 | — | — |
 | water | — | `orthogonalizer` | 4 | 14.37 µs | 20.37 µs | native, be9ed6b | 1.42 | — | — |
 | water | — | `eigen` | 4 | 11.81 µs | 16.66 µs | native, be9ed6b | 1.41 | — | — |
 | water | — | `roothaan_x` | 4 | 13.79 µs | 17.94 µs | native, be9ed6b | 1.3 | — | — |
@@ -1656,7 +1666,7 @@ AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 | water | — | `diis` | 4 | 1.94 µs | 21.2 µs | native, be9ed6b | 10.91 | — | — |
 | water | — | `level_shift` | 4 | 15.68 µs | 19.69 µs | native, be9ed6b | 1.26 | — | — |
 | water | — | `gwh` | 4 | 14.12 µs | 41.78 µs | native, be9ed6b | 2.96 | — | — |
-| water | — | `populations` | 4 | 4.25 ms | 83.64 ms | native, 8871d5f | 19.67 | — | — |
+| water | — | `populations` | 4 | 4.22 ms | 83.64 ms | native, 8871d5f | 19.81 | — | — |
 | benzene | — | `orthogonalizer` | 1 | 346.39 µs | 540.49 µs | native, be9ed6b | 1.56 | — | — |
 | benzene | — | `eigen` | 1 | 305.61 µs | 407.92 µs | native, be9ed6b | 1.33 | — | — |
 | benzene | — | `roothaan_x` | 1 | 372.75 µs | 473.97 µs | native, be9ed6b | 1.27 | — | — |
@@ -1665,7 +1675,7 @@ AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 | benzene | — | `diis` | 1 | 17.16 µs | 468.73 µs | native, be9ed6b | 27.31 | — | — |
 | benzene | — | `level_shift` | 1 | 437.21 µs | 523.5 µs | native, be9ed6b | 1.2 | — | — |
 | benzene | — | `gwh` | 1 | 377.69 µs | 1.01 ms | native, be9ed6b | 2.67 | — | — |
-| benzene | — | `populations` | 1 | 319.14 ms | 6.57 s | native, 8871d5f | 20.6 | — | — |
+| benzene | — | `populations` | 1 | 284.65 ms | 6.57 s | native, 8871d5f | 23.09 | — | — |
 | benzene | — | `orthogonalizer` | 4 | 350.44 µs | 661.59 µs | native, be9ed6b | 1.89 | — | — |
 | benzene | — | `eigen` | 4 | 305.27 µs | 490.59 µs | native, be9ed6b | 1.61 | — | — |
 | benzene | — | `roothaan_x` | 4 | 376.04 µs | 578.07 µs | native, be9ed6b | 1.54 | — | — |
@@ -1674,7 +1684,7 @@ AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 | benzene | — | `diis` | 4 | 16.86 µs | 466.9 µs | native, be9ed6b | 27.7 | — | — |
 | benzene | — | `level_shift` | 4 | 438.52 µs | 683.2 µs | native, be9ed6b | 1.56 | — | — |
 | benzene | — | `gwh` | 4 | 380.65 µs | 1.21 ms | native, be9ed6b | 3.18 | — | — |
-| benzene | — | `populations` | 4 | 318.5 ms | 6.76 s | native, 8871d5f | 21.21 | — | — |
+| benzene | — | `populations` | 4 | 284.48 ms | 6.76 s | native, 8871d5f | 23.75 | — | — |
 | water | — | `scf_rhf` | 1 | 7.9 ms | 946.53 ms | native, 8871d5f | 119.87 | — | — |
 | water | — | `scf_rhf` | 4 | 7.91 ms | 317.26 ms | native, 8871d5f | 40.09 | — | — |
 | benzene | — | `scf_rhf` | 1 | 1.46 s | 422.22 s | native, 8871d5f | 288.59 | — | — |
@@ -1836,11 +1846,12 @@ the Apple M6 is a second microarchitecture only, so the gate adds no Apple M6 ce
 code it runs changed after its measurement. The gate covers the SCF kernels, the whole-SCF rows and the integral
 and Kohn–Sham rows that the SCF runs; the `g_*` rows belong to the gradient gate.
 
-- Kernels `orthogonalizer`, `eigen`, `roothaan_x`, `roothaan`, `density`, `diis`, `level_shift`, `gwh` and
-  `populations`: measured at QuantumEngine commit 68f9f8af
+- Kernels `orthogonalizer`, `eigen`, `roothaan_x`, `roothaan`, `density`, `diis`, `level_shift` and `gwh`: measured at QuantumEngine commit 68f9f8af
   (`bench/results/oracle_gate_scf_measure_2026-12-18.json`), the code they run is unchanged at HEAD
   (`orthogonal.jl`, `eigen.jl`, `diis.jl`, `stabilize.jl`, `gwh_guess!`, `density!` and `occupations!` without
-  smearing, the Mulliken, Löwdin and `OracleDDAPC` methods of `population`).
+  smearing).
+- `populations`: measured at 3b86ceff, whose `OracleDDAPC` takes the shared kernel of the electrostatic potential
+  (`bench/results/oracle_gate_scf_measure_2026-12-22_populations.json`).
 - `scf_rhf` and `scf_uhf`: measured at 06b28388 (`oracle_gate_open_shell_2026-12-19.json`, above); `src/` is
   identical at 06b28388 and at c2f283d9, and later commits change its formatting and one `public` declaration only.
 - `scf_rij`, `scf_rijk` and `scf_rik`: measured at c2f283d9 on the Linux gate host, 3 rounds, oracle arms from the

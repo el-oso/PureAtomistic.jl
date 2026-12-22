@@ -435,15 +435,26 @@ default frozen core where nothing else is said, on the converged Hartree–Fock 
 | `g_mp2` | H2 | MP2 gradient, frozen core | 4 | 1.032 | 38.4 | 37.22 |
 | `g_mp2` | water | the same, STO-3G | 1 | 13.3 | 64314 | 4843 |
 | `g_mp2` | water | the same, STO-3G | 4 | 12.9 | 65301 | 5060 |
+| `g_dh` | H2 | PT2 part of the B2PLYP gradient; shown only | 1 | 73.8 | 45.3 | 0.61 |
+| `g_dh` | H2 | PT2 part of the B2PLYP gradient; shown only | 4 | 27.8 | 38.4 | 1.38 |
+| `g_dh` | water | the same, STO-3G | 1 | 211 | 64314 | 305 |
+| `g_dh` | water | the same, STO-3G | 4 | 79.4 | 65301 | 823 |
 | `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 1 | 19.8 | 116.3 | 5.87 |
 | `opt_mp2` | H2 | optimization of H2 from 1.40 bohr | 4 | 19.8 | 90.4 | 4.57 |
 | `opt_mp2_evaluation` | H2 | one energy and gradient of it | 1 | 6.606 | 58.2 | 8.80 |
 | `opt_mp2_evaluation` | H2 | one energy and gradient of it | 4 | 6.596 | 45.2 | 6.85 |
+| `opt_dh` | H2 | the same optimization with B2PLYP | 1 | 509 | 1387 | 2.72 |
+| `opt_dh` | H2 | the same optimization with B2PLYP | 4 | 201 | 434 | 2.15 |
+| `opt_dh_evaluation` | H2 | one energy and gradient of it | 1 | 170 | 694 | 4.08 |
+| `opt_dh_evaluation` | H2 | one energy and gradient of it | 4 | 67.0 | 217 | 3.23 |
 
 - CCSD is gated twice, on the total time and per iteration, because the oracle solves other equations and takes another number of steps. The iteration's time is the total less the
   integrals and the triples, divided by the number of iterations.
 - The oracle's gradient cells correlate every electron with conventional integrals, and their density is wrong, so the ratios compare the time to a gradient and
   not the same work ([Parity with the oracle](parity.md)). QuantumEngine is timed with its default frozen core and with every electron correlated.
+- `g_dh` of H2 does not decide the gate. The oracle's gradient has no functional and no grid ("The oracle's double-hybrid gradient"); the part that both programs compute is `g_mp2`,
+  0.9 ms, and the rest are the grid terms: one evaluation of the second derivatives of B2PLYP at 45,200 points, four contractions with the kernel and one traced gradient. The double-hybrid gradient is judged by
+  `opt_dh`, which ends 3.7e-7 Ha below the oracle's energy, and by `g_dh` of water (`bench/results/correlation_gate_2026-12-22_double_hybrid.json`).
 - Benzene in 6-31G, integrals, CCSD (15 iterations) and (T) with 15 active occupied and 45 virtual orbitals: 6.96 s at 1 thread and 2.21 s at 4, medians of seven calls, 157 and
   161 MB above the package (`bench/results/correlation_benzene_ccsd_2026-12-22.jsonl`). The oracle was not run on this case.
 - `opt_mp2` runs in QuantumEngine's default set, def2-universal-jkfit, and ends 6.2e-6 Ha below the oracle's energy. The two fitting sets

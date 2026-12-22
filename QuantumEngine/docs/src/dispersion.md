@@ -44,6 +44,24 @@ The 237 reference atoms of H to Rn with the `C6` of all their pairs, `√Q` and 
 `d3_parameters(word)` has the published parameters of `hf`, `pbe`, `pbe0`, `blyp`, `b3lyp`, `tpss`, `b2plyp` and `dsd_pbep86`, and throws for every other method. `mpw2plyp` is among those:
 published lists disagree on its `s6`. Other parameters are passed as `D3BJ(s6, s8, a1, a2)`.
 
+## Speed
+
+Whole calls, a workspace of their own included, with the parameters of PBE, against the faster of the two builds of the oracle. The kernel runs on the calling thread; the oracle uses its threads.
+Linux gate host, clock locked at 2000 MHz, medians of 30 calls in 3 rounds (`bench/results/oracle_gate_scf_measure_2026-12-22_d3.json`).
+
+| Kernel | Case | Threads | QuantumEngine (µs) | Oracle (µs) | Speed-up |
+|---|---|---|---|---|---|
+| `d3_energy` | benzene | 1 | 5.1 | 23.0 | 4.48 |
+| `d3_energy` | benzene | 4 | 5.3 | 16.9 | 3.16 |
+| `d3_energy` | tetraglycine | 1 | 23.7 | 105.8 | 4.46 |
+| `d3_energy` | tetraglycine | 4 | 23.9 | 41.7 | 1.74 |
+| `d3_gradient` | benzene | 1 | 8.2 | 27.8 | 3.35 |
+| `d3_gradient` | benzene | 4 | 8.3 | 19.7 | 2.37 |
+| `d3_gradient` | tetraglycine | 1 | 42.6 | 125.7 | 2.95 |
+| `d3_gradient` | tetraglycine | 4 | 43.3 | 57.0 | 1.31 |
+
+The `C6` table is contracted with the weights of each atom once per element of the molecule, which leaves one product of two short vectors per pair.
+
 ## The oracle's dispersion code
 
 What the oracle at commit 8871d5f1 does. Line numbers are of that commit. No value it computes is a reference.
