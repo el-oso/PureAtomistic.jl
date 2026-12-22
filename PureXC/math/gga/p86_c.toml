@@ -1,0 +1,29 @@
+format = 1
+name = "p86_c"
+libxc = "gga_c_p86"
+id = 132
+frame = "general"
+use = ["lda_c_pz"]
+[source]
+doi = ["10.1103/PhysRevB.33.8822"]
+checked = "libxc"
+[params]
+Cx = "0.001667"
+Cc = "0.002568"
+alpha = "0.023266"
+beta = "7.389e-6"
+gamma = "8.723"
+delta = "0.472"
+ftilde = "0.11"
+nine_pi_root = "1.745"
+[define]
+C = "Cx + (Cc + alpha * rs + beta * rs^2) / (1 + gamma * rs + delta * rs^2 + 10000 * beta * rs^3)"
+g2 = "sigma / n^(7//3)"
+Phi = "nine_pi_root * ftilde * (Cx + Cc) / C * sqrt(g2)"
+d = "sqrt(((1 + zeta)^(5//3) + (1 - zeta)^(5//3)) / 2)"
+[result]
+energy_per_particle = "lda_c_pz + exp(-Phi) * C * g2 / d"
+[variant.p86_ft_c]
+libxc = "gga_c_p86_ft"
+id = 217
+nine_pi_root = "1.7454151061251239789"

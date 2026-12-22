@@ -1,0 +1,25 @@
+format = 1
+name = "cam_lda0_xc"
+libxc = "hyb_lda_xc_cam_lda0"
+id = 178
+frame = "mix"
+use = ["slater_x", "lda_c_pw_mod"]
+[source]
+doi = ["10.1021/acs.jpca.5b10864"]
+checked = "libxc"
+[params]
+short_fraction = "1//4"
+long_fraction = "1//2"
+omega = "1//3"
+[component.sr]
+of = "erf_x"
+omega = "omega"
+[result.weights]
+slater_x = "1 - long_fraction"
+sr = "long_fraction - short_fraction"
+lda_c_pw_mod = "1"
+[exact_exchange]
+alpha = "long_fraction"
+beta = "short_fraction - long_fraction"
+omega = "omega"
+kind = "erf"

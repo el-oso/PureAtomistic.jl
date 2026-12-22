@@ -1,0 +1,22 @@
+format = 1
+name = "epc17_c"
+libxc = "lda_c_epc17"
+id = 328
+frame = "general"
+[source]
+doi = ["10.1063/1.4996038"]
+checked = "libxc"
+[params]
+a = "2.35"
+b = "2.4"
+c = "3.2"
+[define]
+product = "n_a * n_b"
+[result]
+energy_per_volume = "-product / (a - b * sqrt(product) + c * product)"
+[variant.epc17_2_c]
+libxc = "lda_c_epc17_2"
+id = 329
+doi = ["10.1021/acs.jpclett.7b01442"]
+checked = "libxc"
+c = "6.6"

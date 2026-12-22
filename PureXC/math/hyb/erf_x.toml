@@ -1,0 +1,22 @@
+format = 1
+name = "erf_x"
+libxc = "hyb_lda_x_erf"
+id = 653
+frame = "lda_x"
+use = ["slater_x"]
+external = ["omega"]
+[source]
+doi = ["10.1080/00268979609484488", "10.1002/qua.20259", "10.1063/1.1688752"]
+checked = "libxc"
+[params]
+omega = "0.3"
+[define]
+m = "omega / (2 * cbrt(3 * pi^2 * n))"
+att = "1 - (8//3) * m * (sqrt(pi) * erf(1 / (2 * m)) - m + 2 * m * (1 - 2 * m^2) * expm1(-1 / (4 * m^2)))"
+[result]
+energy_per_particle = "slater_x(n) * att"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"

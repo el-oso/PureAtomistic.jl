@@ -1,0 +1,15 @@
+format = 1
+name = "mcweeny_c"
+libxc = "lda_c_mcweeny"
+id = 551
+frame = "lda_c"
+[source]
+doi = ["10.1007/978-94-010-1523-3_1", "10.1063/1.436705"]
+checked = "libxc"
+[constants]
+r1 = "cbrt(3 / (4 * pi))"
+[params]
+A = "2.946"
+B = "9.652"
+[result]
+energy_per_particle = "-(1 - zeta^2) / (A * rs / r1 + B)"

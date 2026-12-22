@@ -1,0 +1,26 @@
+format = 1
+name = "otpss_d_xc"
+libxc = "mgga_xc_otpss_d"
+id = 64
+frame = "mix"
+[source]
+doi = ["10.1021/ct900489g"]
+checked = "libxc"
+[component.exchange]
+of = "tpss_x"
+b = "3.43"
+c = "0.75896"
+e = "0.165"
+kappa = "0.778"
+mu = "0.41567"
+[component.correlation]
+of = "tpss_c"
+beta = "0.08861"
+d = "0.7"
+c0 = "0.59"
+c1 = "0.9269"
+c2 = "0.6225"
+c3 = "2.1540"
+[result.weights]
+exchange = "1"
+correlation = "1"

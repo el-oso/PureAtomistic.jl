@@ -1,0 +1,12 @@
+format = 1
+name = "hle17_xc"
+libxc = "mgga_xc_hle17"
+id = 288
+frame = "mix"
+use = ["tpss_x", "tpss_c"]
+[source]
+doi = ["10.1021/acs.jpcc.7b01066"]
+checked = "libxc"
+[result.weights]
+tpss_x = "1.25"
+tpss_c = "0.5"

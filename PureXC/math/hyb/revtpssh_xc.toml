@@ -1,0 +1,17 @@
+format = 1
+name = "revtpssh_xc"
+libxc = "hyb_mgga_xc_revtpssh"
+id = 458
+frame = "mix"
+use = ["revtpss_x", "revtpss_c"]
+external = ["a0"]
+[source]
+doi = ["10.1021/ct100488v"]
+checked = "libxc"
+[params]
+a0 = "0.10"
+[result.weights]
+revtpss_x = "1 - a0"
+revtpss_c = "1"
+[exact_exchange]
+alpha = "a0"

@@ -1,0 +1,21 @@
+format = 1
+name = "hyb_pbe_erf_gws_x"
+libxc = "hyb_gga_x_pbe_erf_gws"
+id = 656
+frame = "mix"
+external = ["omega"]
+[source]
+doi = ["10.1039/B509242F", "10.1016/j.chemphys.2006.05.020"]
+checked = "libxc"
+[params]
+omega = "0.5"
+[component.sr]
+of = "pbe_erf_gws_x"
+omega = "omega"
+[result.weights]
+sr = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"

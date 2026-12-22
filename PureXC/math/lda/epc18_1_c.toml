@@ -1,0 +1,22 @@
+format = 1
+name = "epc18_1_c"
+libxc = "lda_c_epc18_1"
+id = 330
+frame = "general"
+[source]
+doi = ["10.1063/1.5037945"]
+checked = "libxc"
+[params]
+a = "1.8"
+b = "0.1"
+c = "0.03"
+[define]
+w = "cbrt(n_a) + cbrt(n_b)"
+[result]
+energy_per_volume = "-n_a * n_b / (a - b * w^3 + c * w^6)"
+[variant.epc18_2_c]
+libxc = "lda_c_epc18_2"
+id = 331
+a = "3.9"
+b = "0.5"
+c = "0.06"

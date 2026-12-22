@@ -1,0 +1,39 @@
+format = 1
+name = "vsxc_c"
+libxc = "mgga_c_vsxc"
+id = 232
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1063/1.476577"]
+checked = "libxc"
+[constants]
+CF = "(3//5) * (6 * pi^2)^(2//3)"
+[params]
+alpha_par = "0.00515088"
+p0 = "3.270912e-01"
+p1 = "-3.228915e-02"
+p2 = "-2.942406e-02"
+p3 = "2.134222e-03"
+p4 = "-5.451559e-03"
+p5 = "1.577575e-02"
+alpha_opp = "0.00304966"
+o0 = "7.035010e-01"
+o1 = "7.694574e-03"
+o2 = "5.152765e-02"
+o3 = "3.394308e-05"
+o4 = "-1.269420e-03"
+o5 = "1.296118e-03"
+[spin]
+w_s = "2 * y_s - CF"
+g_s = "1 + alpha_par * (x_s^2 + w_s)"
+h_s = "p0 / g_s + (p1 * x_s^2 + p2 * w_s) / g_s^2 + (p3 * x_s^4 + p4 * x_s^2 * w_s + p5 * w_s^2) / g_s^3"
+parallel_s = "lda_c_pw_mod_s * h_s * (1 - z_s)"
+[define]
+xo2 = "x_a^2 + x_b^2"
+wo = "w_a + w_b"
+g = "1 + alpha_opp * (xo2 + wo)"
+h = "o0 / g + (o1 * xo2 + o2 * wo) / g^2 + (o3 * xo2^2 + o4 * xo2 * wo + o5 * wo^2) / g^3"
+opposite = "(n * lda_c_pw_mod - lda_c_pw_mod_a - lda_c_pw_mod_b) * h"
+[result]
+energy_per_volume = "parallel_a + parallel_b + opposite"
