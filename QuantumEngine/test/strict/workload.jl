@@ -3027,6 +3027,28 @@ function workload_geometry(io, water)
     return nothing
 end
 
+# The SCF Hessian of H2 (restricted) and H3 (unrestricted), HF/STO-3G on both exact J/K paths, and the
+# error of a method whose Hessian is not built. A function of its own, so that each call compiles for
+# concrete argument types.
+function scf_hessian_run(::Type{T}) where {T}
+    SCFm = QuantumEngine.SCF
+    Vb = QuantumEngine.Vibrations
+    o = T === Float64 ? SCFm.SCFOptions(energy_tol = 1.0e-10) : SCFm.SCFOptions{Float32}(max_iterations = 200)
+    tol = T === Float64 ? 1.0e-8 : 1.0e-4
+    h2 = Molecule([Atom("H", T[0, 0, 0]), Atom("H", T[0, 0, 1.4])])
+    h3 = Molecule([Atom("H", T[0, 0, z]) for z in (0, 2.7, 5.4)]; multiplicity = 2)
+    for path in (SCFm.PackedJK(), SCFm.DirectJK()), mol in (h2, h3)
+        Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(path), "sto-3g"; scf_options = o), mol; response_tol = tol)
+    end
+    Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(SCFm.PackedJK()), "sto-3g"; scf_options = o), h2; response_tol = tol, dipole = false)
+    try
+        Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(SCFm.RIJK(build_basis(h2, "sto-3g", T))), "sto-3g"; scf_options = o), h2)
+    catch e
+        e isa QuantumEngine.Errors.NotImplemented || rethrow()
+    end
+    return nothing
+end
+
 # The masses, principal moments and linear test of `Vibrations` in Float64 and Float32, with the
 # errors.
 function workload_vibrations(io, water)
@@ -3047,6 +3069,7 @@ function workload_vibrations(io, water)
         end
         Vb.hessian(WorkloadCharges{T, false}(T[0.8, -0.4, -0.4]), mol)
         Vb.hessian(WorkloadCharges{T, true}(T[0.8, -0.4, -0.4]), mol)
+        scf_hessian_run(T)
         Vb.analyze(Hw, mol)
         Vb.analyze(Hw, mol; project = false, average_masses = true)
         Vb.analyze(Vb.HessianResult{T}(Symmetric(Hw), T(-76), zeros(T, 3, 3), zeros(T, 0, 0), zero(T), 0, :generic_ad), mol)

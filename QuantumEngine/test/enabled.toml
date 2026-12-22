@@ -250,6 +250,7 @@ items = [
     "scf restart: OH",
     "scf restart: references and damping",
     "scf restart: water trajectory",
+    "scf hessian: h2 smoke",
     "scf result: shape",
     "diis: coefficient limit",
     "stabilizer: a fall does not trigger",

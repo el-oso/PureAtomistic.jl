@@ -47,7 +47,7 @@ numbers are of that commit.
 | `vibrations/thermo.rs:90-91` | A mode with `x = hν/kT ≥ 50` is dropped from `S_vib` and `U_vib` | Deviates: `expm1` and `log1p`, no cut (at `x = 50` a dropped term is about 1e-20 R in `S_vib` and 1e-20 RT in `U_vib`) |
 | `vibrations/thermo.rs:98-111` | `S_elec = R ln(2S+1)`; `U = E + ZPE + U_thermal`; `H = U + RT`; `G = H − TS` | Ported |
 | `vibrations/thermo.rs:156-185` | Moments of inertia in kg m² from the standard atomic weights | Ported (`principal_moments`, amu bohr²) |
-| `spectroscopy/ir.rs:39-64` | `dμ/dQ` by central differences along the mass-weighted mode, `δ = 0.01`, two SCFs per mode at the user's convergence from the default guess | Deviates: `dμ/dQ` from the polar tensor of the Hessian computation (`hessian` of a generic evaluator returns it; the SCF route is not written yet) |
+| `spectroscopy/ir.rs:39-64` | `dμ/dQ` by central differences along the mass-weighted mode, `δ = 0.01`, two SCFs per mode at the user's convergence from the default guess | Deviates: `dμ/dQ` from the polar tensor of the Hessian computation (`hessian` returns it, for a generic evaluator and for Hartree–Fock on `PackedJK` or `DirectJK` by the SCF route) |
 | `spectroscopy/ir.rs:45` | Modes below 50 cm⁻¹, imaginary ones included, get intensity 0 | Deviates: every mode gets its intensity |
 | `spectroscopy/ir.rs:71-72` | `I = 974.8801 |dμ/dQ|²` km/mol | Ported with `IR_KM_PER_MOL = 974.8801118` from CODATA 2018 (1.2e-8 relative) |
 | `spectroscopy/dipole.rs:139-166` | `μ = Σ Z_a R_a − tr(P r)`, origin at the coordinate origin | Ported (`SCF.dipole_moment`) |
