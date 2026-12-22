@@ -180,6 +180,9 @@ handles it.
    mark the values after rule 4. Each gradient is shortened with its direction kept, so that
    σαβ² ≤ σαα·σββ still holds. This rule is PureXC's own; Libxc clamps σαβ instead.
 6. The total σαα + 2σαβ + σββ is raised to σ_thr².
+   In ξ², σαβ is held at its bound: with u = n_α/n and v = n_β/n, the numerator
+   v²·σαα − 2uv·σαβ + u²·σββ takes its smallest value for real gradients, m = (v·√σαα − u·√σββ)²,
+   where σαβ is above the computed √σαα·√σββ, and is raised to m where rounding puts it below. The derivatives are kept.
 7. A factor (1 ± ζ)^p of the PBE correlation with u± < ε_ζ is replaced by ε_ζ^p, as in rule 4 of
    `pbe_c`. With n_thr = 1e-15 a raised channel has u below ε_ζ for a total density above
    2·n_thr/ε_ζ ≈ 9.0072 in `Float64` (1.6777e-8 in `Float32`), and the derivatives with respect
@@ -194,7 +197,12 @@ handles it.
     1 up to rounding. Libxc caps z.
 11. Every derivative is the partial derivative at the values after rules 2 to 6.
 
-In `Float32` ε_ζ is `eps(Float32)`, and the thresholds are those above.
+In `Float32` ε_ζ is `eps(Float32)`, and the thresholds are those above. Two limits hold there at low
+density. The exact `v2sigma2` can be beyond `floatmax(Float32)`, and the output is then an infinity:
+at grid points of water and benzene with about 1.1e-15 electrons per cubic bohr in each spin and
+parallel gradients it is −3.5e38 to −5.6e38. And where σαβ is within a few units in the last place
+of its bound, the inputs do not determine ξ², so that C, and with it the energy of the point, can be
+off by more than rounding; h ≥ 1 still holds.
 
 ### `scan_x`
 

@@ -254,7 +254,15 @@ end
     q = fast_invcbrt(n)
     q2 = q * q
     q4 = q2 * q2
+    # num = |v∇n_α − u∇n_β|² = v²σ_αα − 2uvσ_αβ + u²σ_ββ. Its three terms cancel for parallel gradients, and
+    # 1/h⁴ amplifies a negative value without bound at low density. The smallest value for real
+    # gradients, m = (v√σ_αα − u√σ_ββ)², is that at σ_αβ = √σ_αα·√σ_ββ: the value of num is m where σ_αβ is above
+    # this product as computed (the input check lets it pass the bound by rounding), and at least m
+    # elsewhere, so that h ≥ 1.
     num = (v * v) * ga - (2 * (u * v)) * gab + (u * u) * gb
+    ra, rb = fast_sqrt(value(ga)), fast_sqrt(value(gb))
+    dg = value(v) * ra - value(u) * rb
+    num = _series_with_value(num, ifelse(value(gab) > ra * rb, dg * dg, max(value(num), dg * dg)))
     ma = fast_invcbrt(2 * u)
     mb = fast_invcbrt(2 * v)
     k = (num * q4) * (q4 * (_tpss_c_constants(R)[2] / 2))

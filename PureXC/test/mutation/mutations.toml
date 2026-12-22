@@ -2304,6 +2304,22 @@ find = '_mgga_sigma_ab(ab::Real, ga, fa, gb, fb) = ab * (fast_sqrt(value(ga) / f
 replace = '_mgga_sigma_ab(ab::Real, ga, fa, gb, fb) = ab'
 expect = "tpss_c rules 5 to 10"
 
+# TPSS correlation: σ_αβ held at its bound in the numerator of ξ².
+
+[[mutation]]
+name = "tpss-c-xi2-bound"
+file = "src/mgga/tpss_c.jl"
+find = 'ifelse(value(gab) > ra * rb, dg * dg, max(value(num), dg * dg))'
+replace = 'value(num)'
+expect = "tpss_c σ_αβ above its bound"
+
+[[mutation]]
+name = "tpss-c-xi2-minimum"
+file = "src/mgga/tpss_c.jl"
+find = 'max(value(num), dg * dg)'
+replace = 'value(num)'
+expect = "tpss_c σ_αβ above its bound"
+
 # TPSS correlation, form 7: the switch to the difference form, and one of its differences.
 
 [[mutation]]

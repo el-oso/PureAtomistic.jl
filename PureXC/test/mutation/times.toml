@@ -308,6 +308,8 @@
 "tpss-x-domain-beta-predicate" = 129
 # The tpss_c rows are measured on a Linux x86-64 host with one runner.
 "tpss-c-c0" = 44
+"tpss-c-xi2-bound" = 59
+"tpss-c-xi2-minimum" = 56
 "tpss-c-c1" = 43
 "tpss-c-c2" = 43
 "tpss-c-c3" = 43

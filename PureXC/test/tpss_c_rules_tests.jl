@@ -565,3 +565,40 @@ end
     xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)
     @test (@test_noalloc xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)) isa NamedTuple
 end
+
+# σ_αβ above √(σ_αα·σ_ββ) by the rounding that the input check accepts: the outputs are those of the
+# formula (in BigFloat) with σ_αβ at that bound, and the numerator of ξ² is never below its smallest value
+# for real gradients. At the point x the polynomial v²σ_αα − 2uvσ_αβ + u²σ_ββ is negative, which would give
+# h = −0.73 evaluated in Float64 (order 2) and −23 in Float32 (order 0), where h is 5.62. The reference
+# values are those of the formula in 300-bit BigFloat.
+@testitem "tpss_c σ_αβ above its bound" begin
+    f = tpss_c(Float32)
+    x = ((1.5985694f-14, 1.8971581f-15), (9.1645816f-27, 1.0878016f-27, 1.2911799f-28), (7.166237f-14, 8.5073296f-15))
+    @test big(x[2][2])^2 > big(x[2][1]) * big(x[2][3])
+    # One rounding of σ_αβ or of the square roots moves 1/h⁴ by about 1e-4 here.
+    @test isapprox(xc_derivatives(f, Val(0), x...).e, -6.299239217651947e-37; rtol = 1.0e-3)
+    r = xc_derivatives(f, Val(2), x...)
+    want = (-3.642162418162286e29, 6.137863969477114e30, -2.585920792543606e31, -1.034368317018269e32, 4.3578589415262085e32, -1.8359934504746205e33)
+    @test all(isapprox.(r.v2sigma2, want; rtol = 1.0e-3))
+end
+
+# The same against BigFloat at every entry of orders 0 to 2, and parallel gradients at ordinary and very
+# low densities.
+@testitem "tpss_c parallel spin gradients" setup = [TPSSCReference] begin
+    using .TPSSCReference: flatvalues, relmax
+    held(x) = (r = sqrt(big(x[2][1]) * big(x[2][3])); (big.(x[1]), (big(x[2][1]), min(big(x[2][2]), r), big(x[2][3])), big.(x[3])))
+    exact(k, x) = flatvalues(setprecision(() -> xc_derivatives(tpss_c(BigFloat), k, held(x)...), BigFloat, 512))
+    x = ((1.5985694f-14, 1.8971581f-15), (9.1645816f-27, 1.0878016f-27, 1.2911799f-28), (7.166237f-14, 8.5073296f-15))
+    for k in (Val(0), Val(1), Val(2))
+        @test relmax(flatvalues(xc_derivatives(tpss_c(Float32), k, x...)), exact(k, x)) <= 1.0e-3
+    end
+    # Parallel gradients with (∇n/n)_α = (∇n/n)_β, so that h = 1, at a reduced gradient where one rounding of
+    # the polynomial moves h by about 100.
+    for T in (Float64, Float32), n in T.((0.3, 1.0e-6, 2.0e-14)), c in T.((1, 0.7, 0.119)), j in 1:4
+        g = 10 / sqrt(eps(T)) * n^(T(4) / 3)
+        σa, σb = g^2, (c * g)^2
+        s = T(sqrt(big(σa) * big(σb)))
+        y = ((n, c * n), (σa, s * (1 + j * eps(T)), σb), (σa / (4 * n), σb / (4 * c * n)))
+        @test isapprox(xc_derivatives(tpss_c(T), Val(0), y...).e, exact(Val(0), y)[1]; rtol = 1.0e-3)
+    end
+end
