@@ -242,10 +242,12 @@ Task 8: complete (2026-12-22; "Write the analysis reports" and "Run the density 
 
 ### Task 9: Oracle parity and speed table
 
-- [ ] **Step 1:** `test/analysis_oracle_tests.jl`: critical points (position 1e-3 bohr, `ρ` and `∇²ρ` 1e-4, spec), path lengths (row measured once), populations, volumes, `λ`, `δ` and energies at the same grid with `method = :grid_bader` selected explicitly in every item on charges, basins, multipoles, `λ` and `δ` (measured once, class (c); for molecules whose symmetry planes meet the grid, dimer and benzene, only the totals, since rounding decides the ties; `λ`, `δ` and the Lagrangian have their own rows, because the oracle drops points with `ρ ≤ 1e-5` there and differentiates numerically), `G_abramov`, the cube (header byte for byte, values 1e-5 relative where `ρ > 1e-10`, spec), NCI volumes, ELF with the oracle's damping (1e-6), Fukui indices (1e-6).
-- [ ] `parity.md` gains the row "default partition": the default differs from the oracle on purpose, with the H3O⁺ spreads and the water charges of E5.
+- [x] **Step 1:** `test/analysis_oracle_tests.jl`: critical points (position 1e-3 bohr, `ρ` and `∇²ρ` 1e-4, spec), path lengths (row measured once), populations, volumes, `λ`, `δ` and energies at the same grid with `method = :grid_bader` selected explicitly in every item on charges, basins, multipoles, `λ` and `δ` (measured once, class (c); for molecules whose symmetry planes meet the grid, dimer and benzene, only the totals, since rounding decides the ties; `λ`, `δ` and the Lagrangian have their own rows, because the oracle drops points with `ρ ≤ 1e-5` there and differentiates numerically), `G_abramov`, the cube (header byte for byte, values 1e-5 relative where `ρ > 1e-10`, spec), NCI volumes, ELF with the oracle's damping (1e-6), Fukui indices (1e-6).
+- [x] `parity.md` gains the row "default partition": the default differs from the oracle on purpose, with the H3O⁺ spreads and the water charges of E5.
 - [ ] **Step 2:** Time every cell of O13 through `xcjob submit --timing`; every cell above 1 (D11). `qtaim_total` and `aimqb_total` have two gated QE arms against the oracle's one cell, the rule of step 07b's D9: `:grid_bader`, like for like, and the default `:near_grid`, because it is what users run. Either at or below 1 is a stop. `qtaim_total` compares the whole analysis, seeds included: both arms must report the same critical points on that call. Memory rows; bytes at benzene and at 100 atoms (a 0.15 bohr grid of a 40 × 40 × 40 bohr box has 1.9·10⁷ points: 152 MB for `ρ`, 76 MB for labels).
-- [ ] **Step 3:** Commit `Add the analysis speed gate results`.
+- [x] **Step 3:** Commit `Add the analysis speed gate results`.
+
+Task 9: complete except the `igmh_total` cells of Step 2, which need Task 6 Step 2 (2026-12-22; "Compare the analysis with the oracle" and "Add the analysis speed gate results"). Every other cell is above 1; the smallest is `elf_total` of water at 4 threads, 2.2.
 
 ### Task 10: Step completion gate
 
