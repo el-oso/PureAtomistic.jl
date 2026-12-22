@@ -256,7 +256,7 @@ const IR_CHECK_TOL = 5.0e-2
 const QE_SOLVATION_KERNELS = ("scf_pcm", "pcm_setup", "pcm_first", "pcm_iter", "g_pcm", "sasa", "cds_gradient")
 
 # The analysis kernels with a QuantumEngine arm (`analysis_kernel`).
-const QE_ANALYSIS_KERNELS = ("cube_total", "density_grid", "homa", "elf_total", "nci_total", "dual_total")
+const QE_ANALYSIS_KERNELS = ("cube_total", "density_grid", "homa", "elf_total", "nci_total", "dual_total", "igmh_total")
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
 # from an xyz file of `oracle_cases` in 6-31G.
@@ -542,6 +542,8 @@ const ORACLE_DEFECT_CHECKS = (
     ("g_xc_uks", nothing, "o2"),
     # No defect: the oracle takes one orbital of each degenerate pair of benzene, QE their mean (docs/src/parity.md, the row on the frontier orbitals).
     ("dual_total", nothing, "benzene"),
+    # No defect of a value: the oracle takes the gradient of the atom's density, the method its other sign, and other free atoms (docs/src/parity.md).
+    ("igmh_total", nothing, "water"), ("igmh_total", nothing, "benzene"), ("igmh_total", nothing, "water_dimer"),
     ("thermo", nothing, "water"),
     ("mp2", "def2-svp-jkfit", "o2"),
     # Different surface, values not compared: the oracle's finite differences of hard-cut areas against the analytic
@@ -975,7 +977,8 @@ topology grid at the spacing `resolution`, built untimed; the check is `Σ ρ h�
 basins and the cube file of the field, as the oracle; the basins are those of the maxima with core radii from atomic runs, where
 the oracle has fixed spheres; the check is `Σ ELF h³`. `nci_total`: density with second derivatives, the index and its three files; the check is the
 electrons of the classes and `count` the selected points. `dual_total`: the condensed Fukui indices for a given overlap matrix, the dual descriptor
-at the spacing 0.2 bohr and its three files, as the oracle; the check is `Σ_A (f⁺_A)² + (f⁻_A)²`. `count` is the number of points in
+at the spacing 0.2 bohr and its three files, as the oracle; the check is `Σ_A (f⁺_A)² + (f⁻_A)²`. `igmh_total`: the IGMH descriptors with
+every pair index and the four files; the check is `Σ δg h³`. `count` is the number of points in
 the others. `QE_QTAIM_KERNELS`: `analyze_density` with one partition, and for `aimqb_total` its four report files, as the oracle; `count` is the
 number of critical points, `points` the positions of those that are no attractors, and the check the electrons at the points of all basins.
 """
@@ -1022,6 +1025,14 @@ function analysis_kernel(kernel::AbstractString, mol, bs, resolution, scf_conver
             Analysis.write_nci_files(dir, result, mol)
         end
         return mn, md, length(result.selected), (; check = sum(c -> c.population, result.classes; init = 0.0))
+    elseif kernel == "igmh_total"
+        local result
+        dir = mktempdir()
+        mn, md = time_calls(reps) do
+            result = Analysis.igmh(scf, bs, mol, Analysis.cube_grid(mol; resolution, margin = 4.0); nworkers = threads)
+            Analysis.write_igmh_files(dir, result, mol)
+        end
+        return mn, md, length(result.delta_g), (; check = sum(result.delta_g) * resolution^3)
     elseif kernel == "dual_total"
         local condensed, dual
         S, dir = zeros(bs.nao, bs.nao), mktempdir()

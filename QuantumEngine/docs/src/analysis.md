@@ -3,7 +3,7 @@
 QuantumEngine finds the critical points of the density with their bond paths, divides the density into
 atomic basins with their integrals and the localization and delocalization indices, and computes the
 electron localization function (ELF) with its basins, the index of non-covalent interactions (NCI), the charges
-of Hirshfeld, the Fukui functions of the frontier orbitals with the dual descriptor, and HOMA; IGMH is not written yet.
+of Hirshfeld, the independent gradient model based on them (IGMH), the Fukui functions of the frontier orbitals with the dual descriptor, and HOMA.
 This page describes the functions of `QuantumEngine.Analysis`, records the oracle's analysis code, and gives the data captured from it. The
 [API page](api.md#Real-space-analysis) has the full description of each function.
 
@@ -67,6 +67,7 @@ The other analyses are not part of the reports:
 | `nci`, `write_nci_files` | the reduced gradient and `sign(λ₂)ρ`, the points of weak interactions in three classes, and their files | hydrogen bonds, dispersion contacts and steric clashes |
 | `promolecular_density` | the density matrix of the free atoms side by side | `nci` without a calculation of the molecule |
 | `hirshfeld_charges`, `hirshfeld_weights!` | charges, or weights at any points, from the shares of the free atoms (`FreeAtoms`) in the density | atomic charges without borders between the atoms |
+| `igmh`, `write_igmh_files` | the IGMH descriptors `δg`, between and within fragments, with `sign(λ₂)ρ`, an index for every pair of atoms, and their files | which contacts hold two molecules together, and the share of each atom |
 | `condensed_fukui` | the shares of each atom in the LUMO (`f⁺`) and HOMO (`f⁻`) | where a nucleophile or an electrophile attacks |
 | `dual_descriptor`, `write_dual_files` | `f⁺ − f⁻` on a grid, and cube files | the same in space: positive where a nucleophile attacks |
 | `homa` | the HOMA index of every ring from its bond lengths | aromaticity: 1 for a ring of ideal aromatic bonds |
@@ -78,7 +79,12 @@ field = elf(f)                                                       # closed sh
 elf_basins(field, f, g, mol, bs, core_radii(mol, bs)).basins
 nci(f, g).classes
 write_cube("elf.cube", mol, g, field; title = "ELF")
+igmh(scf, bs, mol, g; nworkers = 4).delta_g_inter                    # the fragments are the molecules, or given as lists of atoms
 ```
+
+IGMH is the method as its authors define it in the erratum (T. Lu and Q. Chen, doi:10.26434/chemrxiv-2022-g1m34; the article is J. Comput. Chem. 43, 539
+(2022), read as the preprint doi:10.26434/chemrxiv-2021-628vh-v2): with the Hirshfeld weight `w` of an atom it takes `w ∇ρ − ρ ∇w`. The gradient of the atom's
+density `w ρ` has a plus. The authors found the variant with the plus worse for showing interactions, and QuantumEngine does not offer it.
 
 Every result is identical (`==`) for every number of workers. Positions and lengths are in bohr, energies in hartree.
 

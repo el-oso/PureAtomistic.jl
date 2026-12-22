@@ -3448,6 +3448,9 @@ function workload_analysis(io)
             An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, bs, zeros(T, 2); nworkers = nw)
             An.hirshfeld_charges(scf, bs, mol; grid = DFTm.AtomicGridSpec(10, 26), nworkers = nw)
             An.hirshfeld_charges(scf, bs, mol; grid = Dict(1 => DFTm.AtomicGridSpec(10, 26)))
+            map_of_slopes = An.igmh(scf, bs, mol, g; nworkers = nw)
+            An.igmh(scf, bs, mol, g, [[1], [2]])
+            mktempdir(dir -> An.write_igmh_files(dir, map_of_slopes, mol))
             for partition in (:near_grid, :grid_bader)
                 a = An.analyze_density(scf, bs, mol; resolution = T(0.6), partition, nworkers = nw)
                 foreach(f -> f(io, a), (An.write_ext, An.write_int, An.write_sum, An.write_sumviz))
@@ -3544,6 +3547,10 @@ function workload_analysis(io)
                 () -> An.hirshfeld_weights!(zeros(T, 2, 1), free, X), () -> An.hirshfeld_weights!(zeros(T, 2, 2), zeros(T, 3, 2, 1), free, X),
                 () -> An.hirshfeld_weights!(zeros(T, 2, 2), zeros(T, 3, 2, 2), An.FreeAtoms(mol, bs; derivatives = 0), X),
                 () -> An.hirshfeld_weights!(zeros(T, 2, 300), free, zeros(T, 3, 300)),
+                () -> An.igmh(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, mol, g, Vector{Int}[]),
+                () -> An.igmh(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, mol, g, [[1], Int[]]),
+                () -> An.igmh(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, mol, g, [[1, 1]]),
+                () -> An.igmh(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, mol, g, [[3]]),
                 () -> An.homa(cc; bonds = [(1, 7)]), () -> An.homa(cc; bonds = [(2, 2)]), () -> An.homa(cc; bonds = [(1, 2, 3)]),
                 () -> An.homa(Molecule([Atom("C", T[0, 0, 0]), Atom("H@", T[1, 0, 0])]); bonds = [(1, 2)]),
             )
