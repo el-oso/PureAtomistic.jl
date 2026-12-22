@@ -234,8 +234,8 @@ end
         foreach(n -> rm(joinpath(dir, n)), [files; "h2.log"])
         for (from, to, err) in (
                 ("run_mode spectroscopy", "run_mode spectroscopy\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
-                ("method hf", "method mp2", "the spectra of an input file are built for Hartree–Fock and Kohn–Sham methods, not for the method mp2"),
-                ("method hf", "method b2plyp", "the functional b2plyp has a PT2 term"),
+                ("method hf", "method mp2", "only the gradient and the geometry optimization take method mp2"),
+                ("method hf", "method b2plyp", "the gradient of a double-hybrid method is not built"),
                 ("num_tddft_states 1", "num_tddft_states 0", "num_tddft_states must be at least 1"),
                 ("run_mode spectroscopy", "run tddft", "spectroscopy_from_input runs the mode spectroscopy"),
             )

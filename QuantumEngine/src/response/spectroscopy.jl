@@ -84,7 +84,7 @@ function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference
     base = output_base(logfile)
     text = IOBuffer()
     logger = Logger(devnull, text; verbosity = verbosity_from_input(inp.verbosity))
-    log_print(logger, Normal, "  Ground State Energy: " * fmt_fixed(scf.energy, 18, 10) * " Hartree")
+    log_print(logger, Normal, "  Ground State Energy: " * fmt_fixed(E, 18, 10) * " Hartree")
     states = tddft(scf, builder, mol, bs; options, logger, nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
     write_pes_table(text, lines)
     _write_orbital_table(text, states, scf, bs, mol)
@@ -102,7 +102,7 @@ function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference
     _write_lines(base, "pes", "Binding_Energy_eV", "Intensity", "Photoelectron_Current_a_u", map(first, lines), map(last, lines), collect(5.0:0.05:35.0), :gaussian, 0.2)
     _write_spectra(base, states)
     return (;
-        energy = scf.energy, hessian = hr, analysis = va, ir_intensities = ir, raman_activities = raman, polarizability = (α + transpose(α)) / 2,
+        energy = E, hessian = hr, analysis = va, ir_intensities = ir, raman_activities = raman, polarizability = (α + transpose(α)) / 2,
         photoelectron_lines = lines, excitation_energies = Float64[e.energy for e in states],
         oscillator_strengths = Float64[e.oscillator_strength for e in states], rotatory_strengths = Float64[e.rotatory_strength for e in states],
     )
