@@ -11,7 +11,9 @@ basins of a field, `grid_partition`, or of the atoms, `basins`, with the integra
 the localization and delocalization indices, `delocalization_indices`, and the Lagrangian, `basin_lagrangian`; and the electron localization function, `elf`, with
 its basins, `elf_basins`, and the core radii of the atoms, `core_radii`; and the index of non-covalent interactions,
 `nci`, also of the density of the free atoms, `promolecular_density`, with its files, `write_nci_files`; and the
-shares of the free atoms in the density, `hirshfeld_weights!` of `FreeAtoms`, with the charges `hirshfeld_charges`.
+shares of the free atoms in the density, `hirshfeld_weights!` of `FreeAtoms`, with the charges `hirshfeld_charges`; the Fukui functions of the
+frontier orbitals per atom, `condensed_fukui`, and their difference on a grid, `dual_descriptor`, with its files,
+`write_dual_files`; and the aromaticity of rings, `homa`.
 """
 module Analysis
 
@@ -27,7 +29,7 @@ using ..System: Atom, Molecule, nelectrons
 using ..IO: Logger, log_warning, fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
 using ..Basis: BasisSet, ao_range
 using ..DFT: AOBatch, AtomicGridSpec, MolecularGrid, build_grid, evaluate_aos!, density_fields!, grid_level_spec, shell_extents, _shell_list!
-using ..SCF: SCFResult, atomic_densities, _atom_basis
+using ..SCF: EigenWorkspace, SCFResult, atomic_densities, lowdin_orthogonalizer!, _atom_basis
 
 include("grid.jl")
 include("density.jl")
@@ -43,6 +45,7 @@ export CubeGrid, cube_grid, gridpoint
 export DensityFields, evaluate_density, DensityAt
 export write_cube, read_cube
 export homa, RingHOMA
+export condensed_fukui, dual_descriptor, DualDescriptor, write_dual_files
 export CriticalPoint, critical_points, poincare_hopf, hydrogen_bond_energy, BondPath, bond_paths
 export grid_partition, BasinPartition, basins, BasinProperties, basin_properties, delocalization_indices, basin_lagrangian
 export elf, core_radii, ELFBasin, elf_basins

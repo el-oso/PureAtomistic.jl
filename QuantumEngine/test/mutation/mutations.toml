@@ -2750,6 +2750,20 @@ replace = "< 1.8 * r"
 expect = "homa: benzene"
 
 [[mutation]]
+name = "fukui-degenerate-lumo-cut"
+file = "src/analysis/reactivity.jl"
+find = "highest < length(energies) && energies[highest + 1]"
+replace = "highest < homo && energies[highest + 1]"
+expect = "dual: n2"
+
+[[mutation]]
+name = "fukui-lowdin-as-mulliken"
+file = "src/analysis/reactivity.jl"
+find = "plus, minus = root * lumo, root * homo"
+replace = "plus, minus = overlap * lumo, overlap * homo"
+expect = "fukui: water"
+
+[[mutation]]
 name = "perturbed-operator-term-dropped"
 file = "src/integrals/perturbed.jl"
 find = "(op && n == atom) ? 0 : -1"

@@ -2,8 +2,8 @@
 
 QuantumEngine finds the critical points of the density with their bond paths, divides the density into
 atomic basins with their integrals and the localization and delocalization indices, and computes the
-electron localization function (ELF) with its basins, the index of non-covalent interactions (NCI) and
-HOMA; the other analyses of the density in real space (IGMH, the dual descriptor) are not written yet.
+electron localization function (ELF) with its basins, the index of non-covalent interactions (NCI), the charges
+of Hirshfeld, the Fukui functions of the frontier orbitals with the dual descriptor, and HOMA; IGMH is not written yet.
 This page records the oracle's analysis code and the data captured from it.
 
 ## The oracle's analysis code

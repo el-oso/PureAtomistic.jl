@@ -122,10 +122,10 @@ function _store_block!(f::DensityFields, s::Int, w::_DensityWorker, m::Int)
     return nothing
 end
 
-# A density matrix over the AOs of `bs`, copied through its axes.
-function _density_matrix(P::AbstractMatrix, bs::BasisSet{T}) where {T}
+# A matrix over the AOs of `bs`, named `what` in the error, copied through its axes.
+function _density_matrix(P::AbstractMatrix, bs::BasisSet{T}, what::String = "density matrix") where {T}
     (size(P, 1) == bs.nao && size(P, 2) == bs.nao) ||
-        throw(DimensionMismatch(@msg("analysis: the density matrix must be $(bs.nao) × $(bs.nao), got $(size(P, 1)) × $(size(P, 2))")))
+        throw(DimensionMismatch(@msg("analysis: the $what must be $(bs.nao) × $(bs.nao), got $(size(P, 1)) × $(size(P, 2))")))
     return copyto!(Matrix{T}(undef, bs.nao, bs.nao), P)
 end
 

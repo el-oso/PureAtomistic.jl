@@ -697,6 +697,10 @@ QuantumEngine.Analysis.write_cube
 QuantumEngine.Analysis.read_cube
 QuantumEngine.Analysis.RingHOMA
 QuantumEngine.Analysis.homa
+QuantumEngine.Analysis.condensed_fukui
+QuantumEngine.Analysis.dual_descriptor
+QuantumEngine.Analysis.DualDescriptor
+QuantumEngine.Analysis.write_dual_files
 QuantumEngine.Analysis.CriticalPoint
 QuantumEngine.Analysis.critical_points
 QuantumEngine.Analysis.poincare_hopf

@@ -3360,6 +3360,13 @@ function workload_analysis(io)
             An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, bs, zeros(T, 2); nworkers = nw)
             An.hirshfeld_charges(scf, bs, mol; grid = DFTm.AtomicGridSpec(10, 26), nworkers = nw)
             An.hirshfeld_charges(scf, bs, mol; grid = Dict(1 => DFTm.AtomicGridSpec(10, 26)))
+            if ref isa SCFm.RestrictedReference
+                S = QuantumEngine.Integrals.overlap(bs)
+                An.condensed_fukui(scf, S, bs, mol)
+                An.condensed_fukui(scf, S, bs, mol; scheme = :lowdin)
+                dual = An.dual_descriptor(scf, bs, g; nworkers = nw)
+                mktempdir(dir -> An.write_dual_files(dir, dual, mol))
+            end
         end
         P = T[0.6 0.6; 0.6 0.6]
         b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
@@ -3433,6 +3440,8 @@ function workload_analysis(io)
                 () -> An.elf_basins(ρ[1:2], fields, g, mol, bs, radii), () -> An.elf_basins(ρ, An.evaluate_density((P,), bs, X), g, mol, bs, radii),
                 () -> An.elf_basins(ρ, fields, g, mol, bs, radii; rho_floor = -1), () -> An.elf_basins(ρ, fields, g, mol, bs, radii[1:1]), () -> An.elf_basins(ρ, fields, g, Molecule([Atom("H", T[99, 0, 0])]), bs, radii[1:1]),
                 () -> An.core_radii(Molecule([Atom("K", T[0, 0, 0])]), bs), () -> An.core_radii(Molecule([Atom("Li", T[0, 0, 0])]), bs),
+                () -> An.dual_descriptor(SCFm.run_scf(SCFm.UnrestrictedReference(), mol, bs, hf; options = o), bs, g),
+                () -> An.condensed_fukui(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), zeros(T, 2, 2), bs, mol; scheme = :other),
                 () -> An.FreeAtoms(mol, bs; derivatives = 2), () -> An.FreeAtoms(Molecule([Atom("H", T[0, 0, 0])]; multiplicity = 2), bs),
                 () -> An.FreeAtoms(Molecule([Atom("H@", T[0, 0, 0]), Atom("H@", T[0, 0, 1])]), bs),
                 () -> An.hirshfeld_weights!(zeros(T, 2, 1), free, X), () -> An.hirshfeld_weights!(zeros(T, 2, 2), zeros(T, 3, 2, 1), free, X),
