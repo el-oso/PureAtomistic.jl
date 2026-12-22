@@ -1,11 +1,19 @@
 # The nuclear gradient of a converged SCF: the sum of the nuclear-repulsion, one-electron, Pulay,
 # two-electron and, for a Kohn-Sham run, exchange-correlation terms.
 
+# The continuum of a solvated run and the workspace of its potential integrals, which are not kept: the
+# gradient uses each once.
+struct _SolventGradient{T <: AbstractFloat}
+    pcm::CPCM{T}
+    bs::BasisSet{T}
+    ws::PotentialWorkspace{T}
+end
+
 """
     GradientWorkspace(mol, bs, builder; nworkers = 1, memory_limit_bytes = 512_000_000)
 
 The workspace of [`gradient!`](@ref) for the converged SCF of the Fock builder `builder` (an
-`HFBuilder`, an `RIBuilder` or a `KSBuilder`) of the molecule `mol` in the basis set `bs`: the
+`HFBuilder`, an `RIBuilder`, a `KSBuilder`, or a `SolvationBuilder` around one of them) of the molecule `mol` in the basis set `bs`: the
 one-electron workspace, the two-electron workspace of the J/K path of `builder` (an `RIBuilder` takes
 `memory_limit_bytes`), the exchange fraction of the builder, the buffers of the energy-weighted
 density and, for a Kohn–Sham builder with a functional, an
@@ -14,12 +22,13 @@ builder (for the builder of a `KohnShamWord`, one for the selected word inside a
 workspaces. The `nworkers` threads are those of the one-electron and exchange-correlation terms, which
 run one after the other: with a functional the two worker pools share them (`cld(nworkers + 1, 2)`
 workers for the exchange-correlation term, the rest for the one-electron terms), so that together they
-hold `nworkers - 1` threads. The two-electron terms run on the thread that calls. The workspace reads
+hold `nworkers - 1` threads. In a solvent the potential integrals of the solvation term take the workers of
+the one-electron terms, which then have one. The two-electron terms run on the thread that calls. The workspace reads
 the fields of `builder` but not its workers: a state's builder, even parked, keeps its threads until
 `close`, so close the state before opening a workspace of several workers (the fields stay readable).
 
 Throws a `NotImplemented` for a Kohn–Sham builder whose functional has a PT2 term (a double hybrid),
-whose gradient is not built, and an `ArgumentError` for a builder of any other type: the method decorators (fields, Hubbard
+whose gradient is not built, and an `ArgumentError` for a builder of any other type: the other method decorators (fields, Hubbard
 terms and the like) change the energy in ways the terms of this gradient do not differentiate, and
 the gradient refuses them rather than return the gradient of a different energy.
 """
@@ -34,11 +43,21 @@ struct GradientWorkspace{T <: AbstractFloat, O, W, M <: Molecule, K}
     Wd::Matrix{T}
     Wb::Matrix{T}
     X::Matrix{T}
+    solvent::Vector{_SolventGradient{T}}      # one element for a run in a solvent, else none
 end
 
-function GradientWorkspace(
-        mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nworkers::Integer = 1,
-        memory_limit_bytes::Integer = 512_000_000
+GradientWorkspace(
+    mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nworkers::Integer = 1,
+    memory_limit_bytes::Integer = 512_000_000
+) where {T <: AbstractFloat} = _gradient_workspace(mol, bs, builder, CPCM{T}[], nworkers, memory_limit_bytes)
+
+GradientWorkspace(
+    mol::Molecule, bs::BasisSet{T}, builder::SolvationBuilder{T, B}; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
+) where {T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}} =
+    _gradient_workspace(mol, bs, builder.inner, builder.pcm, nworkers, memory_limit_bytes)
+
+function _gradient_workspace(
+        mol::Molecule, bs::BasisSet{T}, builder, pcm::Vector{CPCM{T}}, nworkers::Integer, memory_limit_bytes::Integer
     ) where {T <: AbstractFloat}
     nat = length(mol.atoms)
     top = maximum(sh -> sh.atom, bs.shells; init = 0)
@@ -50,10 +69,11 @@ function GradientWorkspace(
     two = _two_electron_workspace(builder, bs, memory_limit_bytes)
     w_xc, w_one = _split_workers(builder, Int(nworkers))
     xc = _xc_workspace(builder, bs, mol, w_xc)
-    one = OneElectronGradientWorkspace(bs; nworkers = w_one)
+    solvent = _SolventGradient{T}[_SolventGradient{T}(c, bs, PotentialWorkspace(bs, length(c.q); nworkers = w_one, memory_limit_bytes = 0)) for c in pcm]
+    one = OneElectronGradientWorkspace(bs; nworkers = isempty(solvent) ? w_one : 1)
     n = bs.nao
     return GradientWorkspace{T, typeof(one), typeof(two), typeof(mol), typeof(xc)}(
-        mol, one, two, xc, T(exact_exchange(builder)), zeros(T, nat, 3), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, 2n),
+        mol, one, two, xc, T(exact_exchange(builder)), zeros(T, nat, 3), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, 2n), solvent,
     )
 end
 
@@ -118,6 +138,9 @@ function _xc_gradient_slots(slots::Tuple, bs, mol, nworkers)
     return (here, _xc_gradient_slots(Base.tail(slots), bs, mol, nworkers)...)
 end
 
+# A solvated builder around another decorator is refused under the name of that decorator's builder.
+GradientWorkspace(mol::Molecule, bs::BasisSet, builder::SolvationBuilder; kw...) = GradientWorkspace(mol, bs, builder.inner; kw...)
+
 function GradientWorkspace(::Molecule, ::BasisSet, builder::AbstractFockBuilder; kw...)
     throw(ArgumentError(@msg("gradients: the gradient supports the HFBuilder, RIBuilder and KSBuilder, not a $(nameof(typeof(builder)))")))
 end
@@ -126,6 +149,7 @@ function Base.close(ws::GradientWorkspace)
     close(ws.one)
     close(ws.two)
     _close_xc(ws.xc)
+    foreach(s -> close(s.ws), ws.solvent)
     return nothing
 end
 
@@ -177,7 +201,8 @@ end
 Overwrite `res` with the gradient (Ha/bohr, `3 × natom`) of the energy of the converged `scf`: its
 `total` and the components `nuclear`, `one_electron`, `pulay`, `two_electron` and, for a Kohn–Sham
 builder with a functional, `xc` (the basis functions and the density at fixed grid weights) and
-`xc_weight` (the Becke weights, the grid following the nuclei); the others are zero. The one-electron
+`xc_weight` (the Becke weights, the grid following the nuclei), and, for a
+run in a solvent, `solvation` (see [`solvation_gradient!`](@ref QuantumEngine.Solvation.solvation_gradient!)); the others are zero. The one-electron
 term uses the total density, the Pulay term the energy-weighted density
 `Σ_σ Σ_i n_i ε_i C_i C_iᵀ` of the stored orbital energies and occupations (so a run with a level
 shift or smearing is differentiated with the energies it stored), the two-electron term the J/K path
@@ -212,7 +237,19 @@ function gradient!(res::GradientResult{T}, ws::GradientWorkspace{T}, scf::SCFRes
     two_electron_gradient!(G, ws.two, scf, ws.a_x)
     _store!(res.total, res.components.two_electron, G)
     _xc_terms!(res, ws.xc, ws.G, scf)
+    _solvation_term!(res, ws)
     return res
+end
+
+# The solvation term at the total density.
+function _solvation_term!(res, ws::GradientWorkspace{T}) where {T}
+    fill!(res.components.solvation, zero(T))
+    isempty(ws.solvent) && return nothing
+    s = ws.solvent[1]
+    fill!(ws.G, zero(T))
+    solvation_gradient!(ws.G, s.pcm, s.bs, ws.P, ws.mol, s.ws)
+    _store!(res.total, res.components.solvation, ws.G)
+    return nothing
 end
 
 _xc_terms!(res, ::Nothing, G, scf) = nothing

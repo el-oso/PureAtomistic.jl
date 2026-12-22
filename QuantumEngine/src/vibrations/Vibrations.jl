@@ -22,10 +22,10 @@ using ..Errors: NotImplemented
 using ..Basis: BasisSet, build_basis
 using ..Integrals: Integrals, MDEngine, HessianWorkspace, ERIHessianWorkspace, eri_hessian_contract!, one_electron_hessian_contract!,
     nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!
-using ..SCF: AbstractMethod, HartreeFock, PackedJK, DirectJK, RIJ, RIK, RIJK, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
+using ..SCF: AbstractMethod, WithSolvation, HartreeFock, PackedJK, DirectJK, RIJ, RIK, RIJK, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
     resume_scf, DefaultGuess, ResponseWorkspace, response_rhs!, solve_response!, perturbed_density!, energy_weighted_derivative!
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
-using ..Gradients: _method_for
+using ..Gradients: _method_for, unsolvated
 
 include("types.jl")
 include("masses.jl")

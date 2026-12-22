@@ -22,13 +22,14 @@ using ..IO: Logger, Silent, check_outputs
 using ..System: Molecule, nalpha
 using ..Basis: BasisSet, ncart, build_basis
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!
-using ..Integrals: ERIGradientWorkspace, ERIWorkspace, MDEngine, PackedJKWorkspace, RIContext, eri_gradient_contract!,
+using ..Integrals: PotentialWorkspace, ERIGradientWorkspace, ERIWorkspace, MDEngine, PackedJKWorkspace, RIContext, eri_gradient_contract!,
     ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
 using PureXC: pt2_fractions
 using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
+using ..Solvation: CPCM, solvation_gradient!
 using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
     SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, DefaultGuess, DensityGuess, HartreeFock, KohnSham,
-    SCFOptions, SCFState, fock_builder, nspin, resume_scf, scf_from_input
+    SCFOptions, SCFState, SolvationBuilder, WithSolvation, _with_continuum, _with_resources, fock_builder, nspin, resume_scf, scf_from_input
 import ..SCF
 
 include("result.jl")
@@ -48,6 +49,9 @@ export Evaluator, gradient_from_input
 # The refusals of `gradient_from_input` for inputs whose energy it does not differentiate, repeated by the
 # input paths of `Geometry`.
 public _check_gradient_input
+
+# The evaluator of the method inside a solvation decorator, for `Vibrations`.
+public unsolvated
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

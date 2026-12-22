@@ -6,7 +6,7 @@
               nworkers = scf_options.nworkers, memory_limit_bytes = scf_options.memory_limit_bytes)
 
 The energy and nuclear gradient of `method` (a `HartreeFock`, a `KohnSham` or a `KohnShamWord` on `PackedJK`, `DirectJK`,
-`RIJ`, `RIJK` or `RIK`) in the basis set `basis_name`. `ev(mol)` returns `(E, G)`: the energy in Ha
+`RIJ`, `RIJK` or `RIK`, or one of them in a [`WithSolvation`](@ref QuantumEngine.SCF.WithSolvation)) in the basis set `basis_name`. `ev(mol)` returns `(E, G)`: the energy in Ha
 and the gradient `G` in Ha/bohr (`3 × natom`) of `mol`. Each call builds the basis set on `mol`, runs
 the SCF with `scf_options` and then [`gradient!`](@ref); the reference is restricted for a singlet and
 unrestricted otherwise. A density-fitted `method` keeps its path and relative cutoff, and its auxiliary
@@ -43,15 +43,9 @@ mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
 end
 
 _check_method(::Union{HartreeFock, KohnSham, KohnShamWord}) = nothing
+_check_method(m::WithSolvation) = _check_method(m.method)
 _check_method(m::AbstractMethod) =
     throw(NotImplemented("06-gradients §decorators", @msg("the gradient of a $(nameof(typeof(m))) method is not built")))
-
-# `o` with another worker count and memory limit; every other field is kept.
-function _with_resources(o::SCFOptions{T}, nworkers::Int, memory_limit_bytes::Int) where {T}
-    (nworkers == o.nworkers && memory_limit_bytes == o.memory_limit_bytes) && return o
-    vals = map(f -> f === :nworkers ? nworkers : f === :memory_limit_bytes ? memory_limit_bytes : getfield(o, f), fieldnames(SCFOptions{T}))
-    return SCFOptions{T}(vals...)
-end
 
 function Evaluator(
         method::AbstractMethod, basis_name::AbstractString; aux_basis::AbstractString = "def2-universal-jkfit",
@@ -67,6 +61,12 @@ function Evaluator(
     )
 end
 
+# `ev` without its solvation decorator; the two share the density of the previous call.
+unsolvated(ev::Evaluator{T, <:WithSolvation}) where {T} = Evaluator{T, typeof(ev.method.method)}(
+    ev.method.method, ev.basis_name, ev.aux_basis, ev.options, ev.nworkers, ev.memory_limit_bytes, ev.symbols, ev.charge,
+    ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations,
+)
+
 # The method of the evaluator on `mol`: the density-fitted paths on an auxiliary basis set built there.
 _jk_for(jk::Union{PackedJK, DirectJK}, ::Molecule, ::String, ::Type) = jk
 _jk_for(jk::RIJ, mol::Molecule, aux::String, ::Type{T}) where {T} = RIJ(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)
@@ -76,6 +76,7 @@ _method_for(m::HartreeFock, mol::Molecule, aux::String, ::Type{T}) where {T} = H
 _method_for(m::KohnSham, mol::Molecule, aux::String, ::Type{T}) where {T} =
     KohnSham(m.spec, _jk_for(m.jk, mol, aux, T); grid = m.grid)
 _method_for(m::KohnShamWord, mol::Molecule, aux::String, ::Type{T}) where {T} = _word_on(m, _jk_for(m.jk, mol, aux, T))
+_method_for(m::WithSolvation, mol::Molecule, aux::String, ::Type{T}) where {T} = WithSolvation(_method_for(m.method, mol, aux, T), m.options)
 # The method of `m` on the path `jk`, with its one grid or its grid per element.
 _word_on(m::KohnShamWord, jk) = isempty(m.grids) ? KohnShamWord(m.word, jk; grid = m.grid) : KohnShamWord(m.word, jk; grid = m.grids)
 
@@ -142,6 +143,7 @@ function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N,
 end
 
 _path_label(b::KSBuilder, gws::GradientWorkspace) = _path_label(b.hf, gws)
+_path_label(b::SolvationBuilder, gws::GradientWorkspace) = _path_label(b.inner, gws)
 _path_label(b::HFBuilder, ::GradientWorkspace) = b.jk isa PackedJKWorkspace ? "PackedJK" : "DirectJK"
 function _path_label(b::RIBuilder, gws::GradientWorkspace)
     scf_core = b.ctx.in_core ? "in core" : "blocked"
@@ -179,7 +181,7 @@ line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extende
 `PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
 
 The method is Hartree–Fock or a restricted or unrestricted Kohn–Sham functional of the LDA, GGA, hybrid or
-meta-GGA family, on the grid of the input's `grid_level`; the reference is that of `scf_from_input`. A
+meta-GGA family, on the grid of the input's `grid_level`, in the C-PCM solvent of the input when it asks for one; the reference is that of `scf_from_input`. A
 Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the functional's registry word, and
 its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
 for every input whose energy this gradient does not differentiate: an MP2 method, a double hybrid
@@ -232,9 +234,9 @@ end
 # either type held in a local would not be inferred.
 function _input_method(ref, jk, plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     if iszero(plan.word)
-        return _write_gradient(ref, HartreeFock(jk), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _write_gradient(ref, WithSolvation(HartreeFock(jk), plan.solvation), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end
-    method = KohnShamWord(plan.word, jk; grid = plan.grid)
+    method = WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation)
     return _write_gradient(ref, method, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
 end
 
@@ -258,6 +260,9 @@ _gradient_builder(m::HartreeFock, ref, bs, mol, Z, nworkers, memory_limit_bytes,
     fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes, max_occupied = nocc)
 _gradient_builder(m::KohnShamWord, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
     fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes, max_occupied = nocc)
+# The solvated builder wraps the one of its method; the gradient reads its continuum and not its integrals.
+_gradient_builder(m::WithSolvation, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
+    _with_continuum(m, _gradient_builder(m.method, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc), bs, mol)
 
 # One extended XYZ frame: positions in Å, the energy in eV and the forces `−G` in eV/Å.
 function _write_forces(output::AbstractString, mol::Molecule, energy::Real, G::AbstractMatrix)

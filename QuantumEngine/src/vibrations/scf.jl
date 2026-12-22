@@ -239,3 +239,10 @@ function _energy_gradient(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult) wh
         close(gws)
     end
 end
+
+# The Hessian of a solvated energy is not built; an evaluator with the inert solvation model is that of its method.
+function hessian(ev::Evaluator{T, <:WithSolvation}, mol::Molecule; response_tol::Real = 1.0e-8, dipole::Bool = true) where {T}
+    ev.method.options.model === :none ||
+        throw(NotImplemented("11-solvation §Hessian", "the Hessian of a method in a solvent is not built"))
+    return hessian(unsolvated(ev), mol; response_tol, dipole)
+end

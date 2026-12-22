@@ -2,9 +2,9 @@
     GRADIENT_COMPONENTS
 
 The names of the terms of a [`GradientResult`](@ref), in the order of its `components`:
-`(:nuclear, :one_electron, :pulay, :two_electron, :xc, :xc_weight)`.
+`(:nuclear, :one_electron, :pulay, :two_electron, :xc, :xc_weight, :solvation)`.
 """
-const GRADIENT_COMPONENTS = (:nuclear, :one_electron, :pulay, :two_electron, :xc, :xc_weight)
+const GRADIENT_COMPONENTS = (:nuclear, :one_electron, :pulay, :two_electron, :xc, :xc_weight, :solvation)
 
 """
     GradientResult{T<:AbstractFloat, C<:NamedTuple}(total, components)
