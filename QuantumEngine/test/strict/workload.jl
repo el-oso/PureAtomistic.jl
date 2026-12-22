@@ -3666,6 +3666,10 @@ function workload_solvation()
             for a in (identity, A -> view(A, axes(A)...))
                 P, F = a(ones(T, bs.nao, bs.nao)), a(zeros(T, bs.nao, bs.nao))
                 Sol.solvation_fock!(F, pcm, bs, P, mol, ws)
+                for in_core in (0, 10^7)
+                    stacks = Sol.solvation_workspace(pcm, bs; memory_limit_bytes = in_core, nblock = 2)
+                    Sol.solvation_response!(zeros(T, bs.nao, bs.nao, 3), pcm, bs, ones(T, bs.nao, bs.nao, 3), stacks, zeros(T, length(pcm.q), 3))
+                end
                 Sol.solvation_gradient!(a(zeros(T, 3, 3)), pcm, bs, P, mol, ws)
             end
         end

@@ -66,14 +66,23 @@ residual of the charge equations at a fixed density and fixed charges, the solve
   (`solvation_response!`). It is symmetric, as the conjugate-gradient solver needs.
 
 The surface points move with their atoms. The derivatives of the matrix elements and of the switching function are
-PureTaylor series. When the integrals at the points do not fit the memory limit of the run, the Hessian computes them on one thread in
-every use, which is slow for a large molecule: raise the limit. Use `switching = :iswig` for frequencies: in the hard cavity the Hessian, like the gradient, is that
+PureTaylor series. When the integrals at the points do not fit the memory limit of the run, the Hessian computes them again in each
+use, once for as many first-order densities as fit the limit.
+
+Use `switching = :iswig` for frequencies: in the hard cavity the Hessian, like the gradient, is that
 of a fixed set of points and does not know that a point can appear or vanish. A point leaves the smooth cavity when its
 switching function falls below 1e-8; on H2, at the distance where two of the 96 points leave, the solvent's part of the
 Hessian at a fixed density changes by 3e-8 of its 5e-3 Ha/bohr² (item "solvation hessian: a point leaves").
 
 A solvent does not change the masses: `Vibrations.analyze` takes those of the most abundant isotopes by default, and an
 input run (`freq_from_input`) the standard atomic weights, as the oracle does (`average_masses = true`).
+
+The memory limit of a run (`memory_limit_bytes`) is not the peak of its process. In a Hessian it bounds, each on its own,
+the integrals kept at the surface points, or the buffers of one pass over them, the block of perturbed matrices and the
+buffers of the response equations; with the first-order densities, the Hessian's own arrays reach up to about three times the
+limit (`Vibrations.hessian`). Outside it are the factor of `A` and the derivatives of the potential and of the charges, `n² + 9N n`
+numbers for `n` points and `N` atoms: 28 MB and 4 MB for tetraglycine in the smooth cavity (1881 points, 31 atoms); and the
+integration grid, the compiled code and Julia's own memory.
 
 The atomic polar tensor and the infrared intensities are those of the dipole of the solute alone, in the density the
 solvent has polarized: the dipole of the surface charges is not in them.

@@ -10,8 +10,8 @@
     SolvationDerivatives{T}
     SolvationDerivatives(pcm::CPCM{T}, bs::BasisSet{T}, P::AbstractMatrix, mol::Molecule{Float64}, ws::PotentialWorkspace{T}; nworkers = 1)
 
-The surface charges `q` of `pcm` in the potential of `mol` and the total density matrix `P`, and their derivatives
-`dq` (`npoints × 3natom`) along the nuclear coordinates at the fixed `P`, for [`solvation_hessian!`](@ref) and
+The surface charges `q` of `pcm` in the potential of `mol` and the total density matrix `P`, and the negative of their
+derivatives along the nuclear coordinates at the fixed `P`, `minus_dq` (`npoints × 3natom`), for [`solvation_hessian!`](@ref) and
 [`solvation_fock_derivative!`](@ref). `mol` is the molecule the cavity was built for and `ws` the
 [`solvation_workspace`](@ref) of `pcm` and `bs`. The derivatives of the integrals run on `nworkers` threads, which are
 kept until `close`. Throws the errors of [`solvation_gradient!`](@ref) and of
@@ -23,7 +23,7 @@ struct SolvationDerivatives{T <: AbstractFloat}
     ws::PotentialWorkspace{T}
     dws::PotentialDerivativeWorkspace{T}
     q::Vector{T}
-    dq::Matrix{T}
+    minus_dq::Matrix{T}
     relaxation::Matrix{T}           # w^x·q^y
     work::Vector{T}
     dΛ::Vector{SVector{3, T}}       # of one point: the derivatives of the logarithm of its switching function
@@ -54,7 +54,11 @@ function SolvationDerivatives(
     _surface_derivative!(w, pcm, mol)
     dq = copy(w)
     _solve_block!(dq, pcm)
-    return SolvationDerivatives{T}(pcm, mol, ws, dws, copy(pcm.q), dq, transpose(w) * dq, zeros(T, n), zeros(SVector{3, T}, nat))
+    relaxation = transpose(w) * dq
+    for i in eachindex(dq)
+        dq[i] = -dq[i]
+    end
+    return SolvationDerivatives{T}(pcm, mol, ws, dws, copy(pcm.q), dq, relaxation, zeros(T, n), zeros(SVector{3, T}, nat))
 end
 
 """
@@ -65,7 +69,7 @@ Free the threads of `sd`; [`solvation_fock_derivative!`](@ref) still works.
 Base.close(sd::SolvationDerivatives) = close(sd.dws)
 
 # `−f A⁻¹ w` into `w`, column by column.
-function _solve_block!(w::Matrix{T}, pcm::CPCM{T}) where {T}
+function _solve_block!(w::AbstractMatrix{T}, pcm::CPCM{T}) where {T}
     isempty(w) && return w
     for i in eachindex(w)
         w[i] *= -pcm.f
@@ -247,15 +251,10 @@ Add to `F[:, :, j]` the derivative of the solvent's matrix of [`solvation_fock!`
 `coords[j]` at the fixed density matrix of `sd`. The basis functions and the points move with their atoms, and the
 surface charges follow. Throws a `DimensionMismatch` for an `F` that is not `nao × nao × length(coords)`.
 """
-function solvation_fock_derivative!(F::AbstractArray{<:Any, 3}, sd::SolvationDerivatives{T}, bs::BasisSet{T}; coords::UnitRange{Int} = 1:size(sd.dq, 2)) where {T}
+function solvation_fock_derivative!(F::AbstractArray{<:Any, 3}, sd::SolvationDerivatives{T}, bs::BasisSet{T}; coords::UnitRange{Int} = 1:size(sd.minus_dq, 2)) where {T}
     _negate!(sd.work, sd.q)
     potential_fock_derivative!(F, bs, sd.work, sd.dws; coords)
     isempty(sd.q) && return F
-    for (j, x) in zip(axes(F, 3), coords)
-        for i in eachindex(sd.work)
-            sd.work[i] = -sd.dq[i, x]
-        end
-        potential_fock!(view(F, :, :, j), bs, sd.work, sd.pcm.cavity.points, sd.ws)
-    end
+    potential_fock!(F, bs, view(sd.minus_dq, :, coords), sd.pcm.cavity.points, sd.ws)
     return F
 end

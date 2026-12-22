@@ -219,13 +219,17 @@ function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::
     _response_jk!(rws, b.inner, m)
     isempty(b.pcm) && return nothing
     nd = m ÷ N
-    P, D = b.P, rws.D
-    for k in 1:nd
-        fill!(P, zero(T))
-        for σ in 1:N, j in axes(P, 2), i in axes(P, 1)
-            P[i, j] += D[i, j, _slot(σ, k, nd)]
+    P, D = b.stack, rws.D
+    for start in 0:size(P, 3):(nd - 1)
+        block = 1:min(size(P, 3), nd - start)
+        for k in block, j in axes(P, 2), i in axes(P, 1)
+            P[i, j, k] = D[i, j, start + k]
+            for σ in 2:N
+                P[i, j, k] += D[i, j, _slot(σ, start + k, nd)]
+            end
         end
-        solvation_response!(view(rws.J, :, :, k), b.pcm[1], b.bs, P, b.ws[1])
+        J = view(rws.J, :, :, start .+ block)
+        solvation_response!(J, b.pcm[1], b.bs, view(P, :, :, block), b.ws[1], view(b.charges, :, block))
     end
     return nothing
 end

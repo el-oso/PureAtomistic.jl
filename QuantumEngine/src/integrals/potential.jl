@@ -6,21 +6,22 @@
 # charges once per primitive pair, and the field and the gradient read R one order up.
 
 # The scratch of one chunk: the Hermite Coulomb table `R` of one point and its Boys values, the table
-# `W` summed over points, the coefficients `c` (`ntuv × ncomponents`), the density in Hermite form `D`
+# `W` summed over points for each set of charges, the coefficients `c` (`ntuv × ncomponents`), each density in Hermite form `D`
 # and its three ket derivatives `dD`, and the block of one shell pair at every point.
 struct _PotentialScratch{T}
     R::Vector{T}
     Fm::Vector{T}
-    W::Vector{T}
+    W::Matrix{T}
     c::Matrix{T}
-    D::Vector{T}
+    D::Matrix{T}
     dD::Matrix{T}
     block::Matrix{T}
 end
 
 # Everything the chunks of a `PotentialWorkspace` read and write; it holds no worker pool, so the
 # pool, which keeps the last job, does not keep its workspace reachable. Matrices are packed: entry
-# `(μ, ν)`, `μ ≥ ν`, at `μ(μ − 1)/2 + ν`. `p` holds `P_μν + P_νμ`, and `P_μμ` on the diagonal.
+# `(μ, ν)`, `μ ≥ ν`, at `μ(μ − 1)/2 + ν`. The columns of `p`, `v`, `q` and `f` are the densities, potentials, charges and
+# Fock matrices of one pass, `count[]` of them. `p` holds `P_μν + P_νμ`, and `P_μμ` on the diagonal.
 struct _PotentialJob{T}
     bs::BasisSet{T}
     pairs::ShellPairData{T}
@@ -28,10 +29,11 @@ struct _PotentialJob{T}
     raised::Vector{NTuple{3, Int}}  # the slots of (t + 1, u, v), (t, u + 1, v) and (t, u, v + 1)
     points::Matrix{T}               # 3 × npoints
     M::Matrix{T}                    # the packed matrix of each point in core, else 0 × 0
-    p::Vector{T}
-    q::Vector{T}
-    v::Vector{T}
-    f::Vector{T}
+    p::Matrix{T}
+    q::Matrix{T}
+    v::Matrix{T}
+    f::Matrix{T}
+    count::Base.RefValue{Int}
     E::Matrix{T}                    # 3 × npoints
     pairgrad::Matrix{T}             # 6 × npairs: the derivatives along the two centers of each shell pair
     scratch::Vector{_PotentialScratch{T}}
@@ -45,22 +47,26 @@ const _POTENTIAL_GRADIENT = 5
 
 """
     PotentialWorkspace{T}
-    PotentialWorkspace(bs::BasisSet{T}, npoints; nworkers = 1, memory_limit_bytes = 512_000_000)
+    PotentialWorkspace(bs::BasisSet{T}, npoints; nworkers = 1, memory_limit_bytes = 512_000_000, nblock = 1)
 
 The workspace of [`potential!`](@ref), [`potential_fock!`](@ref), [`field!`](@ref) and
 [`potential_gradient!`](@ref) on the basis set `bs` and `npoints` points.
 
 When the integrals `⟨μ|1/|r − s_i||ν⟩` of every point, `nao(nao + 1)/2 × npoints` numbers, fit
 `memory_limit_bytes`, they are computed once for a set of points (`in_core` is `true`), and
-`potential!` and `potential_fock!` are matrix–vector products. They are computed again when a call
+`potential!` and `potential_fock!` are matrix products. They are computed again when a call
 gives other points. Above the limit each call computes the integrals it needs and stores none.
+
+`nblock` is the number of densities, or of sets of charges, that one pass over the integrals takes: `potential!` and
+`potential_fock!` of a stack run in passes of `nblock`. The vectors of a pass take `2 nblock (nao(nao + 1)/2 + npoints)` numbers, and each
+worker two more of the Hermite functions of a shell pair per density.
 
 With `nworkers > 1` the integrals run on `nworkers` chunks: `nworkers − 1` worker tasks, each of which
 keeps a thread until `close(ws)`, and the calling task. Every result is `==` to the serial one. After
 `close`, `potential!` and `potential_fock!` still work on integrals that are in core for the points
 given; every call that computes integrals throws.
 
-Throws an `ArgumentError` for a shell with `l > 5`, a negative `npoints`, and an `nworkers` below 1 or
+Throws an `ArgumentError` for a shell with `l > 5`, a negative `npoints`, an `nblock` below 1, and an `nworkers` below 1 or
 above the threads that are free.
 """
 struct PotentialWorkspace{T <: AbstractFloat}
@@ -71,10 +77,11 @@ struct PotentialWorkspace{T <: AbstractFloat}
     workers::Union{Nothing, ChunkWorkers{_PotentialJob{T}}}
 end
 
-function PotentialWorkspace(bs::BasisSet{T}, npoints::Integer; nworkers::Int = 1, memory_limit_bytes::Int = 512_000_000) where {T <: AbstractFloat}
+function PotentialWorkspace(bs::BasisSet{T}, npoints::Integer; nworkers::Int = 1, memory_limit_bytes::Int = 512_000_000, nblock::Int = 1) where {T <: AbstractFloat}
     lmax = _check_lmax(bs)
     npoints >= 0 || throw(ArgumentError(@msg("integrals: PotentialWorkspace needs npoints ≥ 0, got $(npoints)")))
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
+    nblock >= 1 || throw(ArgumentError(@msg("integrals: nblock must be ≥ 1, got $(nblock)")))
     n = Int(npoints)
     npacked = bs.nao * (bs.nao + 1) ÷ 2
     in_core = npacked * n * sizeof(T) <= memory_limit_bytes
@@ -85,13 +92,14 @@ function PotentialWorkspace(bs::BasisSet{T}, npoints::Integer; nworkers::Int = 1
     nc = ncart(lmax)^2
     scratch = [
         _PotentialScratch{T}(
-            zeros(T, hermite_R_length(L)), zeros(T, L + 1), zeros(T, length(tuv)), zeros(T, length(tuv), nc),
-            zeros(T, length(tuv)), zeros(T, length(tuv), 3), zeros(T, in_core ? nc : 0, in_core ? n : 0),
+            zeros(T, hermite_R_length(L)), zeros(T, L + 1), zeros(T, length(tuv), nblock), zeros(T, length(tuv), nc),
+            zeros(T, length(tuv), nblock), zeros(T, length(tuv), 3), zeros(T, in_core ? nc : 0, in_core ? n : 0),
         ) for _ in 1:nworkers
     ]
     job = _PotentialJob{T}(
         bs, ShellPairData(bs; deriv_order = 1), tuv, raised, zeros(T, 3, n),
-        Matrix{T}(undef, in_core ? npacked : 0, in_core ? n : 0), zeros(T, npacked), zeros(T, n), zeros(T, n), zeros(T, npacked),
+        Matrix{T}(undef, in_core ? npacked : 0, in_core ? n : 0), zeros(T, npacked, nblock), zeros(T, n, nblock), zeros(T, n, nblock),
+        zeros(T, npacked, nblock), Ref(1),
         zeros(T, 3, n), zeros(T, 6, length(shell_pairs(bs))), scratch,
     )
     workers = nworkers == 1 ? nothing : ChunkWorkers{_PotentialJob{T}}(nworkers)
@@ -202,17 +210,15 @@ end
 
 # The packed sums `P_μν + P_νμ` (and `P_μμ`) of `P`, whose contraction with a packed symmetric matrix
 # is the trace of the product.
-function _pack_density!(job, P::AbstractMatrix)
-    T = eltype(job.p)
-    nao = job.bs.nao
+function _pack_density!(p::AbstractVector{T}, P::AbstractMatrix, nao::Int) where {T}
     _check_potential_matrix(P, "P", nao)
     o1, o2 = firstindex(P, 1) - 1, firstindex(P, 2) - 1
     k = 0
     for μ in 1:nao
         for ν in 1:(μ - 1)
-            job.p[k + ν] = T(P[o1 + μ, o2 + ν]) + T(P[o1 + ν, o2 + μ])
+            p[k + ν] = T(P[o1 + μ, o2 + ν]) + T(P[o1 + ν, o2 + μ])
         end
-        job.p[k + μ] = T(P[o1 + μ, o2 + μ])
+        p[k + μ] = T(P[o1 + μ, o2 + μ])
         k += μ
     end
     return nothing
@@ -230,17 +236,53 @@ Throws a `DimensionMismatch` for an array of another size than `ws` was built fo
 """
 function potential!(v::AbstractVector, bs::BasisSet{T}, P::AbstractMatrix, points::AbstractMatrix, ws::PotentialWorkspace{T}) where {T <: AbstractFloat}
     job = ws.job
-    _check_point_vector(v, "v", length(job.v))
+    _check_point_vector(v, "v", size(job.v, 1))
     _set_points!(ws, bs, points)
-    _pack_density!(job, P)
+    _pack_density!(view(job.p, :, 1), P, bs.nao)
+    _potential_pass!(ws, 1)
+    _copy_values!(v, view(job.v, :, 1))
+    return v
+end
+
+# The potentials of the first `nd` packed densities.
+function _potential_pass!(ws::PotentialWorkspace, nd::Int)
+    job = ws.job
+    job.count[] = nd
     if ws.in_core
         _fill_core!(ws)
-        mul!(job.v, transpose(job.M), job.p)
+        # One column goes to the matrix–vector product.
+        nd == 1 ? mul!(view(job.v, :, 1), transpose(job.M), view(job.p, :, 1)) :
+            mul!(view(job.v, :, 1:nd), transpose(job.M), view(job.p, :, 1:nd))
     else
         _run_potential!(ws, _POTENTIAL_V)
     end
-    _copy_values!(v, job.v)
-    return v
+    return nothing
+end
+
+"""
+    potential!(V::AbstractMatrix, bs::BasisSet, P::AbstractArray{<:Any,3}, points::AbstractMatrix, ws::PotentialWorkspace) -> V
+
+The potentials of the density matrices `P[:, :, k]` in the columns of `V`, in passes over the integrals of `ws`'s `nblock`
+densities. Errors as for the method of one density, and a `DimensionMismatch` for another number of columns.
+"""
+function potential!(V::AbstractMatrix, bs::BasisSet{T}, P::AbstractArray{<:Any, 3}, points::AbstractMatrix, ws::PotentialWorkspace{T}) where {T <: AbstractFloat}
+    job = ws.job
+    n, m = size(job.v)
+    size(V) == (n, size(P, 3)) ||
+        throw(DimensionMismatch(@msg("integrals: V is $(size(V, 1))×$(size(V, 2)), $(size(P, 3)) densities at $(n) points need $(n)×$(size(P, 3))")))
+    _set_points!(ws, bs, points)
+    oV, oP = firstindex(V, 2) - 1, firstindex(P, 3) - 1
+    for start in 0:m:(size(P, 3) - 1)
+        nd = min(m, size(P, 3) - start)
+        for k in 1:nd
+            _pack_density!(view(job.p, :, k), view(P, :, :, oP + start + k), bs.nao)
+        end
+        _potential_pass!(ws, nd)
+        for k in 1:nd
+            _copy_values!(view(V, :, oV + start + k), view(job.v, :, k))
+        end
+    end
+    return V
 end
 
 """
@@ -253,24 +295,64 @@ function potential_fock!(F::AbstractMatrix, bs::BasisSet{T}, q::AbstractVector, 
     job = ws.job
     nao = bs.nao
     _check_potential_matrix(F, "F", nao)
-    _check_point_vector(q, "q", length(job.q))
+    _check_point_vector(q, "q", size(job.q, 1))
     _set_points!(ws, bs, points)
-    _copy_values!(job.q, q)
+    _copy_values!(view(job.q, :, 1), q)
+    _fock_pass!(ws, 1)
+    _add_packed!(F, view(job.f, :, 1), nao)
+    return F
+end
+
+# The packed matrices of the first `nd` sets of charges.
+function _fock_pass!(ws::PotentialWorkspace, nd::Int)
+    job = ws.job
+    job.count[] = nd
     if ws.in_core
         _fill_core!(ws)
-        mul!(job.f, job.M, job.q)
+        nd == 1 ? mul!(view(job.f, :, 1), job.M, view(job.q, :, 1)) :
+            mul!(view(job.f, :, 1:nd), job.M, view(job.q, :, 1:nd))
     else
         _run_potential!(ws, _POTENTIAL_F)
     end
+    return nothing
+end
+
+function _add_packed!(F::AbstractMatrix, f::AbstractVector, nao::Int)
     o1, o2 = firstindex(F, 1) - 1, firstindex(F, 2) - 1
     k = 0
     for μ in 1:nao
         for ν in 1:(μ - 1)
-            F[o1 + μ, o2 + ν] += job.f[k + ν]
-            F[o1 + ν, o2 + μ] += job.f[k + ν]
+            F[o1 + μ, o2 + ν] += f[k + ν]
+            F[o1 + ν, o2 + μ] += f[k + ν]
         end
-        F[o1 + μ, o2 + μ] += job.f[k + μ]
+        F[o1 + μ, o2 + μ] += f[k + μ]
         k += μ
+    end
+    return nothing
+end
+
+"""
+    potential_fock!(F::AbstractArray{<:Any,3}, bs::BasisSet, Q::AbstractMatrix, points::AbstractMatrix, ws::PotentialWorkspace) -> F
+
+Add the matrix of the charges `Q[:, k]` to `F[:, :, k]`, in passes over the integrals of `ws`'s `nblock` sets of charges.
+Errors as for the method of one set, and a `DimensionMismatch` for another number of matrices.
+"""
+function potential_fock!(F::AbstractArray{<:Any, 3}, bs::BasisSet{T}, Q::AbstractMatrix, points::AbstractMatrix, ws::PotentialWorkspace{T}) where {T <: AbstractFloat}
+    job = ws.job
+    n, m = size(job.q)
+    size(Q, 1) == n && size(F) == (bs.nao, bs.nao, size(Q, 2)) ||
+        throw(DimensionMismatch(@msg("integrals: $(size(F, 3)) matrices of $(size(F, 1))×$(size(F, 2)) for $(size(Q, 2)) sets of $(size(Q, 1)) charges; the workspace takes $(bs.nao) functions and $(n) points")))
+    _set_points!(ws, bs, points)
+    oF, oQ = firstindex(F, 3) - 1, firstindex(Q, 2) - 1
+    for start in 0:m:(size(Q, 2) - 1)
+        nd = min(m, size(Q, 2) - start)
+        for k in 1:nd
+            _copy_values!(view(job.q, :, k), view(Q, :, oQ + start + k))
+        end
+        _fock_pass!(ws, nd)
+        for k in 1:nd
+            _add_packed!(view(F, :, :, oF + start + k), view(job.f, :, k), bs.nao)
+        end
     end
     return F
 end
@@ -287,7 +369,8 @@ function field!(E::AbstractMatrix, bs::BasisSet{T}, P::AbstractMatrix, points::A
     size(E) == size(job.E) ||
         throw(DimensionMismatch(@msg("integrals: E is $(size(E, 1))×$(size(E, 2)), the workspace takes 3×$(size(job.E, 2))")))
     _set_points!(ws, bs, points)
-    _pack_density!(job, P)
+    _pack_density!(view(job.p, :, 1), P, bs.nao)
+    job.count[] = 1
     _run_potential!(ws, _POTENTIAL_FIELD)
     _copy_values!(E, job.E)
     return E
@@ -311,10 +394,11 @@ function potential_gradient!(
     end
     size(G, 2) == 3 && size(G, 1) >= natom ||
         throw(DimensionMismatch(@msg("integrals: G is $(size(G, 1))×$(size(G, 2)), the basis needs $(natom)×3")))
-    _check_point_vector(q, "q", length(job.q))
+    _check_point_vector(q, "q", size(job.q, 1))
     _set_points!(ws, bs, points)
-    _pack_density!(job, P)
-    _copy_values!(job.q, q)
+    _pack_density!(view(job.p, :, 1), P, bs.nao)
+    job.count[] = 1
+    _copy_values!(view(job.q, :, 1), q)
     _run_potential!(ws, _POTENTIAL_GRADIENT)
     o1, o2 = firstindex(G, 1) - 1, firstindex(G, 2) - 1
     for (n, (i, j)) in enumerate(shell_pairs(bs))
@@ -335,7 +419,7 @@ function chunk!(job::_PotentialJob, phase::Int, c::Int)
     if phase == _POTENTIAL_V || phase == _POTENTIAL_FIELD
         mine = c:w:size(job.points, 2)
         if phase == _POTENTIAL_V
-            fill!(view(job.v, mine), zero(eltype(job.v)))
+            fill!(view(job.v, mine, 1:job.count[]), zero(eltype(job.v)))
         else
             fill!(view(job.E, :, mine), zero(eltype(job.E)))
         end
@@ -411,20 +495,20 @@ function _coefficients!(job::_PotentialJob{T}, s::_PotentialScratch{T}, sa, sb, 
     return nothing
 end
 
-# `D_tuv = Σ_ab p_ab c^ab_tuv`: the density of one primitive pair in Hermite functions. Returns the
+# `D_tuv = Σ_ab p_ab c^ab_tuv`: each density of one primitive pair in Hermite functions. Returns the
 # number of its coefficients.
 function _hermite_density!(job::_PotentialJob{T}, s::_PotentialScratch{T}, sa, sb, k::Int, same::Bool) where {T}
     _coefficients!(job, s, sa, sb, k)
     nL = _hermite_level(sa.l + sb.l + 1)
-    for h in 1:nL
-        s.D[h] = zero(T)
-    end
     na = ncart(sa.l)
-    for ib in 1:ncart(sb.l), ia in (same ? ib : 1):na
-        x = job.p[_packed(sa.ao_offset + ia, sb.ao_offset + ib)]
+    for b in 1:job.count[], h in 1:nL
+        s.D[h, b] = zero(T)
+    end
+    for b in 1:job.count[], ib in 1:ncart(sb.l), ia in (same ? ib : 1):na
+        x = job.p[_packed(sa.ao_offset + ia, sb.ao_offset + ib), b]
         ab = (ib - 1) * na + ia
         for h in 1:nL
-            s.D[h] += x * s.c[h, ab]
+            s.D[h, b] += x * s.c[h, ab]
         end
     end
     return nL
@@ -432,6 +516,7 @@ end
 
 function _potential_pair!(job::_PotentialJob{T}, s::_PotentialScratch{T}, i::Int, j::Int, mine) where {T}
     sa, sb = job.bs.shells[i], job.bs.shells[j]
+    nd = job.count[]
     for k in job.pairs.prim_range[pair_index(i, j)]
         nL = _hermite_density!(job, s, sa, sb, k, i == j)
         p, P = job.pairs.zeta[k], job.pairs.P[k]
@@ -442,20 +527,28 @@ function _potential_pair!(job::_PotentialJob{T}, s::_PotentialScratch{T}, i::Int
                 x += s.D[h] * s.R[h]
             end
             job.v[n] += x
+            for b in 2:nd
+                x = zero(T)
+                for h in 1:nL
+                    x += s.D[h, b] * s.R[h]
+                end
+                job.v[n, b] += x
+            end
         end
     end
     return nothing
 end
 
 # `Σ_tuv D_tuv R_{tuv + 1_k}` for the three axes `k`, from the table `R` of order `L + 1`: the
-# derivative of `Σ_tuv D_tuv R_tuv(p, P − s)` along `P`.
-function _shifted_sums(job::_PotentialJob{T}, s::_PotentialScratch{T}, R::Vector{T}, nL::Int) where {T}
+# derivative of `Σ_tuv D_tuv R_tuv(p, P − s)` along `P`, for the first density.
+@inline function _shifted_sums(job::_PotentialJob{T}, s::_PotentialScratch{T}, R::AbstractArray{T}, nL::Int) where {T}
+    D = view(s.D, 1:nL, 1)
     x = y = z = zero(T)
-    for h in 1:nL
+    for h in eachindex(D)
         hx, hy, hz = job.raised[h]
-        x += s.D[h] * R[hx]
-        y += s.D[h] * R[hy]
-        z += s.D[h] * R[hz]
+        x += D[h] * R[hx]
+        y += D[h] * R[hy]
+        z += D[h] * R[hz]
     end
     return SVector{3, T}(x, y, z)
 end
@@ -504,17 +597,21 @@ function _fill_pair!(job::_PotentialJob{T}, s::_PotentialScratch{T}, i::Int, j::
     return nothing
 end
 
-# `W_tuv = Σ_n q_n R_tuv(p, P − s_n)` for `t + u + v ≤ L`. Returns the number of its entries.
+# `W_tuv = Σ_n q_n R_tuv(p, P − s_n)` for `t + u + v ≤ L` and each set of charges. Returns the number of its entries.
 function _summed_R!(job::_PotentialJob{T}, s::_PotentialScratch{T}, L::Int, k::Int) where {T}
+    nd = job.count[]
     nL = _hermite_level(L + 1)
     p, P = job.pairs.zeta[k], job.pairs.P[k]
-    for h in 1:nL
-        s.W[h] = zero(T)
+    for b in 1:nd, h in 1:nL
+        s.W[h, b] = zero(T)
     end
     for n in axes(job.points, 2)
         _point_R!(s, L, p, P - _job_point(job, n))
-        for h in 1:nL
-            s.W[h] += job.q[n] * s.R[h]
+        for b in 1:nd
+            q = job.q[n, b]
+            for h in 1:nL
+                s.W[h, b] += q * s.R[h]
+            end
         end
     end
     return nL
@@ -524,18 +621,22 @@ function _fock_pair!(job::_PotentialJob{T}, s::_PotentialScratch{T}, i::Int, j::
     sa, sb = job.bs.shells[i], job.bs.shells[j]
     na = ncart(sa.l)
     for ib in 1:ncart(sb.l), ia in (i == j ? ib : 1):na
-        job.f[_packed(sa.ao_offset + ia, sb.ao_offset + ib)] = zero(T)
+        for b in 1:job.count[]
+            job.f[_packed(sa.ao_offset + ia, sb.ao_offset + ib), b] = zero(T)
+        end
     end
     for k in job.pairs.prim_range[pair_index(i, j)]
         _coefficients!(job, s, sa, sb, k)
         nL = _summed_R!(job, s, sa.l + sb.l, k)
         for ib in 1:ncart(sb.l), ia in (i == j ? ib : 1):na
             ab = (ib - 1) * na + ia
-            x = zero(T)
-            for h in 1:nL
-                x += s.c[h, ab] * s.W[h]
+            for b in 1:job.count[]
+                x = zero(T)
+                for h in 1:nL
+                    x += s.c[h, ab] * s.W[h, b]
+                end
+                job.f[_packed(sa.ao_offset + ia, sb.ao_offset + ib), b] += x
             end
-            job.f[_packed(sa.ao_offset + ia, sb.ao_offset + ib)] += x
         end
     end
     return nothing
@@ -555,7 +656,7 @@ function _ket_density!(job::_PotentialJob{T}, s::_PotentialScratch{T}, sa, sb, k
     for ib in 1:ncart(lb), ia in (same ? ib : 1):ncart(la)
         a, b = cartesian_component(la, ia), cartesian_component(lb, ib)
         μ, ν = sa.ao_offset + ia, sb.ao_offset + ib
-        x = pref * pairs.comp_scale[μ] * pairs.comp_scale[ν] * job.p[_packed(μ, ν)]
+        x = pref * pairs.comp_scale[μ] * pairs.comp_scale[ν] * job.p[_packed(μ, ν), 1]
         for h in 1:nL1
             ex, dx = _ket_axis(pairs, k, la, lb, 1, a[1], b[1], job.tuv[h][1], b2)
             ey, dy = _ket_axis(pairs, k, la, lb, 2, a[2], b[2], job.tuv[h][2], b2)

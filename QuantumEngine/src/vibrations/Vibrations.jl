@@ -29,7 +29,7 @@ using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, SolvationBuilder, XCTerm
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _method_for
-using ..SCF: _serial_continuum, _solvation_derivatives
+using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives
 using ..Solvation: solvation_hessian!, solvation_fock_derivative!
 using ..Geometry: Geometry, Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
 using ..Input: Input

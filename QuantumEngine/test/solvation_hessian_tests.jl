@@ -220,7 +220,7 @@ end
         @test maximum(abs, hr.hessian - gas.hessian) > 1.0e-3
         @test thin.hessian ≈ gas.hessian atol = 1.0e-10
         # The integrals at the points computed in each use, and on two threads.
-        for (memory_limit_bytes, nworkers) in ((30_000, 1), (30_000, 2), (2^30, 2))
+        for (memory_limit_bytes, nworkers) in ((30_000, 1), (30_000, 4), (2^30, 4))
             nworkers <= Threads.nthreads(:default) || continue
             ev = Evaluator(WithSolvation(HartreeFock(PackedJK()), options(; switching)), "sto-3g"; scf_options = SCFOptions(; energy_tol = 1.0e-12, max_iterations = 200), memory_limit_bytes, nworkers)
             @test hessian(ev, mol).hessian ≈ hr.hessian atol = 1.0e-8
@@ -241,10 +241,19 @@ end
 
 @testitem "solvation hessian: ks" tags = [:checks] setup = [Fixtures, FDHessian, SolvatedGradients, SolvatedHessians] begin
     using .SolvatedGradients: options
-    using QuantumEngine.SCF: KohnSham, PackedJK
+    using QuantumEngine.SCF: KohnSham, PackedJK, WithSolvation, SCFOptions
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.Vibrations: hessian
     using QuantumEngine.DFT: resolve_functional, grid_level_spec
     lda = KohnSham(resolve_functional(Val(:lda)), PackedJK(); grid = grid_level_spec(1))
-    SolvatedHessians.check(Fixtures.water_rhf_sto3g_min(), options(; switching = :iswig); method = lda)
+    mol, o = Fixtures.water_rhf_sto3g_min(), options(; switching = :iswig)
+    hr = SolvatedHessians.check(mol, o; method = lda)
+    # The integrals at the points kept and computed in each use, on four workers.
+    for memory_limit_bytes in (30_000, 2^30)
+        Threads.nthreads(:default) >= 4 || continue
+        ev = Evaluator(WithSolvation(lda, o), "sto-3g"; scf_options = SCFOptions(; energy_tol = 1.0e-12, max_iterations = 200), memory_limit_bytes, nworkers = 4)
+        @test hessian(ev, mol).hessian ≈ hr.hessian atol = 1.0e-8
+    end
 end
 
 # The response operator with a solvent is symmetric, as the conjugate-gradient solver needs, and is the change of the
@@ -329,6 +338,14 @@ end
     end
     println("solvation freq: input, oracle ", captured, ", found ", found)
     @test all(abs.(found - captured) .< 1)
+    # At the minimum of the solvated energy.
+    r = mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        write(path, "run optfreq\nbasis sto-3g\nmethod rhf\nsolvation pcm\npcm_switching iswig\ngeometry bohr\nH 0 0 0\nH 0 0 1.5\nend\n")
+        freq_from_input(path)
+    end
+    @test maximum(abs, r.hessian.gradient) < 5.0e-4
+    @test only(r.analysis.frequencies_cm) > 1000
 end
 
 @testitem "solvation hessian: transition state from an input" tags = [:checks] begin
@@ -339,5 +356,43 @@ end
         wet, dry = run("wet.inp", "solvation pcm\npcm_switching iswig\n"), run("dry.inp", "")
         @test wet.converged && dry.converged
         @test wet.energy < dry.energy - 1.0e-5
+    end
+end
+
+# Above the memory limit one pass over the integrals takes as many densities as fit it, on up to four workers.
+@testitem "solvation hessian: memory limit" setup = [Fixtures, SolvatedRuns] begin
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK, WithSolvation, SCFState, resume_scf, SCFOptions,
+        ResponseWorkspace, response_apply!, _response_continuum, _close_continuum
+    using .SolvatedRuns: pcm
+    using Random: Xoshiro
+    symmetric(rng, n) = (A = randn(rng, n, n, 9); A + permutedims(A, (2, 1, 3)))
+    function apply(ref, mol, limit, nworkers)
+        bs = build_basis(mol, "sto-3g")
+        n, N = bs.nao, ref isa RestrictedReference ? 1 : 2
+        rng = Xoshiro(2)
+        st = SCFState(ref, mol, bs, WithSolvation(HartreeFock(PackedJK()), pcm()); options = SCFOptions(; memory_limit_bytes = limit))
+        scf = resume_scf(st)
+        close(st)
+        b, = _response_continuum(st.builder, 9, nworkers, limit)
+        rws = ResponseWorkspace(scf, b; nrhs = 9, memory_limit_bytes = 10^8)
+        V = ntuple(_ -> zeros(n, n, 9), N)
+        response_apply!(V, rws, ntuple(_ -> symmetric(rng, n), N))
+        close(rws)
+        _close_continuum(b)
+        return V, b
+    end
+    for (ref, mol) in ((RestrictedReference(), Fixtures.water()), (UnrestrictedReference(), Molecule(Fixtures.water().atoms; charge = 1, multiplicity = 2)))
+        V, kept = apply(ref, mol, 10^8, 1)
+        @test kept.ws[1].in_core
+        blocks = Int[]
+        for limit in (13_000, 30_000)
+            W, b = apply(ref, mol, limit, min(4, Threads.nthreads(:default)))
+            job = b.ws[1].job
+            @test !b.ws[1].in_core
+            @test sum(sizeof, (b.stack, b.charges, job.p, job.q, job.v, job.f, (s.D for s in job.scratch)..., (s.W for s in job.scratch)...)) <= limit
+            @test all(isapprox.(W, V; rtol = 1.0e-12))
+            push!(blocks, size(b.stack, 3))
+        end
+        @test 1 < blocks[1] < blocks[2] < 9
     end
 end

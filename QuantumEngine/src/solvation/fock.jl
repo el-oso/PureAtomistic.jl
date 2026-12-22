@@ -2,16 +2,17 @@
 # solvent's term of the Fock matrix.
 
 """
-    solvation_workspace(pcm::CPCM, bs::BasisSet; nworkers = 1, memory_limit_bytes = 512_000_000) -> PotentialWorkspace
+    solvation_workspace(pcm::CPCM, bs::BasisSet; nworkers = 1, memory_limit_bytes = 512_000_000, nblock = 1) -> PotentialWorkspace
 
 The [`PotentialWorkspace`](@ref QuantumEngine.Integrals.PotentialWorkspace) of `bs` on the points of
 `pcm`'s cavity. When the integrals fit `memory_limit_bytes` they are computed here on `nworkers`
 threads, which are free again when the call returns. Above the limit the workspace keeps
 `nworkers − 1` threads until it is closed.
+`nblock` is the number of densities of one pass over the integrals.
 """
-function solvation_workspace(pcm::CPCM{T}, bs::BasisSet{T}; nworkers::Int = 1, memory_limit_bytes::Int = 512_000_000) where {T}
+function solvation_workspace(pcm::CPCM{T}, bs::BasisSet{T}; nworkers::Int = 1, memory_limit_bytes::Int = 512_000_000, nblock::Int = 1) where {T}
     points = pcm.cavity.points
-    ws = PotentialWorkspace(bs, size(points, 2); nworkers, memory_limit_bytes)
+    ws = PotentialWorkspace(bs, size(points, 2); nworkers, memory_limit_bytes, nblock)
     ws.in_core || return ws
     try
         compute_integrals!(ws, bs, points)
@@ -86,5 +87,24 @@ function solvation_response!(G::AbstractMatrix, pcm::CPCM{T}, bs::BasisSet{T}, D
     solve_charges!(pcm, pcm.work)
     _negate!(pcm.work, pcm.q)
     potential_fock!(G, bs, pcm.work, points, ws)
+    return G
+end
+
+"""
+    solvation_response!(G::AbstractArray{<:Any,3}, pcm::CPCM, bs::BasisSet, D::AbstractArray{<:Any,3}, ws::PotentialWorkspace, V::AbstractMatrix) -> G
+
+The method above for each of the densities `D[:, :, k]` and matrices `G[:, :, k]`, in passes over the integrals of
+`ws`'s `nblock` densities. `V` is scratch, a column of one number per surface point for each density; `pcm` keeps its
+charges.
+"""
+function solvation_response!(
+        G::AbstractArray{<:Any, 3}, pcm::CPCM{T}, bs::BasisSet{T}, D::AbstractArray{<:Any, 3}, ws::PotentialWorkspace{T}, V::AbstractMatrix{T}
+    ) where {T}
+    isempty(pcm.q) && return G
+    points = pcm.cavity.points
+    potential!(V, bs, D, points, ws)
+    # −f A⁻¹ v: the negative of the induced charges, which are those of the potential −v of the electrons.
+    _solve_block!(V, pcm)
+    potential_fock!(G, bs, V, points, ws)
     return G
 end

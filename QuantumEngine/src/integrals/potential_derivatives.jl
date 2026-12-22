@@ -86,7 +86,7 @@ function PotentialDerivativeWorkspace(
     nD = _hermite_level(2lmax + 1)
     scratch = [
         _DerivativeScratch{T}(
-            _PotentialScratch{T}(zeros(T, hermite_R_length(L)), zeros(T, L + 1), T[], zeros(T, 0, 0), T[], zeros(T, 0, 0), zeros(T, 0, 0)),
+            _PotentialScratch{T}(zeros(T, hermite_R_length(L)), zeros(T, L + 1), zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0)),
             zeros(_Axis2{T}, lmax + 1, lmax + 1, 2lmax + 1), zeros(T, lmax + 1, lmax + 1, 2lmax + 1, 3, 3), zeros(T, nD, 10),
             zeros(T, length(tuv), na + 1), [zeros(T, 6, 6) for _ in 1:na],
         ) for _ in 1:nworkers
@@ -142,7 +142,7 @@ function potential_derivative!(dv::AbstractMatrix, bs::BasisSet{T}, P::AbstractM
     _check_derivative_basis(ws, bs)
     size(dv) == size(job.dv) ||
         throw(DimensionMismatch(@msg("integrals: dv is $(size(dv, 1))×$(size(dv, 2)), the workspace takes $(size(job.dv, 1))×$(size(job.dv, 2))")))
-    _pack_density!(job, P)
+    _pack_density!(job.p, P, bs.nao)
     _run_derivative!(ws, _POTENTIAL_FIRST)
     _copy_values!(dv, job.dv)
     return dv
@@ -161,7 +161,7 @@ function potential_hessian!(H::AbstractMatrix, bs::BasisSet{T}, P::AbstractMatri
     size(H) == size(job.H[1]) ||
         throw(DimensionMismatch(@msg("integrals: H is $(size(H, 1))×$(size(H, 2)), the workspace takes $(size(job.H[1], 1))×$(size(job.H[1], 2))")))
     _check_point_vector(q, "q", length(job.q))
-    _pack_density!(job, P)
+    _pack_density!(job.p, P, bs.nao)
     _copy_values!(job.q, q)
     _run_derivative!(ws, _POTENTIAL_SECOND)
     for A in job.H

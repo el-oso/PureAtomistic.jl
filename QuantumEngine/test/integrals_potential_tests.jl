@@ -216,3 +216,31 @@ end
     @test_throws "integrals: E is 3×3, the workspace takes 3×4" field!(zeros(3, 3), bs, P, X, ws)
     @test_throws "integrals: G is 2×3, the basis needs 3×3" potential_gradient!(zeros(2, 3), bs, P, zeros(4), X, ws)
 end
+
+# A stack of densities, or of sets of charges, in passes of any size, in core and not, on arrays with other axes.
+@testitem "potential: stacks" setup = [Fixtures] begin
+    using QuantumEngine.Integrals: PotentialWorkspace, potential!, potential_fock!
+    using OffsetArrays: OffsetArray
+    using Random: Xoshiro
+    rng = Xoshiro(5)
+    bs = build_basis(Fixtures.water(), "6-31g")
+    n, np, m = bs.nao, 9, 5
+    points = 6 .* rand(rng, 3, np) .- 3
+    P, Q = randn(rng, n, n, m), randn(rng, np, m)
+    one = PotentialWorkspace(bs, np)
+    V = reduce(hcat, [potential!(zeros(np), bs, P[:, :, k], points, one) for k in 1:m])
+    F = reduce((A, B) -> cat(A, B; dims = 3), [potential_fock!(ones(n, n), bs, Q[:, k], points, one) for k in 1:m])
+    for nblock in (1, 2, 5, 7), memory_limit_bytes in (0, 10^8), nworkers in 1:min(2, Threads.nthreads(:default))
+        ws = PotentialWorkspace(bs, np; nblock, memory_limit_bytes, nworkers)
+        @test potential!(zeros(np, m), bs, P, points, ws) ≈ V rtol = 1.0e-13
+        @test potential_fock!(ones(n, n, m), bs, Q, points, ws) ≈ F rtol = 1.0e-13
+        @test parent(potential!(OffsetArray(zeros(np, m), 1, 2), bs, OffsetArray(P, 0, 1, 3), points, ws)) ≈ V rtol = 1.0e-13
+        @test parent(potential_fock!(OffsetArray(ones(n, n, m), 1, 0, 2), bs, OffsetArray(Q, 2, 1), points, ws)) ≈ F rtol = 1.0e-13
+        # One density after a stack.
+        @test potential!(zeros(np), bs, P[:, :, 1], points, ws) ≈ V[:, 1] rtol = 1.0e-13
+        close(ws)
+    end
+    @test_throws "nblock must be ≥ 1, got 0" PotentialWorkspace(bs, np; nblock = 0)
+    @test_throws "V is 9×4, 5 densities at 9 points need 9×5" potential!(zeros(np, m - 1), bs, P, points, one)
+    @test_throws "4 matrices of 13×13 for 5 sets of 9 charges" potential_fock!(zeros(n, n, m - 1), bs, Q, points, one)
+end

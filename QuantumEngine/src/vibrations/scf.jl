@@ -36,13 +36,13 @@ The `3N` perturbations are processed in blocks of `b` coordinates, `b` the block
 limit on its own (`ResponseWorkspace`), and the Hessian holds `P^y`, `W^y` and two sets of perturbed
 matrices of `b` coordinates, at most `(4 + 6N) b nao²` values with `N` spin channels; so the peak is
 up to about three times `ev.memory_limit_bytes`. The block size changes the time, not the result.
-A solvent with `n` surface points adds its integrals, kept when they fit the same limit and else computed on one
-thread in every use, and `n² + 9N n` values.
+A solvent with `n` surface points adds its integrals, kept when they fit the same limit and else computed in
+passes of as many densities as fit it, and `n² + 9N n` values.
 
 The exchange-correlation kernel, the perturbed matrices and the response are used in turn but held
-open together, and each worker pool keeps its threads while open; so `ev.nworkers` is split between
-them (`w` above being the perturbed matrices' share), and together they hold `ev.nworkers − 1`
-threads besides the calling one.
+open together, with the point integrals of a solvent when those are not kept, and each worker pool
+keeps its threads while open; so `ev.nworkers` is split between them (`w` above being the perturbed
+matrices' share), and together they hold `ev.nworkers − 1` threads besides the calling one.
 
 An `OffsetVector` of atoms throws an `ArgumentError`. Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on `PackedJK` or
 `DirectJK` and for a functional with a PT2 term (a double hybrid), and
@@ -78,7 +78,7 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
     finally
         close(st)
     end
-    return _scf_hessian(ev, mol, bs, _serial_continuum(st.builder), scf, tol, maxiter, dipole)
+    return _scf_hessian(ev, mol, bs, st.builder, scf, tol, maxiter, dipole)
 end
 
 _check_scf_hessian(::HartreeFock{<:Union{PackedJK, DirectJK}}) = nothing
@@ -103,7 +103,6 @@ _refuse_scf_hessian(label::String) = throw(
 
 function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder, scf::SCFResult{R, N, T}, tol::T, maxiter::Int, dipole::Bool) where {T, R, N}
     n3 = 3length(mol.atoms)
-    nao = bs.nao
     E, G = _energy_gradient(ev, mol, bs, builder, scf)
     P = _total(scf.density)
     H = zeros(T, n3, n3)
@@ -117,7 +116,26 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     finally
         close(hws)
     end
-    solvent = _solvation_derivatives(builder, P, ev.nworkers)
+    continuum, wc = _response_continuum(builder, n3, ev.nworkers, ev.memory_limit_bytes)
+    try
+        return _response_hessian(H, ev, mol, bs, continuum, scf, eng, tol, maxiter, dipole, E, G, ev.nworkers + 1 - wc)
+    finally
+        _close_continuum(continuum)
+    end
+end
+
+# The Hessian: `fixed`, its other terms at fixed densities, and those of the solvent, of the exchange-correlation
+# functional and of the response. The pools it holds open together keep `nworkers − 1` threads.
+function _response_hessian(
+        fixed::Matrix{T}, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder, scf::SCFResult{R, N, T}, eng, tol::T, maxiter::Int, dipole::Bool,
+        E, G, nworkers::Int
+    ) where {T, R, N}
+    H = copy(fixed)
+    n3 = size(H, 1)
+    nao = bs.nao
+    P = _total(scf.density)
+    ax = exact_exchange(builder)
+    solvent = _solvation_derivatives(builder, P, nworkers)
     for sd in solvent
         try
             solvation_hessian!(H, sd, bs, P)
@@ -126,21 +144,26 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
         end
     end
     src = _xc_second_source(builder)
-    wx, wp, wr = _hessian_workers(ev.nworkers, src)
+    wx, wp, wr = _hessian_workers(nworkers, src)
     xc = _xc_second(src, bs, mol, wx)
-    try
+    return try
         _add_xc_fixed!(H, xc, scf.density)
         pws = PerturbedWorkspace(bs, mol; nworkers = wp, memory_limit_bytes = ev.memory_limit_bytes)
         b = pws.block
-        rws = ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = wr, xc)
-        apt = dipole ? zeros(T, 3, n3) : zeros(T, 0, 0)
-        Dk = dipole ? Integrals.dipole(bs) : ntuple(_ -> zeros(T, 0, 0), 3)
-        nv = isnothing(xc) ? 0 : nao
-        By, Bx = _PerturbedBlock{T, N}(nao, b, nv), _PerturbedBlock{T, N}(nao, b, nv)
-        Py = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
-        Wy = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
-        worst, its = zero(T), 0
+        rws = try
+            ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = wr, xc)
+        catch
+            close(pws)
+            rethrow()
+        end
         try
+            apt = dipole ? zeros(T, 3, n3) : zeros(T, 0, 0)
+            Dk = dipole ? Integrals.dipole(bs) : ntuple(_ -> zeros(T, 0, 0), 3)
+            nv = isnothing(xc) ? 0 : nao
+            By, Bx = _PerturbedBlock{T, N}(nao, b, nv), _PerturbedBlock{T, N}(nao, b, nv)
+            Py = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
+            Wy = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
+            worst, its = zero(T), 0
             # Block `ys`: S^y, F^y, then P^y and W^y from the response; the cross terms with F^x and S^x
             # of every block `xs`, recomputed for the blocks other than `ys`.
             for ys in _blocks(n3, b)
@@ -165,11 +188,11 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
                 dipole && _add_apt_density!(apt, Pv, Dk, ys)
             end
             dipole && _add_apt_fixed!(apt, zeros(T, 3, nao, nao, b), pws, bs, mol, P)
+            return H, E, G, apt, worst, its
         finally
             close(rws)
             close(pws)
         end
-        return H, E, G, apt, worst, its
     finally
         isnothing(xc) || close(xc)
     end
@@ -220,12 +243,11 @@ function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, bs, mol, densities::NTu
     return B
 end
 
-# The exchange-correlation workspace of the second derivatives on the grid and functional of the
-# builder's XC term; none for Hartree–Fock.
 # The exchange-correlation term of the builder, none for Hartree–Fock.
 _xc_second_source(::Union{HFBuilder, RIBuilder}) = nothing
 _xc_second_source(b::KSBuilder) = b.xc
 _xc_second_source(b::SolvationBuilder) = _xc_second_source(b.inner)
+# The exchange-correlation workspace of the second derivatives on the grid and functional of that term.
 _xc_second(::Nothing, bs, mol, nworkers::Int) = nothing
 _xc_second(t::XCTerm, bs, mol, nworkers::Int) =
     XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol; nworkers)

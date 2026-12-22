@@ -2492,7 +2492,7 @@ expect = "hessian: (point-charge pair|ad equals analytic|ad vs fd oracle)"
 [[mutation]]
 name = "scfhess-workers-unshared"
 file = "src/vibrations/scf.jl"
-find = "wx, wp, wr = _hessian_workers(ev.nworkers, src)"
+find = "wx, wp, wr = _hessian_workers(nworkers, src)"
 replace = "wx, wp, wr = ev.nworkers, ev.nworkers, ev.nworkers"
 expect = "scf hessian: workers"
 
@@ -3081,8 +3081,8 @@ expect = "potential: (field and gradient|translation)"
 [[mutation]]
 name = "potential-density-offdiagonal-halved"
 file = "src/integrals/potential.jl"
-find = "job.p[k + ν] = T(P[o1 + μ, o2 + ν]) + T(P[o1 + ν, o2 + μ])"
-replace = "job.p[k + ν] = T(P[o1 + μ, o2 + ν])"
+find = "p[k + ν] = T(P[o1 + μ, o2 + ν]) + T(P[o1 + ν, o2 + μ])"
+replace = "p[k + ν] = T(P[o1 + μ, o2 + ν])"
 expect = "potential: matches esp_matrix"
 
 [[mutation]]
@@ -3219,14 +3219,14 @@ expect = "solvation hessian: fixed density"
 [[mutation]]
 name = "solvation-fock-derivative-charges-fixed"
 file = "src/solvation/hessian.jl"
-find = "sd.work[i] = -sd.dq[i, x]"
-replace = "sd.work[i] = zero(T)"
+find = "potential_fock!(F, bs, view(sd.minus_dq, :, coords), sd.pcm.cavity.points, sd.ws)"
+replace = "nothing"
 expect = "solvation hessian: fixed density"
 
 [[mutation]]
 name = "response-solvent-dropped"
 file = "src/scf/response.jl"
-find = "solvation_response!(view(rws.J, :, :, k), b.pcm[1], b.bs, P, b.ws[1])"
+find = "solvation_response!(J, b.pcm[1], b.bs, view(P, :, :, block), b.ws[1], view(b.charges, :, block))"
 replace = "nothing"
 expect = "solvation hessian: response operator"
 

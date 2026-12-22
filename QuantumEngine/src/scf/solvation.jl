@@ -52,7 +52,8 @@ _is_solvated(::WithSolvation) = true
 The builder of a [`WithSolvation`](@ref) method: the builder `inner` of the wrapped method, the basis
 set `bs`, the molecule `mol`, the continuum `pcm` and the workspace `ws` of its potential integrals, each a
 vector of one element, or of none for `model = :none`, and the scratch `P` of the total density and `G` of the
-solvent's matrix. [`fock_builder`](@ref) makes one; `close` closes `inner` and `ws`.
+solvent's matrix, with, for the response to a stack of densities, `stack` of the densities summed over the spins and
+`charges`, a column of one number per surface point for each. [`fock_builder`](@ref) makes one; `close` closes `inner` and `ws`.
 """
 struct SolvationBuilder{T <: AbstractFloat, B <: AbstractFockBuilder{T}} <: AbstractFockBuilder{T}
     inner::B
@@ -62,7 +63,9 @@ struct SolvationBuilder{T <: AbstractFloat, B <: AbstractFockBuilder{T}} <: Abst
     ws::Vector{PotentialWorkspace{T}}
     P::Matrix{T}
     G::Matrix{T}
-    SolvationBuilder{T, B}(inner, bs, mol, pcm, ws, P, G) where {T, B} = new{T, B}(inner, bs, mol, pcm, ws, P, G)
+    stack::Array{T, 3}
+    charges::Matrix{T}
+    SolvationBuilder{T, B}(inner, bs, mol, pcm, ws, P, G, stack, charges) where {T, B} = new{T, B}(inner, bs, mol, pcm, ws, P, G, stack, charges)
 end
 
 _molecule64(mol::Molecule{Float64, Vector{Atom{Float64}}}) = mol
@@ -103,7 +106,7 @@ end
 
 function _solvation_builder(inner::B, bs::BasisSet{T}, mol::Molecule, pcm, ws) where {T, B}
     n = isempty(pcm) ? 0 : bs.nao
-    return SolvationBuilder{T, B}(inner, bs, _molecule64(mol), pcm, ws, zeros(T, n, n), zeros(T, n, n))
+    return SolvationBuilder{T, B}(inner, bs, _molecule64(mol), pcm, ws, zeros(T, n, n), zeros(T, n, n), zeros(T, n, n, 1), zeros(T, isempty(pcm) ? 0 : length(pcm[1].q), 1))
 end
 
 """
@@ -145,14 +148,31 @@ function _state_builder(
     return _solvation_builder(inner, bs, mol, pcm, ws)
 end
 
-# `b` with a point workspace that needs no worker tasks, for use after its pools were closed.
-# ponytail: above the memory limit the Hessian computes the point integrals on one thread in each use; share the
-# pool of the response, and contract a block of densities in one pass, if such runs matter.
-function _serial_continuum(b::SolvationBuilder{T, B}) where {T, B}
-    (isempty(b.ws) || b.ws[1].in_core || b.ws[1].nworkers == 1) && return b
-    return SolvationBuilder{T, B}(b.inner, b.bs, b.mol, b.pcm, [solvation_workspace(b.pcm[1], b.bs; memory_limit_bytes = 0)], b.P, b.G)
+# The builder `b` of a closed run for the response to up to `nmax` densities, and the workers its point integrals take of
+# `nworkers`, 1 (the calling one) when they are kept. Else one pass over them takes as many densities as fit
+# `memory_limit_bytes`, on a pool that holds threads until `_close_continuum`.
+function _response_continuum(b::SolvationBuilder{T, B}, nmax::Int, nworkers::Int, memory_limit_bytes::Int) where {T, B}
+    (isempty(b.ws) || b.ws[1].in_core) && return b, 1
+    nao, n = b.bs.nao, length(b.pcm[1].q)
+    w = cld(nworkers + 1, 2)
+    lmax = maximum(s -> s.l, b.bs.shells; init = 0)
+    nblock = _continuum_block(T, nao, n, lmax, w, nmax, memory_limit_bytes)
+    stack, charges = zeros(T, nao, nao, nblock), zeros(T, n, nblock)
+    ws = solvation_workspace(b.pcm[1], b.bs; nworkers = w, memory_limit_bytes = 0, nblock)
+    return SolvationBuilder{T, B}(b.inner, b.bs, b.mol, b.pcm, [ws], b.P, b.G, stack, charges), w
 end
-_serial_continuum(b::AbstractFockBuilder) = b
+_response_continuum(b::AbstractFockBuilder, ::Int, ::Int, ::Int) = b, 1
+
+_close_continuum(b::SolvationBuilder) = foreach(close, b.ws)
+_close_continuum(::AbstractFockBuilder) = nothing
+
+# The densities of one pass: each takes a matrix, its packed form twice, three vectors of the points and, for each of the
+# `w` workers, two of the Hermite functions of order up to `L = 2lmax + 1`.
+function _continuum_block(::Type{T}, nao::Int, n::Int, lmax::Int, w::Int, nmax::Int, memory_limit_bytes::Int) where {T}
+    L = 2lmax + 1
+    per = nao^2 + nao * (nao + 1) + 3n + w * ((L + 1) * (L + 2) * (L + 3) ÷ 3)
+    return clamp(memory_limit_bytes ÷ (sizeof(T) * per), 1, max(nmax, 1))
+end
 
 # The solvent's terms of the second derivatives of the energy at the total density `P`: none for a builder without a
 # solvent. They keep `nworkers − 1` threads until they are closed.
