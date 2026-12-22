@@ -117,6 +117,8 @@ end
     using QuantumEngine.Geometry: optimize_from_input, neb_from_input
     mktempdir() do dir
         path = write_case(dir, "h2_opt")
+        # The lines of the precompile workload, run in this process so that they are tested and counted.
+        @test QuantumEngine._precompile_workload() === nothing
         res = optimize_from_input(path)
         # The log holds one oracle-format line per step; its step numbers, energies and gradient norms are parsed back and compared.
         log = read(joinpath(dir, "h2_opt.log"), String)
