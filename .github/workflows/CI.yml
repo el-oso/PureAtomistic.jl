@@ -172,7 +172,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.quantumengine_full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # One job with coverage and no split: about 55 minutes, so the limit is 90.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
