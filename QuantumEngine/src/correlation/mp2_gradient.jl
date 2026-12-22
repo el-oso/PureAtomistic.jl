@@ -122,8 +122,8 @@ Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux
 
 function (mev::MP2Evaluator{T})(mol::Molecule) where {T}
     ev = mev.ev
-    bs = build_basis(mol, ev.basis_name, T)
-    method = _method_for(ev.method, mol, ev.aux_basis, T)
+    bs = build_basis(mol, ev.basis, T)
+    method = _method_for(ev.method, mol, ev.aux, T)
     warm = _same_atoms(ev, mol)
     if mol.multiplicity == 1
         return _mp2_evaluate(mev, RestrictedReference(), mol, bs, method, warm, ev.guess1)

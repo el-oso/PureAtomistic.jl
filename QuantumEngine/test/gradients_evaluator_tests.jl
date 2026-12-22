@@ -58,6 +58,53 @@ end
     end
 end
 
+@testitem "evaluator: reads its basis files once" begin
+    using QuantumEngine
+    using QuantumEngine.Basis: BasisFile, build_basis
+    using QuantumEngine.Errors: BasisError
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: HartreeFock, PackedJK, RIJK
+    using QuantumEngine.System: Atom, Molecule
+    h2(d) = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, d])])
+    heh = Molecule([Atom("He", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.5])]; charge = 1)
+    mols = (h2(1.4), h2(1.5), heh, h2(1.4))
+    data = joinpath(pkgdir(QuantumEngine), "data", "basis_sets")
+    aux = build_basis(h2(1.4), "def2-universal-jkfit")
+    mktempdir() do dir
+        # A directory that holds the two basis files only until the evaluator is built, with the 6-31G set under the name
+        # `sto-3g`: a call that read the file again by its name would find the package's STO-3G and give another energy.
+        for method in (HartreeFock(PackedJK()), HartreeFock(RIJK(aux)))
+            for (name, from) in (("sto-3g", "6-31g"), ("def2-universal-jkfit", "def2-universal-jkfit"))
+                cp(joinpath(data, from * ".gbs"), joinpath(dir, name * ".gbs"))
+            end
+            ev = withenv("QUANTUM_ENGINE_BASIS_DIR" => dir) do
+                Evaluator(method, "sto-3g")
+            end
+            @test dirname(ev.basis.file) == dir && ev.basis.name == "sto-3g"
+            @test [dirname(f.file) for f in ev.aux] == (method.jk isa PackedJK ? String[] : [dir])
+            foreach(f -> rm(joinpath(dir, f)), readdir(dir))
+            # The energies and gradients of 6-31G at moved atoms and for other elements, and not those of an evaluator of the
+            # package's STO-3G.
+            ref, other = Evaluator(method, "6-31g"), Evaluator(method, "sto-3g")
+            for mol in mols
+                E, G = ev(mol)
+                Eref, Gref = ref(mol)
+                @test E == Eref && G == Gref
+                @test abs(E - other(mol)[1]) > 1.0e-3
+            end
+        end
+        # The sets of one file on two molecules are those `build_basis` reads anew; a basis without the element is an error.
+        file = BasisFile("6-31g")
+        for mol in (h2(1.4), heh), T in (Float64, Float32)
+            a, b = build_basis(mol, file, T), build_basis(mol, "6-31g", T)
+            @test a.name == b.name && a.nao == b.nao && length(a.shells) == length(b.shells)
+            @test all(((s, t),) -> s.center == t.center && s.exponents == t.exponents && s.coefficients == t.coefficients, zip(a.shells, b.shells))
+        end
+        @test_throws BasisError build_basis(Molecule([Atom("U", [0.0, 0.0, 0.0])]), file, Float64)
+        @test_throws BasisError Evaluator(HartreeFock(PackedJK()), "no-such-basis")
+    end
+end
+
 @testitem "evaluator: warm start" setup = [Fixtures, HFGrad, EvalRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK
     using QuantumEngine.Gradients: Evaluator

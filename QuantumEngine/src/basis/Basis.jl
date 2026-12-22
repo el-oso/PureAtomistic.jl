@@ -34,7 +34,7 @@ export ao_range, shell_pairs, ShellPairs
 export parse_gbs, read_element_basis
 export parse_ecp_json, read_ecp_json
 export normalize_basis_name, candidate_stems, basis_search_paths, locate_basis_file
-export build_basis
+export BasisFile, build_basis
 
 # Storing an `ECPPotential` in the field `ecp::Union{Nothing,ECPPotential{T}}` allocates (48 bytes
 # per construction in Float64 and Float32, measured); given `nothing`, and for the other type

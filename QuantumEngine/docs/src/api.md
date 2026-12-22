@@ -353,6 +353,7 @@ QuantumEngine.Basis.normalize_basis_name
 QuantumEngine.Basis.candidate_stems
 QuantumEngine.Basis.basis_search_paths
 QuantumEngine.Basis.locate_basis_file
+QuantumEngine.Basis.BasisFile
 QuantumEngine.Basis.build_basis
 ```
 
