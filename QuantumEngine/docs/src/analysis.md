@@ -122,8 +122,20 @@ A grid point takes 8 bytes for each quantity in Float64 and 4 for the label of i
 the density. The grid of a molecule of 100 atoms in a box of 40 × 40 × 40 bohr at 0.15 bohr has 1.9·10⁷ points: 152 MB for the density and 76 MB for the labels.
 The overlaps of the atomic orbitals over the basins, from which `delocalization_indices` starts, take `10 natoms nao²` values: 500 MB for 100 atoms with
 250 AOs. `analysis_from_input` refuses a grid or overlaps above `memory_limit_bytes` before the calculation starts.
-The points are evaluated in blocks, so the atomic orbitals of the whole grid are never in memory. On benzene one call of `aimqb_total` adds at most 8.5 MiB to a session that has
-run the kernel on H2 only, and `dual_total` 7.3 MiB; the peak of the oracle's whole process is 26 and 31 MiB.
+The points are evaluated in blocks, so the atomic orbitals of the whole grid are never in memory.
+
+Memory on benzene, in MiB, at 1 and 4 threads. The oracle's value is the peak of its whole process:
+
+| Kernel | Allocated by one call | Growth over three calls | Oracle |
+|:-------|----------------------:|------------------------:|-------:|
+| `elf_total` | 12.0, 15.8 | 28.0, 1.3 | 18, 24 |
+| `nci_total` | 8.9, 11.5 | 10.3, 5.8 | 16, 16 |
+| `qtaim_total`, `:near_grid` | 17.9, 31.4 | 13.9, 17.4 | 24, 24 |
+| `aimqb_total`, `:near_grid` | 19.5, 33.0 | 11.1, 48.8 | 25, 26 |
+| `dual_total` | 7.0, 7.7 | 19.5, 22.0 | 33, 31 |
+
+One call of `aimqb_total` adds at most 8.5 MiB to a session that has run the kernel on H2 only, counted as in [the correlation cells](correlation.md), against 26 MiB of
+the oracle; three calls in a row without a garbage collection between them can hold 49 MiB at 4 threads.
 
 ## The oracle's analysis code
 
