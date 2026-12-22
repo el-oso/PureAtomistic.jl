@@ -407,6 +407,13 @@ The oracle's analysis code at 8871d5f1 (`docs/src/analysis.md`) has six:
 - Basins. The ascent of `analysis/qtaim.rs:283-334` gives equivalent atoms different charges, and on a coarse grid an atom may get
   no point: three hydrogens of the water dimer in STO-3G at 0.30 bohr have population 0.
 
+The densities of the oracle's analysis cells also differ from QuantumEngine's at single points, over the 50 stored points
+of `density_grid` by up to 1.9e-6 (water, 6-31G) and 1.2e-7 (benzene, STO-3G) relative to the value. When the SCF of
+QuantumEngine runs at tighter tolerances (energy 5e-12 Ha, commutator and density 1e-10, against 1e-10 Ha for the energy
+alone), its density changes there by 1.3e-9 and 7e-11 and the difference stays, so it lies on the oracle's side. Its
+cause is not established: the oracle's SCF threshold and its AO screening are candidates. The sums over the grid agree
+within 1.6e-10.
+
 The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has three:
 
 - MP2 gradient. `gradients/mp2.rs:41-320` correlates every orbital with conventional integrals, where the energy
