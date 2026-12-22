@@ -150,7 +150,7 @@ end
         "optfreq" => OptFreq, "optimize_frequency" => OptFreq, "bsse" => BSSE, "counterpoise" => BSSE,
         "nbo" => NBO, "bands" => Bands, "band_structure" => Bands, "dos" => DOS, "nmr" => NMR,
         "shielding" => NMR, "qtaim" => QTAIM, "topology" => QTAIM, "aim" => QTAIM, "irc" => IRC,
-        "intrinsic_reaction_coordinate" => IRC,
+        "intrinsic_reaction_coordinate" => IRC, "md" => MolecularDynamics, "bomd" => MolecularDynamics,
     ]
     methods = [
         "rhf" => (HF, Restricted), "uhf" => (HF, Unrestricted), "hf" => (HF, AutoReference),
@@ -204,6 +204,7 @@ end
         "0" => 0, "1" => 1, "2" => 2, "3" => 3, "4" => 4,
     ]
     irc = ["forward" => Forward, "fwd" => Forward, "backward" => Backward, "bwd" => Backward, "back" => Backward, "both" => Both]
+    thermostats = ["nve" => :nve, "berendsen" => :berendsen, "nose_hoover" => :nose_hoover, "nhc" => :nhc, "nose_hoover_chain" => :nhc, "csvr" => :csvr]
     compute = ["cpu" => CPU, "gpu" => GPU, "hybrid" => Hybrid]
     diis = ["cdiis" => CDIIS, "ediis" => EDIIS]
     population = ["mulliken" => Mulliken, "lowdin" => Lowdin]
@@ -219,6 +220,7 @@ end
             (tddft_method_word, tddft, accepted_tddft_methods()),
             (grid_word, grids, accepted_grids()),
             (irc_direction_word, irc, accepted_irc_directions()),
+            (thermostat_word, thermostats, accepted_thermostats()),
             (compute_mode_word, compute, accepted_compute_modes()),
             (diis_word, diis, accepted_diis_methods()),
             (population_word, population, accepted_populations()),

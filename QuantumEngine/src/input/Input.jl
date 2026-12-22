@@ -38,7 +38,7 @@ include("dict.jl")
 include("dispatch.jl")
 
 export RunMode, SinglePoint, Optimization, TransitionState, NEB, Frequency, TDDFT, Spectroscopy,
-    OptFreq, BSSE, NBO, Bands, DOS, NMR, QTAIM, IRC
+    OptFreq, BSSE, NBO, Bands, DOS, NMR, QTAIM, IRC, MolecularDynamics
 export Reference, AutoReference, Restricted, Unrestricted, RestrictedOpen
 export MethodKind, HF, MP2, MP2_F12, BWS2, DLPNO_MP2, CCSD, CCSD_T, CCSD_F12, CCSD_T_F12, LDA, PBE,
     BLYP, SCAN, TPSS, M06L, M062X, PBE0, B3LYP, RPA, B88_VDW, PBE_VDW, B97X_D, WB97M_V, B2PLYP,
@@ -53,12 +53,12 @@ export IRCDirection, Forward, Backward, Both
 export PopulationKind, Mulliken, Lowdin
 export ConstraintKind, FreezeAtom, FreezeBond, FreezeAngle, FreezeDihedral
 export InputFormat, INP, JSON_INPUT, YAML_INPUT, XYZ, PDB, CIF
-export MethodSpec, Constraint, HubbardU, ONIOMSpec, SolvationSpec, InputFile, ParsedInput,
+export MethodSpec, Constraint, HubbardU, ONIOMSpec, SolvationSpec, MDSpec, InputFile, ParsedInput,
     use_fock_damping
 export run_mode_word, method_word, solvation_word, vdw_kernel_word, tddft_method_word,
-    grid_word, irc_direction_word, compute_mode_word, diis_word, population_word, surface_word
+    grid_word, irc_direction_word, thermostat_word, compute_mode_word, diis_word, population_word, surface_word
 export accepted_run_modes, accepted_methods, accepted_solvation_models, accepted_solvents,
-    accepted_vdw_kernels, accepted_tddft_methods, accepted_grids, accepted_irc_directions,
+    accepted_vdw_kernels, accepted_tddft_methods, accepted_grids, accepted_irc_directions, accepted_thermostats,
     accepted_compute_modes, accepted_diis_methods, accepted_populations, accepted_surfaces
 export Solvent, SolventRow, solvent_index, shipped_solvents, parse_solvents, check_solvents
 export parse_inp, molecule, accepted_keywords

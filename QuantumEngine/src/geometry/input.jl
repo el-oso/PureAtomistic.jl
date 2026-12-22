@@ -32,13 +32,19 @@ function _input_path(stage::F, plan, inp::Input.InputFile, bs::BasisSet, options
     end
 end
 
-# `stage(make)` for the evaluator factory of `inp`, after the refusals of `gradient_from_input`.
-function _with_input_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, newton_below::Float64) where {F}
+"""
+    _with_input_evaluator(stage, inp::InputFile, nworkers, memory_limit_bytes, newton_below, min_iterations = 0)
+
+`stage(make)` for the evaluator factory `make` of `inp`, after the refusals of `gradient_from_input`. The SCF may
+take the input's `max_iterations`, but at least `min_iterations`. A building block of the `_from_input` runs of
+other modules, not an interface for users.
+"""
+function _with_input_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, newton_below::Float64, min_iterations::Int = 0) where {F}
     nworkers >= 1 || throw(ArgumentError(@msg("geometry: nworkers must be at least 1, got $(nworkers)")))
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)
     Gradients._check_gradient_input(inp, mol, bs)
-    options = SCF._input_options(Float64, inp, bs.nao, nworkers, memory_limit_bytes, false; newton_below)
+    options = SCF._input_options(Float64, inp, bs.nao, nworkers, memory_limit_bytes, false; newton_below, min_iterations)
     plan = SCF._input_plan(inp, mol, bs, Logger(devnull, devnull; verbosity = Silent), false)
     return _input_path(stage, plan, inp, bs, options, nworkers, memory_limit_bytes)
 end

@@ -36,6 +36,7 @@ const RUN_MODE_WORDS = (
     ("nmr", NMR), ("shielding", NMR),
     ("qtaim", QTAIM), ("topology", QTAIM), ("aim", QTAIM),
     ("irc", IRC), ("intrinsic_reaction_coordinate", IRC),
+    ("md", MolecularDynamics), ("bomd", MolecularDynamics),
 )
 
 # The methods named by one word, with the reference each asks for. A leading `r` asks for a
@@ -102,6 +103,11 @@ const IRC_DIRECTION_WORDS = (
     ("both", Both),
 )
 
+const THERMOSTAT_WORDS = (
+    ("nve", :nve), ("berendsen", :berendsen), ("nose_hoover", :nose_hoover),
+    ("nhc", :nhc), ("nose_hoover_chain", :nhc), ("csvr", :csvr),
+)
+
 const COMPUTE_MODE_WORDS = (("cpu", CPU), ("gpu", GPU), ("hybrid", Hybrid))
 
 const DIIS_WORDS = (("cdiis", CDIIS), ("ediis", EDIIS))
@@ -119,6 +125,7 @@ const ACCEPTED_VDW_KERNELS = collect(map(first, VDW_KERNEL_WORDS))
 const ACCEPTED_TDDFT_METHODS = collect(map(first, TDDFT_METHOD_WORDS))
 const ACCEPTED_GRIDS = collect(map(first, GRID_WORDS))
 const ACCEPTED_IRC_DIRECTIONS = collect(map(first, IRC_DIRECTION_WORDS))
+const ACCEPTED_THERMOSTATS = collect(map(first, THERMOSTAT_WORDS))
 const ACCEPTED_COMPUTE_MODES = collect(map(first, COMPUTE_MODE_WORDS))
 const ACCEPTED_DIIS_METHODS = collect(map(first, DIIS_WORDS))
 const ACCEPTED_POPULATIONS = collect(map(first, POPULATION_WORDS))
@@ -168,6 +175,19 @@ grid_word(w::AbstractString) = _lookup(w, GRID_WORDS)
 The IRC direction `w` names (`forward`, `fwd`; `backward`, `bwd`, `back`; `both`), or `nothing`.
 """
 irc_direction_word(w::AbstractString) = _lookup(w, IRC_DIRECTION_WORDS)
+
+"""
+    thermostat_word(w::AbstractString) -> Symbol
+
+The thermostat `w` names, in any ASCII case: `nve`, `berendsen`, `nose_hoover`, `csvr`, or `:nhc` for `nhc`
+and `nose_hoover_chain`; `:unknown` for an unknown word.
+"""
+function thermostat_word(w::AbstractString)
+    for (t, v) in THERMOSTAT_WORDS
+        _word_eq(w, t) && return v
+    end
+    return :unknown
+end
 
 """
     compute_mode_word(w::AbstractString) -> Union{Nothing,ComputeMode}
@@ -346,6 +366,14 @@ The words [`irc_direction_word`](@ref) accepts. The same vector is returned on e
 must not be modified.
 """
 accepted_irc_directions() = ACCEPTED_IRC_DIRECTIONS
+
+"""
+    accepted_thermostats() -> Vector{String}
+
+The words [`thermostat_word`](@ref) accepts. The same vector is returned on every call; it must not be
+modified.
+"""
+accepted_thermostats() = ACCEPTED_THERMOSTATS
 
 """
     accepted_compute_modes() -> Vector{String}

@@ -37,6 +37,7 @@ QuantumEngine.Input.Constraint
 QuantumEngine.Input.HubbardU
 QuantumEngine.Input.ONIOMSpec
 QuantumEngine.Input.SolvationSpec
+QuantumEngine.Input.MDSpec
 QuantumEngine.Input.use_fock_damping
 QuantumEngine.Input.RunMode
 QuantumEngine.Input.SinglePoint
@@ -54,6 +55,7 @@ QuantumEngine.Input.DOS
 QuantumEngine.Input.NMR
 QuantumEngine.Input.QTAIM
 QuantumEngine.Input.IRC
+QuantumEngine.Input.MolecularDynamics
 QuantumEngine.Input.Reference
 QuantumEngine.Input.AutoReference
 QuantumEngine.Input.Restricted
@@ -155,6 +157,7 @@ QuantumEngine.Input.vdw_kernel_word
 QuantumEngine.Input.tddft_method_word
 QuantumEngine.Input.grid_word
 QuantumEngine.Input.irc_direction_word
+QuantumEngine.Input.thermostat_word
 QuantumEngine.Input.compute_mode_word
 QuantumEngine.Input.diis_word
 QuantumEngine.Input.population_word
@@ -167,6 +170,7 @@ QuantumEngine.Input.accepted_vdw_kernels
 QuantumEngine.Input.accepted_tddft_methods
 QuantumEngine.Input.accepted_grids
 QuantumEngine.Input.accepted_irc_directions
+QuantumEngine.Input.accepted_thermostats
 QuantumEngine.Input.accepted_compute_modes
 QuantumEngine.Input.accepted_diis_methods
 QuantumEngine.Input.accepted_populations
@@ -561,6 +565,7 @@ QuantumEngine.Geometry.neb_force!
 QuantumEngine.Geometry.neb
 QuantumEngine.Geometry.optimize_from_input
 QuantumEngine.Geometry.neb_from_input
+QuantumEngine.Geometry._with_input_evaluator
 ```
 
 ## Vibrations
@@ -627,5 +632,6 @@ QuantumEngine.Dynamics.EvaluatorPotential
 QuantumEngine.Dynamics.molecule_system
 QuantumEngine.Dynamics.MDOptions
 QuantumEngine.Dynamics.run_md
+QuantumEngine.Dynamics.md_from_input
 QuantumEngine.Dynamics.MDStepError
 ```

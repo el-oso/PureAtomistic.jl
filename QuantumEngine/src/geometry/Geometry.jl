@@ -62,6 +62,7 @@ export Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!
 export ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_space_step!
 export PRFOWorkspace, prfo_step!, bofill_update!
 export SaddleResult, saddle_point, lst_maximum
+public _with_input_evaluator
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

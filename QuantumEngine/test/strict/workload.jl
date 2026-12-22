@@ -875,7 +875,7 @@ function workload_part_2(io, sym, w)
     end
     words = (
         In.run_mode_word, In.solvation_word, In.vdw_kernel_word, In.tddft_method_word,
-        In.grid_word, In.irc_direction_word, In.compute_mode_word, In.diis_word, In.population_word,
+        In.grid_word, In.irc_direction_word, In.thermostat_word, In.compute_mode_word, In.diis_word, In.population_word,
         In.surface_word,
     )
     for w in ("Opt", sym("Di-chloro_methane"), "unknown")
@@ -891,7 +891,7 @@ function workload_part_2(io, sym, w)
     foreach(
         f -> f(), (
             In.accepted_run_modes, In.accepted_methods, In.accepted_solvation_models, In.accepted_solvents,
-            In.accepted_vdw_kernels, In.accepted_tddft_methods, In.accepted_grids, In.accepted_irc_directions,
+            In.accepted_vdw_kernels, In.accepted_tddft_methods, In.accepted_grids, In.accepted_irc_directions, In.accepted_thermostats,
             In.accepted_compute_modes, In.accepted_diis_methods, In.accepted_populations, In.accepted_surfaces,
         )
     )
@@ -1014,6 +1014,8 @@ function workload_part_3(In, inp_text, io)
     for p in (parse_inp(inp_text), parse_inp(inp_text; source = "w.inp", lenient = false), parse_inp(SubString(inp_text, 1)))
         molecule(p.input)
     end
+    parse_inp("run md\ntime_step 1\nmax_steps 2\nthermostat nhc\nthermostat_chain_length 3\nthermostat_tau 9\nremove_drift true\nmd_seed 1\ntrajectory_file t.xyz\ngeometry\nHe 0 0 0\nend\n")
+    parse_json("{\"geometry\": [{\"symbol\": \"He\", \"position\": [0, 0, 0]}], \"bomd\": {\"time_step\": 1, \"max_steps\": 2, \"temperature\": 9, \"thermostat\": \"nhc\", \"thermostat_chain_length\": 3, \"thermostat_tau\": 9, \"remove_drift\": true, \"md_seed\": 1, \"trajectory_file\": \"t.xyz\"}}")
     parse_inp("title t\nsolvation pcm\nepsilon 4\npcm_radii 1.1\nfragments 0;1,2\ngeometry\nO 0 0 0\nH 0 0 1\nH 0 1 0\nend\n")
     # Lenient reading: fallbacks, missing values, the solvation read in order, and a keyword and a
     # block opener inside a block.
@@ -3172,6 +3174,11 @@ function workload_geometry_input()
             Gm._with_input_evaluator(inp, 1, 512_000_000, Gm.NEB_NEWTON_BELOW) do make
                 QuantumEngine.Geometry.saddle_point(make(), nothing, QuantumEngine.Input.molecule(inp); hessian = :model, options = QuantumEngine.Geometry.OptimizationOptions{Float64}(; max_steps = 2))
             end
+        end
+        for method in ("hf", "pbe")
+            write(h2, "run md\nmax_steps 3\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod $method\n")
+            QuantumEngine.Dynamics.md_from_input(h2)
+            QuantumEngine.Dynamics.md_from_input(h2; output = joinpath(dir, "md.log"))
         end
         write(h2, "multiplicity 1\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod hf\n")
         try

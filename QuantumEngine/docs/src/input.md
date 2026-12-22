@@ -146,6 +146,7 @@ parses as a non-finite number (`nan`, `inf`, `1e500`) is `:nonfinite` and keeps 
 | `run`, `run_mode` | error | unchanged | — / `:missing_value` |
 | `title` | — | unchanged | `:missing_value` |
 | `charge`, `multiplicity`, `scf_convergence`, `max_iterations`, `ts_target_mode`, `ts_trust_radius`, `neb_k`, `neb_images`, `temperature`, `pressure`, `symmetry_number` and their aliases | error | error | — |
+| `time_step`, `max_steps`, `thermostat`, `thermostat_chain_length`, `thermostat_tau`, `remove_drift`, `md_seed`, `trajectory_file` | error | error | — |
 | `basis` | — | error | — |
 | `method`, `oniom_high`, `oniom_low`, and `high`, `low` in an oniom block | error | error | — |
 | a `geometry` or `product_geometry` unit | error | — | — |
@@ -278,6 +279,9 @@ The values are those of the field of `InputFile` named in the last column. Notat
 | `freeze_atom`, `freeze` | `1+` indices | `constraints` |
 | `freeze_bond`; `freeze_angle`; `freeze_dihedral`, `freeze_torsion` | 2, 3 or 4 indices and `[Float]`: a bond target in bohr, an angle in degrees (stored in radians) | `constraints` |
 | `irc_step_size`, `irc_step`; `irc_max_points`, `irc_points`; `irc_direction` | `Float`; `Int`; `forward`, `fwd`, `backward`, `bwd`, `back`, `both` | `irc_step_size`; `irc_max_points`; `irc_direction` |
+| `time_step` (fs); `max_steps`; `thermostat_tau` (fs) | `Float`; `Int`; `Float` | `md.time_step`; `md.max_steps`; `md.thermostat_tau` |
+| `thermostat`; `thermostat_chain_length` | `nve`, `berendsen`, `nose_hoover`, `nhc`, `nose_hoover_chain`, `csvr`; `Int` | `md.thermostat`; `md.thermostat_chain_length` |
+| `remove_drift`; `md_seed`; `trajectory_file` | `Bool`; `Int`; `word` | `md.remove_drift`; `md.md_seed`; `md.trajectory_file` |
 | `tddft_states`, `num_tddft_states`, `nstates`; `tddft_method` | `Int`; `tda`, `rpa`, `spin_flip`, `spinflip`, `sf`, `sf-tddft` | `tddft_states`; `tddft_method` |
 | `compute_soc`, `soc`; `tddft_triplets`, `triplets` | `Bool` | `compute_soc`; `tddft_triplets` |
 | `dmft`, `use_dmft`; `dmft_temp`; `dmft_n_freq`, `dmft_matsubara`; `dmft_n_bath`, `dmft_bath` | `Bool`; `Float`; `Int`; `Int` | `use_dmft`; `dmft_temperature`; `dmft_n_freq`; `dmft_n_bath` |
@@ -335,6 +339,7 @@ listed is converted.
 | `geometry` or `atoms` (not both) | a list of `{symbol, position: [x, y, z]}` or `{symbol, x, y, z}` | `atoms` |
 | `unit` | `angstrom` or `ang` (the default), `bohr` or `au`, in any case | the geometry unit |
 | `irc_step_size`, `irc_step`; `irc_max_points`, `irc_points`; `irc_direction` | number; integer ≥ 0; a direction word | `irc_step_size`; `irc_max_points`; `irc_direction` |
+| `bomd` | a map of `time_step`, `thermostat_tau` or `relaxation_time`, `temperature` (numbers), `max_steps`, `thermostat_chain_length`, `md_seed` (integers ≥ 0), `thermostat` (a thermostat word of `.inp`), `remove_drift` (Boolean) and `trajectory_file` (string); an unknown thermostat is an error in both modes | `md`; `temperature` |
 | `constraints` | a list of `{freeze_atom: i}`, `{freeze_bond: [i, j], target}`, `{freeze_angle: [i, j, k], target}`, 0-based; a bond target in bohr, an angle target in degrees | `constraints` (1-based, radians) |
 | `f12` | Boolean, or a map of `gamma` or `f12_gamma` (number) and `model` or `approximation` (string), which turns F12 on | `use_f12`, `f12_gamma`, `f12_model` |
 | `f12_gamma`, `gamma`; `f12_model` | number, which needs F12; string | `f12_gamma`; `f12_model` |

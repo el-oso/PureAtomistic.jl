@@ -11,7 +11,7 @@ const TOP_KEYS = [
     "vdw_kernel", "scf", "max_iterations", "scf_convergence", "gpu", "compute_mode", "pw_cutoff", "lattice",
     "pbc", "k_grid", "kpoints", "k_path", "use_dmft", "dmft", "solvation", "oniom", "tddft", "exports", "f12",
     "f12_gamma", "gamma", "f12_model", "geometry", "atoms", "unit", "irc_step_size", "irc_step",
-    "irc_max_points", "irc_points", "irc_direction", "constraints",
+    "irc_max_points", "irc_points", "irc_direction", "constraints", "bomd",
 ]
 const TASK_KEYS = ["mode"]
 const SCF_KEYS = [
@@ -28,6 +28,10 @@ const ONIOM_KEYS = ["high", "low", "model_atoms", "model_charge", "model_multipl
 const TDDFT_KEYS = ["num_states", "method", "soc", "triplets"]
 const EXPORT_KEYS = ["molden", "cube", "wfx"]
 const F12_KEYS = ["gamma", "f12_gamma", "model", "approximation"]
+const MD_KEYS = [
+    "time_step", "max_steps", "temperature", "thermostat", "thermostat_chain_length", "thermostat_tau",
+    "relaxation_time", "remove_drift", "md_seed", "trajectory_file",
+]
 const ATOM_KEYS = ["symbol", "position", "x", "y", "z"]
 const CONSTRAINT_KEYS = ["freeze_atom", "freeze_bond", "freeze_angle", "target"]
 
@@ -246,6 +250,7 @@ function parse_structured(
     _f12(w, d, doc)
     _geometry(w, d, doc)
     _irc(w, d, doc)
+    _bomd(w, d, doc)
     _constraints(w, d, doc)
     inp = _input(d, on)
     return ParsedInput(_finalize_input(inp; source = w.source, lenient, warnings = w.warnings, sites = w.sites), w.warnings)
@@ -697,6 +702,39 @@ function _irc(w::_Walk, d::_InputDraft, doc::_At)
         isnothing(r) && _unknown_word(w, a, :yaml_unknown_value, accepted_irc_directions())
         d.irc_direction = isnothing(r) ? Both : r
     end
+    return nothing
+end
+
+# `bomd`: the settings of a molecular-dynamics run and its temperature. The oracle's parser does not read the
+# map, so an unknown thermostat is an error in both modes.
+function _bomd(w::_Walk, d::_InputDraft, doc::_At)
+    m = _at(doc, "bomd")
+    (m.present && _smap(w, m)) || return nothing
+    _check_keys(w, m, MD_KEYS)
+    md = d.md
+    f = _sfloat(w, _at(m, "time_step"))
+    isnothing(f) || (md = _with(md; time_step = f))
+    x = _suint(w, _at(m, "max_steps"))
+    isnothing(x) || (md = _with(md; max_steps = x))
+    f = _sfloat(w, _at(m, "temperature"))
+    isnothing(f) || (d.temperature = f)
+    a = _at(m, "thermostat")
+    if _sstring(w, a)
+        r = thermostat_word(a.node.s)
+        r === :unknown && throw(InputError(w.source, 0, _unknown_msg(a.path, a.node.s, accepted_thermostats())))
+        md = _with(md; thermostat = r)
+    end
+    x = _suint(w, _at(m, "thermostat_chain_length"))
+    isnothing(x) || (md = _with(md; thermostat_chain_length = x))
+    f = _sfloat(w, _alt(w, _at(m, "thermostat_tau"), _at(m, "relaxation_time"), FloatNode))
+    isnothing(f) || (md = _with(md; thermostat_tau = f))
+    b = _sbool(w, _at(m, "remove_drift"))
+    isnothing(b) || (md = _with(md; remove_drift = b))
+    x = _suint(w, _at(m, "md_seed"))
+    isnothing(x) || (md = _with(md; md_seed = UInt64(x)))
+    a = _at(m, "trajectory_file")
+    _sstring(w, a) && (md = _with(md; trajectory_file = a.node.s))
+    d.md = md
     return nothing
 end
 

@@ -55,6 +55,9 @@ const INP_KEYWORDS = (
     ("irc_step_size", :irc_step_size, 1, 1), ("irc_step", :irc_step_size, 1, 1),
     ("irc_max_points", :irc_max_points, 1, 1), ("irc_points", :irc_max_points, 1, 1),
     ("irc_direction", :irc_direction, 1, 1),
+    ("time_step", :time_step, 1, 1), ("max_steps", :max_steps, 1, 1), ("thermostat", :thermostat, 1, 1),
+    ("thermostat_chain_length", :thermostat_chain_length, 1, 1), ("thermostat_tau", :thermostat_tau, 1, 1),
+    ("remove_drift", :remove_drift, 1, 1), ("md_seed", :md_seed, 1, 1), ("trajectory_file", :trajectory_file, 1, 1),
     ("tddft_states", :tddft_states, 1, 1), ("num_tddft_states", :tddft_states, 1, 1), ("nstates", :tddft_states, 1, 1),
     ("tddft_method", :tddft_method, 1, 1),
     ("compute_soc", :compute_soc, 1, 1), ("soc", :compute_soc, 1, 1),
@@ -75,6 +78,13 @@ const ACCEPTED_KEYWORDS = sort!(collect(map(first, INP_KEYWORDS)))
 const REQUIRED_KEYWORDS = (
     :charge, :multiplicity, :basis, :method, :scf_convergence, :max_iterations, :ts_target_mode,
     :ts_trust_radius, :neb_k, :neb_images, :temperature, :pressure, :symmetry_number, :oniom_high, :oniom_low,
+)
+
+# The molecular-dynamics keywords. The oracle's parser has none of them, so a missing value and one
+# that does not parse are errors in both modes.
+const MD_KEYWORDS = (
+    :time_step, :max_steps, :thermostat, :thermostat_chain_length, :thermostat_tau, :remove_drift, :md_seed,
+    :trajectory_file,
 )
 
 # The keywords that may be given more than once. The geometry blocks check their repetition
@@ -474,7 +484,7 @@ function _count_ok(st::_InpState, n::Int, kw::String, c::Symbol, nv::Int, lo::In
         _reject(st, n, :extra_values, msg)
         return true
     end
-    c in REQUIRED_KEYWORDS && throw(InputError(st.source, n, msg))
+    (c in REQUIRED_KEYWORDS || c in MD_KEYWORDS) && throw(InputError(st.source, n, msg))
     case = c in LIST_KEYWORDS ? :too_few_values : c in BOOL_KEYWORDS ? :bool_fallback : :missing_value
     _reject(st, n, case, msg)
     return false
@@ -883,6 +893,8 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
         # The oracle reads every word but the forward and backward ones as Both (`parser.rs:466-474`).
         isnothing(x) && _unknown(st, n, kw, t, accepted_irc_directions())
         d.irc_direction = isnothing(x) ? Both : x
+    elseif c in MD_KEYWORDS
+        d.md = _md_keyword(st, n, kw, c, t)
     elseif c === :tddft_states
         x = _uint_optional(st, n, kw, t, :number_fallback)
         isnothing(x) || (d.tddft_states = x)
@@ -1344,6 +1356,32 @@ function _check_f12(st::_InpState)
         l == 0 || _reject(st, l, :f12_option_alone, @msg("`$(name)` needs `f12 true` or an F12 method"))
     end
     return nothing
+end
+
+# The settings of the draft with the molecular-dynamics keyword `c` set to `t`.
+function _md_keyword(st::_InpState, n::Int, kw, c::Symbol, t::AbstractString)
+    md = st.d.md
+    if c === :time_step
+        return _with(md; time_step = _float_required(st, n, kw, t))
+    elseif c === :max_steps
+        return _with(md; max_steps = _uint_required(st, n, kw, t))
+    elseif c === :thermostat
+        x = thermostat_word(t)
+        x === :unknown && throw(InputError(st.source, n, _unknown_msg(kw, t, accepted_thermostats())))
+        return _with(md; thermostat = x)
+    elseif c === :thermostat_chain_length
+        return _with(md; thermostat_chain_length = _uint_required(st, n, kw, t))
+    elseif c === :thermostat_tau
+        return _with(md; thermostat_tau = _float_required(st, n, kw, t))
+    elseif c === :remove_drift
+        t == "true" || t == "false" ||
+            throw(InputError(st.source, n, @msg("`$(kw)`: expected true or false, got $(repr(t))")))
+        return _with(md; remove_drift = t == "true")
+    elseif c === :md_seed
+        return _with(md; md_seed = UInt64(_uint_required(st, n, kw, t)))
+    else
+        return _with(md; trajectory_file = String(t))
+    end
 end
 
 # The SCF starting guesses of the `guess` keyword. The keyword and its per-atom lines have no

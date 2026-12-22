@@ -105,14 +105,14 @@ function _input_tolerances(::Type{T}, inp::Input.InputFile, nao::Int) where {T <
 end
 
 # The options of a run of the input `inp` in a basis of `nao` functions in `T`. Smearing is
-# Fermi–Dirac with `k_B T` in Ha for the input's temperature in K.
+# Fermi–Dirac with `k_B T` in Ha for the input's temperature in K. The run may take at least `min_iterations`.
 function _input_options(
-        ::Type{T}, inp::Input.InputFile, nao::Int, nworkers::Int, memory_limit_bytes::Int, lenient::Bool; newton_below::Real = 0,
+        ::Type{T}, inp::Input.InputFile, nao::Int, nworkers::Int, memory_limit_bytes::Int, lenient::Bool; newton_below::Real = 0, min_iterations::Int = 0,
     ) where {T <: AbstractFloat}
     e, c, d = _input_tolerances(T, inp, nao)
     smeared = inp.smearing != 0
     return SCFOptions{T}(;
-        max_iterations = inp.max_iterations, energy_tol = e, commutator_tol = c, density_tol = d,
+        max_iterations = max(inp.max_iterations, min_iterations), energy_tol = e, commutator_tol = c, density_tol = d,
         diis = :cdiis, damping = Input.use_fock_damping(inp) ? T(inp.damping) : zero(T), level_shift = inp.level_shift,
         auto_stabilize = inp.auto_stabilize, robust = inp.robust_convergence,
         diis_reset_threshold = inp.diis_reset_threshold, smearing = smeared ? :fermi_dirac : :none,

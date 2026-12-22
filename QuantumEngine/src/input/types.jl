@@ -2,9 +2,10 @@
     RunMode
 
 What a run computes: `SinglePoint`, `Optimization`, `TransitionState`, `NEB`, `Frequency`,
-`TDDFT`, `Spectroscopy`, `OptFreq`, `BSSE`, `NBO`, `Bands`, `DOS`, `NMR`, `QTAIM` or `IRC`.
+`TDDFT`, `Spectroscopy`, `OptFreq`, `BSSE`, `NBO`, `Bands`, `DOS`, `NMR`, `QTAIM`, `IRC` or
+`MolecularDynamics`.
 """
-@enum RunMode SinglePoint Optimization TransitionState NEB Frequency TDDFT Spectroscopy OptFreq BSSE NBO Bands DOS NMR QTAIM IRC
+@enum RunMode SinglePoint Optimization TransitionState NEB Frequency TDDFT Spectroscopy OptFreq BSSE NBO Bands DOS NMR QTAIM IRC MolecularDynamics
 
 @doc "`SinglePoint::RunMode`: one energy at the input geometry." SinglePoint
 @doc "`Optimization::RunMode`: a geometry optimization to a minimum." Optimization
@@ -21,6 +22,7 @@ What a run computes: `SinglePoint`, `Optimization`, `TransitionState`, `NEB`, `F
 @doc "`NMR::RunMode`: NMR shieldings." NMR
 @doc "`QTAIM::RunMode`: the topology of the electron density (quantum theory of atoms in molecules)." QTAIM
 @doc "`IRC::RunMode`: an intrinsic reaction coordinate from a transition state." IRC
+@doc "`MolecularDynamics::RunMode`: a molecular-dynamics run." MolecularDynamics
 
 """
     Reference
@@ -271,6 +273,35 @@ Base.@kwdef struct SolvationSpec
 end
 
 """
+    MDSpec(; time_step, max_steps, thermostat, thermostat_chain_length, thermostat_tau, remove_drift, md_seed, trajectory_file)
+
+The settings of a molecular-dynamics run, with the defaults of
+[`Dynamics.MDOptions`](@ref QuantumEngine.Dynamics.MDOptions): the time step `time_step` (0.5 fs), the number
+of steps `max_steps` (1000), the `thermostat` (`:nhc`; or `:nve`, `:csvr`, `:berendsen`, `:nose_hoover`), the
+length `thermostat_chain_length` of its chain (3), its coupling time `thermostat_tau` (100 fs), `remove_drift`
+(`true`), the seed `md_seed` of the random numbers (an input file
+takes an integer from 0 to 2^63 - 1) and the `trajectory_file` (`nothing`: named after the
+output). The temperature is `InputFile`'s `temperature`.
+"""
+Base.@kwdef struct MDSpec
+    time_step::Float64 = 0.5
+    max_steps::Int = 1000
+    thermostat::Symbol = :nhc
+    thermostat_chain_length::Int = 3
+    thermostat_tau::Float64 = 100.0
+    remove_drift::Bool = true
+    md_seed::UInt64 = 0x853C49E6748FEA9B
+    trajectory_file::Union{Nothing, String} = nothing
+end
+
+# `md` with the given fields replaced.
+_with(
+    md::MDSpec; time_step = md.time_step, max_steps = md.max_steps, thermostat = md.thermostat,
+    thermostat_chain_length = md.thermostat_chain_length, thermostat_tau = md.thermostat_tau,
+    remove_drift = md.remove_drift, md_seed = md.md_seed, trajectory_file = md.trajectory_file,
+) = MDSpec(time_step, max_steps, thermostat, thermostat_chain_length, thermostat_tau, remove_drift, md_seed, trajectory_file)
+
+"""
     InputFile(; kwargs...)
 
 Every setting of an input file, each keyword argument a field with the oracle's default. Atom
@@ -279,7 +310,8 @@ positions are in bohr, and every atom index (`constraints`, `fragments`, the ONI
 targets are in bohr and angle targets in radians. `basis` holds the basis-set name in lowercase;
 alias resolution belongs to the basis-set reader. `dos_sigma` is in eV. `guess` is the SCF starting
 guess, `:default`, `:sad`, `:gwh` or `:core`, and `guess_charges` and `guess_spins` the per-atom
-charges and spins of `:sad` (empty: zero on every atom); these three have no oracle counterpart.
+charges and spins of `:sad` (empty: zero on every atom); these three have no oracle counterpart. `md` holds the
+settings of a molecular-dynamics run ([`MDSpec`](@ref)).
 """
 Base.@kwdef struct InputFile
     atoms::Vector{Atom{Float64}} = Atom{Float64}[]
@@ -362,6 +394,7 @@ Base.@kwdef struct InputFile
     guess::Symbol = :default
     guess_charges::Vector{Int} = Int[]
     guess_spins::Vector{Int} = Int[]
+    md::MDSpec = MDSpec()
 end
 
 """
