@@ -88,25 +88,25 @@ compared.
 
 ## Speed of the Hessian
 
-The same run and result file. `hessian_total` is [`hessian`](@ref QuantumEngine.Vibrations.hessian) without the polar
+`bench/results/oracle_gate_hessian_2026-12-22.json`, on the same machine and clock. `hessian_total` is [`hessian`](@ref QuantumEngine.Vibrations.hessian) without the polar
 tensor, `freq_ir_total` the Hessian with it, the harmonic analysis and the infrared intensities. QuantumEngine's time
 includes the SCF and the gradient; the oracle's `hessian_total` starts from its converged SCF. A call above 2 s is
 timed once (water PBE at 1 thread, benzene), as the oracle's calls above 2 s are.
 
 | Kernel | Case | Threads | Oracle | QuantumEngine | Speed-up | Peak memory, QuantumEngine |
 |---|---|---|---|---|---|---|
-| `hessian_total` | H2 RHF/STO-3G | 1 | 68.3 ms | 3.73 ms | 18.3 | 2445 MB |
-| `hessian_total` | H2 RHF/STO-3G | 4 | 21.4 ms | 3.83 ms | 5.6 | 2451 MB |
-| `hessian_total` | water RHF/STO-3G | 1 | 14.4 s | 21.3 ms | 678 | 2092 MB |
-| `hessian_total` | water RHF/STO-3G | 4 | 3.80 s | 18.2 ms | 209 | 2460 MB |
-| `hessian_total` | water PBE/6-31G | 1 | 99.4 s | 2.84 s | 35.0 | 2055 MB |
-| `hessian_total` | water PBE/6-31G | 4 | 25.1 s | 1.37 s | 18.3 | 2489 MB |
-| `freq_ir_total` | water RHF/STO-3G | 1 | 16.8 s | 21.4 ms | 786 | 2092 MB |
-| `freq_ir_total` | water RHF/STO-3G | 4 | 4.40 s | 18.5 ms | 238 | 2460 MB |
-| `freq_ir_total` | water PBE/6-31G | 1 | 118 s | 2.84 s | 41.6 | 2023 MB |
-| `freq_ir_total` | water PBE/6-31G | 4 | 30.2 s | 1.37 s | 22.0 | 2489 MB |
-| `hessian_total` | benzene RHF/6-31G | 1 | ≥ 47 462 s (derived) | 63.4 s | ≥ 748 (not gated) | 2116 MB |
-| `hessian_total` | benzene RHF/6-31G | 4 | ≥ 14 832 s (derived) | 19.9 s | ≥ 746 (not gated) | 2237 MB |
+| `hessian_total` | H2 RHF/STO-3G | 1 | 68.3 ms | 3.90 ms | 17.5 | 2398 MB |
+| `hessian_total` | H2 RHF/STO-3G | 4 | 21.4 ms | 3.90 ms | 5.5 | 2579 MB |
+| `hessian_total` | water RHF/STO-3G | 1 | 14.4 s | 21.6 ms | 668 | 2120 MB |
+| `hessian_total` | water RHF/STO-3G | 4 | 3.80 s | 18.2 ms | 209 | 2569 MB |
+| `hessian_total` | water PBE/6-31G | 1 | 99.4 s | 2.85 s | 34.8 | 2081 MB |
+| `hessian_total` | water PBE/6-31G | 4 | 25.1 s | 1.38 s | 18.2 | 2629 MB |
+| `freq_ir_total` | water RHF/STO-3G | 1 | 16.8 s | 21.5 ms | 783 | 2120 MB |
+| `freq_ir_total` | water RHF/STO-3G | 4 | 4.40 s | 18.4 ms | 239 | 2569 MB |
+| `freq_ir_total` | water PBE/6-31G | 1 | 118 s | 2.88 s | 41.1 | 2053 MB |
+| `freq_ir_total` | water PBE/6-31G | 4 | 30.2 s | 1.38 s | 21.9 | 2363 MB |
+| `hessian_total` | benzene RHF/6-31G | 1 | ≥ 47 462 s (derived) | 63.9 s | ≥ 742 (not gated) | 2141 MB |
+| `hessian_total` | benzene RHF/6-31G | 4 | ≥ 14 832 s (derived) | 19.0 s | ≥ 781 (not gated) | 2414 MB |
 
 The derived bound of benzene is that of "Timing" below: 72 gradients without their SCFs. The peak memory of
 QuantumEngine is that of the benchmark process, which holds Julia and all compiled code of the run. The oracle's is not
