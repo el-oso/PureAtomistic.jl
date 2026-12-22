@@ -215,8 +215,10 @@ Task 4: complete (2026-12-22; 5c6df6bb). An input reaches the exact Hessian with
 **Needs:** Tasks 2–4. A verdict needs O1.
 
 - [x] **Step 1:** QE arms in `bench/oracle_gate.jl`: `ts_total` (H3 UHF/STO-3G, `:model` and `:exact`, peak memory), `irc_total` (H3). Each arm proved by `test_signatures` before timing.
-- [ ] **Step 2:** If O1 has supplied the cells: time on neuromancer (`xcjob submit --timing`, clock locked through `~/bin/pureblas-cpufreq`, lock checked before and after), 1 and 4 threads, oracle arm from the cache; every gated cell (D9, O3) above 1, else stop and decompose (the Hessian, the eigendecompositions, the SCFs and their counts against the oracle's step count). If O1 is unanswered: QE-only medians reported in `docs/src/geometry.md` as "no oracle cell", and the gate stays open.
-- [ ] **Step 3:** Table and raw samples (`bench/results/oracle_gate_ts_<date>.json`); commit `Record the TS and IRC timings`.
+- [x] **Step 2:** If O1 has supplied the cells: time on neuromancer (`xcjob submit --timing`, clock locked through `~/bin/pureblas-cpufreq`, lock checked before and after), 1 and 4 threads, oracle arm from the cache; every gated cell (D9, O3) above 1, else stop and decompose (the Hessian, the eigendecompositions, the SCFs and their counts against the oracle's step count). If O1 is unanswered: QE-only medians reported in `docs/src/geometry.md` as "no oracle cell", and the gate stays open.
+- [x] **Step 3:** Table and raw samples (`bench/results/oracle_gate_ts_<date>.json`); commit `Record the TS and IRC timings`.
+
+Task 5: complete (2026-12-22). Speed-ups at 1 and 4 threads: `ts_total` `:exact` 37.5 and 13.7; `irc_total` `:exact` 3.68 and 1.54 over the whole path (45 evaluations against 7) and 26.1 and 10.9 per evaluation; no stop. Decomposing the path showed that an `Evaluator` parsed its basis file at every call; it reads the file once now, which also raised the H₂ and H₃ cells of 07a and step 12.
 
 ### Task 6: Step completion gate (07 = 07a + 07b)
 

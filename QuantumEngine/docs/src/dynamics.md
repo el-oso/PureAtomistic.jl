@@ -61,12 +61,13 @@ QuantumEngine against the oracle's cached times on the Linux timing host (`bench
 `bench/results/oracle_gate_dynamics_2026-12-22.json`), clock held at 2000 MHz and verified before and after. The QuantumEngine
 arm runs in a warm process per thread count, 3 rounds of 10 calls; a time is the median of the calls, and the oracle's is the faster
 of its release and native builds. Speed-up is the oracle's time divided by QuantumEngine's. Timed at commit 1a5174936 (the record
-names a snapshot of it that adds only the job's script).
+names a snapshot of it that adds only the job's script), except the H2 rows, whose record is
+`bench/results/oracle_gate_md_total_h2_2026-12-22.json`.
 
 | Kernel | Case | Threads | QuantumEngine | Oracle | Speed-up |
 |:-------|:-----|--------:|--------------:|-------:|---------:|
-| `md_total` | H2, `:nve`, 100 steps | 1 | 220.5 ms | 611.0 ms | 2.77 |
-| `md_total` | H2, `:nve`, 100 steps | 4 | 249.1 ms | 443.6 ms | 1.78 |
+| `md_total` | H2, `:nve`, 100 steps | 1 | 31.6 ms | 611.0 ms | 19.3 |
+| `md_total` | H2, `:nve`, 100 steps | 4 | 55.3 ms | 443.6 ms | 8.02 |
 | `md_total` | water, `:nve`, 20 steps | 1 | 165.7 ms | 18.01 s | 108.7 |
 | `md_total` | water, `:nve`, 20 steps | 4 | 164.2 ms | 6.11 s | 37.2 |
 | `md_total` | water, `:nhc`, 20 steps | 1 | 166.1 ms | 17.98 s | 108.2 |
@@ -78,7 +79,7 @@ names a snapshot of it that adds only the job's script).
 
 `md_total` is a whole RHF/STO-3G run with its evaluator; both arms evaluate the same number of geometries and end at the same
 energy within 1e-7 Ha. Molecules of this size are too small to share the work among threads: 4 threads gain nothing on water
-and cost 13% on H2.
+and H2 takes 1.75 times as long.
 
 A frame holds positions, velocities and forces, `72 N` bytes in Float64: 864 bytes for benzene and 7.2 kB for 100 atoms, so
 100,000 steps of 100 atoms take 720 MB in memory. `vacf` adds a buffer of a third of that.
