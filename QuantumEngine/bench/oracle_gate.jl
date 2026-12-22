@@ -36,7 +36,7 @@
 # entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf|dft|gradients|geometry|vibrations|dynamics|solvation|analysis|correlation|response|dispersion] [--oracle-only] [--mac]
+#         [--groups integrals|scf|dft|gradients|geometry|vibrations|dynamics|solvation|analysis|correlation|response|embedding|dispersion] [--oracle-only] [--mac]
 #         [--kernels k1,k2] [--process-timeout <s>] [--list]
 #
 # `--kernels` keeps only the groups that hold one of the named kernels. With `--oracle-only`, `--groups` takes several
@@ -48,8 +48,8 @@
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`), the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
 # `GRADIENT_ROWS`), the `geometry` groups (`GEOMETRY_ROWS`), the `vibrations` groups (`VIBRATIONS_ROWS`) and the
-# `dynamics`, `solvation`, `analysis`, `correlation` and `response` groups (`DYNAMICS_ROWS`, `SOLVATION_ROWS`, `ANALYSIS_ROWS`,
-# `CORRELATION_ROWS`, `RESPONSE_ROWS`) are kept out of `drive`'s
+# `dynamics`, `solvation`, `analysis`, `correlation`, `response` and `embedding` groups (`DYNAMICS_ROWS`, `SOLVATION_ROWS`, `ANALYSIS_ROWS`,
+# `CORRELATION_ROWS`, `RESPONSE_ROWS`, `embedding_rows`) are kept out of `drive`'s
 # QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`. `measure` times the
 # kernels of `QE_DFT_ROW_KERNELS` on the `dft` and `gradients` rows and the kernels of
 # `QE_GEOMETRY_KERNELS` and `opt_total` (`OPT_VARIANTS`) on the `geometry` rows of `qe_geometry_runs`
@@ -78,6 +78,7 @@
 include(joinpath(@__DIR__, "common.jl"))
 include(joinpath(@__DIR__, "geometry_arm.jl"))
 include(joinpath(@__DIR__, "solvation_arm.jl"))
+include(joinpath(@__DIR__, "embedding_arm.jl"))
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
 using QuantumEngine: DFT, Analysis, Dynamics, Units
@@ -142,6 +143,11 @@ const QE_SCF_STEP_KERNELS = (
 # `scf_rik` has no oracle counterpart (the oracle runs exact J and K when only `ri_k` is set). Each
 # whole-SCF line records its path as `jk`: `packed`, `direct`, `rij`, `rijk` or `rik`.
 const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk", "scf_rik")
+
+# The whole restricted SCFs of the embedding group that the QuantumEngine arm runs, each as `scf_rhf` with the J/K path of `--jk`:
+# `scf_field` in the field of `--field` (`WithField`), `scf_charges` with the point charges of `--point-charges` (bohr), and
+# `scf_hubbard` with the U of `--hubbard` (`WithHubbard`). `oniom_total` and `bsse_total` have no QuantumEngine arm.
+const QE_EMBEDDING_KERNELS = ("scf_field", "scf_charges", "scf_hubbard")
 
 # The whole-SCF rows the oracle cannot run, timed on the QuantumEngine arm alone (`qe_only_runs`): the
 # oracle stops at argon (`src/system/periodic_table.rs`), and it has no restricted open-shell SCF.
@@ -341,7 +347,7 @@ const SCHWARZ_CUT = 1.0e-12
 # `core_guess`).
 # The geometry cases (`GEOMETRY_ROWS`) use it only for the harness's untimed guess: H3 takes 1.
 const NOCC = Dict(
-    "h2" => 1, "h2_min" => 1, "h2_stretched" => 1, "water_dimer" => 10, "h2_140" => 1, "methane" => 5, "h3" => 1, "h3_ts" => 1, "h3_saddle" => 1, "water_opt" => 5, "water_min" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
+    "h2" => 1, "h2_min" => 1, "h2_stretched" => 1, "water_dimer" => 10, "h2_140" => 1, "methane" => 5, "methanol" => 9, "h3" => 1, "h3_ts" => 1, "h3_saddle" => 1, "water_opt" => 5, "water_min" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
 )
 
 # The open-shell case of the whole-SCF rows: its spin multiplicity and its (α, β) occupied counts.
@@ -1003,7 +1009,7 @@ function _arm(args, io::IO = stdout)
     blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k in QE_QTAIM_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k in QE_QTAIM_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_EMBEDDING_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
@@ -1423,6 +1429,32 @@ function _arm(args, io::IO = stdout)
                 end, reps
             )
             checks = (; check = double ? dh.E_total : r.energy, iterations = r.iterations, jk = jkname)
+        elseif kernel in QE_EMBEDDING_KERNELS
+            # One whole restricted SCF per call, as `scf_rhf` below, on the molecule of `embedding_molecule` with its Hamiltonian
+            # built untimed; the check is `embedding_check`, or for `scf_hubbard` the energy of `oracle_hubbard_method`.
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            getopt(args, "multiplicity", "1") == "1" || throw(ArgumentError("bench: $kernel runs a restricted reference, multiplicity 1"))
+            kv = Val(Symbol(kernel))
+            field = kernel == "scf_field" ? parse_field(getopt(args, "field", nothing)) : zero(SVector{3, Float64})
+            sopt = kernel == "scf_charges" ? getopt(args, "point-charges", nothing) : kernel == "scf_hubbard" ? getopt(args, "hubbard", nothing) : ""
+            emol = embedding_molecule(kv, mol, sopt)
+            Hm = core_hamiltonian(bs, emol)
+            embedding_scf(m, w) = run_scf(RestrictedReference(), emol, bs, m; options = SCFOptions(; energy_tol = conv, nworkers = w), S = g.S, H = Hm)
+            jkname = getopt(args, "jk", "auto")
+            jkname in ("auto", "packed", "direct") ||
+                throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
+            embedding_packed() = embedding_scf(embedding_method(kv, PackedJK(), field, sopt), threads)
+            embedding_direct() = embedding_scf(embedding_method(kv, DirectJK(), field, sopt), threads)
+            fits = QuantumEngine.Integrals._packed_jk_bytes(Float64, bs.nao, threads) <= SCFOptions().memory_limit_bytes
+            jkname == "auto" && (jkname = chosen_jk_path(args, kernel, () -> faster_jk_path(embedding_packed, embedding_direct, fits)))
+            f = jkname == "packed" ? embedding_packed : embedding_direct
+            pws = EigenWorkspace{Float64}(n)
+            Xp, Sh = zeros(n, n), zeros(n, n)
+            local r
+            mn, md = time_calls(() -> (r = f(); population_set!(Xp, Sh, pws, r, g.S, bs, emol)), reps)
+            echeck = kernel == "scf_hubbard" ?
+                embedding_scf(oracle_hubbard_method(jkname == "packed" ? PackedJK() : DirectJK(), sopt), threads).energy : embedding_check(kv, r.energy, emol, field)
+            checks = (; check = echeck, iterations = r.iterations, jk = jkname)
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
             # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context
@@ -1893,13 +1925,33 @@ function response_runs(dir)
     return runs
 end
 
+# The embedding groups (`--groups embedding`), every row at `EMBEDDING_CONVERGENCE`. `oniom_total` is one `run_oniom` per call on methanol
+# (B3LYP on the model atoms 1 and 2, 0-based, HF on the whole molecule, grid level 1: three SCFs and gradients), `bsse_total` one
+# `run_bsse_correction` on the water dimer (five SCFs). `scf_field`, `scf_charges` and `scf_hubbard` are `scf_rhf` on water with
+# a field along z (au), the two point charges of the capture `water_rhf_631g_charges_1e10` (given in Å there, passed in bohr) and
+# U = 4 eV on O in 6-31G*. The rows of `QE_EMBEDDING_KERNELS` have a QuantumEngine arm; `measure` times them. Rows are (kernel, case, settings).
+const EMBEDDING_KERNELS = ("oniom_total", "bsse_total", "scf_field", "scf_charges", "scf_hubbard")
+const EMBEDDING_CONVERGENCE = 1.0e-10
+const EMBEDDING_THREADS = (1, 4)
+const EMBEDDING_CHARGES_ANGSTROM = ((-0.8, 1.6, 0.2, 0.1), (0.4, -0.3, 1.3, 0.8))
+embedding_charges() = join((join(string.((q, (Units.ANGSTROM_TO_BOHR .* (x, y, z))...)), ',') for (q, x, y, z) in EMBEDDING_CHARGES_ANGSTROM), ';')
+embedding_settings(basis; extra...) = (; basis, multiplicity = 1, scf_convergence = EMBEDDING_CONVERGENCE, extra...)
+embedding_rows() = (
+    ("oniom_total", "methanol", embedding_settings("6-31g"; grid_level = 1, oniom_high = "b3lyp", oniom_low = "rhf", oniom_model = "1,2")),
+    ("bsse_total", "water_dimer", embedding_settings("6-31g"; fragments = "0,1,2;3,4,5")),
+    ("scf_field", "water", embedding_settings("6-31g"; field = "0 0 0.01")),
+    ("scf_charges", "water", embedding_settings("6-31g"; point_charges = embedding_charges())),
+    ("scf_hubbard", "water", embedding_settings("6-31g_star"; hubbard = "O:4.0")),
+)
+embedding_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s) in embedding_rows() for threads in EMBEDDING_THREADS]
+
 # The orbital basis set of `run`: `basis` of its settings, 6-31G otherwise.
 run_basis(run) = isnothing(run.dft) ? "6-31g" : get(run.dft, :basis, "6-31g")
 
 # The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
 const NO_QE_ARM = (
     DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS..., DYNAMICS_KERNELS..., SOLVATION_KERNELS..., ANALYSIS_KERNELS...,
-    CORRELATION_KERNELS..., RESPONSE_KERNELS..., DISPERSION_KERNELS...,
+    CORRELATION_KERNELS..., RESPONSE_KERNELS..., EMBEDDING_KERNELS..., DISPERSION_KERNELS...,
 )
 
 # The geometry runs `measure` times.
@@ -1907,6 +1959,9 @@ qe_geometry_runs() = geometry_runs()
 
 # The solvation runs `measure` times: the rows of `QE_SOLVATION_KERNELS`.
 qe_solvation_runs() = [r for r in solvation_runs() if all(in(QE_SOLVATION_KERNELS), r.kernels)]
+
+# The embedding runs `measure` times: the rows of `QE_EMBEDDING_KERNELS`.
+qe_embedding_runs() = [r for r in embedding_runs() if all(in(QE_EMBEDDING_KERNELS), r.kernels)]
 
 # The QuantumEngine kernels that time the oracle kernels `ks` of a run: `opt_total` is timed by each
 # of `OPT_VARIANTS`, the others by their own arm.
@@ -2182,7 +2237,7 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
 whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 # The rows whose peak resident memory both arms report: the whole-SCF rows, the whole gradient and the whole runs.
-rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total", "ts_total", "irc_total", "hessian_total", "freq_ir_total", "scf_pcm") || (endswith(k, "_total") && k in (DYNAMICS_KERNELS..., ANALYSIS_KERNELS..., CORRELATION_KERNELS...)), run.kernels)
+rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total", "ts_total", "irc_total", "hessian_total", "freq_ir_total", "scf_pcm") || (endswith(k, "_total") && k in (DYNAMICS_KERNELS..., ANALYSIS_KERNELS..., CORRELATION_KERNELS..., EMBEDDING_KERNELS...)), run.kernels)
 
 scf_settings(case, kernel) =
     (
@@ -2422,6 +2477,9 @@ function run_args(run)
         haskey(run.dft, :td) && append!(a, ["--td", run.dft.td])
         haskey(run.dft, :hessian) && append!(a, ["--hessian", run.dft.hessian])
         haskey(run.dft, :correlation) && append!(a, ["--correlation", run.dft.correlation])
+        for k in (:field, :point_charges, :hubbard, :oniom_high, :oniom_low, :oniom_model, :fragments)
+            haskey(run.dft, k) && append!(a, ["--" * replace(string(k), '_' => '-'), run.dft[k]])
+        end
         haskey(run.dft, :resolution) && append!(a, ["--resolution", string(run.dft.resolution)])
         for k in (:md_thermostat, :md_steps, :md_temperature, :md_tau, :md_dt)
             haskey(run.dft, k) && append!(a, ["--" * replace(string(k), '_' => '-'), string(run.dft[k])])
@@ -2793,8 +2851,9 @@ function group_runs(name)
     name == "analysis" && return analysis_runs()
     name == "correlation" && return correlation_runs()
     name == "response" && return response_runs(mktempdir())
+    name == "embedding" && return embedding_runs()
     name == "dispersion" && return dispersion_runs()
-    throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients, geometry, vibrations, dynamics, solvation, analysis, correlation, response or dispersion, got $name"))
+    throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients, geometry, vibrations, dynamics, solvation, analysis, correlation, response, embedding or dispersion, got $name"))
 end
 
 # Prints the harness arguments of every oracle run of `runs` with a kernel that is not cached.
@@ -2921,7 +2980,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., "qtaim_total", "aimqb_total", QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., "qtaim_total", "aimqb_total", QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS..., QE_EMBEDDING_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -2930,7 +2989,7 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs(); analysis_runs(); qe_solvation_runs()],
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs(); dynamics_runs(); analysis_runs(); qe_solvation_runs(); qe_embedding_runs()],
         functional
     )
     isempty(selected) &&

@@ -55,7 +55,7 @@ use quantum_engine::gradients::two_electron::{
     grad_two_electron_uhf, grad_two_electron_with_fraction,
 };
 use quantum_engine::hessian::overlap::second_deriv_overlap_shell_shell;
-use quantum_engine::input::types::{ComputeMode, InputFile, Method};
+use quantum_engine::input::types::{ComputeMode, ExternalCharge, InputFile, Method, OniomOptions};
 use quantum_engine::integrals::eri::eri_contracted::eri_shell_shell_shell_shell_unscreened;
 use quantum_engine::integrals::mo_transform::{transform_eri_mo, transform_eri_mo_ijab};
 use quantum_engine::integrals::nuclear_attraction::nuclear_attraction_shell_shell;
@@ -67,6 +67,7 @@ use quantum_engine::math::linalg::{
     faer_build_density, faer_solve_roothaan, faer_symmetric_eigen_dmatrix,
     faer_symmetric_orthogonalizer,
 };
+use quantum_engine::scf::bsse::run_bsse_correction;
 use quantum_engine::scf::diis::Diis;
 use quantum_engine::scf::guess::gwh_guess;
 use quantum_engine::scf::jk_symmetric::{
@@ -91,6 +92,7 @@ use quantum_engine::system::atom::Atom;
 use quantum_engine::system::basis_loader::build_shells;
 use quantum_engine::system::parser_xyz::read_xyz;
 use quantum_engine::system::periodic_table::atomic_mass;
+use quantum_engine::oniom::run_oniom;
 use quantum_engine::optimization::constraints::{Constraint, ConstraintSet};
 use quantum_engine::optimization::lindh::compute_lindh_inverse_hessian;
 use quantum_engine::optimization::neb::{NebBand, optimize_neb};
@@ -195,6 +197,11 @@ const ALL_KERNELS: &[&str] = &[
     "tddft",
     "polarizability",
     "raman",
+    "oniom_total",
+    "bsse_total",
+    "scf_field",
+    "scf_charges",
+    "scf_hubbard",
     "d3_energy",
     "d3_gradient",
 ];
@@ -280,6 +287,14 @@ const SOLVATION_KERNELS: &[&str] = &["g_total", "hessian_total"];
 /// read a restricted result from `--density-file`, as `ANALYSIS_KERNELS` do.
 const CORRELATION_KERNELS: &[&str] = &["drpa", "bws2", "ccsd_t_total", "ccsd_triples", "ri_mo3", "mp2_density", "g_mp2"];
 const RESPONSE_KERNELS: &[&str] = &["tddft", "polarizability", "raman"];
+
+/// The embedding kernels. `oniom_total` is one `run_oniom` per call (`oniom/mod.rs:16-113`) with the layers of
+/// `--oniom-high`, `--oniom-low` and the 0-based model atoms of `--oniom-model`, and `bsse_total` one
+/// `run_bsse_correction` (`scf/bsse.rs:10-101`) with the atom groups of `--fragments`; both read the SCF
+/// options from an `InputFile` with Hartree-Fock as its own method, as the input parser leaves it when a file
+/// names no `method`. `scf_field`, `scf_charges` and `scf_hubbard` are `scf_rhf` with `--field`, `--point-charges`
+/// or `--hubbard` set. All of them run with a silent writer.
+const EMBEDDING_KERNELS: &[&str] = &["oniom_total", "bsse_total", "scf_field", "scf_charges", "scf_hubbard"];
 
 /// The functional of `d3_energy` and `d3_gradient`, which work on the geometry alone: the one the oracle's optimizer
 /// always passes (`optimization/optimizer.rs:140-142`).
@@ -375,11 +390,39 @@ struct Args {
     hessian: Option<String>,
     /// `mp2`: `opt_total` optimizes the MP2 energy.
     correlation: Option<String>,
+    /// The layers and model atoms (0-based) of `oniom_total`.
+    oniom_high: Option<String>,
+    oniom_low: Option<String>,
+    oniom_model: Option<Vec<usize>>,
+    /// The atom groups (0-based) of `bsse_total`.
+    fragments: Option<Vec<Vec<usize>>>,
+    /// The field (au) of `scf_field`.
+    field: Option<[f64; 3]>,
+    /// The point charges of `scf_charges`: charge (e) and position (bohr).
+    point_charges: Option<Vec<ExternalCharge>>,
+    /// The Hubbard U (eV) by element symbol of `scf_hubbard`.
+    hubbard: Option<Vec<(String, f64)>>,
 }
 
 fn fail(msg: &str) -> ! {
     eprintln!("qe_oracle_harness: {msg}");
     std::process::exit(2)
+}
+
+/// A finite number of the option `key`.
+fn number(key: &str, v: &str) -> f64 {
+    v.trim()
+        .parse()
+        .ok()
+        .filter(|x: &f64| x.is_finite())
+        .unwrap_or_else(|| fail(&format!("{key} takes finite numbers, got {v}")))
+}
+
+/// The 0-based atom indices of a comma-separated list for the option `key`.
+fn index_list(key: &str, v: &str) -> Vec<usize> {
+    v.split(',')
+        .map(|x| x.trim().parse().unwrap_or_else(|_| fail(&format!("{key} takes comma-separated atom indices, got {v}"))))
+        .collect()
 }
 
 fn parse_args() -> Args {
@@ -412,6 +455,13 @@ fn parse_args() -> Args {
     let mut td = None;
     let mut hessian = None;
     let mut correlation = None;
+    let mut oniom_high = None;
+    let mut oniom_low = None;
+    let mut oniom_model = None;
+    let mut fragments = None;
+    let mut field = None;
+    let mut point_charges = None;
+    let mut hubbard = None;
     let mut i = 0;
     while i < argv.len() {
         let key = argv[i].as_str();
@@ -470,6 +520,39 @@ fn parse_args() -> Args {
                 td = Some(value);
             }
             "--hessian" => hessian = Some(value),
+            "--oniom-high" => oniom_high = Some(value),
+            "--oniom-low" => oniom_low = Some(value),
+            "--oniom-model" => oniom_model = Some(index_list(key, &value)),
+            "--fragments" => fragments = Some(value.split(';').map(|g| index_list(key, g)).collect()),
+            "--field" => {
+                let v: Vec<f64> = value.split_whitespace().map(|x| number(key, x)).collect();
+                field = Some(<[f64; 3]>::try_from(v).unwrap_or_else(|_| fail(&format!("{key} takes three numbers, got {value}"))));
+            }
+            "--point-charges" => {
+                point_charges = Some(
+                    value
+                        .split(';')
+                        .map(|c| {
+                            let v: Vec<f64> = c.split(',').map(|x| number(key, x)).collect();
+                            match v[..] {
+                                [charge, x, y, z] => ExternalCharge { charge, position: [x, y, z] },
+                                _ => fail(&format!("{key} takes q,x,y,z groups separated by semicolons, got {value}")),
+                            }
+                        })
+                        .collect(),
+                );
+            }
+            "--hubbard" => {
+                hubbard = Some(
+                    value
+                        .split(',')
+                        .map(|p| match p.split_once(':') {
+                            Some((el, u)) if !el.is_empty() => (el.to_string(), number(key, u)),
+                            _ => fail(&format!("{key} takes Symbol:U groups separated by commas, got {value}")),
+                        })
+                        .collect(),
+                );
+            }
             "--correlation" => {
                 if value != "mp2" {
                     fail(&format!("{key} is mp2, got {value}"));
@@ -524,6 +607,13 @@ fn parse_args() -> Args {
         td,
         hessian,
         correlation,
+        oniom_high,
+        oniom_low,
+        oniom_model,
+        fragments,
+        field,
+        point_charges,
+        hubbard,
     };
     if args.threads == 0 || args.nocc == 0 || args.reps == 0 || args.multiplicity == 0 {
         fail("--threads, --nocc, --reps and --multiplicity must be at least 1");
@@ -548,6 +638,15 @@ fn parse_args() -> Args {
             fail(&format!(
                 "kernel {k}: the RI kernels (and `scf_dft` with a double hybrid, `g_total` with --ri) need --aux and the others run without it"
             ));
+        }
+        if EMBEDDING_KERNELS.contains(&k.as_str()) {
+            if args.method.is_some() {
+                fail(&format!("kernel {k}: the methods come from --oniom-high and --oniom-low, or are Hartree-Fock"));
+            }
+            if k != "oniom_total" && args.grid_level.is_some() {
+                fail(&format!("kernel {k}: --grid-level is an option of oniom_total only"));
+            }
+            continue;
         }
         if k == "g_total" || WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) || RESPONSE_KERNELS.contains(&k.as_str()) {
             if args.grid_level.is_some() != args.method.is_some() {
@@ -574,6 +673,21 @@ fn parse_args() -> Args {
     }
     let has = |list: &[&str]| args.kernels.iter().any(|k| list.contains(&k.as_str()));
     let only = |list: &[&str]| args.kernels.iter().all(|k| list.contains(&k.as_str()));
+    let embedding = [
+        ("oniom_total", args.oniom_high.is_some() && args.oniom_low.is_some() && args.oniom_model.is_some() && args.grid_level.is_some(), "--oniom-high, --oniom-low, --oniom-model and --grid-level"),
+        ("bsse_total", args.fragments.is_some(), "--fragments"),
+        ("scf_field", args.field.is_some(), "--field"),
+        ("scf_charges", args.point_charges.is_some(), "--point-charges"),
+        ("scf_hubbard", args.hubbard.is_some(), "--hubbard"),
+    ];
+    for (k, given, options) in embedding {
+        if has(&[k]) != given {
+            fail(&format!("{k} needs {options}, options of {k} only"));
+        }
+    }
+    if args.oniom_high.is_some() != args.oniom_low.is_some() || args.oniom_high.is_some() != args.oniom_model.is_some() {
+        fail("--oniom-high, --oniom-low and --oniom-model come together");
+    }
     if args.solvation.is_some() && !only(SOLVATION_KERNELS) {
         fail(&format!("--solvation is an option of {} only", SOLVATION_KERNELS.join(", ")));
     }
@@ -609,7 +723,7 @@ fn parse_args() -> Args {
         .kernels
         .iter()
         .map(String::as_str)
-        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || WHOLE_RUN_KERNELS.contains(k) || ANALYSIS_KERNELS.contains(k) || CORRELATION_KERNELS.contains(k) || RESPONSE_KERNELS.contains(k) || ["scf_dft", "scf_pcm", "md_total"].contains(k))
+        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || WHOLE_RUN_KERNELS.contains(k) || ANALYSIS_KERNELS.contains(k) || CORRELATION_KERNELS.contains(k) || RESPONSE_KERNELS.contains(k) || EMBEDDING_KERNELS.contains(k) || ["scf_dft", "scf_pcm", "md_total"].contains(k))
         .collect();
     if scf.is_empty() {
         if args.scf_convergence.is_some() || (args.multiplicity != 1 && !uks) || args.charge != 0 {
@@ -1831,6 +1945,7 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
         k if ANALYSIS_KERNELS.contains(&k) => analysis_kernel(k, st, args),
         k if CORRELATION_KERNELS.contains(&k) => correlation_kernel(k, st, args),
         k if RESPONSE_KERNELS.contains(&k) => response_kernel(k, st, args),
+        k if EMBEDDING_KERNELS.contains(&k) => embedding_kernel(k, st, args),
         // One whole SCF from the in-memory H and S per call, populations included (the oracle
         // runs them inside its cycle); check = the total energy, nuclear repulsion included.
         k if SCF_KERNELS.contains(&k) => {
@@ -2784,6 +2899,13 @@ mod tests {
             td: None,
             hessian: None,
             correlation: None,
+            oniom_high: None,
+            oniom_low: None,
+            oniom_model: None,
+            fragments: None,
+            field: None,
+            point_charges: None,
+            hubbard: None,
         };
         let path = std::env::temp_dir().join(format!("qe_oracle_density_{}.chk", std::process::id()));
         let args = argv(path.to_str().unwrap());
@@ -2826,5 +2948,79 @@ mod tests {
         });
         assert_eq!(x, 7);
         assert_eq!(ccsd_iterations(&text), [-0.125, -0.25]);
+    }
+}
+
+/// The oracle's method for a layer name of `--oniom-high` and `--oniom-low`: `rhf` or a `--method` name.
+fn layer_method(name: &str) -> Method {
+    if name == "rhf" { Method::RHF } else { dft_method(name) }
+}
+
+/// The input the CLI would build for the case with no `method` line: Hartree-Fock, the arguments'
+/// `--scf-convergence`, `--multiplicity`, `--charge` and, with `--grid-level`, the grid level.
+fn embedding_input(st: &Setup, args: &Args) -> InputFile {
+    let mut input = InputFile::default();
+    input.atoms = st.atoms.clone();
+    input.basis = args.basis.clone();
+    input.method = Method::RHF;
+    input.scf_convergence = args.scf_convergence.unwrap();
+    input.multiplicity = args.multiplicity;
+    input.charge = i32::try_from(args.charge).unwrap_or_else(|_| fail("--charge out of range"));
+    if let Some(level) = args.grid_level {
+        input.grid_level = level;
+    }
+    input
+}
+
+/// The embedding kernels (`EMBEDDING_KERNELS`). `oniom_total` checks the ONIOM energy and adds the gradient
+/// (one `[x, y, z]` per atom) and the peak resident memory; `bsse_total` checks the corrected binding energy
+/// and adds the peak resident memory; the three SCF kernels check the total energy, as `scf_rhf` does, from
+/// the Hamiltonian built untimed in the setup (with the point charges for `scf_charges`).
+fn embedding_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    let sh = &st.shells;
+    let mut input = embedding_input(st, args);
+    match kernel {
+        "oniom_total" => {
+            input.use_oniom = true;
+            input.oniom_options = OniomOptions {
+                high_method: layer_method(args.oniom_high.as_deref().unwrap()),
+                low_method: layer_method(args.oniom_low.as_deref().unwrap()),
+                model_indices: args.oniom_model.clone().unwrap(),
+                model_multiplicity: None,
+                model_charge: None,
+            };
+            let (a, b, r) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                run_oniom(&input, sh, &mut writer).unwrap_or_else(|e| fail(&format!("oniom_total: {e}")))
+            });
+            add_field("gradient", json_gradient(&r.gradient));
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, 0, vec![r.energy])
+        }
+        "bsse_total" => {
+            input.fragments = args.fragments.clone().unwrap();
+            let (a, b, e) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                run_bsse_correction(&input, &mut writer).unwrap_or_else(|e| fail(&format!("bsse_total: {e}")))
+            });
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, 0, vec![e])
+        }
+        _ => {
+            input.electric_field = args.field;
+            input.point_charges = args.point_charges.clone().unwrap_or_default();
+            if let Some(u) = &args.hubbard {
+                input.hubbard_u = u.iter().cloned().collect();
+            }
+            let opts = ScfOptions::from_input(&input);
+            let h = build_one_electron_matrix(sh, &st.atoms, &input.point_charges, None);
+            let (a, b, r) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                scf_dispatch(sh, &st.atoms, st.nelec, &h, &st.s, &opts, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("{kernel}: {e}")))
+            });
+            (a, b, 0, vec![r.energy])
+        }
     }
 }

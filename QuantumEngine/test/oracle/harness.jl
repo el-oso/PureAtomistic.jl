@@ -1016,6 +1016,8 @@
     # Each [md] table holds the settings of one `md_total` cell of the speed gate (geometry: `bench/oracle_cases/<xyz>.xyz`)
     # and, written by capture_gradients.jl from the oracle cache, its frames: energies (Ha), temperatures (K), positions
     # (bohr) and velocities (bohr per atomic time unit), frame by frame and atom by atom, and the masses (amu).
+    # Each [oniom] table holds the settings of one `oniom_total` cell of the speed gate (geometry: `bench/oracle_cases/<xyz>.xyz`)
+    # and, written by capture_gradients.jl from the oracle cache, its energy (Ha) and gradient (Ha/bohr, atom by atom).
     # Each [fixture] table holds the settings the oracle echoes for a vendored input file. Rewritten
     # by capture.jl and capture_gradients.jl.
     """
@@ -1057,7 +1059,7 @@
     Write the references `refs` (the parsed `references.toml`) in the file's fixed form: the
     header, `[meta]`, each `[case]` table with its input as a multiline literal, then its other
     keys and its subtables (`defects`, with [`DEFECTS_COMMENT`](@ref) above it, and `sha256`), then
-    each `[gradient]`, `[md]` and `[fixture]` table.
+    each `[gradient]`, `[md]`, `[oniom]` and `[fixture]` table.
     """
     function write_references(io::Base.IO, refs::AbstractDict)
         print(io, HEADER)
@@ -1107,6 +1109,14 @@
             println(io)
             println(io, "[md.", _key(name), "]")
             for (k, v) in sort!(collect(mds[name]); by = first)
+                println(io, _key(k), " = ", _value(v))
+            end
+        end
+        onioms = get(refs, "oniom", Dict{String, Any}())
+        for name in sort!(collect(keys(onioms)))
+            println(io)
+            println(io, "[oniom.", _key(name), "]")
+            for (k, v) in sort!(collect(onioms[name]); by = first)
                 println(io, _key(k), " = ", _value(v))
             end
         end

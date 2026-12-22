@@ -23,6 +23,12 @@
 # `source`. Its frames are read from the 1-thread release `md_total` entry with these settings in
 # `bench/results/oracle_cache` (`oracle_gate.jl drive --groups dynamics --oracle-only`), and the oracle is not run: of the
 # environment variables only QUANTUM_ENGINE_ORACLE_COMMIT is then needed.
+#
+# A case named `oniom.<case>` names an [oniom] table, whose settings are written by hand: `xyz` (a geometry of
+# `bench/oracle_cases`), `basis`, `high` and `low` (the layer methods), `model` (the 0-based model atoms, `i,j,...`),
+# `grid_level`, `scf_convergence` and `source`. Its `energy` and `gradient` (Ha/bohr, atom by atom as `[x₁, y₁, z₁, x₂, …]`)
+# are read from the 1-thread release `oniom_total` entry with these settings in `bench/results/oracle_cache`
+# (`oracle_gate.jl drive --groups embedding --oracle-only`), and the oracle is not run.
 
 using TOML
 
@@ -153,10 +159,39 @@ function capture_md!(refs, case, commit; cache = ORACLE_CACHE)
     return nothing
 end
 
+# Whether the cache entry `e` is the 1-thread release `oniom_total` run of the [oniom] table `t` at `commit`.
+function oniom_entry(e::JSONValue, t, commit)
+    key = member(e, "key")
+    text(k) = (v = member(key, k); v.kind == JSONString ? v.str : "")
+    text(k, x) = text(k) == x
+    (text("kernel", "oniom_total") && text("build", "release") && text("oracle_commit", commit) && text("case", t["xyz"])) || return false
+    text("oniom_high", t["high"]) && text("oniom_low", t["low"]) && text("oniom_model", t["model"]) && text("basis", t["basis"]) || return false
+    settings = ("threads" => 1, "grid_level" => t["grid_level"], "scf_convergence" => t["scf_convergence"])
+    return all(number(member(key, k)) == x for (k, x) in settings)
+end
+
+function capture_oniom!(refs, case, commit; cache = ORACLE_CACHE)
+    t = refs["oniom"][case]
+    found = JSONValue[]
+    for f in readdir(cache; join = true)
+        text = read(f, String)
+        occursin("\"oniom_total\"", text) || continue
+        e = parse_json_value(text)
+        oniom_entry(e, t, commit) && push!(found, e)
+    end
+    length(found) == 1 || error("capture_gradients: $(length(found)) cache entries of oniom_total match oniom.$case, expected 1")
+    line = only(l for l in member(only(found), "lines").items if "kernel" in l.keys)
+    t["energy"] = number(member(line, "check"))
+    t["gradient"] = flat_gradient(member(line, "gradient"))
+    println("captured oniom.", case)
+    return nothing
+end
+
 function main(args)
     isempty(args) && error("capture_gradients: name at least one case")
     md = [chopprefix(a, "md.") for a in args if startswith(a, "md.")]
-    cases = [a for a in args if !startswith(a, "md.")]
+    oniom = [chopprefix(a, "oniom.") for a in args if startswith(a, "oniom.")]
+    cases = [a for a in args if !startswith(a, "md.") && !startswith(a, "oniom.")]
     binary = isempty(cases) ? "" : needenv("QUANTUM_ENGINE_ORACLE_HARNESS")
     isempty(cases) || needenv("QUANTUM_ENGINE_BASIS_DIR")
     commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT")
@@ -164,13 +199,16 @@ function main(args)
     stored = get(refs["meta"], "oracle_commit", "")
     commit == stored || error("capture_gradients: references.toml holds commit $stored, the harness is named as $commit")
     known = keys(get(refs, "gradient", Dict{String, Any}()))
-    unknown = [setdiff(cases, known); "md." .* setdiff(md, keys(get(refs, "md", Dict{String, Any}())))]
-    isempty(unknown) || error("capture_gradients: no [gradient] or [md] case $(join(unknown, ", ")) in references.toml")
+    unknown = [setdiff(cases, known); "md." .* setdiff(md, keys(get(refs, "md", Dict{String, Any}()))); "oniom." .* setdiff(oniom, keys(get(refs, "oniom", Dict{String, Any}())))]
+    isempty(unknown) || error("capture_gradients: no [gradient], [md] or [oniom] case $(join(unknown, ", ")) in references.toml")
     for case in unique(cases)
         capture!(refs, binary, case)
     end
     for case in unique(md)
         capture_md!(refs, case, commit)
+    end
+    for case in unique(oniom)
+        capture_oniom!(refs, case, commit)
     end
     open(io -> OracleHarness.write_references(io, refs), OracleHarness.REFERENCES, "w")
     return nothing

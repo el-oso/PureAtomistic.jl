@@ -91,10 +91,10 @@ end
         # take the rows' arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF
         # settings of their reference.
         @test QE_DFT_ROW_KERNELS == ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_nuc", "g_xc_rks", "g_xc_uks", "g_total")
-        @test all(in((QE_DFT_ROW_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS..., DYNAMICS_KERNELS..., SOLVATION_KERNELS..., ANALYSIS_KERNELS..., CORRELATION_KERNELS..., RESPONSE_KERNELS..., DISPERSION_KERNELS...)), NO_QE_ARM)
+        @test all(in((QE_DFT_ROW_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS..., DYNAMICS_KERNELS..., SOLVATION_KERNELS..., ANALYSIS_KERNELS..., CORRELATION_KERNELS..., RESPONSE_KERNELS..., DISPERSION_KERNELS..., EMBEDDING_KERNELS...)), NO_QE_ARM)
         # 15 vibrations runs: the 30 cache entries of the release and native builds.
         @test length(vibrations_runs()) == 15
-        @test length.((dynamics_runs(), solvation_runs(), analysis_runs(), correlation_runs(), dispersion_runs())) == (10, 10, 37, 30, 4)
+        @test length.((dynamics_runs(), solvation_runs(), analysis_runs(), correlation_runs(), embedding_runs(), dispersion_runs())) == (10, 10, 37, 30, 10, 4)
         # `response_runs` reads a Hessian cached for the CPU it runs on, so its rows are counted instead.
         @test length(RESPONSE_ROWS) * length(RESPONSE_THREADS) == 22
         # The grid and XC matrix rows: the grid takes its level only, the XC rows the SCF settings of
@@ -535,6 +535,48 @@ end
     @test length(guard_group([head("qe", 4), row("lindh")], "h2", 1, 4)) == 1
     @test isempty(guard_group([head("qe", 4), row("overlap")], "h2", 1, 4))
     @test sort!(unique(r.case for r in qe_geometry_runs())) == ["benzene", "h2", "h3", "h3_saddle", "h3_ts", "tetraglycine", "water", "water_opt"]
+end
+
+@testset "embedding group" begin
+    runs = embedding_runs()
+    @test group_runs("embedding") == runs
+    @test sort!(unique(only(r.kernels) for r in runs)) == sort!(collect(EMBEDDING_KERNELS))
+    @test all(r -> r.threads in (1, 4) && r.scf === nothing && r.dft.scf_convergence == 1.0e-10 && r.dft.multiplicity == 1, runs)
+    # The harness takes each row's settings as its options, and each option only on its own row.
+    args(k) = run_args(only(r for r in runs if only(r.kernels) == k && r.threads == 1))
+    @test args("oniom_total")[1:6] == ["--threads", "1", "--nocc", "9", "--reps", string(REPS)]
+    @test all(in(args("oniom_total")), ["--oniom-high", "b3lyp", "--oniom-low", "rhf", "--oniom-model", "1,2", "--grid-level", "1"])
+    @test "--fragments" in args("bsse_total") && "0,1,2;3,4,5" in args("bsse_total") && !("--grid-level" in args("bsse_total"))
+    @test "--field" in args("scf_field") && "0 0 0.01" in args("scf_field")
+    @test "--hubbard" in args("scf_hubbard") && "O:4.0" in args("scf_hubbard")
+    @test !any(k -> k in ("--field", "--hubbard", "--fragments", "--oniom-high"), args("scf_charges"))
+    # The charges are the capture's, in bohr.
+    q = args("scf_charges")[findfirst(==("--point-charges"), args("scf_charges")) + 1]
+    groups = [parse.(Float64, split(g, ',')) for g in split(q, ';')]
+    @test [g[1] for g in groups] == [-0.8, 0.4]
+    @test groups[1][2:4] ≈ Units.ANGSTROM_TO_BOHR .* [1.6, 0.2, 0.1] rtol = 1.0e-15
+    @test point_charges(q) == [PointCharge(g[1], SVector{3, Float64}(g[2:4])) for g in groups]
+    # Only the SCF rows have a QuantumEngine arm.
+    @test sort!(unique(only(r.kernels) for r in qe_embedding_runs())) == sort!(collect(QE_EMBEDDING_KERNELS))
+    @test length(qe_embedding_runs()) == 6
+    # No embedding option reaches the rows of the other groups.
+    @test !any(in(("--field", "--point-charges", "--hubbard", "--fragments", "--oniom-high")), run_args(gate_run("water", nothing, 1, ("scf_rhf",); scf = scf_settings("water", "scf_rhf"))))
+    @test hubbard_pairs("O:4.0,Fe:2.0") == ["O" => 4.0 / Units.HARTREE_TO_EV, "Fe" => 2.0 / Units.HARTREE_TO_EV]
+    @test parse_field("0 0 0.01") == SVector(0.0, 0.0, 0.01)
+    @test_throws "a field takes three numbers" parse_field("0 0")
+    @test_throws "a point charge takes q,x,y,z" point_charges("1,2,3")
+    @test_throws "a Hubbard U takes Symbol:U" hubbard_pairs("O")
+    # The field energy compared with the oracle's has `F·Σ Z R` added, which the oracle leaves out.
+    mol = case_molecule("water")
+    F = SVector(0.0, 0.0, 0.01)
+    ZR = sum(a.Z * a.position for a in mol.atoms)
+    @test field_energy_without_nuclear_term(-76.0, mol, F) ≈ -76.0 + sum(F .* ZR) rtol = 8 * eps()
+    # The molecule with charges is the singlet with them; the others are singlets without.
+    @test charged_molecule(mol, q).point_charges == point_charges(q) && isempty(embedding_molecule(Val(:scf_field), mol, q).point_charges)
+end
+
+@testset "embedding arm: strictness" begin
+    @test all(f -> f.status === :pass, test_signatures(embedding_arm_signatures(); guarantees = (:typestable, :noboxing)))
 end
 
 @testset "geometry arm: strictness" begin
