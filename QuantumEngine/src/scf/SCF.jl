@@ -104,7 +104,7 @@ public _seed_subspace, _append!, _max_subspace
 
 # What the operators of `Response` take from a builder: the kernel workspace of its functional, its integral source and
 # the exchange workspace on it.
-public XCTerm, _check_response_context, _kernel_workers, _kernel_workspace, _response_jk_workspace, _response_source, _xc_term
+public XCTerm, _check_response_context, _kernel_workers, _kernel_workspace, _kept_kernel, _response_jk_workspace, _response_source, _xc_term
 
 # The builder that carries the solvent of a converged run to its gradient.
 public _with_continuum

@@ -186,17 +186,18 @@ _kernel_term(b::AbstractFockBuilder) =
 _response_workers(::Nothing, n::Int) = (1, n)
 _response_workers(::Any, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
 
-# The kernel workspace of the response on the grid and the functional of the run, for one density at a time.
-_response_kernel(::Nothing, bs, mol, nworkers::Int, memory_limit_bytes::Int) = nothing, memory_limit_bytes
-function _response_kernel(t::XCTerm, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int) where {T}
+# The kernel workspace of the response of `spins` densities on the grid and the functional of the run, for one density at a time, and the bytes left of
+# the limit. The right-hand side, the response, the energy-weighted density and the traced gradient read one kernel, kept at the grid points when it takes at most half of them.
+_response_kernel(::Nothing, bs, mol, nworkers::Int, memory_limit_bytes::Int, spins::Int) = nothing, memory_limit_bytes
+function _response_kernel(t::XCTerm, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int, spins::Int) where {T}
     grid = t.ws.job.grid
     need = xc_second_bytes(T, bs.nao, length(mol.atoms), grid.max_batch; nworkers, nmax = 1)
     _check_bytes("the exchange-correlation kernel of the orbital response", need, memory_limit_bytes)
-    xc = XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), grid, bs, mol; nworkers, nmax = 1)
-    return xc, memory_limit_bytes - Int(need)
+    keep, left = _kept_kernel(t.ws, spins, memory_limit_bytes - Int(need))
+    return XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), grid, bs, mol, Val(:gradient); nworkers, nmax = 1, keep), left
 end
 
-_response_kernel(::XCSumTerm, bs, mol, ::Int, ::Int) =
+_response_kernel(::XCSumTerm, bs, mol, ::Int, ::Int, ::Int) =
     throw(ArgumentError("correlation: the gradient on Kohn–Sham orbitals takes a KohnSham method, which holds its functional, not a KohnShamWord"))
 
 function Gradients.mp2_energy_gradient(
@@ -210,7 +211,7 @@ function Gradients.mp2_energy_gradient(
         # The density holds more than the three-center integrals. Only a context in core has stopped its workers by now.
         ctx.in_core || throw(ArgumentError(@msg("correlation: the fitted integrals of the MP2 gradient do not fit memory_limit_bytes = $(memory_limit_bytes)")))
         w_xc, response_workers = _response_workers(term, nworkers)
-        xc, limit = _response_kernel(term, bs, mol, w_xc, memory_limit_bytes)
+        xc, limit = _response_kernel(term, bs, mol, w_xc, memory_limit_bytes, length(scf.density))
         try
             w = MP2GradientWorkspace(scf, builder, ctx, mol; frozen = isnothing(frozen) ? frozen_core(mol) : frozen, memory_limit_bytes = limit, response_workers, xc)
             try
