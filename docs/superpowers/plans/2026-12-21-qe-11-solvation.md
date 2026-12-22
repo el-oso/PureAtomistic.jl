@@ -157,6 +157,8 @@ Task 0: complete (2026-12-22; a413d4279, 8b30cc9cd, 760c94d25): the record, the 
 - [ ] **Step 3:** Implement. `A` by columns over the worker pool, factorized per D11.
 - [ ] **Step 4:** StrictModeTest, mutations (`1.07`, `f`, the switching product), `pcm_setup` arm; review; push `Add the solvation cavity`.
 
+Task 1: complete (2026-12-22; 3afdd0e9c). `pcm_setup`: water 3.4 and 3.7, benzene 4.0 and 3.0 at 1 and 4 threads.
+
 ### Task 2: Potential and field of a density at many points
 
 **Files:** `src/integrals/potential.jl`, `src/integrals/Integrals.jl`, `test/integrals_potential_tests.jl`.
@@ -172,6 +174,8 @@ Task 0: complete (2026-12-22; a413d4279, 8b30cc9cd, 760c94d25): the record, the 
 
 - [ ] **Step 1: Failing tests:** `"potential: matches esp_matrix"` (water/6-31G*, 20 points, random symmetric `P`: against `tr(P E)` of `Integrals.esp_matrix`, `64 eps` relative to `Σ|P E|`); `"potential: fock transpose"` (`q·V(P) == tr(P F(q))` to the same bound); `"potential: paths agree"` (in core against blocks of 1, 7 and all points); `"potential: field"` and `"potential: gradient"` (finite differences on H2O/STO-3G within the Richardson bound); `"potential: translation"` (field summed with the center gradients is zero to `1e-12`); `"potential: threads"` (`==` at 1 to 4 workers across runs); Float32; f shells; axes.
 - [ ] **Step 2:** Implement, StrictModeTest, mutations; `pcm_first` arm; review; push `Add the potential of a density at points`.
+
+Task 2: complete (2026-12-22; 2f6deb9ef). `pcm_first`: water 29 and 77, benzene 35 and 131.
 
 ### Task 3: The SCF decorator
 
@@ -190,6 +194,7 @@ Task 0: complete (2026-12-22; a413d4279, 8b30cc9cd, 760c94d25): the record, the 
 - [ ] **Step 2:** Implement. The field on a solvated molecule acts on the electrons only, as in the oracle.
 - [ ] **Step 3:** StrictModeTest (`@test_noalloc` for `fock!`); A/B of base against head on `scf_rhf`, `scf_dft` and `scf_uhf` (Stop 1); `scf_pcm` and `pcm_iter` arms; review; push `Add C-PCM solvation to the SCF`.
 
+
 ### Task 4: The solvation gradient
 
 **Files:** `src/solvation/gradient.jl`, `src/gradients/{assemble,result,evaluator}.jl`, `test/solvation_gradient_tests.jl`.
@@ -204,6 +209,8 @@ Task 0: complete (2026-12-22; a413d4279, 8b30cc9cd, 760c94d25): the record, the 
   - `"pcm: smooth scan"`: H2 with unequal radii (1.2 and 1.3 Å, unscaled, through `radii`, so that no point coincides with its mirror image) stretched over 0.05 bohr in 50 steps centered on a distance at which one Lebedev point is uncovered (the test computes it), SCF converged to 1e-12: with `:iswig` `|Δ²E|` stays below a bound measured once; the hard cavity exceeds it at the event, which proves that the scan crosses one.
 - [ ] **Step 2:** Implement; pairs by columns on the pool; `dA`'s per-pair derivative by PureTaylor on the function of D1 or D2.
 - [ ] **Step 3:** `"pcm: optimize"`: H2O/STO-3G `:iswig` optimization converges; the gas-phase gradient cells against base (Stop 1); `Vibrations.hessian` refuses a solvated evaluator until Task 8. StrictModeTest, mutations, `g_pcm` arm; review; push `Add the solvation gradient`.
+
+Task 4: complete (2026-12-22; 2ea93cd6a). `g_pcm` water 193 and 124, benzene 359 and 311; gas-phase `g_total` within 2 % of the base. The surface-pair term is 1.3 % (hard) and 3.0 % (smooth) of the benzene gradient at 4 threads and runs on the calling thread.
 
 ### Task 5: Input path
 
@@ -222,11 +229,14 @@ Task 5: complete (2026-12-22; adb3b0321). MP2 and the double hybrids run in a so
 - [ ] **Step 2 (after Task 1): areas.** `surface_areas(mol, radii, order; switching) -> Vector{T}` (Å²) and `surface_area_gradient!(G, σ, …)`, the derivative of `Σ_k σ_k A_k` at fixed `σ`, by PureTaylor through `F`; the hard cut is for parity only and has no gradient. Tests: two-sphere closed form; gradient against finite differences; the oracle's areas from the SMD capture with its radii passed as a vector. Arms `sasa` and `cds_gradient`; the second compares the oracle's finite differences on the hard cut with QE's analytic gradient on the smooth surface and is labeled "different surface, values not compared".
 - [ ] **Step 3:** StrictModeTest; review; push `Add solvent descriptors and surface areas`.
 
+Task 6: complete (2026-12-22; 3afdd0e9c). `sasa` water 1.29, benzene 1.80; `cds_gradient` water 1.24, benzene 4.8.
+
 ### Task 7: SMD
 
 **Files:** `src/solvation/smd.jl`, `src/scf/input.jl`, `test/solvation_smd_tests.jl`, `docs/src/{solvation,parity}.md`. **Waits for S4 (Q1).**
 
 **Interfaces:**
+- Also, moved from Task 8 (coordinator, 2026-12-22), since only the SMD surface term uses it: `surface_area_hessian!` by second-order PureTaylor numbers, tested against finite differences of `surface_area_gradient!`.
 - Produces: `smd_radii(mol, solvent)`, `smd_surface_tensions(mol, solvent)` (with their geometry dependence), `smd_surface_term(mol, solvent) -> (G_CDS, σ, areas)` and its gradient; `SolvationOptions(model = :smd, solvent = …)`.
 
 - [ ] **Step 1: Transcribe** the Coulomb radii (including the dependence of O on the solvent's acidity), the surface-tension parameters for water and for other solvents, the pair functions and their cutoffs, each block citing page, table and equation of S4. Two people or agents transcribe separately; the files must be identical.
@@ -239,7 +249,7 @@ Task 5: complete (2026-12-22; adb3b0321). MP2 and the double hybrids run in a so
 
 **Interfaces:**
 - Consumes: step 08's equations (its Evidence E5): the response operator `G_σ[D]`, the fixed-density Fock derivative `F^x_σ`, the Hessian and polar-tensor assembly; `CPCM`, `potential!`, `potential_fock!`, `field!`.
-- Produces: `solvation_response!(G, pcm, D, ws)`, `solvation_fock_derivative!(Fx, pcm, P, x, ws)`, `solvation_hessian!(H, pcm, bs, P, mol, ws)`, each for a block of densities or coordinates; the `SolvationBuilder` method of the builder response that `ResponseWorkspace` calls (the inner builder's `G[D]`, then `solvation_response!` on `D_α + D_β`); `hessian(ev::Evaluator, mol)` for `WithSolvation` methods, where step 08's refusal of decorated methods stays for `WithField` and `WithHubbard`; `surface_area_hessian!` in `smd.jl`, by second-order PureTaylor numbers, for the SMD surface term; `freq` and `optfreq` inputs with solvation.
+- Produces: `solvation_response!(G, pcm, D, ws)`, `solvation_fock_derivative!(Fx, pcm, P, x, ws)`, `solvation_hessian!(H, pcm, bs, P, mol, ws)`, each for a block of densities or coordinates; the `SolvationBuilder` method of the builder response that `ResponseWorkspace` calls (the inner builder's `G[D]`, then `solvation_response!` on `D_α + D_β`); `hessian(ev::Evaluator, mol)` for `WithSolvation` methods, where step 08's refusal of decorated methods stays for `WithField` and `WithHubbard`; `freq` and `optfreq` inputs with solvation.
 - Equations, with `E_i = ⟨μ|1/|r − s_i||ν⟩`, `V_i` the solute potential, `A q = −f V`, `G = ½ q·V`, and the superscript `x` a derivative at fixed density `P`, points moving with their atoms:
   - response operator: `G_σ[D] += −Σ_i q̃_i E_i`, `A q̃ = f Σ_μν D_μν E_i,μν`, the same for both spins, `D` the total density response;
   - induced-charge derivative: `A q^x = −(f V^x + A^x q)`;
@@ -261,7 +271,7 @@ Task 5: complete (2026-12-22; adb3b0321). MP2 and the double hybrids run in a so
 4. *Hard cavity.* The Hessian is that of a fixed set of points, as the gradient is. The points that appear or vanish are not in it; the manual says so and names `:iswig` for frequencies.
 5. *Tests.* Finite differences of functions already in main, each at a frozen density matrix: `G^{xy}` against `solvation_gradient!`, the first-order Fock matrix against `solvation_fock!`; the total against the solvated gradient of the evaluator, for both cavities (the hard one with its set of points asserted constant), RHF, UHF and LDA. Also: rows sum to zero under translation, symmetry, the gas limit, and the captured frequencies of `water_rhf_sto3g_pcm_freq` within 1 cm⁻¹.
 6. *Files.* `src/integrals/potential_derivatives.jl` (the three contractions), `src/solvation/hessian.jl` (items 1 and 2), two methods in `src/scf/response.jl` and one in `src/vibrations/scf.jl` in place of the refusal.
-7. *Proposed change of scope.* `surface_area_hessian!` moves to Task 7. It is used only by the SMD surface term, whose surface tensions wait for the paper; until then it would be code without a caller.
+7. *Change of scope.* `surface_area_hessian!` moves to Task 7: only the SMD surface term uses it.
 
 - [ ] **Step 1: Failing tests** (H2 and water, STO-3G, both cavities; the hard one with its point set asserted constant over the displacements):
   - `"solvation hessian: response operator"`: `G[D]` equals the change of the solvent Fock matrix from `P` to `P + D`, exact to rounding, since the term is linear.
