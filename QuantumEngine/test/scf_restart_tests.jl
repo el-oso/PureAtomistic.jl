@@ -31,7 +31,8 @@
     cold = evaluator()
     cold(Molecule(atoms))
     println("scf restart: water, warm iterations $(extrema(warm)), cold $(cold.iterations)")
-    @test maximum(warm) <= cold.iterations
+    # A restart that went through the start-up schedule would first lose the density it was given.
+    @test maximum(warm) <= cold.iterations - 3
 end
 
 @testitem "scf restart: OH" begin

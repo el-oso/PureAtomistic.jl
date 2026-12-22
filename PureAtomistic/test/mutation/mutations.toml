@@ -1535,6 +1535,7 @@ find = '    trace <= (16 * eps(T))^2 * scale && return sys'
 replace = '    iszero(trace) && return sys'
 expect = "remove_rotation!: points and bent chains"
 
+[[mutation]]
 name = "vacf-origins-not-counted"
 file = "src/analysis/vacf.jl"
 find = '        C = total / (nf - τ)'
