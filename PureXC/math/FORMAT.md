@@ -220,7 +220,9 @@ all keys given:
 | `spin_enhancement_k` | Σσ `tau_tf_s` × value |
 
 A functional defined by a potential only has the single key `spin_potential`: the value is the
-potential vσ = "∂E/∂nσ" that multiplies ψᵢσ, as the source defines it, and no energy exists.
+potential vσ = "∂E/∂nσ" that multiplies ψᵢσ, as the source defines it, and no energy exists. If that
+potential is the same for both spins and depends on total inputs, the single key is `potential`, an
+expression like those of `[define]`.
 
 ### `mix`
 
