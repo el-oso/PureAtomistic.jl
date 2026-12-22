@@ -117,6 +117,11 @@ for M in MODULES
     println("POLICY ", nameof(M), " ", join(StrictMode.module_policy(M), ","))
 end
 
+# The exemptions registry is shared by every loaded package, and `test_exemptions` checks a name-matched
+# exemption of a dependency (such as PureAtomistic's `:_` for keyword bodies) against the keyword
+# constructors of each module here, so only findings for an exemption declared in QuantumEngine count.
+const QE_SRC = joinpath(pkgdir(QuantumEngine), "src")
+
 # No compiled specialization of a submodule carries an unresolved call (`test_calls`), and every
 # exemption is still needed (`test_exemptions`). Both read the specializations the workload compiled.
 for M in MODULES
@@ -128,7 +133,7 @@ for M in MODULES
         0
     end
     println("CALLS ", nameof(M), " ", n)
-    println("EXEMPT ", nameof(M), " ", length(test_exemptions(M)))
+    println("EXEMPT ", nameof(M), " ", count(f -> startswith(f.file, QE_SRC), test_exemptions(M)))
 end
 println("REASONED ", all(e -> !isempty(e.reason), StrictMode.exemptions()))
 lap("calls")
