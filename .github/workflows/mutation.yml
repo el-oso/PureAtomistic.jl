@@ -66,6 +66,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}

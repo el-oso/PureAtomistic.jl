@@ -100,6 +100,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureTaylor
@@ -125,6 +128,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
@@ -151,6 +157,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -203,6 +212,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -250,6 +262,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
@@ -295,6 +310,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
@@ -327,6 +345,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: actions/download-artifact@v8
         with:
           pattern: purexc-cov-*
@@ -369,6 +390,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -407,6 +431,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
+          save-always: false
       - uses: actions/download-artifact@v8
         with:
           pattern: quantumengine-cov-*
