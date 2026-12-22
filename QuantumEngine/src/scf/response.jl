@@ -161,8 +161,9 @@ _response_jk_workspace(::AbstractFockBuilder, ::Nothing, n::Int, m::Int, nworker
 _response_jk_workspace(::AbstractFockBuilder, src, n::Int, m::Int, nworkers::Int) =
     JKResponseWorkspace(src, n; nmax = m, nworkers)
 
-_check_response_context(::Union{HFBuilder, RIBuilder{T, <:RIJ}}) where {T} = nothing
-function _check_response_context(b::RIBuilder{T, <:Union{RIJK, RIK}}) where {T}
+_check_response_context(::HFBuilder) = nothing
+_check_response_context(::RIBuilder{<:AbstractFloat, <:RIJ}) = nothing
+function _check_response_context(b::RIBuilder{<:AbstractFloat, <:Union{RIJK, RIK}})
     b.ctx.in_core || throw(ArgumentError("scf: the fitted exchange of the response needs an in-core RIContext"))
     return nothing
 end
@@ -381,9 +382,11 @@ function _orbital_product!(rws::ResponseWorkspace{T, N}, na::Int) where {T, N}
 end
 
 # Σ_σ of the dot product of column `c` of `A[σ]` and `B[σ]`.
-function _coldot(A::NTuple{N, Array{T, 3}}, B::NTuple{N, Array{T, 3}}, c::Int) where {N, T}
+function _coldot(
+        A::Tuple{Array{T, 3}, Vararg{Array{T, 3}, M}}, B::Tuple{Array{T, 3}, Vararg{Array{T, 3}, M}}, c::Int,
+    ) where {M, T}
     s = zero(T)
-    for σ in 1:N
+    for σ in eachindex(A)
         a, b = A[σ], B[σ]
         for j in axes(a, 2), i in axes(a, 1)
             s += a[i, j, c] * b[i, j, c]
