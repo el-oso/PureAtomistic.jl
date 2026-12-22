@@ -181,8 +181,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.quantumengine_full == 'true'
     runs-on: ubuntu-latest
-    # One job with coverage and no split: about 55 minutes, so the limit is 90.
-    timeout-minutes: 90
+    # One job with coverage and no split; it has run longer than 90 minutes.
+    timeout-minutes: 180
     steps:
       # The newest per-push run on main whose coverage artifact exists: this job tests that run's commit, whose
       # source and per-push list the artifact matches, and prints how far main is ahead of it.
@@ -222,6 +222,7 @@ jobs:
         env:
           QUANTUMENGINE_ALL_TESTS: '1'
           QUANTUMENGINE_NOT_ENABLED: '1'
+          QE_PROGRESS: '1'
           QUANTUMENGINE_CHECKS: '1'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'

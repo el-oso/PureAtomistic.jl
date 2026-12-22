@@ -54,6 +54,23 @@ end
 deadline = parse(Float64, get(ENV, "QE_DEADLINE_S", "0"))
 deadline > 0 && stop_at_deadline(deadline)
 
+# QE_PROGRESS=1 prints each item's seconds when it ends, so that a run stopped from outside still shows which
+# items were slow.
+function print_progress()
+    return Threads.@spawn begin
+        printed = 0
+        while true
+            sleep(10)
+            for ts in ITEM_SETS[(printed + 1):end]
+                ts.time_end isa Float64 || break
+                printed += 1
+                println(stderr, "ITEM ", rpad(round(ts.time_end - ts.time_start; digits = 1), 8), ts.description)
+            end
+        end
+    end
+end
+get(ENV, "QE_PROGRESS", "") == "1" && print_progress()
+
 include(joinpath(@__DIR__, "shards.jl"))
 
 # Items tagged :juliac (slow builds) run only with QUANTUMENGINE_JULIAC_BUILD=1, :oracle items only
