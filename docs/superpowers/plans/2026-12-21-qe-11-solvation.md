@@ -283,6 +283,7 @@ Task 6: complete (2026-12-22; 3afdd0e9c). `sasa` water 1.29, benzene 1.80; `cds_
   - `"solvation freq: input"`: the `freq` path prints step 08's tables; an SMD input adds `surface_area_hessian!` with the derivatives of the surface tensions, or throws until Task 7 lands. `"solvation hessian: surface areas"`: `surface_area_hessian!` against finite differences of `surface_area_gradient!`.
 - [ ] **Step 2:** Implement. The factor of `A` is reused; the right-hand sides of all coordinates are solved in one block. In-core integrals serve the response operator as two matrix products per block.
 - [ ] **Step 3:** A/B of base against head on step 08's `hessian_total` cells (gas phase not slower). StrictModeTest, mutations (each term of `G^{xy}` dropped once); the solvated `hessian_total` arm; review; push `Add vibrational frequencies in solvent`.
+- [ ] **Step 4: Density fitting in a solvent** (added 2026-12-22, coordinator): `hessian` refuses `RIJ`, `RIJK` and `RIK` in a solvent. The solvent term of the Hessian does not depend on the J/K path: check whether opening it is only a test and the wiring, against `FDHessian.fd_reference` of the solvated fitted gradient. This step is not complete before it works or the user drops it.
 
 ### Task 9: Oracle parity and speed table
 
