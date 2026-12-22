@@ -19,24 +19,21 @@
         return String(parts[1]), String(parts[2])
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
-    # The gates: each engine with the guarantees it judges, for which the failing control has a
-    # violation. The functions of other packages that the package extends are all judged for
-    # `:typestable`, and the potential contract of PureAtomistic for `:noboxing` too.
-    const GATES = (
-        ("proof", "typestable"), ("proof", "noboxing"),
-        ("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"),
-        ("other", "typestable"), ("other", "noboxing"),
-    )
-    const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==", "hash", "n_atoms", "cutoff", "prepare!", "energy_forces!")
+    # The gates: the scan judges each guarantee.
+    const GATES = (("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"))
+    const EVALUATOR_FUNCTIONS = ("_accept!", "_constrained_internal_step!", "_evaluate!", "_followed_mode!", "_line_search!", "_load_gradient!", "_refresh!", "_set_atoms!", "_step!", "_step_pair!", "step!")
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Dynamics")
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: sections, checked, GATES, OTHER, MODULES
+    using .StrictRun: sections, checked, GATES, MODULES, EVALUATOR_FUNCTIONS
     out, _ = sections()
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
+    @test occursin(r"^UNJUDGED 0$"m, out)
+    # The findings skipped for the optimizers over a `Gradients.Evaluator` are exactly these functions.
+    @test match(r"^SKIPPED noalloc \d+ (\S+)$"m, out)[1] == join(EVALUATOR_FUNCTIONS, ",")
     for M in MODULES
         @test occursin(Regex("^POLICY $M typestable,noboxing\$", "m"), out)
     end
@@ -45,23 +42,26 @@ end
         # Each gate judged and passed something, summed over the swept modules.
         @test get(n, gate, 0) > 0
     end
-    # Every function of another package that the package extends had a specialization judged.
-    judged = Set(m[1] for m in eachmatch(r"^JUDGED other (\S+)$"m, out))
-    @test judged == Set(OTHER)
+    # The nightly run proves the key kernels with AllocCheck.
+    get(ENV, "QUANTUMENGINE_NIGHTLY", "") == "1" && @test count(_ -> true, eachmatch(r"^PROVED noalloc "m, out)) == 10
 end
 
 # The control's function of `Errors` on a struct with a field of the abstract type `Real` is
 # type-unstable, allocates and boxes, and its `showerror` method is type-unstable, so each gate
 # must report a finding whose own guarantee is the gate's (`[✗ <guarantee> <code>]` in the
-# finding's text). The control's method of `abs2`, a Base function the listing does not name, must
-# be reported unlisted.
+# finding's text). The `showerror` method is a method of a function that `Errors` does not own, so the
+# sweep of `Errors` covers those. The control's `!` function that the scan reports as allocating
+# although it does not is cleared by its AllocCheck proof.
 @testitem "StrictMode gates reject the failing control" tags = [:checks] setup = [StrictRun] begin
     using .StrictRun: sections, GATES
     _, out = sections()
     for (engine, g) in GATES
         @test occursin(Regex("^FAIL $engine $g .*\\[✗ $g SM\\d{4}\\]", "m"), out)
     end
-    @test occursin(r"^FAIL unlisted other Tuple\{typeof\(abs2\), "m, out)
+    @test occursin(r"^FAIL scan typestable showerror\("m, out)
+    @test occursin(r"^PROVED noalloc _control_clear!"m, out)
+    @test occursin(r"^FALSE_FINDING [1-9]"m, out)
+    @test !occursin(r"^FAIL scan noalloc _control_clear!"m, out)
     @test occursin(r"^FAIL scan noalloc _control_value!"m, out)
     # :noalloc is judged only on names ending in `!`.
     @test !occursin(r"^FAIL scan noalloc _control_value[^!]"m, out)

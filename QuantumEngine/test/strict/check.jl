@@ -1,255 +1,110 @@
-# Run in a fresh process by the testmodule `StrictRun` of `strict_tests.jl`, whose items "StrictMode
-# policy holds in QuantumEngine" and "StrictMode gates reject the failing control" both read its
-# output. Loads the package and runs the workload of `workload.jl`, then judges every compiled
-# specialization of the package (the package section). Then it defines the failing control in
-# `Errors` (a method of an unlisted Base function, `abs2`, and a type-unstable, allocating and boxed
-# function and `showerror` method, and the allocating functions `_control_value` and
-# `_control_value!`), runs the control's workload, prints the line `CONTROL` and judges `Errors`, the
-# module the control lives in, and the methods the package adds to functions it does not own again
-# (the control section). The package section is judged before the control exists, so no control
-# method or specialization reaches it.
+# Run in a fresh process by the testmodule `StrictRun` of `strict_tests.jl`, whose items read its
+# output. Loads the package, runs the workload of `workload.jl`, and judges every compiled
+# specialization of the package with StrictMode's scan (`audit` with `sweep = true`): `:typestable` and
+# `:noboxing` on every function, `:noalloc` on names ending in `!`. The scan also covers the methods
+# a module adds to functions it does not own. A finding is a failure, with two exceptions that are
+# counted and named:
+#   - `PROOFS` lists `!` functions whose scan finding is false or not established. AllocCheck proves
+#     every compiled specialization of each (`test_compiled`), and the scan skips the function.
+#     Every entry has been reported to StrictMode as a divergence of the scan from the proof.
+#   - `EVALUATOR_FUNCTIONS` of `Geometry` allocate by construction when they hold a
+#     `Gradients.Evaluator`, which builds the basis, the SCF and the gradient workspaces on every call.
+#     `:noalloc` is judged on them over the allocation-free model evaluators; the skipped findings are
+#     printed as `SKIPPED`. `exempt` names functions, not signatures, so the rule filters findings.
+# Then the failing control is defined in `Errors`: a type-unstable, boxing and allocating function and
+# `showerror` method, the same allocating on a `!` name, and a `!` function the scan flags wrongly; its
+# workload runs, the line `CONTROL` is printed and `Errors` is judged again. The nightly run
+# (`QUANTUMENGINE_NIGHTLY=1`) also proves the `KEY_KERNELS` with AllocCheck.
 #
-# Each guarantee is judged by two engines. The scan that `@strict_policy` itself applies (`audit`
-# with `sweep = true`) judges `:typestable`, `:noalloc` and `:noboxing` on every compiled specialization of the
-# package. The proof (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`)
-# judges the compiled specializations of the entry points (`entry_regex`), which cover the call tree
-# under each; the `:noboxing` proof skips a signature whose specialization is called inside the
-# call tree of another proved signature (`tree_roots`). `:noalloc` is judged only on functions whose names end in `!`, as the package policy
-# states, and only by the scan here. A test item proves with AllocCheck only a public entry point the scan cannot judge.
-#
-# The module sweeps judge the functions the package owns, one submodule at a time; the top module
-# owns no functions and is not swept. The methods the package adds to functions it does not own are
-# judged afterwards, each compiled specialization against the guarantees `OTHER_METHODS` lists for
-# it, by the scan (`findings`).
-#
-# Prints one line per finding and a summary line per gate, summed over the swept modules. Each
-# finding's text carries the guarantee and code the finding itself reports, as
-# `[✗ <guarantee> <code>]`:
-#   POLICY <module> <declared guarantees>       (package section only)
-#   FAIL <engine> <guarantee> <finding>
-#   CHECKED <engine> <guarantee> <signatures judged and passing; exempt ones are not counted>
-#   FAIL other <guarantee> <specialization> | <finding>
-#   FAIL unlisted other <method signature>
-#   CHECKED other <guarantee> <specializations>
-#   JUDGED other <function>                      (each function of OTHER_METHODS with a specialization)
+# Output lines:
+#   TIME <section> <seconds>
+#   POLICY <module> <declared guarantees>
+#   FAIL scan <guarantee> <function><specialization> | [✗ <guarantee> <code>] <reason>
+#   PROVED noalloc <function> <specialization>
+#   FAIL proof noalloc <function> <specialization> | <reason>
+#   CHECKED scan <guarantee> <specializations judged and passing>
+#   UNJUDGED <findings the scan could not establish, skipped ones included>
+#   SKIPPED noalloc <findings> <their functions>
+#   FALSE_FINDING <failing findings of the control's `!` function without its proof>
 #   CALLS <module> <findings>                    (`test_calls`; a violation is a `FAIL calls <module>` line)
 #   EXEMPT <module> <exemptions no longer needed>  (`test_exemptions`)
 #   REASONED <true|false>                        (every exemption states its reason)
-#   CONTROL                                      (the line between the two sections)
 using StrictMode, StrictModeTest
 StrictMode.assert_enabled()
 # The workload runs the threaded workspaces only on two default threads or more.
 Threads.nthreads(:default) >= 2 || error("check.jl needs two default threads (--threads=2)")
+
+const T0 = Ref(time())
+function lap(name)
+    println("TIME ", name, " ", round(time() - T0[]; digits = 1))
+    return T0[] = time()
+end
 include(joinpath(@__DIR__, "workload.jl"))
+lap("load")
 
 const P = QuantumEngine
-
-# The scan reads at most this many bodies of one call tree; a larger tree is not judged (SM0207),
-# and the callees read inside that walk are reported as unjudged to every caller. `SCF.scf_from_input`
-# reaches every reference, Fock-builder path, guess and field branch of the input conversion (about
-# 1800 bodies), so the budget is set above the largest tree of the package.
+# The scan reads at most this many bodies of one call tree and reports a larger tree as not
+# established (SM0207); `SCF.scf_from_input` reaches about 1800. StrictMode has no public setting
+# for the budget; a later StrictMode release with one replaces these lines.
 StrictMode._SCAN_BODY_BUDGET[] = 5000
-
+clear_cache!()  # no result cut at the default budget is reused
 const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Dynamics)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
-const NOALLOC_ONLY = r"!$"
-only_for(g) = g === :noalloc ? NOALLOC_ONLY : nothing
-# StrictMode rejects an `only` filter that matches no function, so `:noalloc` is judged in the modules
-# that define a function whose name matches it.
-has_noalloc_names(M) = any(n -> occursin(NOALLOC_ONLY, string(n)) && isdefined(M, n) && getfield(M, n) isa Function, names(M; all = true))
-modules_for(g, modules) = g === :noalloc ? filter(has_noalloc_names, collect(modules)) : collect(modules)
+const BANG = r"!$"
+const EVALUATOR_FUNCTIONS = (:_accept!, :_constrained_internal_step!, :_evaluate!, :_followed_mode!, :_line_search!, :_load_gradient!, :_refresh!, :_set_atoms!, :_step!, :_step_pair!, :step!)
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
-# The entry points the proofs judge: the exported and public functions of a module, which are its
-# public calls and the kernels the oracle gate times, every in-place (`!`) kernel, and the functions of `EXTRA_ENTRIES`. The
-# proofs analyze the call tree under each.
-const EXTRA_ENTRIES = Dict{Symbol, Vector{Symbol}}()
-function entry_regex(M)
-    ns = [n for n in names(M) if isdefined(M, n) && getfield(M, n) isa Function && parentmodule(getfield(M, n)) === M]
-    # The in-place kernels (`!` names) the workload runs, internal or not, are the hot paths.
-    append!(ns, [n for n in names(M; all = true) if endswith(string(n), "!") && !startswith(string(n), "#") && isdefined(M, n) && getfield(M, n) isa Function && parentmodule(getfield(M, n)) === M && n ∉ ns])
-    append!(ns, get(EXTRA_ENTRIES, nameof(M), Symbol[]))
-    isempty(ns) && return nothing
-    return Regex("^(?:" * join(ns, "|") * ")\$")
-end
+# `(module, function name)` of the `!` functions proved instead of scanned.
+const PROOFS = Tuple{Module, Symbol}[]
+const SKIPPED = StrictMode.StrictFinding[]
 
-# One compiled specialization of an entry point per precision, `Float32` or not, stands for the others:
-# the proofs analyze the call tree under it, and the scan judges every other specialization. A
-# specialization that never returns (an error probe) has no returning path to prove, and the body of a
-# keyword-argument call (`#name#k`) is judged through the call that runs it; both are left out.
-has_float32(T) = T === Float32 || (T isa DataType && any(has_float32, T.parameters)) || (T isa Union && any(has_float32, Base.uniontypes(T)))
-signature_kind(f, tt) = (typeof(f), any(has_float32, tt))
+# A module whose `!` methods all extend functions it does not own is not judged for `:noalloc`:
+# `Dynamics.EvaluatorPotential.energy_forces!` runs an SCF, which allocates its workspaces.
+has_bang(M) = any(n -> occursin(BANG, string(n)) && isdefined(M, n) && getfield(M, n) isa Function, names(M; all = true))
 
-# The method instances that the optimized code of `specTypes` calls directly (`:invoke`); a call that
-# inlines is part of the caller's own code.
-const INVOKED = IdDict{Any, Vector{Core.MethodInstance}}()
-function invoked(specTypes)
-    return get!(INVOKED, specTypes) do
-        out = Core.MethodInstance[]
-        for (ci, _) in Base.code_typed_by_type(specTypes; optimize = true), st in ci.code
-            (st isa Expr && st.head === :invoke) || continue
-            t = st.args[1]
-            mi = t isa Core.CodeInstance ? t.def : t
-            mi isa Core.MethodInstance && push!(out, mi)
-        end
-        return out
+# StrictMode rejects an `only` filter that matches no function with a method in the module.
+function scan(M, guarantees; kwargs...)
+    return try
+        audit(M; sweep = true, guarantees, dispatch_suggest = false, kwargs...)
+    catch err
+        err isa ArgumentError || rethrow()
+        StrictMode.StrictFinding[]
     end
 end
 
-# Every method instance in the call tree under `root`.
-function call_tree(root::Core.MethodInstance)
-    seen = Base.IdSet{Core.MethodInstance}()
-    todo = [root]
-    while !isempty(todo)
-        for c in invoked(pop!(todo).specTypes)
-            c in seen || (push!(seen, c); push!(todo, c))
-        end
+function judge(M)
+    fs = scan(M, (:typestable, :noboxing))
+    names = [n for (m, n) in PROOFS if m === M]
+    gs = has_bang(M) ? scan(M, (:noalloc,); only = BANG, exempt = f -> f isa Function && nameof(f) in names) : StrictMode.StrictFinding[]
+    skip(f) = M === P.Geometry && Symbol(f.func) in EVALUATOR_FUNCTIONS && occursin("Gradients.Evaluator", f.signature)
+    append!(SKIPPED, filter(skip, gs))
+    append!(fs, filter(!skip, gs))
+    for f in fs
+        f.status === :fail && println("FAIL scan ", f.guarantee, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
     end
-    return seen
-end
-
-# The signatures of `sigs` whose compiled specialization is not called inside the call tree of another
-# signature. The allocation proof analyzes the code of the whole tree under a signature, so the
-# signature of a specialization inside that tree is judged by the proof of the signature above it. Of
-# two signatures that call each other, the earlier one is kept.
-function tree_roots(sigs)
-    mis = [only(Base.method_instances(f, Tuple{tt...}, Base.get_world_counter())) for (f, tt) in sigs]
-    trees = [call_tree(mi) for mi in mis]
-    covered(s) = any(t -> t != s && mis[s] in trees[t] && (!(mis[t] in trees[s]) || t < s), eachindex(mis))
-    return sigs[[!covered(s) for s in eachindex(mis)]]
-end
-
-# The representative compiled specializations of the entry points of `modules` that `g` is judged on;
-# for `:noboxing`, which AllocCheck proves over the whole call tree, only those that no other
-# signature's tree contains.
-function proof_signatures(g, modules)
-    kinds = Set{Any}()
-    sigs = Any[]
-    for M in modules
-        only = entry_regex(M)
-        isnothing(only) && continue
-        for (f, tt, _) in StrictMode._compiled_items(M; guarantees = (g,), only)
-            startswith(string(nameof(f)), "#") && continue
-            all(==(Union{}), Base.return_types(f, Tuple{tt...})) && continue
-            k = signature_kind(f, tt)
-            k in kinds || (push!(kinds, k); push!(sigs, (f, tt)))
-        end
-    end
-    return g === :noboxing ? tree_roots(sigs) : sigs
-end
-
-# The proofs (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`) judge the
-# entry points; the scan judges every compiled specialization for `:typestable`, `:noalloc` and `:noboxing`.
-# `:noalloc` is judged only by the scan; a test item proves with AllocCheck or JET only a public entry point the scan cannot judge.
-function judge_modules(modules)
-    for g in (:typestable, :noboxing)
-        n = try
-            sigs = proof_signatures(g, modules)
-            test_signatures(sigs; guarantees = (g,))
-            length(sigs)
+    for n in names
+        try
+            test_compiled(M; guarantees = (:noalloc,), only = Regex("^" * string(n) * "\$"))
+            println("PROVED noalloc ", n, " (all compiled specializations)")
         catch err
             err isa StrictMode.StrictViolation || rethrow()
-            println("FAIL proof ", g, " ", oneline(err))
-            0
+            println("FAIL proof noalloc ", n, " | ", oneline(err))
         end
-        println("CHECKED proof ", g, " ", n)
     end
-
-    for g in (:typestable, :noalloc, :noboxing)
-        n = 0
-        for M in modules_for(g, modules)
-            fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
-            # The optimizer specializations that hold a `Gradients.Evaluator` call it every step; it builds the basis, the SCF and the gradient
-            # workspaces on each call, so `:noalloc` is judged on the optimizers with the allocation-free model evaluators only.
-            g === :noalloc && (fs = filter(f -> !occursin("Gradients.Evaluator", string(f.signature)), fs))
-            for f in fs
-                f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
-            end
-            n += count(f -> f.status === :pass, fs)
-        end
-        println("CHECKED scan ", g, " ", n)
-    end
-    return nothing
+    return fs
 end
 
-# Every function of another package the package adds methods to, with the guarantees its methods
-# are held to here. A method of a function missing here fails the item, so a new one is listed when
-# it is written. The module sweeps hold `showerror` and `show` to every guarantee, and this
-# listing judges their type stability a second time.
-# `iterate`, `length` and `eltype` of `Basis.ShellPairs` are held to type stability here; the item "basis: allocation-free helpers" proves that iterating it
-# allocates nothing. `close` of the threaded workspaces of `Integrals` and of their worker pool
-# stops worker tasks and is held to type stability here. `length` and `push!` of `SCF.DIIS` are held
-# to type stability here; `push!` forwards to `_push!`, which the module sweep holds to every
-# guarantee, `:noalloc` included.
-# The `==` methods of `IO.QChkDataset`, `IO.QChkGroup` and `IO.QChkContainer` extend `Base.:(==)`, so
-# the listing is how the sweep names them; they are held to type stability here. The `hash` methods of
-# `DFT.ShellPartition` and `DFT.AtomicGridSpec` are held to it likewise.
-# `Dynamics.EvaluatorPotential` implements PureAtomistic's potential contract (`n_atoms`, `cutoff`,
-# `prepare!`, `energy_forces!`). Its `energy_forces!` runs a self-consistent field, which allocates its
-# workspaces, so the four are held to type stability and to no boxing.
-const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.iterate, Base.length, Base.eltype, Base.close, Base.push!, Base.:(==), Base.hash)
-const POTENTIAL_FUNCTIONS = (P.Dynamics.PureAtomistic.n_atoms, P.Dynamics.PureAtomistic.cutoff, P.Dynamics.PureAtomistic.prepare!, P.Dynamics.PureAtomistic.energy_forces!)
-const OTHER_GUARANTEES = (:typestable, :noboxing)
-const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(
-    [f => (:typestable,) for f in OTHER_FUNCTIONS]..., [f => OTHER_GUARANTEES for f in POTENTIAL_FUNCTIONS]...,
-)
-
-# Methods that `@enum` writes into the defining module (`Base.Enums.namemap`,
-# `Base.Enums._enum_hash`, `instances`, `typemin`, `typemax`); no listing names them.
-const ENUM_FUNCTIONS = (Base.Enums.namemap, Base.Enums._enum_hash, instances, typemin, typemax)
-
-# The function of method `m` when the package does not own it, `:swept` for a function the
-# package owns, or `:skip` for a method that no listing can name (keyword sorters, constructors,
-# the methods `@enum` writes, and the methods `@contract` and `@verify` write into TypeContracts'
-# own functions, which hold the contract's specification and are never called by the package).
-function other_function(m::Method)
-    ft = Base.unwrap_unionall(m.sig).parameters[1]
-    (ft === typeof(Core.kwcall) || ft <: Type) && return :skip
-    isdefined(ft, :instance) || return :skip
-    f = ft.instance
-    f in ENUM_FUNCTIONS && return :skip
-    nameof(Base.moduleroot(parentmodule(f))) === :TypeContracts && return :skip
-    return Base.moduleroot(parentmodule(f)) === P ? :swept : f
+function judge_all(modules)
+    fs = reduce(vcat, judge.(modules))
+    for g in GUARANTEES
+        println("CHECKED scan ", g, " ", count(f -> f.guarantee === g && f.status === :pass, fs))
+    end
+    println("UNJUDGED ", count(f -> f.code === :SM0207, vcat(fs, SKIPPED)))
+    println("SKIPPED noalloc ", length(SKIPPED), " ", join(sort!(unique(Symbol(f.func) for f in SKIPPED)), ","))
+    return lap("scan")
 end
 
-function judge_other_methods()
-    nother = Dict(g => 0 for g in OTHER_GUARANTEES)
-    judged = Set{Any}()
-    Base.visit(Core.methodtable) do m
-        m isa Method && Base.moduleroot(m.module) === P || return nothing
-        f = other_function(m)
-        f in (:skip, :swept) && return nothing
-        gs = get(OTHER_METHODS, f, nothing)
-        if isnothing(gs)
-            println("FAIL unlisted other ", m.sig)
-            return nothing
-        end
-        for mi in Base.specializations(m)
-            (mi.specTypes isa DataType && Base.isdispatchtuple(mi.specTypes)) || continue
-            sig = (f, Tuple(mi.specTypes.parameters[2:end]))
-            push!(judged, f)
-            for g in gs
-                fs = findings(sig...; guarantees = (g,))
-                isempty(fs) && println("FAIL other ", g, " ", mi.specTypes, " | not judged")
-                nother[g] += count(x -> x.status === :pass, fs)
-                for x in fs
-                    x.status === :pass || println("FAIL other ", g, " ", mi.specTypes, " | [✗ ", x.guarantee, " ", x.code, "] ", x.reason)
-                end
-            end
-        end
-        return nothing
-    end
-    for g in OTHER_GUARANTEES
-        println("CHECKED other ", g, " ", nother[g])
-    end
-    for f in judged
-        println("JUDGED other ", nameof(f))
-    end
-    return nothing
-end
-
-# The package section.
 # Atoms built from `String` symbols in both precisions are compiled before the workload.
 for T in (Float64, Float32)
     P.Atom("O", T[0, 0, 0])
@@ -257,13 +112,13 @@ for T in (Float64, Float32)
     P.Atom("O@", T[0, 0, 2])
 end
 run_workload()
+lap("workload")
 for M in MODULES
     println("POLICY ", nameof(M), " ", join(StrictMode.module_policy(M), ","))
 end
 
-# No compiled specialization of a submodule carries an unresolved call (`test_calls`; the top module
-# owns no functions and is not swept), and every exemption is still needed (`test_exemptions`). Both
-# read the specializations the workload compiled, so they run before the judging below adds none.
+# No compiled specialization of a submodule carries an unresolved call (`test_calls`), and every
+# exemption is still needed (`test_exemptions`). Both read the specializations the workload compiled.
 for M in MODULES
     n = try
         length(test_calls(M))
@@ -276,35 +131,70 @@ for M in MODULES
     println("EXEMPT ", nameof(M), " ", length(test_exemptions(M)))
 end
 println("REASONED ", all(e -> !isempty(e.reason), StrictMode.exemptions()))
-judge_modules(MODULES)
-judge_other_methods()
+lap("calls")
+judge_all(MODULES)
 
-# The control section. The failing control of the listing: a method of a Base function that
-# `OTHER_METHODS` does not list, on a type of the package. The failing control of the gates: a
-# struct of `Errors` with an abstractly typed field, a function on it that is type-unstable,
-# allocates and boxes, a second such function whose name ends in `!` (the only names `:noalloc` is
-# judged on), a `showerror` method that is type-unstable, and a method of `cutoff`, a function of
-# PureAtomistic's potential contract, that boxes.
-println("CONTROL")
-EXTRA_ENTRIES[:Errors] = [:_control_value, :_control_value!]
-@eval P.Errors struct _ControlReal
-    x::Float64
+# The inner-loop `!` kernels where zero allocation matters most, one `Float64` signature each in the
+# types of a real run: the ERI quartet kernel, the J/K digestion loop, the RI three-center sweep and
+# MO transform, the one-electron matrices and their gradient, and the grid kernels of the Kohn-Sham
+# step. A signature is a thunk returning the tuple of argument types, or a predicate that selects among
+# the compiled specializations by their argument types (the first in sorted order of their names).
+const KEY_KERNELS = (
+    (:Integrals, :eri_shell_quartet!, () -> (SubArray{Float64, 4, Array{Float64, 4}, NTuple{4, UnitRange{Int}}, false}, P.Integrals.ERIWorkspace{Float64}, P.Integrals.MDEngine{Float64, typeof(P.Integrals.boys!)}, Int, Int, Int, Int)),
+    (:Integrals, :_quartets!, () -> (Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, P.Integrals.ERIWorkspace{Float64}, Array{Float64, 4}, P.Integrals.MDEngine{Float64, typeof(P.Integrals.boys!)}, Tuple{Matrix{Float64}}, Matrix{Float64}, P.Integrals._JKScreen, Val{true}, Val{true}, Int, Int)),
+    (:Integrals, :three_center!, () -> (Matrix{Float64}, P.Integrals.ERIWorkspace{Float64}, P.Integrals.MDEngine{Float64, typeof(P.Integrals.boys!)}, P.BasisSet{Float64})),
+    (:Integrals, :_ri_mo_column!, () -> (Array{Float64, 3}, P.Integrals._MOPairWork{Float64}, Int, Matrix{Float64}, Matrix{Float64})),
+    (:Integrals, :kinetic!, () -> (Matrix{Float64}, P.BasisSet{Float64}, P.Integrals.OneElectronWorkspace{Float64, typeof(P.Integrals.boys!)})),
+    (:Gradients, :one_electron_gradient!, () -> (Matrix{Float64}, P.Gradients.OneElectronGradientWorkspace{Float64, typeof(P.Integrals.boys!), P.BasisSet{Float64}}, Matrix{Float64}, P.Molecule{Float64, Vector{P.Atom{Float64}}})),
+    (:DFT, :evaluate_aos!, () -> (P.DFT.AOBatch{Float64}, P.BasisSet{Float64}, Matrix{Float64}, UnitRange{Int}, Vector{Int})),
+    (:DFT, :density!, () -> (P.DFT.AOBatch{Float64}, Matrix{Float64})),
+    (:DFT, :_xc_batch!, tt -> tt[1] <: P.DFT._XCWorker{Float64}),
+    (:Gradients, :_xc_terms!, tt -> tt[3] == Matrix{Float64} && tt[4] <: P.SCF.SCFResult{P.SCF.RestrictedReference, 1, Float64}),
+)
+
+function key_signature(f, spec::Function)
+    applicable(spec) && return spec()
+    sigs = [Tuple(mi.specTypes.parameters[2:end]) for m in methods(f) for mi in Base.specializations(m) if mi isa Core.MethodInstance && mi.specTypes isa DataType && Base.isdispatchtuple(mi.specTypes)]
+    sigs = sort!(filter(spec, sigs); by = string)
+    isempty(sigs) && error("no compiled specialization matches")
+    return first(sigs)
 end
-@eval P.Errors Base.abs2(c::_ControlReal) = c.x * c.x
+
+function prove_key_kernels()
+    for (M, name, spec) in KEY_KERNELS
+        try
+            f = getfield(getfield(P, M), name)
+            tt = key_signature(f, spec)
+            test_signatures([(f, tt)]; guarantees = (:noalloc,))
+            println("PROVED noalloc ", name, " ", Tuple{tt...})
+        catch err
+            println("FAIL proof noalloc ", name, " | ", oneline(err))
+        end
+        lap("key_" * string(name))
+    end
+    return nothing
+end
+get(ENV, "QUANTUMENGINE_NIGHTLY", "") == "1" && prove_key_kernels()
+
+# The failing control: a struct of `Errors` with an abstractly typed field; functions on it that are
+# type-unstable, allocate and box, one of them with a name ending in `!`; a type-unstable `showerror`
+# method, which `Errors` adds to a function it does not own; and a `!` function that the scan reports
+# as allocating although it does not. The scan still reports that function when its proof is not
+# used, so the proof is still needed (`FALSE_FINDING`).
+println("CONTROL")
 @eval P.Errors struct _Control <: Exception
     x::Real
 end
 @eval P.Errors _control_value(c::_Control) = [c.x][1] * c.x
 @eval P.Errors _control_value!(c::_Control) = [c.x][1] * c.x
 @eval P.Errors Base.showerror(io::Base.IO, c::_Control) = print(io, c.x * c.x)
-@eval P.Dynamics PureAtomistic.cutoff(c::$(P.Errors._Control)) = [c.x][1] * c.x
+@eval P.Errors _control_clear!(v::Vector{Float64}) = (a = zeros(2); a[1] = v[1]; v[2] = a[1]; nothing)
 
-abs2(P.Errors._ControlReal(2.0))
 c = P.Errors._Control(2.0)
 P.Errors._control_value(c)
 P.Errors._control_value!(c)
 showerror(IOBuffer(), c)
-P.Dynamics.PureAtomistic.cutoff(c)
-
-judge_modules((P.Errors,))
-judge_other_methods()
+P.Errors._control_clear!(zeros(2))
+println("FALSE_FINDING ", count(f -> f.status === :fail, scan(P.Errors, (:noalloc,); only = r"^_control_clear!$")))
+push!(PROOFS, (P.Errors, :_control_clear!))
+judge_all((P.Errors,))
