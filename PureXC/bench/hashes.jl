@@ -38,8 +38,10 @@
 # listed as added. A cell whose `kind` and three `_slots` hashes agree but whose other hashes differ
 # differs only in its stack slots: between two fresh processes on the same tree, the raised pass of
 # some polarized lyp_c, b3lyp and b2plyp cells at orders 1 and 2 stores a GC root to one of two GC
-# frame slots or the other. Exit status: 0 when no cell differs in code, 1 when one does, 2 for a
-# usage or table error.
+# frame slots or the other. The code of pbe_c polarized at order 2 in Float32 changes from process to
+# process on one tree (three processes gave three hashes on aarch64), so a difference in that cell
+# alone proves nothing. Exit status: 0 when no cell differs in code, 1 when one does, 2 for a usage or
+# table error.
 using PureXC, InteractiveUtils
 
 const PX = PureXC

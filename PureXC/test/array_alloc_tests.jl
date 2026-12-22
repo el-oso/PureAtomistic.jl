@@ -61,3 +61,19 @@ end
 @testitem "array layer allocates nothing on view, OffsetArray and reshape outputs (Float64)" tags = [:checks] setup = [ArrayFixtures, WrappedAlloc] begin
     WrappedAlloc.check(Float64)
 end
+
+# The most arrays that one call checks: 20 outputs of two types and 3 inputs.
+@testitem "array layer allocates nothing: restricted meta-GGA at order 3 on views" tags = [:checks] begin
+    allocated(out, args) = @allocated xc_evaluate!(out, args...)
+    for T in (Float64, Float32)
+        f = tpss(T)
+        points = (T[0.3, 0.7, 0.5], T[0.1, 0.2, 0.1], T[0.4, 0.9, 0.6])
+        # The first two of three points, as a batch smaller than its buffers is given: the bounds of these views are read.
+        x = map(a -> view(a, 1:2), points)
+        out = map(a -> view(a, ntuple(_ -> Colon(), ndims(a) - 1)..., 1:2), xc_outputs(f, Val(3), points...))
+        args = (f, Val(3), x...)
+        xc_evaluate!(out, args...)
+        allocated(out, args)
+        @test allocated(out, args) == 0
+    end
+end

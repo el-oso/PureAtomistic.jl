@@ -646,9 +646,9 @@ end
 
 # `N` makes Julia specialize on the number of arrays; without it the call is dynamic and allocates.
 _check_views_in_bounds(xs::Vararg{AbstractArray, N}) where {N} = (all(_views_in_bounds, xs) || _throw_view_bounds(); nothing)
-_check_views_in_bounds(out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N} = _check_views_in_bounds(_long(out), out, xs...)
-_check_views_in_bounds(::Val{false}, out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N} = _check_views_in_bounds(values(out)..., xs...)
-function _check_views_in_bounds(::Val{true}, out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N}
+# The outputs are checked apart from the inputs: restricted ones are of two types, and `all` over a mixed tuple
+# of that length (20 outputs of a meta-GGA at order 3) is a dynamic call.
+function _check_views_in_bounds(out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N}
     all(_views_in_bounds, _fields(out)) || _throw_view_bounds()
     return _check_views_in_bounds(xs...)
 end
