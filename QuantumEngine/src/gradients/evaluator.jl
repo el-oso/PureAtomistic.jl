@@ -242,11 +242,12 @@ of `QuantumEngine.Correlation`, which sits above `Gradients`.
 function mp2_evaluator end
 
 """
-    mp2_energy_gradient(mol, bs, scf::SCFResult, builder, aux::BasisSet; frozen = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
+    mp2_energy_gradient(mol, bs, scf::SCFResult, builder, aux::BasisSet; frozen = nothing, c = (1, 1), nworkers = 1, memory_limit_bytes = 512_000_000)
         -> (; energy, gradient, correlation_energy, dropped, path)
 
-The energy of the converged Hartree–Fock result `scf` plus its density-fitted MP2 energy and the [`GradientResult`](@ref) of the sum, on the J/K path of
-`builder`, whose workers have stopped, fitted in `aux`. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
+The energy of the converged Hartree–Fock or Kohn–Sham result `scf` plus its density-fitted MP2 energy, whose opposite-spin and same-spin parts are scaled by `c`, and the
+[`GradientResult`](@ref) of the sum, on the J/K path of `builder`, whose workers have stopped, fitted in `aux`. On Kohn–Sham orbitals the response takes the kernel of the functional on the builder's grid, and a double hybrid needs its own fractions `c = pt2(spec)`: the default is that of MP2. The builder of a `KohnShamWord` is refused, since
+its functional is a value; so is one of a field, a Hubbard term or a solvent. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
 """
 function mp2_energy_gradient end
 

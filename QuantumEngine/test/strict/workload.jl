@@ -684,6 +684,17 @@ function correlation_run(::Type{T}, mol) where {T}
         ev = Co.MP2Evaluator(G.Evaluator(SCFm.HartreeFock(jk), "sto-3g"; scf_options = o); aux_basis = "sto-3g")
         foreach(ev, (mol, mol, cation))
     end
+    # The gradient of a double hybrid: the kernel of the functional in the response and the derivative of its potential.
+    D = QuantumEngine.DFT
+    dh, dgrid = D.resolve_functional(Val(:b2plyp), T), D.grid_level_spec(0)
+    for (ref, m) in ((SCFm.RestrictedReference(), mol), (SCFm.UnrestrictedReference(), cation))
+        st = SCFm.SCFState(ref, m, bs, SCFm.KohnSham(dh, SCFm.PackedJK(); grid = dgrid); options = o)
+        res = SCFm.resume_scf(st)
+        close(st)
+        for nworkers in 1:min(2, Threads.nthreads(:default))
+            G.mp2_energy_gradient(m, bs, res, st.builder, aux; frozen = fc, c = D.pt2(dh), nworkers)
+        end
+    end
     # The post-Hartree–Fock energies of an input, both references, and the cross term of a Kohn–Sham builder.
     lg = QuantumEngine.IO.Logger(IOBuffer(), IOBuffer())
     Kd = QuantumEngine.Input

@@ -13,8 +13,9 @@
 # QUANTUM_ENGINE_ORACLE_COMMIT; `--lock` writes `bench/results/correlation_gate_<date>.json` with every sample.
 
 include(joinpath(@__DIR__, "oracle_gate.jl"))
-using QuantumEngine.Correlation: FrozenCore, drpa, bws2, ccsd, ccsd_t, MP2GradientWorkspace, mp2_relaxed_density!, MP2Evaluator, _correlation_gradient!
+using QuantumEngine.Correlation: FrozenCore, drpa, bws2, ccsd, ccsd_t, MP2GradientWorkspace, mp2_relaxed_density!, MP2Evaluator, _correlation_gradient!, _response_kernel, _response_workers
 using QuantumEngine.SCF: fock_builder
+using QuantumEngine.DFT: resolve_functional, grid_level_spec, pt2
 
 const ROUNDS_CORRELATION = 7
 
@@ -23,7 +24,8 @@ const ROUNDS_CORRELATION = 7
 # solves other equations than the oracle; `bws2_pair` solves the oracle's. The synthetic singles of `ccsd_triples` have no phase of the orbitals in them, so its
 # value depends on the signs of the orbitals, which differ between the programs ("triples: oracle kernel" compares them). `g_mp2` is the correlation part of the MP2 gradient, the
 # relaxed density included and the Hartree–Fock gradient not, with the default frozen core, `g_mp2_all` with every orbital correlated, the oracle's setting; the oracle's gradient
-# is no reference. `opt_mp2` is the optimization of H2 from 1.40 bohr at the default criteria.
+# is no reference. `g_dh` is the PT2 part of the B2PLYP gradient on Kohn–Sham orbitals of grid level 1, the kernel of the functional and its potential's derivative
+# included: the oracle calls the function of its `g_mp2` cell for it, which uses nothing of the functional. `opt_mp2` is the optimization of H2 from 1.40 bohr at the default criteria.
 const CORRELATION_CELLS = (
     (kernel = "ri_mo3", oracle = "ri_mo3", same = true, cases = ("water", "methane")),
     (kernel = "drpa", oracle = "drpa", same = true, cases = ("water", "benzene")),
@@ -34,24 +36,28 @@ const CORRELATION_CELLS = (
     (kernel = "mp2_density_all", oracle = "mp2_density", same = false, cases = ("h2_140", "water")),
     (kernel = "g_mp2_all", oracle = "g_mp2", same = false, cases = ("h2_140", "water")),
     (kernel = "g_mp2", oracle = "g_mp2", same = false, cases = ("h2_140", "water")),
+    (kernel = "g_dh", oracle = "g_mp2", same = false, cases = ("h2_140", "water")),
     (kernel = "opt_mp2", oracle = "opt_total", same = false, cases = ("h2_140",)),
 )
 
 # The basis set of a cell: the oracle's gradient cell of water is in STO-3G.
-cell_basis(kernel, case) = kernel in ("mp2_density_all", "g_mp2_all", "g_mp2") && case == "water" ? "sto-3g" : "6-31g"
+cell_basis(kernel, case) = kernel in ("mp2_density_all", "g_mp2_all", "g_mp2", "g_dh") && case == "water" ? "sto-3g" : "6-31g"
 
 # The O2 pair energies stand on the oracle's unconverged UHF orbitals (`o2_bws2_631g.defects`), 2.3e-6 Ha off.
 check_tolerance(cell, case) = cell.kernel == "bws2_pair" && case == "o2" ? 5.0e-6 : TOL_CHECK
 
-function correlation_setup(case, basis)
+# The method of a cell's converged result.
+cell_method(kernel) = kernel == "g_dh" ? KohnSham(resolve_functional(Val(:b2plyp)), PackedJK(); grid = grid_level_spec(1)) : HartreeFock(PackedJK())
+
+function correlation_setup(case, basis, method)
     mol0, _ = arm_case(case)
     mult = get(MULTIPLICITY, case, 1)
     mol = Molecule(mol0.atoms; multiplicity = mult)
     bs = build_basis(mol, basis)
     ref = mult == 1 ? RestrictedReference() : UnrestrictedReference()
-    r = run_scf(ref, mol, bs, HartreeFock(PackedJK()); options = SCFOptions(energy_tol = CORRELATION_CONVERGENCE, max_iterations = 200))
+    r = run_scf(ref, mol, bs, method; options = SCFOptions(energy_tol = CORRELATION_CONVERGENCE, max_iterations = 200))
     n = bs.nao
-    builder = fock_builder(HartreeFock(PackedJK()), ref, bs, mol, zeros(n, n), zeros(n, n); nworkers = 1, memory_limit_bytes = 2^30)
+    builder = fock_builder(method, ref, bs, mol, zeros(n, n), zeros(n, n); nworkers = 1, memory_limit_bytes = 2^30)
     return (; r, bs, mol, builder, aux = aux_basis(mol, CORRELATION_AUX), fc = frozen_core(mol))
 end
 
@@ -124,6 +130,23 @@ function correlation_call(kernel, s, threads)
             return (ws.density.E, G)
         end
         return gradient_call, x -> (; check = kernel == "mp2_density_all" ? x[1] : sum_squares(x[2]), count = 0, gradient = vec(x[2]))
+    elseif kernel == "g_dh"
+        function dh_call()
+            ctx = RIContext(s.bs, s.aux; nworkers = threads, relative_cutoff = ORACLE_RELATIVE_CUTOFF, deriv_order = 1)
+            w_xc, response_workers = _response_workers(s.builder.xc, threads)
+            xc, _ = _response_kernel(s.builder.xc, s.bs, s.mol, w_xc, 512_000_000)
+            ws = MP2GradientWorkspace(s.r, s.builder, ctx, s.mol; frozen = s.fc, response_workers, xc)
+            mp2_relaxed_density!(ws, s.r; c = pt2(resolve_functional(Val(:b2plyp))))
+            close(ws)
+            close(xc)
+            close(ctx)
+            gws = GradientWorkspace(s.mol, s.bs, s.builder; nworkers = threads, pt2_elsewhere = true)
+            G = zeros(length(s.mol.atoms), 3)
+            _correlation_gradient!(G, ws, gws, s.r)
+            close(gws)
+            return (ws.density.E, G, ws.density.iterations)
+        end
+        return dh_call, x -> (; check = sum_squares(x[2]), count = x[3], gradient = vec(x[2]))
     elseif kernel == "opt_mp2"
         calls = Ref(0)
         function run_opt()
@@ -158,9 +181,9 @@ function correlation_arm(kernels, case_filter)
     threads = Threads.nthreads()
     BLAS.set_num_threads(threads)
     cells = [(cell.kernel, case) for cell in CORRELATION_CELLS for case in cell.cases if cell.kernel in kernels && (isempty(case_filter) || case == case_filter)]
-    places = unique((c[2], cell_basis(c...)) for c in cells)
+    places = unique((c[2], cell_basis(c...), cell_method(c[1])) for c in cells)
     setups = Dict(p => correlation_setup(p...) for p in places)
-    calls = Dict(c => correlation_call(c[1], setups[(c[2], cell_basis(c...))], threads) for c in cells)
+    calls = Dict(c => correlation_call(c[1], setups[(c[2], cell_basis(c...), cell_method(c[1]))], threads) for c in cells)
     for round in 1:ROUNDS_CORRELATION, c in cells
         call, report = calls[c]
         value = Ref{Any}()

@@ -158,6 +158,18 @@ end
 XCSecondWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet, mol::Molecule; nworkers::Integer = 1, nmax::Integer = 8) where {T} =
     XCSecondWorkspace{T}(spec, grid, bs, mol; nworkers, nmax)
 
+"""
+    xc_second_bytes(T, nao, natom, max_batch; nworkers = 1, nmax = 8) -> Int128
+
+The bytes of an [`XCSecondWorkspace`](@ref) of element type `T` for `nao` basis functions, `natom` atoms and batches of at most
+`max_batch` points, to compare with a memory limit before one is made.
+"""
+function xc_second_bytes(::Type{T}, nao::Integer, natom::Integer, max_batch::Integer; nworkers::Integer = 1, nmax::Integer = 8) where {T}
+    n, N, b, m = Int128(nao), Int128(natom), Int128(max_batch), max(nmax, 2)
+    worker = (m + 2) * n^2 + 41 * n * b + 66 * N * b + 90 * b + 130 * N^2
+    return sizeof(T) * (nworkers * worker + (m + 2) * n^2 + 27 * N^2)
+end
+
 # `mol` against the basis and the grid: every shell on an atom of `mol` at that atom's position (to
 # `sqrt(eps)` relative, so a Float32 basis of a Float64 molecule passes), every grid point hosted by an
 # atom of `mol`.

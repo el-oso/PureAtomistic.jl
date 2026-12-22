@@ -845,6 +845,14 @@ of atom A adds `−w_p v_τ Σ_j ∂_k∂_jφ_μ X^j_μ` to A and its negative t
 with that spin's `v_τ` and `X^j`. On water (TPSS, grid levels 1 and 3) and the O2 triplet it agrees with
 central differences of the energy at a fixed density. The same AO second derivatives serve the GGA basis term.
 
+**A functional that jumps.** The correlation energy per electron of Perdew and Zunger (1981) has two branches that meet at `r_s = 1`, a density of `3/(4π) = 0.239` per
+bohr³. With the published constants, which are rounded, it jumps there by 3.2e-5 Ha for the unpolarized gas. P86 contains it, and so does every functional built on P86: of this
+program's words, `dsd_pbep86`. The energy on a grid then jumps when the density of a point passes that value as the atoms move. The gradient is the derivative between the jumps
+and does not contain them, so finite differences of the energy do not converge to it: on NH3+ (STO-3G, grid level 0, DSD-PBEP86) the two differ by 2.3e-5 Ha/bohr. With two constants
+of the branch below `r_s = 1` changed so that the value and the slope are continuous the same code agrees with the differences to 4.7e-10, and its gradient differs from that of the published functional by 2.7e-7
+("dh gradient: dsd"). The difference of 2.3e-5 Ha/bohr is a twentieth of the optimizers' default threshold for the largest gradient component. An optimization with much tighter
+criteria can meet a step along which the energy rises although the gradient says that it falls.
+
 ```@docs
 QuantumEngine.DFT.XCGradientWorkspace
 QuantumEngine.DFT.xc_gradient!
@@ -866,6 +874,7 @@ matrix along `D_k` within the bound of the three-step Richardson reference.
 
 ```@docs
 QuantumEngine.DFT.XCSecondWorkspace
+QuantumEngine.DFT.xc_second_bytes
 QuantumEngine.DFT.xc_kernel_contract!
 ```
 

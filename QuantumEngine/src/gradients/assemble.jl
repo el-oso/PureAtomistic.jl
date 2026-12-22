@@ -10,7 +10,7 @@ struct _SolventGradient{T <: AbstractFloat}
 end
 
 """
-    GradientWorkspace(mol, bs, builder; nworkers = 1, memory_limit_bytes = 512_000_000)
+    GradientWorkspace(mol, bs, builder; nworkers = 1, memory_limit_bytes = 512_000_000, pt2_elsewhere = false)
 
 The workspace of [`gradient!`](@ref) for the converged SCF of the Fock builder `builder` (an
 `HFBuilder`, an `RIBuilder`, a `KSBuilder`, or a `SolvationBuilder` around one of them) of the molecule `mol` in the basis set `bs`: the
@@ -27,8 +27,8 @@ thread that calls. The workspace reads
 the fields of `builder` but not its workers: a state's builder, even parked, keeps its threads until
 `close`, so close the state before opening a workspace of several workers (the fields stay readable).
 
-Throws a `NotImplemented` for a Kohn–Sham builder whose functional has a PT2 term (a double hybrid),
-whose gradient is not built, and an `ArgumentError` for a builder of any other type: the other method decorators (fields, Hubbard
+Throws a `NotImplemented` for a Kohn–Sham builder whose functional has a PT2 term (a double hybrid), unless `pt2_elsewhere = true`: the caller
+then adds the gradient of that term, which `mp2_gradient!` of `QuantumEngine.Correlation` does, and an `ArgumentError` for a builder of any other type: the other method decorators (fields, Hubbard
 terms and the like) change the energy in ways the terms of this gradient do not differentiate, and
 the gradient refuses them rather than return the gradient of a different energy.
 """
@@ -48,16 +48,16 @@ end
 
 GradientWorkspace(
     mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nworkers::Integer = 1,
-    memory_limit_bytes::Integer = 512_000_000
-) where {T <: AbstractFloat} = _gradient_workspace(mol, bs, builder, CPCM{T}[], nworkers, memory_limit_bytes)
+    memory_limit_bytes::Integer = 512_000_000, pt2_elsewhere::Bool = false
+) where {T <: AbstractFloat} = _gradient_workspace(mol, bs, builder, CPCM{T}[], nworkers, memory_limit_bytes, pt2_elsewhere)
 
 GradientWorkspace(
     mol::Molecule, bs::BasisSet{T}, builder::SolvationBuilder{T, B}; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
 ) where {T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}} =
-    _gradient_workspace(mol, bs, builder.inner, builder.pcm, nworkers, memory_limit_bytes)
+    _gradient_workspace(mol, bs, builder.inner, builder.pcm, nworkers, memory_limit_bytes, false)
 
 function _gradient_workspace(
-        mol::Molecule, bs::BasisSet{T}, builder, pcm::Vector{CPCM{T}}, nworkers::Integer, memory_limit_bytes::Integer
+        mol::Molecule, bs::BasisSet{T}, builder, pcm::Vector{CPCM{T}}, nworkers::Integer, memory_limit_bytes::Integer, pt2_elsewhere::Bool
     ) where {T <: AbstractFloat}
     nat = length(mol.atoms)
     top = maximum(sh -> sh.atom, bs.shells; init = 0)
@@ -65,7 +65,7 @@ function _gradient_workspace(
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be at least 1, got $nworkers")))
     # The arguments and the functional are checked before the first worker pool starts. After that a workspace only fails to
     # open for want of free threads, and the pools opened before it end when they are garbage collected.
-    _refuse_pt2(builder)
+    pt2_elsewhere || _refuse_pt2(builder)
     a_x = T(exact_exchange(builder))
     w_xc, w_rest = _split_workers(builder, Int(nworkers))
     two = _two_electron_workspace(builder, bs, a_x, isempty(pcm) ? w_rest : 1, memory_limit_bytes)
@@ -92,7 +92,7 @@ function _refuse_pt2(c::Tuple, name::Symbol)
     (iszero(c[1]) && iszero(c[2])) || throw(
         NotImplemented(
             "10 §10b double-hybrid gradient",
-            @msg("gradients: the functional $name has a PT2 term; the double-hybrid gradient is not built")
+            @msg("gradients: the functional $name has a PT2 term, which this gradient does not hold; Gradients.mp2_energy_gradient adds it")
         )
     )
     return nothing

@@ -259,6 +259,32 @@ The metric `V^{-1/2}` drops eigenvalues at or below its cutoffs, and the derivat
 the fitted weights; a density-fitted exchange adds `2 nao nocc naux` per spin for the cross term. In 6-31G with def2-SVP-JKFIT that is 13 MB for benzene (18 MB on `RIJK`) and 3.1 GB for
 C32H66 (4.3 GB on `RIJK`). The sum is checked against `memory_limit_bytes` before anything is allocated.
 
+## The double-hybrid gradient
+
+The energy of a double hybrid is `E = E_KS + c_os E_os + c_ss E_ss`, the PT2 parts on the Kohn–Sham orbitals and orbital energies. The orbitals make the Kohn–Sham energy
+stationary, not `E`, so the gradient needs their response, as in MP2, and it is the MP2 gradient above with the Kohn–Sham matrix `h + J − c_x K + V_xc` in the place of the
+Hartree–Fock one:
+
+- The amplitudes are scaled by `(c_os, c_ss)`, the fractions of the functional.
+- The response operator is `J[D] − c_x K[D] + ∫ f_xc D`, with the exact-exchange fraction and the kernel of the functional (`DFT.xc_kernel_contract!`). It enters the right-hand
+  side, the response equation and `W_ij`.
+- The cross term has `c_x K`, and one term is new: `Σ_σ tr(P²_σ V_xc,σ^x[P⁰])`, the derivative of the exchange-correlation potential at a fixed density, with the motion
+  of the grid points and of the Becke weights (`DFT.xc_potential_gradient!`).
+
+`Gradients.mp2_energy_gradient(mol, bs, scf, builder, aux; c)` runs the steps on a converged Kohn–Sham result: the kernel workspace on the run's own grid and functional
+(`XCSecondWorkspace` with `nmax = 1`), the relaxed density, which leaves the new term in the workspace, and the gradient. The kernel and the exact J and K of the response share the
+workers; all of them stop before those of the gradient start.
+
+The equations are those of the MP2 gradient and of the exchange-correlation kernel; the published derivation (F. Neese, T. Schwabe, S. Grimme, J. Chem. Phys. 126, 124115
+(2007), doi:10.1063/1.2712433) was not opened. They are checked by `tr(P² D)` against the PT2 energy in an electric field, by the gradient against three-step central differences of
+the energy, with each of the three uses of the kernel and the new term shown to be needed (restricted, water), and by a functional without a semilocal part and with full exchange, whose
+gradient is that of MP2. The finite differences of DSD-PBEP86 take a variant whose Perdew–Zunger part is continuous, because the energy of the published functional
+jumps ([Density functional theory](dft.md), "A functional that jumps").
+
+**Memory.** The kernel workspace adds, for `N` atoms, `n` basis functions and batches of 256 points, about `4n² + 41 · 256 n + 66 · 256 N + 130 N²` numbers per worker of its own (3 of 4 workers run the kernel). In 6-31G that is 7.8 MB for
+benzene and 0.07 GB for C32H66 with one worker, 23 MB and 0.2 GB with three. The last two terms, of which the Hessian alone uses most, are 1.8 MB of it per worker for benzene, below the
+13 MB of the MP2 gradient itself, and are allocated all the same. `DFT.xc_second_bytes` counts them and the limit is checked before they are allocated.
+
 ## Differences from the oracle
 
 | | oracle (`correlation/mp2.rs`, 8871d5f1) | QuantumEngine |

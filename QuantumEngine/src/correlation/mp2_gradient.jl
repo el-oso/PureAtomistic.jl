@@ -3,15 +3,19 @@
 """
     mp2_gradient!(res::GradientResult, ws::MP2GradientWorkspace, gws::GradientWorkspace, scf::SCFResult) -> res
 
-The nuclear gradient of `E_HF + E_c`, with `E_c` the RI-MP2 energy (scaled as in [`mp2_relaxed_density!`](@ref)) of the relaxed density that `ws`
+The nuclear gradient of `E_SCF + E_c`, with `E_SCF` the Hartree–Fock or Kohn–Sham energy and `E_c` the RI-MP2 energy (scaled as in [`mp2_relaxed_density!`](@ref)) of the relaxed density that `ws`
 holds for `scf`: `res.components.correlation` receives
 
-    E_c^x = tr(P² h^x) + Σ_σ tr(P²_σ G_σ^x[P⁰]) − tr(W² S^x) + 2h Σ_iaP Γ̄^P_ia (ia|P)^x − h Σ_PQ γ_PQ (P|Q)^x,
+    E_c^x = tr(P² h^x) + Σ_σ tr(P²_σ G_σ^x[P⁰]) − tr(W² S^x) + 2h Σ_iaP Γ̄^P_ia (ia|P)^x − h Σ_PQ γ_PQ (P|Q)^x
+              + Σ_σ tr(P²_σ V_xc,σ^x[P⁰]),
     Γ̄ = V^{-1/2} Γ,   γ_PQ = Σ_iaR Γ̄^P_ia V^{-1/2}_QR B^R_ia,
 
-`h = 2` for a restricted result and `h = 1`, summed over the spins, for an unrestricted one; the other components are those of
+`h = 2` for a restricted result and `h = 1`, summed over the spins, for an unrestricted one. `G^x` holds the exchange with the exact-exchange
+fraction of the run, and the last term, of a Kohn–Sham run only, is the `Gxc` of `ws`. The other components are those of
 [`gradient!`](@ref QuantumEngine.Gradients.gradient!) on `gws`. The derivative of `V^{-1}` is that of the full inverse: when the metric drops eigenvalues, the
 derivative of the projector onto the kept ones is left out ([`dropped_metric_eigenvalues`](@ref) counts them). Allocates nothing.
+
+For a double hybrid `gws` is built with `pt2_elsewhere = true`.
 
 Throws an `ArgumentError` when the context of `ws` was not built with `deriv_order = 1`, and the errors of `gradient!`.
 """
@@ -43,6 +47,7 @@ function _correlation_gradient!(G::Matrix{T}, ws::MP2GradientWorkspace{T, N}, gw
     one_electron_gradient!(G, gws.one, nws.P, ws.mol)
     pulay_gradient!(G, gws.one, nws.W)
     two_electron_cross_gradient!(G, nws.cross, gws.two, scf, d.P, gws.a_x)
+    isempty(ws.Gxc) || _add_scaled!(G, one(T), ws.Gxc)
     return _fitted_mp2_terms!(G, nws, ws, scf)
 end
 
@@ -157,19 +162,56 @@ function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess
     return (r.energy, r.gradient.total)
 end
 
+# The exchange-correlation term of a run, none for Hartree–Fock.
+_kernel_term(::Union{HFBuilder, RIBuilder}) = nothing
+_kernel_term(b::KSBuilder) = b.xc
+_kernel_term(b::AbstractFockBuilder) =
+    throw(ArgumentError(@msg("correlation: the MP2 gradient takes an HFBuilder, an RIBuilder or a KSBuilder, not a $(string(nameof(typeof(b))))")))
+
+# The workers of the kernel and of the exact J and K of the response, which hold `n - 1` threads together.
+_response_workers(::Nothing, n::Int) = (1, n)
+_response_workers(::Any, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
+
+# The kernel workspace of the response on the grid and the functional of the run, for one density at a time.
+_response_kernel(::Nothing, bs, mol, nworkers::Int, memory_limit_bytes::Int) = nothing, memory_limit_bytes
+function _response_kernel(t::XCTerm, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int) where {T}
+    grid = t.ws.job.grid
+    need = xc_second_bytes(T, bs.nao, length(mol.atoms), grid.max_batch; nworkers, nmax = 1)
+    _check_bytes("the exchange-correlation kernel of the orbital response", need, memory_limit_bytes)
+    xc = XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), grid, bs, mol; nworkers, nmax = 1)
+    return xc, memory_limit_bytes - Int(need)
+end
+
+_response_kernel(::XCSumTerm, bs, mol, ::Int, ::Int) =
+    throw(ArgumentError("correlation: the gradient on Kohn–Sham orbitals takes a KohnSham method, which holds its functional, not a KohnShamWord"))
+
 function Gradients.mp2_energy_gradient(
-        mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder, aux::BasisSet{T}; frozen::Union{Nothing, FrozenCore} = nothing, nworkers::Int = 1,
-        memory_limit_bytes::Int = 512_000_000,
+        mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder, aux::BasisSet{T}; frozen::Union{Nothing, FrozenCore} = nothing, c::NTuple{2, Real} = (1, 1),
+        nworkers::Int = 1, memory_limit_bytes::Int = 512_000_000,
     ) where {T}
+    term = _kernel_term(builder)
     ctx = RIContext(bs, aux; deriv_order = 1, max_occupied = 0, memory_limit_bytes, nworkers)
-    dropped = dropped_metric_eigenvalues(ctx)
-    ws = MP2GradientWorkspace(scf, builder, ctx, mol; frozen = isnothing(frozen) ? frozen_core(mol) : frozen, memory_limit_bytes, response_workers = nworkers)
-    try
-        mp2_relaxed_density!(ws, scf; response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
+    # The workers of a context that is not in core, of the kernel and of the response never run beside those of the gradient.
+    ws, dropped = try
+        # The density holds more than the three-center integrals. Only a context in core has stopped its workers by now.
+        ctx.in_core || throw(ArgumentError(@msg("correlation: the fitted integrals of the MP2 gradient do not fit memory_limit_bytes = $(memory_limit_bytes)")))
+        w_xc, response_workers = _response_workers(term, nworkers)
+        xc, limit = _response_kernel(term, bs, mol, w_xc, memory_limit_bytes)
+        try
+            w = MP2GradientWorkspace(scf, builder, ctx, mol; frozen = isnothing(frozen) ? frozen_core(mol) : frozen, memory_limit_bytes = limit, response_workers, xc)
+            try
+                mp2_relaxed_density!(w, scf; c, response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
+            finally
+                close(w)
+            end
+            w, dropped_metric_eigenvalues(ctx)
+        finally
+            isnothing(xc) || close(xc)
+        end
     finally
-        close(ws)
+        close(ctx)
     end
-    gws = GradientWorkspace(mol, bs, builder; nworkers, memory_limit_bytes)
+    gws = GradientWorkspace(mol, bs, builder; nworkers, memory_limit_bytes, pt2_elsewhere = true)
     try
         res = mp2_gradient!(GradientResult{T}(length(mol.atoms)), ws, gws, scf)
         E = ws.density.E
