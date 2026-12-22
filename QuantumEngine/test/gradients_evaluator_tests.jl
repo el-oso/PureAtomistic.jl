@@ -105,6 +105,42 @@ end
     end
 end
 
+@testitem "evaluator: workers of small work" setup = [Fixtures] begin
+    using QuantumEngine.Basis: build_basis
+    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.IO: Logger, Normal
+    using QuantumEngine.SCF: SCF, HartreeFock, KohnSham, PackedJK, DirectJK, RIJK, WithField, WithSolvation, SolvationOptions, run_workers, SHARED_QUARTETS
+    using QuantumEngine.System: Atom, Molecule
+    using StaticArrays: SVector
+    using QuantumEngine.Vibrations: hessian
+    h2 = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.4])])
+    chain(n) = Molecule([Atom("H", [0.0, 0.0, 1.8k]) for k in 1:n]; multiplicity = isodd(n) ? 2 : 1)
+    hf = HartreeFock(PackedJK())
+    # The rule counts shells: `p (p + 1) / 2` quartets for the `p = n (n + 1) / 2` pairs of `n` shells, 55 for 4 and 120 for 5.
+    for n in 1:7
+        p = n * (n + 1) ÷ 2
+        @test run_workers(hf, build_basis(chain(n), "sto-3g"), 4) == (p * (p + 1) ÷ 2 < SHARED_QUARTETS ? 1 : 4)
+    end
+    bs = build_basis(h2, "sto-3g")
+    @test run_workers(HartreeFock(DirectJK()), bs, 4) == run_workers(WithField(hf, SVector(0.0, 0.0, 0.01)), bs, 4) == run_workers(WithSolvation(hf, SolvationOptions()), bs, 4) == 1
+    # A grid, a fitted path and a solvent are work to share, however few the shells.
+    lda = KohnSham(resolve_functional(Val(:lda), Float64), PackedJK())
+    for m in (lda, HartreeFock(RIJK(build_basis(h2, "def2-universal-jkfit"))), WithSolvation(hf, SolvationOptions(; model = :cpcm)))
+        @test run_workers(m, bs, 4) == 4
+    end
+    # H2 with at most 4 workers is H2 with 1, also in a process with fewer than 4 threads.
+    one, four = Evaluator(hf, "sto-3g"), Evaluator(hf, "sto-3g"; nworkers = 4)
+    @test one(h2) == four(h2) && four.workers == 1 && four.nworkers == 4
+    @test hessian(four, h2).hessian == hessian(one, h2).hessian
+    @test four(h2) == one(h2)
+    # The run of an input logs a smaller number than it was given.
+    inp = QuantumEngine.Input.parse_inp("basis sto-3g\nmethod rhf\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "h2.inp").input
+    log = IOBuffer()
+    SCF.scf_from_input(r -> nothing, inp, h2, bs, Logger(devnull, log; verbosity = Normal); nworkers = 4)
+    @test occursin("scf: 1 of at most 4 workers: the basis set has 2 shells\n", String(take!(log)))
+end
+
 @testitem "evaluator: warm start" setup = [Fixtures, HFGrad, EvalRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK
     using QuantumEngine.Gradients: Evaluator

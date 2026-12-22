@@ -184,7 +184,8 @@ end
 
 @testitem "scf hessian: workers" setup = [Fixtures] begin
     using QuantumEngine.Vibrations: hessian, _hessian_workers
-    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, run_workers
+    using QuantumEngine.Basis: build_basis
     using QuantumEngine.DFT: resolve_functional
     using QuantumEngine.Gradients: Evaluator
     # The pools of the kernel, the perturbed matrices and the response are open together, so their
@@ -193,12 +194,13 @@ end
         w = _hessian_workers(n, src)
         @test all(>=(1), w) && sum(w .- 1) == n - 1 && (isnothing(src) ? w[1] == 1 : true)
     end
-    # Every default thread as a worker gives the serial result, for Hartree–Fock and for Kohn–Sham.
+    # Every default thread as a worker gives the serial result, for Hartree–Fock and for Kohn–Sham. The Hartree–Fock molecule has the
+    # five shells from which on `run_workers` shares the work.
     n = Threads.nthreads(:default)
     @test n >= 2
-    mol = Fixtures.h2_rhf_sto3g_min()
     opts = SCFOptions(; energy_tol = 1.0e-10)
-    for method in (HartreeFock(PackedJK()), KohnSham(resolve_functional(Val(:lda), Float64), PackedJK()))
+    for (method, mol) in ((HartreeFock(PackedJK()), Fixtures.water()), (KohnSham(resolve_functional(Val(:lda), Float64), PackedJK()), Fixtures.h2_rhf_sto3g_min()))
+        @test run_workers(method, build_basis(mol, "sto-3g"), n) == n
         H1 = Matrix(hessian(Evaluator(method, "sto-3g"; scf_options = opts), mol).hessian)
         Hn = Matrix(hessian(Evaluator(method, "sto-3g"; scf_options = opts, nworkers = n), mol).hessian)
         @test isapprox(Hn, H1; rtol = 1.0e-10)

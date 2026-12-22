@@ -41,8 +41,9 @@ passes of as many densities as fit it, and `n² + 9N n` values.
 
 The exchange-correlation kernel, the perturbed matrices and the response are used in turn but held
 open together, with the point integrals of a solvent when those are not kept, and each worker pool
-keeps its threads while open; so `ev.nworkers` is split between them (`w` above being the perturbed
-matrices' share), and together they hold `ev.nworkers − 1` threads besides the calling one.
+keeps its threads while open; so the workers of the call ([`run_workers`](@ref QuantumEngine.SCF.run_workers), at most
+`ev.nworkers`) are split between them (`w` above being the perturbed
+matrices' share), and together they hold one thread fewer than there are workers, besides the calling one.
 
 An `OffsetVector` of atoms throws an `ArgumentError`. Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on `PackedJK` or
 `DirectJK` and for a functional with a PT2 term (a double hybrid), and
@@ -55,11 +56,12 @@ end
 
 # The Hessian before symmetrization, with the energy, gradient, polar tensor, response residual
 # and iteration count.
-function _hessian_parts(ev::Evaluator{T}, mol::Molecule, response_tol::Real, response_maxiter::Int, dipole::Bool) where {T}
+function _hessian_parts(limited::Evaluator{T}, mol::Molecule, response_tol::Real, response_maxiter::Int, dipole::Bool) where {T}
     Base.require_one_based_indexing(mol.atoms)
-    _check_scf_hessian(ev.method)
-    bs = build_basis(mol, ev.basis, T)
-    method = _method_for(ev.method, mol, ev.aux, T)
+    _check_scf_hessian(limited.method)
+    bs = build_basis(mol, limited.basis, T)
+    method = _method_for(limited.method, mol, limited.aux, T)
+    ev = _with_workers(limited, run_workers(method, bs, limited.nworkers))
     tol = T(response_tol)
     # One branch per reference, so that each call below is concretely typed.
     if mol.multiplicity == 1

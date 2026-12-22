@@ -70,6 +70,7 @@
 "src/io/logger.jl" = ["logger_tests.jl"]
 "src/io/container.jl" = ["io_container_tests.jl"]
 "src/io/format.jl" = ["format_tests.jl"]
+"src/scf/workers.jl" = ["gradients_evaluator_tests.jl"]
 "src/scf/checkpoint.jl" = ["scf_checkpoint_tests.jl"]
 "src/scf/decorators.jl" = ["scf_input_tests.jl"]
 "src/scf/density.jl" = ["scf_orthogonal_tests.jl", "scf_smearing_tests.jl"]
@@ -2571,6 +2572,15 @@ file = "src/geometry/reduced.jl"
 find = "C[3 * (a - 1) + c, j] = sqrt(m[a]) * ws.R[3 * (a - 1) + c, j]"
 replace = "C[3 * (a - 1) + c, j] = ws.R[3 * (a - 1) + c, j]"
 expect = "saddle: reduction"
+
+# The workers of small work.
+
+[[mutation]]
+name = "run-workers-small-work-shared"
+file = "src/scf/workers.jl"
+find = "< SHARED_QUARTETS ? 1 : nworkers"
+replace = "< SHARED_QUARTETS ? nworkers : nworkers"
+expect = "evaluator: workers of small work"
 
 # The intrinsic reaction coordinate.
 

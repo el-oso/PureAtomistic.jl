@@ -166,6 +166,7 @@ items = [
     "uks: closed shell equals restricted",
     "ts and irc from input: refusals",
     "evaluator: reads its basis files once",
+    "evaluator: workers of small work",
     "units: constants",
     "units: lookups and errors",
     "xc: errors",

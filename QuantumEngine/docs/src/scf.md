@@ -325,6 +325,10 @@ Ha (def2-universal-jkfit, the RI-J+RI-K run built with `relative_cutoff = 0` as 
 relative cutoff); against the exact run RI-J+RI-K is +1.5587e-5 and +5.3454e-3 Ha above, RI-K +3.8723e-5 Ha and RI-J −2.3139e-5 Ha
 (def2-universal-jkfit, default `relative_cutoff`).
 
+Workers: `run_scf` takes the `nworkers` of its options. The evaluators, the Hessian and the runs of an input file treat theirs as an upper
+limit and take [`run_workers`](@ref QuantumEngine.SCF.run_workers): one worker for Hartree–Fock on an exact path with 4 shells or fewer, whose pools
+cost more time than they save.
+
 Worker pools: with `nworkers > 1` every pool takes `nworkers` workers and keeps `nworkers − 1`
 threads until `close` (the calling task runs one chunk); an in-core RI context's pool closes inside
 its constructor. An `RIJ` or `RIK` builder with a direct context (the packed three-center tensor above
@@ -1947,6 +1951,7 @@ QuantumEngine.SCF.SCFState
 QuantumEngine.SCF.scf_step!
 QuantumEngine.SCF.resume_scf
 QuantumEngine.SCF.run_scf
+QuantumEngine.SCF.run_workers
 QuantumEngine.SCF.StabilityReport
 QuantumEngine.SCF.StabilityWorkspace
 QuantumEngine.SCF.ROHFStabilityWorkspace

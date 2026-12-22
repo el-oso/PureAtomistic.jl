@@ -167,7 +167,7 @@ The J/K path: `use_ri_j` and `use_ri_k` give `RIJK`, `use_ri_j` alone `RIJ` and 
 `RIK`, on `inp.aux_basis` (`def2-universal-jkfit`, with a logged note, when the input names none).
 Without density fitting the path is `PackedJK` when the packed integral store and, with
 `nworkers > 1`, the buffers of its workspace fit `memory_limit_bytes`, and `DirectJK` otherwise. The chosen path is logged at
-`Normal`. With `inp.hubbard` the method is [`WithHubbard`](@ref) with each U converted from eV to
+`Normal`. `nworkers` is an upper limit: the SCF takes [`run_workers`](@ref QuantumEngine.SCF.run_workers), and a smaller number is logged at `Normal`. With `inp.hubbard` the method is [`WithHubbard`](@ref) with each U converted from eV to
 hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, each
 applied U logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
 `bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
@@ -434,7 +434,9 @@ function _stage_run(
         f::F, ref::AbstractReference, method::WithSolvation, guess::StartGuess, mol::Molecule, bs::BasisSet{T},
         logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
-    result = run_scf(ref, mol, bs, method; options, guess, logger, cancel)
+    nw = run_workers(method, bs, options.nworkers)
+    nw == options.nworkers || log_print(logger, Normal, @msg("scf: $(nw) of at most $(options.nworkers) workers: the basis set has $(length(bs.shells)) shells"))
+    result = run_scf(ref, mol, bs, method; options = _with_resources(options, nw, options.memory_limit_bytes), guess, logger, cancel)
     method.options.model === :none ||
         log_print(logger, Normal, "  Solv Energy:   " * fmt_fixed(Float64(result.energy_components.solvation), 20, 12) * " Hartree")
     f(result)::Nothing
