@@ -7,13 +7,15 @@ on:
   # Every night the exhaustive jobs run on main, whatever changed.
   schedule:
     - cron: '17 1 * * *'
+  # The same jobs, started by hand.
+  workflow_dispatch:
 concurrency:
   # One run per ref. On main the running run finishes and a newer push replaces only the waiting
   # one, so a stream of pushes cannot cancel every run; other refs cancel their running run. On
   # main, the plan below diffs each job against the last commit where that job passed, so the
   # changes of a replaced run are tested by the run that replaced it. The nightly run has a group
   # of its own, so that it neither replaces a waiting push run nor is replaced by one.
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 # actions: write lets julia-actions/cache delete the older caches of a key after it saves a new one;
 # the jobs read the workflow runs and the repository.
@@ -58,7 +60,7 @@ jobs:
       # success (a skipped job does not count; a run still in progress counts for its finished jobs);
       # a job with none gets no line, and plan.jl selects it.
       - name: Find the commit of each job
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}

@@ -10,7 +10,7 @@
 # outside the package folders selects nothing: people and agents read it, no test does. Any other
 # changed file outside the package folders (a root file, `.github/`, `docs/`), a job with no commit in
 # the file (or a commit that is not known), or a failing `git diff` selects the job. With
-# PLAN_EVENT=schedule only the exhaustive and the nightly jobs run, all of them; no push or pull request
+# PLAN_EVENT=schedule or workflow_dispatch only the exhaustive and the nightly jobs run, all of them; no push or pull request
 # selects them.
 # `--names` prints every job name, for the workflow to look up. Writes to $GITHUB_OUTPUT (stdout when
 # unset):
@@ -154,7 +154,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     length(ARGS) == 2 || error("usage: plan.jl <head commit> <bases file> | plan.jl --names")
     head, path = ARGS
     deps = Dict(p => dependencies(p) for p in PACKAGES)
-    run = if get(ENV, "PLAN_EVENT", "") == "schedule"
+    run = if get(ENV, "PLAN_EVENT", "") in ("schedule", "workflow_dispatch")
         select_scheduled()
     else
         select_jobs(read_bases(path), base -> changed_files(base, head), deps)
