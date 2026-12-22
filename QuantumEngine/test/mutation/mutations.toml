@@ -83,6 +83,7 @@
 "src/scf/density.jl" = ["scf_orthogonal_tests.jl", "scf_smearing_tests.jl"]
 "src/scf/diis.jl" = ["scf_diis_tests.jl"]
 "src/scf/eigen.jl" = ["scf_eigen_tests.jl"]
+"src/scf/esp.jl" = ["scf_esp_tests.jl"]
 "src/scf/fock.jl" = ["scf_fock_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl"]
 "src/scf/guess.jl" = ["scf_orthogonal_tests.jl"]
 "src/scf/input.jl" = ["scf_input_tests.jl", "dft_input_tests.jl"]
@@ -3819,3 +3820,38 @@ file = "src/integrals/jk_response.jl"
 find = "t += small[first + 4 * (c - 1)][μ, ν]"
 replace = "t = small[first + 4 * (c - 1)][μ, ν]"
 expect = "jk response: two workers"
+
+[[mutation]]
+name = "bloechl-weight-not-squared"
+file = "src/scf/population.jl"
+find = "(G2 - gcut * gcut)^2 / (G2 * gcut * gcut)"
+replace = "(gcut * gcut - G2) / (G2 * gcut * gcut)"
+expect = "bloechl: CP2K GPW density"
+
+[[mutation]]
+name = "esp-restraint-width-dropped"
+file = "src/scf/esp.jl"
+find = "held ./ sqrt.(q .^ 2 .+ b^2)"
+replace = "held ./ sqrt.(q .^ 2 .+ b)"
+expect = "esp: resp acetic acid"
+
+[[mutation]]
+name = "esp-group-counts-once"
+file = "src/scf/esp.jl"
+find = "B[h, m + 1] = B[m + 1, h] = count[h]"
+replace = "B[h, m + 1] = B[m + 1, h] = 1"
+expect = "esp: constraints"
+
+[[mutation]]
+name = "esp-known-charge-not-substituted"
+file = "src/scf/esp.jl"
+find = "iszero(h) ? (c[g] -= K[k, l] * s.value[j])"
+replace = "iszero(h) ? (c[g] -= zero(s.value[j]))"
+expect = "esp: constraints"
+
+[[mutation]]
+name = "esp-exclusion-sphere-inverted"
+file = "src/scf/esp.jl"
+find = "outside &= d2 > inner[a]"
+replace = "outside |= d2 > inner[a]"
+expect = "esp: chelpg water"

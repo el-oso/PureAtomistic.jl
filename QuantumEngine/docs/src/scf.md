@@ -1034,10 +1034,9 @@ for an unrestricted one), as the oracle's `run_population_analysis` (`population
   the diagonal (`:237`) and a Lagrange row for the total charge `ΣZ − tr(P S)`, with `S` rebuilt
   from the shells (`:208-211`), not the molecule's charge; the system is solved by LU. The oracle's
   zero-charge fallback after the solve (`:244`) is unreachable, since `faer_solve_linear` returns
-  `Some`. The potential uses the Hermite form of the density: for each primitive pair the
-  coefficients `(2π/p) K_ab Σ_μν P_μν s_μ s_ν E^x_t E^y_u E^z_v` are formed once, and each point needs
-  only the pair's Hermite Coulomb table, `Σ_tuv D_tuv R_tuv(p, P − r)`, instead of a full
-  `esp_matrix` per point as the oracle builds it (`integrals/esp.rs:90-125`).
+  `Some`. The potential is that of [`potential!`](@ref QuantumEngine.Integrals.potential!), which contracts the density in Hermite form with each point,
+  instead of a full `esp_matrix` per point as the oracle builds it (`integrals/esp.rs:90-125`). The normal equations are accumulated by the kernel of
+  `esp_charges` (below).
 
 The oracle's fourth set, "Bloechl", is `½(Mulliken + Löwdin)` (`population.rs:138-142`); it is not
 offered (below). [`dipole_moment`](@ref QuantumEngine.SCF.dipole_moment)`(r, dipole_ints, mol)` is
@@ -1240,6 +1239,57 @@ A self-consistent comparison does not close at this level. CP2K's all-electron G
 against −0.901257 and a dipole 1.0 % apart. The grids, the plane-wave cutoff, `LMAXN0`, the cell size and the
 truncation radius of the exchange potential each move CP2K's energy by 1e-7 or less; `EPS_FIT` 1e-8 moves it by 1.7e-5
 Ha. The remaining difference is in GAPW's treatment of the density, which the fit comparison above does not need.
+
+#### Charges fitted to the electrostatic potential
+
+[`esp_charges`](@ref QuantumEngine.SCF.esp_charges)`(kind, r, bs, mol)` fits point charges on the atoms to the molecule's electrostatic
+potential at the points of `kind`, by least squares with the total charge as a constraint, and returns them in an `ESPFit` with the
+root-mean-square error and the condition number of the fit. The potential is that of the nuclei and the total density
+([`potential!`](@ref QuantumEngine.Integrals.potential!)); the external point charges of a molecule are not part of it.
+
+- `CHELPG()`: a cubic grid of 0.3 Å that reaches 2.8 Å beyond the nuclei, without the points inside the exclusion spheres and those
+  farther than 2.8 Å from every atom. The rule and the radii (H 1.45, C 1.5, N 1.7, O 1.7 Å, the "short" set) are those of the manual of
+  Breneman's own program, `chelpg.man` in the archive of the Computational Chemistry List
+  (`server.ccl.net/cca/software/SOURCES/FORTRAN/chelpg/`). The method's paper is C. M. Breneman and K. B. Wiberg, *J. Comput. Chem.* **11**, 361 (1990),
+  doi:10.1002/jcc.540110311, which was not opened.
+- `MerzKollman()`: spheres of 1.4, 1.6, 1.8 and 2.0 times the radii GAMESS uses (H 1.2, C 1.5, N 1.5, O 1.4 Å, and so on to Cl), at about one point per Å² on
+  circles of latitude, without the points inside another atom's sphere. The rule and the radii are those of `vdw_surface.py` of
+  `github.com/cdsgroup/resp` at e0da367e (BSD-3-Clause), which follows GAMESS.
+
+An element without a published radius is an error that names it: Zn and Cu, for example. `radii = :bondi` takes the van der Waals radii
+of Bondi and of Mantina et al., and a vector gives one radius per atom, in Å.
+
+`equal` and `fixed` constrain the fit. A group of equal charges is one unknown and a fixed charge a known number, so both hold exactly, and only
+the total charge needs a multiplier. `restraint = (a, b, hydrogens)` is the hyperbolic restraint of RESP. Its equations (Bayly et al., *J. Phys. Chem.* **97**, 10269 (1993),
+doi:10.1021/j100142a004, not opened) are those the same package states in `espfit.py`: `a/√(q² + b²)` on the diagonal, solved again until the charges settle.
+
+Against published charges:
+
+| Case | Reference | Result |
+|---|---|---|
+| CHELPG, water, RHF/STO-3G, 0.956 Å, 104.5° | the manual: 8280 grid cells, 3953 points; O −0.6182, H 0.3091 and 0.3092 | 8280 cells, 3953 points; O −0.61825, H 0.30910 and 0.30915 |
+| RESP, acetic acid, RHF/6-31G*, both stages | `test_resp.py` of the same package, from R.E.D. III.5 and GAMESS, to 5e-4 | 534 points; both stages within 3.5e-6 |
+
+**The points are part of RESP.** The restraint is weighed against a sum over the points, and the charge of a buried atom such as a methyl carbon is poorly
+determined (condition number 1.7e3 for acetic acid), so another set of points on the same spheres gives other charges. The largest difference from the published charges
+of acetic acid, first stage, for Lebedev points in the place of the circles of latitude:
+
+| Lebedev points per Å² | each point counted once | each weighted with its area in Å² |
+|---|---|---|
+| 1 | 0.045 | 0.024 |
+| 2 | 0.111 | 0.029 |
+| 4 | 0.122 | 0.014 |
+| 6 | 0.148 | 0.012 |
+
+`density` is therefore a property of the method to leave alone when the charges are to be compared with those of a force field.
+
+**Reading the result.** `condition` is the condition number of the normal matrix on the charges the constraints leave free. A metal inside a cluster has
+no nearby point, so the potential hardly depends on its charge as long as its neighbors compensate, and the number is large.
+
+**Rotation.** The grid of CHELPG keeps its axes when the molecule turns, as in the published method, so its charges depend on the orientation. A translation and a
+cyclic permutation of the axes (x to y, y to z, z to x) change nothing. For any other rotation the charges move by at most `√C_aa ‖V − Jq‖`, with `J` the inverse distances and `V` the
+potential at the new points, `q` the old charges and `C` the inverse of the normal matrix on the charges that sum to zero. On a distorted H3O+ (RHF/STO-3G, one
+rotation) the charges move by at most 7.3e-4 for CHELPG and 5.6e-4 for the Merz–Kollman points, whose circles keep the z axis; the bound there is 0.037 and 0.035.
 
 ### Level shift, damping and the stabilizer
 
@@ -2022,6 +2072,11 @@ QuantumEngine.SCF.Lowdin
 QuantumEngine.SCF.OracleDDAPC
 QuantumEngine.SCF.Bloechl
 QuantumEngine.SCF.population
+QuantumEngine.SCF.CHELPG
+QuantumEngine.SCF.MerzKollman
+QuantumEngine.SCF.esp_points
+QuantumEngine.SCF.esp_charges
+QuantumEngine.SCF.ESPFit
 QuantumEngine.SCF.dipole_moment
 QuantumEngine.SCF.scf_from_input
 QuantumEngine.SCF.BasisRecord

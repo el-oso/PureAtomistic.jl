@@ -27,7 +27,7 @@ the `stability = :check | :follow` of `run_scf`; and the coupled-perturbed respo
 or Kohn–Sham result on a `ResponseWorkspace`: the operator `response_apply!`, the solver `solve_response!`, the
 right-hand side `response_rhs!`, the first-order density `perturbed_density!` and the first-order
 energy-weighted density `energy_weighted_derivative!`; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
-result, the atomic charges `population` of the kinds `Mulliken`, `Lowdin`, `OracleDDAPC` and `Bloechl` (`DDAPC`), and the
+result, the atomic charges `population` of the kinds `Mulliken`, `Lowdin`, `OracleDDAPC` and `Bloechl` (`DDAPC`), the charges `esp_charges` fitted to the electrostatic potential at the points of `CHELPG` or `MerzKollman`, and the
 dipole moment `dipole_moment`; and the checkpoint: the basis summary `BasisRecord`, `write_checkpoint`,
 `read_checkpoint` and `compatible`; and the conversion of an input file into a run, `scf_from_input`.
 """
@@ -41,7 +41,7 @@ using ..Errors: @msg, NumericalError, NotImplemented, FunctionalUnavailable, SCF
 using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
 import ..Integrals: park!, unpark!
-using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, BOHR_TO_ANGSTROM
+using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, BOHR_TO_ANGSTROM, element
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
@@ -49,8 +49,8 @@ using ..Integrals.Special: erfc
 import ..DFT
 using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
 using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives
-using ..Integrals: MDEngine, PotentialWorkspace, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
-    dipole, hermite_E!, hermite_index, hermite_R!, _comp_offset,
+using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
+    dipole, hermite_E!, hermite_index, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
 using ..Integrals: JKResponseWorkspace, jk_response!, ri_exchange_density!
@@ -76,6 +76,7 @@ include("response.jl")
 include("stability.jl")
 include("newton.jl")
 include("population.jl")
+include("esp.jl")
 include("checkpoint.jl")
 include("input.jl")
 
@@ -129,6 +130,7 @@ export davidson, products!
 export StabilityReport, StabilityWorkspace, ROHFStabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
 export ResponseWorkspace, orbital_sum_product!, orbital_difference_product!, response_apply!, solve_response!, response_rhs!, perturbed_density!, energy_weighted_derivative!
 export spin_contamination, Mulliken, Lowdin, OracleDDAPC, Bloechl, DDAPC, population, dipole_moment
+export CHELPG, MerzKollman, esp_points, esp_charges, ESPFit
 export BasisRecord, write_checkpoint, read_checkpoint, compatible
 export scf_from_input
 

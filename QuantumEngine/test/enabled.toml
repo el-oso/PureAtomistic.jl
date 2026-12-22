@@ -19,6 +19,8 @@ items = [
     "ccsd: refused references",
     "triples: spin orbitals",
     "mp2 density: rhf equals uhf",
+    "esp: chelpg water",
+    "esp: constraints",
     "mp2 gradient: no symmetry",
     "mp2 gradient: blocks of auxiliary functions",
     "post-hf input: two electrons",

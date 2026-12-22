@@ -54,6 +54,24 @@ function population_run(r, S::Matrix{T}, bs, mol) where {T}
         SCFm.population(SCFm.Lowdin(), r, A, bs, mol)
     end
     SCFm.population(SCFm.OracleDDAPC(), r, bs, mol)
+    for kind in (SCFm.CHELPG(; spacing = 0.8, radii = :bondi), SCFm.MerzKollman(; density = 0.3, scales = (1.4, 1.8), radii = fill(1.4, length(mol.atoms))))
+        x = SCFm.esp_points(kind, mol)
+        SCFm.esp_charges(kind, r, bs, mol; nworkers = min(2, Threads.nthreads(:default)))
+        SCFm.esp_charges(view(x, :, :), r, bs, mol; restraint = (0.0005, 0.1, false), equal = [[1, 2]], fixed = [3 => 0.1])
+    end
+    m32 = Molecule([Atom(a.symbol, T.(a.position)) for a in mol.atoms]; charge = mol.charge, multiplicity = mol.multiplicity)
+    foreach(m -> SCFm.esp_points(SCFm.CHELPG(; spacing = 0.8), m), (mol, m32))
+    SCFm.esp_charges(SCFm.MerzKollman(), r, bs, m32)
+    for f in (
+            () -> SCFm.CHELPG(; spacing = -1), () -> SCFm.CHELPG(; radii = :sas), () -> SCFm.MerzKollman(; scales = ()),
+            () -> SCFm.esp_points(SCFm.CHELPG(; radii = [1.0]), mol), () -> SCFm.esp_charges(zeros(3, 0), r, bs, mol),
+            () -> SCFm.esp_charges(SCFm.MerzKollman(), r, bs, mol; equal = [[1, 9]]),
+        )
+        try
+            f()
+        catch
+        end
+    end
     SCFm.population(SCFm.Bloechl(T(12)), r, bs, mol)
     SCFm.population(SCFm.DDAPC(SVector{3, T}(12, 13, 14); num_gauss = 2), r, bs, mol)
     SCFm.dipole_moment(r, D, mol)

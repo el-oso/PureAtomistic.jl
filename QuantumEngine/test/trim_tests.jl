@@ -94,6 +94,7 @@
             const H64 = NTuple{9, Matrix{Float64}}
             new_hw(bs) = QuantumEngine.Integrals.HessianWorkspace(bs)
             nuc_hess_kw(d, bs, mol, a1, a2, hw, op) = QuantumEngine.Integrals.nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw; include_operator_derivative = op)
+            resp_stage(X, r, bs, mol, equal, fixed) = QuantumEngine.SCF.esp_charges(X, r, bs, mol; restraint = (0.0005, 0.1, false), equal, fixed)
             dipole_origin(r, D, mol, o) = QuantumEngine.SCF.dipole_moment(r, D, mol; origin = o)
             const S6 = Taylor{6, 2, 63, Float64, 28}
             const EngT = MDEngine{S6, typeof(boys!)}
@@ -861,6 +862,14 @@
         QuantumEngine.SCF.population(QuantumEngine.SCF.Lowdin, R32, Matrix{Float32}, BasisSet{Float32}, Mol),
         QuantumEngine.SCF.population(QuantumEngine.SCF.OracleDDAPC, R64, BasisSet{Float64}, Mol),
         QuantumEngine.SCF.population(QuantumEngine.SCF.OracleDDAPC, U32, BasisSet{Float32}, Mol),
+        QuantumEngine.SCF.population(QuantumEngine.SCF.Bloechl{Float64}, R64, BasisSet{Float64}, Mol),
+        QuantumEngine.SCF.population(QuantumEngine.SCF.Bloechl{Float32}, U32, BasisSet{Float32}, Mol),
+        # The charges fitted to the potential, without options and with every one.
+        QuantumEngine.SCF.esp_points(QuantumEngine.SCF.CHELPG, Mol),
+        QuantumEngine.SCF.esp_points(QuantumEngine.SCF.MerzKollman, Mol),
+        QuantumEngine.SCF.esp_charges(QuantumEngine.SCF.CHELPG, R64, BasisSet{Float64}, Mol),
+        QuantumEngine.SCF.esp_charges(QuantumEngine.SCF.MerzKollman, U32, BasisSet{Float32}, Mol),
+        resp_stage(Matrix{Float64}, U64, BasisSet{Float64}, Mol, Vector{Vector{Int}}, Vector{Pair{Int, Float64}}),
         QuantumEngine.SCF.dipole_moment(R64, NTuple{3, Matrix{Float64}}, Mol),
         QuantumEngine.SCF.dipole_moment(U32, NTuple{3, Matrix{Float32}}, Mol),
         dipole_origin(R64, NTuple{3, Matrix{Float64}}, Mol, SVector{3, Float64}),

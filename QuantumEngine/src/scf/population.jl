@@ -266,8 +266,8 @@ const _DDAPC_STEPS = (-1, 1, 0)
 
 # The normal equations of the oracle's DDAPC fit with the charge constraint, K [q; λ] = b, in the
 # order of `ddapc_population`, over the points outside every other atom's sphere:
-# K[a, b] = Σ_i w_ia w_ib + 1e-8 δ_ab and b[a] = Σ_i w_ia V_i, with
-# w_ia = 1/max(|r_i − R_a|, 1e-12) and V_i the potential of the nuclei and the density `P` at the
+# K[a, b] = Σ_i w_ia w_ib + 1e-8 δ_ab and b[a] = Σ_i w_ia V_i (`_esp_accumulate!`), with
+# w_ia = 1/|r_i − R_a|, which no point makes singular, and V_i the potential of the nuclei and the density `P` at the
 # point r_i; the last row and column hold the constraint Σ q = ΣZ − tr(P S).
 function _ddapc_system(P::Matrix{T}, bs::BasisSet{T}, mol::Molecule) where {T}
     atoms = mol.atoms
@@ -281,34 +281,31 @@ function _ddapc_system(P::Matrix{T}, bs::BasisSet{T}, mol::Molecule) where {T}
         Z[k] = T(a.Z)
         radius[k] = _ddapc_radius(T, a.Z)
     end
-    ws = OneElectronWorkspace(bs)
-    hd = _hermite_density(P, bs, ws)
-    K = zeros(T, na + 1, na + 1)
-    b = zeros(T, na + 1)
-    w = zeros(T, na)
-    tiny = T(1.0e-12)
+    points = SVector{3, T}[]
     for a in eachindex(R), s in _DDAPC_SCALES
         rad = radius[a] * T(s)
         for dx in _DDAPC_STEPS, dy in _DDAPC_STEPS, dz in _DDAPC_STEPS
             (dx == 0 && dy == 0 && dz == 0) && continue
             len = sqrt(T(dx * dx + dy * dy + dz * dz))
             c = R[a] + SVector{3, T}(dx / len * rad, dy / len * rad, dz / len * rad)
-            _inside_other_sphere(c, a, R, radius) && continue
-            vn = zero(T)
-            for k in eachindex(R)
-                dist = sqrt(sum(abs2, R[k] - c))
-                w[k] = 1 / max(dist, tiny)
-                vn += Z[k] / max(dist, tiny)
-            end
-            v = vn - _electronic_potential(hd, c, ws)
-            for i in 1:na
-                b[i] += w[i] * v
-                for j in 1:na
-                    K[i, j] += w[i] * w[j]
-                end
-            end
+            _inside_other_sphere(c, a, R, radius) || push!(points, c)
         end
     end
+    v = zeros(T, length(points))
+    pot = PotentialWorkspace(bs, length(points); memory_limit_bytes = 0)
+    potential!(v, bs, P, reshape(reinterpret(T, points), 3, :), pot)
+    A, c, w = zeros(T, na, na), zeros(T, na), zeros(T, na)
+    for i in eachindex(points, v)
+        vn = zero(T)
+        for k in eachindex(R)
+            vn += Z[k] / sqrt(sum(abs2, R[k] - points[i]))
+        end
+        _esp_accumulate!(A, c, w, points[i], vn - v[i], R)
+    end
+    K, b = zeros(T, na + 1, na + 1), zeros(T, na + 1)
+    K[1:na, 1:na] .= A
+    b[1:na] .= c
+    ws = OneElectronWorkspace(bs)
     S = zeros(T, bs.nao, bs.nao)
     overlap!(S, bs, ws)
     for i in 1:na
@@ -334,9 +331,7 @@ end
 # its exponent `p`, center and order `L = l_a + l_b`, and in `D[:, k]` the coefficients
 # `D_tuv = (2π/p) K_ab Σ_μν w_μν P_μν s_μ s_ν E^x_t E^y_u E^z_v` over the components of the pair, with
 # `w P = P_μν + P_νμ` off the diagonal shell pairs and `P_μν` on them, the component scales `s` and
-# the Hermite expansions `E` of `_one_electron!`. The electronic potential at `C` is then
-# `Σ_k Σ_tuv D_tuv R_tuv(p_k, P_k − C)`: the Hermite factors of each pair are computed once for all
-# points, and each point needs only the Hermite Coulomb table of each primitive pair.
+# the Hermite expansions `E` of `_one_electron!`.
 struct _HermiteDensity{T}
     p::Vector{T}
     center::Vector{SVector{3, T}}
@@ -385,21 +380,6 @@ function _hermite_density(P::Matrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspac
         end
     end
     return _HermiteDensity{T}(p, center, Ls, reshape(D, stride, length(p)))
-end
-
-# Σ_μν P_μν E_μν(C), the electrons' part of the potential at `C` with the sign of `esp_matrix`.
-function _electronic_potential(hd::_HermiteDensity{T}, C::SVector{3, T}, ws::OneElectronWorkspace{T}) where {T}
-    v = zero(T)
-    for k in eachindex(hd.p)
-        L = hd.L[k]
-        hermite_R!(ws.R, ws.Fm, L, hd.p[k], hd.center[k] - C, ws.boys)
-        acc = zero(T)
-        for m in 1:((L + 1) * (L + 2) * (L + 3) ÷ 6)
-            acc += hd.D[m, k] * ws.R[m]
-        end
-        v += acc
-    end
-    return v
 end
 
 """
