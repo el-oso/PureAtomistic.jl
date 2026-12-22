@@ -494,7 +494,7 @@ end
     using QuantumEngine.Geometry: saddle_point, OptimizationOptions
     using QuantumEngine.System: Atom, Molecule
     using StaticArrays: SVector
-    export counted, displaced_start, bonds, h3_at, search
+    export counted, displaced_start, bonds, h3_at, search, cold_iterations
 
     # `evaluator` with the SCF iteration count of each call pushed on `iters` and the geometry on `geoms`.
     function counted(evaluator, iters, geoms)
@@ -520,6 +520,25 @@ end
     # The bond lengths `(d12, d23)` of a `3 × 3` geometry.
     bonds(X) = (sqrt(sum(abs2, X[:, 1] - X[:, 2])), sqrt(sum(abs2, X[:, 2] - X[:, 3])))
 
+    # The SCF iteration counts of cold starts (a new evaluator per geometry) at the `3 × 3` geometries `geoms`,
+    # -1 where the cold SCF does not converge.
+    function cold_iterations(evaluator, geoms)
+        cold = Int[]
+        for (k, g) in enumerate(geoms)
+            ev = evaluator()
+            n = try
+                ev(h3_at(g))
+                ev.iterations
+            catch err
+                err isa ErrorException || err isa QuantumEngine.Errors.QuantumEngineError || rethrow()
+                -1
+            end
+            push!(cold, n)
+            n < 0 && println("  cold SCF fails at call $(k): ", g)
+        end
+        return cold
+    end
+
     # A model-Hessian search from `start` and a printed record of it: its end, the
     # points where the gradient may meet `grad_tol` with the index there, the SCF iterations of each call and, for the same
     # geometries, those of a cold start (-1 where the cold SCF does not converge).
@@ -536,21 +555,7 @@ end
             println("  point ", k, ": |g| = ", res.gnorms[k], ", E = ", res.energies[k], ", negative eigenvalues of the Hessian model = ", at.negative_eigenvalues)
         end
         println("  warm SCF iterations per call: ", iters)
-        cold = Int[]
-        for (k, g) in enumerate(geoms)
-            ev = evaluator()
-            n = try
-                ev(h3_at(g))
-                ev.iterations
-            catch err
-                err isa ErrorException || err isa QuantumEngine.Errors.QuantumEngineError || rethrow()
-                -1
-            end
-            push!(cold, n)
-
-            n < 0 && println("  cold SCF fails at call $(k) (warm $(iters[k])): ", g)
-        end
-        println("  cold SCF iterations at the same geometries: ", cold)
+        println("  cold SCF iterations at the same geometries: ", cold_iterations(evaluator, geoms))
         return res, iters
     end
 end
@@ -583,6 +588,62 @@ end
     @test res.reason === :wrong_index && !res.converged && res.negative_eigenvalues == 0
     @test abs(res.energy - Eref) <= 1.0e-6
     @test abs(a - b) < 1.0e-6
+end
+
+@testitem "saddle: h3 exact hessian" tags = [:checks] setup = [Fixtures, H3Band, H3Search, OracleHarness] begin
+    using .H3Search: counted, displaced_start, bonds, h3_at, cold_iterations
+    using QuantumEngine.Geometry: saddle_point, OptimizationOptions
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    using QuantumEngine.Vibrations: Vibrations
+    # The oracle's `h3_ts_sto3g` ends at E = −1.5471221048 Ha, `‖g‖` = 4.85e-4, at the geometry written into the input of
+    # `h3_irc_sto3g` (z in Å). QuantumEngine's energy there and at its own saddle is compared to the capture's; the search
+    # runs at the default criteria with the exact UHF Hessian.
+    Eref = OracleHarness.reference("h3_ts_sto3g", "opt_energy")
+    Eband, _ = H3Band.captured_band()
+    Xcap = [0.0 0.0 0.0; 0.0 0.0 0.0; 0.514879 1.42877847 2.34267794] .* ANGSTROM_TO_BOHR
+    Ecap = H3Band.evaluator()(h3_at(Xcap))[1]
+    println("saddle: h3 exact hessian: E(QE at the capture's final geometry) - E_capture = ", Ecap - Eref)
+    @test abs(Ecap - Eref) <= 1.0e-6
+    hev = H3Band.evaluator()
+    for (label, start) in (("symmetric start", Fixtures.h3_ts_guess()), ("displaced start", displaced_start(Fixtures.h3_ts_guess(), 0.1)))
+        iters, geoms = Int[], Matrix{Float64}[]
+        t = @elapsed res = saddle_point(
+            counted(H3Band.evaluator(), iters, geoms), m -> Vibrations.hessian(hev, m).hessian, start;
+            hessian = :exact, options = OptimizationOptions{Float64}(; max_steps = 50),
+        )
+        a, b = bonds(res.geometry)
+        println(label, ": reason = ", res.reason, ", steps = ", res.steps, ", evaluations = ", res.evaluations, ", E = ", res.energy, ", E - E_capture = ", res.energy - Eref, ", |d12 - d23| = ", abs(a - b), ", time = ", t, " s")
+        println("  warm SCF iterations per call: ", iters)
+        println("  cold SCF iterations at the same geometries: ", cold_iterations(H3Band.evaluator, geoms))
+        @test res.converged && res.negative_eigenvalues == 1
+        @test abs(a - b) < 1.0e-3
+        X = res.geometry
+        u = (X[:, 3] - X[:, 1]) / sqrt(sum(abs2, X[:, 3] - X[:, 1]))
+        d = X[:, 2] - X[:, 1]
+        @test maximum(abs, d - u * sum(u .* d)) < 1.0e-3
+        @test res.energy > max(Eband[1], Eband[end])
+        @test res.energy - Eref <= 1.0e-6
+        mol = h3_at(res.geometry)
+        an = Vibrations.analyze(Vibrations.hessian(hev, mol).hessian, mol)
+        @test length(an.frequencies_cm) == 4 && count(<(0), an.frequencies_cm) == 1
+    end
+end
+
+@testitem "saddle: index threshold h3" tags = [:checks] setup = [Fixtures, H3Band, H3Search] begin
+    using .H3Search: h3_at
+    using QuantumEngine.Geometry: Constraint, ReducedWorkspace, _reduced_eigen!, SADDLE_TAU_FACTOR
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    using QuantumEngine.Vibrations: Vibrations
+    # The reduced exact Hessian (unit masses) of H3 at the oracle's saddle has four modes, one negative and three
+    # positive, none within the threshold `SADDLE_TAU_FACTOR eps max|b|` of zero.
+    Xcap = [0.0 0.0 0.0; 0.0 0.0 0.0; 0.514879 1.42877847 2.34267794] .* ANGSTROM_TO_BOHR
+    mol = h3_at(Xcap)
+    H = Vibrations.hessian(H3Band.evaluator(), mol).hessian
+    b, = _reduced_eigen!(ReducedWorkspace{Float64}(3, 0), H, Xcap, ones(3), Constraint{Float64}[])
+    τ = SADDLE_TAU_FACTOR * eps() * maximum(abs, b)
+    println("index threshold h3: reduced eigenvalues = ", b, ", tau = ", τ, ", min|b|/tau = ", minimum(abs, b) / τ)
+    @test length(b) == 4
+    @test count(<(-τ), b) == 1 && count(>(τ), b) == 3
 end
 
 @testitem "reduced: allocation-free" tags = [:checks] setup = [GeometryModels, SaddleCheck] begin

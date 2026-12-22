@@ -261,11 +261,37 @@ end
     @test_throws "geometry: the path arrays must have one length" write_irc_xyz(IOBuffer(), short, mol)
 end
 
-@testitem "irc: h3" tags = [:checks] begin
-    # The item needs the exact UHF Hessian of `Vibrations.hessian` (the UHF assembly of step 08) at the saddle of
-    # "saddle: h3 exact hessian"; until that exists it only records the skip.
-    @info "irc: h3 skipped: it needs the exact UHF Hessian (Vibrations.hessian with a UHF evaluator, step 08)"
-    @test_skip false
+@testitem "irc: h3" tags = [:checks] setup = [Fixtures, H3Band, H3Search] begin
+    using .H3Search: bonds, h3_at
+    using QuantumEngine.Geometry: saddle_point, irc, OptimizationOptions
+    using QuantumEngine.Vibrations: Vibrations
+    # The saddle of the exact-Hessian search from the oracle's start, then the path from it with the exact UHF Hessian
+    # and a new evaluator per branch.
+    hev = H3Band.evaluator()
+    hessian_of(m) = Vibrations.hessian(hev, m).hessian
+    sp = saddle_point(
+        H3Band.evaluator(), hessian_of, Fixtures.h3_ts_guess(); hessian = :exact,
+        options = OptimizationOptions{Float64}(; max_steps = 50),
+    )
+    @test sp.converged
+    ts = h3_at(sp.geometry)
+    # At the default step of 0.1 the fixed-length steps overshoot the narrowing H–H valley and the energy zigzags before
+    # the stop rule ends the branch; the strict decrease holds at a step of 0.02. The default is recorded below.
+    dflt = irc(H3Band.evaluator(), hessian_of, ts; hessian = :exact, branch_evaluator = H3Band.evaluator)
+    println("irc: h3: default step: points = ", (dflt.ts_index - 1, length(dflt.energies) - dflt.ts_index), ", reasons = ", dflt.reasons, ", end energies = ", (dflt.energies[1], dflt.energies[end]))
+    r = irc(H3Band.evaluator(), hessian_of, ts; hessian = :exact, branch_evaluator = H3Band.evaluator, step = 0.02, max_points = 40)
+    i, n = r.ts_index, length(r.energies)
+    println("irc: h3: points backward = ", i - 1, ", forward = ", n - i, ", reasons = ", r.reasons, ", E(ts) = ", r.energies[i], ", end energies = ", (r.energies[1], r.energies[end]), ", s range = ", (r.s[1], r.s[end]))
+    println("irc: h3: energies = ", r.energies)
+    @test i - 1 >= 2 && n - i >= 2
+    @test all(k -> r.energies[k] < r.energies[k + 1], 1:(i - 1))
+    @test all(k -> r.energies[k] > r.energies[k + 1], i:(n - 1))
+    d0 = bonds(r.geometries[i])
+    back, fwd = bonds(r.geometries[1]), bonds(r.geometries[end])
+    println("irc: h3: H-H distances at the saddle ", d0, ", backward end ", back, ", forward end ", fwd)
+    # Each branch lengthens one H–H distance and shortens the other; the branches lengthen different ones.
+    @test (back[1] - d0[1]) * (back[2] - d0[2]) < 0 && (fwd[1] - d0[1]) * (fwd[2] - d0[2]) < 0
+    @test sign(back[1] - d0[1]) == -sign(fwd[1] - d0[1])
 end
 
 @testitem "irc: oracle" tags = [:checks] setup = [H3Band, IRCCapture] begin
