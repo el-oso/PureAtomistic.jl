@@ -50,8 +50,8 @@ The dispersion of `ev` adds its own second derivatives ([`dispersion_hessian!`](
 
 The atoms are counted from 1 in their order, whatever the axes of `mol.atoms`, in every returned array.
 
-Throws, before the SCF, `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham, for a density-fitted
-one in a solvent and for a functional with a PT2 term (a double hybrid), and an `ArgumentError` for a ghost atom, for smeared occupations and for a density-fitted
+Throws, before the SCF, `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham
+and for a functional with a PT2 term (a double hybrid), and an `ArgumentError` for a ghost atom, for smeared occupations and for a density-fitted
 method whose three-center integrals exceed `ev.memory_limit_bytes`; and `SCFNotConverged` when the SCF or the response does not converge.
 """
 function hessian(ev::Evaluator{T}, mol::Molecule; response_tol::Real = 1.0e-8, response_maxiter::Int = 50, dipole::Bool = true) where {T}
@@ -92,14 +92,8 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
     return _scf_hessian(ev, mol, bs, st.builder, scf, tol, maxiter, dipole)
 end
 
-const _FittedJK = Union{RIJ, RIJK, RIK}
 _check_scf_hessian(::HartreeFock) = nothing
-function _check_scf_hessian(m::WithSolvation)
-    m.method isa Union{HartreeFock{<:_FittedJK}, KohnSham{<:XCSpec, <:_FittedJK}, KohnShamWord{<:_FittedJK}} && throw(
-        NotImplemented("11-solvation §Hessian", "vibrations: the SCF Hessian of a density-fitted method in a solvent is not built")
-    )
-    return _check_scf_hessian(m.method)
-end
+_check_scf_hessian(m::WithSolvation) = _check_scf_hessian(m.method)
 function _check_scf_hessian(m::KohnSham)
     c = pt2(m.spec)
     (iszero(c[1]) && iszero(c[2])) || throw(

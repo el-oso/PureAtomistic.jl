@@ -189,8 +189,7 @@ end
 @testitem "solvation: passed through or refused" setup = [Fixtures, FDHessian, SolvatedGradients] begin
     using .SolvatedGradients: options, evaluator
     using QuantumEngine.Gradients: GradientWorkspace
-    using QuantumEngine.SCF: fock_builder, exact_exchange, on_iteration!, HartreeFock, PackedJK, RIJK, RestrictedReference, WithField, WithSolvation
-    using QuantumEngine.Vibrations: hessian
+    using QuantumEngine.SCF: fock_builder, exact_exchange, on_iteration!, HartreeFock, PackedJK, RestrictedReference, WithField, WithSolvation
     using StaticArrays: SVector
     mol = Fixtures.h2()
     bs = build_basis(mol, "sto-3g")
@@ -201,7 +200,4 @@ end
     @test isnothing(on_iteration!(b, (Z,), Z, 1))
     @test_throws "not a FieldBuilder" GradientWorkspace(mol, bs, b)
     close(b)
-    ev = evaluator(options(); method = HartreeFock(RIJK(bs)))
-    @test_throws NotImplemented hessian(ev, mol)
-    @test_throws "the SCF Hessian of a density-fitted method in a solvent is not built" hessian(ev, mol)
 end
