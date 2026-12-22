@@ -2850,7 +2850,7 @@ function workload_geometry(io, water)
             try
                 f()
             catch err
-                err isa Union{ArgumentError, DimensionMismatch, Gm.OptimizationStepError} || rethrow()
+                err isa Union{ArgumentError, DimensionMismatch, ErrorException, Gm.OptimizationStepError} || rethrow()
                 showerror(io, err)
             end
         end
@@ -2941,6 +2941,59 @@ function workload_geometry(io, water)
         Gm.lst_maximum(qmodel, cmol, qstart)
         Gm.lst_maximum(qmodel, cmol, qstart; npoints = 5)
         Gm.SaddleResult{T}(true, :converged, T(0), zeros(T, 3, 2), 1, 1, T[0], T[0], zeros(T, 6, 6), 1)
+        # The reaction coordinate: both directions, one direction, the model Hessian, the stop rules, the step, the
+        # writers and the errors.
+        bond = (Xc[:, 2] - Xc[:, 1]) / sqrt(sum(abs2, Xc[:, 2] - Xc[:, 1]))
+        wq = zeros(T, 12)
+        wq[1:3] = -bond / sqrt(T(2))
+        wq[4:6] = bond / sqrt(T(2))
+        Kw = T(2) * Matrix{T}(I, 12, 12) - 3 * (wq * wq')
+        imodel = WorkloadQuartic{T}(Kw, wq, T(0.5), Xc)
+        ihess(m) = copy(Kw)
+        iflip = Ref(false)
+        shifted = function (m)
+            e, g = imodel(m)
+            iflip[] = !iflip[]
+            return iflip[] ? e : e + T(0.01), g
+        end
+        iw = Gm.IRCWorkspace{T}(2)
+        isq = T[1, 2]
+        Gm.irc_step!(zeros(T, 3, 2), iw, T[0.3 0.1; -0.1 0.4; 0.2 -0.2], isq, T(0.1))
+        ires = Gm.irc(imodel, ihess, cmol; max_points = 3)
+        Gm.irc(imodel, ihess, cmol; direction = :forward, max_points = 2)
+        Gm.irc(imodel, ihess, cmol; direction = :backward, step = T(0.2), max_points = 2)
+        Gm.irc(imodel, nothing, cmol; hessian = :model, max_points = 2)
+        Gm.irc(imodel, ihess, cmol; grad_tol = T(1.0e3), max_points = 2)
+        Gm.irc(imodel, ihess, cmol; step = T(0.5), max_points = 12)
+        Gm.irc(imodel, ihess, cmol; branch_evaluator = () -> imodel, max_points = 2)
+        Gm.irc(imodel, ihess, cmol; energy_tol = T(1.0e-3), max_points = 2)
+        Gm.write_irc_xyz(io, ires, cmol)
+        Gm.write_irc_csv(io, ires)
+        Gm.IRCResult{T}(T[0], T[0], T[0], [zeros(T, 3, 2)], 1, (:none, :none), T[0])
+        for f in (
+                () -> Gm.irc(imodel, ihess, cmol; direction = :up),
+                () -> Gm.irc(imodel, ihess, cmol; hessian = :lindh),
+                () -> Gm.irc(imodel, ihess, cmol; step = T(0)),
+                () -> Gm.irc(imodel, ihess, cmol; grad_tol = T(0)),
+                () -> Gm.irc(imodel, ihess, cmol; max_points = 0),
+                () -> Gm.irc(imodel, ihess, cmol; energy_tol = T(0)),
+                () -> Gm.irc(shifted, ihess, cmol; max_points = 2),
+                () -> Gm.irc(imodel, nothing, cmol),
+                () -> Gm.irc(imodel, m -> Kq .* 0 .+ 1, cmol),
+                () -> Gm.irc(m -> (T(NaN), zeros(T, 3, 4)), ihess, cmol),
+                () -> Gm.irc_step!(zeros(T, 3, 2), iw, zeros(T, 3, 2), isq, T(0.1)),
+                () -> Gm.irc_step!(zeros(T, 3, 2), iw, ones(T, 3, 2), isq, T(0)),
+                () -> Gm.irc_step!(zeros(T, 3, 2), iw, ones(T, 3, 2), T[1, 2, 3], T(0.1)),
+                () -> Gm.write_irc_xyz(io, ires, Molecule(cmol.atoms[1:2])),
+                () -> Gm.IRCWorkspace{T}(-1),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch, ErrorException, Gm.OptimizationStepError} || rethrow()
+                showerror(io, err)
+            end
+        end
         for f in (
                 () -> Gm.saddle_point(qmodel, qhess, qstart; hessian = :lindh),
                 () -> Gm.saddle_point(qmodel, qhess, qstart; mode = 0),
@@ -2957,7 +3010,7 @@ function workload_geometry(io, water)
             try
                 f()
             catch err
-                err isa Union{ArgumentError, DimensionMismatch, Gm.OptimizationStepError} || rethrow()
+                err isa Union{ArgumentError, DimensionMismatch, ErrorException, Gm.OptimizationStepError} || rethrow()
                 showerror(io, err)
             end
         end

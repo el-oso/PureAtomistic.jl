@@ -12,7 +12,7 @@ const SHARDS = [
             "dft_ks_oracle_tests.jl", "dft_ks_reference_tests.jl", "dft_ks_tests.jl", "dft_mgga_tests.jl", "dft_pruning_tests.jl",
             "dft_radial_tests.jl", "dft_registry_tests.jl", "dft_uks_tests.jl", "dft_uxc_gradient_tests.jl", "dft_xc_gradient_tests.jl", "dft_xc_second_tests.jl",
             "dft_xc_tests.jl", "dict_tests.jl", "dynamics_input_tests.jl", "dynamics_link_tests.jl", "dynamics_oracle_tests.jl", "dynamics_run_tests.jl", "eri_tests.jl", "errors_tests.jl", "format_tests.jl", "geometry_internals_tests.jl",
-            "geometry_cartesian_tests.jl", "geometry_constraints_tests.jl", "geometry_model_hessian_tests.jl", "geometry_neb_tests.jl", "geometry_oracle_tests.jl", "geometry_prfo_tests.jl", "geometry_qp_kkt_tests.jl", "geometry_ric_tests.jl", "geometry_saddle_tests.jl", "geometry_types_tests.jl",
+            "geometry_cartesian_tests.jl", "geometry_constraints_tests.jl", "geometry_model_hessian_tests.jl", "geometry_neb_tests.jl", "geometry_oracle_tests.jl", "geometry_prfo_tests.jl", "geometry_qp_kkt_tests.jl", "geometry_ric_tests.jl", "geometry_saddle_tests.jl", "geometry_irc_tests.jl", "geometry_types_tests.jl",
             "gradients_evaluator_strict_tests.jl", "gradients_evaluator_strict_xc_tests.jl", "gradients_evaluator_tests.jl", "gradients_fd_tests.jl",
             "gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_mgga_tests.jl", "gradients_nuclear_tests.jl",
             "gradients_one_electron_tests.jl", "gradients_result_tests.jl", "gradients_two_electron_tests.jl", "harness_tests.jl", "hermite_tests.jl", "integrals_jk_response_tests.jl", "integrals_perturbed_tests.jl", "integrals_second_contract_tests.jl",

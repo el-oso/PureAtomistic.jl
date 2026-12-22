@@ -311,6 +311,50 @@ products), the Hessian, the Bofill workspace, the P-RFO workspace of the reduced
 0.115 MB at benzene (`N = 36`) and 7.3 MB at 100 atoms (`N = 300`) in `Float64`; a search above
 `memory_limit_bytes` throws an `ArgumentError` beginning `geometry:`.
 
+## Intrinsic reaction coordinate
+
+[`irc`](@ref QuantumEngine.Geometry.irc) follows the steepest-descent path in mass-weighted Cartesian coordinates
+from a transition state, in both directions or one. Masses are `atom.mass` (amu); the caller sets them on the
+molecule to match another program's masses. Lengths along the path, `s`, are in amu^½ bohr.
+
+The transition vector `v` is the unit eigenvector of the lowest eigenvalue of the mass-weighted Hessian reduced to the
+space orthogonal to the rigid motions (the reduction of the transition-state search, with the atomic masses). With
+`hessian = :exact` the reduced Hessian must have an eigenvalue below `−τ` (`τ = 4 eps max|b|`, as the index of
+`saddle_point`); a minimum, or a start whose only negative curvature is a rigid motion, throws an `ArgumentError`
+beginning `geometry:` before `evaluator` is called. With `hessian = :model` the simplified Lindh model is positive
+definite, so no such test applies and the lowest mode of the reduced model is taken.
+Eigenvalues below the accuracy of the Hessian (about 1e-6 Ha/bohr² for an SCF Hessian at the default tolerances) do not decide the index
+reliably; the `eigenvalues` field of the result carries the reduced Hessian's eigenvalues at the transition state.
+
+The sign of `v` is fixed so that the first of its largest-magnitude components is positive, and the forward branch is
+that direction; the coordinate `s` is negative on the backward branch. Components whose magnitudes differ from the
+largest by at most a relative `1e-4` tie, and the first one decides: at a symmetric transition state equal components
+differ only by the noise of the Hessian (about 1e-6 for an SCF Hessian), the choice only has to be the same on every machine, so
+the tolerance lies far above that noise (item "irc: symmetric start").
+
+Point `k` of a branch is `ts ± step M^(-1/2) v` for `k = 1` and one Euler step `x ← x − step M^(-1) g / ‖M^(-1/2) g‖` from point
+`k − 1` after that, so the points lie at `s = ±k step`. The stop rules are the oracle's, tested after each point has been
+evaluated and kept: the mass-weighted gradient norm below `grad_tol` (default 5e-4), tested from point 1 and not at the
+transition state; from point 3, the energy more than `0.1 / HARTREE_TO_KCAL` Ha above that of the previous point; and
+`max_points` (default 30) points. The oracle's code compares point `k` with `points[k − 2]` of its zero-based list, which is
+point `k − 1`; the captured path stops this way after three points on each side.
+
+The path of an [`IRCResult`](@ref QuantumEngine.Geometry.IRCResult) runs from the end of the backward branch through the
+transition state to the end of the forward branch, one array per quantity, with `ts_index` the index of the transition state
+and `reasons` the cause of each branch's stop (`:none` for a branch not followed). The mass-weighted gradient norm of each
+point, `gnorms`, is stored because the profile file holds it. [`write_irc_xyz`](@ref QuantumEngine.Geometry.write_irc_xyz) and
+[`write_irc_csv`](@ref QuantumEngine.Geometry.write_irc_csv) write the oracle's files byte for byte: from the values the capture
+`h3_irc_sto3g` holds they reproduce its `irc_path.xyz` and `irc_profile.csv` exactly (item "irc: files").
+
+An evaluator that carries state (an SCF started from the previous geometry's density) can land in a higher state after a long walk, so before every branch but the first `irc` evaluates the transition state again with that branch's evaluator and throws a `geometry:` error when its energy differs from the first evaluation's by more than `energy_tol` (default 1e-6 Ha). With `branch_evaluator`, a function of no arguments returning a new evaluator, each branch takes a new evaluator, so no state is shared between branches (item "irc: branch state").
+
+The capture's path is not a reaction path (row "the IRC transition vector" of the parity page), so the comparison with it
+(item "irc: oracle") covers the energy and the mass-weighted gradient norm at the saddle; the items that need an exact UHF
+Hessian of H₃ wait for the Hessian items of the vibrational step.
+
+Memory: a path holds, per point, a `3 × natom` geometry, an energy, a gradient norm and a coordinate, `8 (3 natom + 3)` bytes in
+`Float64` (`2 max_points + 1` points at most); the step itself allocates nothing.
+
 ## Input files
 
 [`optimize_from_input`](@ref QuantumEngine.Geometry.optimize_from_input) and
@@ -470,7 +514,7 @@ NEB.
 | change | where at 8871d5f1 | effect on QuantumEngine |
 |:--|:--|:--|
 | `calculate_prfo_step` diagonalizes with `faer_symmetric_eigen_dmatrix` | `optimization/eigenvector_following.rs:1`, `:25-26`, `:80-82` | none here (P-RFO is not built) |
-| `write_irc_xyz` writes Å | `optimization/irc.rs:344-353` | none here (IRC is not built) |
+| `write_irc_xyz` writes Å | `optimization/irc.rs:344-353` | none (the writers format Å) |
 | `optimize_geometry` reports a user cancellation | `optimization/optimizer.rs:176-178` | none |
 | `optimize_saddle_point` prints with `println!` | `optimization/optimizer.rs:408-492` | none here |
 | `find_lst_maximum` no longer adds the nuclear repulsion | `optimization/synchronous_transit.rs:52` | none here |

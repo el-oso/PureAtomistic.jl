@@ -571,6 +571,12 @@ QuantumEngine.Geometry.bofill_update!
 QuantumEngine.Geometry.SaddleResult
 QuantumEngine.Geometry.saddle_point
 QuantumEngine.Geometry.lst_maximum
+QuantumEngine.Geometry.IRCWorkspace
+QuantumEngine.Geometry.irc_step!
+QuantumEngine.Geometry.IRCResult
+QuantumEngine.Geometry.irc
+QuantumEngine.Geometry.write_irc_xyz
+QuantumEngine.Geometry.write_irc_csv
 QuantumEngine.Geometry.NEBOptions
 QuantumEngine.Geometry.NEBResult
 QuantumEngine.Geometry.interpolate_images
