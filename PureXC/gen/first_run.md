@@ -128,7 +128,9 @@ Read the generated text of `rpbe_x` and `b97_xc` once against their math files b
 not load, leave its name out of the first command and go on with the others.
 
 Measured: 16 s for the conversion, which writes 14 files (`b88_x` and `ityh_x` as components); none is refused. Precompiling
-the package with them: @COST@
+the package with them: 48 s against 50 s without, equal within the variation of the machine;
+`using PureXC` 0.25 s against 0.28 s; the cache files grow by 0.2 MiB per generated file. The first calls of one
+functional at orders 0 to 2, both spins, compile for 0.2 to 6.4 s, 2.6 s on average.
 
 ## 8. Accuracy where the best known code exists
 
@@ -161,7 +163,10 @@ is wrong before changing anything:
 `result_value` stands in arbitrary numbers for components, so for a file with components compare the components on their own
 first. Known differences are in `math/notes/libxc-against-papers.md`.
 
-Measured: @S9@
+Measured: 396 s, 1.8 GiB: orders 3 and 4 against BigFloat 163 s, the StrictMode signatures 71 s, finite outputs 35 s,
+BigFloat to order 2 29 s, the rows 5 s. All pass but three rows of `br89_x` at one point, which differ by up to 3.1e-6
+(`math/notes/libxc-against-papers.md`); the other largest deviation is 5.5e-11, vsigma of `b97_xc`. `slater_x` and `pbe_x`
+have no rows; they agree with the hand-written functionals at the 16 points to 1e-15.
 
 ## 10. Speed of the two with a counterpart
 
@@ -190,6 +195,13 @@ package: every caller of PureXC pays them. If they are too large, the generated 
 own, and that is a decision for the owner of the repository. The third command proves that the output does not depend on the run.
 The tests take every functional and can be split with `PUREXC_MATH_NAMES`; begin with one family. Sort the failures by the table
 of step 9 and by shape: many functionals with one cause have it in the converter, one alone has it in its math file or hint.
+
+In groups, one process each, so that a process stays within 4 GiB: `convert.jl NAME...` with 12 to 15 files of one family,
+then the tests with the same names in `PUREXC_MATH_NAMES`, first the rows and the finite outputs, then the comparison with
+BigFloat and the signatures, and orders 3 and 4 last. `convert.jl NAME...` removes the files of the group before it. Start
+with the `lda` files, then the short frames, `general`, the meta-GGAs, the files with special functions, `root` or
+`integral`, and the mixes last, whose components are then known. Extrapolated from step 9, not measured: 28 s of
+tests per file, 3.5 h for the 441 files in one process at a time, half of it orders 3 and 4; about 90 MiB more of cache files.
 
 Commit the generated files only when step 11 passes for them. A functional that still fails stays out of
 `src/generated/` and is listed in the commit message with its cause.
