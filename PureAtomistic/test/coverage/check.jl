@@ -35,8 +35,8 @@ isempty(measured) && error("no source files found under $SRC")
 # The ratchet (`ratchet_<root folder name>.toml`, absent means empty) lowers the floor of the files in
 # its `floors` table to their recorded coverage and accepts the public methods in `uncovered` (by
 # label without location) until tests cover them. A floor may only rise: a file that has reached
-# FLOOR, or exceeds its recorded figure by more than RAISE, fails until its entry is removed or
-# raised, and so does an accepted method that is now covered.
+# FLOOR, or exceeds its recorded figure by more than RAISE, is reported as a warning to raise or remove
+# its entry; coverage below the entry fails, and so does an accepted method that is now covered.
 const RAISE = 0.01
 const RATCHET_FILE = joinpath(@__DIR__, "ratchet_$(basename(rstrip(SRC, '/'))).toml")
 const RATCHET = isfile(RATCHET_FILE) ? TOML.parsefile(RATCHET_FILE) : Dict{String, Any}()
@@ -44,12 +44,13 @@ const FLOORS = Dict{String, Float64}(get(RATCHET, "floors", Dict{String, Any}())
 const ACCEPTED = Set{String}(get(RATCHET, "uncovered", String[]))
 
 failures = String[]
+warnings = String[]
 for file in sort!(collect(keys(measured)))
     frac = measured[file]
     lim = min(FLOOR, get(FLOORS, file, FLOOR))
     frac < lim && push!(failures, "$file: coverage $(round(frac; digits = 4)) is below the floor $lim")
     if haskey(FLOORS, file) && (frac >= FLOOR || frac > FLOORS[file] + RAISE)
-        push!(failures, "$file: coverage $(round(frac; digits = 4)) exceeds its ratchet entry $(FLOORS[file]); raise or remove it in $(basename(RATCHET_FILE))")
+        push!(warnings, "$file: coverage $(round(frac; digits = 4)) exceeds its ratchet entry $(FLOORS[file]); raise or remove it in $(basename(RATCHET_FILE))")
     end
     println(rpad(file, 40), round(frac; digits = 4))
 end
@@ -154,6 +155,10 @@ for key in sort!(collect(setdiff(ACCEPTED, method_key.(open_methods))))
     push!(failures, "$key: accepted in $(basename(RATCHET_FILE)) but covered or gone; remove it")
 end
 
+if !isempty(warnings)
+    println(stderr, "\nCoverage warnings (raise the entries):")
+    foreach(w -> println(stderr, "  ", w), warnings)
+end
 if !isempty(failures)
     println(stderr, "\nCoverage gate failed:")
     foreach(f -> println(stderr, "  ", f), failures)

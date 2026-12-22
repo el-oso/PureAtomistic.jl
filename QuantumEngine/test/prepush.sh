@@ -1,9 +1,12 @@
 #!/bin/bash
-# The QuantumEngine items that catch an undeclared public name, a stale import or a stale mutation
+# Runic on the changed files, and the QuantumEngine items that catch an undeclared public name, a stale import or a stale mutation
 # entry, run alone. Run it on the rebased commit, before the push; the first line names that commit.
 # More item names can follow as arguments.
 cd "$(dirname "$0")/../.." || exit 2
 git log --oneline -1
+# The changed Julia files are formatted (runic takes about a second for them).
+files=$(git diff --name-only --diff-filter=d origin/main -- '*.jl')
+[ -z "$files" ] || runic --check $files || exit 4
 julia --project=QuantumEngine/test -e 'using Pkg; Pkg.instantiate()' || exit 3
 export QUANTUMENGINE_CHECKS=1
 export QUANTUMENGINE_TEST_ITEMS="$(printf '%s\n' \
