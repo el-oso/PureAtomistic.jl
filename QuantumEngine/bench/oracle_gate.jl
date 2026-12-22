@@ -887,7 +887,8 @@ end
     hessian_kernel(kernel, mol, basisname, args, threads, reps) -> (min_ns, median_ns, count, checks)
 
 Time the QuantumEngine kernel `kernel` of `QE_HESSIAN_KERNELS` on `mol`, the evaluator of `--method`,
-`--grid-level` and `--scf-convergence` built in each call (Hartree-Fock without a method). The oracle's
+`--grid-level` and `--scf-convergence` built in each call (Hartree-Fock without a method), in the default C-PCM water
+with `--solvation pcm`. The oracle's
 `hessian_total` starts from the converged SCF of its setup; this call includes the SCF and the gradient.
 `hessian_total`: `Vibrations.hessian` without the polar tensor, `count` is 3N and the check Σ H²
 (Ha²/bohr⁴). `freq_ir_total`: `hessian` with the polar tensor, `analyze` with the average masses and
@@ -898,8 +899,11 @@ function hessian_kernel(kernel::AbstractString, mol, basisname, args, threads::I
     conv = parse(Float64, getopt(args, "scf-convergence", nothing))
     smol = Molecule(mol.atoms; multiplicity = parse(Int, getopt(args, "multiplicity", "1")))
     fname = getopt(args, "method", "")
-    method() = isempty(fname) ? HartreeFock(PackedJK()) :
+    solvation = getopt(args, "solvation", "")
+    solvation in ("", "pcm") || throw(ArgumentError("bench: --solvation of a Hessian kernel is pcm, got $solvation"))
+    gas() = isempty(fname) ? HartreeFock(PackedJK()) :
         KohnSham(DFT.resolve_functional(Val(Symbol(fname)), Float64), PackedJK(); grid = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1"))))
+    method() = isempty(solvation) ? gas() : WithSolvation(gas(), SolvationOptions(; model = :cpcm))
     evaluator() = Evaluator(method(), basisname; scf_options = SCFOptions(energy_tol = conv, nworkers = threads), nworkers = threads)
     if kernel == "hessian_total"
         local hr
@@ -2088,8 +2092,8 @@ const NO_QE_ARM = (
 # The geometry runs `measure` times.
 qe_geometry_runs() = geometry_runs()
 
-# The solvation runs `measure` times: the rows of `QE_SOLVATION_KERNELS`.
-qe_solvation_runs() = [r for r in solvation_runs() if all(in(QE_SOLVATION_KERNELS), r.kernels)]
+# The solvation runs `measure` times: the rows of `QE_SOLVATION_KERNELS` and the solvated Hessian.
+qe_solvation_runs() = [r for r in solvation_runs() if all(k -> k in QE_SOLVATION_KERNELS || k in QE_HESSIAN_KERNELS, r.kernels)]
 
 # The embedding runs `measure` times: the rows of `QE_EMBEDDING_KERNELS`.
 qe_embedding_runs() = [r for r in embedding_runs() if all(in(QE_EMBEDDING_KERNELS), r.kernels)]
