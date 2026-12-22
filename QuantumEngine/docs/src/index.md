@@ -85,17 +85,11 @@ The same on an Apple M6, without a fixed clock:
 | with the workload | 53 | 148 MB | 0.6 | 0.35 | 0.004 | 0.002 |
 | without | 13 | 37 MB | 0.5 | 36 | 51 | 50 |
 
-With the workload the first energy or optimization with PBE, B3LYP, `uhf` or RI-J with RI-K takes at most 1.5 s. The 1.5 s of an energy go to the function that the caller passes to
-`scf_from_input`: its type is new to the compiler. Frequencies, transition states, reaction
+With the workload the first energy or optimization with PBE, B3LYP, `uhf` or RI-J with RI-K takes at most 1.5 s. Frequencies, transition states, reaction
 paths and the correlated methods are not in the workload; their first run compiles what it needs.
 Precompiling with the workload takes 4.5 GiB of memory on the Linux host and 5.9 GiB on the Mac, without it 1.7 GiB and 1.1 GiB.
 
-To switch the workload off, put this in `LocalPreferences.toml` next to the `Project.toml` of the environment that has QuantumEngine as a dependency:
-
-```toml
-[QuantumEngine]
-precompile_workload = false
-```
+PrecompileTools' own preference `precompile_workload` switches the workload off.
 
 ## Example
 

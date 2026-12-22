@@ -161,8 +161,6 @@ jobs:
           key-prefix: haswell
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
-      # QuantumEngine's precompile workload costs this job minutes and does not shorten the compile time of its items.
-      - run: printf '[QuantumEngine]\nprecompile_workload = false\n' > QuantumEngine/LocalPreferences.toml
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -220,8 +218,6 @@ jobs:
           key-prefix: haswell
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
-      # QuantumEngine's precompile workload costs this job minutes and does not shorten the compile time of its items.
-      - run: printf '[QuantumEngine]\nprecompile_workload = false\n' > QuantumEngine/LocalPreferences.toml
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
@@ -409,8 +405,6 @@ jobs:
           key-prefix: haswell
           # A job that fails or is cut off leaves its compiled files possibly unfinished; only a green job saves them.
           save-always: false
-      # QuantumEngine's precompile workload costs this job minutes and does not shorten the compile time of its items.
-      - run: printf '[QuantumEngine]\nprecompile_workload = false\n' > QuantumEngine/LocalPreferences.toml
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
