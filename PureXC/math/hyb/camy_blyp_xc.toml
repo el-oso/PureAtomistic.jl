@@ -1,0 +1,31 @@
+format = 1
+name = "camy_blyp_xc"
+libxc = "hyb_gga_xc_camy_blyp"
+id = 455
+frame = "mix"
+use = ["lyp_c"]
+external = ["w", "omega"]
+[source]
+doi = ["10.1016/j.cplett.2008.07.103"]
+checked = "libxc"
+[params]
+w = "0.80"
+omega = "0.44"
+[component.b88_sr]
+of = "sfat_x"
+omega = "omega"
+[result.weights]
+b88_sr = "w"
+lyp_c = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-w"
+omega = "omega"
+kind = "yukawa"
+[variant.lcy_blyp_xc]
+libxc = "hyb_gga_xc_lcy_blyp"
+id = 468
+w = "1"
+omega = "0.75"
+doi = ["10.1016/j.cplett.2008.07.103", "10.1021/ct301112m"]
+checked = "libxc"

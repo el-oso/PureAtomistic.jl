@@ -1,0 +1,24 @@
+format = 1
+name = "lb07_xc"
+libxc = "hyb_gga_xc_lb07"
+id = 589
+frame = "mix"
+use = ["lyp_c"]
+external = ["w", "omega"]
+[source]
+doi = ["10.1039/B617919C"]
+checked = "libxc"
+[params]
+w = "0.9"
+omega = "0.5"
+[component.slater_sr]
+of = "erf_x"
+omega = "omega"
+[result.weights]
+slater_sr = "w"
+lyp_c = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"

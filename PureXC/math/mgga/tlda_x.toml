@@ -1,0 +1,14 @@
+format = 1
+name = "tlda_x"
+libxc = "mgga_x_tlda"
+id = 685
+frame = "mgga_x"
+[source]
+doi = ["10.1063/1.4903273"]
+checked = "libxc"
+[constants]
+K = "(3//10) * cbrt(6 * pi^2)^2"
+[params]
+c = "0.25"
+[result]
+enhancement = "(y_s / K)^(4 * c / 5)"

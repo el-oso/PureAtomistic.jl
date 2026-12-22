@@ -1,0 +1,27 @@
+format = 1
+name = "gk72_c"
+libxc = "lda_c_gk72"
+id = 578
+frame = "lda_c"
+[source]
+doi = ["10.1063/1.1677649"]
+checked = "libxc"
+[params]
+r1 = "0.7"
+r2 = "10"
+a1 = "0.0311"
+a2 = "-0.048"
+a3 = "0.009"
+a4 = "-0.01"
+b1 = "-0.06156"
+b2 = "0.01898"
+c1 = "-0.438"
+c2 = "1.325"
+c3 = "-1.47"
+c4 = "-0.4"
+[define]
+high = "a1 * log(rs) + a2 + a3 * rs * log(rs) + a4 * rs"
+middle = "b1 + b2 * log(rs)"
+low = "c1 / rs + c2 / rs^(3//2) + c3 / rs^2 + c4 / rs^(5//2)"
+[result]
+energy_per_particle = "ifelse(rs < r1, high, ifelse(rs < r2, middle, low))"

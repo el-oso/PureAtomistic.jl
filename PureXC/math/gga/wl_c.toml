@@ -1,0 +1,15 @@
+format = 1
+name = "wl_c"
+libxc = "gga_c_wl"
+id = 147
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevB.41.12930"]
+checked = "libxc"
+[params]
+a = "-0.74860"
+b = "0.06001"
+c = "3.60073"
+d = "0.90000"
+[result]
+energy_per_particle = "sqrt(1 - zeta^2) * (a + b * x) / (c + d * (x_a + x_b) + rs)"

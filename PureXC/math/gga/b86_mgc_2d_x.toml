@@ -1,0 +1,16 @@
+format = 1
+name = "b86_mgc_2d_x"
+libxc = "gga_x_2d_b86_mgc"
+id = 124
+frame = "gga_x"
+dimension = 2
+[source]
+doi = ["10.1103/PhysRevA.79.012503"]
+checked = "libxc"
+[constants]
+Ax = "8 / (3 * sqrt(pi))"
+[params]
+beta = "0.003317"
+gamma = "0.008323"
+[result]
+enhancement = "1 + (beta / Ax) * x_s^2 / (1 + gamma * x_s^2)^(3//4)"

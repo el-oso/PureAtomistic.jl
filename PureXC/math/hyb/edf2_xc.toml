@@ -1,0 +1,30 @@
+format = 1
+name = "edf2_xc"
+libxc = "hyb_gga_xc_edf2"
+id = 476
+frame = "mix"
+use = ["slater_x", "b88_x", "lda_c_vwn", "lyp_c"]
+[source]
+doi = ["10.1071/CH03263"]
+checked = "libxc"
+[params]
+a0 = "0.1695"
+[component.b88_mod]
+of = "b88_x"
+beta = "0.0035"
+gamma = "6"
+[component.lyp_mod]
+of = "lyp_c"
+a = "0.055"
+b = "0.158"
+c = "0.25"
+d = "0.3505"
+[result.weights]
+slater_x = "0.2811"
+b88_x = "0.6227"
+b88_mod = "-0.0551"
+lda_c_vwn = "0.3029"
+lyp_c = "0.5998"
+lyp_mod = "-0.0053"
+[exact_exchange]
+alpha = "a0"

@@ -1,0 +1,40 @@
+format = 1
+name = "b86_x"
+libxc = "gga_x_b86"
+id = 103
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.450025"]
+checked = "libxc"
+[constants]
+Ax = "(3//4) * cbrt(6 / pi)"
+[params]
+beta = "0.0036"
+gamma = "0.004"
+m = "1"
+[result]
+enhancement = "1 + (beta / Ax) * x_s^2 / (1 + gamma * x_s^2)^m"
+[variant.b86_r_x]
+libxc = "gga_x_b86_r"
+id = 41
+beta = "(10//81) * (3//4) * cbrt(6 / pi) / (4 * cbrt(6 * pi^2)^2)"
+gamma = "(10//81) / (4 * cbrt(6 * pi^2)^2 * (3557//5000))"
+m = "4//5"
+doi = ["10.1103/PhysRevB.89.121103", "10.1063/1.450025", "10.1063/1.451353"]
+checked = "libxc"
+[variant.b86_mgc_x]
+libxc = "gga_x_b86_mgc"
+id = 105
+beta = "0.00375"
+gamma = "0.007"
+m = "4//5"
+doi = ["10.1063/1.450025", "10.1063/1.451353"]
+checked = "libxc"
+[variant.optb86b_vdw_x]
+libxc = "gga_x_optb86b_vdw"
+id = 171
+beta = "(10//81) * (3//4) * cbrt(6 / pi) / (4 * cbrt(6 * pi^2)^2)"
+gamma = "(10//81) / (4 * cbrt(6 * pi^2)^2)"
+m = "4//5"
+doi = ["10.1103/PhysRevB.83.195131"]
+checked = "libxc"

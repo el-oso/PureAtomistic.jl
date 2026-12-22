@@ -1,0 +1,19 @@
+format = 1
+name = "apbe_k"
+libxc = "gga_k_apbe"
+id = 185
+frame = "gga_k"
+[source]
+doi = ["10.1103/PhysRevLett.106.186406"]
+checked = "libxc"
+[params]
+kappa = "0.8040"
+mu = "0.23889"
+[result]
+enhancement = "1 + kappa - kappa / (1 + mu * s^2 / kappa)"
+[variant.revapbe_k]
+libxc = "gga_k_revapbe"
+id = 55
+kappa = "1.245"
+doi = ["10.1103/PhysRevLett.106.186406"]
+checked = "libxc"

@@ -1,0 +1,14 @@
+format = 1
+name = "fr_pw86_k"
+libxc = "gga_k_fr_pw86"
+id = 515
+frame = "gga_k"
+[source]
+doi = ["10.1016/0009-2614(94)01321-L"]
+checked = "libxc"
+[params]
+a = "2.208"
+b = "9.27"
+c = "0.2"
+[result]
+enhancement = "(1 + a * s^2 + b * s^4 + c * s^6)^(1//15)"

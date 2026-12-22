@@ -1,0 +1,86 @@
+format = 1
+name = "cam_b3lyp_xc"
+libxc = "hyb_gga_xc_cam_b3lyp"
+id = 433
+frame = "mix"
+use = ["b88_x", "lda_c_vwn", "lyp_c"]
+external = ["ac", "hf_lr", "hf_sr_add", "omega"]
+[source]
+doi = ["10.1016/j.cplett.2004.06.011"]
+checked = "libxc"
+[params]
+ac = "0.81"
+hf_lr = "0.65"
+hf_sr_add = "-0.46"
+omega = "0.33"
+[component.b88_sr]
+of = "ityh_x"
+omega = "omega"
+[result.weights]
+b88_x = "1 - hf_lr"
+b88_sr = "-hf_sr_add"
+lda_c_vwn = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "hf_lr"
+beta = "hf_sr_add"
+omega = "omega"
+kind = "erf"
+[variant.tuned_cam_b3lyp_xc]
+libxc = "hyb_gga_xc_tuned_cam_b3lyp"
+id = 434
+hf_lr = "1.00"
+hf_sr_add = "-0.9201"
+omega = "0.15"
+doi = ["10.1016/j.jphotochem.2012.03.003"]
+checked = "libxc"
+[variant.cam_qtp_01_xc]
+libxc = "hyb_gga_xc_cam_qtp_01"
+id = 482
+ac = "0.8"
+hf_lr = "1.00"
+hf_sr_add = "-0.77"
+omega = "0.31"
+doi = ["10.1063/1.4955497"]
+checked = "libxc"
+[variant.cam_qtp_00_xc]
+libxc = "hyb_gga_xc_cam_qtp_00"
+id = 490
+ac = "0.8"
+hf_lr = "0.91"
+hf_sr_add = "-0.37"
+omega = "0.29"
+doi = ["10.1063/1.4871409"]
+checked = "libxc"
+[variant.cam_qtp_02_xc]
+libxc = "hyb_gga_xc_cam_qtp_02"
+id = 491
+ac = "1.0"
+hf_lr = "1.00"
+hf_sr_add = "-0.72"
+omega = "0.335"
+doi = ["10.1063/1.5025723"]
+checked = "libxc"
+[variant.lc_qtp_xc]
+libxc = "hyb_gga_xc_lc_qtp"
+id = 492
+ac = "1.0"
+hf_lr = "1.00"
+hf_sr_add = "-1.00"
+omega = "0.475"
+doi = ["10.1063/1.5025723"]
+checked = "libxc"
+[variant.camh_b3lyp_xc]
+libxc = "hyb_gga_xc_camh_b3lyp"
+id = 614
+hf_lr = "0.50"
+hf_sr_add = "-0.31"
+doi = ["10.1021/acs.jctc.9b00823"]
+checked = "libxc"
+[variant.mcam_b3lyp_xc]
+libxc = "hyb_gga_xc_mcam_b3lyp"
+id = 640
+hf_lr = "0.38"
+hf_sr_add = "-0.19"
+doi = ["10.1063/1.2338031"]
+checked = "libxc"

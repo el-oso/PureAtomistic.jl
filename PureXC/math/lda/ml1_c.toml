@@ -1,0 +1,32 @@
+format = 1
+name = "ml1_c"
+libxc = "lda_c_ml1"
+id = 22
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevB.49.7874", "10.1103/PhysRevB.57.12616"]
+checked = "libxc"
+[params]
+fc = "0.2026"
+q0 = "0.084"
+D = "6.187335"
+b1 = "2.763169"
+b2 = "1.757515"
+b3 = "1.741397"
+b4 = "0.568985"
+b5 = "1.572202"
+b6 = "1.885389"
+[define]
+az = "fc * ((1 + zeta)^q0 + (1 - zeta)^q0)"
+bz = "cbrt(1 - zeta^2) / (cbrt(1 + zeta) + cbrt(1 - zeta))"
+k = "D * cbrt(n) * az * bz"
+Q = "-b1 / (1 + b2 * k) + b3 * log(1 + b4 / k) / k + b5 / k - b6 / k^2"
+[result]
+energy_per_particle = "n * (1 - zeta^2) / 4 * Q"
+[variant.ml2_c]
+libxc = "lda_c_ml2"
+id = 23
+fc = "0.266"
+q0 = "0.5"
+doi = ["10.1103/PhysRevB.49.7874", "10.1103/PhysRevB.57.12616"]
+checked = "libxc"

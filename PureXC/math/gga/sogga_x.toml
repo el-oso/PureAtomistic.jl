@@ -1,0 +1,22 @@
+format = 1
+name = "sogga_x"
+libxc = "gga_x_sogga"
+id = 150
+frame = "mix"
+[source]
+doi = ["10.1063/1.2912068"]
+checked = "libxc"
+[params]
+kappa = "0.552"
+mu = "10//81"
+[component.pbe_mod]
+of = "pbe_x"
+kappa = "kappa"
+mu = "mu"
+[component.rpbe_mod]
+of = "rpbe_x"
+kappa = "kappa"
+mu = "mu"
+[result.weights]
+pbe_mod = "1//2"
+rpbe_mod = "1//2"

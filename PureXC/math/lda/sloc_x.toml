@@ -1,0 +1,14 @@
+format = 1
+name = "sloc_x"
+libxc = "lda_x_sloc"
+id = 692
+frame = "lda_x"
+external = ["a", "b"]
+[source]
+doi = ["10.1002/qua.25312"]
+checked = "libxc"
+[params]
+a = "1.67"
+b = "0.3"
+[result]
+energy_per_particle = "-a / (b + 1) * n^b"

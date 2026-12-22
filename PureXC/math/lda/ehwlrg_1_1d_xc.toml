@@ -1,0 +1,34 @@
+format = 1
+name = "ehwlrg_1_1d_xc"
+libxc = "lda_xc_1d_ehwlrg_1"
+id = 536
+frame = "general"
+dimension = 1
+[source]
+doi = ["10.1103/PhysRevB.94.205134"]
+checked = "libxc"
+[params]
+p = "0.638"
+a1 = "-0.803"
+a2 = "0.82"
+a3 = "-0.47"
+[result]
+energy_per_particle = "n^p * (a1 + a2 * n + a3 * n^2)"
+[variant.ehwlrg_2_1d_xc]
+libxc = "lda_xc_1d_ehwlrg_2"
+id = 537
+p = "0.604"
+a1 = "-0.74"
+a2 = "0.68"
+a3 = "-0.38"
+doi = ["10.1103/PhysRevB.94.205134"]
+checked = "libxc"
+[variant.ehwlrg_3_1d_xc]
+libxc = "lda_xc_1d_ehwlrg_3"
+id = 538
+p = "0.61"
+a1 = "-0.77"
+a2 = "0.79"
+a3 = "-0.48"
+doi = ["10.1103/PhysRevB.94.205134"]
+checked = "libxc"

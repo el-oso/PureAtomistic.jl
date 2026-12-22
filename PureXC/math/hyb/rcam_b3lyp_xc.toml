@@ -1,0 +1,28 @@
+format = 1
+name = "rcam_b3lyp_xc"
+libxc = "hyb_gga_xc_rcam_b3lyp"
+id = 610
+frame = "mix"
+use = ["slater_x", "b88_x", "lyp_c"]
+external = ["cb", "hf_sr", "hf_lr_add", "omega"]
+[source]
+doi = ["10.1063/1.2741248"]
+checked = "libxc"
+[params]
+cb = "0.95238"
+hf_sr = "0.18352"
+hf_lr_add = "0.94979"
+omega = "0.33"
+[component.b88_sr]
+of = "ityh_x"
+omega = "omega"
+[result.weights]
+slater_x = "1 - hf_sr - cb"
+b88_x = "cb - hf_lr_add"
+b88_sr = "hf_lr_add"
+lyp_c = "1"
+[exact_exchange]
+alpha = "hf_sr + hf_lr_add"
+beta = "-hf_lr_add"
+omega = "omega"
+kind = "erf"

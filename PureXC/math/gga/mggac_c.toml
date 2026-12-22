@@ -1,0 +1,13 @@
+format = 1
+name = "mggac_c"
+libxc = "gga_c_mggac"
+id = 712
+frame = "mix"
+[source]
+doi = ["10.1103/PhysRevB.100.155140"]
+checked = "libxc"
+[component.pbe_mod]
+of = "pbe_c"
+beta = "0.030"
+[result.weights]
+pbe_mod = "1"

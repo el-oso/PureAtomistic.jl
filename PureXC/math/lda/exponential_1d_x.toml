@@ -1,0 +1,16 @@
+format = 1
+name = "exponential_1d_x"
+libxc = "lda_x_1d_exponential"
+id = 600
+frame = "lda_x"
+dimension = 1
+external = ["b"]
+[source]
+doi = ["10.1103/PhysRevA.83.032503"]
+checked = "libxc"
+[params]
+b = "1"
+[define]
+u = "pi * b * n"
+[result]
+energy_per_particle = "-1 / (2 * pi * b) * integral(v, 0, u, (1 - v / u) * expint_e1x(v^2))"

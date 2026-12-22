@@ -1,0 +1,26 @@
+format = 1
+name = "wi_c"
+libxc = "gga_c_wi"
+id = 148
+frame = "general"
+[source]
+doi = ["10.1002/(SICI)1097-461X(1998)69:4<523::AID-QUA9>3.0.CO;2-X"]
+checked = "libxc"
+[params]
+a = "-0.00652"
+b = "0.0007"
+c = "0.21"
+d = "0.002"
+k = "0.001"
+[result]
+energy_per_particle = "(a + b * x^2 * exp(-k * x^2)) / (c + rs + d * x^(7//2) / cbrt(n))"
+[variant.wi0_c]
+libxc = "gga_c_wi0"
+id = 153
+a = "-0.44"
+b = "0.0032407"
+c = "7.8"
+d = "0.0073"
+k = "0.000311"
+doi = ["10.1002/(SICI)1097-461X(1998)69:4<523::AID-QUA9>3.0.CO;2-X"]
+checked = "libxc"

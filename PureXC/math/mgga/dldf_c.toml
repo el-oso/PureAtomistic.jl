@@ -1,0 +1,24 @@
+format = 1
+name = "dldf_c"
+libxc = "mgga_c_dldf"
+id = 37
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevLett.103.263201"]
+checked = "libxc"
+[params]
+gamma_ss = "0.06"
+gamma_os = "0.0031"
+[params.arrays]
+css = ["1.00000", "-2.5960897", "2.2233793"]
+copp = ["1.00000", "5.9515308", "-11.1602877"]
+[spin]
+wss_s = "gamma_ss * x_s^2 / (1 + gamma_ss * x_s^2)"
+Epar_s = "lda_c_pw_mod_s * poly(wss_s, css) * (1 - z_s)"
+[define]
+x2 = "x_a^2 + x_b^2"
+wos = "gamma_os * x2 / (1 + gamma_os * x2)"
+Eopp = "(n * lda_c_pw_mod - lda_c_pw_mod_a - lda_c_pw_mod_b) * poly(wos, copp)"
+[result]
+energy_per_volume = "Epar_a + Epar_b + Eopp"

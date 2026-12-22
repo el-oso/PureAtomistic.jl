@@ -1,0 +1,16 @@
+format = 1
+name = "bpccac_x"
+libxc = "gga_x_bpccac"
+id = 98
+frame = "gga_x"
+use = ["pbe_tca_x", "pw91_x"]
+[source]
+doi = ["10.1007/s00214-012-1184-0"]
+checked = "libxc"
+[params]
+a = "1"
+x0 = "19"
+[define]
+w = "1 / (1 + exp(-a * (x_s - x0)))"
+[result]
+enhancement = "(1 - w) * pbe_tca_x(s) + w * pw91_x(s)"
