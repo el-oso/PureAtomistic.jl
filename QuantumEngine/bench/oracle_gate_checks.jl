@@ -519,7 +519,7 @@ end
     @test isempty(guard_group([head("qe", 1), row("lindh")], "h2", 1, 4))
     @test length(guard_group([head("qe", 4), row("lindh")], "h2", 1, 4)) == 1
     @test isempty(guard_group([head("qe", 4), row("overlap")], "h2", 1, 4))
-    @test sort!(unique(r.case for r in qe_geometry_runs())) == ["benzene", "h2", "h3", "tetraglycine", "water", "water_opt"]
+    @test sort!(unique(r.case for r in qe_geometry_runs())) == ["benzene", "h2", "h3", "h3_saddle", "h3_ts", "tetraglycine", "water", "water_opt"]
 end
 
 @testset "geometry arm: strictness" begin
@@ -548,6 +548,38 @@ end
     @test isnothing(opt_any_problem(run, "opt_total_bfgs_any", [Dict("evaluations" => 5)]))
     @test isnothing(opt_any_problem(run, "opt_total_ric", [Dict("evaluations" => 6)]))
     @test occursin("expected 5", opt_any_problem(run, "opt_total_bfgs_any", [Dict("evaluations" => 6)]))
+end
+
+# The last energy of the oracle capture `h3_ts_sto3g`.
+const H3_TS_ENERGY = -1.5471221048
+
+@testset "ts_total and irc_total: the QuantumEngine variants are timed against the oracle's rows" begin
+    @test qe_kernels(["ts_total", "irc_total"]) == collect(QE_TS_KERNELS)
+    for (oracle_kernel, case, variants) in (("ts_total", "h3_ts", TS_VARIANTS), ("irc_total", "h3_saddle", IRC_VARIANTS)), v in variants
+        row = arm_line(case, v.kernel, oracle_kernel)
+        println(v.kernel, ": ", Dict(k => row[k] for k in ("check", "count", "evaluations", "reason", "hessian_ns", "median_ns")))
+        @test row["kernel"] == v.kernel && abs(row["check"] - H3_TS_ENERGY) <= TS_ENERGY_TOL
+        @test row["evaluations"] >= row["count"] && row["maxrss_bytes"] > 0
+        @test (row["hessian_ns"] > 0) == endswith(v.kernel, "_exact")
+        v.kernel == "ts_total_exact" && @test row["reason"] == "converged"
+    end
+    mk(arm, kernel, e; kw...) = Dict{String, Any}("arm" => arm, "build" => "x", "aux" => nothing, "kernel" => kernel, "count" => 1, "check" => e, (String(k) => v for (k, v) in kw)...)
+    guard(ls...) = length(guard_group(collect(ls), "h3_ts", NOCC["h3_ts"], 1))
+    ts(e; reason = "converged") = mk("qe", "ts_total", e; start = "exact", reason)
+    irc(e; count = 7, energies = [-1.6, e, -1.6]) = merge(mk("qe", "irc_total", e; start = "exact", energies), Dict{String, Any}("count" => count))
+    # The search may end below the oracle's end point, not above it.
+    @test guard(ts(H3_TS_ENERGY - 1.0e-4), mk("oracle", "ts_total", H3_TS_ENERGY)) == 0
+    @test guard(ts(H3_TS_ENERGY + 2.0e-6), mk("oracle", "ts_total", H3_TS_ENERGY)) == 1
+    @test guard(ts(H3_TS_ENERGY; reason = "wrong_index"), mk("oracle", "ts_total", H3_TS_ENERGY)) == 1
+    @test guard(ts(H3_TS_ENERGY), ts(H3_TS_ENERGY + 2.0e-6), mk("oracle", "ts_total", H3_TS_ENERGY)) == 1
+    path = [-1.0, H3_TS_ENERGY, -1.0]
+    @test guard(irc(H3_TS_ENERGY), mk("oracle", "irc_total", sum(path); energies = path)) == 0
+    @test guard(irc(H3_TS_ENERGY - 2.0e-6), mk("oracle", "irc_total", sum(path); energies = path)) == 1
+    @test guard(irc(H3_TS_ENERGY; count = 5), mk("oracle", "irc_total", sum(path); energies = path)) == 1
+    @test guard(irc(H3_TS_ENERGY; energies = [-1.6, H3_TS_ENERGY, -1.5]), mk("oracle", "irc_total", sum(path); energies = path)) == 1
+    # Per evaluation: (700 / 7) / ((500 − 100) / 8).
+    run = first(r for r in qe_geometry_runs() if only(r.kernels) == "irc_total")
+    @test per_evaluation(run, (; t_qe_ns = 500.0, t_oracle_ns = 700.0), [Dict("hessian_ns" => 100, "evaluations" => 8)]).speedup_per_evaluation == 2
 end
 
 @testset "the Libxc reference functional is strict" begin

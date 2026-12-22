@@ -8,6 +8,10 @@
 #   ric_backtransform one back-transformation of the internal step B dx, dx_k = 0.01 sin(k + 1) bohr
 #   neb_total          the nudged elastic band of H3 (5 images, climbing image, 30 steps of 0.1), the images evaluated in
 #                      order by one evaluator (`neb_total_serial`) or as tasks by one evaluator each (`neb_total_images`)
+#   ts_total           the transition-state search on H3 from the exact Hessian (`ts_total_exact`) or the Lindh model
+#                      (`ts_total_model`)
+#   irc_total          the reaction path from the H3 saddle in both directions, step 0.1, from the exact Hessian
+#                      (`irc_total_exact`) or the Lindh model (`irc_total_model`), a new evaluator per branch
 #   constraint_step    the constraint rows, the constrained quasi-Newton step from the inverse Lindh
 #                      Hessian (range-space solve) and the restore onto the constraints (10 iterations, 1e-6) of the geometry displaced by
 #                      0.02 sin(k + 1) bohr, with the gradient 0.01 cos(k + 1)
@@ -25,9 +29,11 @@ module GeometryArm
     using QuantumEngine.SCF: HartreeFock, PackedJK, SCFOptions
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.Geometry: Geometry, Constraint, ConstraintWorkspace, ModelHessianWorkspace, RangeSpaceWorkspace,
-        RedundantInternals, back_transform!, constraint_rows!, internals, model_hessian!, neb, range_space_step!, restore_constraints!
+        RedundantInternals, OptimizationOptions, back_transform!, constraint_rows!, internals, irc, model_hessian!, neb, range_space_step!,
+        restore_constraints!, saddle_point
+    using QuantumEngine.Vibrations: hessian
 
-    export LindhState, BackTransformState, ConstraintState, lindh_inverse!, ric_build, backtransform!, constraint_step!, neb_serial, neb_images
+    export LindhState, BackTransformState, ConstraintState, lindh_inverse!, ric_build, backtransform!, constraint_step!, neb_serial, neb_images, ts_search, irc_path
 
     const RIC_DX = 0.01
     const DISPLACEMENT = 0.02
@@ -190,6 +196,46 @@ module GeometryArm
         return neb(evs, R, P; nimages = NEB_IMAGES, k = NEB_K, climbing = true)
     end
 
+    # --- ts_total, irc_total -----------------------------------------------------------------------------
+
+    # A call's evaluator calls and the time (ns) of its Hessian, beside the run's result.
+    mutable struct RunCount
+        evaluations::Int
+        hessian_ns::Int
+    end
+
+    # `ev` with its calls counted in `c`.
+    counted(ev, c::RunCount) = m -> (c.evaluations += 1; ev(m))
+
+    # The exact Hessian on `ev`, its time added to `c`.
+    function timed_hessian(ev, c::RunCount)
+        return function (m)
+            t = time_ns()
+            H = hessian(ev, m; dipole = false).hessian
+            c.hessian_ns += Int(time_ns() - t)
+            return H
+        end
+    end
+
+    # The SCF settings of `ts_from_input` and `irc_from_input` for an open-shell input.
+    ts_evaluator(basis::String, conv::Float64, workers::Int) =
+        Evaluator(HartreeFock(PackedJK()), basis; scf_options = neb_options(conv, workers), nworkers = workers)
+
+    "The transition-state search from `mol`: `(result, count)`. `kind = :model` stops by the oracle's rule (`require_all = false`)."
+    function ts_search(mol::Molecule, basis::String, conv::Float64, workers::Int, kind::Symbol)
+        c = RunCount(0, 0)
+        ev = ts_evaluator(basis, conv, workers)
+        options = OptimizationOptions{Float64}(; max_steps = 50, require_all = kind === :exact)
+        return saddle_point(counted(ev, c), timed_hessian(ev, c), mol; hessian = kind, options), c
+    end
+
+    "The reaction path from `mol` in both directions at `irc`'s defaults, the oracle's: `(result, count)`."
+    function irc_path(mol::Molecule, basis::String, conv::Float64, workers::Int, kind::Symbol)
+        c = RunCount(0, 0)
+        make() = counted(ts_evaluator(basis, conv, workers), c)
+        return irc(make(), timed_hessian(ts_evaluator(basis, conv, workers), c), mol; hessian = kind, branch_evaluator = make), c
+    end
+
     @strict_policy (:typestable, :noboxing)
     @strict_policy :noalloc only = r"!$"
 
@@ -214,6 +260,7 @@ function geometry_arm_signatures()
         (LindhState, (M,)), (ric_build, (M,)), (BackTransformState, (M,)), (ConstraintState, (M, String)),
         (GeometryArm.constraints, (M, String)), (GeometryArm.constraint_check, (ConstraintState,)),
         (neb_serial, (M, M, String, Float64, Int)), (neb_images, (M, M, String, Float64)),
+        (ts_search, (M, String, Float64, Int, Symbol)), (irc_path, (M, String, Float64, Int, Symbol)),
     ]
     return checked, outputs
 end

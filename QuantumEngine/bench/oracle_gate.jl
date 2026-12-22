@@ -53,7 +53,7 @@
 # QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`. `measure` times the
 # kernels of `QE_DFT_ROW_KERNELS` on the `dft` and `gradients` rows and the kernels of
 # `QE_GEOMETRY_KERNELS` and `opt_total` (`OPT_VARIANTS`) on the `geometry` rows of `qe_geometry_runs`
-# (`geometry_arm.jl`), `neb_total` (`QE_NEB_KERNELS`) on the H3 row, the kernels of `QE_SOLVATION_KERNELS` on the
+# (`geometry_arm.jl`), `neb_total` (`QE_NEB_KERNELS`), `ts_total` and `irc_total` (`QE_TS_KERNELS`) on their H3 rows, the kernels of `QE_SOLVATION_KERNELS` on the
 # `solvation` rows (`solvation_arm.jl`), and those of `QE_ANALYSIS_KERNELS` on the `analysis` rows.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
@@ -190,8 +190,21 @@ const NEB_VARIANTS = ((kernel = "neb_total_serial", gated = true), (kernel = "ne
 const QE_NEB_KERNELS = Tuple(v.kernel for v in NEB_VARIANTS)
 const NEB_ENERGY_TOL = 2.0e-4
 
+# The transition-state search and the reaction path of H3 UHF/STO-3G against the oracle's cached `ts_total` and
+# `irc_total` rows. The variants that start from the exact Hessian decide the verdict. The variants that start from the Lindh model are not comparable
+# and only reported: the search takes other steps than the oracle's, and the oracle's path follows a bend mode of
+# the model, not a reaction (`docs/src/parity.md`, rows "the start Hessian of the TS search" and "the IRC transition
+# vector"). `check` is the energy of the end point (`ts_total`) or of the transition state (`irc_total`), `count` the
+# steps or the path points, `hessian_ns` the time of the Hessian within the call (median over the samples).
+# The search may not end more than `TS_ENERGY_TOL` above the oracle's end point; the two transition-state energies of
+# `irc_total` agree within it. The gated path also needs a speed-up above 1 per evaluation (`per_evaluation`): the paths have different lengths.
+const TS_VARIANTS = ((kernel = "ts_total_exact", gated = true), (kernel = "ts_total_model", gated = false))
+const IRC_VARIANTS = ((kernel = "irc_total_exact", gated = true), (kernel = "irc_total_model", gated = false))
+const QE_TS_KERNELS = Tuple(v.kernel for v in (TS_VARIANTS..., IRC_VARIANTS...))
+const TS_ENERGY_TOL = 1.0e-6
+
 # The variants of each whole-run oracle kernel and the tolerance of its final energies.
-const WHOLE_VARIANTS = Dict("opt_total" => OPT_VARIANTS, "neb_total" => NEB_VARIANTS)
+const WHOLE_VARIANTS = Dict("opt_total" => OPT_VARIANTS, "neb_total" => NEB_VARIANTS, "ts_total" => TS_VARIANTS, "irc_total" => IRC_VARIANTS)
 
 # The QuantumEngine kernels of the geometry rows `measure` times against the oracle's cache.
 const QE_GEOMETRY_KERNELS = ("lindh", "ric_build", "ric_backtransform", "constraint_step")
@@ -683,12 +696,12 @@ end
     arm_case(case) -> (molecule, basis name)
 
 The molecule and basis set of a gate case: for `h2` the `opt_total` start, H2 at ±0.8 bohr on z
-in STO-3G, for `h3` the reactant of `neb_total` in STO-3G; for an `INPUT_CASES` case those of its survey input
+in STO-3G, for `h3`, `h3_ts` and `h3_saddle` the starts of `neb_total`, `ts_total` and `irc_total` in STO-3G; for an `INPUT_CASES` case those of its survey input
 (charge and multiplicity included), otherwise the xyz file of `oracle_cases` in 6-31G.
 """
 function arm_case(case)
     case == "h2" && return Molecule([Atom("H", [0.0, 0.0, -0.8]), Atom("H", [0.0, 0.0, 0.8])]), "sto-3g"
-    case == "h3" && return case_molecule("h3"), "sto-3g"
+    case in ("h3", "h3_ts", "h3_saddle") && return case_molecule(case), "sto-3g"
     case in INPUT_CASES || return case_molecule(case), "6-31g"
     name = case * ".inp"
     inp = parse_inp(read(joinpath(BENCH_DIR, "survey", "inputs", name), String); source = name).input
@@ -915,11 +928,11 @@ function _arm(args, io::IO = stdout)
     auxname = getopt(args, "aux", "")
     # The geometry kernels are serial: a BLAS thread pool only adds its synchronization to their
     # matrices of a few to a few hundred rows.
-    blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, kernels) ? 1 : threads
+    blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
-        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
+        k in KERNELS || k in QE_SOLVATION_KERNELS || k in QE_ANALYSIS_KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || k in QE_DYNAMICS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
 
@@ -1289,6 +1302,24 @@ function _arm(args, io::IO = stdout)
             )
             count = length(nres.images)
             checks = (; check = sum(nres.energies), iterations = nres.steps, converged = nres.converged, energies = nres.energies)
+        elseif kernel in QE_TS_KERNELS
+            # The whole search or path per sample, the evaluators built in each call.
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            tmol = Molecule(mol.atoms; multiplicity = parse(Int, getopt(args, "multiplicity", "1")))
+            kind = endswith(kernel, "_exact") ? :exact : :model
+            hess = Int[]
+            if startswith(kernel, "ts")
+                local sres, sc
+                mn, md = time_calls(() -> ((sres, sc) = ts_search(tmol, basisname, conv, threads, kind); push!(hess, sc.hessian_ns)), reps)
+                count = sres.steps
+                checks = (; check = sres.energy, iterations = sres.steps, evaluations = sc.evaluations, reason = String(sres.reason))
+            else
+                local pres, pc
+                mn, md = time_calls(() -> ((pres, pc) = irc_path(tmol, basisname, conv, threads, kind); push!(hess, pc.hessian_ns)), reps)
+                count = length(pres.s)
+                checks = (; check = pres.energies[pres.ts_index], evaluations = pc.evaluations, reason = join(pres.reasons, ','), energies = pres.energies)
+            end
+            checks = merge(checks, (; start = String(kind), hessian_ns = sorted_median(sort!(hess[(end - length(LAST_SAMPLES) + 1):end]))))
         elseif kernel in QE_KS_KERNELS
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
@@ -1790,8 +1821,8 @@ const NO_QE_ARM = (
     CORRELATION_KERNELS..., RESPONSE_KERNELS...,
 )
 
-# The geometry runs `measure` times: every row but `ts_total` and `irc_total`, which `measure` does not time.
-qe_geometry_runs() = [r for r in geometry_runs() if !(only(r.kernels) in ("ts_total", "irc_total"))]
+# The geometry runs `measure` times.
+qe_geometry_runs() = geometry_runs()
 
 # The solvation runs `measure` times: the rows of `QE_SOLVATION_KERNELS`.
 qe_solvation_runs() = [r for r in solvation_runs() if all(in(QE_SOLVATION_KERNELS), r.kernels)]
@@ -1800,7 +1831,7 @@ qe_solvation_runs() = [r for r in solvation_runs() if all(in(QE_SOLVATION_KERNEL
 # of `OPT_VARIANTS`, the others by their own arm.
 qe_kernels(ks) = String[k2 for k in ks for k2 in (haskey(WHOLE_VARIANTS, k) ? [v.kernel for v in WHOLE_VARIANTS[k]] : [k])]
 
-"`true` for a group of a whole-run kernel (`opt_total`, `neb_total`)."
+"`true` for a group of a whole-run kernel (a key of `WHOLE_VARIANTS`)."
 opt_run(run) = any(k -> haskey(WHOLE_VARIANTS, k), run.kernels)
 
 """
@@ -1813,6 +1844,24 @@ function opt_any_problem(run, kernel, qe)
     (kernel == "opt_total_bfgs_any" && any(l -> l["evaluations"] != OPT_ANY_EVALUATIONS[run.case], qe)) || return nothing
     return "guard failure, no verdict for $(run.case) threads=$(run.threads) $kernel: evaluations $(unique(l["evaluations"] for l in qe)), expected $(OPT_ANY_EVALUATIONS[run.case])"
 end
+
+"""
+    per_evaluation(run, row, qe) -> NamedTuple
+
+For a `ts_total` or `irc_total` cell `row` with the QuantumEngine lines `qe`: the median Hessian time of a call, and for
+`irc_total` the speed-up per evaluation, the oracle's time per path point over QuantumEngine's time without the Hessian per
+evaluator call; empty for the other kernels.
+"""
+function per_evaluation(run, row, qe)
+    k = only(run.kernels)
+    k in ("ts_total", "irc_total") || return (;)
+    h = sorted_median(sort!([l["hessian_ns"] for l in qe]))
+    k == "ts_total" && return (; hessian_ns_qe = h)
+    t_qe = (row.t_qe_ns - h) / first(qe)["evaluations"]
+    return (; hessian_ns_qe = h, speedup_per_evaluation = row.t_oracle_ns / IRC_ORACLE_EVALUATIONS / t_qe)
+end
+# The evaluations of the oracle's `irc_total` run: the transition state and three points per direction.
+const IRC_ORACLE_EVALUATIONS = 7
 
 """
     opt_cells(runs, qe_lines, oracle) -> (table, failed_guards)
@@ -1838,7 +1887,7 @@ function opt_cells(runs, qe_lines, oracle)
         t, f = cells([run], r -> r.kernels, Dict{Any, Any}(run => relabeled), oracle)
         union!(failed_guards, f)
         for row in t
-            push!(table, merge(row, (; qe_variant = kernel, gated, evaluations_qe = get(first(qe), "evaluations", get(first(qe), "iterations", nothing)))))
+            push!(table, merge(row, (; qe_variant = kernel, gated, evaluations_qe = get(first(qe), "evaluations", get(first(qe), "iterations", nothing)), per_evaluation(run, row, qe)...)))
         end
     end
     return table, failed_guards
@@ -1879,10 +1928,41 @@ end
 
 relclose(a, b, tol) = abs(a - b) <= tol * max(abs(a), abs(b))
 
+"""
+    ts_problems(kernel, ks) -> Vector{String}
+
+The guard failures of the lines `ks` of `ts_total` or `irc_total`, every QuantumEngine line against every oracle line: the
+energy of the end point or of the transition state (`TS_ENERGY_TOL`), and for a run from the exact Hessian (`start`) a
+converged search, or a path of at least `IRC_ORACLE_EVALUATIONS` points that ends below the transition state on both sides.
+That the oracle's end point is a first-order saddle of the exact Hessian and has QuantumEngine's energy there is tested
+by the items "saddle: index threshold h3" and "saddle: h3 exact hessian".
+"""
+function ts_problems(kernel, ks)
+    problems = String[]
+    qe, oracle = [l for l in ks if l["arm"] == "qe"], [l for l in ks if l["arm"] != "qe"]
+    for q in qe, o in oracle
+        # The oracle's `check` of `irc_total` is the sum of its path energies; the transition state is the middle one.
+        e_o = kernel == "ts_total" ? o["check"] : o["energies"][(end + 1) ÷ 2]
+        d = q["check"] - e_o
+        (kernel == "ts_total" ? d : abs(d)) <= TS_ENERGY_TOL ||
+            push!(problems, "$kernel energy: qe $(q["check"]), oracle/$(o["build"]) $e_o, difference $d above $TS_ENERGY_TOL")
+    end
+    for q in qe
+        q["start"] == "exact" || continue
+        if kernel == "ts_total"
+            q["reason"] == "converged" || push!(problems, "ts_total: the search from the exact Hessian ended with $(q["reason"])")
+        else
+            q["count"] >= IRC_ORACLE_EVALUATIONS && max(first(q["energies"]), last(q["energies"])) < q["check"] ||
+                push!(problems, "irc_total: a path of $(q["count"]) points with the end energies $(first(q["energies"])) and $(last(q["energies"])), the transition state at $(q["check"])")
+        end
+    end
+    return problems
+end
+
 function guard_group(lines, case, nocc, threads; overridden = ())
     # The QuantumEngine arm runs the geometry and NEB kernels with one BLAS thread (`_arm`), the others with `threads`.
     qe_kernels_seen = [l["kernel"] for l in lines if haskey(l, "kernel") && l["arm"] == "qe"]
-    expected_blas = !isempty(qe_kernels_seen) && all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS || k == "neb_total", qe_kernels_seen) ? 1 : threads
+    expected_blas = !isempty(qe_kernels_seen) && all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS || k in QE_TS_KERNELS || k in ("neb_total", "ts_total", "irc_total"), qe_kernels_seen) ? 1 : threads
     problems = String[]
     for l in lines
         if haskey(l, "nelec_check")
@@ -1901,6 +1981,10 @@ function guard_group(lines, case, nocc, threads; overridden = ())
     rows = [l for l in lines if haskey(l, "kernel")]
     for kernel in unique(l["kernel"] for l in rows)
         ks = [l for l in rows if l["kernel"] == kernel]
+        if kernel in ("ts_total", "irc_total")
+            append!(problems, ts_problems(kernel, ks))
+            continue
+        end
         ref = first(ks)
         for l in ks[2:end]
             # `opt_total`: the arms' optimizers take different steps; their final energies agree within
@@ -2566,9 +2650,12 @@ end
 # Exits with 1 after naming every cell at or below 1, when there is one or a guard failed.
 function verdict(table, failed_guards)
     # A cell without an oracle arm (`qe_only_cells`) has no speed-up and no verdict.
-    slow = [row for row in table if get(row, :gated, true) && !isnothing(row.speedup) && !(row.speedup > 1)]
+    slow = [
+        row for row in table if get(row, :gated, true) && !isnothing(row.speedup) && !(row.speedup > 1 && get(row, :speedup_per_evaluation, Inf) > 1)
+    ]
     for row in slow
-        println(stderr, "STOP: $(row.case) aux=$(row.aux) $(row.kernel)$(haskey(row, :qe_variant) ? " ($(row.qe_variant))" : "") threads=$(row.threads) speed-up $(row.speedup)")
+        each = haskey(row, :speedup_per_evaluation) ? ", per evaluation $(row.speedup_per_evaluation)" : ""
+        println(stderr, "STOP: $(row.case) aux=$(row.aux) $(row.kernel)$(haskey(row, :qe_variant) ? " ($(row.qe_variant))" : "") threads=$(row.threads) speed-up $(row.speedup)$each")
     end
     (isempty(slow) && isempty(failed_guards)) || exit(1)
     return nothing
@@ -2734,7 +2821,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", "ts_total", "irc_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., QE_DYNAMICS_KERNELS..., QE_ANALYSIS_KERNELS..., QE_SOLVATION_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
