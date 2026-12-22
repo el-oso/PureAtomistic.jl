@@ -288,14 +288,21 @@ The index of the saddle is the number of eigenvalues of the reduced Hessian belo
 atoms whose curvature on the rigid motions is zero, are at most 3.54 `eps max|b|` over 40 seeded models in both
 precisions (`"saddle: index threshold"`). The search converges when the gradient in the reduced space meets
 [`converged`](@ref QuantumEngine.Geometry.converged) and the index is one, under every `hessian` and `require_all`.
-With `hessian = :exact`, a converged gradient at index zero whose component along the followed mode is at most
-`τ_F = 32 eps(T)` Ha/bohr (the rounding level: `|F_i| / eps` at most 13 for the components that symmetry makes
-zero in the input-path RHF gradient of C2v water, and at most 0.87 over symmetric quartic models and H3) takes the kick: a step of `+trust` along the followed vector, signed so that the largest
-component of its Cartesian form is positive. Any other converged gradient without index one ends the search with
+Where the followed mode does not already have a negative curvature (`b_p ≥ −τ`), a followed component of
+the gradient with `|F_p| ≤ τ_F` counts as zero and takes no step, the other modes still stepping; `τ_F` is the
+optimizer's own per-component gradient threshold `options.grad_tol`. An SCF gradient carries asymmetry of the order of
+its convergence error, not of `eps`: the components that C2v makes zero in the input-path RHF gradient of water are at
+most 13 `eps` (STO-3G and 6-31G, O–H 1.2 Å), but D6h benzene (RHF/STO-3G, C–C 1.42 Å, C–H 1.10 Å) carries in-plane
+components of 1.7e-7 Ha/bohr, the same at 1 and 4 workers and smaller at tighter tolerances. A component that counts
+as converged carries no direction, and `b_p / F_p` would turn it into a full step of the sign of the noise. For
+`b_p < −τ` the step is the formula however small `F_p` is. With `hessian = :exact`, a converged gradient (the gradient
+test itself, not only a small energy change) at index zero whose component along the followed mode is within `τ_F`
+takes the kick: a step of `+trust` along the followed vector, signed so that the largest component of its Cartesian
+form is positive. Any other converged gradient without index one ends the search with
 `reason = :wrong_index` and `converged = false`; that needs no kick: index two or more, and index zero under
 `hessian = :model`, where the index counts the negative eigenvalues of the Bofill-updated Lindh model and no step is
 taken along a mode with zero gradient, as in the oracle (row "TS index check" of the parity page).
-With a Kohn–Sham evaluator the integration grid can break a symmetry far above `τ_F` (about 1e-8 to 1e-6 Ha/bohr); the sign of the followed component, and so the direction of the step, then comes from the grid, which is the same on every machine, so the run is reproducible.
+With a Kohn–Sham evaluator the integration grid can break a symmetry by about 1e-8 to 1e-6 Ha/bohr; that is below `τ_F` at the default threshold, so the grid does not choose the direction of a step, and a run with a tighter `grad_tol` takes that sign from the grid, which is the same on every machine, so the run is reproducible.
 
 The result is a `SaddleResult`: the fields of `OptimizationResult` and the final Cartesian Hessian model
 (`hessian`, the exact Hessian of the start carried along by the Bofill updates, so it is not the Hessian of the

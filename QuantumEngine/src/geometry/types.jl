@@ -77,6 +77,19 @@ struct OptimizationResult{T <: AbstractFloat}
         new{T}(converged, reason, energy, geometry, steps, evaluations, energies, gnorms)
 end
 
+# The largest and the root mean square gradient component of `s`.
+function _gradient_norms(s::OptimizationState{T}) where {T}
+    g_max = maximum(abs, s.G; init = zero(T))
+    g_rms = isempty(s.G) ? zero(T) : sqrt(sum(abs2, s.G) / length(s.G))
+    return g_max, g_rms
+end
+
+# The oracle's gradient clause: both norms below `grad_tol`.
+function _gradient_met(o::OptimizationOptions{T}, s::OptimizationState{T}) where {T}
+    g_max, g_rms = _gradient_norms(s)
+    return g_max < o.grad_tol && g_rms < o.grad_tol
+end
+
 """
     converged(options::OptimizationOptions, state::OptimizationState) -> Bool
 
@@ -87,13 +100,12 @@ oracle's rule: `(g_max < grad_tol && g_rms < grad_tol) || (step > 2 && |ΔE| < e
 energy clause starts at the third evaluation (the oracle counts steps from 0).
 """
 function converged(o::OptimizationOptions{T}, s::OptimizationState{T}) where {T}
-    g_max = maximum(abs, s.G; init = zero(T))
-    g_rms = isempty(s.G) ? zero(T) : sqrt(sum(abs2, s.G) / length(s.G))
+    g_max, g_rms = _gradient_norms(s)
     if o.require_all
         return g_max < o.grad_tol && g_rms < o.rms_grad_tol && (s.step == 1 || abs(s.ΔE) < o.energy_tol) &&
             s.dx_max < o.step_tol
     end
-    return (g_max < o.grad_tol && g_rms < o.grad_tol) || (s.step > 2 && abs(s.ΔE) < o.energy_tol)
+    return _gradient_met(o, s) || (s.step > 2 && abs(s.ΔE) < o.energy_tol)
 end
 
 """

@@ -2337,8 +2337,15 @@ expect = "prfo: trust"
 [[mutation]]
 name = "prfo-force-floor"
 file = "src/geometry/prfo.jl"
-find = "active = abs(Fp) > _force_floor(T)"
-replace = "active = !iszero(Fp)"
+find = "zeroed = bp >= -convert(T, tau) && abs(Fp) <= convert(T, force_floor)"
+replace = "zeroed = bp >= -convert(T, tau) && iszero(Fp)"
+expect = "prfo: zero gradient"
+
+[[mutation]]
+name = "prfo-force-floor-negative-mode"
+file = "src/geometry/prfo.jl"
+find = "zeroed = bp >= -convert(T, tau) && abs(Fp) <= convert(T, force_floor)"
+replace = "zeroed = abs(Fp) <= convert(T, force_floor)"
 expect = "prfo: zero gradient"
 
 # The reduction and the transition-state search.

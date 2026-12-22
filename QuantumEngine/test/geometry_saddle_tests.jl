@@ -348,6 +348,47 @@ end
     end
 end
 
+@testitem "saddle: gradient noise" tags = [:checks] setup = [GeometryModels] begin
+    using .GeometryModels: quartic_problem, hessian, displaced
+    using QuantumEngine.Geometry: saddle_point, OptimizationOptions
+    using LinearAlgebra: Symmetric, eigen, norm
+    # An SCF gradient carries asymmetry of the order of its convergence error. A noise component along the followed
+    # mode, at 1.7e-7 Ha/bohr and either sign, is below the gradient threshold: it counts as zero, so both signs
+    # give the same path and the noise does not turn into a full trust step.
+    function path(p, mol, noise, T; steps = 3)
+        noisy(m) = (r = p.model(m); (r[1], r[2] .+ T(noise) .* reshape(p.noisevec, 3, 4)))
+        hev = m -> hessian(p.model, m)
+        return saddle_point(noisy, hev, mol; options = OptimizationOptions{T}(max_steps = steps))
+    end
+    for T in (Float64, Float32), degenerate in (false, true)
+        curvatures = degenerate ? [1.0, 1.0, 2.6, 2.7, 2.8, 2.9] : [1.0, 2.5, 2.6, 2.7, 2.8, 2.9]
+        p = quartic_problem(T; curvatures, c = -0.5, seed = 12)
+        ev = eigen(Symmetric(Float64.(p.K)))
+        w = T.(ev.vectors[:, end])
+        # The noise lies along `u` (non-degenerate) or along the sum of the degenerate pair (the followed mode is then
+        # an arbitrary combination of the pair).
+        v2 = T.(ev.vectors[:, end - 4])
+        noisevec = degenerate ? (p.u .+ v2) ./ sqrt(T(2)) : p.u
+        p = merge(p, (; noisevec))
+        mol = displaced(T, p.X0, T(0.1) .* w)
+        clean = path(p, mol, 0.0, T)
+        for s in (1, -1)
+            noisy = path(p, mol, s * 1.7e-7, T)
+            @test noisy.steps == clean.steps
+            @test norm(noisy.geometry - clean.geometry) <= 1.0e-4
+        end
+    end
+    # A followed component just above the threshold is a gradient: the step climbs the mode by the trust radius.
+    p = quartic_problem(Float64; curvatures = [1.0, 2.5, 2.6, 2.7, 2.8, 2.9], c = -0.5, seed = 12)
+    o = OptimizationOptions{Float64}()
+    for s in (1, -1)
+        mol = displaced(Float64, p.X0, (s * 2 * o.grad_tol) .* p.u)
+        res = saddle_point(p.model, m -> hessian(p.model, m), mol; options = OptimizationOptions{Float64}(max_steps = 1))
+        t = p.u' * vec(res.geometry - p.X0)
+        @test s * t > 0.05
+    end
+end
+
 @testitem "saddle: failures" setup = [GeometryModels] begin
     using .GeometryModels: quartic_problem, hessian, displaced
     using QuantumEngine.Geometry: saddle_point, OptimizationOptions, OptimizationStepError

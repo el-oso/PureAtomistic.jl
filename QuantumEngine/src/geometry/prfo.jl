@@ -65,22 +65,8 @@ function _minimized_shift(b::AbstractVector{T}, F, p::Int) where {T}
     throw(ErrorException(@msg("geometry: the P-RFO shift of the minimized modes did not converge")))
 end
 
-# The floor `τ_F = PRFO_FORCE_FACTOR eps(T)` (Ha/bohr) of a gradient component in the eigenbasis: a component
-# at most this is rounding of a component that is zero. The gradient of an SCF evaluator sums terms of
-# order 1 Ha/bohr (nuclear attraction, Pulay and overlap-derivative contributions) that cancel to the net
-# force, so the rounding of a component is a few eps whatever its size, and it does not scale with `‖F‖`;
-# it does not scale with the SCF tolerance either, because a symmetric density keeps the symmetry to
-# rounding. Measured on C2v water with the input-path RHF gradient at the default SCF tolerance (O–H 1.2 Å,
-# 104.5°; STO-3G and 6-31G, 1 and 4 workers), the components that C2v makes zero were at most 6 eps
-# (STO-3G) and 13 eps (6-31G) in Float64; on symmetric quartic models at most 0.87 eps (Float64) and
-# 0.22 eps (Float32), and 0.04 eps on H3 UHF/STO-3G at collinear geometries. The factor leaves a margin
-# of 2.5 over the largest.
-const PRFO_FORCE_FACTOR = 32
-
-_force_floor(::Type{T}) where {T} = PRFO_FORCE_FACTOR * eps(T)
-
 """
-    prfo_step!(h, ws::PRFOWorkspace, b, V, g, followed, trust; kick = false) -> (h, predicted)
+    prfo_step!(h, ws::PRFOWorkspace, b, V, g, followed, trust; kick = false, force_floor = 0, tau = 0) -> (h, predicted)
 
 The partitioned rational-function step in the eigenbasis of a Hessian with eigenvalues `b` and
 eigenvectors `V` (columns), for the gradient `g` and the followed mode `followed`, scaled to the
@@ -88,13 +74,17 @@ length `trust` when longer (the kick component included, so the direction of the
 the shift `λ_p = (b_p + √(b_p² + 4F_p²))/2` (evaluated without cancellation) and the step
 `F_p⁻¹ λ_p`, equal to `−F_p / (b_p − λ_p)`; the other modes are minimized with the shift `λ_n`, the
 lowest eigenvalue of their bordered matrix, and the steps `−F_i / (b_i − λ_n)`, with `b_i − λ_n` formed from the offset of `λ_n` below the lowest minimized eigenvalue so that `λ_n` close to a pole keeps its accuracy. The shifts are left
-in `ws.shifts`. When `|F_p| ≤ τ_F = 32 eps(T)` (the rounding level, in Ha/bohr, of a
-component that the gradient does not have) the followed mode takes no step, except with `kick = true`, where the step is
-`+trust` along the followed eigenvector with its largest-magnitude component positive. `predicted` is the change `Fᵀc + ½ Σ b_i c_i²` of the quadratic model, with `c` the step in
+in `ws.shifts`. When `b_p ≥ -tau` and `|F_p| ≤ force_floor` the component counts as zero: the followed
+mode takes no step (the other modes still do), except with `kick = true`, where the step is `+trust` along the
+followed eigenvector with its largest-magnitude component positive. With `b_p < -tau`, or `force_floor` at its
+default of zero and `F_p` not zero, the step along the followed mode is the formula above however small `F_p` is.
+An SCF gradient carries asymmetry of the order of its convergence error, so a caller passes the gradient
+threshold of its optimizer as `force_floor`: a component that counts as converged carries no direction, and
+`b_p / F_p` would turn it into a full step of the sign of the noise. `predicted` is the change `Fᵀc + ½ Σ b_i c_i²` of the quadratic model, with `c` the step in
 the eigenbasis. Throws a `DimensionMismatch` for arrays that do not match `ws` and an `ArgumentError`
 for `followed` outside `1:length(b)`, a `trust` that is not positive or a gradient or eigenvectors that are not finite.
 """
-function prfo_step!(h, ws::PRFOWorkspace{T}, b, V, g, followed::Int, trust; kick::Bool = false) where {T}
+function prfo_step!(h, ws::PRFOWorkspace{T}, b, V, g, followed::Int, trust; kick::Bool = false, force_floor = zero(T), tau = zero(T)) where {T}
     Base.require_one_based_indexing(h, b, V, g)
     n = length(ws.b)
     (length(h) == n && length(b) == n && length(g) == n && size(V) == (n, n)) ||
@@ -114,7 +104,8 @@ function prfo_step!(h, ws::PRFOWorkspace{T}, b, V, g, followed::Int, trust; kick
     p = followed
     Fp, bp = F[p], b[p]
     λp = zero(T)
-    active = abs(Fp) > _force_floor(T)
+    zeroed = bp >= -convert(T, tau) && abs(Fp) <= convert(T, force_floor)
+    active = !zeroed && !iszero(Fp)
     if active
         r = sqrt(bp^2 + 4 * Fp^2)
         λp = bp >= 0 ? (bp + r) / 2 : 2 * Fp^2 / (r - bp)

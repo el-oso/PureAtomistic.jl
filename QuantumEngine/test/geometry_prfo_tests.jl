@@ -7,10 +7,10 @@
     using QuantumEngine.Geometry: PRFOWorkspace, prfo_step!
 
     # The step and the shifts for the eigenpairs `b`, `V` and the gradient `g`, following mode `p`.
-    function step(b, V, g, p, trust; kick = false)
+    function step(b, V, g, p, trust; kick = false, force_floor = 0, tau = 0)
         T = eltype(b)
         ws = PRFOWorkspace{T}(length(b))
-        h, predicted = prfo_step!(zeros(T, length(b)), ws, b, V, g, p, trust; kick)
+        h, predicted = prfo_step!(zeros(T, length(b)), ws, b, V, g, p, trust; kick, force_floor, tau)
         return h, predicted, ws
     end
 
@@ -165,18 +165,28 @@ end
         h, predicted, = PRFOCheck.step(T[-1, 2, 3], V, zeros(T, 3), 1, T(0.25))
         @test iszero(h) && iszero(predicted)
         @test iszero(PRFOCheck.step(T[-2, -1, 3], V, zeros(T, 3), 1, T(0.25))[1])
-        # The floor of the followed component: 2 eps is rounding (no step, or the kick), 128 eps is a component that
-        # the rational-function step follows. A rounding component of either sign gives the same step, with or without
-        # the kick, so the sign of the noise cannot decide the direction of a full trust step.
+        # The force floor: a followed component of either sign within it counts as zero when `b_p ≥ -tau`, so the
+        # followed mode takes no step and the other modes still do, with or without the kick; the sign of the noise
+        # cannot decide the direction of a full trust step. A component above the floor follows the formula, and
+        # so does any component of a followed mode with `b_p < -tau`.
         I3 = Matrix{T}(PRFOCheck.I, 3, 3)
-        low = T[2 * eps(T), 1, 0]
-        @test iszero(PRFOCheck.step(T[-1, 2, 3], I3, low, 1, T(0.25))[1][1])
-        @test PRFOCheck.step(T[-1, 2, 3], I3, low, 1, T(0.25); kick = true)[1][1] > T(0.01)
-        high = T[128 * eps(T), 1, 0]
-        @test PRFOCheck.step(T[-1, 2, 3], I3, high, 1, T(0.25))[1][1] > 0
-        for kick in (false, true), f in (T(2) * eps(T), T(30) * eps(T))
-            @test PRFOCheck.step(T[-1, 2, 3], I3, T[f, 0.5, 0], 1, T(0.25); kick)[1] == PRFOCheck.step(T[-1, 2, 3], I3, T[-f, 0.5, 0], 1, T(0.25); kick)[1]
+        ff, tau = T(1.0e-3), T(1.0e-6)
+        for kick in (false, true), f in (T(1.0e-7), T(0.9) * ff)
+            hp = PRFOCheck.step(T[2, 2, 3], I3, T[f, 0.5, 0], 1, T(0.25); kick, force_floor = ff, tau)[1]
+            hm = PRFOCheck.step(T[2, 2, 3], I3, T[-f, 0.5, 0], 1, T(0.25); kick, force_floor = ff, tau)[1]
+            @test hp == hm
+            @test kick ? hp[1] > 0 : iszero(hp[1])
+            @test hp[2] < 0
         end
+        hp = PRFOCheck.step(T[2, 2, 3], I3, T[2 * ff, 0.5, 0], 1, T(0.25); force_floor = ff, tau)[1]
+        hm = PRFOCheck.step(T[2, 2, 3], I3, T[-2 * ff, 0.5, 0], 1, T(0.25); force_floor = ff, tau)[1]
+        @test hp[1] > 0 && hm[1] < 0
+        @test abs(hp[1]) > T(0.01)
+        # A followed mode with a negative curvature takes the formula's step however small the component is.
+        h = PRFOCheck.step(T[-1, 2, 3], I3, T[T(1.0e-7), 0, 0], 1, T(0.25); force_floor = ff, tau)[1]
+        @test h[1] ≈ T(1.0e-7) rtol = 4 * eps(T)^T(0.5)
+        # A curvature within `tau` of zero is not negative.
+        @test iszero(PRFOCheck.step(T[-T(1.0e-8), 2, 3], I3, T[T(1.0e-7), 0, 0], 1, T(0.25); force_floor = ff, tau)[1])
         # The kick component and the minimized components are scaled together to the trust radius: the minimized
         # shift of mode 2 is `λ = 1 - √1.25`, its step `-F/(b - λ)` against the kick `+trust`.
         h, = PRFOCheck.step(T[1, 2, 3], I3, T[0, 0.5, 0], 1, T(0.25); kick = true)

@@ -226,8 +226,8 @@ end
 
 # One P-RFO step from the current geometry: the step, the constraints restored, the new geometry in
 # `Xn` and the step in `s`. Returns the step length and the predicted energy change.
-function _saddle_step!(run::_SaddleRun{T}, b, V, Z, p::Int, kick::Bool) where {T}
-    h, predicted = prfo_step!(run.hz, run.pws, b, V, run.gz, p, run.trust; kick)
+function _saddle_step!(run::_SaddleRun{T}, b, V, Z, p::Int, kick::Bool, tau::T, force_floor::T) where {T}
+    h, predicted = prfo_step!(run.hz, run.pws, b, V, run.gz, p, run.trust; kick, force_floor, tau)
     steplen = zero(T)
     for x in h
         steplen = hypot(steplen, x)
@@ -290,10 +290,12 @@ The search stops when `converged(options, state)` holds on the gradient in the r
 `require_all = false` the oracle's `‖g‖ < grad_tol`) **and** the reduced Hessian has exactly one
 eigenvalue below `−τ`, `τ = 4 eps(T) max|b|`, under every `hessian` and `require_all`. With
 `hessian = :exact`, a converged gradient at a point of index zero whose component along the followed
-mode is at rounding level takes a step of the trust radius uphill along that mode (the kick). A
+mode is within `options.grad_tol` takes a step of the trust radius uphill along that mode (the kick). Where the
+followed mode is not negative, a followed component within `options.grad_tol` counts as zero and takes no step, as
+an SCF gradient carries asymmetry of the order of its convergence error; the other modes still step. A
 converged gradient at any other index than one, with no kick taken, ends the search with
 `reason = :wrong_index` and `converged = false`; that needs no kick: index two or more under either
-`hessian`, and index zero under `hessian = :model`. The result has `reason = :max_steps` and
+`hessian`, and index zero under `hessian = :model`. With `require_all = false` an energy-only stop at an index other than one is not a transition state, so the search keeps stepping until the gradient test holds or `max_steps` is reached. The result has `reason = :max_steps` and
 `converged = false` when `options.max_steps` steps do not suffice. An error raised while taking a step,
 the evaluator's among them, stops the run as an [`OptimizationStepError`](@ref) naming the step. With `log` an `IO`, one
 [`write_opt_line`](@ref) per point, and with `trajectory` an `IO`, one [`write_trajectory_frame`](@ref).
@@ -372,7 +374,7 @@ function saddle_point(
         push!(energies, run.E)
         push!(gnorms, sqrt(sum(abs2, run.Gp)))
         _report(log, trajectory, tmol, state, gnorms[end])
-        # The followed component of the gradient and its rounding floor, formed as `prfo_step!` forms them.
+        # The followed component of the gradient, formed as `prfo_step!` forms it.
         nz = length(b)
         for i in 1:nz
             f = zero(T)
@@ -384,15 +386,18 @@ function saddle_point(
         kick = false
         if converged(options, state)
             nneg == 1 && (reason = :converged; break)
-            # Only an exact Hessian has an index that can be wrong by the model: a gradient at rounding level
-            # along the followed mode of an index-zero point is climbed by the kick; every other converged
-            # gradient without index one ends the search.
-            kick = hessian === :exact && nneg == 0 && abs(run.wz[p]) <= _force_floor(T)
-            kick || (reason = :wrong_index; break)
+            # The index is judged only where the gradient itself has converged, not where only the energy
+            # change is small. Only an exact Hessian has an index that can be wrong by the model: a followed
+            # component within the gradient threshold of an index-zero point is climbed by the kick; every
+            # other converged gradient without index one ends the search.
+            if _gradient_met(options, state)
+                kick = hessian === :exact && nneg == 0 && abs(run.wz[p]) <= options.grad_tol
+                kick || (reason = :wrong_index; break)
+            end
         end
         state.step > options.max_steps && break
         En = try
-            steplen, predicted = _saddle_step!(run, b, V, Z, p, kick)
+            steplen, predicted = _saddle_step!(run, b, V, Z, p, kick, τ, options.grad_tol)
             _place_atoms!(tmol, run.Xn)
             En, Gn = _saddle_evaluate(evaluator, tmol, n)
             _saddle_accept!(run, En, Gn, steplen, predicted)
