@@ -27,11 +27,17 @@ evaluation.
 """
 hessian(evaluator, mol::Molecule) = _hessian(evaluator, mol, Val(AD_CHUNK))
 
-function _hessian(evaluator, mol::Molecule{T}, ::Val{C}) where {T, C}
-    atoms = mol.atoms
-    for (c, i) in enumerate(eachindex(atoms))
-        atoms[i].ghost && throw(ArgumentError(@msg("vibrations: atom $(c) is a ghost; the Hessian has no ghost atoms")))
+# Ghost atoms have basis functions but no mass and no nuclear motion.
+function _check_no_ghosts(mol::Molecule)
+    for (c, a) in enumerate(mol.atoms)
+        a.ghost && throw(ArgumentError(@msg("vibrations: atom $(c) is a ghost; the Hessian has no ghost atoms")))
     end
+    return nothing
+end
+
+function _hessian(evaluator, mol::Molecule{T}, ::Val{C}) where {T, C}
+    _check_no_ghosts(mol)
+    atoms = mol.atoms
     natom = length(atoms)
     n = 3natom
     S = Taylor{C, 1, (1 << C) - 1, T, C + 1}

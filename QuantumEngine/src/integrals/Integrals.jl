@@ -96,6 +96,9 @@ export PotentialDerivativeWorkspace, potential_derivative!, potential_fock_deriv
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 
+# The most workers of `ERIHessianWorkspace` and of the second derivatives of the electrostatic potential.
+public _HESS_CHUNKS
+
 # A policy checks concrete signatures at load; these are the instantiations of the generic `!`
 # functions it checks.
 @strict_function signatures = [(Vector{Float64}, Int, Float64), (Vector{Float32}, Int, Float32)] boys!

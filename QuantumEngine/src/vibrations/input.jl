@@ -188,6 +188,7 @@ function _frequency_geometry(ev, inp::Input.InputFile, mol::Molecule{Float64}, l
 end
 
 function _frequency_run(ev, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+    _check_scf_hessian(ev, mol)
     optfreq = inp.run_mode === Input.OptFreq
     at = optfreq ? open(log -> _frequency_geometry(ev, inp, mol, log), logfile, "w") : mol
     ev.options = _frequency_options(ev.options, inp.conv_tol_density)

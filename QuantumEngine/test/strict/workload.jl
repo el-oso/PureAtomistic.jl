@@ -3200,8 +3200,8 @@ function workload_geometry(io, water)
     return nothing
 end
 
-# The SCF Hessian of H2 (restricted) and H3 (unrestricted), HF/STO-3G on both exact J/K paths, and the
-# error of a method whose Hessian is not built. A function of its own, so that each call compiles for
+# The SCF Hessian of H2 (restricted) and H3 (unrestricted), HF/STO-3G on every J/K path, and the
+# error of a functional whose Hessian is not built. A function of its own, so that each call compiles for
 # concrete argument types.
 function scf_hessian_run(::Type{T}) where {T}
     SCFm = QuantumEngine.SCF
@@ -3214,20 +3214,17 @@ function scf_hessian_run(::Type{T}) where {T}
         Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(path), "sto-3g"; scf_options = o), mol; response_tol = tol)
     end
     Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(SCFm.PackedJK()), "sto-3g"; scf_options = o), h2; response_tol = tol, dipole = false)
+    # The fitted paths in Float64 only, which bounds the memory and the compile time of the workload.
+    if T === Float64
+        for path in (SCFm.RIJ, SCFm.RIJK, SCFm.RIK), mol in (h2, h3)
+            jk = path(build_basis(mol, "def2-universal-jkfit", T))
+            Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(jk), "sto-3g"; scf_options = o), mol; response_tol = tol)
+        end
+    end
     try
-        Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(SCFm.RIJK(build_basis(h2, "sto-3g", T))), "sto-3g"; scf_options = o), h2)
+        Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:b2plyp), T), SCFm.PackedJK()), "sto-3g"; scf_options = o), h2)
     catch e
         e isa QuantumEngine.Errors.NotImplemented || rethrow()
-    end
-    for m in (
-            SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:lda), T), SCFm.RIJ(build_basis(h2, "sto-3g", T))),
-            SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:b2plyp), T), SCFm.PackedJK()),
-        )
-        try
-            Vb.hessian(QuantumEngine.Gradients.Evaluator(m, "sto-3g"; scf_options = o), h2)
-        catch e
-            e isa QuantumEngine.Errors.NotImplemented || rethrow()
-        end
     end
     for name in (:lda, :pbe0, :tpss)
         ks = SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(name), T), SCFm.PackedJK())

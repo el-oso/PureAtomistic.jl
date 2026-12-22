@@ -3500,17 +3500,31 @@ replace = "R * (log(q * T(moments[3]) / σ) + 1), T(3) / 2 * R * temperature"
 expect = "water rhf: oracle thermochemistry"
 
 [[mutation]]
-name = "scf-hessian-offset-atoms-accepted"
+name = "scf-hessian-offset-atoms-kept"
 file = "src/vibrations/scf.jl"
-find = "Base.require_one_based_indexing(mol.atoms)"
-replace = "nothing"
+find = "_vector_atoms(mol::Molecule) = Molecule(collect(mol.atoms); mol.charge, mol.multiplicity, mol.point_charges)"
+replace = "_vector_atoms(mol::Molecule) = mol"
 expect = "scf hessian: generic"
 
 [[mutation]]
-name = "scf-hessian-hartree-fock-ri-accepted"
+name = "scf-hessian-fitted-coulomb-dropped"
 file = "src/vibrations/scf.jl"
-find = "_check_scf_hessian(m::HartreeFock) = _refuse_scf_hessian(_jk_label(m.jk, \"HartreeFock\"))"
-replace = "_check_scf_hessian(m::HartreeFock) = nothing"
+find = "ws, Co; coulomb = fj, exx = fx)"
+replace = "ws, Co; coulomb = zero(T), exx = fx)"
+expect = "scf hessian: rhf water rijk fd"
+
+[[mutation]]
+name = "scf-hessian-fitted-exchange-twice"
+file = "src/vibrations/scf.jl"
+find = "densities; coulomb = cj, exx = cx, coords = xs)"
+replace = "densities; coulomb = cj, exx = ax, coords = xs)"
+expect = "scf hessian: rhf water rik fd"
+
+[[mutation]]
+name = "scf-hessian-ghost-accepted"
+file = "src/vibrations/scf.jl"
+find = "return _check_no_ghosts(mol)"
+replace = "return nothing"
 expect = "scf hessian: failures"
 
 [[mutation]]

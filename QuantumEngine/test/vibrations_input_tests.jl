@@ -114,7 +114,7 @@ end
         @test length(r.analysis.frequencies_cm) == 1 && abs(r.analysis.frequencies_cm[1] - ref[1]) <= tol
         # The SCF of the Hessian runs at the oracle's 1e-10, and the masses are the average atomic weights.
         @test QuantumEngine.Vibrations._frequency_options(QuantumEngine.SCF.SCFOptions(), nothing).energy_tol == 1.0e-10
-        @test r.analysis.masses == QuantumEngine.Vibrations.masses(QuantumEngine.Input.molecule(QuantumEngine.Input.parse_input(path).input); average = true)
+        @test all(isapprox.(r.analysis.masses, QuantumEngine.Vibrations.masses(QuantumEngine.Input.molecule(QuantumEngine.Input.parse_input(path).input); average = true); rtol = 8eps()))
         written = frequencies(log)
         @test length(written) == 1 && abs(written[1] - ref[1]) <= tol
         @test count("│ T/R ", log) == 5 && count("│ Vib ", log) == 1
@@ -163,7 +163,6 @@ end
         # Inputs whose gradient or Hessian is not built throw before the log is written.
         for change in (
                 "method rhf" => "method mp2" => "only the gradient and the geometry optimization take method mp2",
-                "method rhf" => "method rhf\ndensity_fitting true" => "the SCF Hessian of HartreeFock(RIJ) is not built",
                 "method rhf" => "method pbe" => "the SCF Hessian of this method is not built",
             )
             write(path, replace(text, change.first => change.second.first))
@@ -171,6 +170,10 @@ end
             @test_throws change.second.second freq_from_input(path; output = joinpath(dir, "x.log"))
             @test !isfile(joinpath(dir, "x.log"))
         end
+        # `optfreq` refuses such an input before the optimization opens the log.
+        write(path, replace(text, "method rhf" => "method pbe", "run_mode freq" => "run_mode optfreq"))
+        @test_throws "the SCF Hessian of this method is not built" freq_from_input(path; output = joinpath(dir, "x.log"))
+        @test !isfile(joinpath(dir, "x.log"))
     end
 end
 

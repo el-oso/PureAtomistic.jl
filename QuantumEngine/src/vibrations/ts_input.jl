@@ -51,7 +51,7 @@ function ts_from_input(
     mem = Int(memory_limit_bytes)
     return _with_input_evaluator(inp, Int(nworkers), mem, _ts_newton_below(inp)) do make
         ev = make()
-        hessian === :exact && _check_scf_hessian(ev.method)
+        hessian === :exact && _check_scf_hessian(ev, mol)
         open(logfile, "w") do log
             open(trajectory, "w") do traj
                 saddle_point(ev, _exact_hessian_of(ev), mol; hessian, constraints, options = opts, log, trajectory = traj, memory_limit_bytes = mem)
@@ -91,7 +91,7 @@ function irc_from_input(
     mol = Input.molecule(inp)
     res = _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), _ts_newton_below(inp)) do make
         ev = make()
-        hessian === :exact && _check_scf_hessian(ev.method)
+        hessian === :exact && _check_scf_hessian(ev, mol)
         irc(
             ev, _exact_hessian_of(ev), mol; rule, hessian, step = inp.irc_step_size, max_points = inp.irc_max_points,
             direction = _irc_direction(inp.irc_direction), branch_evaluator = make,

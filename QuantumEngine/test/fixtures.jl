@@ -143,6 +143,17 @@
     h3_product() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 4.0, 5.4)]; multiplicity = 2)
 
     """
+        nh2_radical() -> Molecule{Float64}
+
+    The NH₂ radical, a doublet (X ²B₁, not degenerate). The coordinates are test values near its equilibrium, not an
+    optimized structure.
+    """
+    nh2_radical() = Molecule(
+        [Atom("N", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.806, 0.6] .* ANGSTROM_TO_BOHR), Atom("H", [0.0, -0.806, 0.6] .* ANGSTROM_TO_BOHR)];
+        multiplicity = 2,
+    )
+
+    """
         h3_ts_guess() -> Molecule{Float64}
 
     The climbing image of the oracle's `h3_neb_sto3g` band (`test/oracle/captured/h3_neb_sto3g.neb.xyz`,

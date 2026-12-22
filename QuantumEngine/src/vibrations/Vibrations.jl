@@ -22,8 +22,8 @@ using ..Units: Units
 using ..Errors: NotImplemented, SCFNotConverged
 using ..Basis: BasisSet, build_basis
 using ..Integrals: Integrals, MDEngine, HessianWorkspace, ERIHessianWorkspace, eri_hessian_contract!, one_electron_hessian_contract!,
-    nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!
-using ..SCF: AbstractMethod, WithSolvation, HartreeFock, PackedJK, DirectJK, RIJ, RIK, RIJK, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
+    RIHessianWorkspace, ri_hessian_contract!, nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!
+using ..SCF: AbstractMethod, WithSolvation, HartreeFock, RIJ, RIK, RIJK, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
     resume_scf, DefaultGuess, ResponseWorkspace, response_rhs!, solve_response!, perturbed_density!, energy_weighted_derivative!
 using ..SCF: KohnSham, HFBuilder, RIBuilder, KSBuilder, SolvationBuilder, XCTerm, exact_exchange
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2

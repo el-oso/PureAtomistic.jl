@@ -279,6 +279,7 @@ items = [
     "scf restart: water trajectory",
     "h2 rhf: one mode",
     "scf hessian: failures",
+    "scf hessian: fitted h2",
     "scf hessian: generic",
     "scf hessian: h2 smoke",
     "scf hessian: workers",

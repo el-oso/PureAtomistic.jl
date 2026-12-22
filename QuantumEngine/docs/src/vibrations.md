@@ -16,6 +16,11 @@ thermochemistry and infrared intensities.
   when the smallest moment is at most `linear_tol` times the largest; with `linear_tol = sqrt(eps(T))`
   a rotated linear molecule in `Float32` is still linear. A single atom has all
   moments zero and no rotation.
+- The Hessian with fitted exchange (`RIJK`, `RIK`) leaves out, as the gradient does, the derivative of the metric's
+  eigenvectors that the fit discards (`RI_RELATIVE_CUTOFF`): on water RHF/STO-3G this is 2.3e-8 Ha/bohr² and at most
+  4e-5 cm⁻¹ in a frequency at a cutoff of 1e-7, and at the default 1e-10, where
+  rounding hides it, the two together reach 1.1e-6 Ha/bohr², 1.1e-3 cm⁻¹ and 2.9e-8 e in the polar tensor; the fit
+  itself moves the frequencies by 0.02 to 0.19 cm⁻¹.
 - Every error of the module starts with `vibrations:`.
 
 ## The oracle's vibrations code
@@ -47,7 +52,7 @@ numbers are of that commit.
 | `vibrations/thermo.rs:90-91` | A mode with `x = hν/kT ≥ 50` is dropped from `S_vib` and `U_vib` | Deviates: `expm1` and `log1p`, no cut (at `x = 50` a dropped term is about 1e-20 R in `S_vib` and 1e-20 RT in `U_vib`) |
 | `vibrations/thermo.rs:98-111` | `S_elec = R ln(2S+1)`; `U = E + ZPE + U_thermal`; `H = U + RT`; `G = H − TS` | Ported |
 | `vibrations/thermo.rs:156-185` | Moments of inertia in kg m² from the standard atomic weights | Ported (`principal_moments`, amu bohr²) |
-| `spectroscopy/ir.rs:39-64` | `dμ/dQ` by central differences along the mass-weighted mode, `δ = 0.01`, two SCFs per mode at the user's convergence from the default guess | Deviates: `dμ/dQ` from the polar tensor of the Hessian computation (`hessian` returns it, for a generic evaluator and for Hartree–Fock on `PackedJK` or `DirectJK` by the SCF route) |
+| `spectroscopy/ir.rs:39-64` | `dμ/dQ` by central differences along the mass-weighted mode, `δ = 0.01`, two SCFs per mode at the user's convergence from the default guess | Deviates: `dμ/dQ` from the polar tensor of the Hessian computation (`hessian` returns it, for a generic evaluator and, by the SCF route, for Hartree–Fock and Kohn–Sham) |
 | `spectroscopy/ir.rs:45` | Modes below 50 cm⁻¹, imaginary ones included, get intensity 0 | Deviates: every mode gets its intensity |
 | `spectroscopy/ir.rs:71-72` | `I = 974.8801 |dμ/dQ|²` km/mol | Ported with `IR_KM_PER_MOL = 974.8801118` from CODATA 2018 (1.2e-8 relative) |
 | `spectroscopy/dipole.rs:139-166` | `μ = Σ Z_a R_a − tr(P r)`, origin at the coordinate origin | Ported (`SCF.dipole_moment`) |

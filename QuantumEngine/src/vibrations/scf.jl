@@ -14,7 +14,8 @@ builds them, and the SCF runs from the default guess with `ev.options`. With `P`
 
 where the second derivatives at fixed densities come from `nuclear_repulsion_hessian!`,
 `one_electron_hessian_contract!`, `eri_hessian_contract!` (with the exact-exchange fraction of the
-method) and, for Kohn–Sham, `xc_hessian_fixed!` on the SCF's grid, `F_σ^x = h^x + G_σ^x + V_xc,σ^x`
+method; `ri_hessian_contract!` for the density-fitted J or K of `RIJ`, `RIK` and `RIJK`) and, for Kohn–Sham,
+`xc_hessian_fixed!` on the SCF's grid, `F_σ^x = h^x + G_σ^x + V_xc,σ^x`
 from `perturbed_one_electron!`, `fock_derivative!` and `xc_potential_derivative!`, and the density and energy-weighted density
 derivatives `P_σ^y`, `W_σ^y` from the coupled-perturbed equations of `SCF` solved to the relative
 residual `response_tol`, in at most `response_maxiter` iterations. Every derivative of an integral is by automatic differentiation (PureTaylor
@@ -45,20 +46,25 @@ keeps its threads while open; so the workers of the call ([`run_workers`](@ref Q
 `ev.nworkers`) are split between them (`w` above being the perturbed
 matrices' share), and together they hold one thread fewer than there are workers, besides the calling one.
 
-An `OffsetVector` of atoms throws an `ArgumentError`. Throws `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham on `PackedJK` or
-`DirectJK` and for a functional with a PT2 term (a double hybrid), and
-`SCFNotConverged` when the SCF or the response does not converge.
+The atoms are counted from 1 in their order, whatever the axes of `mol.atoms`, in every returned array.
+
+Throws, before the SCF, `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham and for a functional with
+a PT2 term (a double hybrid), and an `ArgumentError` for a ghost atom, for smeared occupations and for a density-fitted
+method whose three-center integrals exceed `ev.memory_limit_bytes`; and `SCFNotConverged` when the SCF or the response does not converge.
 """
 function hessian(ev::Evaluator{T}, mol::Molecule; response_tol::Real = 1.0e-8, response_maxiter::Int = 50, dipole::Bool = true) where {T}
-    H, E, G, apt, worst, its = _hessian_parts(ev, mol, response_tol, response_maxiter, dipole)
+    H, E, G, apt, worst, its = _hessian_parts(ev, _vector_atoms(mol), response_tol, response_maxiter, dipole)
     return HessianResult{T}(Symmetric((H .+ H') ./ 2), E, G, apt, worst, its, :scf)
 end
+
+# `mol` with its atoms in a `Vector`, in their order: the gradient and the integral derivatives count atoms from 1.
+_vector_atoms(mol::Molecule{T, Vector{Atom{T}}}) where {T} = mol
+_vector_atoms(mol::Molecule) = Molecule(collect(mol.atoms); mol.charge, mol.multiplicity, mol.point_charges)
 
 # The Hessian before symmetrization, with the energy, gradient, polar tensor, response residual
 # and iteration count.
 function _hessian_parts(limited::Evaluator{T}, mol::Molecule, response_tol::Real, response_maxiter::Int, dipole::Bool) where {T}
-    Base.require_one_based_indexing(mol.atoms)
-    _check_scf_hessian(limited.method)
+    _check_scf_hessian(limited, mol)
     bs = build_basis(mol, limited.basis, T)
     method = _method_for(limited.method, mol, limited.aux, T)
     ev = _with_workers(limited, run_workers(method, bs, limited.nworkers))
@@ -76,6 +82,7 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
     # The SCF's workers stop before the Hessian's workspaces start theirs; the response reads only
     # the builder's integrals and matrices.
     scf = try
+        _check_fitted(_jk_builder(st.builder))
         resume_scf(st)
     finally
         close(st)
@@ -83,25 +90,26 @@ function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T
     return _scf_hessian(ev, mol, bs, st.builder, scf, tol, maxiter, dipole)
 end
 
-_check_scf_hessian(::HartreeFock{<:Union{PackedJK, DirectJK}}) = nothing
+_check_scf_hessian(::HartreeFock) = nothing
 _check_scf_hessian(m::WithSolvation) = _check_scf_hessian(m.method)
-function _check_scf_hessian(m::KohnSham{<:XCSpec, <:Union{PackedJK, DirectJK}})
+function _check_scf_hessian(m::KohnSham)
     c = pt2(m.spec)
     (iszero(c[1]) && iszero(c[2])) || throw(
         NotImplemented("10 §10b double-hybrid Hessian", @msg("vibrations: the functional $(m.spec.name) has a PT2 term; the double-hybrid Hessian is not built"))
     )
     return nothing
 end
-# The methods without an SCF Hessian, each named by a fixed string.
-_check_scf_hessian(m::HartreeFock) = _refuse_scf_hessian(_jk_label(m.jk, "HartreeFock"))
-_check_scf_hessian(m::KohnSham) = _refuse_scf_hessian(_jk_label(m.jk, "KohnSham"))
-_check_scf_hessian(::AbstractMethod) = _refuse_scf_hessian("this method")
-_jk_label(::RIJ, m::String) = m * "(RIJ)"
-_jk_label(::RIK, m::String) = m * "(RIK)"
-_jk_label(::RIJK, m::String) = m * "(RIJK)"
-_refuse_scf_hessian(label::String) = throw(
-    NotImplemented("08-hessian §scf", @msg("vibrations: the SCF Hessian of $(label) is not built; Hartree–Fock and Kohn–Sham on PackedJK or DirectJK are"))
+_check_scf_hessian(::AbstractMethod) = throw(
+    NotImplemented("08-hessian §scf", "vibrations: the SCF Hessian of this method is not built; those of Hartree–Fock and Kohn–Sham are")
 )
+
+# Whether the method and its SCF give a Hessian at `mol`, checked before any of it runs.
+function _check_scf_hessian(ev::Evaluator, mol::Molecule)
+    _check_scf_hessian(ev.method)
+    ev.options.smearing === :none ||
+        throw(ArgumentError(@msg("vibrations: the Hessian needs whole occupations, the SCF options ask for the smearing $(string(ev.options.smearing))")))
+    return _check_no_ghosts(mol)
+end
 
 function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder, scf::SCFResult{R, N, T}, tol::T, maxiter::Int, dipole::Bool) where {T, R, N}
     n3 = 3length(mol.atoms)
@@ -112,12 +120,17 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     one_electron_hessian_contract!(H, HessianWorkspace(bs), bs, mol, P, _weighted_total(scf))
     ax = exact_exchange(builder)
     eng = MDEngine(bs)
-    hws = ERIHessianWorkspace(eng; nworkers = ev.nworkers)
-    try
-        eri_hessian_contract!(H, hws, eng, scf.density; exx = ax)
-    finally
-        close(hws)
+    jk = _jk_builder(builder)
+    cj, cx = _exact_share(jk, ax)
+    if !(iszero(cj) && iszero(cx))
+        hws = ERIHessianWorkspace(eng; nworkers = min(ev.nworkers, Integrals._HESS_CHUNKS))
+        try
+            eri_hessian_contract!(H, hws, eng, scf.density; coulomb = cj, exx = cx)
+        finally
+            close(hws)
+        end
     end
+    _add_fitted_hessian!(H, jk, scf, ax, ev.memory_limit_bytes)
     continuum, wc = _response_continuum(builder, n3, ev.nworkers, ev.memory_limit_bytes)
     try
         return _response_hessian(H, ev, mol, bs, continuum, scf, eng, tol, maxiter, dipole, E, G, ev.nworkers + 1 - wc)
@@ -125,6 +138,52 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
         _close_continuum(continuum)
     end
 end
+
+# The builder of the J and K matrices inside a Fock builder.
+_jk_builder(b::Union{HFBuilder, RIBuilder}) = b
+_jk_builder(b::KSBuilder) = b.hf
+_jk_builder(b::SolvationBuilder) = _jk_builder(b.inner)
+
+# The factors `(c_J, c_K)` of the four-center Coulomb and exchange terms of a J/K path with the exact-exchange
+# fraction `ax`; the density-fitted terms take the rest, `(1 − c_J, ax − c_K)`.
+_exact_share(::HFBuilder, ax::T) where {T} = (one(T), ax)
+_exact_share(::RIBuilder{<:Any, <:RIJ}, ax::T) where {T} = (zero(T), ax)
+_exact_share(::RIBuilder{<:Any, <:RIK}, ax::T) where {T} = (one(T), zero(T))
+_exact_share(::RIBuilder{<:Any, <:RIJK}, ax::T) where {T} = (zero(T), zero(T))
+
+# The derivatives of the fitted integrals read the packed three-center integrals.
+_check_fitted(::HFBuilder) = nothing
+_check_fitted(b::RIBuilder) = b.ctx.in_core ? nothing : throw(
+        ArgumentError("vibrations: the Hessian with density fitting needs the three-center integrals in memory; raise memory_limit_bytes")
+    )
+
+# The density-fitted part of the two-electron term at fixed densities, from the occupied orbitals.
+_add_fitted_hessian!(H, ::HFBuilder, scf, ax, memory_limit_bytes::Int) = H
+function _add_fitted_hessian!(H::Matrix{T}, jk::RIBuilder{T}, scf::SCFResult{R, N, T}, ax::T, memory_limit_bytes::Int) where {T, R, N}
+    cj, cx = _exact_share(jk, ax)
+    fj, fx = one(T) - cj, ax - cx
+    (iszero(fj) && iszero(fx)) && return H
+    Co = map((C, occ) -> C[:, findall(>(0), occ)], scf.mo_coefficients, scf.occupations)
+    ws = RIHessianWorkspace(jk.ctx, maximum(C -> size(C, 2), Co); memory_limit_bytes)
+    return ri_hessian_contract!(H, jk.ctx, ws, Co; coulomb = fj, exx = fx)
+end
+
+# `F_σ^x = G_σ^x` at fixed densities, the four-center and the density-fitted parts; `V` is scratch for a path with both.
+function _two_electron_derivative!(F, V, pws, eng, ::HFBuilder, densities, xs, ax)
+    fock_derivative!(F, pws, eng, densities; exx = ax, coords = xs)
+    return F
+end
+function _two_electron_derivative!(F, V, pws, eng, jk::RIBuilder{T}, densities, xs, ax::T) where {T}
+    cj, cx = _exact_share(jk, ax)
+    fock_derivative!(F, pws, jk.ctx, densities; coulomb = one(T) - cj, exx = ax - cx, coords = xs)
+    (iszero(cj) && iszero(cx)) && return F
+    Vx = _leading(V, length(xs))
+    fock_derivative!(Vx, pws, eng, densities; coulomb = cj, exx = cx, coords = xs)
+    _add_slices!(F, Vx)
+    return F
+end
+_ri_context(::HFBuilder) = nothing
+_ri_context(b::RIBuilder) = b.ctx
 
 # The Hessian: `fixed`, its other terms at fixed densities, and those of the solvent, of the exchange-correlation
 # functional and of the response. The pools it holds open together keep `nworkers − 1` threads.
@@ -137,7 +196,8 @@ function _response_hessian(
     nao = bs.nao
     P = _total(scf.density)
     ax = exact_exchange(builder)
-    solvent = _solvation_derivatives(builder, P, nworkers)
+    jk = _jk_builder(builder)
+    solvent = _solvation_derivatives(builder, P, min(nworkers, Integrals._HESS_CHUNKS))
     for sd in solvent
         try
             solvation_hessian!(H, sd, bs, P)
@@ -150,7 +210,7 @@ function _response_hessian(
     xc = _xc_second(src, bs, mol, wx)
     return try
         _add_xc_fixed!(H, xc, scf.density)
-        pws = PerturbedWorkspace(bs, mol; nworkers = wp, memory_limit_bytes = ev.memory_limit_bytes)
+        pws = PerturbedWorkspace(bs, mol; nworkers = wp, memory_limit_bytes = ev.memory_limit_bytes, ri = _ri_context(jk))
         b = pws.block
         rws = try
             ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = wr, xc)
@@ -161,7 +221,7 @@ function _response_hessian(
         try
             apt = dipole ? zeros(T, 3, n3) : zeros(T, 0, 0)
             Dk = dipole ? Integrals.dipole(bs) : ntuple(_ -> zeros(T, 0, 0), 3)
-            nv = isnothing(xc) ? 0 : nao
+            nv = isnothing(xc) && jk isa HFBuilder ? 0 : nao
             By, Bx = _PerturbedBlock{T, N}(nao, b, nv), _PerturbedBlock{T, N}(nao, b, nv)
             Py = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
             Wy = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
@@ -170,7 +230,7 @@ function _response_hessian(
             # of every block `xs`, recomputed for the blocks other than `ys`.
             for ys in _blocks(n3, b)
                 ny = length(ys)
-                _perturbed!(By, pws, eng, bs, mol, scf.density, ys, ax, xc, solvent)
+                _perturbed!(By, pws, eng, jk, bs, mol, scf.density, ys, ax, xc, solvent)
                 Fy, Sy = _leading(By.F, ny), view(By.S, :, :, 1:ny)
                 Pv, Wv = _leading(Py, ny), _leading(Wy, ny)
                 Q = _ov_buffers(scf, ny)
@@ -184,7 +244,7 @@ function _response_hessian(
                 perturbed_density!(Pv, rws, U, Sy)
                 energy_weighted_derivative!(Wv, rws, Pv, Fy)
                 for xs in _blocks(n3, b)
-                    Bxs = xs == ys ? By : _perturbed!(Bx, pws, eng, bs, mol, scf.density, xs, ax, xc, solvent)
+                    Bxs = xs == ys ? By : _perturbed!(Bx, pws, eng, jk, bs, mol, scf.density, xs, ax, xc, solvent)
                     _add_response!(H, Bxs, xs, Pv, Wv, ys)
                 end
                 dipole && _add_apt_density!(apt, Pv, Dk, ys)
@@ -202,8 +262,8 @@ end
 
 # One block of perturbed matrices: the overlap derivatives `S`, the core-Hamiltonian derivatives `h`
 # and, per spin channel, the Fock derivatives `F` at fixed densities (`h` plus the two-electron and
-# exchange-correlation parts); `V` holds the exchange-correlation potential derivatives of Kohn–Sham,
-# `0 × 0 × 0` otherwise.
+# exchange-correlation parts); `V` holds the exchange-correlation potential derivatives of Kohn–Sham and the
+# four-center part of a density-fitted path, `0 × 0 × 0` for Hartree–Fock without fitting.
 struct _PerturbedBlock{T, N}
     S::Array{T, 3}
     h::Array{T, 3}
@@ -227,7 +287,7 @@ _ov_buffers(scf::SCFResult{R, 2, T}, nx::Int) where {R, T} = (_ov(scf, 1, scf.n_
 _ov(scf::SCFResult{R, N, T}, σ::Int, nocc::Int, nx::Int) where {R, N, T} =
     zeros(T, size(scf.mo_coefficients[σ], 2) - nocc, nocc, nx)
 
-function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, bs, mol, densities::NTuple{N}, xs::UnitRange{Int}, ax::T, xc, solvent) where {T, N}
+function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, jk, bs, mol, densities::NTuple{N}, xs::UnitRange{Int}, ax::T, xc, solvent) where {T, N}
     nx = length(xs)
     S, h = view(B.S, :, :, 1:nx), view(B.h, :, :, 1:nx)
     F = _leading(B.F, nx)
@@ -236,7 +296,7 @@ function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, bs, mol, densities::NTu
     for sd in solvent
         solvation_fock_derivative!(h, sd, bs; coords = xs)
     end
-    fock_derivative!(F, pws, eng, densities; exx = ax, coords = xs)
+    _two_electron_derivative!(F, B.V, pws, eng, jk, densities, xs, ax)
     # An explicit loop: a broadcast between two views has an unaliasing copy path, an allocation.
     for Fs in F, k in axes(h, 3), j in axes(h, 2), i in axes(h, 1)
         Fs[i, j, k] += h[i, j, k]
