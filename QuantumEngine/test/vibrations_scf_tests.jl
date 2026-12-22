@@ -223,8 +223,11 @@ end
 end
 
 # With a fitting set, as a run uses it. The rounding of the fitted exchange, amplified by the condition number of the
-# metric, is in the reference and in the tested values, and differs between hosts: |H − R| up to 8.9e-6 Ha/bohr² against
-# 5e-5, |apt − R| 2.9e-8 and 6.6e-9 e on two hosts against 3e-7.
+# metric, is in the reference and in the tested values, and differs between hosts, so the tolerances are stated, not
+# derived. Measured on two hosts: |H − R| 4.4e-6 and 8.9e-6 Ha/bohr² against 5e-5, |apt − R| 2.9e-8 and 6.6e-9 e against
+# 3e-7. Leaving out a derivative of the metric or the response of the fit moves H by 0.047 or more and the polar tensor,
+# where it enters, by 0.027 or more. Another cutoff of the metric (1e-6 to 1e-11) moves the polar tensor by 5.8e-7 to
+# 4.5e-5 and H by at most 1.2e-5: the tolerance of the polar tensor tests the cutoff, that of H does not.
 @testitem "scf hessian: rhf water rijk fitting set fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     using .SCFHessianCheck: check, RIJK, FITTING_SET
     check(Fixtures.water_rhf_sto3g_min(); name = (:hf, RIJK, FITTING_SET), tols = (5.0e-5, 3.0e-7))
