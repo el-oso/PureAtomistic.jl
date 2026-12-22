@@ -10,8 +10,9 @@ the JSON and dictionary readers),
 `Integrals` (molecular integrals: the Boys function `boys!` and `boys`), `DFT` (Kohn–Sham density
 functional theory: the functional registry and the radial and Lebedev quadrature of atomic grids), `SCF` (the self-consistent field: its options,
 references and result types), `Correlation` (correlation energies on a self-consistent field
-result: RI-MP2), `Gradients` (analytic nuclear gradients), `Geometry` (geometry optimization) and
-`Vibrations` (the Hessian, harmonic analysis, thermochemistry and infrared intensities).
+result: RI-MP2), `Gradients` (analytic nuclear gradients), `Geometry` (geometry optimization),
+`Vibrations` (the Hessian, harmonic analysis, thermochemistry and infrared intensities) and `Analysis`
+(the density and its derivatives on grids, and Gaussian cube files).
 """
 module QuantumEngine
 
@@ -30,6 +31,7 @@ include("correlation/Correlation.jl")
 include("gradients/Gradients.jl")
 include("geometry/Geometry.jl")
 include("vibrations/Vibrations.jl")
+include("analysis/Analysis.jl")
 
 using .Errors: QuantumEngineError, InputError, BasisError, SCFNotConverged, SCFCancelled, OptimizationFailed,
     NotImplemented, FunctionalUnavailable, NumericalError, InputWarning
@@ -52,7 +54,7 @@ export BasisSet, build_basis
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export SCFOptions, AbstractReference, RestrictedReference, UnrestrictedReference, SCFResult
 
-public Errors, Units, System, IO, Input, Basis, Integrals, DFT, SCF, Correlation, Gradients, Geometry, Vibrations
+public Errors, Units, System, IO, Input, Basis, Integrals, DFT, SCF, Correlation, Gradients, Geometry, Vibrations, Analysis
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

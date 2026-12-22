@@ -59,7 +59,7 @@ The work proceeds in steps, in this order.
 | 10b double-hybrid gradient | the gradient of double-hybrid functionals | planned |
 | 11 solvation | implicit solvent models | planned |
 | 12 dynamics | molecular dynamics | planned |
-| 13 analysis | wavefunction and density analysis | planned |
+| 13 analysis | wavefunction and density analysis | in progress |
 | 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | planned |
 | 15 plane waves | periodic calculations | deferred |
 | 16 GPU | GPU backends | planned |

@@ -196,9 +196,16 @@ function _merge_batches(batches::Vector{UnitRange{Int}}, max_batch::Int)
     return batches
 end
 
-# The shells whose extent reaches the bounding sphere of the points `lo:hi` of `pts`, with a slack of
-# `sqrt(eps(T))` times the distances compared so that rounding of the sphere never drops a shell.
+# The shells whose extent reaches the bounding sphere of the points `lo:hi` of `pts`.
 function _shell_list(bs::BasisSet{T}, ext::Vector{T}, pts::Matrix{T}, lo::Int, hi::Int) where {T}
+    list = Vector{Int}(undef, length(bs.shells))
+    return list[1:_shell_list!(list, bs, ext, pts, lo, hi)]
+end
+
+# The same shells into the first entries of `list`, which has room for every shell; returns their
+# number. The slack of `sqrt(eps(T))` times the distances compared keeps a shell that rounding of the
+# sphere would drop.
+function _shell_list!(list::Vector{Int}, bs::BasisSet{T}, ext::Vector{T}, pts::Matrix{T}, lo::Int, hi::Int) where {T}
     c1 = (minimum(i -> pts[1, i], lo:hi) + maximum(i -> pts[1, i], lo:hi)) / 2
     c2 = (minimum(i -> pts[2, i], lo:hi) + maximum(i -> pts[2, i], lo:hi)) / 2
     c3 = (minimum(i -> pts[3, i], lo:hi) + maximum(i -> pts[3, i], lo:hi)) / 2
@@ -211,15 +218,18 @@ function _shell_list(bs::BasisSet{T}, ext::Vector{T}, pts::Matrix{T}, lo::Int, h
         r2 = max(r2, dx * dx + dy * dy + dz * dz)
     end
     rad = sqrt(r2)
-    list = Int[]
+    n = 0
     for (s, sh) in enumerate(bs.shells)
         dx = T(sh.center[1]) - c1
         dy = T(sh.center[2]) - c2
         dz = T(sh.center[3]) - c3
         dist = sqrt(dx * dx + dy * dy + dz * dz)
-        dist - rad <= ext[s] + sqrt(eps(T)) * (dist + rad) && push!(list, s)
+        if dist - rad <= ext[s] + sqrt(eps(T)) * (dist + rad)
+            n += 1
+            list[n] = s
+        end
     end
-    return list
+    return n
 end
 
 # The rule of an atom: the one spec, or the entry of a table keyed by the atomic number.

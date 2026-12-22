@@ -483,3 +483,20 @@ end
 # The `StartGuess` of a `SADGuess`.
 _start_guess(g::SADGuess, ref::AbstractReference, ::Type{T}) where {T} =
     StartGuess{nspin(ref), T}(SAD_GUESS, g.charges, g.spins, DensityGuess{nspin(ref), T}[])
+
+"""
+    atomic_densities(mol::Molecule, bs::BasisSet{T}; options = SCFOptions{T}()) -> Vector{Matrix{T}}
+
+For each atom of `mol`, the density matrix of the neutral, spherically averaged free atom in the basis
+functions of `bs` on that atom (`n × n` for its `n` functions, in their order), as [`SADGuess`](@ref)
+prepares it: the diagonal block of the promolecular density. It is `0 × 0` for a ghost atom and for an
+atom without basis functions. Atoms of one element with the same shells share one matrix. `options`
+gives the tolerances of the atomic runs. Throws the errors of [`SADGuess`](@ref) for an element outside
+its configuration table and for a basis too small for the configuration.
+"""
+function atomic_densities(mol::Molecule, bs::BasisSet{T}; options::SCFOptions{T} = SCFOptions{T}()) where {T}
+    guess = SADGuess()
+    _check_guess_atoms(guess, RestrictedReference(), mol)
+    # The atomic runs do not read the molecule's `S^{1/2}`; only the natural orbitals of the guess do.
+    return _prepare_sad(guess, mol, bs, zeros(T, 0, 0), options, boys!, boys!).atoms_P
+end

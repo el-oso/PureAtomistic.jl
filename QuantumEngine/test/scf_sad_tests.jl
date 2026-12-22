@@ -421,7 +421,9 @@ end
 # --check-bounds=yes and 1.05e-5 with --check-bounds=auto (the flags change the compiled code and
 # so its rounding) with a factor of 39 to spare.
 @testitem "sad: float32" setup = [Fixtures, F32SCF, ERIBound, RIRef] begin
-    using QuantumEngine.SCF: SCFState, resume_scf, SCFOptions, RestrictedReference, HartreeFock, DirectJK, SADGuess, SCFResult
+    using QuantumEngine.SCF: SCFState, resume_scf, SCFOptions, RestrictedReference, HartreeFock, DirectJK, SADGuess, SCFResult, atomic_densities
+    using QuantumEngine.Integrals: overlap
+    using LinearAlgebra: tr
     function run(T, o)
         mol = Fixtures.water()
         bs = build_basis(mol, "sto-3g", T)
@@ -434,7 +436,7 @@ end
         return r, st, bs
     end
     r64, st64, bs64 = run(Float64, SCFOptions(energy_tol = 1.0e-10))
-    r32, st32, _ = run(Float32, SCFOptions{Float32}())
+    r32, st32, bs32 = run(Float32, SCFOptions{Float32}())
     @test r32 isa SCFResult{RestrictedReference, 1, Float32}
     mol = Fixtures.water()
     Ps = r64.density
@@ -446,6 +448,12 @@ end
     println("sad: float32 water sto-3g, $(r32.iterations) iterations, |E32 − E64| = $(d), bound $(b), energy_tol $(st32.energy_tol)")
     @test d <= b
     @test d <= Float64(st32.energy_tol)
+    # The free-atom densities have the type of the basis and hold the electrons of their atoms.
+    atoms = atomic_densities(mol, bs32)
+    S = overlap(bs32)
+    @test atoms isa Vector{Matrix{Float32}}
+    @test tr(atoms[1] * S[1:5, 1:5]) ≈ 8 rtol = 100 * eps(Float32)
+    @test tr(atoms[2] * S[6:6, 6:6]) ≈ 1 rtol = 100 * eps(Float32)
 end
 
 # The kernels on index-shifted and view arguments give the results of the matrix calls (`==`): the
@@ -467,4 +475,25 @@ end
     Po, Pαo, Pβo = OffsetArray(zeros(3, 3), 5, -1), OffsetArray(zeros(3, 3), -3, 2), view(zeros(4, 4), 2:4, 1:3)
     @test _sad_assemble!(Po, Pαo, Pβo, args...) === Po
     @test parent(Po) == P && parent(Pαo) == Pα && collect(Pβo) == Pβ
+end
+
+@testitem "sad: free-atom densities" setup = [SADRef, Fixtures] begin
+    using .SADRef
+    using QuantumEngine.SCF: atomic_densities
+    using QuantumEngine.Integrals: overlap
+    using LinearAlgebra: tr
+    # Water with one hydrogen a ghost: one matrix per atom in atom order, an empty one for the ghost.
+    w = Fixtures.water()
+    mol = Molecule([w.atoms[1], w.atoms[2], Atom("H@", w.atoms[3].position)]; multiplicity = 2)
+    bs = build_basis(mol, "6-31g")
+    P = atomic_densities(mol, bs; options = TIGHT)
+    @test size.(P) == [(9, 9), (2, 2), (0, 0)]
+    S = overlap(bs)
+    # Each matrix holds the electrons of its neutral atom.
+    @test tr(P[1] * S[1:9, 1:9]) ≈ 8 rtol = 100 * eps()
+    @test tr(P[2] * S[10:11, 10:11]) ≈ 1 rtol = 100 * eps()
+    # The density of the free atom's own run at the same tolerances.
+    @test maximum(abs, P[1] .- atomic_density("O", "6-31g")[1]) <= 1.0e-9
+    xe = Molecule([Atom("Xe", [0.0, 0, 0])])
+    @test_throws "scf: no ground-state configuration for Z = 54" atomic_densities(xe, build_basis(Fixtures.h2(), "sto-3g"))
 end

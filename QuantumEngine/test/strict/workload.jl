@@ -2883,6 +2883,65 @@ function workload_vibrations(io, water)
     return nothing
 end
 
+# The grids, the density evaluators and the cube files of `Analysis` in Float64 and Float32, with the
+# errors.
+function workload_analysis(io)
+    An = QuantumEngine.Analysis
+    DFTm = QuantumEngine.DFT
+    SCFm = QuantumEngine.SCF
+    for T in (Float64, Float32)
+        mol = Molecule([Atom("H", T[0, 0, -0.7]), Atom("H", T[0, 0, 0.7])])
+        bs = build_basis(mol, "sto-3g", T)
+        o = SCFm.SCFOptions{T}(; max_iterations = 100)
+        hf = SCFm.HartreeFock(SCFm.PackedJK())
+        SCFm.atomic_densities(mol, bs)
+        g = An.cube_grid(mol; resolution = T(2))
+        An.cube_grid(mol, (3, 3, 3))
+        An.CubeGrid(T[0, 0, 0], T[1, 1, 1], (1, 2, 3))
+        An.gridpoint(g, length(g))
+        X = T[0.1 0.5; 0.2 0.0; 0.3 -0.4]
+        nw = min(2, Threads.nthreads(:default))
+        for ref in (SCFm.RestrictedReference(), SCFm.UnrestrictedReference(), SCFm.RestrictedOpenReference())
+            scf = SCFm.run_scf(ref, mol, bs, hf; options = o)
+            for points in (g, X)
+                An.evaluate_density(scf, bs, points)
+                An.evaluate_density(scf, bs, points; derivatives = 2, tau = true, nworkers = nw)
+            end
+            An.DensityAt(scf, bs)(X)
+        end
+        P = T[0.6 0.6; 0.6 0.6]
+        b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
+        DFTm.evaluate_aos!(b, bs, X, 1:2, [1, 2])
+        DFTm.density_hessian!(zeros(T, 6, 2), b, P)
+        DFTm.density_fields!(zeros(T, 6, 2), b, P, false)
+        ρ = An.evaluate_density((P,), bs, g).rho[1]
+        An.write_cube(io, mol, g, ρ)
+        mktempdir() do dir
+            path = joinpath(dir, "h2.cube")
+            An.write_cube(path, mol, g, ρ; title = "H2", subtitle = "")
+            An.read_cube(path)
+        end
+        An.read_cube(IOBuffer("a\nb\n-1 0 0 0\n1 1 0 0\n1 0 1 0\n1 0 0 1\n1 1 0 0 0\n1 1\n2.5\n"))
+        for f in (
+                () -> An.CubeGrid{T}(T[0, 0, 0], T[1, 0, 1], (1, 1, 1)), () -> An.gridpoint(g, 0),
+                () -> An.cube_grid(mol; resolution = 0), () -> An.cube_grid(mol, (1, 1, 1)),
+                () -> An.evaluate_density((P,), bs, g; memory_limit_bytes = 1), () -> An.evaluate_density((P,), bs, X; memory_limit_bytes = 1),
+                () -> An.evaluate_density((P,), bs, g; memory_limit_bytes = 100), () -> An.evaluate_density((P, P, P), bs, g),
+                () -> An.evaluate_density((zeros(T, 3, 3),), bs, X), () -> An.DensityAt((P,), bs)(zeros(T, 3, 300)),
+                () -> DFTm.density_hessian!(zeros(T, 6, 1), b, P), () -> An.write_cube(io, mol, g, ρ[1:2]),
+                () -> An.read_cube(IOBuffer("a\nb\n1 0 0 0\n-1 1 0 0\n")),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch, InputError} || rethrow()
+                showerror(io, e)
+            end
+        end
+    end
+    return nothing
+end
+
 # The geometry runs of input files: a closed-shell optimization on the exact path (Hartree-Fock and a
 # Kohn-Sham word, with a constraint and a Cartesian optimizer), an open-shell band, and the missing product.
 function workload_geometry_input()
@@ -2934,6 +2993,7 @@ function run_workload()
     Base.invokelatest(workload_part_8, Integrals, SCFm, d, data, io, lg, m, w, water)
     Base.invokelatest(workload_geometry, io, water)
     Base.invokelatest(workload_vibrations, io, water)
+    Base.invokelatest(workload_analysis, io)
     Base.invokelatest(workload_geometry_input)
     return Base.invokelatest(workload_part_9, io)
 end

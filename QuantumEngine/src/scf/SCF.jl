@@ -75,6 +75,9 @@ include("input.jl")
 # options of the input and its plan.
 public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _input_options, _check_input_built, _pt2_fractions, _word_pt2, _word_name
 
+# The free-atom densities, which `Analysis` builds promolecular densities from.
+public atomic_densities
+
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin
 export rohf_fock!, rohf_gradient!, energy_weighted_density!

@@ -97,7 +97,7 @@ function _clip_negative!(v::AbstractVector{T}, b::AOBatch{T}, scale::Val) where 
         if x < zero(T)
             bound = 16 * b.nφ * eps(T) * _rounding_scale(b, scale, p)
             if -x > bound
-                throw(NumericalError(@msg("dft: $(_what(scale, 0)) $(Float64(x)) at grid point $(b.first_point + p - 1) is negative beyond the rounding bound $(Float64(bound))")))
+                throw(NumericalError(@msg("dft: $(_what(scale, 0)) $(Float64(x)) at grid point $(b.point_index[p]) is negative beyond the rounding bound $(Float64(bound))")))
             end
             v[p] = zero(T)
         end
@@ -111,7 +111,7 @@ function _clip_negative!(v::AbstractMatrix{T}, s::Int, b::AOBatch{T}, scale::Val
         if x < zero(T)
             bound = 16 * b.nφ * eps(T) * _rounding_scale(b, scale, p)
             if -x > bound
-                throw(NumericalError(@msg("dft: $(_what(scale, s)) $(Float64(x)) at grid point $(b.first_point + p - 1) is negative beyond the rounding bound $(Float64(bound))")))
+                throw(NumericalError(@msg("dft: $(_what(scale, s)) $(Float64(x)) at grid point $(b.point_index[p]) is negative beyond the rounding bound $(Float64(bound))")))
             end
             v[s, p] = zero(T)
         end
@@ -220,6 +220,96 @@ function kinetic_energy_density!(b::AOBatch{T}, Pα::AbstractMatrix, Pβ::Abstra
     _spin_tau!(b, Pα, 1)
     _spin_tau!(b, Pβ, 2)
     return b
+end
+
+# ρ[p] = Σ_μ φ[μ,p] X[μ,p] for the points in use: the density alone, by the arithmetic of `_density_pass!`.
+function _value_pass!(ρ::AbstractVector{T}, b::AOBatch{T}) where {T}
+    for p in 1:b.npts
+        s = zero(T)
+        for μ in 1:b.nφ
+            s += b.φ[μ, p] * b.X[μ, p]
+        end
+        ρ[p] = s
+    end
+    return nothing
+end
+
+# With `X = P φ` in `b.X`, the second derivatives of ρ into the columns of `H` (order of `ao_hessian`)
+# and τ, whose products `P ∂_cφ` the Hessian needs too, by the arithmetic of `_tau_pass!`.
+function _hessian_pass!(H::AbstractMatrix{T}, τ::AbstractVector{T}, b::AOBatch{T}) where {T}
+    for p in 1:b.npts
+        τ[p] = zero(T)
+        for k in 1:6
+            s = zero(T)
+            for μ in 1:b.nφ
+                s += b.∇∇φ[μ, p, k] * b.X[μ, p]
+            end
+            H[k, p] = 2s
+        end
+    end
+    for c in 1:3
+        _apply_density_matrix!(b, ao_gradient(b, c))
+        for p in 1:b.npts, d in c:3
+            s = zero(T)
+            for μ in 1:b.nφ
+                s += b.∇φ[μ, p, d] * b.X[μ, p]
+            end
+            # The component (c, d) in the order xx, xy, xz, yy, yz, zz.
+            H[(c - 1) * (6 - c) ÷ 2 + d, p] += 2s
+            d == c && (τ[p] += s / 2)
+        end
+    end
+    return nothing
+end
+
+"""
+    density_fields!(H, batch, P, tau::Bool) -> batch
+
+The density of the symmetric matrix `P` and its derivatives at the points of `batch`, which
+[`evaluate_aos!`](@ref) has filled with every derivative the batch was built for, from one gathered
+density matrix: ρ into `batch.ρ`; for `derivatives ≥ 1` ∇ρ into `batch.gρ`; for `derivatives = 2` the
+second derivatives into the first columns of `H` (see [`density_hessian!`](@ref)); with `tau`, which
+needs `derivatives ≥ 1`, τ into `batch.τ`. The values are those of [`density!`](@ref) and
+[`kinetic_energy_density!`](@ref), with their rounding rules. `H` is not used for `derivatives < 2`.
+"""
+function density_fields!(H::AbstractMatrix{T}, b::AOBatch{T}, P::AbstractMatrix, tau::Bool) where {T}
+    tau && _check_gradients(b, "density_fields! with τ")
+    if b.derivatives == 2
+        Base.require_one_based_indexing(H)
+        (size(H, 1) == 6 && size(H, 2) >= b.npts) ||
+            throw(DimensionMismatch(@msg("dft: the density Hessian needs a 6 × $(b.npts) matrix, got $(size(H, 1)) × $(size(H, 2))")))
+    end
+    _gather_density_matrix!(b, P)
+    _apply_density_matrix!(b, ao_values(b))
+    if b.derivatives == 0
+        _value_pass!(b.ρ, b)
+    else
+        _density_pass!(b.ρ, b.gρ, b)
+    end
+    _clip_negative!(b.ρ, b, Val(:density))
+    if b.derivatives == 2
+        _hessian_pass!(H, b.τ, b)
+    elseif tau
+        _tau_pass!(b.τ, b)
+    end
+    tau && _clip_negative!(b.τ, b, Val(:tau))
+    return b
+end
+
+"""
+    density_hessian!(H, batch, P) -> H
+
+The second derivatives of the density of the symmetric matrix `P` at the points of `batch`, built with
+`derivatives = 2` and filled by [`evaluate_aos!`](@ref): `H[k, p]` for the point `p` and `k` = 1 to 6
+for xx, xy, xz, yy, yz, zz (the order of [`ao_hessian`](@ref)),
+`2 Σ_μ (Pφ)_μ ∂²φ_μ + 2 Σ_μν ∂φ_μ P_μν ∂φ_ν`. The batch holds ρ, ∇ρ and τ afterwards, as
+[`density_fields!`](@ref) leaves them.
+"""
+function density_hessian!(H::AbstractMatrix{T}, b::AOBatch{T}, P::AbstractMatrix) where {T}
+    b.derivatives == 2 ||
+        throw(ArgumentError(@msg("dft: density_hessian! needs the second AO derivatives, but the batch was built with derivatives = $(b.derivatives)")))
+    density_fields!(H, b, P, true)
+    return H
 end
 
 """

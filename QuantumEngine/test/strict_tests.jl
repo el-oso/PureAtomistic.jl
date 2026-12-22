@@ -27,7 +27,7 @@
         ("other", "typestable"),
     )
     const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==", "hash")
-    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations")
+    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis")
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
@@ -72,7 +72,7 @@ end
     using .StrictRun: sections
     out, _ = sections()
     @test !occursin(r"^FAIL calls "m, out)
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations")
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis")
         m = match(Regex("^CALLS $M (\\d+)\$", "m"), out)
         @test !isnothing(m) && parse(Int, m[1]) > 0
     end
@@ -82,7 +82,7 @@ end
 @testitem "every exemption is used and reasoned" tags = [:checks] setup = [StrictRun] begin
     using .StrictRun: sections
     out, _ = sections()
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations")
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis")
         @test occursin(Regex("^EXEMPT $M 0\$", "m"), out)
     end
     @test occursin(r"^REASONED true$"m, out)

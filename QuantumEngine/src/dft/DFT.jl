@@ -45,13 +45,16 @@ export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, 
 export DE2Radial, double_exponential_radial!, double_exponential_radial, ShellPartition
 export BeckeWorkspace, becke_weights!, becke_weight_gradient!, becke_weight_gradient_contract!, MolecularGrid, shell_extents, build_grid
 export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
-export kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
+export kinetic_energy_density!, density_fields!, density_hessian!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
 export XCGradientWorkspace, xc_gradient!
 export XCSecondWorkspace, xc_kernel_contract!
 
 # `density!` is public but not exported: `SCF` exports a function of that name.
 public density!
+
+# The shells that reach a block of points; `Analysis` screens its blocks with them.
+public _shell_list, _shell_list!
 
 # The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
 # from this tuple.

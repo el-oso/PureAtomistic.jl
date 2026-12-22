@@ -189,6 +189,7 @@ QuantumEngine.DFT
 QuantumEngine.Gradients
 QuantumEngine.Geometry
 QuantumEngine.Vibrations
+QuantumEngine.Analysis
 ```
 
 ## Units and elements
@@ -578,6 +579,22 @@ QuantumEngine.Vibrations.FREQ_CM1
 QuantumEngine.Vibrations.thermochemistry
 QuantumEngine.Vibrations.ir_intensities
 QuantumEngine.Vibrations.IR_KM_PER_MOL
+```
+
+## Real-space analysis
+
+```@docs
+QuantumEngine.Analysis.CubeGrid
+QuantumEngine.Analysis.cube_grid
+QuantumEngine.Analysis.gridpoint
+QuantumEngine.Analysis.DensityFields
+QuantumEngine.Analysis.evaluate_density
+QuantumEngine.Analysis.DensityAt
+QuantumEngine.Analysis.write_cube
+QuantumEngine.Analysis.read_cube
+QuantumEngine.SCF.atomic_densities
+QuantumEngine.DFT.density_fields!
+QuantumEngine.DFT.density_hessian!
 ```
 
 ## Gradients

@@ -5,12 +5,16 @@
 # [tests] maps each mutated source file to the test files (names in QuantumEngine/test/) that hold the
 # items the `expect` of its entries names; see run.jl.
 [tests]
+"src/analysis/cube.jl" = ["analysis_cube_tests.jl"]
+"src/analysis/density.jl" = ["analysis_grid_tests.jl"]
+"src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
 "src/basis/build.jl" = ["basis_build_tests.jl"]
 "src/basis/geometry.jl" = ["basis_geometry_tests.jl"]
 "src/basis/types.jl" = ["basis_geometry_tests.jl"]
 "src/correlation/mp2.jl" = ["correlation_mp2_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
+"src/dft/density.jl" = ["analysis_grid_tests.jl"]
 "src/dft/grid.jl" = ["dft_pruning_tests.jl", "dft_de2_tests.jl"]
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
@@ -2382,3 +2386,31 @@ file = "src/dft/xc_second.jl"
 find = "cax = 2 * (dsaa * ax + vaa * hax) + dsab * bx + vab * hbx"
 replace = "cax = 2 * (dsaa * ax + vaa * hax) + dsab * bx"
 expect = "xc kernel contract: unrestricted pbe"
+
+[[mutation]]
+name = "density-hessian-gradient-term"
+file = "src/dft/density.jl"
+find = "H[(c - 1) * (6 - c) ÷ 2 + d, p] += 2s"
+replace = "H[(c - 1) * (6 - c) ÷ 2 + d, p] += s"
+expect = "density: hessian fd"
+
+[[mutation]]
+name = "analysis-density-first-spin-only"
+file = "src/analysis/density.jl"
+find = "density_fields!(w.hess, w.batch, job.P[s], job.tau)"
+replace = "density_fields!(w.hess, w.batch, job.P[1], job.tau)"
+expect = "density: open shell"
+
+[[mutation]]
+name = "analysis-grid-extra-point"
+file = "src/analysis/grid.jl"
+find = "x = ceil.((hi - lo) ./ h)"
+replace = "x = ceil.((hi - lo) ./ h) .+ 1"
+expect = "grid: oracle convention"
+
+[[mutation]]
+name = "cube-double-line-break"
+file = "src/analysis/cube.jl"
+find = "(iszero(iz % 6) || iz == grid.n[3]) && write(buf, '\\n')"
+replace = "(iszero(iz % 6) && write(buf, '\\n'); iz == grid.n[3] && write(buf, '\\n'))"
+expect = "cube: format"

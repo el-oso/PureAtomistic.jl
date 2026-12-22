@@ -1,0 +1,36 @@
+"""
+    QuantumEngine.Analysis
+
+Real-space analysis of an electron density. The regular grid `CubeGrid`, built around a molecule by
+`cube_grid`, with its points `gridpoint`; the density with its gradient, second derivatives and
+kinetic-energy density on such a grid or at any points, `evaluate_density`, which returns
+`DensityFields`; the same quantities of the total density at a few points at a time without
+allocation, `DensityAt`; and Gaussian cube files, `write_cube` and `read_cube`.
+"""
+module Analysis
+
+using StaticArrays: SVector
+using StrictMode: @strict_policy
+import ..Integrals: chunk!
+using ..Integrals: ChunkWorkers, run_chunks!
+using ..Errors: @msg, InputError
+using ..Units: element, nelements
+using ..System: Atom, Molecule
+using ..IO: fmt_exp, fmt_fixed, fmt_int, input_line, is_decimal_int, parse_coordinate
+using ..Basis: BasisSet
+using ..DFT: AOBatch, evaluate_aos!, density_fields!, shell_extents, _shell_list!
+using ..SCF: SCFResult
+
+include("grid.jl")
+include("density.jl")
+include("cube.jl")
+
+export CubeGrid, cube_grid, gridpoint
+export DensityFields, evaluate_density, DensityAt
+export write_cube, read_cube
+
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
+
+end

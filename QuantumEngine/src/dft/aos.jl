@@ -12,8 +12,8 @@ The buffers of the AOs on one batch of at most `max_batch` points of a basis of 
 `φ` (`nao × max_batch`); for `derivatives ≥ 1`, `∇φ` (`nao × max_batch × 3`, the Cartesian
 component last, so each component is a strided matrix); for `derivatives = 2`, `∇∇φ`
 (`nao × max_batch × 6`, the second derivatives xx, xy, xz, yy, yz, zz last); the AO indices `idx` of
-the rows in use and the sizes `nφ` and `npts` of the block in use and the index `first_point` of its
-first grid point, set by [`evaluate_aos!`](@ref); and the buffers of [`density!`](@ref): the gathered
+the rows in use, the sizes `nφ` and `npts` of the block in use and the number `point_index` of each of
+its grid points, which errors name, set by [`evaluate_aos!`](@ref); and the buffers of [`density!`](@ref): the gathered
 density matrix, the product with the AOs, and the densities of the block (restricted: vectors `ρ`,
 `σ`, `τ` and the gradient `gρ`; polarized: the matrices `ρs`, `σs`, `τs` of PureXC's layout and
 `gρs`). `max_primitives` bounds the contraction length of the shells it evaluates. `derivatives` is
@@ -38,7 +38,7 @@ mutable struct AOBatch{T <: AbstractFloat}
     R::Vector{T}
     S::Vector{T}
     U::Vector{T}
-    first_point::Int
+    point_index::Vector{Int}
     P::Matrix{T}
     X::Matrix{T}
     ρ::Vector{T}
@@ -64,7 +64,7 @@ mutable struct AOBatch{T <: AbstractFloat}
             0, 0, Int(derivatives), zeros(T, np), zeros(T, np), zeros(T, np), zeros(T, hess ? np : 0), zeros(T, AO_MAX_COMPONENTS),
             zeros(Int, 3, AO_MAX_COMPONENTS), zeros(T, AO_LMAX + 3, 3),
             zeros(T, max_batch), zeros(T, max_batch), zeros(T, max_batch), zeros(T, hess ? max_batch : 0),
-            1, zeros(T, nao, nao), zeros(T, nao, max_batch), zeros(T, max_batch), zeros(T, max_batch), zeros(T, max_batch),
+            zeros(Int, max_batch), zeros(T, nao, nao), zeros(T, nao, max_batch), zeros(T, max_batch), zeros(T, max_batch), zeros(T, max_batch),
             zeros(T, 3, max_batch), zeros(T, 2, max_batch), zeros(T, 3, max_batch), zeros(T, 2, max_batch), zeros(T, 3, 2, max_batch)
         )
     end
@@ -403,6 +403,8 @@ function evaluate_aos!(
     end
     b.nφ = off
     b.npts = length(range)
-    b.first_point = isempty(range) ? 1 : Int(first(range))
+    for (j, p) in enumerate(range)
+        b.point_index[j] = p
+    end
     return b
 end
