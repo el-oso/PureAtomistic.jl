@@ -599,7 +599,7 @@ const H3_TS_ENERGY = -1.5471221048
 end
 
 @testset "qtaim_total: both partitions are timed against the oracle's row, and its points compared" begin
-    @test qe_kernels(["qtaim_total"]) == collect(QE_QTAIM_KERNELS)
+    @test qe_kernels(["qtaim_total", "aimqb_total"]) == collect(QE_QTAIM_KERNELS)
     line(arm; kw...) = Dict{String, Any}("arm" => arm, "build" => "x", "aux" => nothing, "kernel" => "qtaim_total", (String(k) => v for (k, v) in kw)...)
     qe = line("qe"; count = 5, check = 10.0, points = [0.0, 0, 0, 1, 0, 0], signatures = [-1, 1])
     # The oracle's list holds one of the attractors.
