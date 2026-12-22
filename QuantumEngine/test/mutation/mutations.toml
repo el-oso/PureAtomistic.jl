@@ -3802,8 +3802,8 @@ expect = "xc kernel contract: float32"
 [[mutation]]
 name = "response-orbital-exchange-half"
 file = "src/scf/response.jl"
-find = "K[i, j] = g / 2 * (K[i, j] - K2[i, j])"
-replace = "K[i, j] = g * (K[i, j] - K2[i, j])"
+find = "f = g / (2 * s)"
+replace = "f = g / s"
 expect = "stability: product is the second derivative"
 
 [[mutation]]

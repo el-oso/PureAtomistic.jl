@@ -173,6 +173,28 @@ end
     end
 end
 
+# The iteration multiplies the operator with vectors down to `tol` times the right-hand side, so a product must be as accurate for a small vector as for a
+# large one: `(A + B)(ε X) = ε (A + B) X`. With a fitted exchange a block of one vector forms it as the difference of two matrices of the size of `K[P]`.
+# The exact term of `RIJ` and `RIK` comes from the integral-direct loop, whose density screen is an absolute threshold and drops all of a vector of 1e-12.
+@testitem "response: products of small vectors" tags = [:checks] setup = [Fixtures, RespRef] begin
+    using QuantumEngine.SCF: ResponseWorkspace, orbital_sum_product!, RestrictedReference
+    using Random: Xoshiro
+    water = Fixtures.water()
+    for path in (:PackedJK, :RIJ, :RIK, :RIJK)
+        r, st, _ = RespRef.shared_state(:water, RestrictedReference(), water, path)
+        rws = ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 2^30)
+        X = rand(Xoshiro(3), size(rws.Cv[1], 2), size(rws.Co[1], 2), 1) .- 0.5
+        Y, Z = zero(X), zero(X)
+        orbital_sum_product!((Y,), rws, (X,))
+        for ε in (path in (:RIJ, :RIK) ? (1.0e-6,) : (1.0e-6, 1.0e-12))
+            orbital_sum_product!((Z,), rws, (ε .* X,))
+            # Sums of 7 × 7 × 113 products of rounded numbers, to a tenth of the relative residual 1e-11 asked of the solver in the gradient tests.
+            @test maximum(abs, Z ./ ε - Y) <= 1.0e-12 * maximum(abs, Y)
+        end
+        close(rws)
+    end
+end
+
 # The ²Π ground state of OH has a zero mode: rotating the β hole between the two π orbitals gives
 # an equivalent state, so `(A + B)` is singular along it. The right-hand sides are `(A + B) y` for
 # random `y`, in the range of the operator; the solution is compared on the range, where a relative

@@ -516,7 +516,8 @@ end
 const _ORBITAL_EXCHANGE = 2
 
 # The fitted K of the block's densities `g (C_v p C_oᵀ + h.c.)` into `rws.K` when the path forms K from orbitals and the block is small;
-# returns whether it did. With `A = C_o`, `B = C_v p`: `2 (A Bᵀ + B Aᵀ) = U Uᵀ − W Wᵀ` for `U = A + B` and `W = A − B`.
+# returns whether it did. With `A = C_o`, `B = C_v p`: `2 s (A Bᵀ + B Aᵀ) = U Uᵀ − W Wᵀ` for `U = A + s B` and `W = A − s B`. The factor
+# `s = ‖A‖ / ‖B‖` keeps the difference as accurate for a small `p` as for a large one.
 _orbital_exchange!(rws::ResponseWorkspace, ::HFBuilder, p, cols, j0::Int, nd::Int, g) = false
 _orbital_exchange!(rws::ResponseWorkspace, ::RIBuilder{T, <:RIJ}, p, cols, j0::Int, nd::Int, g) where {T} = false
 _orbital_exchange!(rws::ResponseWorkspace, b::KSBuilder, p, cols, j0::Int, nd::Int, g) = !iszero(rws.cx) && _orbital_exchange!(rws, b.hf, p, cols, j0, nd, g)
@@ -530,16 +531,19 @@ function _orbital_exchange!(
         A, B, U = rws.Co[σ], rws.Y[σ], rws.Z[σ]
         mul!(B, rws.Cv[σ], view(p[σ], :, :, cols[j0 + k - 1]))
         K, K2 = view(rws.K, :, :, _slot(σ, k, nd)), rws.M
+        a, w = norm(A), norm(B)
+        s = iszero(w) || iszero(a) ? one(T) : a / w
         for i in eachindex(U, A, B)
-            U[i] = A[i] + B[i]
+            U[i] = A[i] + s * B[i]
         end
         ri_exchange!(K, b.ctx, U)
         for i in eachindex(U, A, B)
-            U[i] = A[i] - B[i]
+            U[i] = A[i] - s * B[i]
         end
         ri_exchange!(K2, b.ctx, U)
+        f = g / (2 * s)
         for j in 1:n, i in 1:n
-            K[i, j] = g / 2 * (K[i, j] - K2[i, j])
+            K[i, j] = f * (K[i, j] - K2[i, j])
         end
     end
     return true
