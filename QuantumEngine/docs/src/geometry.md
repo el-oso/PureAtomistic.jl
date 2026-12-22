@@ -629,14 +629,14 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | constraint_step | tetraglycine | 6 | 4 | 6.05 µs | 11.72 µs | 1.94 | gated |
 | constraint_step | tetraglycine | 12 | 1 | 12.26 µs | 23.08 µs | 1.88 | gated |
 | constraint_step | tetraglycine | 12 | 4 | 12.22 µs | 22.7 µs | 1.86 | gated |
-| opt_total (opt_total_ric) | h2 | 6 evaluations | 1 | 3.29 ms | 29.6 ms | 8.99 | gated |
-| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 1 | 3.63 ms | 29.6 ms | 8.15 | gated |
-| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 1 | 3.27 ms | 29.6 ms | 9.05 | reported |
-| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 1 | 3.39 ms | 29.6 ms | 8.73 | reported |
-| opt_total (opt_total_ric) | h2 | 6 evaluations | 4 | 4.58 ms | 22.11 ms | 4.83 | gated |
-| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 4 | 4.89 ms | 22.11 ms | 4.52 | gated |
-| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 4 | 4.55 ms | 22.11 ms | 4.86 | reported |
-| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 4 | 4.03 ms | 22.11 ms | 5.49 | reported |
+| opt_total (opt_total_ric) | h2 | 6 evaluations | 1 | 3.35 ms | 29.6 ms | 8.84 | gated |
+| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 1 | 3.39 ms | 29.6 ms | 8.72 | gated |
+| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 1 | 3.37 ms | 29.6 ms | 8.79 | reported |
+| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 1 | 3.12 ms | 29.6 ms | 9.47 | reported |
+| opt_total (opt_total_ric) | h2 | 6 evaluations | 4 | 3.36 ms | 22.11 ms | 6.57 | gated |
+| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 4 | 3.29 ms | 22.11 ms | 6.72 | gated |
+| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 4 | 3.27 ms | 22.11 ms | 6.77 | reported |
+| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 4 | 3.07 ms | 22.11 ms | 7.21 | reported |
 | opt_total (opt_total_ric) | water PBE/6-31G | 4 evaluations | 1 | 1.86 s | 24.5 s | 13.19 | gated |
 | opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 1 | 2.39 s | 24.5 s | 10.26 | gated |
 | opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 1 | 3.71 s | 24.5 s | 6.59 | reported |
@@ -645,27 +645,27 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 4 | 900 ms | 6.65 s | 7.39 | gated |
 | opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 4 | 1.41 s | 6.65 s | 4.70 | reported |
 | opt_total (opt_total_bfgs_any) | water PBE/6-31G | 4 evaluations | 4 | 731 ms | 6.65 s | 9.09 | reported |
-| neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 1 | 80.4 ms | 2.30 s | 28.6 | gated |
-| neb_total (neb_total_images) | h3 | 5 images, 30 steps | 1 | 85.6 ms | 2.30 s | 26.8 | gated |
-| neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 4 | 119 ms | 700 ms | 5.86 | gated |
-| neb_total (neb_total_images) | h3 | 5 images, 30 steps | 4 | 41.7 ms | 700 ms | 16.8 | gated |
-| ts_total (ts_total_exact) | h3 | 9 steps | 1 | 13.4 ms | 502 ms | 37.5 | gated |
-| ts_total (ts_total_exact) | h3 | 9 steps | 4 | 20.3 ms | 278 ms | 13.7 | gated |
-| ts_total (ts_total_model) | h3 | 9 steps | 1 | 8.84 ms | 502 ms | 56.7 | not comparable |
-| ts_total (ts_total_model) | h3 | 9 steps | 4 | 11.4 ms | 278 ms | 24.4 | not comparable |
-| irc_total (irc_total_exact) | h3 | 45 evaluations | 1 | 47.6 ms | 175 ms | 3.68; 26.1 per evaluation | gated |
-| irc_total (irc_total_exact) | h3 | 45 evaluations | 4 | 64.5 ms | 99.7 ms | 1.54; 10.9 per evaluation | gated |
-| irc_total (irc_total_points) | h3 | 3 points per branch | 1 | 17.6 ms | 175 ms | 9.95 | reported |
-| irc_total (irc_total_points) | h3 | 3 points per branch | 4 | 26.7 ms | 99.7 ms | 3.74 | reported |
-| irc_total (irc_total_model) | h3 | 3 points per branch | 1 | 14.1 ms | 175 ms | 12.4 | not comparable |
-| irc_total (irc_total_model) | h3 | 3 points per branch | 4 | 16.3 ms | 99.7 ms | 6.11 | not comparable |
+| neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 1 | 80.8 ms | 2.30 s | 28.4 | gated |
+| neb_total (neb_total_images) | h3 | 5 images, 30 steps | 1 | 85.9 ms | 2.30 s | 26.7 | gated |
+| neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 4 | 81.9 ms | 700 ms | 8.54 | gated |
+| neb_total (neb_total_images) | h3 | 5 images, 30 steps | 4 | 39.8 ms | 700 ms | 17.6 | gated |
+| ts_total (ts_total_exact) | h3 | 9 steps | 1 | 13.2 ms | 502 ms | 38.1 | gated |
+| ts_total (ts_total_exact) | h3 | 9 steps | 4 | 13.5 ms | 278 ms | 20.6 | gated |
+| ts_total (ts_total_model) | h3 | 9 steps | 1 | 8.87 ms | 502 ms | 56.6 | not comparable |
+| ts_total (ts_total_model) | h3 | 9 steps | 4 | 8.91 ms | 278 ms | 31.2 | not comparable |
+| irc_total (irc_total_exact) | h3 | 45 evaluations | 1 | 46.8 ms | 175 ms | 3.74; 26.5 per evaluation | gated |
+| irc_total (irc_total_exact) | h3 | 45 evaluations | 4 | 48.1 ms | 99.7 ms | 2.07; 14.6 per evaluation | gated |
+| irc_total (irc_total_points) | h3 | 3 points per branch | 1 | 17.9 ms | 175 ms | 9.76 | reported |
+| irc_total (irc_total_points) | h3 | 3 points per branch | 4 | 18.3 ms | 99.7 ms | 5.44 | reported |
+| irc_total (irc_total_model) | h3 | 3 points per branch | 1 | 13.9 ms | 175 ms | 12.6 | not comparable |
+| irc_total (irc_total_model) | h3 | 3 points per branch | 4 | 14.1 ms | 99.7 ms | 7.08 | not comparable |
 
-The `ts_total`, `irc_total` and `neb_total` rows are `bench/results/oracle_gate_ts_2026-12-22.json` and the H₂ `opt_total` rows
-`bench/results/oracle_gate_opt_total_h2_2026-12-22.json`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_2026-12-21.json` (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 1.54 to 1.79 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 2.25 GB and 0.88 GB and the `ts_total` and `irc_total` rows at 1.82 to 2.01 GB and 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
+The `ts_total`, `irc_total` and `neb_total` rows are `bench/results/oracle_gate_ts_small_work_2026-12-22.json` and the H₂ `opt_total` rows
+`bench/results/oracle_gate_opt_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_2026-12-21.json` (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 1.54 to 1.79 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 2.34 to 2.39 GB and 0.88 GB and the `ts_total` and `irc_total` rows at 1.92 to 2.11 GB and 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
 
 `n` is the matrix dimension `3N` (`lindh`), the number of primitives (`ric_build`,
 `ric_backtransform`), the number of constraints (`constraint_step`) or the number of evaluations
-(`opt_total`, whose oracle run takes 5 steps). The H₂ `opt_total` rows peak at 2.1 to 2.2 GB of resident
+(`opt_total`, whose oracle run takes 5 steps). The H₂ `opt_total` rows peak at 2.41 to 2.44 GB of resident
 memory in QuantumEngine's process, which includes the Julia runtime and compiled code, and 0.86 GB in
 the oracle's.
 
@@ -679,7 +679,8 @@ energy-rise rule after three points per branch, at −1.546352 Ha, 0.48 kcal/mol
 transition state, and one exact Hessian. There is no common end point, so three rows stand side by side: the whole path, the time per evaluation (the
 Hessian taken out), and `irc_total_points`, the same reaction path cut to the oracle's number of points.
 
-The H₂ and H₃ runs (2 and 3 basis functions) take longer at 4 threads than at 1, except the band whose images run as tasks.
+The H₂ and H₃ runs (2 and 3 shells) take one worker at every thread count ([`run_workers`](@ref QuantumEngine.SCF.run_workers)), so 4 threads take as long as
+1, except for the band whose images run as tasks.
 
 The `lindh`, `ric_build` and `ric_backtransform` rows are a run of `measure --kernels
 lindh,ric_build,ric_backtransform` on the code of the step's final kernels
