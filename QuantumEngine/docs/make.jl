@@ -29,6 +29,7 @@ makedocs(;
         "Nuclear gradients" => "gradients.md",
         "Geometry" => "geometry.md",
         "Vibrations" => "vibrations.md",
+        "Excited states and spectroscopy" => "response.md",
         "Dynamics" => "dynamics.md",
         "Solvation" => "solvation.md",
         "Real-space analysis" => "analysis.md",

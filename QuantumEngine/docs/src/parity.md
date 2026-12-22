@@ -407,6 +407,34 @@ The oracle's analysis code at 8871d5f1 (`docs/src/analysis.md`) has six:
 - Basins. The ascent of `analysis/qtaim.rs:283-334` gives equivalent atoms different charges, and on a coarse grid an atom may get
   no point: three hydrogens of the water dimer in STO-3G at 0.30 bohr have population 0.
 
+The oracle's post-HF code at 8871d5f1 (`docs/src/correlation.md`) has three:
+
+- MP2 gradient. `gradients/mp2.rs:41-320` correlates every orbital with conventional integrals, where the energy
+  (`correlation/mp2.rs`) freezes the core and is fitted, and its one-particle density blocks are a factor 4 too small, so it is
+  not the derivative of the energy the optimizer adds it to. The results of `h2_mp2_631g_opt` are `defects`, and the
+  `check` of the `g_mp2` rows is no reference. It also breaks symmetry: on the oxygen of planar water in STO-3G it is
+  (−0.0171, 0.0091, 0.0069) Ha/bohr, where the first two components must vanish.
+- BWs2. The pair equation of `correlation/bws2.rs:189-290` changes under a rotation of degenerate occupied orbitals, so the
+  energy is not size-consistent for identical fragments, against the module's header. `water_bws2_631g` and `o2_bws2_631g` are
+  references for QuantumEngine's `variant = :pair` only.
+- dRPA of an open shell. `correlation/rpa.rs:19-21` reads the α orbitals only and applies the closed-shell factor. No capture has it.
+
+Its excited-state code (`docs/src/response.md`) has seven; the energies of TDA with LDA and of spin-flip TDA on Hartree–Fock are right:
+
+- Hartree–Fock in `run_mode spectroscopy` takes the LDA kernel and no exchange (`runners/spectroscopy.rs:244`): the excitation
+  energies and strengths of `water_rhf_sto3g_spectroscopy` are no CIS values and are listed in its `defects`.
+- Gradient-dependent functionals keep the density part of the kernel only (`dft/kernel.rs`): `water_tda_pbe0_631g`.
+- Full response sends the non-symmetric product `(A − B)(A + B)` to a symmetric eigensolver, and `B` holds the exchange
+  integral of `A` (`scf/tddft.rs:318-372`): `water_rpa_lda_sto3g`.
+- Open-shell TDA has no coupling of the spins, no exchange and no kernel, and reports 0.01 for every oscillator strength
+  (`scf/tddft.rs:199-277`); only the `tddft` row of O2 with `td = "tda"` runs it.
+- ⟨S²⟩ of a spin-flip state adds amplitudes of open α and β orbitals matched by index, without their overlap
+  (`scf/tddft.rs:141-165`), so the arbitrary sign of an orbital changes it. In `o2_sf_631g` the lowest state, which the exchange
+  coupling makes the `M_S = 0` triplet, has 0.0478 and the fourth, 2.896 eV above it, 1.9877; a second run with the same
+  energies to 1e-6 eV (the `tddft` cell) gives the fourth state 0.0228 and the second 1.9838.
+- Triplets have no kernel (`scf/tddft.rs:468-532`); only the `tddft` row with `td = "triplet"` runs them.
+- The rotatory strength is in atomic units under a cgs heading (`scf/tddft.rs:396`, `spectroscopy/uv.rs:56-61`).
+
 The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
 compared again at the parity tolerance of their case:
 
