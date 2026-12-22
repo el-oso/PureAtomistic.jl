@@ -82,7 +82,7 @@ end
         @test agree(derivatives_of(q, k, 0.3f0, 0.2f0), derivatives_of(p, k, Float64(0.3f0), Float64(0.2f0)), 1.0e-4)
     end
     @test_throws ArgumentError typed_functional(:t_pbe_x, Float64, Float32)
-    @test PureXC._with_number_type(p, Float32) isa PureXC.MathGGA{:t_pbe_x, Float32, Float64}
+    @test PureXC._with_number_type(get_functional(:t_pbe_x, Float32), Float32) isa PureXC.MathGGA{:t_pbe_x, Float32, Float64}
     @test PureXC._math_constants(Val(:t_slater_x), Float32) == map(x -> Float32(x), PureXC._math_constants(Val(:t_slater_x), BigFloat))
 end
 
@@ -292,7 +292,7 @@ end
         n = max.(big.(r), big(1.0e-15))
         e1 = map((m, a) -> a > 1.0e-15 ? m * PureXC._ueg_g1(hand, m) : zero(m), n, r)
         y = big.((g[1], g[3])) ./ cbrt.(n) .^ 8
-        e = sum(e1 .* exp.(-y)) + (energy_density(hand, n) - sum(e1)) / (1 + sum(y)) + prod(e1)
+        e = sum(e1 .* exp.(.-y)) + (energy_density(hand, n) - sum(e1)) / (1 + sum(y)) + prod(e1)
         @test energy_of(h, r, g) ≈ e rtol = 1.0e-11
     end
 end
@@ -474,7 +474,7 @@ end
             w(y) = 1 + y / 8 - y^2 / 2
             @test C.result_value(library, "t_n_xc", "spin_energy", x) ≈ -w(big"0.5") / 21 rtol = big"1e-150"
             PT = PureXC.PureTaylor
-            e = w(big"0.5") + 2 * w(big"3") + PT.lambertw(big"0.5") + (1 + big"3" / 4 - 18) + PT.erf(big"2")
+            e = w(big"0.5") + 2 * w(big"3") + PT.lambertw(big"0.5") + (1 + big"3" / 4 - 18) + PT.erf(big"2.0")
             @test C.result_value(library, "t_n_xc", "energy_per_volume", x) ≈ e rtol = big"1e-145"
         end
     end
@@ -501,14 +501,14 @@ end
         # In BigFloat each function has the precision in force on both sides of its switch: 256 bits against the
         # closed form in 1024.
         for (f, g) in ((PureXC.attenuation_erf, j1), (PureXC.attenuation_j2, j2), (PureXC.attenuation_j3, j3), (PureXC.attenuation_yukawa, y))
-            for a in (big"0.01", big"0.299", big"0.301", big"1", big"1.92", big"1.93", big"5")
+            for a in (big"0.01", big"0.299", big"0.301", big"1.0", big"1.92", big"1.93", big"5.0")
                 u = f(variable(Val(1), Val(4), Val(1), a))
                 v = setprecision(() -> g(variable(Val(1), Val(4), Val(1), BigFloat(a))), BigFloat, 1024)
                 @test f(a) ≈ v.c[1] rtol = big"1e-68"
                 @test all(i -> isapprox(u.c[i], v.c[i]; rtol = big"1e-62"), 1:5)
             end
         end
-        for x in (big"1.67", big"2.5", big"6")
+        for x in (big"1.67", big"2.5", big"6.0")
             e = setprecision(() -> 1 - erf(BigFloat(x)), BigFloat, 1024)
             @test PureXC._erfc_large(x) ≈ e rtol = big"1e-70"
         end

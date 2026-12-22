@@ -57,7 +57,7 @@ end
 
 @testitem "check_math rejects non-whitelisted nodes" setup = [CheckMathSupport] begin
     using .CheckMathSupport: edited, has
-    @test has(edited("\"ax * cbrt(n)\"", "\"ax * sin(n)\""), "call `sin` is not allowed")
+    @test has(edited("\"ax * cbrt(n)\"", "\"ax * sec(n)\""), "call `sec` is not allowed")
     @test has(edited("\"ax * cbrt(n)\"", "\"ax * n[1]\""), "node `ref` is not allowed")
     @test has(edited("\"ax * cbrt(n)\"", "\"ax * 0.5\""), "literal is not allowed")
     @test has(edited("\"ax * cbrt(n)\"", "\"n > 1\""), "comparison is allowed only")
