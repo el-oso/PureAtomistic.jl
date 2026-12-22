@@ -144,7 +144,7 @@ end
     using QuantumEngine.Response: ResponseOperator, cphf_electric, polarizability
     using QuantumEngine.Errors: SCFNotConverged
     using QuantumEngine.Gradients: Evaluator
-    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnShamWord, PackedJK
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, PackedJK
     h2 = Fixtures.h2()
     run = converged(h2)
     @test_throws SCFNotConverged cphf_electric(converged(Fixtures.water())...; maxiter = 1)
@@ -161,9 +161,6 @@ end
     tight = ResponseOperator(ks...; nmax = 1, memory_limit_bytes = 2 * sizeof(weights) - 1)
     @test isempty(tight.rws.xc.job.table)
     close(tight)
-    # One iteration would end the self-consistent field with another error.
-    o = SCFOptions(; max_iterations = 1)
-    @test_throws "(KohnShamWord) is not built" polarizability(Evaluator(KohnShamWord(1, PackedJK()), "sto-3g"; scf_options = o), h2)
     smeared = SCFOptions(; max_iterations = 1, smearing = :fermi_dirac, smearing_width = 0.01)
     @test_throws "no smearing" polarizability(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = smeared), h2)
 end
@@ -201,4 +198,29 @@ end
     println("polarizability: float32, relative difference ", maximum(abs, single - double) / double[3, 3])
     @test eltype(single) === Float32
     @test single ≈ double rtol = 4 * sqrt(eps(Float32))
+end
+
+# A `KohnShamWord`, whose functional is chosen at run time, gives the states and the polarizability of the same functional's own type, and is refused for
+# a double hybrid.
+@testitem "response: kohn-sham word states" tags = [:checks] setup = [Fixtures, TDARef] begin
+    using QuantumEngine.Response: polarizability, tddft, TDOptions
+    using QuantumEngine.Errors: NotImplemented
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: SCFOptions, SCFState, resume_scf, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RestrictedReference
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
+    h2 = Fixtures.h2()
+    bs = build_basis(h2, "6-31g")
+    word(name) = KohnShamWord(findfirst(==(Val(name)), KOHN_SHAM_WORDS), PackedJK(); grid = grid_level_spec(1))
+    function results(m)
+        st = SCFState(RestrictedReference(), h2, bs, m; options = TIGHT)
+        r = resume_scf(st)
+        e = [x.energy for triplets in (false, true) for x in tddft(r, st.builder, h2, bs; options = TDOptions(; nstates = 2, triplets))]
+        return e, polarizability(r, st.builder, h2, bs; tol = 1.0e-10)
+    end
+    e, α = results(KohnSham(resolve_functional(Val(:pbe0), Float64), PackedJK(); grid = grid_level_spec(1)))
+    ew, αw = results(word(:pbe0))
+    # Two runs to the same thresholds: the energies to the residual 1e-6 squared, the polarizability to its residual.
+    @test ew ≈ e atol = 1.0e-9
+    @test αw ≈ α rtol = 1.0e-8
+    @test_throws NotImplemented polarizability(Evaluator(word(:b2plyp), "6-31g"; scf_options = SCFOptions(; max_iterations = 1)), h2)
 end

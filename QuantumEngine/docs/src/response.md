@@ -55,7 +55,7 @@ them, which depend on the basis-set data of carbon alone, differ from ours by 2e
 
 [`tddft_from_input`](@ref QuantumEngine.Response.tddft_from_input) runs an input file with `run tddft`: `num_tddft_states` states by `tddft_method`, the triplets with
 `tddft_triplets`, the oracle's tables, and its files of the absorption and circular-dichroism spectra or of the spin-flip states. The tables written from the captured states equal
-the captured ones byte for byte (`tddft tables: oracle bytes`). It is built for Hartree–Fock; a Kohn–Sham method, a solvent and `compute_soc` throw `NotImplemented` before anything is computed.
+the captured ones byte for byte (`tddft tables: oracle bytes`). It runs Hartree–Fock and the Kohn–Sham methods an input names; a double hybrid, MP2, a solvent and `compute_soc` throw `NotImplemented` before anything is computed.
 
 ## Static polarizability
 

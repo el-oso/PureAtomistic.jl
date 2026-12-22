@@ -26,13 +26,13 @@ struct XCSecondSum{T <: AbstractFloat, L <: Tuple}
     XCSecondSum{T}(which, slots) where {T} = new{T, typeof(slots)}(which, slots)
 end
 
-function XCSecondSum(t::XCSumTerm{T}, bs::BasisSet{T}, mol::Molecule; nworkers::Int = 1) where {T}
-    return XCSecondSum{T}(t.which, _second_slots(t.slots, bs, mol, nworkers))
+function XCSecondSum(t::XCSumTerm{T}, bs::BasisSet{T}, mol::Molecule, terms::Val = Val(:all); nworkers::Int = 1, nmax::Int = 8, keep::Int = 0) where {T}
+    return XCSecondSum{T}(t.which, _second_slots(t.slots, bs, mol, terms, nworkers, nmax, keep))
 end
-_second_slots(::Tuple{}, bs, mol, nworkers::Int) = ()
-function _second_slots(slots::Tuple, bs, mol, nworkers::Int)
-    here = [XCSecondWorkspace(XCSpec(ws.name, ws.job.f, ws.family), ws.job.grid, bs, mol; nworkers) for ws in first(slots)]
-    return (here, _second_slots(Base.tail(slots), bs, mol, nworkers)...)
+_second_slots(::Tuple{}, bs, mol, terms::Val, nworkers::Int, nmax::Int, keep::Int) = ()
+function _second_slots(slots::Tuple, bs, mol, terms::Val, nworkers::Int, nmax::Int, keep::Int)
+    here = [XCSecondWorkspace(XCSpec(ws.name, ws.job.f, ws.family), ws.job.grid, bs, mol, terms; nworkers, nmax, keep) for ws in first(slots)]
+    return (here, _second_slots(Base.tail(slots), bs, mol, terms, nworkers, nmax, keep)...)
 end
 
 Base.close(xc::XCSecondSum) = _close_second_slots(xc.slots)
@@ -244,6 +244,11 @@ function _kernel_workspace(t::XCTerm, bs, mol, nworkers::Int, nmax::Int, keep::I
     k, left = _kept_kernel(t.ws, keep, limit)
     return XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), t.ws.job.grid, bs, mol, Val(:kernel); nworkers, nmax, keep = k), left
 end
+# The workspace of the selected word.
+function _kernel_workspace(t::XCSumTerm, bs, mol, nworkers::Int, nmax::Int, keep::Int, limit::Int)
+    k, left = _on_slot(ws -> _kept_kernel(ws, keep, limit), t.slots, t.which, 1)
+    return XCSecondSum(t, bs, mol, Val(:kernel); nworkers, nmax, keep = k), left
+end
 function _kept_kernel(ws::XCWorkspace, keep::Int, limit::Int)
     weights = ws.job.grid.weights
     bytes = _kernel_rows(ws.family, keep) * sizeof(weights)
@@ -252,7 +257,7 @@ end
 
 # The workers of the kernel and of the integrals: two pools keep `nworkers − 1` threads together.
 _kernel_workers(::Nothing, nworkers::Int) = (0, nworkers)
-_kernel_workers(::XCTerm, nworkers::Int) = (cld(nworkers + 1, 2), nworkers + 1 - cld(nworkers + 1, 2))
+_kernel_workers(::Union{XCTerm, XCSumTerm}, nworkers::Int) = (cld(nworkers + 1, 2), nworkers + 1 - cld(nworkers + 1, 2))
 
 # The kernel workspace `xc` is given exactly when the builder has an exchange-correlation term; a
 # Kohn–Sham result is answered only by such a builder.

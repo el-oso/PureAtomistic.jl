@@ -4090,7 +4090,7 @@ function workload_response_input()
         end
         for (from, to) in (
                 ("run tddft", "run tddft\ntddft_method spin_flip"), ("run tddft", "run freq"), ("run tddft", "run tddft\ncompute_soc true"),
-                ("method hf", "method pbe"), ("method hf", "method uhf"), ("num_tddft_states 1", "num_tddft_states 0"),
+                ("method hf", "method pbe"), ("method hf", "method b2plyp"), ("method hf", "method mp2"), ("method hf", "method uhf"), ("num_tddft_states 1", "num_tddft_states 0"),
                 ("tddft_triplets true", "tddft_triplets true\ntddft_method spin_flip\nmultiplicity 3"),
             )
             write(path, replace(text, from => to))

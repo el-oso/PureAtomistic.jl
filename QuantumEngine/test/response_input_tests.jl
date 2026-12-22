@@ -91,7 +91,8 @@ end
         for (from, to, err) in (
                 ("run tddft", "run tddft\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
                 ("run tddft", "run tddft\ndispersion true", "excited states with a dispersion correction are not built"),
-                ("method hf", "method pbe", "are built for Hartree–Fock, not for the method pbe"),
+                ("method hf", "method mp2", "only the gradient and the geometry optimization take method mp2"),
+                ("method hf", "method b2plyp", "the gradient of a double-hybrid method is not built"),
                 ("tddft_triplets true", "tddft_method spin_flip", "spin flip starts from an unrestricted reference of high spin"),
                 ("tddft_triplets true", "tddft_triplets true\ntddft_method spin_flip\nmultiplicity 3", "tddft_triplets has no meaning for spin flip"),
                 ("method hf", "method uhf", "tddft_triplets needs a restricted reference"),
@@ -148,5 +149,26 @@ end
         he = go(input(Molecule([Atom("He", [0.0, 0.0, 0.0])]), "method hf"))
         @test isempty(he.excitation_energies) && he.energy < -2
         @test_throws "excited states in a solvent are not built" go(input(water, "method hf\nsolvation pcm"))
+    end
+end
+
+# A functional that the input names: the states of the same functional's own type, restricted with triplets and unrestricted.
+@testitem "tddft from input: kohn-sham" tags = [:checks] setup = [TDARef] begin
+    using QuantumEngine.Response: tddft_from_input
+    text = "run tddft\nnum_tddft_states 2\ntddft_triplets true\nscf_convergence 1e-10\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\nbasis 6-31g\nmethod pbe0\n"
+    atoms = [Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])]
+    mktempdir() do dir
+        path = joinpath(dir, "h2.inp")
+        write(path, text)
+        r = tddft_from_input(path)
+        run = converged(Molecule(atoms); xc = :pbe0, basis = "6-31g")
+        @test r.energy ≈ run[1].energy atol = 1.0e-9
+        @test r.excitation_energies ≈ [e.energy for e in states(run; nstates = 2)] atol = 1.0e-6
+        @test r.triplet_energies ≈ [e.energy for e in states(run; nstates = 2, triplets = true)] atol = 1.0e-6
+        write(path, replace(text, "tddft_triplets true" => "multiplicity 3", "method pbe0" => "method pbe"))
+        r = tddft_from_input(path)
+        open_shell = converged(Molecule(atoms; multiplicity = 3); xc = :pbe, basis = "6-31g", ref = UnrestrictedReference())
+        @test r.energy ≈ open_shell[1].energy atol = 1.0e-9
+        @test r.excitation_energies ≈ [e.energy for e in states(open_shell; nstates = 2)] atol = 1.0e-6
     end
 end
