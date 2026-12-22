@@ -768,6 +768,7 @@ end
     vacf!(lag, c, zeros(20_000), fs; masses = [1.0], dt = h)
     ν = collect(0.0:5.0:4000.0)
     I = velocity_spectrum!(zeros(length(ν)), ν, lag, c)
+    @test velocity_spectrum(ν, lag, c) == I
     light = 2.99792458e-5
     expected = acos(1 - (ω * h)^2 / 2) / h / (2π * light)
     @test 1000 < expected < 3500
