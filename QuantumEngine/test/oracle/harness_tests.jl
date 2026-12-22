@@ -199,7 +199,7 @@ end
 # table's settings and stores its frames.
 @testitem "harness: dynamics frames from the cache" setup = [OracleHarness] begin
     module MDCapture
-    include(joinpath(@__DIR__, "oracle", "capture_gradients.jl"))
+    include(joinpath(@__DIR__, "capture_gradients.jl"))
     end
     commit = "8"^40
     entry(threads, thermostat, e) = """
