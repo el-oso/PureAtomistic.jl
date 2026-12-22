@@ -1088,11 +1088,14 @@ is_call(x::Expr, f::Symbol, n::Int)::Bool = x.head === :call && length(x.args) =
 function opposite_component(st::State, c::Context, x::Expr)::Symbol
     is_point(c) && is_call(x, :-, 2) || return :none
     y, eb = x.args[2], x.args[3]
-    (y isa Expr && is_call(y, :-, 2) && eb isa Symbol) || return :none
+    y isa Expr || return :none
+    (is_call(y, :-, 2) && eb isa Symbol) || return :none
     p, ea = y.args[2], y.args[3]
-    (p isa Expr && is_call(p, :*, 2) && ea isa Symbol) || return :none
+    p isa Expr || return :none
+    (is_call(p, :*, 2) && ea isa Symbol) || return :none
     a, b = p.args[2], p.args[3]
-    (a isa Symbol && b isa Symbol) || return :none
+    a isa Symbol || return :none
+    b isa Symbol || return :none
     name = a === :n ? b : b === :n ? a : :none
     (ea === Symbol(name, :_a) && eb === Symbol(name, :_b)) || return :none
     k = component(st, name)
