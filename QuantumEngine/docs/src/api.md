@@ -479,6 +479,18 @@ QuantumEngine.Integrals.nuclear_attraction_hessian!
 QuantumEngine.Integrals.nuclear_attraction_hessian
 ```
 
+The Coulomb and exchange matrices of a stack of densities, and the first-order perturbed matrices.
+
+```@docs
+QuantumEngine.Integrals.JKResponseWorkspace
+QuantumEngine.Integrals.jk_response!
+QuantumEngine.Integrals.ri_exchange_density!
+QuantumEngine.Integrals.PerturbedWorkspace
+QuantumEngine.Integrals.perturbed_one_electron!
+QuantumEngine.Integrals.dipole_derivative!
+QuantumEngine.Integrals.fock_derivative!
+```
+
 Threaded workspaces and direct density-fitting contexts keep their worker threads until `close`.
 
 ```@docs
@@ -486,6 +498,7 @@ Base.close(::QuantumEngine.Integrals.OneElectronWorkspace)
 Base.close(::QuantumEngine.Integrals.JKWorkspace)
 Base.close(::QuantumEngine.Integrals.RIContext)
 Base.close(::QuantumEngine.Integrals.PackedJKWorkspace)
+Base.close(::QuantumEngine.Integrals.PerturbedWorkspace)
 ```
 
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.

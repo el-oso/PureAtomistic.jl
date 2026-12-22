@@ -210,6 +210,34 @@ energy `E_J = ½ tr(P J)` is 67.993919332961 exact and 67.993911275017 fitted. T
 `E_J − E_J^RI = 8.0579e-6`. It is positive, as the fit's error must be. The placeholder set gives
 `1.8922e-3`.
 
+## First-order perturbed matrices
+
+[`perturbed_one_electron!`](@ref QuantumEngine.Integrals.perturbed_one_electron!), [`dipole_derivative!`](@ref QuantumEngine.Integrals.dipole_derivative!) and [`fock_derivative!`](@ref QuantumEngine.Integrals.fock_derivative!) give the
+derivatives of `S`, `h`, the dipole matrices and the two-electron Fock matrix `G` at fixed densities
+along the nuclear coordinates, from the integral kernels evaluated on first-order Taylor numbers.
+The density-fitted form of `fock_derivative!` differentiates the metric inverse as an inverse,
+`∂V⁻ = −V⁻ Vˣ V⁻`.
+
+### Accuracy of the density-fitted derivative
+
+On water/STO-3G against central differences (Richardson extrapolate, steps `1e-3` and `5e-4`), the
+Coulomb derivative agrees to `6e-11` with 6-31G as the auxiliary set and to `4e-9` with
+def2-universal-jkfit; the exchange derivative agrees to `4e-11` with 6-31G (metric condition 764).
+With def2-universal-jkfit (condition `4.6e11`, smallest eigenvalue `1.46e-9`) the exchange derivative
+is less accurate:
+
+| `relative_cutoff` | eigenvalues kept | largest difference |
+|---|---|---|
+| default, `1e-10` | 131 of 133 | `7e-9` to `1.3e-8` |
+| `0` | 133 of 133 | `1.1e-6` |
+
+The largest entry of `Kˣ` is about 2. The difference does not change with the step, so it is not
+rounding of the differences. It is the accuracy of `−V⁻ Vˣ V⁻` at this condition number: the metric
+inverse `V⁻ = Vinvhalf Vinvhalfᵀ` satisfies `V V⁻ = I` only to `7e-6` (largest entry of the
+residual), and with an exact inverse of `V` in the derivative the difference at `relative_cutoff = 0`
+falls to `2.5e-7`. The fitted exchange matrix itself is not affected: built from `Vinvhalf` it agrees
+with the one built from an exact inverse to `6e-11`.
+
 ## Performance
 
 Times are wall time per call. On the x86 machine the tables below, except the derivative-integral table, which states its own windows, ran in one window with the clock locked at 2000 MHz, verified under load before and after it; the Mac table ran without a clock lock. Speed-up is the reference's time divided by this package's: above 1 means this package is faster. The scripts are in `bench/` and the raw results in `bench/results/`.
