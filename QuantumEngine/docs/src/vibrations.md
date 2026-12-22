@@ -66,25 +66,66 @@ numbers are of that commit.
 ## Speed of the analysis and the thermochemistry
 
 Linux timing host locked at 2000 MHz, 1 thread, `bench/oracle_gate.jl measure --kernels
-frequencies,thermo` (`bench/results/oracle_gate_scf_measure_2026-12-21_vibrations.json`, raw samples
+frequencies,thermo,hessian_total,freq_ir_total` (`bench/results/oracle_gate_vibrations_2026-12-22.json`, raw samples
 included): QuantumEngine's median over 3 rounds of 10 calls in one warm process against the cached
 oracle cell, the faster of its two builds. The inputs are the harness's: `frequencies` analyzes the
 fixed Hessian `1/(1 + |i − j|) + 3N δ_ij`, `thermo` the frequencies `500 + 100 k` cm⁻¹. Speed-up is
-oracle / QuantumEngine; the range is that of the three rounds' medians.
+oracle / QuantumEngine.
 
-| Kernel | Case | 3N | Oracle | QuantumEngine | Speed-up | Rounds |
-|---|---|---|---|---|---|---|
-| `frequencies` | water | 9 | 12.3 µs | 10.2 µs | 1.20 | 1.15–1.21 |
-| `frequencies` | benzene | 36 | 115.5 µs | 104.4 µs | 1.11 | 1.07–1.13 |
-| `frequencies` | tetraglycine | 93 | 977.7 µs | 853.4 µs | 1.15 | 1.05–1.15 |
-| `thermo` | water | 9 | 3.22 µs | 0.29 µs | 11.1 | 8.4–12.9 |
-| `thermo` | benzene | 36 | 8.96 µs | 1.11 µs | 8.1 | 8.1–8.7 |
+| Kernel | Case | 3N | Oracle | QuantumEngine | Speed-up |
+|---|---|---|---|---|---|
+| `frequencies` | water | 9 | 12.3 µs | 10.1 µs | 1.21 |
+| `frequencies` | benzene | 36 | 115.5 µs | 103.1 µs | 1.12 |
+| `frequencies` | tetraglycine | 93 | 977.7 µs | 859.6 µs | 1.14 |
+| `thermo` | water | 9 | 3.22 µs | 0.30 µs | 10.7 |
+| `thermo` | benzene | 36 | 8.96 µs | 1.23 µs | 7.3 |
 
 The eigensolver takes most of `analyze`: on these Hessians the QL solver of `SCF`
 (`symmetric_eigen!`) takes 6.2, 77 and 676 µs, LAPACK's `eigen` through LinearAlgebra 15.7, 223 and
 1705 µs, so `analyze` uses the former. The oracle's thermochemistry treats water as a linear rotor
 (`docs/src/parity.md`, "Known oracle defects"); its water `thermo` cell is timed and its `G` not
 compared.
+
+## Speed of the Hessian
+
+The same run and result file. `hessian_total` is [`hessian`](@ref QuantumEngine.Vibrations.hessian) without the polar
+tensor, `freq_ir_total` the Hessian with it, the harmonic analysis and the infrared intensities. QuantumEngine's time
+includes the SCF and the gradient; the oracle's `hessian_total` starts from its converged SCF. A call above 2 s is
+timed once (water PBE at 1 thread, benzene), as the oracle's calls above 2 s are.
+
+| Kernel | Case | Threads | Oracle | QuantumEngine | Speed-up | Peak memory, oracle | Peak memory, QuantumEngine |
+|---|---|---|---|---|---|---|---|
+| `hessian_total` | H2 RHF/STO-3G | 1 | 68.3 ms | 3.73 ms | 18.3 | 865 MB | 2445 MB |
+| `hessian_total` | H2 RHF/STO-3G | 4 | 21.4 ms | 3.83 ms | 5.6 | 865 MB | 2451 MB |
+| `hessian_total` | water RHF/STO-3G | 1 | 14.4 s | 21.3 ms | 678 | 865 MB | 2092 MB |
+| `hessian_total` | water RHF/STO-3G | 4 | 3.80 s | 18.2 ms | 209 | 865 MB | 2460 MB |
+| `hessian_total` | water PBE/6-31G | 1 | 99.4 s | 2.84 s | 35.0 | 905 MB | 2055 MB |
+| `hessian_total` | water PBE/6-31G | 4 | 25.1 s | 1.37 s | 18.3 | 905 MB | 2489 MB |
+| `freq_ir_total` | water RHF/STO-3G | 1 | 16.8 s | 21.4 ms | 786 | 867 MB | 2092 MB |
+| `freq_ir_total` | water RHF/STO-3G | 4 | 4.40 s | 18.5 ms | 238 | 881 MB | 2460 MB |
+| `freq_ir_total` | water PBE/6-31G | 1 | 118 s | 2.84 s | 41.6 | 905 MB | 2023 MB |
+| `freq_ir_total` | water PBE/6-31G | 4 | 30.2 s | 1.37 s | 22.0 | 905 MB | 2489 MB |
+| `hessian_total` | benzene RHF/6-31G | 1 | ≥ 47 462 s (derived) | 63.4 s | ≥ 748 (not gated) | not stored | 2116 MB |
+| `hessian_total` | benzene RHF/6-31G | 4 | ≥ 14 832 s (derived) | 19.9 s | ≥ 746 (not gated) | not stored | 2237 MB |
+
+The derived bound of benzene is that of "Timing" below: 72 gradients without their SCFs. The peak memory of
+QuantumEngine is that of the benchmark process, which holds Julia and all compiled code of the run.
+
+The parts of the water PBE/6-31G* Hessian, medians of 5 calls (`bench/results/hessian_ks_phases_2026-12-22.json`):
+
+| Part | 1 thread | 4 threads |
+|---|---|---|
+| SCF | 663 ms (17%) | 234 ms (12%) |
+| Energy and gradient | 130 ms (3%) | 53 ms (3%) |
+| One-electron terms at fixed density | 5 ms | 5 ms |
+| Two-electron terms at fixed density | 44 ms (1%) | 18 ms (1%) |
+| Exchange-correlation terms at fixed density | 588 ms (15%) | 296 ms (16%) |
+| Perturbed matrices | 493 ms (12%) | 247 ms (13%) |
+| Coupled-perturbed response | 2088 ms (52%) | 1050 ms (55%) |
+| All | 4018 ms | 1909 ms |
+
+The exchange-correlation terms, the perturbed matrices and the response hold their worker pools open together, so at 4
+threads each has 2 workers, and each is 2.0 times faster than at 1 thread.
 
 ## AD through the SCF: the probe
 
