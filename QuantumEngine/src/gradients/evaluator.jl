@@ -3,19 +3,20 @@
 
 """
     Evaluator(method, basis_name; aux_basis = "def2-universal-jkfit", scf_options = SCFOptions(),
-              nworkers = scf_options.nworkers, memory_limit_bytes = scf_options.memory_limit_bytes)
+              nworkers = scf_options.nworkers, memory_limit_bytes = scf_options.memory_limit_bytes,
+              unrestricted = false, guess = DefaultGuess())
 
 The energy and nuclear gradient of `method` (a `HartreeFock`, a `KohnSham` or a `KohnShamWord` on `PackedJK`, `DirectJK`,
 `RIJ`, `RIJK` or `RIK`, or one of them in a [`WithSolvation`](@ref QuantumEngine.SCF.WithSolvation)) in the basis set `basis_name`. `ev(mol)` returns `(E, G)`: the energy in Ha
 and the gradient `G` in Ha/bohr (`3 × natom`) of `mol`. The constructor finds and reads the
 basis-set files ([`basis_search_paths`](@ref QuantumEngine.Basis.basis_search_paths) at that time); each call places the shells
 on `mol`, runs the SCF with `scf_options` and then [`gradient!`](@ref); the reference is restricted for a singlet and
-unrestricted otherwise. A density-fitted `method` keeps its path and relative cutoff, and its auxiliary
+unrestricted otherwise, or unrestricted for every `mol` with `unrestricted = true`. A density-fitted `method` keeps its path and relative cutoff, and its auxiliary
 basis set, `aux_basis`, is placed on every `mol`.
 
 The SCF starts from the converged density of the previous call when `mol` has the same element
 symbols in the same order, the same charge and the same multiplicity (a [`DensityGuess`](@ref
-QuantumEngine.SCF.DensityGuess)), and from the default guess otherwise. The integral engines and
+QuantumEngine.SCF.DensityGuess)), and from `guess` otherwise (`DefaultGuess()`, `GWHGuess()`, `CoreGuess()` or a [`SADGuess`](@ref QuantumEngine.SCF.SADGuess)). The integral engines and
 Fock builders hold the shell centers of the basis set, so the workspaces of the SCF and of the
 gradient are built on every call; the gradient result is allocated per call. `nworkers` is an upper limit: each call takes
 [`run_workers`](@ref QuantumEngine.SCF.run_workers), one worker for a few shells without a grid, and leaves the number in `ev.workers`.
@@ -43,6 +44,8 @@ mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
     path::String
     iterations::Int
     workers::Int
+    const unrestricted::Bool
+    const start::StartGuess{1, T}
 end
 
 _check_method(::Union{HartreeFock, KohnSham, KohnShamWord}) = nothing
@@ -59,14 +62,15 @@ _aux_files(m::WithSolvation, name::AbstractString) = _aux_files(m.method, name)
 function Evaluator(
         method::AbstractMethod, basis_name::AbstractString; aux_basis::AbstractString = "def2-universal-jkfit",
         scf_options::SCFOptions{T} = SCFOptions(), nworkers::Integer = scf_options.nworkers,
-        memory_limit_bytes::Integer = scf_options.memory_limit_bytes,
+        memory_limit_bytes::Integer = scf_options.memory_limit_bytes, unrestricted::Bool = false,
+        guess::Union{DefaultGuess, GWHGuess, CoreGuess, SADGuess, StartGuess{1, T}} = DefaultGuess(),
     ) where {T <: AbstractFloat}
     _check_method(method)
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be ≥ 1, got $(nworkers)")))
     options = _with_resources(scf_options, Int(nworkers), Int(memory_limit_bytes))
     return Evaluator{T, typeof(method)}(
         method, BasisFile(basis_name), _aux_files(method, aux_basis), options, Int(nworkers), Int(memory_limit_bytes),
-        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0,
+        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0, unrestricted, SCF._start_guess(guess, RestrictedReference(), T),
     )
 end
 
@@ -75,9 +79,16 @@ function _with_workers(ev::Evaluator{T, M}, n::Int) where {T, M}
     n == ev.nworkers && return ev
     return Evaluator{T, M}(
         ev.method, ev.basis, ev.aux, _with_resources(ev.options, n, ev.memory_limit_bytes), n, ev.memory_limit_bytes, ev.symbols, ev.charge,
-        ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n,
+        ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n, ev.unrestricted, ev.start,
     )
 end
+
+# Whether the evaluator runs `mol` with the unrestricted reference: asked for, or no singlet.
+_runs_unrestricted(ev::Evaluator, mol::Molecule) = ev.unrestricted || mol.multiplicity != 1
+
+# The guess of a run without a previous density, for the spin channels of `ref`.
+_first_guess(ev::Evaluator{T}, ref::AbstractReference) where {T} =
+    StartGuess{nspin(ref), T}(ev.start.kind, ev.start.charges, ev.start.spins, DensityGuess{nspin(ref), T}[])
 
 # The method of the evaluator on `mol`: the density-fitted paths on an auxiliary basis set built there.
 _jk_for(jk::Union{PackedJK, DirectJK}, ::Molecule, ::Vector{BasisFile}, ::Type) = jk
@@ -105,10 +116,10 @@ function (ev::Evaluator{T})(mol::Molecule) where {T}
     method = _method_for(ev.method, mol, ev.aux, T)
     warm = _same_atoms(ev, mol)
     ev.workers = run_workers(method, bs, ev.nworkers)
-    if mol.multiplicity == 1
-        return _evaluate(ev, RestrictedReference(), mol, bs, method, warm, ev.guess1)
-    else
+    if _runs_unrestricted(ev, mol)
         return _evaluate(ev, UnrestrictedReference(), mol, bs, method, warm, ev.guess2)
+    else
+        return _evaluate(ev, RestrictedReference(), mol, bs, method, warm, ev.guess1)
     end
 end
 
@@ -117,7 +128,7 @@ function _evaluate(ev::Evaluator, ref, mol, bs, method, warm::Bool, store)
     if warm && !isempty(store)
         return _run(ev, ref, mol, bs, method, store[1], store)
     else
-        return _run(ev, ref, mol, bs, method, DefaultGuess(), store)
+        return _run(ev, ref, mol, bs, method, _first_guess(ev, ref), store)
     end
 end
 
@@ -181,7 +192,7 @@ function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet
     mp2 = kind === Input.MP2
     if mp2
         inp.solvation.model === Input.PCM && throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
-        # The evaluator takes the reference from the multiplicity.
+        # The unrestricted MP2 gradient is checked on open shells only.
         inp.method.reference === Input.Unrestricted && mol.multiplicity == 1 &&
             throw(NotImplemented("09-post-hf §gradients", "the MP2 gradient of a singlet takes the restricted reference"))
     end

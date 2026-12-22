@@ -75,7 +75,7 @@ _polarizability(fr::FieldResponse{T, N}, D::NTuple{3, Matrix{T}}) where {T, N} =
 
 The static dipole polarizability `α_ij = ∂μ_i/∂E_j` (a₀³) of the converged result `scf` of `mol`, from the response of
 [`cphf_electric`](@ref), whose keywords it takes; the matrix returned is `(α + αᵀ)/2`. The second form runs the self-consistent field
-of the evaluator `ev` at `mol`, restricted for a singlet and unrestricted otherwise, with the options, workers and
+of the evaluator `ev` at `mol`, with the reference, the first guess, the options, workers and
 memory limit of `ev` ([`run_workers`](@ref QuantumEngine.SCF.run_workers)). Throws the errors of `cphf_electric` and of the run; a method, a smearing or a fitted
 exchange that the response does not take is refused before the self-consistent field.
 """
@@ -89,8 +89,8 @@ function polarizability(ev::Evaluator{T}, mol::Molecule) where {T}
     method = _method_for(ev.method, mol, ev.aux, T)
     limited = _with_workers(ev, run_workers(method, bs, ev.nworkers))
     # One branch per reference, so that each call below is concretely typed.
-    mol.multiplicity == 1 && return _run_polarizability(RestrictedReference(), limited, method, mol, bs)
-    return _run_polarizability(UnrestrictedReference(), limited, method, mol, bs)
+    _runs_unrestricted(ev, mol) && return _run_polarizability(UnrestrictedReference(), limited, method, mol, bs)
+    return _run_polarizability(RestrictedReference(), limited, method, mol, bs)
 end
 
 function _run_polarizability(ref, ev::Evaluator, method, mol::Molecule, bs::BasisSet)

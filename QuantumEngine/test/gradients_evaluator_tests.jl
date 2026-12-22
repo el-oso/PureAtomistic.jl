@@ -135,7 +135,7 @@ end
     using QuantumEngine.Basis: build_basis
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.IO: Logger, Normal
-    using QuantumEngine.SCF: SCF, HartreeFock, PackedJK
+    using QuantumEngine.SCF: SCF, CoreGuess, HartreeFock, PackedJK
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Vibrations: hessian
     h2 = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.4])])
@@ -145,6 +145,12 @@ end
     (E1, G1), (E4, G4) = one(h2), four(h2)
     @test EvalRef.same(E4, E1) && EvalRef.same(G4, G1) && four.workers == 1 && four.nworkers == 4
     @test EvalRef.same(hessian(four, h2).hessian, hessian(one, h2).hessian)
+    # The unrestricted reference and another guess reach the same H2.
+    u = Evaluator(hf, "sto-3g"; unrestricted = true, guess = CoreGuess())
+    E, G = u(h2)
+    @test isempty(u.guess1) && length(u.guess2) == 1
+    @test isapprox(E, E1; atol = 1.0e-8) && isapprox(G, G1; atol = 1.0e-6)
+    @test isapprox(hessian(u, h2).hessian, hessian(one, h2).hessian; atol = 1.0e-5)
     # The run of an input logs a smaller number than it was given.
     inp = QuantumEngine.Input.parse_inp("basis sto-3g\nmethod rhf\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "h2.inp").input
     # The log is a file, as in a run, so that this and "analysis input: h2" compile the input path once.

@@ -5,15 +5,19 @@
 # open-shell reaction path can stall above the commutator threshold.
 const NEB_NEWTON_BELOW = 1.0e-2
 
+# The reference and the guess of the input as keywords of an `Evaluator`.
+_reference_and_guess(inp::Input.InputFile) = (; unrestricted = inp.method.reference === Input.Unrestricted, guess = SCF._word_guess(inp, StartGuess{1, Float64}))
+
 # `stage(make)` with `make()` building a fresh evaluator of the input's method on the J/K path
 # `jk`. Each method and path is its own call, so no local holds one of several types.
 function _input_evaluator(stage::F, jk, plan, inp::Input.InputFile, options, nworkers::Int, memory_limit_bytes::Int) where {F}
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
+    kw = _reference_and_guess(inp)
     if iszero(plan.word)
-        return stage(() -> Evaluator(WithSolvation(HartreeFock(jk), plan.solvation), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes))
+        return stage(() -> Evaluator(WithSolvation(HartreeFock(jk), plan.solvation), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes, kw...))
     end
     method = WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation)
-    return stage(() -> Evaluator(method, inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes))
+    return stage(() -> Evaluator(method, inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes, kw...))
 end
 
 # `f(jk)` on the J/K path the input asks for: density fitting where it says so, else the packed exact path when its
@@ -38,6 +42,8 @@ function _input_setup(inp::Input.InputFile, nworkers::Int, memory_limit_bytes::I
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)
     Gradients._check_gradient_input(inp, mol, bs)
+    inp.load_checkpoint &&
+        throw(ArgumentError("geometry: only the energy and the gradient of an input file start from a checkpoint; this job starts from the input's guess"))
     options = SCF._input_options(Float64, inp, bs.nao, nworkers, memory_limit_bytes, false; newton_below, min_iterations)
     return bs, options, SCF._input_plan(inp, mol, bs, Logger(devnull, devnull; verbosity = Silent), false)
 end
@@ -45,8 +51,8 @@ end
 """
     _with_input_evaluator(stage, inp::InputFile, nworkers, memory_limit_bytes, newton_below, min_iterations = 0)
 
-`stage(make)` for the evaluator factory `make` of `inp`, after the refusals of `gradient_from_input` and that of MP2, whose evaluator
-only `optimize_from_input` takes. The SCF may
+`stage(make)` for the evaluator factory `make` of `inp`, after the refusals of `gradient_from_input`, that of MP2, whose evaluator
+only `optimize_from_input` takes, and that of a restart from a checkpoint. The evaluator runs the reference and starts from the guess that `scf_from_input` takes. The SCF may
 take the input's `max_iterations`, but at least `min_iterations`. A building block of the `_from_input` runs of
 other modules, not an interface for users.
 """
@@ -62,7 +68,7 @@ function _with_mp2_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memo
     bs, options, plan = _input_setup(inp, nworkers, memory_limit_bytes, 0.0, 0)
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
     return _input_path(plan, inp, bs, nworkers, memory_limit_bytes) do jk
-        ev = Evaluator(HartreeFock(jk), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes)
+        ev = Evaluator(HartreeFock(jk), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes, guess = SCF._word_guess(inp, StartGuess{1, Float64}))
         return stage(() -> Gradients.mp2_evaluator(ev, aux))
     end
 end

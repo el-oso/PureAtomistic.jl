@@ -70,15 +70,15 @@ function _hessian_parts(limited::Evaluator{T}, mol::Molecule, response_tol::Real
     ev = _with_workers(limited, run_workers(method, bs, limited.nworkers))
     tol = T(response_tol)
     # One branch per reference, so that each call below is concretely typed.
-    if mol.multiplicity == 1
-        return _converged_hessian(RestrictedReference(), ev, mol, bs, method, tol, response_maxiter, dipole)
-    else
+    if _runs_unrestricted(ev, mol)
         return _converged_hessian(UnrestrictedReference(), ev, mol, bs, method, tol, response_maxiter, dipole)
+    else
+        return _converged_hessian(RestrictedReference(), ev, mol, bs, method, tol, response_maxiter, dipole)
     end
 end
 
 function _converged_hessian(ref, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, method, tol::T, maxiter::Int, dipole::Bool) where {T}
-    st = SCFState(ref, mol, bs, method; options = ev.options, guess = DefaultGuess())
+    st = SCFState(ref, mol, bs, method; options = ev.options, guess = _first_guess(ev, ref))
     # The SCF's workers stop before the Hessian's workspaces start theirs; the response reads only
     # the builder's integrals and matrices.
     scf = try

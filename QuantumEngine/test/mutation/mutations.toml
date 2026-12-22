@@ -2709,6 +2709,13 @@ expect = "saddle: reduction"
 # The workers of small work.
 
 [[mutation]]
+name = "evaluator-unrestricted-singlet"
+file = "src/gradients/evaluator.jl"
+find = "ev.unrestricted || mol.multiplicity != 1"
+replace = "mol.multiplicity != 1"
+expect = "jobs from input: reference and guess"
+
+[[mutation]]
 name = "run-workers-small-work-shared"
 file = "src/scf/workers.jl"
 find = "< SHARED_QUARTETS ? 1 : nworkers"

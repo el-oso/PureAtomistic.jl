@@ -25,7 +25,7 @@ using ..SCF: SCF, AbstractFockBuilder, HFBuilder, KSBuilder, RIBuilder, Response
     orbital_difference_product!, orbital_sum_product!, perturbed_density!, products!, response_apply!, solve_response!
 using ..SCF: _append!, _max_subspace, _seed_subspace, _check_response_context, _kernel_workers, _kernel_workspace, _xc_term, _response_jk_workspace, _response_source, RIJ, RIJK, RIK, exact_exchange
 using ..SCF: AbstractMethod, KohnSham, KohnShamWord, WithSolvation, XCTerm, run_workers, HartreeFock, RestrictedReference, SCFState, UnrestrictedReference, resume_scf
-using ..Gradients: Evaluator, _method_for, _with_workers
+using ..Gradients: Evaluator, _first_guess, _method_for, _runs_unrestricted, _with_workers
 
 include("operator.jl")
 include("rpa.jl")

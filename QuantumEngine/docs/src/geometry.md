@@ -427,7 +427,10 @@ library path of the command-line subcommands. The method, basis set, SCF toleran
 input asks for it, else the packed exact path while its integral storage fits `memory_limit_bytes`) and the
 `freeze_atom`, `freeze_bond`, `freeze_angle` and `freeze_dihedral` constraints come from the input, as the SCF and the
 force output read them; the inputs whose gradient is not built (correlated methods other than MP2, MP2 in a solvent, double hybrids, a field, a Hubbard U, a restricted
-open-shell reference) throw `NotImplemented` before any SCF. `optimize_from_input` takes MP2; `neb_from_input` and the other input jobs do not. `optimize_from_input` takes the optimizer as an argument
+open-shell reference) throw `NotImplemented` before any SCF. `optimize_from_input` takes MP2; `neb_from_input` and the other input jobs do not.
+Every job of an input file runs the reference and starts from the `guess` that the energy of the same input takes: the optimization, the band, the transition-state search, the
+reaction path, the frequencies and the dynamics. So `uhf` on a singlet runs unrestricted. Only the energy and the gradient restart from a
+checkpoint; the other jobs throw an `ArgumentError` for `load_checkpoint`. `optimize_from_input` takes the optimizer as an argument
 (`RICOptimizer` by default, the oracle's `CartesianBFGS` with `OptimizationOptions(; require_all = false)` for its
 criteria).
 

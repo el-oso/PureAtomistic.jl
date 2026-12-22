@@ -428,6 +428,11 @@ function _input_guess(
     N = nspin(ref)
     guesses = inp.load_checkpoint ? _restart_guess(inp, ref, mol, bs, logger, lenient) : DensityGuess{N, T}[]
     isempty(guesses) || return StartGuess{N, T}(DENSITY_GUESS, Int[], Int[], [guesses[begin]])
+    return _word_guess(inp, StartGuess{N, T})
+end
+
+# The guess that the input names.
+function _word_guess(inp::Input.InputFile, ::Type{StartGuess{N, T}}) where {N, T}
     inp.guess === :sad && return StartGuess{N, T}(SAD_GUESS, copy(inp.guess_charges), copy(inp.guess_spins), DensityGuess{N, T}[])
     inp.guess === :gwh && return StartGuess{N, T}(GWH_GUESS)
     inp.guess === :core && return StartGuess{N, T}(CORE_GUESS)

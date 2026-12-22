@@ -28,7 +28,7 @@ using PureXC: pt2_fractions
 using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
 using ..Solvation: CPCM, solvation_gradient!
 using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
-    SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, DefaultGuess, DensityGuess, HartreeFock, KohnSham,
+    SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, AbstractReference, DefaultGuess, GWHGuess, CoreGuess, SADGuess, StartGuess, DensityGuess, HartreeFock, KohnSham,
     SCFOptions, SCFState, SolvationBuilder, WithSolvation, _with_continuum, _with_resources, fock_builder, run_workers, nspin, resume_scf, scf_from_input
 import ..SCF
 

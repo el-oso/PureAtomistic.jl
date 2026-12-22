@@ -137,6 +137,7 @@ items = [
     "one-electron: errors",
     "opt line: oracle bytes",
     "optimize from input: files",
+    "jobs from input: reference and guess",
     "optimize: generic",
     "oracle output lines",
     "packed: matches direct J/K",

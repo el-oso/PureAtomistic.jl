@@ -163,6 +163,34 @@ end
     end
 end
 
+# Every job of an input file but the energy and the gradient takes its evaluator from `_with_input_evaluator`: it runs the reference and
+# starts from the guess that `scf_from_input` takes for the same input, or refuses it. No SCF runs here.
+@testitem "jobs from input: reference and guess" begin
+    using QuantumEngine.Geometry: Geometry
+    using QuantumEngine.Gradients: Gradients
+    using QuantumEngine.Input: molecule, parse_inp
+    using QuantumEngine.SCF: CORE_GUESS, DEFAULT_GUESS, GWH_GUESS, SAD_GUESS, RestrictedReference, UnrestrictedReference
+    input(method, more = "") = parse_inp("basis sto-3g\nmethod $(method)\n$(more)geometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "h2.inp").input
+    evaluator(inp) = Geometry._with_input_evaluator(make -> make(), inp, 1, 512_000_000, 0.0)
+    for (method, unrestricted) in (("hf", false), ("rhf", false), ("uhf", true), ("lda", false))
+        inp = input(method)
+        ev = evaluator(inp)
+        @test Gradients._runs_unrestricted(ev, molecule(inp)) == unrestricted
+        @test Gradients._first_guess(ev, RestrictedReference()).kind == DEFAULT_GUESS
+    end
+    for (word, kind) in (("core", CORE_GUESS), ("gwh", GWH_GUESS), ("sad", SAD_GUESS))
+        ev = evaluator(input("uhf", "guess $(word)\n"))
+        @test Gradients._first_guess(ev, UnrestrictedReference()).kind == kind
+    end
+    g = Gradients._first_guess(evaluator(input("uhf", "guess sad\nguess_charges 1 -1\nguess_spins 0 0\n")), UnrestrictedReference())
+    @test g.charges == [1, -1] && g.spins == [0, 0]
+    for method in ("hf", "mp2")
+        inp = input(method, "checkpoint a.qchk\nload_checkpoint true\n")
+        run = method == "hf" ? evaluator : i -> Geometry._with_mp2_evaluator(make -> make(), i, 1, 512_000_000)
+        @test_throws "only the energy and the gradient of an input file start from a checkpoint" run(inp)
+    end
+end
+
 @testitem "neb from input" setup = [GeometryInput, OracleHarness] begin
     using QuantumEngine.Geometry: neb_from_input
     mktempdir() do dir

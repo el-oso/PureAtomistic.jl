@@ -130,10 +130,10 @@ function (mev::MP2Evaluator{T})(mol::Molecule) where {T}
     bs = build_basis(mol, ev.basis, T)
     method = _method_for(ev.method, mol, ev.aux, T)
     warm = _same_atoms(ev, mol)
-    if mol.multiplicity == 1
-        return _mp2_evaluate(mev, RestrictedReference(), mol, bs, method, warm, ev.guess1)
-    else
+    if _runs_unrestricted(ev, mol)
         return _mp2_evaluate(mev, UnrestrictedReference(), mol, bs, method, warm, ev.guess2)
+    else
+        return _mp2_evaluate(mev, RestrictedReference(), mol, bs, method, warm, ev.guess1)
     end
 end
 
@@ -141,7 +141,7 @@ function _mp2_evaluate(mev::MP2Evaluator, ref, mol, bs, method, warm::Bool, stor
     if warm && !isempty(store)
         return _mp2_run(mev, ref, mol, bs, method, store[1], store)
     else
-        return _mp2_run(mev, ref, mol, bs, method, DefaultGuess(), store)
+        return _mp2_run(mev, ref, mol, bs, method, _first_guess(mev.ev, ref), store)
     end
 end
 

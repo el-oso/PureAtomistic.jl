@@ -95,7 +95,7 @@ public atomic_densities
 public _tolerances
 
 # The options of an evaluator with its own worker count and memory limit.
-public _with_resources, run_workers
+public _with_resources, run_workers, StartGuess, _start_guess, _word_guess
 
 # The subspace of the paired iteration of the full linear response in `Response`.
 public _seed_subspace, _append!, _max_subspace

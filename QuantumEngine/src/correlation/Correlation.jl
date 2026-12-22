@@ -20,13 +20,13 @@ using ..IO: Logger, Normal, fmt_fixed, log_print
 import ..Input
 using ..Basis: BasisFile, BasisSet, build_basis
 using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, EigenWorkspace, symmetric_eigen!, DIIS, extrapolate!,
-    HartreeFock, WithSolvation, DefaultGuess, ResponseWorkspace, SCFState, resume_scf, response_apply!, solve_response!,
+    HartreeFock, WithSolvation, ResponseWorkspace, SCFState, resume_scf, response_apply!, solve_response!,
     AbstractFockBuilder, HFBuilder, RIBuilder, KSBuilder, XCTerm, XCSumTerm
 using ..DFT: XCSpec, XCSecondWorkspace, xc_second_bytes, xc_potential_gradient!, pt2
 using ..Integrals: RIContext, PackedERI, MDEngine, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers, two_center, ri_three_center_gradient!,
     ri_two_center_gradient!
 using ..Gradients: Gradients, Evaluator, GradientResult, GradientWorkspace, TwoElectronCrossWorkspace, gradient!, one_electron_gradient!, pulay_gradient!,
-    two_electron_cross_gradient!, cross_workspace_bytes, widest_shell, _add_packed_weight!, _method_for, _path_label, _remember, _ri_blocks, _same_atoms
+    two_electron_cross_gradient!, cross_workspace_bytes, widest_shell, _add_packed_weight!, _first_guess, _method_for, _path_label, _remember, _ri_blocks, _runs_unrestricted, _same_atoms
 import ..Integrals: chunk!
 
 include("mp2.jl")

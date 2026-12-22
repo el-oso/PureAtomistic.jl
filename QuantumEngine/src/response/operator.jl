@@ -92,7 +92,7 @@ _check_method(m::AbstractMethod) = throw(NotImplemented("10 §response", @msg("r
 function _converged_run(ref, ev::Evaluator, method::AbstractMethod, mol::Molecule, bs::BasisSet)
     _check_method(method)
     ev.options.smearing === :none || throw(ArgumentError("response: the response needs full or empty orbitals, no smearing"))
-    st = SCFState(ref, mol, bs, method; options = ev.options)
+    st = SCFState(ref, mol, bs, method; options = ev.options, guess = _first_guess(ev, ref))
     scf = try
         _check_response_context(st.builder)
         resume_scf(st)
