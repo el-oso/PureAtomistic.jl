@@ -20,6 +20,7 @@ const SECTIONS = (
     ("uxc gradient: determinism at four workers", "gradients_child.jl", ["unrestricted"]),
     ("hf gradient: determinism at four workers", "gradients_child.jl", ["hf"]),
     ("ks gradient: determinism at four workers", "gradients_child.jl", ["ks"]),
+    ("ks gradient: worker shares", "worker_shares_child.jl", String[]),
     ("grid: determinism at four threads", "grid_child.jl", String[]),
     ("ks: threads", "ks_child.jl", String[]),
     ("integrals threads: chunk workers", "chunk_workers_child.jl", String[]),

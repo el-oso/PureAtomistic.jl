@@ -423,7 +423,6 @@ items = [
     "ks gradient: components",
     "derivatives: eri_gradient_contract! workers",
     "derivatives: ri_three_center_gradient! workers",
-    "ks gradient: worker shares",
     "ks: hybrid by hand",
     "ks word: equals the typed method",
     "ks word: an unknown word is refused",

@@ -224,32 +224,8 @@ end
     @test_throws "gradients: the occupations sum to" QuantumEngine.Gradients.gradient(mol, bs, bad, b)
 end
 
-# The pools of one workspace together hold one thread fewer than its workers, and the larger
-# two-electron part takes the share the exchange-correlation term leaves; the totals agree within the rounding of the grid sums.
-@testitem "ks gradient: worker shares" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
-    using QuantumEngine.Gradients: GradientWorkspace, GradientResult, gradient!
-    mol = Fixtures.water()
-    if Threads.nthreads(:default) >= 4
-        run(name, path) = KSGrad.run_ks(mol, name, path; basis = "sto-3g", grid = KSGrad.grid_level_spec(1))
-        exact(ws) = isnothing(ws.two.exact) ? 0 : ws.two.exact.nworkers
-        three(ws) = isnothing(ws.two.ri) ? 0 : ws.two.ri.three.nworkers
-        for (name, path, hf, shares) in (
-                (:pbe0, :packed, true, (4, 0)), (:pbe0, :packed, false, (2, 0)),
-                (:pbe0, :rij, false, (2, 1)), (:pbe, :rij, false, (1, 2)), (:pbe0, :rijk, false, (0, 2)),
-            )
-            scf, b, bs = run(name, path)
-            builder = hf ? b.hf : b
-            G = map((1, 4)) do nworkers
-                ws = GradientWorkspace(mol, bs, builder; nworkers)
-                nworkers == 4 && @test (exact(ws), three(ws)) == shares
-                res = gradient!(GradientResult{Float64}(3), ws, scf)
-                close(ws)
-                res
-            end
-            @test all(isapprox.(G[1].components.two_electron, G[2].components.two_electron; rtol = 8 * eps()))
-            @test maximum(abs, G[1].total - G[2].total) < 1.0e-11
-        end
-    end
+@testitem "ks gradient: worker shares" setup = [ThreadSections] begin
+    @test ThreadSections.passed("ks gradient: worker shares")
 end
 
 # A double hybrid has a PT2 term the gradient does not differentiate: the workspace refuses it before any
