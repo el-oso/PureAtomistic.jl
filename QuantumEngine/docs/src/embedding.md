@@ -1,6 +1,55 @@
-# Embedding: the oracle's code
+# Embedding
 
-This page records what the oracle's embedding code does at 8871d5f1, the commit of every stored
+`QuantumEngine.Embedding` holds the energies composed of several runs.
+
+## Counterpoise-corrected interaction energies
+
+The interaction energy of a complex `AB` of fragments `i` is the energy of the complex minus the energies of the fragments. In a finite
+basis set each fragment of the complex also uses the basis functions of the others, which lowers the energy of the complex and
+not that of the free fragments: the basis-set superposition error. The counterpoise correction computes each fragment in the
+basis set of the complex. With `E_X(Y)` the energy of `X` in the basis set of `Y`
+(C. D. Sherrill, "Counterpoise Correction and Basis Set Superposition Error" (2018), eqs. (1) to (3)):
+
+- `raw = E_AB(AB) − Σ_i E_i(i)`
+- `corrected = E_AB(AB) − Σ_i E_i(AB)`
+- `correction = corrected − raw = Σ_i [E_i(i) − E_i(AB)]`, the negative of that text's `E_BSSE`.
+
+```julia
+using QuantumEngine, QuantumEngine.Embedding
+
+inp = parse_input("dimer.inp").input
+result = counterpoise(inp, [[1, 2, 3], [4, 5, 6]])                     # two neutral singlets
+result.raw, result.correction, result.corrected                      # Ha
+counterpoise(inp, [Fragment([1], 1, 1), Fragment([2], -1, 1)])        # an ion pair: atoms, charge, multiplicity
+```
+
+[`counterpoise`](@ref QuantumEngine.Embedding.counterpoise) runs the method of the input `2n + 1` times for `n` fragments, one run after the
+other. In the basis set of the complex the atoms of the other fragments are ghosts: they keep their basis functions, fitting functions
+and grid points and have no nucleus, no electrons, no core orbitals and no Hubbard U.
+
+- The fragments keep the geometry they have in the complex. The energy to deform the free fragments to it is not part of the result.
+- For more than two fragments each one takes the basis set of the whole system.
+- The energy of a correlated method includes its correlation energy.
+- External point charges act on every run. Their repulsion among themselves, a constant every run holds, is taken out of the interaction energies.
+- A charged or open-shell system needs the charge and the multiplicity of each fragment. The charges sum to that of the system, and the
+  spins couple to that of the system: two doublets give a singlet or a triplet.
+- A correlated method needs an occupied orbital outside the frozen core of each fragment, which Li⁺ and Na⁺ do not have.
+
+Two fragments with a charge transfer, or that dissociate into other states than the given ones, have an interaction energy relative to the
+given states of the fragments.
+
+Interaction energies in Ha, each run converged to 1e-10 Ha (the items "counterpoise: water dimer", "counterpoise: mp2" and "counterpoise: ions"):
+
+| complex | method | `raw` | `correction` | `corrected` |
+|---|---|---|---|---|
+| water dimer (S22 geometry) | RHF/STO-3G | −0.008814 | 0.006581 | −0.002233 |
+| the same | PBE/6-31G | −0.015458 | 0.003032 | −0.012426 |
+| the same | MP2/6-31G | −0.012810 | 0.002926 | −0.009884 |
+| LiF at 2.955 bohr from Li⁺ and F⁻ | RHF/6-31G | −0.335228 | 0.034430 | −0.300798 |
+
+## The oracle's code
+
+This section records what the oracle's embedding code does at 8871d5f1, the commit of every stored
 oracle value. File names are relative to the oracle's `src/`; each item has the file and line it
 rests on and a verdict:
 
@@ -23,7 +72,7 @@ The sources, with the equations compared:
 The oracle's `E_BSSE` of Sherrill's text is negative; the oracle prints the correction with the
 opposite sign (`scf/bsse.rs:83`, `:89`).
 
-## Counterpoise (`scf/bsse.rs`)
+### Counterpoise (`scf/bsse.rs`)
 
 | Item | Where | Verdict |
 |---|---|---|
@@ -38,7 +87,7 @@ opposite sign (`scf/bsse.rs:83`, `:89`).
 | Indices are 1-based when no index is 0 and the largest equals the atom count | `:22-30` | differs (0-based in files elsewhere) |
 | `fragments` as a block with one fragment per line, the form of `MANUAL.md` section E: each line overwrites the list, so one fragment is left and the run stops with "BSSE requires at least two fragments" | `input/parser.rs:568-575`, `scf/bsse.rs:18-20` | defect |
 
-## ONIOM (`oniom/mod.rs`)
+### ONIOM (`oniom/mod.rs`)
 
 | Item | Where | Verdict |
 |---|---|---|
@@ -56,7 +105,7 @@ opposite sign (`scf/bsse.rs:83`, `:89`).
 | The optimization ignores the input's constraints, returns `converged: true` with 0 steps whatever happened, and panics (`expect`) when an ONIOM evaluation fails | `runners/geom_opt.rs:30-56` | defect |
 | After the ONIOM optimization the final SCF runs with the input's own method on the whole system, not ONIOM | `runners/geom_opt.rs:72-81` | defect |
 
-## The energy in a field (`scf/scf_cycle.rs`)
+### The energy in a field (`scf/scf_cycle.rs`)
 
 | Item | Where | Verdict |
 |---|---|---|
@@ -64,7 +113,7 @@ opposite sign (`scf/bsse.rs:83`, `:89`).
 | No term `−F·Σ_A Z_A R_A` anywhere: `nuclear_repulsion` has no field term, and `electric_field` is read nowhere else in the energy | `scf/utils.rs:271-316`, `scf/scf_cycle.rs:347` | defect: the density is that of the molecule in the field, the energy and `−dE/dF` are not |
 | The open-shell cycles never read `electric_field`: `scf_dispatch` sends every multiplicity other than 1 to `uhf_cycle`, and neither `scf/uhf.rs` nor `scf/udft.rs` mentions the field | `scf/scf_cycle.rs:327-331` | defect |
 
-## DFT+U (`scf/hubbard.rs`)
+### DFT+U (`scf/hubbard.rs`)
 
 | Item | Where | Verdict |
 |---|---|---|
@@ -72,7 +121,7 @@ opposite sign (`scf/bsse.rs:83`, `:89`).
 | The occupation matrix is taken over every Cartesian function of every shell with `l = 2` or `3` of the atom, in one block | `:19-33` | differs: eq. (9) projects on the `2l + 1` orbitals of one localized shell; a Cartesian d shell holds an s-type function and an f shell p-type functions |
 | The U of an element is selected by the atom's symbol | `:56` | defect for ghosts (counterpoise item above) |
 
-## Point charges (`scf/utils.rs`)
+### Point charges (`scf/utils.rs`)
 
 | Item | Where | Verdict |
 |---|---|---|

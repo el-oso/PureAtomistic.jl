@@ -6,7 +6,7 @@
     using QuantumEngine, StrictModeTest
     QE = QuantumEngine
     test_layers(
-        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.Solvation, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations, QE.Analysis, QE.Response, QE.Dynamics),
+        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.Solvation, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations, QE.Analysis, QE.Response, QE.Dynamics, QE.Embedding),
         QE.Errors => (),
         QE.Units => (),
         QE.System => (QE.Units,),
@@ -25,6 +25,7 @@
         QE.Analysis => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Response => (QE.Vibrations, QE.Gradients, QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Dynamics => (QE.Vibrations, QE.Geometry, QE.Gradients, QE.SCF, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
+        QE.Embedding => (QE.Geometry, QE.Correlation, QE.Gradients, QE.SCF, QE.Basis, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
     )
     println("LAYERS OK")
     """

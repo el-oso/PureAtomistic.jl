@@ -48,7 +48,7 @@ const P = QuantumEngine
 # for the budget; a later StrictMode release with one replaces these lines.
 StrictMode._SCAN_BODY_BUDGET[] = 5000
 clear_cache!()  # no result cut at the default budget is reused
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.Solvation, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Response, P.Dynamics)
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.Solvation, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Response, P.Dynamics, P.Embedding)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
 const BANG = r"!$"

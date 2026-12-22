@@ -459,6 +459,18 @@ end
 _input(d::_InputDraft, oniom::Union{Nothing, ONIOMSpec}) =
     isnothing(oniom) ? _build_input(d, nothing) : _build_input(d, oniom)
 
+"""
+    modified(f, inp::InputFile) -> InputFile
+
+A copy of `inp` after the changes of `f(d)`, without its ONIOM block. `d` has the fields of `InputFile` and may be assigned to. Its vectors
+are those of `inp`: `f` replaces a vector and never writes into it, or `inp` changes too. The result is not checked as a parsed input is.
+"""
+function modified(f::F, inp::InputFile) where {F}
+    d = _draft(inp)
+    f(d)
+    return _input(d, nothing)
+end
+
 # The method word that asks for the restricted reference of `kind`.
 function _restricted_word(kind::MethodKind)
     kind == HF && return "rhf"

@@ -41,6 +41,7 @@ items = [
     "cartesian: morse",
     "cartesian: oracle criteria",
     "cartesian: step cap",
+    "counterpoise: fragments",
     "checkpoint: restart",
     "cif: values",
     "constrained step: errors",

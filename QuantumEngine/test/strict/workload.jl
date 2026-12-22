@@ -3819,6 +3819,37 @@ function workload_response(io)
     return nothing
 end
 
+# The counterpoise energies of a pair of hydrogen molecules with charges and a guess per atom, and the errors.
+function workload_embedding(io)
+    Em, In = QuantumEngine.Embedding, QuantumEngine.Input
+    atoms = [Atom("H", [x, 0.0, z]) for x in (0.0, 4.0) for z in (-0.7, 0.7)]
+    inp = In.InputFile(;
+        atoms, basis = "sto-3g", point_charges = [PointCharge(0.5, SVector(0.0, 3.0, 1.0))], guess = :sad, guess_charges = zeros(Int, 4), guess_spins = zeros(Int, 4),
+    )
+    Em.counterpoise(inp, [[1, 2], [3, 4]])
+    Em.counterpoise(inp, [Em.Fragment([1, 2], 0, 1), Em.Fragment([3, 4], 0, 1)]; logger = QuantumEngine.IO.Logger(io, devnull), nworkers = 1, memory_limit_bytes = 10^8)
+    checkpoint = In.modified(d -> (d.load_checkpoint = true; nothing), inp)
+    ion = In.modified(d -> (d.charge = 1; d.multiplicity = 2; nothing), inp)
+    for (i, fragments) in (
+            (inp, [[1, 2]]), (inp, [[1, 2], [2, 3]]), (inp, [[1, 2], [3]]), (inp, [[1, 2, 3, 4], Int[]]), (inp, [[1, 2], [3, 9]]),
+            (inp, [Int[1, 2, 3], Int[4]]), (checkpoint, [[1, 2], [3, 4]]), (ion, [[1, 2], [3, 4]]),
+        )
+        try
+            Em.counterpoise(i, fragments)
+        catch err
+            err isa ArgumentError || rethrow()
+            showerror(io, err)
+        end
+    end
+    try
+        Em.counterpoise(inp, [Em.Fragment([1, 2], 1, 2), Em.Fragment([3, 4], 0, 1)])
+    catch err
+        err isa ArgumentError || rethrow()
+        showerror(io, err)
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -3847,5 +3878,6 @@ function run_workload()
     part("solvation", workload_solvation)
     part("solvated_scf", workload_solvated_scf)
     part("response", workload_response, io)
+    part("embedding", workload_embedding, io)
     return part("9", workload_part_9, io)
 end

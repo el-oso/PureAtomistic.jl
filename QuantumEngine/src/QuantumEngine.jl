@@ -14,7 +14,8 @@ references and result types), `Correlation` (correlation energies on a self-cons
 result: RI-MP2), `Gradients` (analytic nuclear gradients), `Geometry` (geometry optimization),
 `Vibrations` (the Hessian, harmonic analysis, thermochemistry and infrared intensities), `Analysis`
 (the density and its derivatives on grids, and Gaussian cube files), `Response` (excited states, their
-natural transition orbitals and spectra) and `Dynamics` (molecular dynamics, run by PureAtomistic).
+natural transition orbitals and spectra), `Dynamics` (molecular dynamics, run by PureAtomistic) and `Embedding` (energies
+composed of several runs: counterpoise-corrected interaction energies).
 """
 module QuantumEngine
 
@@ -37,6 +38,7 @@ include("vibrations/Vibrations.jl")
 include("analysis/Analysis.jl")
 include("response/Response.jl")
 include("dynamics/Dynamics.jl")
+include("embedding/Embedding.jl")
 
 using .Errors: QuantumEngineError, InputError, BasisError, SCFNotConverged, SCFCancelled, OptimizationFailed,
     NotImplemented, FunctionalUnavailable, NumericalError, InputWarning
@@ -59,7 +61,7 @@ export BasisSet, build_basis
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export SCFOptions, AbstractReference, RestrictedReference, UnrestrictedReference, SCFResult
 
-public Errors, Units, System, IO, Input, Basis, Integrals, DFT, Solvation, SCF, Correlation, Gradients, Geometry, Vibrations, Analysis, Response, Dynamics
+public Errors, Units, System, IO, Input, Basis, Integrals, DFT, Solvation, SCF, Correlation, Gradients, Geometry, Vibrations, Analysis, Response, Dynamics, Embedding
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

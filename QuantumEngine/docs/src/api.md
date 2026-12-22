@@ -181,6 +181,7 @@ QuantumEngine.Input.accepted_populations
 QuantumEngine.Input.accepted_surfaces
 QuantumEngine.Input.accepted_switchings
 QuantumEngine.Input.accepted_hubbard_projections
+QuantumEngine.Input.modified
 ```
 
 ## Modules
@@ -794,4 +795,13 @@ QuantumEngine.Dynamics.MDOptions
 QuantumEngine.Dynamics.run_md
 QuantumEngine.Dynamics.md_from_input
 QuantumEngine.Dynamics.MDStepError
+```
+
+## Embedding
+
+```@docs
+QuantumEngine.Embedding
+QuantumEngine.Embedding.counterpoise
+QuantumEngine.Embedding.CounterpoiseResult
+QuantumEngine.Embedding.Fragment
 ```

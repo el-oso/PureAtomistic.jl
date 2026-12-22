@@ -36,6 +36,7 @@
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
 "src/dft/xc_second.jl" = ["dft_xc_second_tests.jl", "dft_xc_potential_gradient_tests.jl"]
+"src/embedding/counterpoise.jl" = ["embedding_counterpoise_tests.jl"]
 "src/dynamics/input.jl" = ["dynamics_input_tests.jl"]
 "src/dynamics/potential.jl" = ["dynamics_link_tests.jl"]
 "src/dynamics/run.jl" = ["dynamics_run_tests.jl"]
@@ -1694,6 +1695,29 @@ file = "src/scf/decorators.jl"
 find = "sqrt(_component_norm2(a) / _component_norm2(b))"
 replace = "sqrt(_component_norm2(b) / _component_norm2(a))"
 expect = "hubbard: spherical transform"
+
+# Counterpoise.
+
+[[mutation]]
+name = "counterpoise-correction-sign"
+file = "src/embedding/counterpoise.jl"
+find = "sum(isolated) - sum(ghosted), complex"
+replace = "sum(ghosted) - sum(isolated), complex"
+expect = "counterpoise: h2 dimer"
+
+[[mutation]]
+name = "counterpoise-charge-repulsion-count"
+file = "src/embedding/counterpoise.jl"
+find = "extra = (length(fragments) - 1) * V_qq"
+replace = "extra = length(fragments) * V_qq"
+expect = "counterpoise: h2 dimer"
+
+[[mutation]]
+name = "counterpoise-ghost-symbol"
+file = "src/embedding/counterpoise.jl"
+find = "a : Atom(a.symbol * \"@\", a.position) for"
+replace = "a : Atom(a.symbol, a.position) for"
+expect = "counterpoise: h2 dimer"
 
 # The restricted open-shell effective Fock operator and the energy-weighted density.
 
