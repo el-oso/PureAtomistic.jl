@@ -43,4 +43,5 @@ end
 check_item_budget()
 unseen = setdiff(ENABLED, SEEN)
 isempty(unseen) || error("test/enabled.toml names no test item: ", join(sort!(collect(unseen)), "; "))
+isempty(ITEM_NAMES) && error("no test item ran; the selection was ", EXHAUSTIVE ? "the :exhaustive items (PURETAYLOR_EXHAUSTIVE=1)" : ALL_TESTS ? "PURETAYLOR_ALL_TESTS=1" : "the $(length(ENABLED)) items of test/enabled.toml")
 isnothing(failure) || throw(failure)

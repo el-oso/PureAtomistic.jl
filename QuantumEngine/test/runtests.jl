@@ -147,5 +147,9 @@ if ALLOWLIST_ACTIVE
 end
 unknown_items = sort!(collect(setdiff(ITEMS, COLLECTED_NAMES)))
 isempty(unknown_items) || error("QUANTUMENGINE_TEST_ITEMS names items that do not exist: ", join(unknown_items, "; "))
+isempty(ITEM_NAMES) && error(
+    "no test item ran; the selection was ", isempty(ITEMS) ? "" : "QUANTUMENGINE_TEST_ITEMS=$(join(ITEMS, "; ")) ", isempty(FILES) ? "" : "QUANTUMENGINE_TEST_FILES=$(join(FILES, ",")) ",
+    isempty(ONLY) ? "" : "QUANTUMENGINE_ONLY=$ONLY ", ALLOWLIST_ACTIVE ? "the items of test/enabled.toml " : "", SHARD == 0 ? "" : "QE_SHARD=$SHARD ", "(the tags also select)",
+)
 check_item_budget()
 isnothing(failure) || throw(failure)

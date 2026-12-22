@@ -44,4 +44,5 @@ end
 check_item_budget()
 unseen = sort!(collect(setdiff(ENABLED, ITEM_NAMES)))
 isempty(unseen) || error("test/enabled.toml names items that do not exist or are filtered out: ", join(unseen, "; "))
+isempty(ITEM_NAMES) && error("no test item ran; the selection was ", ALL_TESTS ? "PUREATOMISTIC_ALL_TESTS=1" : "the $(length(ENABLED)) items of test/enabled.toml", ", after the :gpu and :juliac tags")
 isnothing(failure) || throw(failure)

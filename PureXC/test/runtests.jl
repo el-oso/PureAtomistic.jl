@@ -112,6 +112,11 @@ missing_enabled = sort!(collect(setdiff(ENABLED, ALL_ITEM_NAMES)))
 isempty(missing_enabled) || error("test/enabled.toml names no test item: ", join(missing_enabled, "; "))
 unknown_items = sort!(collect(setdiff(ITEMS, ALL_ITEM_NAMES)))
 isempty(unknown_items) || error("PUREXC_TEST_ITEMS names no test item: ", join(unknown_items, "; "))
+# A process that only selects the :sweep items (PUREXC_SWEEP=1 or only) may legitimately select none here.
+SWEEP || SWEEP_ONLY || !isempty(ITEM_NAMES) || error(
+    "no test item ran; the selection was ", isempty(ITEMS) ? "" : "PUREXC_TEST_ITEMS=$(join(ITEMS, "; ")) ", isempty(FILES) ? "" : "PUREXC_TEST_FILES=$(join(FILES, ",")) ",
+    ALL_TESTS ? "PUREXC_ALL_TESTS=1 " : "", EXHAUSTIVE ? "PUREXC_EXHAUSTIVE=1 " : "", "(the tags :checks, :juliac and :sweep and the enabled list also select)",
+)
 isnothing(late_failure) || throw(late_failure)
 sweep_passed || error("the :sweep items failed; their test summary is above")
 early_passed || error("the items run before the others failed; their test summary is above")
