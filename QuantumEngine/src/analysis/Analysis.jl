@@ -9,7 +9,8 @@ allocation, `DensityAt`; Gaussian cube files, `write_cube` and `read_cube`; the 
 density, `critical_points`, with the bond paths through them, `bond_paths`; and the partition of a grid into the
 basins of a field, `grid_partition`, or of the atoms, `basins`, with the integrals over them, `basin_properties`,
 the localization and delocalization indices, `delocalization_indices`, and the Lagrangian, `basin_lagrangian`; and the electron localization function, `elf`, with
-its basins, `elf_basins`, and the core radii of the atoms, `core_radii`.
+its basins, `elf_basins`, and the core radii of the atoms, `core_radii`; and the index of non-covalent interactions,
+`nci`, also of the density of the free atoms, `promolecular_density`, with its files, `write_nci_files`.
 """
 module Analysis
 
@@ -34,6 +35,7 @@ include("reactivity.jl")
 include("topology.jl")
 include("basins.jl")
 include("elf.jl")
+include("nci.jl")
 
 export CubeGrid, cube_grid, gridpoint
 export DensityFields, evaluate_density, DensityAt
@@ -42,6 +44,7 @@ export homa, RingHOMA
 export CriticalPoint, critical_points, poincare_hopf, hydrogen_bond_energy, BondPath, bond_paths
 export grid_partition, BasinPartition, basins, BasinProperties, basin_properties, delocalization_indices, basin_lagrangian
 export elf, core_radii, ELFBasin, elf_basins
+export nci, NCIClass, NCIResult, promolecular_density, write_nci_files
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

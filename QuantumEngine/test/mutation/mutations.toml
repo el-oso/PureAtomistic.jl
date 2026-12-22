@@ -10,6 +10,7 @@
 "src/analysis/density.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/elf.jl" = ["analysis_elf_tests.jl"]
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
+"src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
 "src/analysis/topology.jl" = ["analysis_topology_tests.jl"]
 "src/basis/build.jl" = ["basis_build_tests.jl"]
@@ -3239,3 +3240,17 @@ file = "src/vibrations/input.jl"
 find = "open(logfile, optfreq ? \"a\" : \"w\") do io"
 replace = "open(logfile, \"w\") do io"
 expect = "freq from input: h2"
+
+[[mutation]]
+name = "nci-largest-eigenvalue"
+file = "src/analysis/nci.jl"
+find = "yz, zz))).values[2]"
+replace = "yz, zz))).values[3]"
+expect = "nci: exponential"
+
+[[mutation]]
+name = "nci-class-bound"
+file = "src/analysis/nci.jl"
+find = "v <= bound ? weak"
+replace = "v < bound ? weak"
+expect = "nci: files"

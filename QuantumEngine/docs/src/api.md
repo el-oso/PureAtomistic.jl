@@ -694,6 +694,11 @@ QuantumEngine.Analysis.elf
 QuantumEngine.Analysis.core_radii
 QuantumEngine.Analysis.ELFBasin
 QuantumEngine.Analysis.elf_basins
+QuantumEngine.Analysis.nci
+QuantumEngine.Analysis.NCIResult
+QuantumEngine.Analysis.NCIClass
+QuantumEngine.Analysis.promolecular_density
+QuantumEngine.Analysis.write_nci_files
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
 QuantumEngine.DFT.density_hessian!

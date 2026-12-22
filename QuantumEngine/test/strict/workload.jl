@@ -3304,6 +3304,9 @@ function workload_analysis(io)
             end
             values = An.elf(fields)
             An.elf(fields; damping = 0.002)
+            index = An.nci(fields, g; s_max = 50, classes = 0.001)
+            An.nci(fields, g)
+            mktempdir(dir -> An.write_nci_files(dir, index, mol))
             An.elf_basins(values isa Tuple ? values[1] : values, fields, g, mol, bs, zeros(T, 2); nworkers = nw)
         end
         P = T[0.6 0.6; 0.6 0.6]
@@ -3314,6 +3317,7 @@ function workload_analysis(io)
         ρ = An.evaluate_density((P,), bs, g).rho[1]
         p = An.basins(ρ, g, mol)
         fields = An.evaluate_density((P,), bs, g; derivatives = 2, tau = true)
+        An.nci(An.evaluate_density(An.promolecular_density(mol, bs), bs, g; derivatives = 2), g)
         An.grid_partition(-ρ, g, :near_grid; mask = ρ .>= T(1.0e-4))
         An.grid_partition(view(ρ, 1:length(g)), g, :grid_bader; mask = fill(true, length(g)))
         An.write_cube(io, mol, g, ρ)
@@ -3360,6 +3364,9 @@ function workload_analysis(io)
                 () -> An.delocalization_indices(SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, hf; options = o), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
                 () -> An.basin_lagrangian((P,), bs, p; memory_limit_bytes = 1), () -> An.basin_lagrangian((P, P, P), bs, p),
                 () -> An.basin_lagrangian((P,), bs, An.BasinPartition{T}(p.labels, g, :near_grid, 1)),
+                () -> An.nci(An.evaluate_density((P,), bs, g), g), () -> An.nci(fields, An.CubeGrid{T}(T[0, 0, 0], T[1, 1, 1], (1, 1, 1))),
+                () -> An.nci(fields, g; rho_range = (1, 0)), () -> An.nci(fields, g; s_max = -1), () -> An.nci(fields, g; classes = -1),
+                () -> An.nci(An.DensityFields{T, 1}(fields.rho, fields.grad, (fields.hess[1] .* T(NaN),), fields.tau), g),
                 () -> An.elf(An.evaluate_density((P,), bs, g)), () -> An.elf(fields; damping = 0),
                 () -> An.elf(An.DensityFields{T, 1}(fields.rho, fields.grad, fields.hess, (zero(ρ),))),
                 () -> An.elf_basins(ρ[1:2], fields, g, mol, bs, radii), () -> An.elf_basins(ρ, An.evaluate_density((P,), bs, X), g, mol, bs, radii),

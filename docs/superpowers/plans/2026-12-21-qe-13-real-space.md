@@ -199,7 +199,7 @@ Task 3c: complete (2026-12-22; "Integrate core densities exactly in basin popula
 - Formulas (S6): `s = |∇ρ| / (2 (3π²)^{1/3} ρ^{4/3})`; `λ₂` the middle eigenvalue of the density Hessian.
 
 - [ ] **Step 1: Failing tests:** `"nci: bcp"` (spec: at the H2 bond critical point `s < 1e-6`, `λ₂ < 0`); `"nci: dimer"` (the attractive class holds the grid point nearest the H···O point); `"nci: exponential"` (a density `e^{−2ζr}` has the closed-form `s`); `"nci: promolecular"` (integrates to `N` on step 05's molecular grid within the tolerance of that step's electron-count test; no SCF of the molecule runs).
-- [ ] **Step 2:** Implement; the 3 × 3 eigenvalues in closed form with a test against `eigvals` in BigFloat, degenerate cases included. `nci_total` arm; StrictModeTest, mutations; review; push `Add the NCI index`.
+- [ ] **Step 2:** Implement; the 3 × 3 eigenvalues by the QR iteration of StaticArrays' `eigen` with a test against `eigvals` in BigFloat, degenerate cases included (not in closed form: the arc-cosine formula loses up to 4e7 eps where two eigenvalues nearly coincide, as next to a bond axis). `nci_total` arm; StrictModeTest, mutations; review; push `Add the NCI index`.
 
 ### Task 6: IGMH
 

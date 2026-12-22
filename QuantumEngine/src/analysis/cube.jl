@@ -32,11 +32,14 @@ end
 
 const _CUBE_VALUE = Printf.Format("%.5e")
 
-# The text of `x` as Rust's `{:13.5e}` into `out` after position `pos`; returns the last position written. Printf writes
+# The text of `x` as Rust's `{:13.5e}`, or with the Printf format `format` of another precision in `width` characters, into
+# `out` after position `pos`; returns the last position written. Printf writes
 # `<mantissa>e<sign><at least two digits>`; Rust drops a `+` sign and the leading zeros of the exponent. `scratch` holds
-# Printf's text. `x` is finite, so the text has at most 13 characters.
-function _put_value!(out::Vector{UInt8}, pos::Int, x::Float64, scratch::Vector{UInt8})
-    stop = Printf.format(scratch, 1, _CUBE_VALUE, x) - 1
+# Printf's text. `x` is finite, so its text has at most `width` characters if that is the precision plus 8.
+function _put_value!(
+        out::Vector{UInt8}, pos::Int, x::Float64, scratch::Vector{UInt8}, format::Printf.Format = _CUBE_VALUE, width::Int = 13,
+    )
+    stop = Printf.format(scratch, 1, format, x) - 1
     e = stop
     while scratch[e] != UInt8('e')
         e -= 1
@@ -46,7 +49,7 @@ function _put_value!(out::Vector{UInt8}, pos::Int, x::Float64, scratch::Vector{U
     while digit < stop && scratch[digit] == UInt8('0')
         digit += 1
     end
-    for _ in 1:(13 - (e + negative + stop - digit + 1))
+    for _ in 1:(width - (e + negative + stop - digit + 1))
         out[pos += 1] = UInt8(' ')
     end
     for k in 1:e

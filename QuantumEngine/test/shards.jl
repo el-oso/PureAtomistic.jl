@@ -5,7 +5,7 @@
 const SHARDS = [
     (
         files = [
-            "analysis_basins_tests.jl", "analysis_cube_tests.jl", "analysis_elf_tests.jl", "analysis_grid_tests.jl", "analysis_reactivity_tests.jl", "analysis_topology_tests.jl", "basis_build_tests.jl", "basis_data_tests.jl", "basis_ecp_tests.jl", "basis_gbs_tests.jl", "basis_geometry_tests.jl",
+            "analysis_basins_tests.jl", "analysis_cube_tests.jl", "analysis_elf_tests.jl", "analysis_grid_tests.jl", "analysis_nci_tests.jl", "analysis_reactivity_tests.jl", "analysis_topology_tests.jl", "basis_build_tests.jl", "basis_data_tests.jl", "basis_ecp_tests.jl", "basis_gbs_tests.jl", "basis_geometry_tests.jl",
             "basis_names_tests.jl", "basis_norm_tests.jl", "boys_tests.jl", "cif_tests.jl", "codeshape_tests.jl", "correlation_double_hybrid_tests.jl",
             "correlation_bws2_tests.jl", "correlation_ccsd_tests.jl", "correlation_factors_tests.jl", "correlation_mp2_tests.jl", "correlation_rpa_tests.jl", "derivatives_tests.jl", "dft_angular_tests.jl", "dft_aos_hessian_tests.jl", "dft_aos_tests.jl",
             "dft_becke_contract_tests.jl", "dft_becke_tests.jl", "dft_de2_tests.jl", "dft_density_tests.jl", "dft_grid_tests.jl", "dft_input_tests.jl",
