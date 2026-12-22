@@ -156,8 +156,21 @@ end
 @testitem "roks: above uks" setup = [Fixtures, ROKSRef] begin
     using QuantumEngine.SCF: GWHGuess
     using QuantumEngine.DFT: grid_level_spec
-    for (name, mol) in (("o2", Fixtures.o2_triplet()), ("oh", Fixtures.oh_radical())), f in (:pbe, :b3lyp)
-        opts, grid = name == "oh" ? (LOOSE, OH_GRID) : (TIGHT, grid_level_spec(1))
+    for (name, mol) in (("o2", Fixtures.o2_triplet()),), f in (:pbe, :b3lyp)
+        opts, grid = TIGHT, grid_level_spec(1)
+        ro = roks(mol, "6-31g", f; options = opts, grid)
+        ru = uks(mol, "6-31g", f; guess = GWHGuess(), options = opts, grid)
+        d = ro.energy - ru.energy
+        println("roks: $(name) $(f) 6-31g, E_ROKS − E_UKS = $(d) ($(ro.iterations) and $(ru.iterations) iterations)")
+        @test d > 1.0e-4
+    end
+end
+
+# The radical on the loose settings runs in the full suite, not on every push.
+@testitem "roks: above uks, oh" setup = [Fixtures, ROKSRef] begin
+    using QuantumEngine.SCF: GWHGuess
+    for (name, mol) in (("oh", Fixtures.oh_radical()),), f in (:pbe, :b3lyp)
+        opts, grid = LOOSE, OH_GRID
         ro = roks(mol, "6-31g", f; options = opts, grid)
         ru = uks(mol, "6-31g", f; guess = GWHGuess(), options = opts, grid)
         d = ro.energy - ru.energy

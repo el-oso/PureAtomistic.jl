@@ -45,15 +45,47 @@ end
 # term of the Julia API on the same run, term for term (`==`: the arithmetic and the orbitals are
 # those of the API's), and `correlation_energy` is that term.
 @testitem "dft input: double hybrids run" setup = [Fixtures, InputRef] begin
-    using QuantumEngine.Input: MethodSpec, AutoReference, B2PLYP, MPW2PLYP, DSD_PBEP86, Unrestricted
+    using QuantumEngine.Input: MethodSpec, AutoReference, B2PLYP, Unrestricted
     using QuantumEngine.SCF: SCFResult, RestrictedReference
     using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, double_hybrid_energy
     using QuantumEngine.Integrals: RIContext
     using QuantumEngine.DFT: resolve_functional
     water = Fixtures.water()
     for (m, ref, mol) in (
-            (B2PLYP, AutoReference, water), (MPW2PLYP, AutoReference, water), (DSD_PBEP86, AutoReference, water),
+            (B2PLYP, AutoReference, water),
             (B2PLYP, Unrestricted, Molecule(water.atoms; charge = 1, multiplicity = 2)),
+        )
+        word = Symbol(lowercase(String(Symbol(m))))
+        s, r, log = run_input(mk(mol; basis = "sto-3g", method = MethodSpec(m, ref, (0, 0), 0.0)))
+        bs = build_basis(mol, "sto-3g")
+        ctx = RIContext(bs, build_basis(mol, "def2-universal-jkfit"))
+        fc = frozen_core(mol)
+        mo = if r isa SCFResult{RestrictedReference}
+            ri_mo_integrals(ctx, r.mo_coefficients[1], r.n_alpha, bs.nao - r.n_alpha; frozen = fc)
+        else
+            (
+                ri_mo_integrals(ctx, r.mo_coefficients[1], r.n_alpha, bs.nao - r.n_alpha; frozen = fc),
+                ri_mo_integrals(ctx, r.mo_coefficients[2], r.n_beta, bs.nao - r.n_beta; frozen = fc),
+            )
+        end
+        d = double_hybrid_energy(r, resolve_functional(Val(word)), mo; frozen = fc)
+        @test s.correlation_energy == d.E_pt2
+        @test s.energy == r.energy + d.E_pt2
+        @test s.correlation_energy < 0
+        @test occursin("aux_basis is not given", log)
+    end
+end
+
+# The other double hybrids run in the full suite, not on every push.
+@testitem "dft input: double hybrids run, other functionals" setup = [Fixtures, InputRef] begin
+    using QuantumEngine.Input: MethodSpec, AutoReference, MPW2PLYP, DSD_PBEP86
+    using QuantumEngine.SCF: SCFResult, RestrictedReference
+    using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, double_hybrid_energy
+    using QuantumEngine.Integrals: RIContext
+    using QuantumEngine.DFT: resolve_functional
+    water = Fixtures.water()
+    for (m, ref, mol) in (
+            (MPW2PLYP, AutoReference, water), (DSD_PBEP86, AutoReference, water),
         )
         word = Symbol(lowercase(String(Symbol(m))))
         s, r, log = run_input(mk(mol; basis = "sto-3g", method = MethodSpec(m, ref, (0, 0), 0.0)))

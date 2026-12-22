@@ -264,8 +264,12 @@ end
 end
 
 @testitem "ri hessian contract: fd ill-conditioned" setup = [Fixtures, FDHessian, SecondContract, RIHessianFD] begin
-    RIHessianFD.check("oracle-def2-svp-jkfit", 1.0e-3, κ -> κ)
     RIHessianFD.check("def2-universal-jkfit", 1.0e-2, κ -> κ)
+end
+
+# The second ill-conditioned auxiliary basis runs in the full suite, not on every push.
+@testitem "ri hessian contract: fd ill-conditioned, oracle basis" setup = [Fixtures, FDHessian, SecondContract, RIHessianFD] begin
+    RIHessianFD.check("oracle-def2-svp-jkfit", 1.0e-3, κ -> κ)
 end
 # Against `fd_reference` of central differences of `Σ P ∂h − Σ W ∂S` at h = 1e-3, 2e-3, 4e-3 with
 # `P` and `W` held, `δ = 64 eps` times the largest gradient component.
