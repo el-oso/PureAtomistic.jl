@@ -151,8 +151,10 @@ Task 0: complete (2026-12-22; 907a5276f, a4c7ed409, 174e01114, a5e03e254): the r
 
 **Interfaces.** In `SCF`: `davidson(op, diagonal::Vector{T}, nroots; tol, max_products, limit) -> (values, vectors, residuals, products)`, which calls `products!(AV::AbstractMatrix, op, V::AbstractMatrix)`, one method per operator type (`StabilityWorkspace`, `ROHFStabilityWorkspace`, later `ResponseOperator`), on all columns given. No closure, so the strict workload can name every signature. The subspace helpers (`_ritz`, `_append!`, the restart) stay separate functions for Task 4.
 
-- [ ] **Step 1: Failing tests.** `"davidson: matrix"` (random symmetric 200 × 200 with a clustered low end against `eigen`, 1 to 12 roots). `"davidson: degenerate"`. `"davidson: hidden block"` (block-diagonal matrix whose lowest root has no overlap with the unit seeds). `"davidson: not converged"`. The stability items pass unchanged.
-- [ ] **Step 2: Move and generalize**: `_product!` over a range of columns; nothing else changes in the iteration. A/B of `stability` before and after on water and benzene (Stop 7). Strict workload. Commit `Separate the Davidson iteration`.
+- [x] **Step 1: Failing tests.** `"davidson: matrix"` (random symmetric 200 × 200 with a clustered low end against `eigen`, 1 to 12 roots). `"davidson: degenerate"`. `"davidson: hidden block"` (block-diagonal matrix whose lowest root has no overlap with the unit seeds). `"davidson: not converged"`. The stability items pass unchanged.
+- [x] **Step 2: Move and generalize**: `_product!` over a range of columns; nothing else changes in the iteration. A/B of `stability` before and after on water and benzene (Stop 7). Strict workload. Commit `Separate the Davidson iteration`.
+
+Task 1: complete (2026-12-22; dd7476443): the four items, with 1, 3, 8 and 12 roots, a forced restart and Float32; the stability items pass unchanged. The scan passes 6426 specializations of `SCF`. Stop 7, clock locked, 1 thread, four alternating processes of 15 samples, medians before | after in ms: water singlet 3.99, 4.00 | 4.02, 4.10; triplet 4.56, 4.56 | 4.53, 4.66; benzene singlet 1224, 1230 | 1233, 1244; triplet 1232, 1231 | 1227, 1252, with the same number of products and the same eigenvalues to the last printed digit. The means are 0.7 to 1.6 % higher, less than the 1.5 to 3 % between the two processes of the new code.
 
 ### Task 2: Exchange of antisymmetric densities
 
@@ -160,8 +162,10 @@ The coordinator passed this request to step 08 Task 8 as optional. If the keywor
 
 **Interfaces.** `jk_response!(J, K, ws, eng, D; want_K, antisymmetric::Bool = false)`: with `true`, `D[:, :, k] = −D[:, :, k]ᵀ`, `K` is antisymmetric and `J` is zero. `ri_exchange_density!` for a general square `D`.
 
-- [ ] **Step 1: Failing tests.** `"jk response: antisymmetric"` (water/STO-3G, random antisymmetric densities, against explicit loops over `eri_shell_quartet!` integrals in the test; every J/K path). `"jk response: symmetric unchanged"` (`==`).
-- [ ] **Step 2: Implement; strict workload; A/B** of the symmetric path. Commit `Add the exchange of antisymmetric densities`.
+- [x] **Step 1: Failing tests.** `"jk response: antisymmetric"` (water/STO-3G, random antisymmetric densities, against explicit loops over `eri_shell_quartet!` integrals in the test; every J/K path). `"jk response: symmetric unchanged"` (`==`).
+- [x] **Step 2: Implement; strict workload; A/B** of the symmetric path. Commit `Add the exchange of antisymmetric densities`.
+
+Task 2: complete (2026-12-22; 78f257a75): step 08 had added the keyword with its test, named `"jk response: antisymmetric exchange"`, and the workload calls. New here: `"jk response: symmetric unchanged"` (`==` after an antisymmetric call on the same workspace) and the fitted exchange of an antisymmetric density in `"ri exchange density: equals ri_exchange"`. No source changed, so there is no A/B.
 
 ### Task 3: TDA and transition properties
 
@@ -198,8 +202,10 @@ The coordinator passed this request to step 08 Task 8 as optional. If the keywor
 
 **Interfaces.** The module `Response` with `TDOptions` and `Excitation{T, N}` (`energy`, `amplitudes_X::NTuple{N, Matrix{T}}`, `amplitudes_Y`, `oscillator_strength`, `rotatory_strength`, `transition_dipole`, `spin::Symbol`), pushed first because Task 3 uses them. `nto(exc::Excitation, scf, bs, mol; grid) -> NTOResult` (weights, hole and particle orbitals, participation ratio `(Σλ)²/Σλ²`, centroids, distance, `∫|ψ_h||ψ_p|`); `uv_spectrum`, `ecd_spectrum(excitations, λ; broadening = :gaussian, width = 15.0)`, `broaden`; `koopmans_pes(scf)`; CSV writers in the oracle's format (`convolution.rs:70-98`). For RPA the weights are those of `X` and of `Y`, reported apart (S3, paper check open).
 
-- [ ] **Step 1: Failing tests** on hand-made amplitudes: `"nto: svd"` (rank one and rank two in closed form; `Σλ = 1`; ratio ≥ 1). `"nto: orthonormal"`. `"nto: sign and order"` (deterministic). `"spectrum: area"` (each line integrates to its intensity). `"pes: koopmans"`. `"csv: oracle bytes"`. The ad hoc transition labels are printed only by the input path, with the oracle's thresholds.
-- [ ] **Step 2: Implement; strict workload.** Commit `Add transition orbitals and spectra`.
+- [x] **Step 1: Failing tests** on hand-made amplitudes: `"nto: svd"` (rank one and rank two in closed form; `Σλ = 1`; ratio ≥ 1). `"nto: orthonormal"`. `"nto: sign and order"` (deterministic). `"spectrum: area"` (each line integrates to its intensity). `"pes: koopmans"`. `"csv: oracle bytes"`. The ad hoc transition labels are printed only by the input path, with the oracle's thresholds.
+- [x] **Step 2: Implement; strict workload.** Commit `Add transition orbitals and spectra`.
+
+Task 7: complete (2026-12-22; 1d9882291): all seven items under their names. A spin-flip state has two spin blocks, the second empty, so that `tddft` has one return type per reference. The captured UV and circular-dichroism curves are zero on the oracle's grid, so `"csv: oracle bytes"` checks the line shapes on its Raman (Lorentzian, 3.4e-6 of 3.3) and photoelectron (Gaussian, 2.2e-4 of 2.0) curves, within the rounding of the printed peaks. The scan passes 114 specializations of `Response` with no finding, after two boxing findings were fixed (`docs/strictmode-log.md`); every new file has coverage 1.0.
 
 ### Task 8: Polarizability
 
