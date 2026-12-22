@@ -2,7 +2,10 @@
 # gradient and of the SCF dipole, restricted and unrestricted, and its errors.
 
 # The Hessian and polar tensor of `hessian(ev, mol)` at the 1e-10 mapping against the Richardson
-# extrapolate of central differences at h = 1e-3, 2e-3 and 4e-3 within the bound of `fd_reference`.
+# extrapolate of central differences at h, 2h and 4h within the bound of `fd_reference`, h = 1e-3
+# (5e-4 for H2: its SCF ends on the same bits at every tolerance, so the evaluations carry rounding
+# only, and at h = 1e-3 the h⁶ remainder, which the bound's leading-order truncation estimate
+# omits, takes the H2 Hessian to 0.89 of the bound; at 5e-4 and 2.5e-4 it is at 0.20 and 0.21).
 # The differences are taken at a much tighter SCF (`REFERENCE`) than the tested value: they divide each
 # evaluation's error by 2h, and the convergence error of the SCF varies smoothly with the geometry, so
 # it does not cancel. At the 1e-10 mapping it moves the extrapolated polar tensor of H3 by 1.5e-9,
@@ -49,12 +52,11 @@
         return δG, δμ
     end
 
-    function check(mol)
+    function check(mol; h = 1.0e-3)
         hr = hessian(Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = OPTIONS), mol)
         H, apt = Matrix(hr.hessian), hr.apt
         @test all(isfinite, H) && all(isfinite, apt)
         ev = m -> evaluate(m, REFERENCE)
-        h = 1.0e-3
         H1, A1 = fd_hessian(ev, mol; h)
         H2, A2 = fd_hessian(ev, mol; h = 2h)
         H4, A4 = fd_hessian(ev, mol; h = 4h)
@@ -82,7 +84,7 @@ end
 # The FD comparisons are :checks items (each runs 6N + 1 SCF pairs at three steps); the per-push item
 # checks the invariances of the same Hessians.
 @testitem "scf hessian: rhf h2 fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
-    hr = SCFHessianCheck.check(Fixtures.h2_rhf_sto3g_min())
+    hr = SCFHessianCheck.check(Fixtures.h2_rhf_sto3g_min(); h = 5.0e-4)
     @test hr.route === :scf
 end
 
