@@ -243,12 +243,14 @@ Task 5: complete (2026-12-22, `7fa62e728`). First calls on the Mac: energy 41.9 
 
 ### Task 6: Parity, speed table and step gate
 
+Task 6: complete (2026-12-22). Ten cells timed at `e58ffdc70`, no guard failure, the smallest speed-up 37 (`oniom_total` at 4 threads). Last source commit `e58ffdc70`: CI run 51157774403 and Documentation run 51157773828 green on it, runic clean on `QuantumEngine/`. All 15 mutation entries the step adds are killed. The review against spec 14 found stale numbers of the copper chloride ion and gaps in the text on solvents and a U in counterpoise, corrected in `920678e44`. Open: no item runs counterpoise in a field or with a U, or ONIOM with charges, a field or a U.
+
 **Files:** `test/embedding_oracle_tests.jl`, `test/oracle/tolerances.toml`, `bench/oracle_gate.jl`, `docs/src/{embedding,parity}.md`.
 
 - [x] **Step 1: Parity items** (`:checks`). (`daf4976bb`: the counterpoise energies within 5e-13 Ha of the capture. The ONIOM energy differs by 4.0e-5 Ha, above the sum of the rows; the oracle's screening of the AO gradients explains it, and the item compares the energy with the same screening, 3.5e-8 Ha, within 1.02e-7.)
   - `"counterpoise oracle: fixture"`, possible now: the five energies of F4 at the fixture's convergence, within the stopping error of the oracle, 1e-6 Ha each. After O14 the case `water_dimer_rhf_sto3g_bsse_1e10` replaces it at 1e-9 Ha.
   - `"oniom oracle: methanol"`: energy and gradient of `oniom_total`; tolerance the sum of the rows of its parts, two `hf.energy` and the closed-shell B3LYP row, and the closed-shell gradient rows.
-- [ ] **Step 2: Speed.** The cells of O14 with the default J/K choice of the gate:
+- [x] **Step 2: Speed.** The cells of O14 with the default J/K choice of the gate:
 
 | Cell | Same work? | Gated on |
 |---|---|---|
@@ -257,7 +259,7 @@ Task 5: complete (2026-12-22, `7fa62e728`). First calls on the Mac: energy 41.9 
 | `scf_field`, `scf_charges` water RHF/6-31G; `scf_hubbard` water RHF/6-31G* | yes; `scf_hubbard` runs QE's default projection, whose setup does one more transformation; its energy guard compares the `:cartesian` run | total |
 
   Expected from the stored cells, not measured: `scf_rhf` and `g_total` are far above 1 today, and the drivers add microseconds. Table, memory and rows into `docs/src/embedding.md`. Commit `Add the embedding speed gate results`.
-- [ ] **Step 3: Gate.** One full per-push suite; CI, Documentation and runic green on `main`; the mutation entries once; one review against spec 14 and this plan; commit `Complete QuantumEngine step 14`; report residuals, speed table, amendments, shared files changed.
+- [x] **Step 3: Gate.** One full per-push suite; CI, Documentation and runic green on `main`; the mutation entries once; one review against spec 14 and this plan; commit `Complete QuantumEngine step 14`; report residuals, speed table, amendments, shared files changed.
 
 ## O14: the oracle run (one run, both builds, 1 and 4 threads, `scf_convergence 1e-10`)
 

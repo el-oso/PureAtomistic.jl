@@ -60,7 +60,7 @@ The work proceeds in steps, in this order.
 | 11 solvation | implicit solvent models | planned |
 | 12 dynamics | molecular dynamics | in progress |
 | 13 analysis | wavefunction and density analysis | in progress |
-| 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | planned |
+| 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | done |
 | 15 plane waves | periodic calculations | deferred |
 | 16 GPU | GPU backends | planned |
 | 17 command line | a command-line program | planned |
