@@ -84,6 +84,47 @@ DSD-PBEP86 to 2.2e-7 Ha (its Kohn–Sham part); mPW2PLYP has no NWChem reference
 | `\|D\| ≤ 1e-14` | the term is skipped (`:129`, `:158`, `:188`) | no skip: the denominator of a gapped reference is bounded away from zero |
 | output | the total correlation | the total and its same-spin and opposite-spin parts |
 
+## The oracle's post-HF code
+
+What the oracle at commit 8871d5f1 does beyond RI-MP2, and how QuantumEngine treats each part: "same", "differs", or "defect" (a
+row under "Known oracle defects" in [Parity with the oracle](parity.md)). None of these methods is written here yet. Line
+numbers are of that commit.
+
+| Oracle code | What it does | QuantumEngine |
+|---|---|---|
+| `correlation/rpa.rs:13-51` | dRPA from the α orbitals and energies, with the frozen core of MP2 | Same for a closed shell; defect for an open one, which it treats as closed |
+| `correlation/rpa.rs:63-125` | 20 Gauss–Legendre points mapped by `ω = (1 + t)/(1 − t)`; `Π(ω)` diagonalized at each | Same grid; Cholesky factor instead of eigenvalues |
+| `runners/mod.rs:267`, `runners/single_point.rs` | `method rpa` runs on PBE0 orbitals and prints the Kohn–Sham energy plus E_c as the total | Same orbitals and E_c; the total with the exact-exchange energy of the orbitals is printed too |
+| `correlation/bws2.rs:153-290` | Brillouin–Wigner by pairs: Newton's method for `e_ij = Σ_ab M_ab/(Δ + e_ij)`, an `i ≠ j` pair with its spin-summed energy, then a global BW2 energy | Same as `variant = :pair`; the default is the published BW-s2 |
+| `correlation/bws2.rs:12-28` | The header claims size consistency | Defect: the pair equation changes under a rotation of degenerate occupied orbitals |
+| `correlation/bws2.rs:295-483` | Unrestricted: one shift per spin pair; no global BW2 energy | Same as `variant = :pair` |
+| `correlation/ccsd.rs:17-145` | Closed-shell CCSD on RI integrals, each an `naux` dot product; MP2 start; stops at an energy change of 1e-7 after iteration 3 or after 50 iterations, without a message in the latter case | Differs: matrix products, energy and residual tests, an error when not converged |
+| `correlation/ccsd.rs:146-479` | Residuals with `F_me`, `F_ae`, `F_mi`, `W_mnij`, two ring terms and the ladder; two damped updates (0.4 old, 0.6 new), then DIIS of 8 | Open: its energy lies 5.2e-3 Ha below Fermi.jl's conventional one for water/6-31G, 20 times the MP2 fitting error |
+| `correlation/ccsd.rs:488-512` | (T) always runs, for `ccsd` as well | Differs: `ccsd(t)` only |
+| `correlation/ccsd_t.rs:18-190` | Closed-shell (T) over unique occupied triples | Same formula |
+| `input/parser.rs:1132` | `ccsd`, `ccsd(t)` and `uccsd` are one method | Differs |
+| `gradients/mp2.rs:41-320` | Relaxed MP2 density: every orbital correlated, conventional integrals, one-particle blocks with a prefactor ½ where the spin-summed density has 2, Lagrangian integrals one at a time, α orbitals only | Defect: not the derivative of the RI, frozen-core energy the optimizer adds |
+| `gradients/mp2.rs:213` | A failed Z-vector solve is replaced by zeros | Differs: an error |
+| `gradients/mp2.rs:523-601` | The finite-difference fallback | Never reached for a closed shell |
+| `optimization/optimizer.rs:112-135` | The only caller of the MP2 gradient | Differs: `gradient_from_input` takes it too |
+
+### Captured post-HF runs
+
+`[case.<name>]` in `test/oracle/references.toml`, 6-31G with def2-SVP-JKFIT, SCF converged to 1e-10.
+
+| Case | Captured (Ha) |
+|---|---|
+| `water_rpa_631g` | dRPA on PBE0 orbitals −0.1711361745 |
+| `water_bws2_631g` | MP2 −0.1280274249, BW2 −0.1235317175, pairs −0.1274857891, largest shift 0.0206929416 |
+| `o2_bws2_631g` | MP2 −0.2387464364, pairs −0.2379670858 |
+| `water_ccsd_1e10` | CCSD −0.1396486108 after 13 iterations, (T) −0.0010357751 |
+| `h2_mp2_631g_opt` | −1.1441269246 at 0.74039 Å; defect |
+
+The cells in `bench/results/oracle_cache/` hold each kernel's result in full precision. `drpa` runs on Hartree–Fock orbitals (water
+−0.135621099, benzene −0.555291352), so it does not compare with `water_rpa_631g`. The `g_mp2` cell of water in STO-3G shows the wrong
+gradient without a reference: on the oxygen it has the components (−0.017073, 0.009128, 0.006866) Ha/bohr, though the molecule lies in
+the xz plane and is symmetric in x, so the first two must be 0.
+
 ## Oracle speed gate
 
 The `mp2` rows of `bench/oracle_gate.jl measure` (RI-MP2 with def2-SVP-JKFIT and the oracle's frozen core,
