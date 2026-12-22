@@ -1,0 +1,133 @@
+Title: OH radical UHF/6-31G in the C-PCM
+Logging to: oh_uhf_631g_pcm_1e10.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        OH radical UHF/6-31G in the C-PCM
+Method:       RHF
+Basis Set:    6-31g
+Electrons:    9
+Multiplicity: 2
+Charge:       0
+Dispersion:   None
+Run Mode:     SinglePoint
+Convergence:  1.0e-10
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        0.00000000     0.00000000     1.83246742     0.00000000     0.00000000     0.96970000
+
+Running SCF Single Point...
+UHF starting: N_alpha = 5, N_beta = 4
+UHF iter   1  E =   -74.959904512219  ΔE = 7.496e1
+UHF iter   2  E =   -78.291229832928  ΔE = 3.331e0
+UHF iter   3  E =   -79.397355191085  ΔE = 1.106e0
+UHF iter   4  E =   -79.674138264344  ΔE = 2.768e-1
+UHF iter   5  E =   -79.736518627463  ΔE = 6.238e-2
+UHF iter   6  E =   -79.737229282673  ΔE = 7.107e-4
+UHF iter   7  E =   -79.737279994611  ΔE = 5.071e-5
+UHF iter   8  E =   -79.737306731146  ΔE = 2.674e-5
+UHF iter   9  E =   -79.737313999004  ΔE = 7.268e-6
+UHF iter  10  E =   -79.737305893515  ΔE = 8.105e-6
+UHF iter  11  E =   -79.737311907193  ΔE = 6.014e-6
+  ⚠️ SCF Oscillation detected (2 sign flips). Resetting DIIS subspace.
+  🔧 Auto-Stability: Increasing damping to 0.15
+  🔧 Auto-Stability: Applying Level Shift of 0.10 Ha
+UHF iter  12  E =   -79.737315181340  ΔE = 3.274e-6
+UHF iter  13  E =   -79.737316233493  ΔE = 1.052e-6
+UHF iter  14  E =   -79.737317647810  ΔE = 1.414e-6
+UHF iter  15  E =   -79.737317946166  ΔE = 2.984e-7
+UHF iter  16  E =   -79.737318131001  ΔE = 1.848e-7
+UHF iter  17  E =   -79.737318248030  ΔE = 1.170e-7
+UHF iter  18  E =   -79.737318280845  ΔE = 3.282e-8
+UHF iter  19  E =   -79.737318304978  ΔE = 2.413e-8
+UHF iter  20  E =   -79.737318311054  ΔE = 6.076e-9
+UHF iter  21  E =   -79.737318309915  ΔE = 1.139e-9
+UHF iter  22  E =   -79.737318306413  ΔE = 3.502e-9
+UHF iter  23  E =   -79.737318312015  ΔE = 5.602e-9
+UHF iter  24  E =   -79.737318312531  ΔE = 5.166e-10
+UHF iter  25  E =   -79.737318312932  ΔE = 4.012e-10
+UHF iter  26  E =   -79.737318312958  ΔE = 2.588e-11
+╚════════════════════════════════════════╝
+
+
+╔═════════════════╗
+║  FINAL RESULTS  ║
+╚═════════════════╝
+
+  Total Energy:      -75.371619965816 Hartree
+  Solv Energy:        -0.009317036919 Hartree
+
+
+Final Coordinates (Bohr/Angstrom)
+---------------------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        0.00000000     0.00000000     1.83246742     0.00000000     0.00000000     0.96970000
+
+
+ORBITAL ENERGIES
+----------------
+
+  Orbital      Energy [Eh]      Energy [eV]      Occupancy
+  ───────────────────────────────────────────────────────
+     1         -20.635840        -561.5298        2.0 
+     2          -1.384510         -37.6744        2.0 
+     3          -0.669934         -18.2298        2.0 
+     4          -0.641471         -17.4553        2.0  (HOMO)
+     5          -0.557220         -15.1627        0.0  (LUMO)
+     6           0.239843           6.5265        0.0 
+     7           1.068658          29.0797        0.0 
+     8           1.101708          29.9790        0.0 
+     9           1.124060          30.5872        0.0 
+    10           1.178046          32.0563        0.0 
+    11           1.508408          41.0459        0.0 
+
+
+POPULATION ANALYSIS (Atomic Charges)
+------------------------------------
+
+  Atom         Mulliken Charge       Löwdin Charge
+  ──────────────────────────────────────────────────
+   1 O             -0.446286             -0.313904
+   2 H              0.446286              0.313904
+
+
+ATOMIC SPIN POPULATION (UHF Mulliken)
+-------------------------------------
+
+  Atom         Spin Density
+  ───────────────────────────────────
+   1 O              1.059070
+   2 H             -0.059070
+
+
+BLOECHL LOCALIZED CHARGES
+-------------------------
+
+  Atom         Bloechl Charge
+  ───────────────────────────────────
+   1 O             -0.380095
+   2 H              0.380095
+
+
+DIPOLE MOMENT
+-------------
+
+  X:     0.000000 au
+  Y:    -0.000000 au
+  Z:     0.465319 au
+  Total:     0.465319 au    (1.1827 Debye)
+
+Calculation completed successfully.
+

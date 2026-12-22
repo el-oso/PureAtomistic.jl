@@ -1,0 +1,152 @@
+================================================================================
+               QUANTUM ENGINE - AIMEXT (CRITICAL POINT ANALYSIS)
+        Ab Initio Quantum Theory of Atoms in Molecules (Keith AIMAll Equiv)
+================================================================================
+System: water_dimer_rhf_sto3g_aimqb
+Number of Nuclei: 6
+Total Nuclear Charge (Z_tot): 20.0
+
+--------------------------------------------------------------------------------
+1. MOLECULAR GEOMETRY
+--------------------------------------------------------------------------------
+ Atom   Z        X (bohr)       Y (bohr)       Z (bohr)        X (Å)          Y (Å)          Z (Å)
+--------------------------------------------------------------------------------
+ O1    8      -2.93097845    -0.21641144     0.00000000      -1.55100700    -0.11452000     0.00000000
+ H2    1      -3.65521976     1.44092184     0.00000000      -1.93425900     0.76250300     0.00000000
+ H3    1      -1.13322529     0.07693453     0.00000000      -0.59967700     0.04071200     0.00000000
+ O4    8       2.55231135     0.21064588     0.00000000       1.35062500     0.11146900     0.00000000
+ H5    1       3.17549200    -0.70626813    -1.43347254       1.68039800    -0.37374100    -0.75856100
+ H6    1       3.17549200    -0.70626813     1.43347254       1.68039800    -0.37374100     0.75856100
+
+--------------------------------------------------------------------------------
+2. CRITICAL POINTS SUMMARY & POINCARÉ-HOPF VALIDATION
+--------------------------------------------------------------------------------
+ Number of Nuclear Attractors (3,-3) [NACP]:      6
+ Number of Bond Critical Points (3,-1) [BCP]:      5
+ Number of Ring Critical Points (3,+1) [RCP]:      0
+ Number of Cage Critical Points (3,+3) [CCP]:      0
+ Poincaré-Hopf Characteristic: N_NACP - N_BCP + N_RCP - N_CCP = 1 [SATISFIED (= 1)]
+
+--------------------------------------------------------------------------------
+3. DETECTED BOND CRITICAL POINTS (3,-1) & LOCAL PROPERTIES
+--------------------------------------------------------------------------------
+ BCP   Bond           R_e (bohr)   R_b (bohr)   Delta_R      rho (a.u.)   nabla^2_rho  Ellipticity
+--------------------------------------------------------------------------------
+ 1     O1 - H2           1.80867      1.80989      0.00122      0.381297    -2.446477     0.04203
+ 2     O4 - H6           1.81216      1.81348      0.00131      0.375534    -2.684449     0.03526
+ 3     O4 - H5           1.81216      1.81348      0.00131      0.375534    -2.684449     0.03526
+ 4     O1 - H3           1.82153      1.82286      0.00133      0.369322    -2.736133     0.03303
+ 5     H3 - O4           3.68796      3.69011      0.00215      0.022754     0.105995     0.01496
+
+ Local Energy Densities & Interaction Character at BCPs:
+ BCP   Bond           G(r) (a.u.)  V(r) (a.u.)  H(r) (a.u.)   |V|/G     H/rho      E_HB(kcal)  Character
+--------------------------------------------------------------------------------
+ 1     O1 - H2           0.167924    -0.947468    -0.779544    5.6422     -2.0445    297.273   Shared (Covalent / Polar-Covalent)
+ 2     O4 - H6           0.113835    -0.898782    -0.784947    7.8955     -2.0902    281.997   Shared (Covalent / Polar-Covalent)
+ 3     O4 - H5           0.113835    -0.898782    -0.784947    7.8955     -2.0902    281.997   Shared (Covalent / Polar-Covalent)
+ 4     O1 - H3           0.089832    -0.863697    -0.773865    9.6146     -2.0954    270.989   Shared (Covalent / Polar-Covalent)
+ 5     H3 - O4           0.022912    -0.019325     0.003587    0.8434      0.1576      6.063   Closed-Shell (Ionic / Weak Hydrogen Bond / vdW)
+
+--------------------------------------------------------------------------------
+4. COMPLETE CRITICAL POINTS LISTING & HESSIAN EIGENVALUES
+--------------------------------------------------------------------------------
+CP #1   Type: NACP (3,-3) Nuclear Attractor
+  Position (bohr): [  -3.5784430,    1.2679309,   -0.0000000]
+  Position (Å):    [  -1.8936305,    0.6709601,   -0.0000000]
+  Electron Density rho(r):        0.39094799 a.u.
+  Laplacian of Density:          -5.35810240 a.u.
+  Hessian Eigenvalues (lambda): [   -0.893905,    -2.242477,    -2.221720]
+  Ellipticity:                    0.00934273
+  Kinetic Energy Density G(r):   -0.29285727 a.u.
+  Potential Energy Density V:    -0.75381107 a.u.
+  Total Energy Density H(r):     -1.04666833 a.u.
+  Virial Ratio |V|/G:            -2.57398793
+  E_HB (Espinosa):                236.5118 kcal/mol
+  E_NCI (Matta):                  202.9271 kcal/mol
+
+CP #2   Type: BCP (3,-1) Bond Critical Point
+  Position (bohr): [  -3.4714888,    1.0307804,    0.0000000]
+  Position (Å):    [  -1.8370328,    0.5454655,    0.0000000]
+  Electron Density rho(r):        0.38129688 a.u.
+  Laplacian of Density:          -2.44647730 a.u.
+  Hessian Eigenvalues (lambda): [    0.767166,    -1.639891,    -1.573752]
+  Ellipticity:                    0.04202633
+  Kinetic Energy Density G(r):    0.16792434 a.u.
+  Potential Energy Density V:    -0.94746800 a.u.
+  Total Energy Density H(r):     -0.77954366 a.u.
+  Virial Ratio |V|/G:             5.64223157
+  E_HB (Espinosa):                297.2726 kcal/mol
+  E_NCI (Matta):                  255.0599 kcal/mol
+  Connected Attractors:       Atom 1 (O) <---> Atom 2 (H)
+  Bond Path Length (R_b):         1.809890 bohr (0.95775 Å)
+  Geometric Distance (R_e):       1.808668 bohr (0.95711 Å)
+
+CP #3   Type: BCP (3,-1) Bond Critical Point
+  Position (bohr): [   3.0341384,   -0.4983929,    1.1018030]
+  Position (Å):    [   1.6055969,   -0.2637381,    0.5830491]
+  Electron Density rho(r):        0.37553405 a.u.
+  Laplacian of Density:          -2.68444856 a.u.
+  Hessian Eigenvalues (lambda): [    0.622569,    -1.624866,    -1.682151]
+  Ellipticity:                    0.03525550
+  Kinetic Energy Density G(r):    0.11383472 a.u.
+  Potential Energy Density V:    -0.89878158 a.u.
+  Total Energy Density H(r):     -0.78494686 a.u.
+  Virial Ratio |V|/G:             7.89549603
+  E_HB (Espinosa):                281.9970 kcal/mol
+  E_NCI (Matta):                  241.9534 kcal/mol
+  Connected Attractors:       Atom 4 (O) <---> Atom 6 (H)
+  Bond Path Length (R_b):         1.813475 bohr (0.95965 Å)
+  Geometric Distance (R_e):       1.812161 bohr (0.95895 Å)
+
+CP #4   Type: BCP (3,-1) Bond Critical Point
+  Position (bohr): [   3.0341384,   -0.4983929,   -1.1018030]
+  Position (Å):    [   1.6055969,   -0.2637381,   -0.5830491]
+  Electron Density rho(r):        0.37553405 a.u.
+  Laplacian of Density:          -2.68444858 a.u.
+  Hessian Eigenvalues (lambda): [    0.622569,    -1.624866,    -1.682151]
+  Ellipticity:                    0.03525550
+  Kinetic Energy Density G(r):    0.11383472 a.u.
+  Potential Energy Density V:    -0.89878158 a.u.
+  Total Energy Density H(r):     -0.78494686 a.u.
+  Virial Ratio |V|/G:             7.89549624
+  E_HB (Espinosa):                281.9970 kcal/mol
+  E_NCI (Matta):                  241.9534 kcal/mol
+  Connected Attractors:       Atom 4 (O) <---> Atom 5 (H)
+  Bond Path Length (R_b):         1.813475 bohr (0.95965 Å)
+  Geometric Distance (R_e):       1.812161 bohr (0.95895 Å)
+
+CP #5   Type: BCP (3,-1) Bond Critical Point
+  Position (bohr): [  -1.5297668,    0.0160459,    0.0000000]
+  Position (Å):    [  -0.8095177,    0.0084911,    0.0000000]
+  Electron Density rho(r):        0.36932170 a.u.
+  Laplacian of Density:          -2.73613281 a.u.
+  Hessian Eigenvalues (lambda): [    0.580197,    -1.685105,    -1.631225]
+  Ellipticity:                    0.03303026
+  Kinetic Energy Density G(r):    0.08983204 a.u.
+  Potential Energy Density V:    -0.86369727 a.u.
+  Total Energy Density H(r):     -0.77386524 a.u.
+  Virial Ratio |V|/G:             9.61457979
+  E_HB (Espinosa):                270.9891 kcal/mol
+  E_NCI (Matta):                  232.5087 kcal/mol
+  Connected Attractors:       Atom 1 (O) <---> Atom 3 (H)
+  Bond Path Length (R_b):         1.822863 bohr (0.96462 Å)
+  Geometric Distance (R_e):       1.821529 bohr (0.96391 Å)
+
+CP #6   Type: BCP (3,-1) Bond Critical Point
+  Position (bohr): [   0.2855685,    0.1116802,    0.0000000]
+  Position (Å):    [   0.1511163,    0.0590986,    0.0000000]
+  Electron Density rho(r):        0.02275358 a.u.
+  Laplacian of Density:           0.10599530 a.u.
+  Hessian Eigenvalues (lambda): [    0.181673,    -0.037558,    -0.038120]
+  Ellipticity:                    0.01495591
+  Kinetic Energy Density G(r):    0.02291176 a.u.
+  Potential Energy Density V:    -0.01932470 a.u.
+  Total Energy Density H(r):      0.00358707 a.u.
+  Virial Ratio |V|/G:             0.84344001
+  E_HB (Espinosa):                  6.0632 kcal/mol
+  E_NCI (Matta):                    5.2022 kcal/mol
+  Connected Attractors:       Atom 3 (H) <---> Atom 4 (O)
+  Bond Path Length (R_b):         3.690111 bohr (1.95272 Å)
+  Geometric Distance (R_e):       3.687961 bohr (1.95159 Å)
+
+================================================================================

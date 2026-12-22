@@ -1,0 +1,134 @@
+Title: Water RHF/6-31G in the SMD model of water
+Logging to: water_rhf_631g_smd_1e10.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        Water RHF/6-31G in the SMD model of water
+Method:       RHF
+Basis Set:    6-31g
+Electrons:    10
+Multiplicity: 1
+Charge:       0
+Dispersion:   None
+Run Mode:     SinglePoint
+Convergence:  1.0e-10
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        1.43055071     0.00000000     1.10725140     0.75701484     0.00000000     0.58593221
+   3 H       -1.43055071     0.00000000     1.10725140    -0.75701484     0.00000000     0.58593221
+
+Running SCF Single Point...
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.847309133598  ΔE =  0.000e0
+SCF iter   2  E = -73.690553775240  ΔE =  1.157e0
+SCF iter   3  E = -74.939877843288  ΔE =  1.249e0
+SCF iter   4  E = -75.536139941905  ΔE = 5.963e-1
+SCF iter   5  E = -76.006161272543  ΔE = 4.700e-1
+SCF iter   6  E = -76.006326414909  ΔE = 1.651e-4
+SCF iter   7  E = -76.006347027034  ΔE = 2.061e-5
+SCF iter   8  E = -76.006347291690  ΔE = 2.647e-7
+SCF iter   9  E = -76.006347345600  ΔE = 5.391e-8
+SCF iter  10  E = -76.006347346821  ΔE = 1.221e-9
+SCF iter  11  E = -76.006347346927  ΔE = 1.055e-10
+SCF iter  12  E = -76.006347346936  ΔE = 9.337e-12
+SCF converged in 12 iterations  E = -76.006347346936
+╚════════════════════════════════════════╝
+
+
+╔═════════════════╗
+║  FINAL RESULTS  ║
+╚═════════════════╝
+
+  Total Energy:      -76.006251576868 Hartree
+
+SMD Solvation Model Results (Solvent: Water)
+--------------------------------------------
+
+  Solvent Dielectric Constant (ε):          78.39
+  Refractive Index (n_20^D):                1.3330
+  Surface Tension (γ):                     1036.17 cal/(mol·Å²)
+  Acidity (α):   0.82   Basicity (β):   0.35   Aromaticity (φ):  0.000
+  ------------------------------------------------------------------
+  Electrostatic Energy (ΔG_ENP):        -0.02523889 Hartree (  -15.8376 kcal/mol)
+  Non-electrostatic Energy (G_CDS):      0.00009577 Hartree (    0.0601 kcal/mol)
+  Total Solvation Free Energy (ΔG°):    -0.02514312 Hartree (  -15.7775 kcal/mol)
+  Total Solvent-Accessible Surface:         56.9800 Å²
+
+  Atomic SASA & Surface Tensions:
+  Atom   Element      SASA (Å²)    σ_k (cal/(mol·Å²))
+     1   O             26.7368          12.6654
+     2   H             15.1216         -10.2363
+     3   H             15.1216         -10.2363
+
+
+
+Final Coordinates (Bohr/Angstrom)
+---------------------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        1.43055071     0.00000000     1.10725140     0.75701484     0.00000000     0.58593221
+   3 H       -1.43055071     0.00000000     1.10725140    -0.75701484     0.00000000     0.58593221
+
+
+ORBITAL ENERGIES
+----------------
+
+  Orbital      Energy [Eh]      Energy [eV]      Occupancy
+  ───────────────────────────────────────────────────────
+     1         -20.557164        -559.3889        2.0 
+     2          -1.351212         -36.7684        2.0 
+     3          -0.705016         -19.1845        2.0 
+     4          -0.573393         -15.6028        2.0 
+     5          -0.506949         -13.7948        2.0  (HOMO)
+     6           0.234709           6.3867        0.0  (LUMO)
+     7           0.331701           9.0260        0.0 
+     8           1.062307          28.9068        0.0 
+     9           1.154567          31.4174        0.0 
+    10           1.181976          32.1632        0.0 
+    11           1.219314          33.1792        0.0 
+    12           1.377494          37.4835        0.0 
+    13           1.704218          46.3741        0.0 
+
+
+POPULATION ANALYSIS (Atomic Charges)
+------------------------------------
+
+  Atom         Mulliken Charge       Löwdin Charge
+  ──────────────────────────────────────────────────
+   1 O             -0.910184             -0.655689
+   2 H              0.455092              0.327845
+   3 H              0.455092              0.327845
+
+
+BLOECHL LOCALIZED CHARGES
+-------------------------
+
+  Atom         Bloechl Charge
+  ───────────────────────────────────
+   1 O             -0.782937
+   2 H              0.391468
+   3 H              0.391468
+
+
+DIPOLE MOMENT
+-------------
+
+  X:    -0.000000 au
+  Y:    -0.000000 au
+  Z:     1.189381 au
+  Total:     1.189381 au    (3.0231 Debye)
+
+Calculation completed successfully.
+

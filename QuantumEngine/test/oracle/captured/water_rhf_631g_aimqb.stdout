@@ -1,0 +1,122 @@
+
+╔════════════════════════════════════════╗
+║  Quantum Engine - Ab Initio Calculator ║
+╚════════════════════════════════════════╝
+
+No checkpoint found. Computing ground state SCF wavefunction...
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.782853563911  ΔE =  0.000e0
+SCF iter   2  E = -73.626850807231  ΔE =  1.156e0
+SCF iter   3  E = -74.907605966538  ΔE =  1.281e0
+SCF iter   4  E = -75.509086498697  ΔE = 6.015e-1
+SCF iter   5  E = -75.983806294091  ΔE = 4.747e-1
+SCF iter   6  E = -75.983979449316  ΔE = 1.732e-4
+SCF iter   7  E = -75.983996169662  ΔE = 1.672e-5
+SCF iter   8  E = -75.983996409847  ΔE = 2.402e-7
+SCF iter   9  E = -75.983996459579  ΔE = 4.973e-8
+SCF iter  10  E = -75.983996461162  ΔE = 1.583e-9
+SCF iter  11  E = -75.983996461350  ΔE = 1.871e-10
+SCF iter  12  E = -75.983996461365  ΔE = 1.549e-11
+SCF converged in 12 iterations  E = -75.983996461365
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                 QUANTUM ENGINE - AIMQB QUICKBATCH MASTER                     ║
+║            Todd A. Keith AIMAll Compatible Analysis & Synthesis              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+Coordinating AIMExt and AIMInt for: water_rhf_631g_aimqb
+
+================================================================================
+              QUANTUM ENGINE - AIMEXT (CRITICAL POINT ANALYSIS)
+       Ab Initio Quantum Theory of Atoms in Molecules (QTAIM / Bader)
+================================================================================
+Target: water_rhf_631g_aimqb | Atoms: 3 | Resolution: 0.150 bohr
+
+╔══════════════════════════════════════════════════════════╗
+║         QTAIM TOPOLOGICAL ANALYSIS (BADER)               ║
+╠══════════════════════════════════════════════════════════╣
+║ Building 3D Grid: 80 x 60 x 68 (Total: 326400 points)
+║ Resolution: 0.150 bohr
+║ Evaluating electron density on grid (Rayon parallel)...
+║ Density evaluation complete. Running Grid-Bader integration...
+║ Searching for Critical Points (Newton-Raphson)...
+║
+║ 1. QTAIM ATOMIC BASIN MULTIPOLES & ENERGIES
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║  Atom   N_elec    Bader Charge  |Dipole| (D)   E_atom (Ha)   LI(A)   V_0.001 (bohr³)  V_tot (bohr³)
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║  1 O      8.9347      -0.9347         0.658       -75.37342    8.144        121.18         387.75
+║  2 H      0.5361       0.4639         0.374        -0.46234    0.123         26.17         175.25
+║  3 H      0.5485       0.4515         0.363        -0.47289    0.129         25.98         146.13
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║  Total N_elec integrated :   10.01925  |  Net Molecular Charge:  -0.0192
+║  Total Atomic Energy (Ha):  -76.30865
+║
+║ 2. DELOCALIZATION INDEX MATRIX δ(A, B) [Bond Sharing]
+║ ──────────────────────────────────────────────────────────
+║        1O     2H     3H   
+║  1O  16.288  0.802  0.816 
+║  2H   0.802  0.246  0.023 
+║  3H   0.816  0.023  0.257 
+║
+║ 3. TOPOLOGICAL CRITICAL POINTS & INTERACTION ENERGIES
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ Type   Position (Å)            ρ(r)    ∇²ρ(r)     |V|/G    H/ρ      E_HB(kcal)   BO_est  Character
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ NACP ( 0.74, 0.00, 0.57)   0.4230 -18.2290   -0.064  -5.2091     -47.15     1.37   Shared (Covalent / Polar-Covalent)
+║ BCP  ( 0.59, 0.00, 0.46)   0.3489  -1.6729    3.922  -1.8225     267.74     1.19   Shared (Covalent / Polar-Covalent)
+║ BCP  (-0.59,-0.00, 0.46)   0.3489  -1.6729    3.922  -1.8225     267.74     1.19   Shared (Covalent / Polar-Covalent)
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ Poincaré-Hopf Euler Rule: N_NACP(3) - N_BCP(2) + N_RCP(0) - N_CCP(0) = 1 [✓ Satisfied]
+╚══════════════════════════════════════════════════════════╝
+✓ Wrote AIMExt report: water_rhf_631g_aimqb.ext
+
+================================================================================
+              QUANTUM ENGINE - AIMINT (ATOMIC BASIN INTEGRATION)
+        Zero-Flux Surface Integration: nabla rho(r) . n(r) = 0
+================================================================================
+Target: water_rhf_631g_aimqb | Atoms: 3 | Resolution: 0.150 bohr
+
+╔══════════════════════════════════════════════════════════╗
+║         QTAIM TOPOLOGICAL ANALYSIS (BADER)               ║
+╠══════════════════════════════════════════════════════════╣
+║ Building 3D Grid: 80 x 60 x 68 (Total: 326400 points)
+║ Resolution: 0.150 bohr
+║ Evaluating electron density on grid (Rayon parallel)...
+║ Density evaluation complete. Running Grid-Bader integration...
+║ Searching for Critical Points (Newton-Raphson)...
+║
+║ 1. QTAIM ATOMIC BASIN MULTIPOLES & ENERGIES
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║  Atom   N_elec    Bader Charge  |Dipole| (D)   E_atom (Ha)   LI(A)   V_0.001 (bohr³)  V_tot (bohr³)
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║  1 O      8.9347      -0.9347         0.658       -75.37342    8.144        121.18         387.75
+║  2 H      0.5361       0.4639         0.374        -0.46234    0.123         26.17         175.25
+║  3 H      0.5485       0.4515         0.363        -0.47289    0.129         25.98         146.13
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║  Total N_elec integrated :   10.01925  |  Net Molecular Charge:  -0.0192
+║  Total Atomic Energy (Ha):  -76.30865
+║
+║ 2. DELOCALIZATION INDEX MATRIX δ(A, B) [Bond Sharing]
+║ ──────────────────────────────────────────────────────────
+║        1O     2H     3H   
+║  1O  16.288  0.802  0.816 
+║  2H   0.802  0.246  0.023 
+║  3H   0.816  0.023  0.257 
+║
+║ 3. TOPOLOGICAL CRITICAL POINTS & INTERACTION ENERGIES
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ Type   Position (Å)            ρ(r)    ∇²ρ(r)     |V|/G    H/ρ      E_HB(kcal)   BO_est  Character
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ NACP ( 0.74, 0.00, 0.57)   0.4230 -18.2290   -0.064  -5.2091     -47.15     1.37   Shared (Covalent / Polar-Covalent)
+║ BCP  ( 0.59, 0.00, 0.46)   0.3489  -1.6729    3.922  -1.8225     267.74     1.19   Shared (Covalent / Polar-Covalent)
+║ BCP  (-0.59,-0.00, 0.46)   0.3489  -1.6729    3.922  -1.8225     267.74     1.19   Shared (Covalent / Polar-Covalent)
+║ ─────────────────────────────────────────────────────────────────────────────────────────────
+║ Poincaré-Hopf Euler Rule: N_NACP(3) - N_BCP(2) + N_RCP(0) - N_CCP(0) = 1 [✓ Satisfied]
+╚══════════════════════════════════════════════════════════╝
+✓ Wrote AIMInt report: water_rhf_631g_aimqb.int
+✓ Wrote AIMQB Master Summary: water_rhf_631g_aimqb.sum
+✓ Wrote AIMQB 3D Visualizer file: water_rhf_631g_aimqb.sumviz
+
+════════════════════════════════════════════════════════════════════════════════
+
