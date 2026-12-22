@@ -10,8 +10,8 @@
 #     P^x_σ = −C_o S^x_oo C_oᵀ + C_v U^x C_oᵀ + C_o U^xᵀ C_vᵀ
 #     W^x_σ = P^x_σ F_σ P_σ + P_σ F^(x)_σ P_σ + P_σ F_σ P^x_σ,     F^(x)_σ = F^x_σ + G_σ[P^x]
 #
-# (J. A. Pople, R. Krishnan, H. B. Schlegel, J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225
-# (1979)). A restricted result carries the total density, so its densities `D`, `P^x` and `W^x` are
+# (the standard coupled-perturbed equations; `docs/src/vibrations.md` names the literature and how the
+# formulas are checked). A restricted result carries the total density, so its densities `D`, `P^x` and `W^x` are
 # the sums over both spins and its operator is `G[D] = J[D] − (c_x/2) K[D] + V_xc^(1)[D]`; its `U`, `Q` and
 # `F^x` are those of one spin. `V_xc,σ^(1)[D]` is the derivative of the exchange-correlation potential
 # of spin σ along the pair `(D_α, D_β)` (zero for Hartree–Fock).
@@ -233,14 +233,15 @@ function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::
     end
     return nothing
 end
+# Without exact exchange (`cx = 0`) the paths leave `rws.K` as it was, and `_apply_block!` does not read it.
 function _response_jk!(rws::ResponseWorkspace, ::HFBuilder, m::Int)
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    jk_response!(J, K, rws.jkr, rws.src, D)
+    jk_response!(J, K, rws.jkr, rws.src, D; want_K = !iszero(rws.cx))
     return nothing
 end
 function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJ}, m::Int) where {T}
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    jk_response!(J, K, rws.jkr, rws.src, D)
+    jk_response!(J, K, rws.jkr, rws.src, D; want_K = !iszero(rws.cx))
     for k in 1:m
         ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
     end
@@ -249,7 +250,7 @@ end
 function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIK}, m::Int) where {T}
     D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
     jk_response!(J, K, rws.jkr, rws.src, D; want_K = false)
-    ri_exchange_density!(K, b.ctx, D)
+    iszero(rws.cx) || ri_exchange_density!(K, b.ctx, D)
     return nothing
 end
 function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJK}, m::Int) where {T}
@@ -257,7 +258,7 @@ function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJK}, m::Int) 
     for k in 1:m
         ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
     end
-    ri_exchange_density!(K, b.ctx, D)
+    iszero(rws.cx) || ri_exchange_density!(K, b.ctx, D)
     return nothing
 end
 
@@ -286,19 +287,18 @@ function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int) where {T, N}
     _response_jk!(rws, rws.builder, N * nd)
     J, K, c = rws.J, rws.K, rws.cx
     n = size(J, 1)
-    if N == 1
-        h = c / 2
-        for k in 1:nd, j in 1:n, i in 1:n
-            J[i, j, k] -= h * K[i, j, k]
-        end
-    else
+    if N == 2
         for k in 1:nd
             a, b = _slot(1, k, nd), _slot(2, k, nd)
             for j in 1:n, i in 1:n
-                s = J[i, j, a] + J[i, j, b]
-                J[i, j, a] = s - c * K[i, j, a]
-                J[i, j, b] = s - c * K[i, j, b]
+                J[i, j, a] = J[i, j, b] = J[i, j, a] + J[i, j, b]
             end
+        end
+    end
+    if !iszero(c)
+        h = c / (3 - N)
+        for k in 1:(N * nd), j in 1:n, i in 1:n
+            J[i, j, k] -= h * K[i, j, k]
         end
     end
     _response_xc!(rws, rws.xc, nd)

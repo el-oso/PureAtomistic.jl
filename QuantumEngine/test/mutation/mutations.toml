@@ -2815,15 +2815,15 @@ expect = "fock derivative: fd"
 [[mutation]]
 name = "response-restricted-exchange-unhalved"
 file = "src/scf/response.jl"
-find = "h = c / 2"
+find = "h = c / (3 - N)"
 replace = "h = c"
 expect = "response: against the formulas"
 
 [[mutation]]
 name = "response-unrestricted-coulomb-own-spin"
 file = "src/scf/response.jl"
-find = "s = J[i, j, a] + J[i, j, b]"
-replace = "s = J[i, j, a] + J[i, j, a]"
+find = "J[i, j, a] = J[i, j, b] = J[i, j, a] + J[i, j, b]"
+replace = "J[i, j, a] = J[i, j, b] = J[i, j, a] + J[i, j, a]"
 expect = "response: against the formulas"
 
 [[mutation]]
