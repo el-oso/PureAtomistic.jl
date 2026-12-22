@@ -66,12 +66,16 @@ function _minimized_shift(b::AbstractVector{T}, F, p::Int) where {T}
 end
 
 # The floor `τ_F = PRFO_FORCE_FACTOR eps(T)` (Ha/bohr) of a gradient component in the eigenbasis: a component
-# at most this is rounding of a component that is zero. The largest `|F_i| / eps` of components that symmetry
-# makes zero was 0.87 (Float64) and 0.22 (Float32) over three steps of a symmetric quartic model, 0.41 over 20
-# seeded quartic models and 0.04 on H3 UHF/STO-3G at collinear geometries; the factor leaves a margin of 4.6.
-# The floor does not scale with `‖F‖`: the rounding of the gradient comes from terms of the size of the
-# starting gradient, not of the converged one.
-const PRFO_FORCE_FACTOR = 4
+# at most this is rounding of a component that is zero. The gradient of an SCF evaluator sums terms of
+# order 1 Ha/bohr (nuclear attraction, Pulay and overlap-derivative contributions) that cancel to the net
+# force, so the rounding of a component is a few eps whatever its size, and it does not scale with `‖F‖`;
+# it does not scale with the SCF tolerance either, because a symmetric density keeps the symmetry to
+# rounding. Measured on C2v water with the input-path RHF gradient at the default SCF tolerance (O–H 1.2 Å,
+# 104.5°; STO-3G and 6-31G, 1 and 4 workers), the components that C2v makes zero were at most 6 eps
+# (STO-3G) and 13 eps (6-31G) in Float64; on symmetric quartic models at most 0.87 eps (Float64) and
+# 0.22 eps (Float32), and 0.04 eps on H3 UHF/STO-3G at collinear geometries. The factor leaves a margin
+# of 2.5 over the largest.
+const PRFO_FORCE_FACTOR = 32
 
 _force_floor(::Type{T}) where {T} = PRFO_FORCE_FACTOR * eps(T)
 
@@ -84,7 +88,7 @@ length `trust` when longer (the kick component included, so the direction of the
 the shift `λ_p = (b_p + √(b_p² + 4F_p²))/2` (evaluated without cancellation) and the step
 `F_p⁻¹ λ_p`, equal to `−F_p / (b_p − λ_p)`; the other modes are minimized with the shift `λ_n`, the
 lowest eigenvalue of their bordered matrix, and the steps `−F_i / (b_i − λ_n)`, with `b_i − λ_n` formed from the offset of `λ_n` below the lowest minimized eigenvalue so that `λ_n` close to a pole keeps its accuracy. The shifts are left
-in `ws.shifts`. When `|F_p| ≤ τ_F = 4 eps(T)` (the rounding level, in Ha/bohr, of a
+in `ws.shifts`. When `|F_p| ≤ τ_F = 32 eps(T)` (the rounding level, in Ha/bohr, of a
 component that the gradient does not have) the followed mode takes no step, except with `kick = true`, where the step is
 `+trust` along the followed eigenvector with its largest-magnitude component positive. `predicted` is the change `Fᵀc + ½ Σ b_i c_i²` of the quadratic model, with `c` the step in
 the eigenbasis. Throws a `DimensionMismatch` for arrays that do not match `ws` and an `ArgumentError`

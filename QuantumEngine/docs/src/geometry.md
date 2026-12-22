@@ -287,8 +287,8 @@ atoms whose curvature on the rigid motions is zero, are at most 3.54 `eps max|b|
 precisions (`"saddle: index threshold"`). The search converges when the gradient in the reduced space meets
 [`converged`](@ref QuantumEngine.Geometry.converged) and the index is one, under every `hessian` and `require_all`.
 With `hessian = :exact`, a converged gradient at index zero whose component along the followed mode is at most
-`τ_F = 4 eps(T)` Ha/bohr (the rounding level: `|F_i| / eps` at most 0.87 for components that symmetry makes
-zero, over a symmetric quartic model, 20 seeded quartic models and H3) takes the kick: a step of `+trust` along the followed vector, signed so that the largest
+`τ_F = 32 eps(T)` Ha/bohr (the rounding level: `|F_i| / eps` at most 13 for the components that symmetry makes
+zero in the input-path RHF gradient of C2v water, and at most 0.87 over symmetric quartic models and H3) takes the kick: a step of `+trust` along the followed vector, signed so that the largest
 component of its Cartesian form is positive. Any other converged gradient without index one ends the search with
 `reason = :wrong_index` and `converged = false`; that needs no kick: index two or more, and index zero under
 `hessian = :model`, where the index counts the negative eigenvalues of the Bofill-updated Lindh model and no step is
