@@ -1,6 +1,6 @@
-# The QuantumEngine side of the embedding kernels `scf_field`, `scf_charges` and `scf_hubbard` of the oracle speed gate
-# (`oracle_gate.jl`): the readers of the harness's `--field`, `--point-charges` and `--hubbard` values, the molecule and
-# methods they give, and the field energy without the nuclear term the oracle leaves out. The module carries the
+# The QuantumEngine side of the embedding kernels of the oracle speed gate (`oracle_gate.jl`): the readers of the harness's
+# `--field`, `--point-charges`, `--hubbard`, `--fragments` and `--oniom-model` values, the molecule, methods and inputs they give, the
+# counterpoise and ONIOM calls of `bsse_total` and `oniom_total`, and the field energy without the nuclear term the oracle leaves out. The module carries the
 # strictness policy of `QuantumEngine.SCF`; `embedding_arm_signatures` lists the concrete signatures that
 # `StrictModeTest.test_signatures` proves.
 
@@ -12,12 +12,16 @@ module EmbeddingArm
     using QuantumEngine.System: Atom, Molecule, PointCharge
     using QuantumEngine.SCF: PackedJK, DirectJK
     using QuantumEngine.SCF: HartreeFock, WithField, WithHubbard
+    using QuantumEngine: Input
+    using QuantumEngine.Input: InputFile, ONIOMSpec, method_word
+    using QuantumEngine.Embedding: ONIOMEvaluator, ONIOMPartition, counterpoise, _layer_evaluator, _layer_inputs
 
     const Mol = Molecule{Float64, Vector{Atom{Float64}}}
     const Field = SVector{3, Float64}
 
     export parse_field, point_charges, hubbard_pairs, charged_molecule, field_method, hubbard_method, oracle_hubbard_method,
-        embedding_molecule, embedding_method, embedding_check, field_energy_without_nuclear_term
+        embedding_molecule, embedding_method, embedding_check, field_energy_without_nuclear_term,
+        bsse_corrected, driver_input, index_groups, oniom_energy
 
     "The field (au) of `--field`: three numbers separated by spaces."
     function parse_field(s::String)
@@ -86,6 +90,32 @@ module EmbeddingArm
     embedding_check(::Val, energy::Float64, mol::Mol, F::Field) = energy
     embedding_check(::Val{:scf_field}, energy::Float64, mol::Mol, F::Field) = field_energy_without_nuclear_term(energy, mol, F)
 
+    "The 1-based atom groups of 0-based indices `i,j,...` separated by semicolons (`--fragments`; `--oniom-model` is one group)."
+    index_groups(s::String) = Vector{Int}[Int[parse(Int, i) + 1 for i in split(g, ',')] for g in split(s, ';')]
+
+    "The Hartree-Fock input of the drivers on `mol` in `basis`, a singlet, at the SCF energy threshold `conv` and the grid level `level`."
+    driver_input(mol::Mol, basis::String, conv::Float64, level::Int) =
+        InputFile(; atoms = mol.atoms, mol.charge, basis, scf_convergence = conv, grid_level = level, max_iterations = 100)
+
+    "The corrected interaction energy of one `counterpoise` call on `inp`."
+    bsse_corrected(inp::InputFile, fragments::Vector{Vector{Int}}, nworkers::Int) = counterpoise(inp, fragments; nworkers).corrected
+
+    """
+        oniom_energy(inp, high, low, model, nworkers) -> Float64
+
+    The energy of one ONIOM energy and gradient on the molecule of `inp`, with the layer methods `high` and `low` (words of the input) and the
+    model atoms `model`. The links, the evaluators and their basis sets are made in the call, so every SCF starts cold, as in the oracle's `run_oniom`.
+    """
+    function oniom_energy(inp::InputFile, high::String, low::String, model::Vector{Int}, nworkers::Int)
+        h, l = method_word([high]), method_word([low])
+        (isnothing(h) || isnothing(l)) && throw(ArgumentError("bench: unknown ONIOM layer method"))
+        mol = Input.molecule(inp)
+        p = ONIOMPartition(mol, model)
+        high_model, low_real, low_model = _layer_inputs(inp, ONIOMSpec(h, l, model, nothing, nothing), p, mol)
+        layer(i) = _layer_evaluator(i, nworkers, 512_000_000)
+        return ONIOMEvaluator(layer(high_model), layer(low_model), layer(low_real), p)(mol)[1]
+    end
+
     @strict_function signatures = [(PackedJK, Field), (DirectJK, Field)] field_method
     @strict_function signatures = [(PackedJK, String), (DirectJK, String)] hubbard_method
     @strict_function signatures = [(PackedJK, String), (DirectJK, String)] oracle_hubbard_method
@@ -114,7 +144,8 @@ function embedding_arm_signatures()
         (field_method, (PackedJK, F)), (field_method, (DirectJK, F)),
         (hubbard_method, (PackedJK, String)), (hubbard_method, (DirectJK, String)),
         (oracle_hubbard_method, (PackedJK, String)), (oracle_hubbard_method, (DirectJK, String)),
-        (field_energy_without_nuclear_term, (Float64, M, F)),
+        (field_energy_without_nuclear_term, (Float64, M, F)), (index_groups, (String,)), (driver_input, (M, String, Float64, Int)),
+        (bsse_corrected, (EmbeddingArm.InputFile, Vector{Vector{Int}}, Int)), (oniom_energy, (EmbeddingArm.InputFile, String, String, Vector{Int}, Int)),
         (embedding_molecule, (Val{:scf_charges}, M, String)), (embedding_molecule, (Val{:scf_field}, M, String)),
         (embedding_check, (Val{:scf_field}, Float64, M, F)), (embedding_check, (Val{:scf_hubbard}, Float64, M, F)),
         (embedding_method, (Val{:scf_field}, PackedJK, F, String)), (embedding_method, (Val{:scf_field}, DirectJK, F, String)),

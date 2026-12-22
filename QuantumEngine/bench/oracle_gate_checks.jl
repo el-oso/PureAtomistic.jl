@@ -556,13 +556,22 @@ end
     @test [g[1] for g in groups] == [-0.8, 0.4]
     @test groups[1][2:4] ≈ Units.ANGSTROM_TO_BOHR .* [1.6, 0.2, 0.1] rtol = 1.0e-15
     @test point_charges(q) == [PointCharge(g[1], SVector{3, Float64}(g[2:4])) for g in groups]
-    # Only the SCF rows have a QuantumEngine arm.
+    # Every row has a QuantumEngine arm.
     @test sort!(unique(only(r.kernels) for r in qe_embedding_runs())) == sort!(collect(QE_EMBEDDING_KERNELS))
-    @test length(qe_embedding_runs()) == 6
+    @test length(qe_embedding_runs()) == 10
     # No embedding option reaches the rows of the other groups.
     @test !any(in(("--field", "--point-charges", "--hubbard", "--fragments", "--oniom-high")), run_args(gate_run("water", nothing, 1, ("scf_rhf",); scf = scf_settings("water", "scf_rhf"))))
     @test hubbard_pairs("O:4.0,Fe:2.0") == ["O" => 4.0 / Units.HARTREE_TO_EV, "Fe" => 2.0 / Units.HARTREE_TO_EV]
     @test parse_field("0 0 0.01") == SVector(0.0, 0.0, 0.01)
+    @test index_groups("0,1,2;3,4,5") == [[1, 2, 3], [4, 5, 6]]
+    # The guard takes the recorded gap of a driver energy in either order of the arms, and no other.
+    driver_line(arm, check) = line(arm, "release", nothing, "oniom_total", check)
+    gap = DRIVER_ENERGY_GAP["oniom_total"][1]
+    energy_problems(lines) = filter(contains("oniom_total energy"), guard_group(lines, "methanol", 9, 1))
+    for (a, b) in ((("oracle", -115.0), ("qe", -115.0 - gap)), (("qe", -115.0 - gap), ("oracle", -115.0)))
+        @test isempty(energy_problems([driver_line(a...), driver_line(b...)]))
+    end
+    @test length(energy_problems([driver_line("oracle", -115.0), driver_line("qe", -115.0)])) == 1
     @test_throws "a field takes three numbers" parse_field("0 0")
     @test_throws "a point charge takes q,x,y,z" point_charges("1,2,3")
     @test_throws "a Hubbard U takes Symbol:U" hubbard_pairs("O")

@@ -148,8 +148,14 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk",
 
 # The whole restricted SCFs of the embedding group that the QuantumEngine arm runs, each as `scf_rhf` with the J/K path of `--jk`:
 # `scf_field` in the field of `--field` (`WithField`), `scf_charges` with the point charges of `--point-charges` (bohr), and
-# `scf_hubbard` with the U of `--hubbard` (`WithHubbard`). `oniom_total` and `bsse_total` have no QuantumEngine arm.
-const QE_EMBEDDING_KERNELS = ("scf_field", "scf_charges", "scf_hubbard")
+# `scf_hubbard` with the U of `--hubbard` (`WithHubbard`). `bsse_total` is one
+# `counterpoise` call and `oniom_total` one energy and gradient of an `ONIOMEvaluator`, on the input files' methods and basis sets.
+const QE_EMBEDDING_KERNELS = ("scf_field", "scf_charges", "scf_hubbard", "bsse_total", "oniom_total")
+# The gap E_oracle − E_QE (Ha) of the two driver energies and the absolute agreement required of it. The corrected interaction energy
+# of two fragments is the difference of three Hartree-Fock energies (`hf.energy` of `test/oracle/tolerances.toml`, 1e-9 each). The B3LYP layer of
+# the ONIOM energy holds the oracle's screening of the AO gradients: the item "oniom oracle: methanol" reproduces its gap, on the case of this
+# gate, by the same screening of our energy within 1e-7.
+const DRIVER_ENERGY_GAP = Dict("bsse_total" => (0.0, 3.0e-9), "oniom_total" => (3.9978e-5, 1.0e-7))
 
 # The whole-SCF rows the oracle cannot run, timed on the QuantumEngine arm alone (`qe_only_runs`): the
 # oracle stops at argon (`src/system/periodic_table.rs`), and it has no restricted open-shell SCF.
@@ -1477,6 +1483,21 @@ function _arm(args, io::IO = stdout)
                 end, reps
             )
             checks = (; check = double ? dh.E_total : r.energy, iterations = r.iterations, jk = jkname)
+        elseif kernel in ("bsse_total", "oniom_total")
+            # One call of the driver, its basis sets, integrals and SCFs included. The checks are the oracle's: the corrected
+            # interaction energy, and the ONIOM energy of a call that also computes the gradient.
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            dinp = driver_input(Molecule(mol.atoms; mol.charge), String(getopt(args, "basis", "6-31g")), conv, parse(Int, getopt(args, "grid-level", "1")))
+            local e
+            if kernel == "bsse_total"
+                fragments = index_groups(String(getopt(args, "fragments", nothing)))
+                mn, md = time_calls(() -> (e = bsse_corrected(dinp, fragments, threads)), reps)
+            else
+                high, low = String(getopt(args, "oniom-high", nothing)), String(getopt(args, "oniom-low", nothing))
+                model = only(index_groups(String(getopt(args, "oniom-model", nothing))))
+                mn, md = time_calls(() -> (e = oniom_energy(dinp, high, low, model, threads)), reps)
+            end
+            checks = (; check = e)
         elseif kernel in QE_EMBEDDING_KERNELS
             # One whole restricted SCF per call, as `scf_rhf` below, on the molecule of `embedding_molecule` with its Hamiltonian
             # built untimed; the check is `embedding_check`, or for `scf_hubbard` the energy of `oracle_hubbard_method`.
@@ -2011,7 +2032,7 @@ end
 # (B3LYP on the model atoms 1 and 2, 0-based, HF on the whole molecule, grid level 1: three SCFs and gradients), `bsse_total` one
 # `run_bsse_correction` on the water dimer (five SCFs). `scf_field`, `scf_charges` and `scf_hubbard` are `scf_rhf` on water with
 # a field along z (au), the two point charges of the capture `water_rhf_631g_charges_1e10` (given in Å there, passed in bohr) and
-# U = 4 eV on O in 6-31G*. The rows of `QE_EMBEDDING_KERNELS` have a QuantumEngine arm; `measure` times them. Rows are (kernel, case, settings).
+# U = 4 eV on O in 6-31G*. Every row has a QuantumEngine arm, which `measure` times. Rows are (kernel, case, settings).
 const EMBEDDING_KERNELS = ("oniom_total", "bsse_total", "scf_field", "scf_charges", "scf_hubbard")
 const EMBEDDING_CONVERGENCE = 1.0e-10
 const EMBEDDING_THREADS = (1, 4)
@@ -2229,6 +2250,15 @@ function guard_group(lines, case, nocc, threads; overridden = ())
                 abs(l["check"] - ref["check"]) <= MD_ENERGY_TOL || push!(
                     problems,
                     "md_total last energy: $(ref["arm"])/$(ref["build"]) $(ref["check"]), $(l["arm"])/$(l["build"]) $(l["check"]), difference above $MD_ENERGY_TOL",
+                )
+                continue
+            end
+            if haskey(DRIVER_ENERGY_GAP, kernel)
+                gap, tol = DRIVER_ENERGY_GAP[kernel]
+                with_gap(line) = line["check"] + (line["arm"] == "qe" ? gap : 0.0)
+                abs(with_gap(l) - with_gap(ref)) <= tol || push!(
+                    problems,
+                    "$kernel energy: $(ref["arm"])/$(ref["build"]) $(ref["check"]), $(l["arm"])/$(l["build"]) $(l["check"]), not the recorded gap $gap within $tol",
                 )
                 continue
             end
