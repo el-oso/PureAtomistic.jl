@@ -373,17 +373,16 @@ end
 end
 
 # Judged by the scan of the policy alone, since the proof counts what boxes inside Base: the functions that read or write
-# files (the status calls), and those that evaluate a function of a number, as `call!` and with it `lower!` and
-# `convert_file` (the message of the domain error of `log(::BigFloat)`).
+# files (the status calls), and those that calculate with BigFloat, as `multiply!` and with it `lower!`, `statements!` and
+# `convert_file` (every operation reads the rounding mode in force from a scoped value, which boxes).
 @testitem "converter: StrictMode signatures" tags = [:checks] setup = [ConvertSupport] begin
     using StrictModeTest
     using .ConvertSupport: ConvertMath
     C = ConvertMath
     signatures = Tuple[
-        (C.find_series!, (C.Emitter, Vector{Int})), (C.statements!, (C.Emitter, Vector{Int})), (C.node_text, (C.Emitter, Int)),
+        (C.find_series!, (C.Emitter, Vector{Int})), (C.intern!, (C.Graph, String, C.Node, BigFloat)), (C.decimal_text, (BigFloat,)),
+        (C.common_divisor, (Int, Int)), (C.exponent_only, (C.Tree, Symbol, Bool)), (C.index_text, (C.Library, Dict{String, String})), (C.find_called!, (C.Library,)),
         (C.function_text, (C.State, C.Context, String, Vector{C.Statement}, String, Vector{Symbol}, String)),
-        (C.power!, (C.Graph, Int, Int, Int)), (C.multiply!, (C.Graph, Int, Int)), (C.add!, (C.Graph, Vector{Int})), (C.extreme!, (C.Graph, Symbol, Int, Int)),
-        (C.exponent_only, (C.Tree, Symbol, Bool)), (C.index_text, (C.Library, Dict{String, String})), (C.find_called!, (C.Library,)),
     ]
     fs = test_signatures(signatures; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
