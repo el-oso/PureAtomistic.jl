@@ -212,17 +212,19 @@ with the `lda` files, then the short frames, `general`, the meta-GGAs, the files
 scans its code with StrictMode and writes a line as soon as it is known; several processes share one DIR.
 `gen/explain_differences.jl NAME...` shows for a difference whether rounding of the plain formula explains it.
 
-Measured, with all 441 files in the table at once: conversion 28 s, none refused; precompiling the package 74 s; `using PureXC`
-0.25 s; the cache file 42 MB. `check_generated.jl` in three processes below 2 GiB each: 20 minutes; the tests in groups of ten
+Measured, with all 441 files in the table at once: conversion 28 s, none refused; precompiling the package 74 s
+against 43 s with an empty table; its cache files 58 MB against 45 MB; `using PureXC` 0.52 s against 0.32 s. The first calls of one
+file at orders 0 to 2, both spins, compile for 1.2 s in the median and 17 s at most (`tpssloc_c`). `check_generated.jl` in three processes below 2 GiB each: 20 minutes; the tests in groups of ten
 files, three at a time: 66 minutes, 3.3 GiB. The result of each functional is a line of `gen/results/first_run.tsv`:
 
 | status | functionals and variants | meaning |
 |---|---|---|
-| `ok` | 598 | every stored entry within 1e-6 of itself, every entry of orders 0 to 2 within 1e-6 of the 256-bit value |
+| `ok` | 599 | every stored entry within 1e-6 of itself, every entry of orders 0 to 2 within 1e-6 of the 256-bit value |
 | `no_rows` | 40 | the same without stored values |
 | `small` | 14 | entries differ by more than 1e-6 of themselves, but by less than 1e-15 of the energy |
+| `known` | 2 | `scanl_c` and `r2scanl_c`: a threshold of the reference, listed in `test/known_differences.toml` |
 | `rounding` | 1 | `soft_1d_x`: a second derivative that is 0 has 2e-11 |
-| `off` | 16 | a stored entry differs by more than 1e-6 of itself; the generated code agrees with the 256-bit value |
+| `off` | 13 | a stored entry differs by more than 1e-6 of itself; the generated code agrees with the 256-bit value |
 
 The scan and the proofs have no finding. Orders 3 and 4 agree with BigFloat within 1e-7 for every file with an energy. At orders 0
 to 2 two files miss the bound 1e-9 of the test: `rscan_x` with 1.2e-8 of a field, and `csk_loc4_k`, whose v2rholapl of 1e-22
