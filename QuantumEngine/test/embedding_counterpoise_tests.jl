@@ -62,8 +62,9 @@ end
 @testitem "counterpoise: fragments" setup = [Dimers] begin
     using QuantumEngine.Embedding: counterpoise, Fragment
     using QuantumEngine.Embedding: _ghosted_input, _isolated_input
-    using QuantumEngine.Input: modified, MethodSpec, ONIOMSpec, HF, AutoReference
+    using QuantumEngine.Input: modified, molecule, MethodSpec, ONIOMSpec, HF, AutoReference
     using QuantumEngine.IO: Logger
+    using QuantumEngine.Dispersion: d3_parameters, dispersion_energy
     atoms = h2_pair(4.0)
     inp = dimer_input(atoms, "sto-3g"; guess = :sad, guess_charges = zeros(Int, 4), guess_spins = zeros(Int, 4))
     io = IOBuffer()
@@ -100,6 +101,10 @@ end
     @test (g.guess_charges, g.guess_spins) == ([1, -1, 0, 0, 0], [2, 3, 0, 0, 0])
     @test (i.guess_charges, i.guess_spins) == ([-1, 1], [3, 2])
     @test all(r -> (r.charge, r.multiplicity) == (-1, 2), (g, i))
+    # A ghost atom takes no part in the dispersion energy.
+    dispersion(run) = dispersion_energy(d3_parameters(:hf), molecule(run))
+    @test dispersion(g) ≈ dispersion(i) rtol = 8eps()
+    @test dispersion(i) < 0
 end
 
 @testitem "counterpoise: water dimer" tags = [:checks] setup = [Dimers] begin

@@ -90,7 +90,7 @@ end
     refused("embedding: bsse_from_input runs an input of the run mode BSSE, got SinglePoint", bsse_from_input, "fragments 0,1;2,3\n" * H2_PAIR)
     refused("embedding: atom 4 (counted from 1) is in no fragment", bsse_from_input, "run_mode bsse\nfragments 0,1;2\nfragment_multiplicities 1 2\n" * H2_PAIR)
     refused("embedding: the charges of the fragments sum to 2", bsse_from_input, "fragment_charges 1 1\nfragment_multiplicities 2 2\n" * pair)
-    refused("a dispersion correction is requested", bsse_from_input, "dispersion true\n" * pair)
+    refused("no D3(BJ) parameters are known for the method lda", bsse_from_input, "dispersion true\n" * replace(pair, "method rhf" => "method lda"))
     refused("no default frozen core for Z = 80", bsse_from_input, "run_mode bsse\nmethod mp2\nbasis def2-svp\nfragments 0;1\ngeometry bohr\nHg 0 0 0\nHe 0 0 6\nend\n")
     refused("io: the output", path -> bsse_from_input(path; output = path), pair)
     refused("embedding: fragment 1 has multiplicity 2, and its method asks for a restricted reference", bsse_from_input, "fragment_multiplicities 2 2\nfragment_charges 1 -1\n" * pair)
