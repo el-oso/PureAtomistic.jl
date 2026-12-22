@@ -649,6 +649,8 @@ QuantumEngine.Geometry.saddle_point
 QuantumEngine.Geometry.lst_maximum
 QuantumEngine.Geometry.IRCWorkspace
 QuantumEngine.Geometry.irc_step!
+QuantumEngine.Geometry.IRCQuadraticWorkspace
+QuantumEngine.Geometry.irc_quadratic_step!
 QuantumEngine.Geometry.IRCResult
 QuantumEngine.Geometry.irc
 QuantumEngine.Geometry.write_irc_xyz

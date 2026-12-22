@@ -3063,7 +3063,11 @@ function workload_geometry(io, water)
         iw = Gm.IRCWorkspace{T}(2)
         isq = T[1, 2]
         Gm.irc_step!(zeros(T, 3, 2), iw, T[0.3 0.1; -0.1 0.4; 0.2 -0.2], isq, T(0.1))
+        Gm.irc_quadratic_step!(copy(Xc), Gm.IRCQuadraticWorkspace{T}(4), Kw, T[0.3 0.1 0 0.2; -0.1 0.4 0.1 0; 0.2 -0.2 0 0.1], ones(T, 4), T(0.1))
         ires = Gm.irc(imodel, ihess, cmol; max_points = 3)
+        Gm.irc(imodel, ihess, cmol; rule = :euler, max_points = 3)
+        Gm.irc(imodel, ihess, cmol; hessian_every = 1, max_points = 3)
+        Gm.irc(imodel, ihess, cmol; hessian_every = 0, max_points = 3)
         Gm.irc(imodel, ihess, cmol; direction = :forward, max_points = 2)
         Gm.irc(imodel, ihess, cmol; direction = :backward, step = T(0.2), max_points = 2)
         Gm.irc(imodel, nothing, cmol; hessian = :model, max_points = 2)
@@ -3076,6 +3080,9 @@ function workload_geometry(io, water)
         Gm.IRCResult{T}(T[0], T[0], T[0], [zeros(T, 3, 2)], 1, (:none, :none), T[0])
         for f in (
                 () -> Gm.irc(imodel, ihess, cmol; direction = :up),
+                () -> Gm.irc(imodel, ihess, cmol; rule = :rk4),
+                () -> Gm.irc(imodel, ihess, cmol; hessian_every = -1),
+                () -> Gm.irc_quadratic_step!(copy(Xc), Gm.IRCQuadraticWorkspace{T}(4), Kw, zeros(T, 3, 4), ones(T, 4), T(0.1)),
                 () -> Gm.irc(imodel, ihess, cmol; hessian = :lindh),
                 () -> Gm.irc(imodel, ihess, cmol; step = T(0)),
                 () -> Gm.irc(imodel, ihess, cmol; grad_tol = T(0)),

@@ -339,29 +339,70 @@ largest by at most a relative `1e-4` tie, and the first one decides: at a symmet
 differ only by the noise of the Hessian (about 1e-6 for an SCF Hessian), the choice only has to be the same on every machine, so
 the tolerance lies far above that noise (item "irc: symmetric start").
 
-Point `k` of a branch is `ts ± step M^(-1/2) v` for `k = 1` and one Euler step `x ← x − step M^(-1) g / ‖M^(-1/2) g‖` from point
-`k − 1` after that, so the points lie at `s = ±k step`. The stop rules are the oracle's, tested after each point has been
+The first point of a branch is `ts ± step M^(-1/2) v`. With `rule = :quadratic`, the default, each later point is
+[`irc_quadratic_step!`](@ref QuantumEngine.Geometry.irc_quadratic_step!): the steepest-descent path of the quadratic model of the
+energy at the point before, followed over the arc length `step`. In the eigenbasis of the reduced mass-weighted Hessian, with curvatures
+`b_i` and gradient components `g_i`, the path is `x_i(t) = −(g_i / b_i)(1 − exp(−b_i t))`, formed with `expm1`, and `t` solves
+`∫₀ᵗ √Σ (g_i exp(−b_i t'))² dt' = step` (5-point Gauss–Legendre panels that double in length, then Newton steps on `t`). The exact Hessian is
+computed at the transition state and at every `hessian_every`-th point (default 10), and takes a Bofill update from the gradients at the
+points between; the Lindh model is updated only. A point above the one before is rejected, and the step repeated once with the exact Hessian
+of the point before, or from the Lindh model with a half, a quarter and an eighth of its length; a further rise, or one after a point whose Hessian is exact already, ends the branch at
+the point before. So the energy falls from the first point of a branch on, except by the rounding of a last point that meets the gradient threshold. The rule adds no evaluation of the energy but those of the rejected points: its cost is one
+reduction and eigendecomposition per point and the Hessians. A step ends at the minimum of the model when the model's path does, and is
+then shorter than `step`; `s` is the sum of the lengths. With `rule = :euler`, the oracle's, each later point is one
+Euler step `x ← x − step M^(-1) g / ‖M^(-1/2) g‖`, and the points lie at `s = ±k step`. The stop rules are the oracle's, tested after each point has been
 evaluated and kept: the mass-weighted gradient norm below `grad_tol` (default 5e-4), tested from point 1 and not at the
 transition state; from point 3, the energy more than `0.1 / HARTREE_TO_KCAL` Ha above that of the previous point; and
 `max_points` (default 30) points. The oracle's code compares point `k` with `points[k − 2]` of its zero-based list, which is
 point `k − 1`; the captured path stops this way after three points on each side.
 
-The Euler step has a fixed length and no correction back to the path. On H₃ UHF/STO-3G, from the saddle of `saddle_point` with the
+Neither rule corrects a point back to the path. On H₃ UHF/STO-3G, from the saddle of `saddle_point` with the
 exact Hessian (the forward branch, up to `s` = 6), `‖g‖` the mass-weighted gradient norm
 in Ha/(amu^½ bohr):
 
-| `step` (amu^½ bohr) | points | first point above the one before | points above the one before | end of the branch |
-|--:|--:|--:|--:|:--|
-| 0.1 (default) | 21 | 15 | 4 | `:energy_rise`, E = −1.577119 Ha, `‖g‖` = 5.6e-2 |
-| 0.05 | 120 (`max_points = 120`) | 27 | 34 | `:max_points`, E = −1.582822 Ha, `‖g‖` = 2.8e-2 |
-| 0.02 | 300 (`max_points = 300`) | 91 | 57 | `:max_points`, E = −1.583704 Ha, `‖g‖` = 1.1e-2 |
+| rule | `step` (amu^½ bohr) | points | first point above the one before | points above the one before | end of the branch |
+|:--|--:|--:|--:|--:|:--|
+| `:quadratic` | 0.1 (default) | 27 | none | 0 | `:gradient`, E = −1.583942 Ha |
+| `:euler` | 0.1 (default) | 21 | 15 | 4 | `:energy_rise`, E = −1.577119 Ha, `‖g‖` = 5.6e-2 |
+| `:euler` | 0.05 | 120 (`max_points = 120`) | 27 | 34 | `:max_points`, E = −1.582822 Ha, `‖g‖` = 2.8e-2 |
+| `:euler` | 0.02 | 300 (`max_points = 300`) | 91 | 57 | `:max_points`, E = −1.583704 Ha, `‖g‖` = 1.1e-2 |
 
-Where the energy zigzags the shorter H–H distance alternates between successive points, between 1.28 and 1.42 bohr at a step
-of 0.1 and between 1.31 and 1.38 bohr at 0.05, and `‖g‖` stays near 5.6e-2 and 2.9e-2. No step of the table reaches
-the gradient threshold. At a step of 0.02 the energy falls at each of the first 90 points. After 40 points of that path (`s` = ±0.8) one H–H distance is 1.347 bohr, near the 1.346 bohr of
-the optimized H₂ ("Input files"), while the other is 2.764 bohr and the energy is still falling. The path
-stops before the asymptote. The item "irc: h3" checks the first 40 points at a step of 0.02, not that the branch ends at H₂ + H; the
-rows of the table are measurements that no item asserts.
+The quadratic rule ends at H₂ + H: at the default step the shorter H–H distance is 1.346 bohr, that of the optimized H₂ ("Input files"),
+and the other 5.07 bohr. The item
+"irc: h3" checks the default path.
+
+HCN → HNC (RHF/STO-3G) follows a bend beside stiff stretches, with unequal masses; its branches end at −91.675209 and −91.644437 Ha. The table
+compares the ways to renew the Hessian on both systems: per branch the exact Hessians (that of the transition state included), the rejected points and the
+largest energy difference from a reference path at equal `s` (the exact Hessian at every point, a step of 0.0025). Every branch of the table ends by the
+gradient rule without an energy rise.
+
+| system, branch | `step` | on a rise only (`hessian_every = 0`) | every 10 points (default) | every 5 points |
+|:--|--:|:--|:--|:--|
+| H₃, either | 0.1 | 1 Hessian, 0 rejected, 4.1e-4 Ha | 3 Hessians, 4.1e-4 Ha | 6 Hessians, 4.1e-4 Ha |
+| H₃, either | 0.2 | 1 Hessian, 0 rejected, 3.2e-3 Ha | 2 Hessians, 3.2e-3 Ha | 3 Hessians, 3.2e-3 Ha |
+| to HCN | 0.1 | 2 Hessians, 1 rejected, 4.3e-5 Ha | 4 Hessians, 4.7e-5 Ha | 8 Hessians, 4.5e-5 Ha |
+| to HNC | 0.1 | 2 Hessians, 1 rejected, 2.1e-5 Ha | 5 Hessians, 3.6e-5 Ha | 9 Hessians, 3.5e-5 Ha |
+| to HCN | 0.2 | 2 Hessians, 1 rejected, 2.1e-4 Ha | 2 Hessians, 2.1e-4 Ha | 4 Hessians, 2.3e-4 Ha |
+| to HNC | 0.2 | 1 Hessian, 0 rejected, 1.4e-3 Ha | 3 Hessians, 2.5e-4 Ha | 5 Hessians, 2.5e-4 Ha |
+
+These are two small systems. On them a renewal on a rise alone is as close as the others at the default step, but at a step of 0.2 it leaves the path to HNC by five times more
+without a rise that would show it; every 10 points is as close as every 5. An exact Hessian costs many gradients on a large molecule, where
+`hessian_every = 0` keeps only the renewals on a rise.
+
+Time of a whole path, both branches, at one thread and a step of 0.1 (2 GHz clock lock, median of 5; the part of the Hessians in brackets):
+
+| system | `:euler` | `hessian_every = 0` | 10 (default) | 5 |
+|:--|--:|--:|--:|--:|
+| H₃ | 54.5 ms (3) | 64.8 ms (8) | 81.6 ms (23) | 100 ms (48) |
+| HCN | 3.15 s (0.09) | 2.83 s (0.26) | 3.14 s (0.68) | 3.81 s (1.34) |
+
+The updates alone are not enough: late on the path to HNC the updated Hessian has a curvature of −0.049 Ha/(amu bohr²) where the exact one has
+0.025, and without a renewal or a rejection both branches of HCN at a step of 0.1 run past their minima and stop by the energy-rise rule. The Euler rule takes 37 points to HCN and 60 to HNC at that
+step, with 2 and 5 rises, and reaches neither minimum. The item "irc: hcn" checks the default path and that with `hessian_every = 0`.
+
+Where the energy of the Euler path zigzags the shorter H–H distance alternates between successive points, between 1.28 and 1.42 bohr at a step
+of 0.1 and between 1.31 and 1.38 bohr at 0.05, and `‖g‖` stays near 5.6e-2 and 2.9e-2. No Euler path of the table reaches
+the gradient threshold; at a step of 0.02 the energy falls at each of the first 90 points, of which the item "irc: h3" checks 40.
 
 The path of an [`IRCResult`](@ref QuantumEngine.Geometry.IRCResult) runs from the end of the backward branch through the
 transition state to the end of the forward branch, one array per quantity, with `ts_index` the index of the transition state
@@ -504,7 +545,7 @@ The same commit, same conventions. "Port", "deviation" and "not needed" refer to
 | IRC defaults: step 0.10 amu^½ bohr, 30 points per direction, `grad_tol` 5e-4, both directions | `optimization/irc.rs:43-52`; `input/types.rs:282-284` | ports |
 | IRC masses from the element symbol (`atomic_mass`) | `optimization/irc.rs:192` | ports through `atom.mass` (D7) |
 | the transition vector: the lowest eigenvector of the mass-weighted simplified Lindh model at the start, unprojected, its sign as the eigensolver returns it | `optimization/irc.rs:136-170`, `:202-207` | deviates: the reduced mass-weighted exact Hessian by default, the model with `hessian = :model`, the sign fixed (row "the IRC transition vector") |
-| the first point at `±s M^{-1/2} v`; then `x ← x − s g/(m ‖M^{-1/2} g‖)` | `optimization/irc.rs:227-236`, `:76-109`, `:276-282` | ports (`irc_step!`) |
+| the first point at `±s M^{-1/2} v`; then `x ← x − s g/(m ‖M^{-1/2} g‖)` | `optimization/irc.rs:227-236`, `:76-109`, `:276-282` | ports the first point; the later steps with `rule = :euler` (`irc_step!`), the default is the quadratic rule (row "the IRC step rule") |
 | stop rules, tested at each point from point 1: `‖M^{-1/2} g‖ < grad_tol`; from point 3, the energy more than 0.1 kcal/mol above the previous point (`points[step − 2]` is point `step − 1`); at most `max_points` | `optimization/irc.rs:238-274` | ports (D7) |
 | each IRC SCF starts from the previous point's density | `optimization/irc.rs:224`, `:239-240` | QuantumEngine's evaluator decides (06) |
 | the path: backward points reversed, the TS, forward points | `optimization/irc.rs:301-309` | ports (D8) |
@@ -653,15 +694,17 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | ts_total (ts_total_exact) | h3 | 9 steps | 4 | 13.5 ms | 278 ms | 20.6 | gated |
 | ts_total (ts_total_model) | h3 | 9 steps | 1 | 8.87 ms | 502 ms | 56.6 | not comparable |
 | ts_total (ts_total_model) | h3 | 9 steps | 4 | 8.91 ms | 278 ms | 31.2 | not comparable |
-| irc_total (irc_total_exact) | h3 | 45 evaluations | 1 | 46.8 ms | 175 ms | 3.74; 26.5 per evaluation | gated |
-| irc_total (irc_total_exact) | h3 | 45 evaluations | 4 | 48.1 ms | 99.7 ms | 2.07; 14.6 per evaluation | gated |
-| irc_total (irc_total_points) | h3 | 3 points per branch | 1 | 17.9 ms | 175 ms | 9.76 | reported |
-| irc_total (irc_total_points) | h3 | 3 points per branch | 4 | 18.3 ms | 99.7 ms | 5.44 | reported |
-| irc_total (irc_total_model) | h3 | 3 points per branch | 1 | 13.9 ms | 175 ms | 12.6 | not comparable |
-| irc_total (irc_total_model) | h3 | 3 points per branch | 4 | 14.1 ms | 99.7 ms | 7.08 | not comparable |
+| irc_total (irc_total_exact) | h3 | 57 evaluations | 1 | 75.9 ms | 175 ms | 2.31; 26.8 per evaluation | gated |
+| irc_total (irc_total_exact) | h3 | 57 evaluations | 4 | 77.9 ms | 99.7 ms | 1.28; 15.0 per evaluation | gated |
+| irc_total (irc_total_euler) | h3 | 45 evaluations | 1 | 47.1 ms | 175 ms | 3.71; 25.6 per evaluation | reported |
+| irc_total (irc_total_euler) | h3 | 45 evaluations | 4 | 46.6 ms | 99.7 ms | 2.14; 14.9 per evaluation | reported |
+| irc_total (irc_total_points) | h3 | 3 points per branch | 1 | 17.7 ms | 175 ms | 9.87 | reported |
+| irc_total (irc_total_points) | h3 | 3 points per branch | 4 | 17.6 ms | 99.7 ms | 5.65 | reported |
+| irc_total (irc_total_model) | h3 | 3 points per branch | 1 | 14 ms | 175 ms | 12.5 | not comparable |
+| irc_total (irc_total_model) | h3 | 3 points per branch | 4 | 14 ms | 99.7 ms | 7.14 | not comparable |
 
-The `ts_total`, `irc_total` and `neb_total` rows are `bench/results/oracle_gate_ts_small_work_2026-12-22.json` and the H₂ `opt_total` rows
-`bench/results/oracle_gate_opt_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_2026-12-21.json` (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 1.54 to 1.79 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 2.34 to 2.39 GB and 0.88 GB and the `ts_total` and `irc_total` rows at 1.92 to 2.11 GB and 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
+The `irc_total` rows are `bench/results/oracle_gate_irc_quadratic_2026-12-22.json` (tag `archive/qe07b-quad-cells`), the `ts_total` and `neb_total` rows `bench/results/oracle_gate_ts_small_work_2026-12-22.json` and the H₂ `opt_total` rows
+`bench/results/oracle_gate_opt_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_2026-12-21.json` (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 1.54 to 1.79 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 2.34 to 2.39 GB and 0.88 GB the `ts_total` rows at 1.92 to 1.97 GB and the `irc_total` rows at 2.37 to 2.39 GB, both against 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
 
 `n` is the matrix dimension `3N` (`lindh`), the number of primitives (`ric_build`,
 `ric_backtransform`), the number of constraints (`constraint_step`) or the number of evaluations
@@ -675,9 +718,10 @@ take other steps than the oracle ("[Parity with the oracle](parity.md)", row "th
 
 The two programs' `irc_total` runs do not give the same result. The oracle's path starts along a bend of the Lindh model, rises on both sides and stops by the
 energy-rise rule after three points per branch, at −1.546352 Ha, 0.48 kcal/mol above the transition state (−1.547122 Ha): 7 evaluations.
-`irc_total_exact` follows the reaction by the Euler rule for 21 points per branch, down to −1.577119 Ha: 45 evaluations, three of them at the
-transition state, and one exact Hessian. There is no common end point, so three rows stand side by side: the whole path, the time per evaluation (the
-Hessian taken out), and `irc_total_points`, the same reaction path cut to the oracle's number of points.
+`irc_total_exact` follows the reaction by the quadratic rule for 27 points per branch to the end of both branches, −1.583942 Ha: 57 evaluations, three of them at the
+transition state, and five exact Hessians. `irc_total_euler` takes the oracle's Euler rule for 21 points per branch, down to −1.577119 Ha: 45 evaluations and one
+Hessian. There is no common end point, so several rows stand side by side: the whole paths, the time per evaluation (the
+Hessians taken out), and `irc_total_points`, the same reaction path cut to the oracle's number of points.
 
 The H₂ and H₃ runs (2 and 3 shells) take one worker at every thread count ([`run_workers`](@ref QuantumEngine.SCF.run_workers)), so 4 threads take as long as
 1, except for the band whose images run as tasks.
