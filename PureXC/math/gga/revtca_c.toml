@@ -1,0 +1,17 @@
+format = 1
+name = "revtca_c"
+libxc = "gga_c_revtca"
+id = 99
+frame = "general"
+use = ["tca_c"]
+[source]
+doi = ["10.1016/j.cplett.2008.06.032"]
+checked = "libxc"
+[constants]
+ks = "pi * cbrt(9 * pi / 4)"
+v0 = "1//8192"
+[define]
+v = "ks * s / rs"
+sinc = "ifelse(v > v0, sin(max(v, v0)) / max(v, v0), poly(min(v, v0)^2, 1, -(1//6), 1//120, -(1//5040), 1//362880))"
+[result]
+energy_per_particle = "tca_c * (1 - zeta^4 * (1 - sinc^2))"

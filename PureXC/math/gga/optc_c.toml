@@ -1,0 +1,16 @@
+format = 1
+name = "optc_c"
+libxc = "gga_c_optc"
+id = 200
+frame = "general"
+use = ["pw91_c"]
+[source]
+doi = ["10.1080/00268970010023435"]
+checked = "libxc"
+[params]
+c_opp = "1.1015"
+c_par = "0.6625"
+[define]
+Epar = "pw91_c_a + pw91_c_b"
+[result]
+energy_per_volume = "c_opp * (n * pw91_c - Epar) + c_par * Epar"

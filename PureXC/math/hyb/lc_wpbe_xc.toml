@@ -1,0 +1,25 @@
+format = 1
+name = "lc_wpbe_xc"
+libxc = "hyb_gga_xc_lc_wpbe"
+id = 478
+frame = "mix"
+use = ["pbe_c"]
+external = ["hf_lr", "hf_sr_add", "omega"]
+[source]
+doi = ["10.1063/1.2409292"]
+checked = "libxc"
+[params]
+hf_lr = "1"
+hf_sr_add = "-1"
+omega = "0.40"
+[component.short]
+of = "wpbeh_x"
+omega = "omega"
+[result.weights]
+short = "-hf_sr_add"
+pbe_c = "1"
+[exact_exchange]
+alpha = "hf_lr"
+beta = "hf_sr_add"
+omega = "omega"
+kind = "erf"

@@ -1,0 +1,56 @@
+format = 1
+name = "pmgb06_c"
+libxc = "lda_c_pmgb06"
+id = 590
+frame = "lda_c"
+use = ["lda_c_pw_mod"]
+external = ["omega"]
+[source]
+doi = ["10.1103/PhysRevB.73.155111"]
+checked = "libxc"
+[constants]
+lam = "cbrt(4 / (9 * pi))"
+qa = "5.84605"
+qc = "3.91744"
+qd = "3.44851"
+qb = "qd + 3 * pi * lam / (4 * (1 - log(2)))"
+dg = "0.7524"
+g1 = "2 * lam * (pi^2 + 6 * log(2) - 3) / (5 * pi) - dg"
+g2 = "0.08193"
+g3 = "-0.01277"
+g4 = "0.001859"
+kb = "0.784949"
+p1 = "0.02267"
+p2 = "0.4319"
+p3 = "0.04"
+u1 = "-0.388"
+u2 = "0.676"
+u3 = "0.547"
+v1 = "-4.95"
+v2 = "0.31"
+[params]
+omega = "0.3"
+[define]
+wu = "cbrt((1 + zeta) / 2)"
+wd = "cbrt((1 - zeta) / 2)"
+ph2 = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+ph8 = "((1 + zeta)^(8//3) + (1 - zeta)^(8//3)) / 2"
+y = "omega * sqrt(rs) / ph2"
+Q = "2 * (log(2) - 1) / pi^2 * log((1 + qa * y + qb * y^2 + qc * y^3) / (1 + qa * y + qd * y^2))"
+gap = "poly(rs, 1, -g1, g2, g3, g4) * exp(-dg * rs) / 2"
+hole0 = "gap - (1 - zeta^2) / 2"
+curv = "2^(5//3) / (5 * lam^2 * rs^2) * (wu^9 * (wu - p1 * rs) / (wu^2 + p2 * rs * wu + p3 * rs^2) + wd^9 * (wd - p1 * rs) / (wd^2 + p2 * rs * wd + p3 * rs^2))"
+D2 = "(u1 / rs + u2) * exp(-u3 * rs)"
+D3 = "(v1 / rs^2 + 1 / rs) * exp(-v2 * rs)"
+C2 = "-3 * (1 - zeta^2) * hole0 / (8 * rs^3)"
+C3 = "-(1 - zeta^2) * gap / (sqrt(2 * pi) * rs^3)"
+C4 = "-9 * (curv + (1 - zeta^2) * D2 - ph8 / (5 * lam^2 * rs^2)) / (64 * rs^3)"
+C5 = "-9 * (curv + (1 - zeta^2) * D3) / (40 * sqrt(2 * pi) * rs^3)"
+b0 = "kb * rs"
+A1 = "4 * b0^6 * C3 + b0^8 * C5"
+A2 = "4 * b0^6 * C2 + b0^8 * C4 + 6 * b0^4 * lda_c_pw_mod"
+A3 = "b0^8 * C3"
+A4 = "b0^8 * C2 + 4 * b0^6 * lda_c_pw_mod"
+A5 = "b0^8 * lda_c_pw_mod"
+[result]
+energy_per_particle = "(ph2^3 * Q + A1 * omega^3 + A2 * omega^4 + A3 * omega^5 + A4 * omega^6 + A5 * omega^8) / (1 + b0^2 * omega^2)^4"

@@ -1,0 +1,27 @@
+format = 1
+name = "hjs_b97x_xc"
+libxc = "hyb_gga_xc_hjs_b97x"
+id = 432
+frame = "mix"
+use = ["pbe_c"]
+[source]
+doi = ["10.1063/1.2921797"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+omega = "0.11"
+[component.full]
+of = "hjs_b97x_x"
+omega = "0"
+[component.short]
+of = "hjs_b97x_x"
+omega = "omega"
+[result.weights]
+full = "1"
+short = "-a0"
+pbe_c = "1"
+[exact_exchange]
+alpha = "0"
+beta = "a0"
+omega = "omega"
+kind = "erf"

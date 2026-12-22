@@ -1,0 +1,13 @@
+format = 1
+name = "pbe_gx_x"
+libxc = "mgga_x_pbe_gx"
+id = 576
+frame = "mgga_x"
+use = ["gx_x"]
+[source]
+doi = ["10.1063/1.4978409"]
+checked = "libxc"
+[params]
+mx = "0.001015549"
+[result]
+enhancement = "gx_x(s, alpha) / (1 + mx * x_s^2)"

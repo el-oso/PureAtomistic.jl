@@ -1,0 +1,28 @@
+format = 1
+name = "m05_x"
+libxc = "hyb_mgga_x_m05"
+id = 438
+frame = "mgga_x"
+use = ["pbe_x"]
+[source]
+doi = ["10.1063/1.2126975"]
+checked = "libxc"
+[constants]
+cf = "(3//10) * cbrt(6 * pi^2)^2"
+[params]
+a0 = "0.28"
+[params.arrays]
+a = ["1.0", "0.08151", "-0.43956", "-3.22422", "2.01819", "8.79431", "-0.00295", "9.82029", "-4.82351", "-48.17574", "3.64802", "34.02248"]
+[define]
+w = "(cf - y_s) / (cf + y_s)"
+[result]
+enhancement = "(1 - a0) * pbe_x(s) * poly(w, a)"
+[exact_exchange]
+alpha = "a0"
+[variant.m05_2x_x]
+libxc = "hyb_mgga_x_m05_2x"
+id = 439
+a0 = "0.56"
+a = ["1.0", "-0.56833", "-1.30057", "5.50070", "9.06402", "-32.21075", "-23.73298", "70.22996", "29.88614", "-60.25778", "-13.22205", "15.23694"]
+doi = ["10.1021/ct0502763"]
+checked = "libxc"

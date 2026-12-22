@@ -1,0 +1,16 @@
+format = 1
+name = "ccdf_c"
+libxc = "gga_c_ccdf"
+id = 313
+frame = "general"
+[source]
+doi = ["10.1063/1.5094788"]
+checked = "libxc"
+[params]
+c1 = "-0.0468"
+c2 = "0.023"
+c3 = "0.544"
+c4 = "23.401"
+c5 = "0.479"
+[result]
+energy_per_particle = "c1 / (1 + c2 / cbrt(n)) * (1 - c3 / (1 + exp(-c4 * (s - c5))))"

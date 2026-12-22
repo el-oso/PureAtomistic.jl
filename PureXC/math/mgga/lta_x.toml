@@ -1,0 +1,12 @@
+format = 1
+name = "lta_x"
+libxc = "mgga_x_lta"
+id = 201
+frame = "mgga_x"
+[source]
+doi = ["10.1063/1.479374"]
+checked = "libxc"
+[constants]
+cf = "(3//10) * cbrt(6 * pi^2)^2"
+[result]
+enhancement = "(y_s / cf)^(4//5)"

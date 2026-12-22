@@ -1,0 +1,13 @@
+format = 1
+name = "wigner_c"
+libxc = "lda_c_wigner"
+id = 2
+frame = "lda_c"
+[source]
+doi = ["10.1039/TF9383400678", "10.1039/FT9959104337"]
+checked = "libxc"
+[params]
+a = "0.44"
+b = "7.8"
+[result]
+energy_per_particle = "-a * (1 - zeta^2) / (b + rs)"

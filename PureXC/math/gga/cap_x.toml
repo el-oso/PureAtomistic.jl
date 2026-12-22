@@ -1,0 +1,13 @@
+format = 1
+name = "cap_x"
+libxc = "gga_x_cap"
+id = 270
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.4906606"]
+checked = "libxc"
+[params]
+mu = "0.2195149727645171"
+c = "0.05240533950570443"
+[result]
+enhancement = "1 + mu * s * log1p(s) / (1 + c * log1p(s))"
