@@ -61,24 +61,25 @@ QuantumEngine against the oracle's cached times on the Linux timing host (`bench
 `bench/results/oracle_gate_dynamics_2026-12-22.json`), clock held at 2000 MHz and verified before and after. The QuantumEngine
 arm runs in a warm process per thread count, 3 rounds of 10 calls; a time is the median of the calls, and the oracle's is the faster
 of its release and native builds. Speed-up is the oracle's time divided by QuantumEngine's. Timed at commit 1a5174936 (the record
-names a snapshot of it that adds only the job's script), except the H2 rows, whose record is
-`bench/results/oracle_gate_md_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`.
+names a snapshot of it that adds only the job's script), except the `md_total` rows: the record of H2 is
+`bench/results/oracle_gate_md_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`, that of water
+`bench/results/oracle_gate_md_total_water_threaded_2026-12-22.json`, timed at 8cf8fba2.
 
 | Kernel | Case | Threads | QuantumEngine | Oracle | Speed-up |
 |:-------|:-----|--------:|--------------:|-------:|---------:|
 | `md_total` | H2, `:nve`, 100 steps | 1 | 32 ms | 611.0 ms | 19.1 |
 | `md_total` | H2, `:nve`, 100 steps | 4 | 32.2 ms | 443.6 ms | 13.8 |
-| `md_total` | water, `:nve`, 20 steps | 1 | 165.7 ms | 18.01 s | 108.7 |
-| `md_total` | water, `:nve`, 20 steps | 4 | 164.2 ms | 6.11 s | 37.2 |
-| `md_total` | water, `:nhc`, 20 steps | 1 | 166.1 ms | 17.98 s | 108.2 |
-| `md_total` | water, `:nhc`, 20 steps | 4 | 163.1 ms | 6.12 s | 37.5 |
-| `md_total` | water, `:berendsen`, 20 steps | 1 | 166.9 ms | 18.01 s | 107.9 |
-| `md_total` | water, `:berendsen`, 20 steps | 4 | 164.1 ms | 6.16 s | 37.6 |
+| `md_total` | water, `:nve`, 20 steps | 1 | 128 ms | 18.01 s | 141 |
+| `md_total` | water, `:nve`, 20 steps | 4 | 69.9 ms | 6.11 s | 87.4 |
+| `md_total` | water, `:nhc`, 20 steps | 1 | 129 ms | 17.98 s | 139 |
+| `md_total` | water, `:nhc`, 20 steps | 4 | 70.6 ms | 6.12 s | 86.7 |
+| `md_total` | water, `:berendsen`, 20 steps | 1 | 129 ms | 18.01 s | 140 |
+| `md_total` | water, `:berendsen`, 20 steps | 4 | 72.3 ms | 6.16 s | 85.3 |
 | `vacf` | 2000 frames of 3 atoms, 1000 lags | 1 | 2.26 ms | 7.78 ms | 3.44 |
 | `vdos` | 1000 lags, 801 wavenumbers | 1 | 3.65 ms | 27.46 ms | 7.52 |
 
 `md_total` is a whole RHF/STO-3G run with its evaluator; both arms evaluate the same number of geometries and end at the same
-energy within 1e-7 Ha. Molecules of this size are too small to share the work among threads: 4 threads gain nothing on water
+energy within 1e-7 Ha. Molecules of this size have little work to share: 4 threads gain 1.8 times on water,
 and H2 takes one worker at every thread count ([`run_workers`](@ref QuantumEngine.SCF.run_workers)).
 
 A frame holds positions, velocities and forces, `72 N` bytes in Float64: 864 bytes for benzene and 7.2 kB for 100 atoms, so

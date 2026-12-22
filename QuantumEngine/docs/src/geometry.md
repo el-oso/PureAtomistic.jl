@@ -678,14 +678,14 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | opt_total (opt_total_bfgs) | h2 | 6 evaluations | 4 | 3.29 ms | 22.11 ms | 6.72 | gated |
 | opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 4 | 3.27 ms | 22.11 ms | 6.77 | reported |
 | opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 4 | 3.07 ms | 22.11 ms | 7.21 | reported |
-| opt_total (opt_total_ric) | water PBE/6-31G | 4 evaluations | 1 | 1.86 s | 24.5 s | 13.19 | gated |
-| opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 1 | 2.39 s | 24.5 s | 10.26 | gated |
-| opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 1 | 3.71 s | 24.5 s | 6.59 | reported |
-| opt_total (opt_total_bfgs_any) | water PBE/6-31G | 4 evaluations | 1 | 1.92 s | 24.5 s | 12.77 | reported |
-| opt_total (opt_total_ric) | water PBE/6-31G | 4 evaluations | 4 | 704 ms | 6.65 s | 9.44 | gated |
-| opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 4 | 900 ms | 6.65 s | 7.39 | gated |
-| opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 4 | 1.41 s | 6.65 s | 4.70 | reported |
-| opt_total (opt_total_bfgs_any) | water PBE/6-31G | 4 evaluations | 4 | 731 ms | 6.65 s | 9.09 | reported |
+| opt_total (opt_total_ric) | water PBE/6-31G | 4 evaluations | 1 | 1.57 s | 24.5 s | 15.5 | gated |
+| opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 1 | 2.03 s | 24.5 s | 12.1 | gated |
+| opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 1 | 3.05 s | 24.5 s | 8.02 | reported |
+| opt_total (opt_total_bfgs_any) | water PBE/6-31G | 4 evaluations | 1 | 1.70 s | 24.5 s | 14.4 | reported |
+| opt_total (opt_total_ric) | water PBE/6-31G | 4 evaluations | 4 | 577 ms | 6.65 s | 11.5 | gated |
+| opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 4 | 743 ms | 6.65 s | 8.95 | gated |
+| opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 4 | 1.11 s | 6.65 s | 6.00 | reported |
+| opt_total (opt_total_bfgs_any) | water PBE/6-31G | 4 evaluations | 4 | 624 ms | 6.65 s | 10.7 | reported |
 | neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 1 | 80.8 ms | 2.30 s | 28.4 | gated |
 | neb_total (neb_total_images) | h3 | 5 images, 30 steps | 1 | 85.9 ms | 2.30 s | 26.7 | gated |
 | neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 4 | 81.9 ms | 700 ms | 8.54 | gated |
@@ -704,7 +704,7 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | irc_total (irc_total_model) | h3 | 3 points per branch | 4 | 14 ms | 99.7 ms | 7.14 | not comparable |
 
 The `irc_total` rows are `bench/results/oracle_gate_irc_quadratic_2026-12-22.json` (tag `archive/qe07b-quad-cells`), the `ts_total` and `neb_total` rows `bench/results/oracle_gate_ts_small_work_2026-12-22.json` and the H₂ `opt_total` rows
-`bench/results/oracle_gate_opt_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_2026-12-21.json` (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 1.54 to 1.79 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 2.34 to 2.39 GB and 0.88 GB the `ts_total` rows at 1.92 to 1.97 GB and the `irc_total` rows at 2.37 to 2.39 GB, both against 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
+`bench/results/oracle_gate_opt_total_h2_small_work_2026-12-22.json`, timed at the tag `archive/qe07b-small-cells`; the water `opt_total` rows are `bench/results/oracle_gate_opt_total_water_threaded_2026-12-22.json`, timed at 8cf8fba2 (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 2.36 to 2.42 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 2.34 to 2.39 GB and 0.88 GB the `ts_total` rows at 1.92 to 1.97 GB and the `irc_total` rows at 2.37 to 2.39 GB, both against 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
 
 `n` is the matrix dimension `3N` (`lindh`), the number of primitives (`ric_build`,
 `ric_backtransform`), the number of constraints (`constraint_step`) or the number of evaluations
@@ -730,7 +730,7 @@ The `lindh`, `ric_build` and `ric_backtransform` rows are a run of `measure --ke
 lindh,ric_build,ric_backtransform` on the code of the step's final kernels
 (`bench/results/oracle_gate_geometry_final_2026-12-21.json`, same host and clock lock); their smallest
 margins are the `water` cells, 1.06 to 1.19.
-The `constraint_step` and `opt_total` rows are a separate run of
+The `constraint_step` rows are a separate run of
 `measure --kernels constraint_step,opt_total` (`bench/results/oracle_gate_constraint_step_2026-12-21.json`,
 same host and clock lock). The water `constraint_step` cells have the smallest margins: 1.07 to 1.09
 except n = 1 at one thread (1.38).

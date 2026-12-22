@@ -253,15 +253,17 @@ the Linux timing host at a locked 2000 MHz clock (checked before and after each 
 ## Speed gate
 
 QuantumEngine against the oracle's cached times on the Linux timing host (`bench/oracle_gate.jl measure`,
-raw samples in `bench/results/oracle_gate_gradients_2026-12-21.json`). Each run held the clock at 2000 MHz,
+raw samples in `bench/results/oracle_gate_gradients_2026-12-21.json`, those of the `g_total` rows in
+`bench/results/oracle_gate_g_total_threaded_2026-12-22.json`). Each run held the clock at 2000 MHz,
 verified under load on core 3 before and after it (1970 to 1980 MHz achieved), and ran pinned to CPUs 1–7 and
 9–15: CPUs 0 and 8 do not hold the 2 GHz cap. The QuantumEngine arm runs in a warm process per thread count,
 3 rounds of 10 calls (one call for a kernel whose first and second calls both take over 2 s); a time is the median of the
 per-call times, and the oracle's is the faster of its release and native builds. Speed-up is the oracle's
 time divided by QuantumEngine's: above 1 means QuantumEngine is faster. "Timed at" is the QuantumEngine
 commit of the measurement; the code each kernel runs is unchanged from that commit to the commit that adds
-this table (`g_xc_rks` and `g_xc_uks` run `xc_gradient!` of the DFT module; `g_nuc` and `g_total` run the `Gradients`
-module, last changed by the Kohn–Sham input path before 92afbe06). The `g_xc_rks` cells run at the
+this table (`g_xc_rks` and `g_xc_uks` run `xc_gradient!` of the DFT module; `g_nuc` runs the `Gradients`
+module), except that the density-fitted `g_total` rows were timed with a loop of the three-center derivative that read the fit weight once per chunk;
+one pass replaces it, which is faster on benzene. The `g_xc_rks` cells run at the
 orbitals file both arms share; grid level 1 is 67516 points on water and 260398 on benzene, level 3 134130
 and 517090.
 
@@ -295,24 +297,24 @@ and 517090.
 | o2 | `g_xc_uks` | UKS B3LYP | — | 3 | 4 | 53.1 ms | 707.7 ms | 13.34 | ef713e5d |
 | water | `g_nuc` | — | — | — | 1 | 80 ns | 110 ns | 1.38 | 92afbe06 |
 | benzene | `g_nuc` | — | — | — | 1 | 586 ns | 801 ns | 1.37 | 92afbe06 |
-| water | `g_total` | RHF | — | — | 1 | 17.1 ms | 1.55 s | 90.61 | 92afbe06 |
-| water | `g_total` | RHF | — | — | 4 | 17.4 ms | 411.3 ms | 23.6 | 92afbe06 |
-| water | `g_total` | RHF | RI-J + RI-K | — | 1 | 10.8 ms | 4.64 s | 431.02 | 92afbe06 |
-| water | `g_total` | RHF | RI-J + RI-K | — | 4 | 10.7 ms | 1.46 s | 137.3 | 92afbe06 |
-| o2 | `g_total` | UHF | — | — | 1 | 54.3 ms | 6.74 s | 124.16 | 92afbe06 |
-| o2 | `g_total` | UHF | — | — | 4 | 54.9 ms | 2.06 s | 37.6 | 92afbe06 |
-| water | `g_total` | PBE | — | 1 | 1 | 94.9 ms | 3.08 s | 32.41 | 92afbe06 |
-| water | `g_total` | PBE | — | 1 | 4 | 43.6 ms | 799.6 ms | 18.35 | 92afbe06 |
-| water | `g_total` | PBE | RI-J | 1 | 1 | 87.6 ms | 3.89 s | 44.46 | 92afbe06 |
-| water | `g_total` | PBE | RI-J | 1 | 4 | 36.6 ms | 1.12 s | 30.56 | 92afbe06 |
-| o2 | `g_total` | UKS PBE | — | 1 | 1 | 155.6 ms | 9.58 s | 61.55 | 92afbe06 |
-| o2 | `g_total` | UKS PBE | — | 1 | 4 | 88 ms | 2.62 s | 29.73 | 92afbe06 |
-| water | `g_total` | PBE0 | — | 1 | 1 | 96.1 ms | 3.09 s | 32.13 | 92afbe06 |
-| water | `g_total` | PBE0 | — | 1 | 4 | 43.6 ms | 794.8 ms | 18.21 | 92afbe06 |
-| water | `g_total` | B3LYP | — | 1 | 1 | 99.4 ms | 3.08 s | 31.02 | 92afbe06 |
-| water | `g_total` | B3LYP | — | 1 | 4 | 44.4 ms | 786.1 ms | 17.69 | 92afbe06 |
-| water | `g_total` | TPSS | — | 1 | 1 | 115.4 ms | 3.15 s | 27.33 | 67aeea21 |
-| water | `g_total` | TPSS | — | 1 | 4 | 50.3 ms | 809.4 ms | 16.08 | 67aeea21 |
+| water | `g_total` | RHF | — | — | 1 | 17.3 ms | 1.55 s | 89.4 | 8cf8fba2 |
+| water | `g_total` | RHF | — | — | 4 | 5.34 ms | 411.3 ms | 77.1 | 8cf8fba2 |
+| water | `g_total` | RHF | RI-J + RI-K | — | 1 | 10.7 ms | 4.64 s | 434 | 8cf8fba2 |
+| water | `g_total` | RHF | RI-J + RI-K | — | 4 | 4.73 ms | 1.46 s | 309 | 8cf8fba2 |
+| o2 | `g_total` | UHF | — | — | 1 | 53.5 ms | 6.74 s | 126 | 8cf8fba2 |
+| o2 | `g_total` | UHF | — | — | 4 | 15.1 ms | 2.06 s | 137 | 8cf8fba2 |
+| water | `g_total` | PBE | — | 1 | 1 | 95.5 ms | 3.08 s | 32.2 | 8cf8fba2 |
+| water | `g_total` | PBE | — | 1 | 4 | 35.5 ms | 799.6 ms | 22.5 | 8cf8fba2 |
+| water | `g_total` | PBE | RI-J | 1 | 1 | 88 ms | 3.89 s | 44.3 | 8cf8fba2 |
+| water | `g_total` | PBE | RI-J | 1 | 4 | 32.8 ms | 1.12 s | 34.1 | 8cf8fba2 |
+| o2 | `g_total` | UKS PBE | — | 1 | 1 | 155 ms | 9.58 s | 61.9 | 8cf8fba2 |
+| o2 | `g_total` | UKS PBE | — | 1 | 4 | 61.9 ms | 2.62 s | 42.3 | 8cf8fba2 |
+| water | `g_total` | PBE0 | — | 1 | 1 | 95.8 ms | 3.09 s | 32.2 | 8cf8fba2 |
+| water | `g_total` | PBE0 | — | 1 | 4 | 35.4 ms | 794.8 ms | 22.5 | 8cf8fba2 |
+| water | `g_total` | B3LYP | — | 1 | 1 | 98 ms | 3.08 s | 31.5 | 8cf8fba2 |
+| water | `g_total` | B3LYP | — | 1 | 4 | 36.3 ms | 786.1 ms | 21.6 | 8cf8fba2 |
+| water | `g_total` | TPSS | — | 1 | 1 | 115 ms | 3.15 s | 27.4 | 8cf8fba2 |
+| water | `g_total` | TPSS | — | 1 | 4 | 42.7 ms | 809.4 ms | 19.0 | 8cf8fba2 |
 
 The smallest speed-up is 1.37 (`g_nuc`, benzene). The `g_nuc` time is taken behind a function barrier in the
 harness: the same code timed inside `_arm`'s closure measured 160 ns on water, below the oracle's 110 ns.
@@ -357,7 +359,7 @@ comparison is reported only.
 | water | TPSS | — | 1657 MiB | 1645 MiB | 847 MiB | 847 MiB |
 
 The `g_xc_uks` cells are derived from the samples of their timing at ef713e5d, after the O2 check joined
-`ORACLE_DEFECT_CHECKS`. The TPSS `g_total` rows were re-timed at 67aeea21 with the converged SCF of their
-override row, under the timing queue's clock cap and pinned as the other rows.
+`ORACLE_DEFECT_CHECKS`. The `g_total` rows were timed under the timing queue's clock cap; the TPSS rows use the converged SCF of their
+override row.
 
 No Apple M6 cell was re-timed; the Apple M6 is a second microarchitecture and not a gate machine.

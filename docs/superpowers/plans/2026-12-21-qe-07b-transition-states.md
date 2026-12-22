@@ -232,7 +232,8 @@ Task 6: complete (2026-12-22). The per-push suite passes on the Mac with coverag
 - IRC from it: the energy falls over the 40 points per side of the item at a step of 0.02. The spec's monotone decrease does not hold at the default step 0.1 (first rise at point 15) with the oracle's Euler rule; `parity.md` row "the IRC step length".
 - Speed: every gated cell above 1 (Task 5).
 - The items `"prfo: signatures"`, `"saddle: signatures"` and `"irc: signatures"` of Tasks 1–3 do not exist: the StrictMode scan of the module judges those functions, in Float64 and Float32, through the workload.
-- Open outside the step: the Kohn–Sham Hessian for an input (step 08), and a step of `irc` along the local quadratic model, whose default the user decides.
+- After the step (2026-12-22): `irc` follows the local quadratic model by default (the user's decision), with the oracle's Euler rule as `rule = :euler`; small Hartree–Fock work takes one worker; the exact and the density-fitted two-electron gradients run on workers.
+- Open outside the step: the Kohn–Sham Hessian for an input (step 08).
 
 ---
 
