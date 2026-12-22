@@ -293,6 +293,7 @@ component of its Cartesian form is positive. Any other converged gradient withou
 `reason = :wrong_index` and `converged = false`; that needs no kick: index two or more, and index zero under
 `hessian = :model`, where the index counts the negative eigenvalues of the Bofill-updated Lindh model and no step is
 taken along a mode with zero gradient, as in the oracle (row "TS index check" of the parity page).
+With a Kohn–Sham evaluator the integration grid can break a symmetry far above `τ_F` (about 1e-8 to 1e-6 Ha/bohr); the sign of the followed component, and so the direction of the step, then comes from the grid, which is the same on every machine, so the run is reproducible.
 
 The result is a `SaddleResult`: the fields of `OptimizationResult` and the final Cartesian Hessian model
 (`hessian`, the exact Hessian of the start carried along by the Bofill updates, so it is not the Hessian of the
