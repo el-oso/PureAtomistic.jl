@@ -1092,7 +1092,8 @@ function opposite_component(st::State, c::Context, x::Expr)::Symbol
     p, ea = y.args[2], y.args[3]
     (p isa Expr && is_call(p, :*, 2) && ea isa Symbol) || return :none
     a, b = p.args[2], p.args[3]
-    name = a === :n && b isa Symbol ? b : b === :n && a isa Symbol ? a : :none
+    (a isa Symbol && b isa Symbol) || return :none
+    name = a === :n ? b : b === :n ? a : :none
     (ea === Symbol(name, :_a) && eb === Symbol(name, :_b)) || return :none
     k = component(st, name)
     iszero(k) && return :none

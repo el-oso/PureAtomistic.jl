@@ -765,9 +765,10 @@ inputs_name(needs::Int)::String = has_input(needs, LAPL) ? (has_input(needs, TAU
 
 # `:exchange`, `:correlation`, `:exchange_correlation` or `:kinetic`, from the public name.
 function kind_name(st::State)::String
-    m = match(r"(?:lda|gga)_(xc|x|c|k)(_|$)", top_text(st.file.doc, "libxc"))
-    k = isnothing(m) ? "xc" : String(something(m[1], "xc"))
-    return k == "x" ? "exchange" : k == "c" ? "correlation" : k == "k" ? "kinetic" : "exchange_correlation"
+    libxc = top_text(st.file.doc, "libxc")
+    occursin(r"(?:lda|gga)_x(_|$)", libxc) && return "exchange"
+    occursin(r"(?:lda|gga)_c(_|$)", libxc) && return "correlation"
+    return occursin(r"(?:lda|gga)_k(_|$)", libxc) ? "kinetic" : "exchange_correlation"
 end
 
 # The text of the function `signature` whose value is the node `root`; a value without inputs is made one of the
@@ -1021,7 +1022,9 @@ function value_functions(st::State, type::String)::Vector{String}
     haskey(st.result, key) || return fail(st, "another file calls this functional, whose result is not one value per particle")
     args = value_arguments(st)
     out = String[]
-    for (kind, zeta) in (:_z in args ? ((:value, "MathZeta"), (:value_restricted, "MathUnpolarized")) : ((:value, ""),))
+    kinds = Tuple{Symbol, String}[(:value, "MathZeta")]
+    :_z in args && push!(kinds, (:value_restricted, "MathUnpolarized"))
+    for (kind, zeta) in kinds
         c = Context(kind)
         root = lower_text!(st, c, st.result[key], true)
         names = String[a === :_z ? string("_z::", zeta) : String(a) for a in args]
