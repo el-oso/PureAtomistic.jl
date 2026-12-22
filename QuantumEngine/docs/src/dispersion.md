@@ -2,7 +2,13 @@
 
 The D3 dispersion correction with Becke–Johnson damping, D3(BJ), adds to a density functional the attraction it lacks between distant atoms: a
 sum over atom pairs of `C6/r⁶` and `C8/r⁸` terms, damped at short distance, whose `C6` depends on the coordination numbers of the two atoms.
-`QuantumEngine.Dispersion` has its energy, gradient and Hessian as functions of the molecule. An input that asks for it (`dispersion true`, or a `vdw_kernel`) throws `NotImplemented`.
+`QuantumEngine.Dispersion` has its energy, gradient and Hessian as functions of the molecule.
+
+- `Evaluator(method, basis; dispersion = true)` adds the energy and the gradient with the published parameters of the method, or with a given `D3BJ`; an `MP2Evaluator` around it does so for a double
+  hybrid. The optimizers, the nudged elastic band and the dynamics take it from there, and `Vibrations.hessian` adds the second derivatives. `Gradients.gradient(…; dispersion = true)` has it as the
+  component `dispersion`.
+- In an input file `dispersion true` and `vdw_kernel d3bj` are the same, for every job that takes the method. Ghost atoms and external point charges contribute nothing. The log has the line `Disp Energy:`, and `SCFSummary` holds `dispersion_energy`, which its `energy` includes; the energy line of
+  the SCF, `SCFResult.energy` and the "Molecular Total Energy" of a `.sum` report do not. A method without published parameters throws before the SCF, and the words `d2`, `d3`, `b97x-d` and `vv10` throw `NotImplemented`.
 
 ```julia
 using QuantumEngine

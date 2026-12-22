@@ -22,6 +22,7 @@ include("parameters.jl")
 include("d3.jl")
 
 export D3BJ, d3_parameters, D3Workspace, dispersion_energy!, dispersion_energy, dispersion_gradient!, dispersion_hessian!
+public check_elements
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

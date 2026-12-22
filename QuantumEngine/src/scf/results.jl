@@ -185,12 +185,12 @@ beta_density(r::SCFResult{RestrictedReference}) = r.density[1] / 2
 beta_density(r::SCFResult{UnrestrictedReference}) = copy(r.density[2])
 
 """
-    SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin, correlation_energy = 0)
+    SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin, correlation_energy = 0, dispersion_energy = 0)
 
 The scalar outcome of a run: the total energy, the number of iterations, the α and β electron
-counts, the number of spin channels and the correlation energy added to the self-consistent
-one (the scaled MP2 term of MP2 and of a double hybrid; zero for every other method). `energy`
-includes `correlation_energy`.
+counts, the number of spin channels, the correlation energy added to the self-consistent
+one (the scaled MP2 term of MP2 and of a double hybrid; zero for every other method) and the D3(BJ) energy of an input that asks for it. `energy`
+includes both.
 """
 struct SCFSummary{T}
     energy::T
@@ -199,10 +199,11 @@ struct SCFSummary{T}
     n_beta::Int
     nspin::Int
     correlation_energy::T
+    dispersion_energy::T
 end
 
-SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin) where {T} =
-    SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin, zero(T))
+SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin, correlation_energy = zero(T)) where {T} =
+    SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin, correlation_energy, zero(T))
 
 """
     correlation_energy(result::SCFResult, c::NTuple{2, Float64}, mol, bs, aux, nworkers) -> T

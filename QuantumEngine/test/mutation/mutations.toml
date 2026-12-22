@@ -1330,8 +1330,8 @@ expect = "input: solvation"
 [[mutation]]
 name = "input-dispersion-vdw-kernel"
 file = "src/scf/input.jl"
-find = '(inp.dispersion || inp.vdw_kernel !== nothing) &&'
-replace = 'inp.dispersion &&'
+find = 'isnothing(kernel) || kernel === Input.D3BJ ||'
+replace = 'true ||'
 expect = "input: dispersion"
 
 [[mutation]]
@@ -3891,3 +3891,24 @@ file = "src/dispersion/d3.jl"
 find = "s.c[2] + 2 * s.c[3] * h"
 replace = "s.c[2] + s.c[3] * h"
 expect = "d3 hessian: fd"
+
+[[mutation]]
+name = "dispersion-energy-left-out-of-input"
+file = "src/scf/input.jl"
+find = "SCFSummary{T}(summary.energy + E_c[] + E_d,"
+replace = "SCFSummary{T}(summary.energy + E_c[],"
+expect = "dispersion: input"
+
+[[mutation]]
+name = "dispersion-gradient-left-out-of-total"
+file = "src/gradients/assemble.jl"
+find = "        _accumulate!(res.total, G)\n    end\n    return E"
+replace = "    end\n    return E"
+expect = "dispersion: evaluator"
+
+[[mutation]]
+name = "dispersion-hessian-left-out"
+file = "src/vibrations/scf.jl"
+find = "    foreach(d3 -> dispersion_hessian!(H, D3Workspace{T}(mol), d3, mol), ev.dispersion)\n"
+replace = ""
+expect = "dispersion: hessian job"

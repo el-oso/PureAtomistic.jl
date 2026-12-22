@@ -14,10 +14,10 @@ function _input_evaluator(stage::F, jk, plan, inp::Input.InputFile, options, nwo
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
     kw = _reference_and_guess(inp)
     if iszero(plan.word)
-        return stage(() -> Evaluator(WithSolvation(HartreeFock(jk), plan.solvation), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes, kw...))
+        return stage(() -> Evaluator(WithSolvation(HartreeFock(jk), plan.solvation), inp.basis; aux_basis = aux, dispersion = !isempty(plan.dispersion), scf_options = options, nworkers, memory_limit_bytes, kw...))
     end
     method = WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation)
-    return stage(() -> Evaluator(method, inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes, kw...))
+    return stage(() -> Evaluator(method, inp.basis; aux_basis = aux, dispersion = !isempty(plan.dispersion), scf_options = options, nworkers, memory_limit_bytes, kw...))
 end
 
 # `f(jk)` on the J/K path the input asks for: density fitting where it says so, else the packed exact path when its

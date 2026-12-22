@@ -2,7 +2,7 @@
 # its forces written as an extended XYZ frame.
 
 """
-    Evaluator(method, basis_name; aux_basis = "def2-universal-jkfit", scf_options = SCFOptions(),
+    Evaluator(method, basis_name; aux_basis = "def2-universal-jkfit", dispersion = false, scf_options = SCFOptions(),
               nworkers = scf_options.nworkers, memory_limit_bytes = scf_options.memory_limit_bytes,
               unrestricted = false, guess = DefaultGuess())
 
@@ -12,7 +12,8 @@ and the gradient `G` in Ha/bohr (`3 × natom`) of `mol`. The constructor finds a
 basis-set files ([`basis_search_paths`](@ref QuantumEngine.Basis.basis_search_paths) at that time); each call places the shells
 on `mol`, runs the SCF with `scf_options` and then [`gradient!`](@ref); the reference is restricted for a singlet and
 unrestricted otherwise, or unrestricted for every `mol` with `unrestricted = true`. A density-fitted `method` keeps its path and relative cutoff, and its auxiliary
-basis set, `aux_basis`, is placed on every `mol`.
+basis set, `aux_basis`, is placed on every `mol`. `dispersion` adds the D3(BJ) energy and its gradient to both: `true` with the published parameters of the method
+([`d3_parameters`](@ref QuantumEngine.Dispersion.d3_parameters), which throws for a method without any), or a [`D3BJ`](@ref QuantumEngine.Dispersion.D3BJ).
 
 The SCF starts from the converged density of the previous call when `mol` has the same element
 symbols in the same order, the same charge and the same multiplicity (a [`DensityGuess`](@ref
@@ -33,6 +34,7 @@ mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
     method::M
     basis::BasisFile
     aux::Vector{BasisFile}      # one file for a density-fitted method, none otherwise
+    dispersion::Vector{Dispersion.D3BJ{T}}      # one element with dispersion, none otherwise
     options::SCFOptions{T}
     nworkers::Int
     memory_limit_bytes::Int
@@ -61,7 +63,7 @@ _aux_files(m::WithSolvation, name::AbstractString) = _aux_files(m.method, name)
 
 function Evaluator(
         method::AbstractMethod, basis_name::AbstractString; aux_basis::AbstractString = "def2-universal-jkfit",
-        scf_options::SCFOptions{T} = SCFOptions(), nworkers::Integer = scf_options.nworkers,
+        dispersion::Union{Bool, Dispersion.D3BJ} = false, scf_options::SCFOptions{T} = SCFOptions(), nworkers::Integer = scf_options.nworkers,
         memory_limit_bytes::Integer = scf_options.memory_limit_bytes, unrestricted::Bool = false,
         guess::Union{DefaultGuess, GWHGuess, CoreGuess, SADGuess, StartGuess{1, T}} = DefaultGuess(),
     ) where {T <: AbstractFloat}
@@ -69,7 +71,7 @@ function Evaluator(
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be ≥ 1, got $(nworkers)")))
     options = _with_resources(scf_options, Int(nworkers), Int(memory_limit_bytes))
     return Evaluator{T, typeof(method)}(
-        method, BasisFile(basis_name), _aux_files(method, aux_basis), options, Int(nworkers), Int(memory_limit_bytes),
+        method, BasisFile(basis_name), _aux_files(method, aux_basis), _dispersion_choice(T, method, dispersion), options, Int(nworkers), Int(memory_limit_bytes),
         String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0, unrestricted, SCF._start_guess(guess, RestrictedReference(), T),
     )
 end
@@ -78,7 +80,7 @@ end
 function _with_workers(ev::Evaluator{T, M}, n::Int) where {T, M}
     n == ev.nworkers && return ev
     return Evaluator{T, M}(
-        ev.method, ev.basis, ev.aux, _with_resources(ev.options, n, ev.memory_limit_bytes), n, ev.memory_limit_bytes, ev.symbols, ev.charge,
+        ev.method, ev.basis, ev.aux, ev.dispersion, _with_resources(ev.options, n, ev.memory_limit_bytes), n, ev.memory_limit_bytes, ev.symbols, ev.charge,
         ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n, ev.unrestricted, ev.start,
     )
 end
@@ -112,6 +114,7 @@ function _same_atoms(ev::Evaluator, mol::Molecule)
 end
 
 function (ev::Evaluator{T})(mol::Molecule) where {T}
+    isempty(ev.dispersion) || Dispersion.check_elements(mol)
     bs = build_basis(mol, ev.basis, T)
     method = _method_for(ev.method, mol, ev.aux, T)
     warm = _same_atoms(ev, mol)
@@ -150,8 +153,9 @@ function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N,
     try
         res = GradientResult{T}(length(mol.atoms))
         gradient!(res, gws, scf)
+        E = scf.energy + _with_dispersion(res, ev.dispersion, mol)
         _remember(ev, mol, _path_label(builder, gws), scf, store)
-        return (scf.energy, res.total)
+        return (E, res.total)
     finally
         close(gws)
     end
@@ -219,13 +223,13 @@ line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extende
 `PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
 
 The method is Hartree–Fock, MP2 (Hartree–Fock plus the density-fitted correlation energy, with the default frozen core) or a restricted or unrestricted Kohn–Sham
-functional of the LDA, GGA, hybrid or meta-GGA family, on the grid of the input's `grid_level`, in the C-PCM solvent of the input when it asks for one (not for MP2); the
+functional of the LDA, GGA, hybrid or meta-GGA family, on the grid of the input's `grid_level`, in the C-PCM solvent of the input when it asks for one (not for MP2) and with its D3(BJ) dispersion; the
 reference is that of `scf_from_input`. A
 Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the functional's registry word, and
 its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
 for every input whose energy this gradient does not differentiate: the correlated methods other than MP2, a double hybrid
 (`"10 §10b double-hybrid gradient"`), an electric field, a Hubbard U, a restricted open-shell reference and
-what `scf_from_input` does not build (a dispersion correction among them), and an `ArgumentError` when `output` is
+what `scf_from_input` does not build (a van der Waals kernel other than D3(BJ) among them), an `ArgumentError` for a dispersion correction of a method without published parameters, and one when `output` is
 the input file; all of them throw before the SCF runs and no file is written.
 """
 function gradient_from_input(
@@ -309,19 +313,20 @@ function _input_method(ref, jk, plan, inp, mol, bs, scf, output, nworkers, memor
         return r.gradient
     end
     if iszero(plan.word)
-        return _write_gradient(ref, WithSolvation(HartreeFock(jk), plan.solvation), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _write_gradient(ref, WithSolvation(HartreeFock(jk), plan.solvation), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end
     method = WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation)
-    return _write_gradient(ref, method, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+    return _write_gradient(ref, method, plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
 end
 
-function _write_gradient(ref, method, mol, bs::BasisSet{T}, scf, output, limit, memory_limit_bytes, nocc) where {T}
+function _write_gradient(ref, method, plan, mol, bs::BasisSet{T}, scf, output, limit, memory_limit_bytes, nocc) where {T}
     n = bs.nao
     nworkers = run_workers(method, bs, limit)
     builder = _gradient_builder(method, ref, bs, mol, zeros(T, n, n), nworkers, memory_limit_bytes, nocc)
     try
         res = gradient(mol, bs, scf, builder; nworkers, memory_limit_bytes)
-        _write_forces(output, mol, scf.energy, res.total)
+        E = scf.energy + _with_dispersion(res, plan.dispersion, mol)
+        _write_forces(output, mol, E, res.total)
         return res
     finally
         close(builder)

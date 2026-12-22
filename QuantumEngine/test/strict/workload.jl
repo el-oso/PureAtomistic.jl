@@ -192,6 +192,7 @@ function evaluator_run(m, mol, o)
     ev = QuantumEngine.Gradients.Evaluator(m, "sto-3g"; scf_options = o)
     ev(mol)
     ev(mol)
+    QuantumEngine.Gradients.Evaluator(m, "sto-3g"; scf_options = o, dispersion = QuantumEngine.Dispersion.D3BJ(1.0, 0.8, 0.4, 4.5))(mol)
     if m isa SCFm.HartreeFock{SCFm.DirectJK} && o isa SCFm.SCFOptions{Float64} && mol.multiplicity == 1
         # The restricted and unrestricted references, each density-fitted path of the input, and the Kohn–Sham words of a
         # semilocal, a hybrid and a meta-GGA functional.
@@ -201,7 +202,7 @@ function evaluator_run(m, mol, o)
                     (1, "hf", ""), (2, "uhf", ""), (1, "hf", "density_fitting true\n"), (1, "hf", "density_fitting true\nri_k true\n"),
                     (1, "hf", "ri_k true\n"),
                     (1, "pbe", ""), (2, "pbe0", ""), (1, "tpss", "density_fitting true\n"),
-                    (1, "mp2", ""), (2, "mp2", ""), (1, "mp2", "density_fitting true\n"), (1, "mp2", "density_fitting true\nri_k true\n"), (1, "mp2", "ri_k true\n"),
+                    (1, "mp2", ""), (2, "mp2", ""), (1, "mp2", "density_fitting true\n"), (1, "mp2", "density_fitting true\nri_k true\n"), (1, "mp2", "ri_k true\n"), (1, "pbe", "dispersion true\n"),
                 )
                 third = mult == 2 ? "H 0 0 3.0\n" : ""
                 write(inp, "multiplicity $mult\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\n$(third)end\nbasis sto-3g\nmethod $method\n$extra")
@@ -224,6 +225,12 @@ function ks_gradient_run(ref, mol, bs, o, ::Type{T}) where {T}
     QuantumEngine.Gradients.gradient!(res, ws, r)
     close(ws)
     QuantumEngine.Gradients.gradient(mol, bs, r, st.builder)
+    QuantumEngine.Gradients.gradient(mol, bs, r, st.builder; dispersion = QuantumEngine.Dispersion.D3BJ(1.0, 0.8, 0.4, 4.5))
+    try
+        QuantumEngine.Gradients.gradient(mol, bs, r, st.builder; dispersion = true)
+    catch e
+        e isa ArgumentError || rethrow()
+    end
     close(st)
     return res
 end
@@ -244,6 +251,12 @@ function two_electron_gradient_run(path, ref, mol, bs, o)
     QuantumEngine.Gradients.gradient!(res, hws, r)
     close(hws)
     QuantumEngine.Gradients.gradient(mol, bs, r, st.builder)
+    QuantumEngine.Gradients.gradient(mol, bs, r, st.builder; dispersion = QuantumEngine.Dispersion.D3BJ(1.0, 0.8, 0.4, 4.5))
+    try
+        QuantumEngine.Gradients.gradient(mol, bs, r, st.builder; dispersion = true)
+    catch e
+        e isa ArgumentError || rethrow()
+    end
     close(st)
     return G
 end
@@ -552,6 +565,12 @@ function input_run(::Type{T}, mol) where {T}
     run(i, mol = mol; kw...) = SCFm.scf_from_input(drop, i, mol, build_basis(mol, "sto-3g", T), lg; kw...)
     run(inp(mol))
     run(inp(cation), cation)
+    run(inp(mol; dispersion = true))
+    try
+        run(inp(mol; vdw_kernel = In.D3))
+    catch e
+        e isa NotImplemented || rethrow()
+    end
     run(inp(mol; method = In.MethodSpec(In.HF, In.Unrestricted, (0, 0), 0.0)))
     run(inp(mol; method = In.MethodSpec(In.HF, In.Restricted, (0, 0), 0.0)))
     run(inp(cation; method = In.MethodSpec(In.HF, In.RestrictedOpen, (0, 0), 0.0)), cation)
@@ -3247,7 +3266,7 @@ function scf_hessian_run(::Type{T}) where {T}
     for path in (SCFm.PackedJK(), SCFm.DirectJK()), mol in (h2, h3)
         Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(path), "sto-3g"; scf_options = o), mol; response_tol = tol)
     end
-    Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(SCFm.PackedJK()), "sto-3g"; scf_options = o), h2; response_tol = tol, dipole = false)
+    Vb.hessian(QuantumEngine.Gradients.Evaluator(SCFm.HartreeFock(SCFm.PackedJK()), "sto-3g"; scf_options = o, dispersion = true), h2; response_tol = tol, dipole = false)
     # The fitted paths in Float64 only, which bounds the memory and the compile time of the workload.
     if T === Float64
         for path in (SCFm.RIJ, SCFm.RIJK, SCFm.RIK), mol in (h2, h3)
@@ -3545,7 +3564,7 @@ function workload_analysis_input()
     h2 = "basis sto-3g\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\n"
     mktempdir() do dir
         path = joinpath(dir, "h2.inp")
-        write(path, "multiplicity 1\nexport_cube true\nmethod rhf\n" * h2)
+        write(path, "multiplicity 1\nexport_cube true\nmethod rhf\ndispersion true\n" * h2)
         An.analysis_from_input(path; resolution = 0.6, what = (:qtaim,))
         An.analysis_from_input(path; what = (), output = joinpath(dir, "b.log"))
         write(path, "charge 1\nmultiplicity 2\nbader_method grid\nmethod uhf\n" * h2)
@@ -3575,7 +3594,7 @@ function workload_geometry_input()
     Gm = QuantumEngine.Geometry
     mktempdir() do dir
         h2 = joinpath(dir, "h2.inp")
-        for method in ("hf", "pbe", "mp2")
+        for method in ("hf", "pbe\ndispersion true", "mp2")
             write(h2, "multiplicity 1\nfreeze_bond 0 1 1.5\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod $method\n")
             Gm.optimize_from_input(h2; options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
         end

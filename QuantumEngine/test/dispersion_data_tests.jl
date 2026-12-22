@@ -65,7 +65,10 @@ end
 end
 
 @testitem "d3: parameters" begin
+    using QuantumEngine.DFT: resolve_functional
     using QuantumEngine.Dispersion: D3BJ, d3_parameters
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: DirectJK, HartreeFock, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, SolvationOptions, WithSolvation
     published = (
         :hf => (1.0, 0.9171, 0.3385, 2.883), :pbe => (1.0, 0.7875, 0.4289, 4.4407), :pbe0 => (1.0, 1.2177, 0.4145, 4.8593), :blyp => (1.0, 2.6996, 0.4298, 4.2359),
         :b3lyp => (1.0, 1.9889, 0.3981, 4.4211), :tpss => (1.0, 1.9435, 0.4535, 4.4752), :b2plyp => (0.64, 0.9147, 0.3065, 5.057), :dsd_pbep86 => (0.418, 0.0, 0.0, 5.65),
@@ -80,5 +83,13 @@ end
         @test_throws "dispersion: no D3(BJ) parameters are known for the method $(word)" d3_parameters(word)
     end
     @test D3BJ(1, 2.0f0, 0.5, 4) isa D3BJ{Float64}
+    # An evaluator takes the parameters of its method, whatever form the method has, or those given.
+    word = findfirst(==(Val(:pbe)), KOHN_SHAM_WORDS)
+    parameters(m, d = true) = only(Evaluator(m, "sto-3g"; dispersion = d).dispersion)
+    hf, given = HartreeFock(DirectJK()), D3BJ(1.0, 0.5, 0.4, 4.0)
+    @test parameters(hf) === parameters(KohnSham(resolve_functional(Val(:rhf)), DirectJK())) === d3_parameters(:hf)
+    @test parameters(KohnSham(resolve_functional(Val(:pbe)), DirectJK())) === parameters(KohnShamWord(word, DirectJK())) === d3_parameters(:pbe)
+    @test parameters(WithSolvation(hf, SolvationOptions(; model = :cpcm))) === d3_parameters(:hf)
+    @test parameters(hf, given) === given && isempty(Evaluator(hf, "sto-3g").dispersion)
     @test_throws "dispersion: the D3(BJ) parameters must be finite" D3BJ(1.0, NaN, 0.4, 4.0)
 end

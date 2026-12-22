@@ -160,7 +160,7 @@ that commit.
 | `analysis/qtaim.rs:66-83` | Interaction energies `E_HB = −½V` and `E_NCI = −0.429 V` for every critical point; we could open no source for the second factor | Differs: `E_HB = ½V`, negative for an attraction, for bond points only; `E_NCI` is not ported |
 | `analysis/qtaim.rs:134-140` | Bond order `exp(1.8 (ρ − 0.25))`, without a source | Not ported |
 | `analysis/qtaim.rs:540-557` | Poincaré–Hopf sum with every nucleus counted as an attractor | Same count from the points found |
-| `analysis/aim.rs:133-362`, `:366-525`, `:527-728` | The `.ext`, `.int`, `.sum` and `.sumviz` reports; `aimqb` runs the whole analysis twice | Same layouts from one analysis; the differences in content are rows of [Parity with the oracle](parity.md) |
+| `analysis/aim.rs:133-362`, `:366-525`, `:527-728` | The `.ext`, `.int`, `.sum` and `.sumviz` reports; `aimqb` runs the whole analysis twice | Same layouts from one analysis, with a line for the dispersion energy in the `.sum` of an input that asks for it; the differences in content are rows of [Parity with the oracle](parity.md) |
 | `io/cube.rs:7-87` | Cube file: `{:5} {:12.6}` header, values `{:13.5e} `, six per line, a line break after each z run | Same bytes in the header |
 | `analysis/elf.rs:166-198` | ELF, 0 for ρ < 1e-10 and for D_h < 1e-12 (ρ below about 3.4e-8), times `1 − exp(−(ρ/0.002)²)`; the closed-shell formula on the one density matrix given, also for an open shell | Differs: 0 for ρ < 1e-10 only; one field per spin for an open shell; the damping is an option. Same formula for a closed shell |
 | `analysis/elf.rs:207-430` | "Basins" as fixed spheres and distance rules | Not ported: basins from the partition of the ELF field |

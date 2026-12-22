@@ -43,7 +43,8 @@ function analysis_from_input(
         logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
         s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem) do scf
             if !isempty(what)
-                a = analyze_density(scf, bs, mol; name, resolution, margin, partition = method, nworkers = nw, memory_limit_bytes = mem, logger)
+                dispersion_energy = _dispersion_energy(_input_dispersion(inp, Float64), mol)
+                a = analyze_density(scf, bs, mol; name, resolution, margin, partition = method, dispersion_energy, nworkers = nw, memory_limit_bytes = mem, logger)
                 push!(analysis, a)
                 append!(files, :qtaim in what ? write_reports(base, a) : write_reports(base, a; what))
             end

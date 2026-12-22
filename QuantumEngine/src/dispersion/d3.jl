@@ -78,15 +78,27 @@ function D3Workspace{S}(mol::Molecule) where {S <: AbstractFloat}
     return _d3_workspace(S, mol, [inner])
 end
 
+"""
+    check_elements(mol::Molecule)
+
+Throws an `ArgumentError` naming the first atom of `mol` whose element has no D3 reference data: one above radon. A calculation calls it before its SCF.
+"""
+function check_elements(mol::Molecule)
+    for (i, a) in enumerate(mol.atoms)
+        a.ghost || a.Z <= length(D3_COUNTS) ||
+            throw(ArgumentError(@msg("dispersion: there are no D3 reference data for $(a.symbol) (atom $(i), Z = $(a.Z)); they end at Z = $(length(D3_COUNTS))")))
+    end
+    return nothing
+end
+
 function _d3_workspace(::Type{S}, mol::Molecule, series) where {S}
     T = _parameter_type(S)
     n = length(mol.atoms)
     Z, first, count = zeros(Int, n), zeros(Int, n), zeros(Int, n)
     references, root, radii = fill(ntuple(_ -> zero(T), Val(_MAX_REFERENCES)), n), zeros(T, n), zeros(T, n)
+    check_elements(mol)
     for (i, a) in enumerate(mol.atoms)
         a.ghost && continue
-        a.Z <= length(D3_COUNTS) ||
-            throw(ArgumentError(@msg("dispersion: there are no D3 reference data for $(a.symbol) (atom $(i), Z = $(a.Z)); they end at Z = $(length(D3_COUNTS))")))
         p, m = _FIRST_REFERENCE[a.Z], D3_COUNTS[a.Z]
         Z[i], first[i], count[i] = a.Z, p, m
         references[i] = ntuple(k -> k <= m ? T(D3_CN[p + k - 1]) : zero(T), Val(_MAX_REFERENCES))

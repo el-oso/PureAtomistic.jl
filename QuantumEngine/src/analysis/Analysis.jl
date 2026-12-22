@@ -35,7 +35,7 @@ import ..Input
 using ..Basis: BasisSet, ao_range, build_basis
 using ..DFT: AOBatch, AtomicGridSpec, MolecularGrid, build_grid, evaluate_aos!, density_fields!, grid_level_spec, shell_extents, _shell_list!
 import ..SCF
-using ..SCF: EigenWorkspace, SCFResult, atomic_densities, lowdin_orthogonalizer!, scf_from_input, _atom_basis
+using ..SCF: EigenWorkspace, SCFResult, atomic_densities, lowdin_orthogonalizer!, scf_from_input, _atom_basis, _dispersion_energy, _input_dispersion
 
 include("grid.jl")
 include("density.jl")

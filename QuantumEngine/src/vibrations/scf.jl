@@ -46,6 +46,8 @@ keeps its threads while open; so the workers of the call ([`run_workers`](@ref Q
 `ev.nworkers`) are split between them (`w` above being the perturbed
 matrices' share), and together they hold one thread fewer than there are workers, besides the calling one.
 
+The dispersion of `ev` adds its own second derivatives ([`dispersion_hessian!`](@ref QuantumEngine.Dispersion.dispersion_hessian!)).
+
 The atoms are counted from 1 in their order, whatever the axes of `mol.atoms`, in every returned array.
 
 Throws, before the SCF, `NotImplemented` for a method other than Hartree–Fock or Kohn–Sham, for a density-fitted
@@ -121,6 +123,7 @@ function _check_scf_hessian(ev::Evaluator, mol::Molecule)
     _check_scf_hessian(ev.method)
     ev.options.smearing === :none ||
         throw(ArgumentError(@msg("vibrations: the Hessian needs whole occupations, the SCF options ask for the smearing $(string(ev.options.smearing))")))
+    isempty(ev.dispersion) || check_elements(mol)
     return _check_no_ghosts(mol)
 end
 
@@ -130,6 +133,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     P = _total(scf.density)
     H = zeros(T, n3, n3)
     nuclear_repulsion_hessian!(H, mol)
+    foreach(d3 -> dispersion_hessian!(H, D3Workspace{T}(mol), d3, mol), ev.dispersion)
     one_electron_hessian_contract!(H, HessianWorkspace(bs), bs, mol, P, _weighted_total(scf))
     ax = exact_exchange(builder)
     eng = MDEngine(bs)
@@ -458,13 +462,14 @@ function _weighted_total(scf::SCFResult{R, N, T}) where {R, N, T}
     return W
 end
 
-# The SCF energy and the step-06 gradient (`3 × natom`, Ha/bohr) of the converged run.
+# The energy and the gradient (`3 × natom`, Ha/bohr) of the converged run, with the dispersion of the evaluator.
 function _energy_gradient(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult) where {T}
     gws = GradientWorkspace(mol, bs, builder; nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
     try
         res = GradientResult{T}(length(mol.atoms))
         gradient!(res, gws, scf)
-        return scf.energy, copy(res.total)
+        E = scf.energy + _with_dispersion(res, ev.dispersion, mol)
+        return E, copy(res.total)
     finally
         close(gws)
     end

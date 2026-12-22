@@ -85,6 +85,24 @@ function _check_correlated(inp::Input.InputFile, word::Symbol)
     return nothing
 end
 
+# The D3(BJ) parameters of the input's method, a vector of one element, or of none when the input asks for no dispersion: `dispersion true` and
+# `vdw_kernel d3bj` are the same. A method without published parameters throws.
+function _input_dispersion(inp::Input.InputFile, ::Type{T}) where {T}
+    kernel = inp.vdw_kernel
+    isnothing(kernel) || kernel === Input.D3BJ ||
+        throw(NotImplemented("14-embedding §dispersion", @msg("the van der Waals kernel $(kernel === Input.B97X_D_DISP ? "b97x-d" : lowercase(string(Symbol(kernel)))) is requested; only D3(BJ) is built")))
+    return inp.dispersion || kernel === Input.D3BJ ? Dispersion.D3BJ{T}[Dispersion.d3_parameters(_method_word(inp.method.kind), T)] : Dispersion.D3BJ{T}[]
+end
+
+# The D3(BJ) energy of `mol` with the parameters `_input_dispersion` returns, zero without any.
+function _dispersion_energy(dispersion::Vector{Dispersion.D3BJ{T}}, mol::Molecule) where {T}
+    E = zero(T)
+    for d3 in dispersion
+        E += Dispersion.dispersion_energy(d3, mol)
+    end
+    return E
+end
+
 # The conversions of the input file that no code of this build implements throw `NotImplemented`.
 function _check_input_built(inp::Input.InputFile)
     _check_method_built(inp)
@@ -93,8 +111,7 @@ function _check_input_built(inp::Input.InputFile)
     )
     inp.solvation.model === Input.SMD &&
         throw(NotImplemented("11-solvation §SMD", "the SMD solvation model is requested; its published parameters are not in this build"))
-    (inp.dispersion || inp.vdw_kernel !== nothing) &&
-        throw(NotImplemented("14-embedding §dispersion", "a dispersion correction is requested"))
+    _input_dispersion(inp, Float64)
     inp.use_dmft && throw(NotImplemented("25 DMFT and IQA", "dynamical mean-field theory is requested"))
     inp.admm && throw(NotImplemented("04-scf §ADMM", "the auxiliary density matrix method is requested"))
     inp.diis_method === Input.CDIIS ||
@@ -173,7 +190,9 @@ hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracl
 `bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
 [`WithField`](@ref) in that field, logged at `Normal` too, with a note for a charged molecule, whose energy in a field depends on the origin. With the solvation model `pcm` the method, so
 decorated, is in the solvent of [`WithSolvation`](@ref): the C-PCM of the input's `epsilon`, `radii_scaling`, `grid_order`,
-`surface` and `switching`, logged at `Normal` with, after the run, the line `  Solv Energy:` of the oracle.
+`surface` and `switching`, logged at `Normal` with, after the run, the line `  Solv Energy:` of the oracle. With `inp.dispersion` or the `vdw_kernel` `D3BJ` the D3(BJ) energy with the published parameters of the
+method ([`d3_parameters`](@ref QuantumEngine.Dispersion.d3_parameters)) is added to the summary's `energy`, which also holds it as `dispersion_energy`, and logged in the line `  Disp Energy:`; the
+`SCFResult` does not hold it. A method without such parameters and an element without reference data throw an `ArgumentError` before the run.
 
 The starting guess is that of `inp.guess`: `:default` [`DefaultGuess`](@ref), `:gwh`
 [`GWHGuess`](@ref), `:core` [`CoreGuess`](@ref), and `:sad` [`SADGuess`](@ref) with the per-atom
@@ -216,7 +235,7 @@ Hartree–Fock energy of the PBE0 orbitals, which holds no other correlation.
 
 Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), coupled cluster of an unrestricted
 reference, EOM-CCSD and the F12 methods (`"22 coupled-cluster extensions"`), CASSCF and DLPNO-MP2 (`"23 multireference and local correlation"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), SMD
-solvation (`"11-solvation §SMD"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"25 DMFT and IQA"`), ADMM
+solvation (`"11-solvation §SMD"`), a van der Waals kernel other than D3(BJ) (`"14-embedding §dispersion"`), DMFT (`"25 DMFT and IQA"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
 lattice (`"15-planewaves"`), F12 (`"22 coupled-cluster extensions"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
@@ -233,6 +252,7 @@ function scf_from_input(
     kind = inp.method.kind
     E_c = Ref(zero(T))
     plan = _input_plan(inp, mol, bs, logger, correlated)
+    isempty(plan.dispersion) || Dispersion.check_elements(mol)
     correlated && plan.solvation.model !== :none &&
         log_print(logger, Normal, "scf: correlation in the solvent by the PTE scheme: the solvated orbitals and orbital energies, no response of the surface charges")
     # One callback type for every method: each type of it would compile every later stage again.
@@ -245,7 +265,11 @@ function scf_from_input(
         end
         return nothing
     end
-    return SCFSummary{T}(summary.energy + E_c[], summary.iterations, summary.n_alpha, summary.n_beta, summary.nspin, E_c[])
+    E_d = _dispersion_energy(plan.dispersion, mol)
+    if !isempty(plan.dispersion)
+        log_print(logger, Normal, "  Disp Energy:   " * fmt_fixed(E_d, 20, 12) * " Hartree")
+    end
+    return SCFSummary{T}(summary.energy + E_c[] + E_d, summary.iterations, summary.n_alpha, summary.n_beta, summary.nspin, E_c[], E_d)
 end
 
 # The correlation energy of a result; a restricted open-shell result has none (the input is refused
@@ -260,7 +284,8 @@ _post_hf_term(::SCFResult{RestrictedOpenReference, N, T}, kind, mol, bs, aux, lo
     throw(ArgumentError("scf: a correlation energy needs a restricted or unrestricted reference"))
 
 # What the input fixes once per run, as values of one type each: the Hubbard U and its projection, the field, the
-# index of the Kohn–Sham word (0 for the methods on Hartree–Fock orbitals), the grid, the solvation, and the auxiliary basis as
+# index of the Kohn–Sham word (0 for the methods on Hartree–Fock orbitals), the grid, the solvation, the D3(BJ) parameters as a vector of at most
+# one element, and the auxiliary basis as
 # a vector of one element when density fitting or a correlation energy needs it, else of none.
 struct _InputPlan{T <: AbstractFloat}
     hubbard::Vector{Pair{String, Float64}}
@@ -269,6 +294,7 @@ struct _InputPlan{T <: AbstractFloat}
     word::Int
     grid::AtomicGridSpec
     solvation::SolvationOptions
+    dispersion::Vector{Dispersion.D3BJ{T}}
     aux::Vector{BasisSet{T}}
 end
 
@@ -279,7 +305,7 @@ function _input_plan(inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logge
     grid = hf ? grid_level_spec(1) : grid_level_spec(inp.grid_level)
     needs_aux = correlated || inp.use_ri_j || inp.use_ri_k
     aux = needs_aux ? [_aux_basis(inp, mol, T, logger)] : BasisSet{T}[]
-    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), inp.hubbard_projection, _input_field(inp, mol, logger), word, grid, _input_solvation(inp, logger), aux)
+    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), inp.hubbard_projection, _input_field(inp, mol, logger), word, grid, _input_solvation(inp, logger), _input_dispersion(inp, T), aux)
 end
 
 # The Hubbard U of the input (an empty set when off). Each U is converted from eV as the oracle

@@ -486,7 +486,7 @@ line there, with what QuantumEngine does with it; a deviation names its row in
 | the gradient projected onto the constraints in the closure | `optimization/optimizer.rs:168-171`; `optimization/constraints.rs:103-162` | ports for the convergence test and the log (rows "a constrained optimization", "… with `CartesianBFGS`") |
 | frozen atoms in the Cartesian path: their rows and columns of `H0⁻¹` zeroed | `optimization/optimizer.rs:237-248` (`:238`) | deviates: three unit constraint rows per frozen atom (row "a constrained optimization with `CartesianBFGS`") |
 | the net translation removed from the gradient when no atom is frozen | `optimization/optimizer.rs:152-166` | deviates (row "the net force of an evaluator's gradient in `optimize`") |
-| D3 added inside the optimizer with the `pbe` parameters | `optimization/optimizer.rs:138-148`; `runners/geom_opt.rs:25` | deviates: dispersion throws `NotImplemented` in the input path |
+| D3 added inside the optimizer with the `pbe` parameters | `optimization/optimizer.rs:138-148`; `runners/geom_opt.rs:25` | deviates: the evaluator adds it with the parameters of the functional in use |
 | the PT2 gradient of MP2 and double-hybrid runs added inside the optimizer | `optimization/optimizer.rs:112-136` | deviates (row "the gradient of a double-hybrid run") |
 | primitives: stretch, bend (vertex `j`), torsion; values by `eval` | `optimization/redundant_internals.rs:10-76` | ports (`Primitive`, `primitive_values!`) |
 | stretch and bend rows in closed form, bend clamp and skip; torsion rows by central differences (step 1e-5) | `optimization/redundant_internals.rs:78-141` (`:124`) | deviates (row "the B-matrix rows of the primitives") |

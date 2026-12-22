@@ -223,6 +223,7 @@ function gradient!(res::GradientResult{T}, ws::GradientWorkspace{T}, scf::SCFRes
     _total_densities!(ws, scf)
     fill!(res.total, zero(T))
     fill!(res.components.correlation, zero(T))
+    fill!(res.components.dispersion, zero(T))
     isnothing(ws.xc) && fill!(res.components.xc, zero(T))
     isnothing(ws.xc) && fill!(res.components.xc_weight, zero(T))
     G = ws.G
@@ -287,17 +288,48 @@ function _store_xc!(res, xc::XCGradientWorkspace)
 end
 
 """
-    gradient(mol, bs, scf, builder; nworkers = 1, memory_limit_bytes = 512_000_000) -> GradientResult
+    gradient(mol, bs, scf, builder; dispersion = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> GradientResult
 
 The gradient of the converged `scf` of `builder` (Hartree–Fock or Kohn–Sham), on a workspace that the call opens and
-closes; see [`gradient!`](@ref).
+closes; see [`gradient!`](@ref). `dispersion` adds the gradient of the D3(BJ) energy as the component `dispersion`: `true` with the published parameters of the
+method ([`d3_parameters`](@ref QuantumEngine.Dispersion.d3_parameters), which throws for a method without any), or a [`D3BJ`](@ref QuantumEngine.Dispersion.D3BJ).
 """
-function gradient(mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder; kw...) where {T}
+function gradient(mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder; dispersion::Union{Bool, Dispersion.D3BJ} = false, kw...) where {T}
+    d3 = _dispersion_choice(T, builder, dispersion)
+    isempty(d3) || Dispersion.check_elements(mol)
     ws = GradientWorkspace(mol, bs, builder; kw...)
     try
         res = GradientResult{T}(length(mol.atoms))
-        return gradient!(res, ws, scf)
+        gradient!(res, ws, scf)
+        _with_dispersion(res, d3, mol)
+        return res
     finally
         close(ws)
     end
+end
+
+# The parameters a `dispersion` keyword asks for, a vector of at most one element: those of the method or builder `m`, or the ones given.
+_dispersion_choice(::Type{T}, m, choice::Bool) where {T} = choice ? Dispersion.D3BJ{T}[Dispersion.d3_parameters(_dispersion_word(m), T)] : Dispersion.D3BJ{T}[]
+_dispersion_choice(::Type{T}, m, d3::Dispersion.D3BJ) where {T} = Dispersion.D3BJ{T}[Dispersion.D3BJ{T}(d3.s6, d3.s8, d3.a1, d3.a2)]
+
+# The name under which `Dispersion.d3_parameters` lists the method of a builder or of an evaluator.
+_dispersion_word(::Union{HFBuilder, RIBuilder, HartreeFock, Nothing}) = :hf
+_dispersion_word(b::KSBuilder) = _dispersion_word(b.xc)
+_dispersion_word(b::SolvationBuilder) = _dispersion_word(b.inner)
+_dispersion_word(t::XCTerm) = t.ws.name
+_dispersion_word(t::XCSumTerm) = SCF._word_name(KOHN_SHAM_WORDS, t.which, 1)
+_dispersion_word(m::KohnSham) = m.spec.name
+_dispersion_word(::KohnSham{<:XCSpec{Nothing}}) = :hf
+_dispersion_word(m::KohnShamWord) = SCF._word_name(KOHN_SHAM_WORDS, m.word, 1)
+_dispersion_word(m::WithSolvation) = _dispersion_word(m.method)
+
+# Adds the D3(BJ) gradient of `mol` to a result whose `dispersion` component is zero and returns the energy, which the energy of the SCF does not hold.
+function _with_dispersion(res::GradientResult{T}, dispersion::Vector{Dispersion.D3BJ{T}}, mol::Molecule) where {T}
+    E = zero(T)
+    G = res.components.dispersion
+    for d3 in dispersion
+        E += Dispersion.dispersion_gradient!(G, Dispersion.D3Workspace{T}(mol), d3, mol)
+        _accumulate!(res.total, G)
+    end
+    return E
 end

@@ -68,7 +68,7 @@ end
 
 @testitem "input: dispersion" setup = [Fixtures, InputRef] begin
     using QuantumEngine.Input: D3
-    expect_section(() -> run_input(mk(Fixtures.h2(); dispersion = true)), "14-embedding §dispersion")
+    @test_throws "dispersion: no D3(BJ) parameters are known for the method lda" run_input(mk(Fixtures.h2(); method = QuantumEngine.Input.MethodSpec(QuantumEngine.Input.LDA, QuantumEngine.Input.AutoReference, (0, 0), 0.0), dispersion = true))
     expect_section(() -> run_input(mk(Fixtures.h2(); vdw_kernel = D3)), "14-embedding §dispersion")
 end
 
@@ -444,10 +444,10 @@ end
         :atoms, :point_charges, :charge, :multiplicity, :basis, :method, :scf_convergence, :max_iterations,
         :conv_tol_density, :diis_reset_threshold, :damping, :smearing, :level_shift, :auto_stabilize,
         :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard, :hubbard_projection, :solvation, :grid_level,
-        :guess, :guess_charges, :guess_spins,
+        :guess, :guess_charges, :guess_spins, :dispersion, :vdw_kernel,
     )
     thrown_fields = (
-        :diis_method, :dispersion, :vdw_kernel, :compute_mode,
+        :diis_method, :compute_mode,
         :admm, :admm_basis, :use_ecp, :ecp_name, :use_dmft, :dmft_temperature, :dmft_n_freq, :dmft_n_bath,
         :dmft_u, :dmft_j, :lattice, :pbc, :pw_cutoff, :kpoints, :dos_k_grid, :dos_sigma, :kpath,
         :use_f12, :f12_gamma, :f12_model, :oniom, :zora,

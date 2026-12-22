@@ -545,6 +545,7 @@ QuantumEngine.Integrals.Special.erfc
 QuantumEngine.Dispersion.D3BJ
 QuantumEngine.Dispersion.d3_parameters
 QuantumEngine.Dispersion.D3Workspace
+QuantumEngine.Dispersion.check_elements
 QuantumEngine.Dispersion.dispersion_energy
 QuantumEngine.Dispersion.dispersion_energy!
 QuantumEngine.Dispersion.dispersion_gradient!

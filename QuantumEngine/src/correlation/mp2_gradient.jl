@@ -101,13 +101,13 @@ end
 
 The energy and gradient of Hartree–Fock plus RI-MP2, or of a double hybrid, as an evaluator: `mev(mol)` returns `(E, G)`, the total energy in Ha and its gradient in Ha/bohr
 (`3 × natom`), so an [`Evaluator`](@ref QuantumEngine.Gradients.Evaluator) can be replaced by it in the optimizers, the nudged elastic band and the dynamics. `ev` gives the
-method with its J/K path, the basis set, the SCF options and the resources; its starting density is kept from call to call. The method is a `HartreeFock`, or a `KohnSham` whose
+method with its J/K path, the basis set, the dispersion, the SCF options and the resources; its starting density is kept from call to call. The method is a `HartreeFock`, or a `KohnSham` whose
 functional has a PT2 term, which is scaled by the functional's fractions. `frozen` is
 the [`FrozenCore`](@ref), or `nothing` for the default of each molecule, and `aux_basis` the fitting set of the correlation, whose file the constructor reads and which is placed on every molecule.
 `mev.correlation_energy`, `mev.dropped` and `mev.ev.iterations` describe the last call: the (scaled) MP2 energy, the metric eigenvalues dropped
 ([`dropped_metric_eigenvalues`](@ref)) and the SCF iterations. The orbital response is solved to a relative residual of 1e-8 (Float64).
 
-Throws an `ArgumentError` for a functional without a PT2 term and for a `KohnShamWord`, whose functional is a value, and `NotImplemented` for an evaluator in a solvent.
+Throws an `ArgumentError` for a functional without a PT2 term, for a Hartree–Fock evaluator with `dispersion = true`, since there are no published parameters for MP2 (a `D3BJ` of the caller's is taken), and for a `KohnShamWord`, whose functional is a value, and `NotImplemented` for an evaluator in a solvent.
 """
 mutable struct MP2Evaluator{T <: AbstractFloat, E <: Evaluator{T}}
     const ev::E
@@ -119,6 +119,8 @@ end
 
 function MP2Evaluator(ev::Evaluator{T}; frozen::Union{Nothing, FrozenCore} = nothing, aux_basis::AbstractString = "def2-universal-jkfit") where {T}
     _pt2_scales(ev.method)
+    # The parameters an evaluator finds for its Hartree–Fock method are not those of MP2, which has none: the lookup throws.
+    ev.method isa HartreeFock && !isempty(ev.dispersion) && ev.dispersion[1] === d3_parameters(:hf, T) && d3_parameters(:mp2, T)
     return MP2Evaluator{T, typeof(ev)}(ev, frozen, BasisFile(aux_basis), zero(T), 0)
 end
 
@@ -137,6 +139,7 @@ Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux
 
 function (mev::MP2Evaluator{T})(mol::Molecule) where {T}
     ev = mev.ev
+    isempty(ev.dispersion) || check_elements(mol)
     bs = build_basis(mol, ev.basis, T)
     method = _method_for(ev.method, mol, ev.aux, T)
     warm = _same_atoms(ev, mol)
@@ -169,7 +172,8 @@ function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess
     _remember(ev, mol, r.path, scf, store)
     mev.correlation_energy = r.correlation_energy
     mev.dropped = r.dropped
-    return (r.energy, r.gradient.total)
+    E = r.energy + Gradients._with_dispersion(r.gradient, ev.dispersion, mol)
+    return (E, r.gradient.total)
 end
 
 # The exchange-correlation term of a run, none for Hartree–Fock.

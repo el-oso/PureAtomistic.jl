@@ -25,6 +25,7 @@ using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_a
 using ..Integrals: PotentialWorkspace, ERIGradientWorkspace, _GRAD_CHUNKS, ERIWorkspace, MDEngine, PackedJKWorkspace, RIContext, eri_gradient_contract!,
     ThreeCenterGradientWorkspace, ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
 using PureXC: pt2_fractions
+using ..Dispersion: Dispersion
 using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
 using ..Solvation: CPCM, solvation_gradient!
 using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
@@ -52,6 +53,9 @@ public mp2_evaluator, mp2_energy_gradient, cross_workspace_bytes
 # The refusals of `gradient_from_input` for inputs whose energy it does not differentiate, repeated by the
 # input paths of `Geometry`.
 public _check_gradient_input
+
+# The D3(BJ) term of an evaluator, added by the evaluators of other modules.
+public _with_dispersion
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

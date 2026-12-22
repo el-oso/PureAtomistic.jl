@@ -10,7 +10,7 @@ const EXCESS_ELECTRONS = 0.1
 
 The analysis of the density of a molecule by the quantum theory of atoms in molecules, from [`analyze_density`](@ref).
 
-- `name`, the title of the reports; `mol`, the molecule; `energy`, that of the self-consistent field (hartree).
+- `name`, the title of the reports; `mol`, the molecule; `energy`, that of the self-consistent field, and `dispersion_energy`, the dispersion that it does not hold (hartree).
 - `points` and `complete`: the critical points, and whether they satisfy the Poincaré–Hopf relation ([`critical_points`](@ref)).
 - `paths`: the bond path of every bond critical point, in their order ([`bond_paths`](@ref)).
 - `partition`: the [`BasinPartition`](@ref) that all of the following belong to.
@@ -24,6 +24,7 @@ struct DensityAnalysis{T <: AbstractFloat, G <: AbstractFloat, M <: Molecule}
     name::String
     mol::M
     energy::T
+    dispersion_energy::T
     points::Vector{CriticalPoint{T}}
     complete::Bool
     paths::Vector{BondPath{T}}
@@ -38,14 +39,14 @@ end
 
 """
     analyze_density(scf::SCFResult, bs, mol; name = "molecule", resolution = 0.15, margin = 4.5, partition = :near_grid,
-                    nworkers = 1, memory_limit_bytes = 2^31, logger = <standard error>) -> DensityAnalysis
+                    dispersion_energy = 0, nworkers = 1, memory_limit_bytes = 2^31, logger = <standard error>) -> DensityAnalysis
 
 The critical points of the density of `scf`, its bond paths, and one partition into the basins of the atoms with everything
 integrated over it: populations, charges, volumes, multipoles, energies, localization and delocalization indices and the
 Lagrangian. The grid, also of the search for critical points, is `cube_grid(mol; resolution, margin)`, and `partition` is a method of
 [`basins`](@ref). The populations
 of `:near_grid` are corrected for the error of the grid next to a nucleus, and those of `:grid_bader` are the sums over the grid.
-[`write_reports`](@ref) and [`report`](@ref) print the result.
+[`write_reports`](@ref) and [`report`](@ref) print the result; the summary names a `dispersion_energy` beside the energy of `scf`, which does not hold it.
 
 `memory_limit_bytes` is the limit of each step, and `logger` gets the warning of [`basin_properties`](@ref) about
 missing electrons.
@@ -57,7 +58,7 @@ lacks the core electrons, so the atomic number minus the population is no charge
 """
 function analyze_density(
         scf::SCFResult, bs::BasisSet{T}, mol::Molecule; name::AbstractString = "molecule", resolution::Real = 0.15, margin::Real = 4.5,
-        partition::Symbol = :near_grid, nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31, logger::Logger = Logger(Core.stderr, devnull),
+        partition::Symbol = :near_grid, dispersion_energy::Real = 0, nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31, logger::Logger = Logger(Core.stderr, devnull),
     ) where {T <: AbstractFloat}
     n = scf.n_alpha + scf.n_beta
     n == nelectrons(mol) ||
@@ -71,7 +72,7 @@ function analyze_density(
     lagrangian = basin_lagrangian(scf, bs, p; nworkers, memory_limit_bytes)
     points, complete = critical_points(scf, bs, mol; resolution, margin, nworkers, memory_limit_bytes)
     paths = bond_paths(points, DensityAt(scf, bs), mol)
-    return DensityAnalysis(String(name), mol, T(scf.energy), points, complete, paths, p, atoms, total, electrons, lambda, delta, lagrangian)
+    return DensityAnalysis(String(name), mol, T(scf.energy), T(dispersion_energy), points, complete, paths, p, atoms, total, electrons, lambda, delta, lagrangian)
 end
 
 # What the reports say in words.
@@ -359,6 +360,7 @@ function write_sum(io::Base.IO, a::DensityAnalysis)
     _line(io, "File: ", a.name)
     _line(io, "Number of Atoms: ", string(length(mol.atoms)))
     _line(io, "Molecular Total Energy: ", fmt_fixed(a.energy, 18, 10), " Hartree")
+    iszero(a.dispersion_energy) || _line(io, "Dispersion energy, not included above: ", fmt_fixed(a.dispersion_energy, 18, 10), " Hartree")
     _line(io, "Total Molecular Electrons: ", fmt_fixed(Float64(a.electrons), 0, 1), "\n")
     _title(io, '=', "I. ATOMIC BASIN SUMMARY (POPULATION, CHARGE, VOLUME, MULTIPOLES)")
     _line(io, " Atom  Sym  Z    N(Omega)    q(Bader)   |mu| (D)    E(Omega) (Ha)   V_0.001 (b^3)   V_tot (b^3)    LI(A)       L(Omega)")

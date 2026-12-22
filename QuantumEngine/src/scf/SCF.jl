@@ -47,6 +47,7 @@ using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_d
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
 import ..DFT
+using ..Dispersion: Dispersion
 using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
 using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives
 using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
@@ -83,7 +84,7 @@ include("input.jl")
 # The input-file conversion that `Gradients.gradient_from_input` and `Geometry.optimize_from_input` repeat for
 # their own evaluators: the auxiliary basis set an input names, whether a Hubbard U selects any shell, the SCF
 # options of the input and its plan.
-public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _stage_reference, _input_options, _check_input_built, _pt2_fractions, _word_pt2, _word_name
+public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _stage_reference, _input_options, _check_input_built, _pt2_fractions, _word_pt2, _word_name, _input_dispersion, _dispersion_energy
 
 # Whether an input's method adds a correlation energy, whose density no result holds: `Analysis.analysis_from_input` refuses it.
 public _is_correlated

@@ -90,6 +90,7 @@ end
         foreach(n -> rm(joinpath(dir, n)), setdiff(names, ["h2.inp"]))
         for (from, to, err) in (
                 ("run tddft", "run tddft\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
+                ("run tddft", "run tddft\ndispersion true", "excited states with a dispersion correction are not built"),
                 ("method hf", "method pbe", "are built for Hartree–Fock, not for the method pbe"),
                 ("tddft_triplets true", "tddft_method spin_flip", "spin flip starts from an unrestricted reference of high spin"),
                 ("tddft_triplets true", "tddft_triplets true\ntddft_method spin_flip\nmultiplicity 3", "tddft_triplets has no meaning for spin flip"),

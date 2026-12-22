@@ -34,7 +34,7 @@ end
 
 The interaction energy of the `fragments` of the molecule of `inp`, with the counterpoise correction of its basis-set
 superposition error, by the method, basis set and settings of `inp` ([`scf_from_input`](@ref
-QuantumEngine.SCF.scf_from_input), the correlation energy of a correlated method included). With `E_X(Y)` the energy of the system
+QuantumEngine.SCF.scf_from_input), the correlation energy of a correlated method and the dispersion of the input included). With `E_X(Y)` the energy of the system
 `X` in the basis set of `Y`, `AB` the whole system and `i` its fragments,
 
 - `raw = E_AB(AB) − Σ_i E_i(i)`,

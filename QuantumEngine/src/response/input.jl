@@ -165,6 +165,9 @@ function _check_tddft_input(inp::Input.InputFile)
     inp.tddft_triplets && !_restricted_input(inp) &&
         throw(ArgumentError("response: tddft_triplets needs a restricted reference; an unrestricted one gives its states of both spins together"))
     inp.compute_soc && throw(NotImplemented("20 §spin-orbit coupling", "response: the spin-orbit couplings of compute_soc are not built"))
+    # The result and the log give the energy of the self-consistent field, which holds no dispersion.
+    (inp.dispersion || !isnothing(inp.vdw_kernel)) &&
+        throw(NotImplemented("14-embedding §dispersion", "response: excited states with a dispersion correction are not built: it shifts the ground state and all states alike"))
     return nothing
 end
 

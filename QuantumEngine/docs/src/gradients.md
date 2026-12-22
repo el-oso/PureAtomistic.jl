@@ -55,7 +55,7 @@ that makes it), or does not need it. The gradient is `+dE/dR` in Ha/bohr through
 | default auxiliary basis `def2-SVP-JKFIT` | `gradients/total.rs:44`, `:58` | deviates: `def2-universal-jkfit` |
 | `uhf_gradient` runs the 4-center UHF two-electron gradient whatever the RI options | `gradients/uhf.rs:31` | deviates: every J/K path, restricted and unrestricted |
 | no PT2 term for double hybrids or MP2 in `compute_gradient_result`; the optimizer alone adds `c_MP2 · compute_mp2_correlation_gradient` when its auxiliary basis builds | `gradients/total.rs:13-96`; `optimization/optimizer.rs:112-135` | deviates: the input jobs refuse a double hybrid, whose gradient `Correlation.MP2Evaluator` gives; the MP2 gradient is in the total of `gradient_from_input` and of the optimizer, and the other jobs of an input file refuse MP2 (`docs/src/correlation.md`). The oracle's NEB, IRC, BOMD and numerical Hessian, which call `compute_gradient_result`, omit the term |
-| D3 dispersion only inside the optimizer, with the functional fixed to `"pbe"` | `optimization/optimizer.rs:138-149` | deviates: the dispersion gradient is step 06b's, with the functional in use |
+| D3 dispersion only inside the optimizer, with the functional fixed to `"pbe"` | `optimization/optimizer.rs:138-149` | deviates: the component `dispersion` of `gradient`, of the evaluators and of `gradient_from_input`, with the functional in use |
 | no electric-field or Hubbard term | `gradients/total.rs:13-96` | deviates: a gradient of a run under `WithField` or `WithHubbard` throws `NotImplemented` |
 | the optimizer removes the mean force (`Σ_A G_A / natom` from each atom) before it prints `|grad|` | `optimization/optimizer.rs:152-166`, `:172-175` | not needed in the gradient; the optimization comparison (step 07a) states it |
 
@@ -200,7 +200,7 @@ through `scf_from_input` and writes one extended XYZ frame with the energy (eV, 
 the forces `−G` (eV/Å, a `forces` column), positions in Å: the units of `PureAtomistic`'s `read_extxyz` and
 of the `PureMLIP` models. The method is Hartree–Fock, MP2, or a restricted or unrestricted Kohn–Sham functional
 (LDA, GGA, hybrid, meta-GGA), built as the SCF builds it; MP2 in a solvent, another correlated method, a double hybrid, an electric field,
-a Hubbard U, a restricted open-shell reference and a dispersion correction throw `NotImplemented` before the
+a Hubbard U, a restricted open-shell reference and a van der Waals kernel other than D3(BJ) throw `NotImplemented` before the
 SCF runs.
 
 ```@docs

@@ -55,6 +55,14 @@ end
         out = joinpath(dir, "other.log")
         r = analysis_from_input(A.input(dir, "bader_method grid\n"); output = out, resolution = 0.3, what = (:int,), partition = :near_grid)
         @test r.files == [joinpath(dir, "other.int")] && isfile(out) && only(r.analysis).partition.method === :near_grid
+        # With dispersion the summary has its energy in a line below that of the SCF, and none without.
+        line = r"^Molecular Total Energy: +(\S+) Hartree\nDispersion energy, not included above: +(\S+) Hartree$"m
+        r = analysis_from_input(A.input(dir, "dispersion true\n"); resolution = 0.3, what = (:sum,), partition = :grid_bader)
+        found = match(line, read(only(r.files), String))
+        @test abs(parse(Float64, found[2]) - r.summary.dispersion_energy) <= 0.51e-10 && r.summary.dispersion_energy < 0
+        @test abs(parse(Float64, found[1]) + parse(Float64, found[2]) - r.summary.energy) <= 1.1e-10
+        r = analysis_from_input(A.input(dir); resolution = 0.3, what = (:sum,), partition = :grid_bader)
+        @test !occursin("Dispersion energy", read(only(r.files), String))
         # A small box: the warning of the lost electrons is in the log.
         r = analysis_from_input(A.input(dir); resolution = 0.3, margin = 1.5, what = (:int,), partition = :grid_bader)
         @test occursin("Warning: analysis: the raw sum over the grid holds", read(joinpath(dir, "h2.log"), String))
