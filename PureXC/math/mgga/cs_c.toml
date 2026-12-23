@@ -1,0 +1,20 @@
+format = 1
+name = "cs_c"
+libxc = "mgga_c_cs"
+id = 72
+frame = "general"
+[source]
+doi = ["10.1007/BF01028401", "10.1103/PhysRevB.37.785"]
+checked = "libxc"
+[params]
+a = "0.04918"
+b = "0.132"
+c = "0.2533"
+d = "0.349"
+[spin]
+k_s = "n_s * (tau_s - lapl_s / 8)"
+[define]
+v = "1 / cbrt(n)"
+kin = "k_a + k_b - n * (tau_w - lapl / 8)"
+[result]
+energy_per_particle = "-a * (1 - zeta^2) / (1 + d * v) * (1 + 2 * b * exp(-c * v) * kin / n^(8//3))"

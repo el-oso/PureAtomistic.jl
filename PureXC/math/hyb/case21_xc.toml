@@ -1,0 +1,31 @@
+format = 1
+name = "case21_xc"
+libxc = "hyb_gga_xc_case21"
+id = 390
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1021/acs.jpclett.2c00643"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+kappa = "0.804"
+mu = "0.2195149727645171"
+beta = "0.06672455060314922"
+[params.arrays]
+cx = ["0.889402", "0.997849", "1.11912", "1.24555", "1.35175", "1.4474", "1.54252", "1.63761", "1.73269", "1.82777"]
+cc = ["1.14597", "0.998463", "0.860252", "0.730431", "0.597762", "0.457063", "0.30876", "0.155654", "0.0000745555", "-0.1559416"]
+node = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+[spin]
+v_s = "mu * s_s^2 / (kappa + mu * s_s^2)"
+Fx_s = "sum(cx * (max(2 - abs(7 * v_s + 1 - node), 0)^3 - 4 * max(1 - abs(7 * v_s + 1 - node), 0)^3) / 6, cx, node)"
+[define]
+t_sum = "(pi / 3)^(1//6) * (sqrt(sigma_a) + sqrt(sigma_b)) / (4 * phi * n^(7//6))"
+h = "beta * phi^3 * t_sum^2"
+w = "h / (h - lda_c_pw_mod)"
+Fc = "sum(cc * (max(2 - abs(7 * w + 1 - node), 0)^3 - 4 * max(1 - abs(7 * w + 1 - node), 0)^3) / 6, cc, node)"
+[result]
+spin_enhancement_x = "(1 - a0) * Fx_s"
+energy_per_particle = "Fc * lda_c_pw_mod"
+[exact_exchange]
+alpha = "a0"

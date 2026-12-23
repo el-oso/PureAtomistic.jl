@@ -1,0 +1,19 @@
+format = 1
+name = "kmlyp_xc"
+libxc = "hyb_gga_xc_kmlyp"
+id = 485
+frame = "mix"
+use = ["slater_x", "lda_c_vwn_rpa", "lyp_c"]
+external = ["a0", "ac"]
+[source]
+doi = ["10.1063/1.1415079"]
+checked = "libxc"
+[params]
+a0 = "0.557"
+ac = "0.448"
+[result.weights]
+slater_x = "1 - a0"
+lda_c_vwn_rpa = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "a0"

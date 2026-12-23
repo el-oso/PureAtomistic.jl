@@ -1,0 +1,26 @@
+format = 1
+name = "sogga11_c"
+libxc = "gga_c_sogga11"
+id = 152
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1021/jz200616w"]
+checked = "libxc"
+[params]
+beta = "(1575592//100000) * (4235//1000000)"
+[params.arrays]
+ca = ["0.50000", "-4.62334", "8.00410", "-130.226", "38.2685", "69.5599"]
+cb = ["0.50000", "3.62334", "9.36393", "34.5114", "-18.5684", "-0.16519"]
+[define]
+phi = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+y = "-beta * phi^3 * t^2 / lda_c_pw_mod"
+[result]
+energy_per_particle = "lda_c_pw_mod * (poly(y / (1 + y), ca) + poly(-expm1(-y), cb))"
+[variant.sogga11_x_c]
+libxc = "gga_c_sogga11_x"
+id = 159
+doi = ["10.1063/1.3663871"]
+checked = "libxc"
+ca = ["0.50000", "78.2439", "25.7211", "-13.8830", "-9.87375", "-14.1357"]
+cb = ["0.50000", "-79.2439", "16.3725", "2.08129", "7.50769", "-10.1861"]

@@ -1,0 +1,15 @@
+format = 1
+name = "tpsslyp1w_xc"
+libxc = "mgga_xc_tpsslyp1w"
+id = 242
+frame = "mix"
+use = ["tpss_x", "lda_c_vwn", "lyp_c"]
+[source]
+doi = ["10.1021/jp052436c"]
+checked = "libxc"
+[params]
+w = "74//100"
+[result.weights]
+tpss_x = "1"
+lda_c_vwn = "1 - w"
+lyp_c = "w"

@@ -1,0 +1,10 @@
+format = 1
+name = "tf_k"
+libxc = "lda_k_tf"
+id = 50
+frame = "general"
+[source]
+doi = ["10.1017/S0305004100011683"]
+checked = "libxc"
+[result]
+spin_energy = "tau_tf_s"

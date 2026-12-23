@@ -1,0 +1,15 @@
+format = 1
+name = "revscan_vv10_c"
+libxc = "mgga_c_revscan_vv10"
+id = 585
+frame = "mix"
+use = ["revscan_c"]
+[source]
+doi = ["10.1021/acs.jctc.8b00072"]
+checked = "libxc"
+[result.weights]
+revscan_c = "1"
+[nonlocal]
+kind = "vv10"
+b = "9.8"
+C = "0.0093"

@@ -1,0 +1,28 @@
+format = 1
+name = "bloc_x"
+libxc = "mgga_x_bloc"
+id = 244
+frame = "mgga_x"
+[source]
+doi = ["10.1021/ct400148r"]
+checked = "libxc"
+[constants]
+mug = "10//81"
+[params]
+b = "0.40"
+c = "1.59096"
+e = "1.537"
+kappa = "0.804"
+mu = "0.21951"
+az = "4.0"
+bz = "-3.3"
+[define]
+p = "s^2"
+qb = "(9//20) * (alpha - 1) / sqrt(1 + b * alpha * (alpha - 1)) + 2 * p / 3"
+c1 = "(mug + c * z_s^(az + bz * z_s) / (1 + z_s^2)^2) * p"
+c2 = "(146//2025) * qb^2 - (73//405) * qb * sqrt(((9//25) * z_s^2 + p^2) / 2)"
+c3 = "mug^2 * p^2 / kappa + 2 * sqrt(e) * mug * (9//25) * z_s^2 + e * mu * p^3"
+x = "(c1 + c2 + c3) / (1 + sqrt(e) * p)^2"
+F = "1 + kappa - kappa^2 / (kappa + x)"
+[result]
+enhancement = "F"

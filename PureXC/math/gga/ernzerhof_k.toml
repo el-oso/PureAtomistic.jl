@@ -1,0 +1,12 @@
+format = 1
+name = "ernzerhof_k"
+libxc = "gga_k_ernzerhof"
+id = 520
+frame = "gga_k"
+[source]
+doi = ["10.1016/S0166-1280(99)00414-5"]
+checked = "libxc"
+[define]
+F = "(135 + 28 * s^2 + 5 * s^4) / (135 + 3 * s^2)"
+[result]
+enhancement = "F"

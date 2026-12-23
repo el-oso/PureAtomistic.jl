@@ -1,0 +1,17 @@
+format = 1
+name = "apbe0_xc"
+libxc = "hyb_gga_xc_apbe0"
+id = 607
+frame = "mix"
+use = ["apbe_x", "apbe_c"]
+external = ["a0"]
+[source]
+doi = ["10.1021/ct500902p"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+[result.weights]
+apbe_x = "1 - a0"
+apbe_c = "1"
+[exact_exchange]
+alpha = "a0"

@@ -1,0 +1,53 @@
+format = 1
+name = "hse03_xc"
+libxc = "hyb_gga_xc_hse03"
+id = 427
+frame = "mix"
+use = ["pbe_c"]
+external = ["a0", "omega_hf", "omega_x"]
+[source]
+doi = ["10.1063/1.1564060", "10.1063/1.2204597"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+omega_hf = "(3//20) / sqrt(2)"
+omega_x = "(3//20) * cbrt(2)"
+[component.full]
+of = "wpbeh_x"
+omega = "0"
+[component.short]
+of = "wpbeh_x"
+omega = "omega_x"
+[result.weights]
+full = "1"
+short = "-a0"
+pbe_c = "1"
+[exact_exchange]
+alpha = "0"
+beta = "a0"
+omega = "omega_hf"
+kind = "erf"
+[variant.hse06_xc]
+libxc = "hyb_gga_xc_hse06"
+id = 428
+a0 = "0.25"
+omega_hf = "0.11"
+omega_x = "0.11"
+doi = ["10.1063/1.1564060", "10.1063/1.2204597", "10.1063/1.2404663"]
+checked = "libxc"
+[variant.hse12_xc]
+libxc = "hyb_gga_xc_hse12"
+id = 479
+a0 = "0.313"
+omega_hf = "(185//1000) * (5291772109//10000000000)"
+omega_x = "(185//1000) * (5291772109//10000000000)"
+doi = ["10.1063/1.4722993"]
+checked = "libxc"
+[variant.hse12s_xc]
+libxc = "hyb_gga_xc_hse12s"
+id = 480
+a0 = "0.425"
+omega_hf = "(408//1000) * (5291772109//10000000000)"
+omega_x = "(408//1000) * (5291772109//10000000000)"
+doi = ["10.1063/1.4722993"]
+checked = "libxc"

@@ -1,0 +1,15 @@
+format = 1
+name = "exp4_k"
+libxc = "gga_k_exp4"
+id = 597
+frame = "gga_k"
+[source]
+doi = ["10.1007/s10820-006-9019-8"]
+checked = "libxc"
+[params]
+a1 = "199.81"
+a2 = "4.3476"
+c1 = "0.8524"
+c2 = "1.2264"
+[result]
+enhancement = "c1 * (1 - exp(-a1 * s^2)) + c2 * (1 - exp(-a2 * s^4))"

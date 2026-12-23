@@ -1,0 +1,35 @@
+format = 1
+name = "rscan_x"
+libxc = "mgga_x_rscan"
+id = 493
+frame = "general"
+[source]
+doi = ["10.1063/1.5094646"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+b2 = "sqrt(5913//405000)"
+b1 = "(511//13500) / (2 * b2)"
+b3 = "1//2"
+a1 = "4.9479"
+h0x = "1.174"
+[params]
+c2x = "0.8"
+dx = "1.24"
+k1 = "0.065"
+taur = "0.0001"
+alphar = "0.001"
+[params.arrays]
+cf = ["1", "-0.667", "-0.4445555", "-0.663086601049", "1.451297044490", "-0.887998041597", "0.234528941479", "-0.023185843322"]
+[spin]
+p_s = "s_s^2"
+al_s = "(tau_s - tau_w_s) / (tau_tf_s + taur / 2)"
+ar_s = "al_s^3 / (al_s^2 + alphar)"
+f_s = "ifelse(ar_s <= 5//2, poly(min(ar_s, 5//2), cf), -dx * exp(c2x / (1 - max(ar_s, 5//2))))"
+b4_s = "mu^2 / k1 - 1606//18225 - b1^2"
+y4_s = "b4_s * p_s^2 * exp(-b4_s * p_s / mu)"
+xx_s = "mu * p_s + y4_s + (b1 * p_s + b2 * (1 - ar_s) * exp(-b3 * (1 - ar_s)^2))^2"
+h1x_s = "1 + k1 - k1^2 / (k1 + xx_s)"
+gx_s = "1 - exp(-a1 / sqrt(s_s))"
+[result]
+spin_enhancement_x = "(h1x_s + f_s * (h0x - h1x_s)) * gx_s"

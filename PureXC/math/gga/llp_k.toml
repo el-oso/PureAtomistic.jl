@@ -1,0 +1,15 @@
+format = 1
+name = "llp_k"
+libxc = "gga_k_llp"
+id = 522
+frame = "gga_k"
+[source]
+doi = ["10.1103/PhysRevA.44.768"]
+checked = "libxc"
+[params]
+a1 = "0.0044188"
+a2 = "0.0253"
+[define]
+F = "1 + a1 * x_s^2 / (1 + a2 * x_s * asinh(x_s))"
+[result]
+enhancement = "F"

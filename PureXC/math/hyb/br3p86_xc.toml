@@ -1,0 +1,21 @@
+format = 1
+name = "br3p86_xc"
+libxc = "hyb_mgga_xc_br3p86"
+id = 389
+frame = "mix"
+use = ["slater_x", "br89_1_x", "lda_c_vwn", "p86vwn_c"]
+external = ["a0", "ax", "ac"]
+[source]
+doi = ["10.1016/0009-2614(95)01143-2"]
+checked = "libxc"
+[params]
+a0 = "0.22"
+ax = "0.67"
+ac = "0.85"
+[result.weights]
+slater_x = "1 - a0 - ax"
+br89_1_x = "ax"
+lda_c_vwn = "1 - ac"
+p86vwn_c = "ac"
+[exact_exchange]
+alpha = "a0"

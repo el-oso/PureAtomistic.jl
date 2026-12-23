@@ -1,0 +1,31 @@
+format = 1
+name = "bj06_x"
+libxc = "mgga_x_bj06"
+id = 207
+frame = "general"
+external = ["c"]
+[source]
+doi = ["10.1063/1.2213970"]
+checked = "libxc"
+[params]
+c = "1"
+gamma = "0.8"
+wfrac = "0"
+[spin]
+curv_s = "(u_s - 4 * gamma * y_s + gamma * x_s^2 / 2) / 6"
+b_s = "root(v, 0, inf, curv_s * v * exp(-2 * v / 3) - 2 * cbrt(pi)^2 * (v - 2) / 3)"
+hole_s = "-2 * cbrt(pi * n_s) * exp(b_s / 3) * (-expm1(-b_s) - b_s * exp(-b_s) / 2) / b_s"
+kin_s = "sqrt(2 * max(y_s - wfrac * x_s^2 / 8, 0)) * cbrt(n_s)"
+[result]
+spin_potential = "c * hole_s + (3 * c - 2) / pi * sqrt(5//12) * kin_s"
+[variant.tb09_x]
+libxc = "mgga_x_tb09"
+id = 208
+doi = ["10.1103/PhysRevLett.102.226401"]
+checked = "libxc"
+[variant.rpp09_x]
+libxc = "mgga_x_rpp09"
+id = 209
+doi = ["10.1063/1.3300063"]
+checked = "libxc"
+wfrac = "1"

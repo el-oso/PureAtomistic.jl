@@ -1,0 +1,16 @@
+format = 1
+name = "ak13_x"
+libxc = "gga_x_ak13"
+id = 56
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevLett.111.036402"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+B1 = "3 * mu / 5 + 8 * pi / 15"
+B2 = "mu - B1"
+[define]
+F = "1 + B1 * s * log1p(s) + B2 * s * log1p(log1p(s))"
+[result]
+enhancement = "F"

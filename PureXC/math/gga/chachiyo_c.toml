@@ -1,0 +1,17 @@
+format = 1
+name = "chachiyo_c"
+libxc = "gga_c_chachiyo"
+id = 309
+frame = "gga_c"
+use = ["chachiyo_mod_c"]
+[source]
+doi = ["10.1016/j.comptc.2019.112669"]
+checked = "libxc"
+[params]
+h = "0.06672632"
+[define]
+ph = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+tc = "ph * t"
+eps = "chachiyo_mod_c * (1 + tc^2)^(h / chachiyo_mod_c)"
+[result]
+energy_per_particle = "eps"

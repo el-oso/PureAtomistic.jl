@@ -1,0 +1,19 @@
+format = 1
+name = "ft97_b_x"
+libxc = "gga_x_ft97_b"
+id = 115
+frame = "general"
+[source]
+doi = ["10.1080/002689797170950"]
+checked = "libxc"
+[constants]
+Cx = "(3//4) * cbrt(6 / pi)"
+[params]
+b0 = "0.002913644"
+b1 = "0.0009474169"
+b2 = "6255746.320201"
+[spin]
+bet_s = "b0 + b1 * sigma_s / (b2 + sigma_s)"
+F_s = "1 + bet_s * x_s^2 / (Cx * sqrt(1 + 9 * (bet_s * x_s * asinh(x_s^2))^2))"
+[result]
+spin_enhancement_x = "F_s"

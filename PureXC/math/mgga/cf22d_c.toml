@@ -1,0 +1,16 @@
+format = 1
+name = "cf22d_c"
+libxc = "mgga_c_cf22d"
+id = 341
+frame = "general"
+use = ["lda_c_pw_mod", "pbe_c"]
+[source]
+doi = ["10.1038/s43588-022-00371-5"]
+checked = "libxc"
+[params.arrays]
+aw = ["0.873863376", "0.078066142", "6.576550257", "-1.126030147", "-3.244797887", "-2.186090839", "-3.489135041", "3.090689716", "3.866592474"]
+bw = ["0.828203832", "-2.518707202", "10.436806314", "3.588267084", "-5.789404145", "3.353560215", "-2.432384384", "-1.147183331", "2.991316045"]
+[define]
+w = "(tau_tf - tau) / (tau_tf + tau)"
+[result]
+energy_per_particle = "poly(w, aw) * lda_c_pw_mod + poly(w, bw) * (pbe_c - lda_c_pw_mod)"

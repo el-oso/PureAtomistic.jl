@@ -1,0 +1,23 @@
+format = 1
+name = "apbeint_k"
+libxc = "gga_k_apbeint"
+id = 54
+frame = "gga_k"
+[source]
+doi = ["10.1021/ct200382w"]
+checked = "libxc"
+[params]
+kappa = "0.8040"
+a = "5//3"
+mu_ge = "5//27"
+mu_apbe = "0.23899"
+[define]
+mu_s2 = "mu_ge + (mu_apbe - mu_ge) * a * s^2 / (1 + a * s^2)"
+[result]
+enhancement = "1 + kappa - kappa / (1 + mu_s2 * s^2 / kappa)"
+[variant.revapbeint_k]
+libxc = "gga_k_revapbeint"
+id = 53
+kappa = "1.245"
+doi = ["10.1021/ct200382w"]
+checked = "libxc"

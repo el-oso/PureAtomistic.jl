@@ -1,0 +1,21 @@
+format = 1
+name = "b88_c"
+libxc = "mgga_c_b88"
+id = 571
+frame = "general"
+use = ["b86_mgc_x"]
+[source]
+doi = ["10.1063/1.454274"]
+checked = "libxc"
+[params]
+c_ss = "0.96"
+c_os = "0.63"
+[spin]
+R_s = "-n_s / (2 * b86_mgc_x_s)"
+zp_s = "2 * c_ss * R_s"
+epar_s = "-n_s * (tau_s - tau_w_s) * zp_s^4 * (1 - 2 * log1p(zp_s / 2) / zp_s) / 50"
+[define]
+zo = "c_os * (R_a + R_b)"
+eopp = "-4 * n_a * n_b * zo * (zo - log1p(zo)) / 5"
+[result]
+energy_per_volume = "eopp + epar_a + epar_b"

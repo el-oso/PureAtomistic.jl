@@ -1,0 +1,16 @@
+format = 1
+name = "tkvln_k"
+libxc = "gga_k_tkvln"
+id = 594
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevB.84.075146", "10.1063/1.3280953"]
+checked = "libxc"
+[params]
+A0 = "0.045960"
+A1 = "0.0065545"
+A2 = "0.00023131"
+[spin]
+L_s = "log(2 * n_s)"
+[result]
+spin_energy = "tau_tf_s + tau_w_s + n_s * (A0 + A1 * L_s + A2 * L_s^2)"

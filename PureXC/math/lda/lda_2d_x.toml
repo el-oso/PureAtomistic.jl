@@ -1,0 +1,11 @@
+format = 1
+name = "lda_2d_x"
+libxc = "lda_x_2d"
+id = 19
+frame = "lda_x"
+dimension = 2
+[source]
+doi = ["10.1017/S0305004100016108", "10.1007/BF01340281"]
+checked = "libxc"
+[result]
+energy_per_particle = "-4 * sqrt(2 * n) / (3 * sqrt(pi))"

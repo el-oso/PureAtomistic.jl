@@ -1,0 +1,28 @@
+format = 1
+name = "pw91_c"
+libxc = "gga_c_pw91"
+id = 134
+frame = "gga_c"
+use = ["lda_c_pw"]
+[source]
+doi = ["10.1103/PhysRevB.46.6671", "10.1103/PhysRevB.48.4978.2"]
+checked = "libxc"
+[constants]
+nu = "16 * cbrt(3 * pi^2) / pi"
+beta = "nu * Cc0"
+Cc0 = "0.004235"
+Cxc0 = "0.002568"
+Cx = "-0.001667"
+a = "0.09"
+[params.arrays]
+num = ["2.568", "23.266", "0.007389"]
+den = ["1", "8.723", "0.472"]
+[define]
+g = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+A = "2 * a / (beta * expm1(-2 * a * lda_c_pw / (g^3 * beta^2)))"
+H0 = "beta^2 / (2 * a) * g^3 * log1p(2 * a / beta * (t^2 + A * t^4) / (1 + A * t^2 + A^2 * t^4))"
+Cxc = "poly(rs, num) / (1000 * poly(rs, den))"
+screening = "4 / pi * cbrt(4 / (9 * pi)) * rs"
+H1 = "nu * (Cxc - Cxc0 - 3 * Cx / 7) * g^3 * t^2 * exp(-100 * g^4 * screening * t^2)"
+[result]
+energy_per_particle = "lda_c_pw + H0 + H1"

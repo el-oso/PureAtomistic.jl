@@ -1,0 +1,35 @@
+format = 1
+name = "pbe3_k"
+libxc = "gga_k_pbe3"
+id = 595
+frame = "gga_k"
+[source]
+doi = ["10.1007/s10820-006-9019-8"]
+checked = "libxc"
+[params]
+a = "4.1355"
+c1 = "-3.7425"
+c2 = "50.258"
+c3 = "0"
+[define]
+w = "s^2 / (1 + a * s^2)"
+[result]
+enhancement = "1 + c1 * w + c2 * w^2 + c3 * w^3"
+[variant.pbe4_k]
+libxc = "gga_k_pbe4"
+id = 596
+a = "1.7107"
+c1 = "-7.2333"
+c2 = "61.645"
+c3 = "-93.683"
+doi = ["10.1007/s10820-006-9019-8"]
+checked = "libxc"
+[variant.pbe2_k]
+libxc = "gga_k_pbe2"
+id = 616
+a = "0.2942"
+c1 = "2.0309"
+c2 = "0"
+c3 = "0"
+doi = ["10.1007/s10820-006-9019-8"]
+checked = "libxc"

@@ -1,0 +1,20 @@
+format = 1
+name = "mpw1b95_xc"
+libxc = "hyb_mgga_xc_mpw1b95"
+id = 445
+frame = "mix"
+use = ["mpw91_x", "bc95_c"]
+[source]
+doi = ["10.1021/jp048147q"]
+checked = "libxc"
+[params]
+a0 = "0.31"
+[result.weights]
+mpw91_x = "1 - a0"
+bc95_c = "1"
+[exact_exchange]
+alpha = "a0"
+[variant.mpwb1k_xc]
+libxc = "hyb_mgga_xc_mpwb1k"
+id = 446
+a0 = "0.44"

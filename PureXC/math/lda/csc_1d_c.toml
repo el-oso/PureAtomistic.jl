@@ -1,0 +1,29 @@
+format = 1
+name = "csc_1d_c"
+libxc = "lda_c_1d_csc"
+id = 18
+frame = "lda_c"
+dimension = 1
+[source]
+doi = ["10.1103/PhysRevB.74.245427"]
+checked = "libxc"
+[params]
+A0 = "18.40"
+C0 = "7.501"
+D0 = "0.10185"
+E0 = "0.012827"
+al0 = "1.511"
+be0 = "0.258"
+m0 = "4.424"
+A1 = "5.24"
+C1 = "1.568"
+D1 = "0.12856"
+E1 = "0.003201"
+al1 = "0.0538"
+be1 = "0.0000156"
+m1 = "2.958"
+[define]
+eps0 = "-(rs + E0 * rs^2) * log(1 + al0 * rs + be0 * rs^m0) / (2 * (A0 + C0 * rs^2 + D0 * rs^3))"
+eps1 = "-(rs + E1 * rs^2) * log(1 + al1 * rs + be1 * rs^m1) / (2 * (A1 + C1 * rs^2 + D1 * rs^3))"
+[result]
+energy_per_particle = "eps0 + (eps1 - eps0) * zeta^2"

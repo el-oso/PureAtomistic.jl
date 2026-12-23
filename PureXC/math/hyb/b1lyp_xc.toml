@@ -1,0 +1,17 @@
+format = 1
+name = "b1lyp_xc"
+libxc = "hyb_gga_xc_b1lyp"
+id = 416
+frame = "mix"
+use = ["b88_x", "lyp_c"]
+external = ["a0"]
+[source]
+doi = ["10.1016/S0009-2614(97)00651-9"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+[result.weights]
+b88_x = "1 - a0"
+lyp_c = "1"
+[exact_exchange]
+alpha = "a0"

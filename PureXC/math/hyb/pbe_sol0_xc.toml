@@ -1,0 +1,17 @@
+format = 1
+name = "pbe_sol0_xc"
+libxc = "hyb_gga_xc_pbe_sol0"
+id = 274
+frame = "mix"
+use = ["pbe_sol_x", "pbe_sol_c"]
+external = ["a0"]
+[source]
+doi = ["10.1063/1.3691197"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+[result.weights]
+pbe_sol_x = "1 - a0"
+pbe_sol_c = "1"
+[exact_exchange]
+alpha = "a0"

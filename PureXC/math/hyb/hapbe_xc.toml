@@ -1,0 +1,17 @@
+format = 1
+name = "hapbe_xc"
+libxc = "hyb_gga_xc_hapbe"
+id = 608
+frame = "mix"
+use = ["apbe_x", "apbe_c", "zvpbeloc_c"]
+[source]
+doi = ["10.1021/ct500902p"]
+checked = "libxc"
+[params]
+a0 = "0.20"
+[result.weights]
+apbe_x = "1 - a0"
+apbe_c = "1 - a0"
+zvpbeloc_c = "a0"
+[exact_exchange]
+alpha = "a0"

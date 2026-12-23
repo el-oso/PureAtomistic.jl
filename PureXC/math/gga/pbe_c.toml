@@ -1,0 +1,80 @@
+format = 1
+name = "pbe_c"
+libxc = "gga_c_pbe"
+id = 130
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevLett.77.3865", "10.1103/PhysRevLett.78.1396"]
+checked = "libxc"
+[params]
+beta = "0.06672455060314922"
+gamma = "(1 - log(2)) / pi^2"
+[define]
+phi = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+A = "beta / (gamma * expm1(-lda_c_pw_mod / (gamma * phi^3)))"
+H = "gamma * phi^3 * log1p(beta / gamma * t^2 * (1 + A * t^2) / (1 + A * t^2 + A^2 * t^4))"
+[result]
+energy_per_particle = "lda_c_pw_mod + H"
+[variant.pbeint_c]
+libxc = "gga_c_pbeint"
+id = 62
+doi = ["10.1103/PhysRevB.82.113104"]
+checked = "libxc"
+beta = "0.052"
+[variant.pbe_sol_c]
+libxc = "gga_c_pbe_sol"
+id = 133
+doi = ["10.1103/PhysRevLett.100.136406"]
+checked = "libxc"
+beta = "0.046"
+[variant.xpbe_c]
+libxc = "gga_c_xpbe"
+id = 136
+doi = ["10.1063/1.1771632"]
+checked = "libxc"
+beta = "0.089809"
+gamma = "0.02043355766025040154"
+[variant.pbe_jrgx_c]
+libxc = "gga_c_pbe_jrgx"
+id = 138
+doi = ["10.1103/PhysRevB.79.201106"]
+checked = "libxc"
+beta = "0.037526364314979061530"
+[variant.rge2_c]
+libxc = "gga_c_rge2"
+id = 143
+doi = ["10.1021/ct8005369"]
+checked = "libxc"
+beta = "0.053"
+[variant.apbe_c]
+libxc = "gga_c_apbe"
+id = 186
+doi = ["10.1103/PhysRevLett.106.186406"]
+checked = "libxc"
+beta = "0.079030523241023461723"
+[variant.pbefe_c]
+libxc = "gga_c_pbefe"
+id = 258
+doi = ["10.1021/acs.jctc.5b00529"]
+checked = "libxc"
+beta = "0.043"
+[variant.pbe_mol_c]
+libxc = "gga_c_pbe_mol"
+id = 272
+doi = ["10.1063/1.3691197"]
+checked = "libxc"
+beta = "0.08384"
+[variant.pbe_gaussian_c]
+libxc = "gga_c_pbe_gaussian"
+id = 322
+doi = ["10.1103/PhysRevLett.77.3865"]
+checked = "libxc"
+beta = "(1575592//100000) * (4235//1000000)"
+[variant.tm_pbe_c]
+libxc = "gga_c_tm_pbe"
+id = 560
+doi = ["10.1063/1.3243845"]
+checked = "libxc"
+beta = "-0.052728"
+gamma = "-0.0156"

@@ -1,0 +1,14 @@
+format = 1
+name = "bayesian_x"
+libxc = "gga_x_bayesian"
+id = 125
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevLett.95.216401"]
+checked = "libxc"
+[params.arrays]
+theta = ["1.0008", "0.1926", "1.8962"]
+[define]
+F = "poly((s / (1 + s))^2, theta)"
+[result]
+enhancement = "F"

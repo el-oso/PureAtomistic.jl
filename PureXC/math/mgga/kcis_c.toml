@@ -1,0 +1,55 @@
+format = 1
+name = "kcis_c"
+libxc = "mgga_c_kcis"
+id = 562
+frame = "general"
+use = ["lda_c_pw"]
+[source]
+doi = ["10.1002/(SICI)1097-461X(1998)69:4<581::AID-QUA16>3.0.CO;2-2", "10.1007/978-1-4615-4715-0_28", "10.1063/1.1390178", "10.1002/(SICI)1097-461X(1999)75:4/5<889::AID-QUA54>3.0.CO;2-8", "10.1063/1.1521432"]
+checked = "libxc"
+[constants]
+gap0 = "0.23878"
+[params]
+beta = "0.066725"
+g1 = "0.04953"
+g2 = "1.07924"
+g3 = "0.07928"
+r1 = "0.7"
+r2 = "1.5"
+r3 = "2.59"
+[params.arrays]
+gseries = ["-0.02504", "0.007026", "-0.001268", "0.0001136", "-0.000003841"]
+[spin]
+r_s = "cbrt(3 / (4 * pi * n_s))"
+g_s = "tau_w_s / n_s"
+tsq_s = "cbrt(2) * x_s^2 / (32 * r_s)"
+e0_s = "lda_c_pw(r_s, 0)"
+e1_s = "lda_c_pw(r_s, 1)"
+h1_s = "e1_s / (1 + beta * log1p(tsq_s / (cbrt(2) * abs(e1_s))))"
+d1_s = "g1 * r_s^(3//2) / (1 + sqrt(r_s) * (g2 + g3 * sqrt(r_s) + g1 * r_s))"
+d2_s = "r_s^3 * poly(r_s, gseries)"
+gp_s = "gap0 / r_s^2"
+den_s = "2 * (gp_s * d1_s - e0_s^2)"
+c2_s = "(2 * e0_s * d1_s - gp_s * d2_s) / den_s"
+c3_s = "(e0_s * d2_s - 2 * d1_s^2) / den_s"
+c1_s = "-gp_s * c3_s"
+pol_s = "(h1_s + r1 * c1_s * g_s) / (1 + r2 * c2_s * g_s + r3 * c3_s * g_s^2)"
+[define]
+g = "tau_w / n"
+tsq = "cbrt(2) * x^2 / (32 * rs)"
+e0 = "lda_c_pw(rs, 0)"
+e1 = "lda_c_pw(rs, 1)"
+h0 = "e0 / (1 + beta * log1p(tsq / abs(e0)))"
+h1 = "e1 / (1 + beta * log1p(tsq / (cbrt(2) * abs(e1))))"
+d1 = "g1 * rs^(3//2) / (1 + sqrt(rs) * (g2 + g3 * sqrt(rs) + g1 * rs))"
+d2 = "rs^3 * poly(rs, gseries)"
+gp = "gap0 / rs^2"
+den = "2 * (gp * d1 - e0^2)"
+c2 = "(2 * e0 * d1 - gp * d2) / den"
+c3 = "(e0 * d2 - 2 * d1^2) / den"
+c1 = "-gp * c3"
+unp = "(h0 + c1 * g) / (1 + c2 * g + c3 * g^2)"
+pol = "(h1 + r1 * c1 * g) / (1 + r2 * c2 * g + r3 * c3 * g^2)"
+fz = "((1 + zeta)^(4//3) + (1 - zeta)^(4//3) - 2) / (2^(4//3) - 2)"
+[result]
+energy_per_volume = "n * (unp + fz * (pol - unp)) - z_a * n_a * pol_a - z_b * n_b * pol_b"

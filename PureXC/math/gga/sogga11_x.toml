@@ -1,0 +1,29 @@
+format = 1
+name = "sogga11_x"
+libxc = "gga_x_sogga11"
+id = 151
+frame = "gga_x"
+[source]
+doi = ["10.1021/jz200616w"]
+checked = "libxc"
+[params]
+kappa = "0.552"
+mu = "10//81"
+hf = "0"
+[params.arrays]
+ca = ["0.50000", "-2.95535", "15.7974", "-91.1804", "96.2030", "0.18683"]
+cb = ["0.50000", "3.50743", "-12.9523", "49.7870", "-33.2545", "-11.1396"]
+[define]
+y = "mu * s^2 / kappa"
+[result]
+enhancement = "poly(y / (1 + y), ca) + poly(-expm1(-y), cb)"
+[exact_exchange]
+alpha = "hf"
+[variant.sogga11_x_x]
+libxc = "hyb_gga_x_sogga11_x"
+id = 426
+doi = ["10.1063/1.3663871"]
+checked = "libxc"
+hf = "0.4015"
+ca = ["0.29925", "3.21638", "-3.55605", "7.65852", "-11.2830", "5.25813"]
+cb = ["0.29925", "-2.88595", "3.23617", "-2.45393", "-3.75495", "3.96613"]

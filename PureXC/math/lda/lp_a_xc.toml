@@ -1,0 +1,20 @@
+format = 1
+name = "lp_a_xc"
+libxc = "lda_xc_lp_a"
+id = 547
+frame = "lda_c"
+[source]
+doi = ["10.1103/PhysRevA.42.193"]
+checked = "libxc"
+[constants]
+rf = "cbrt(3 / (4 * pi))"
+[params]
+a = "-0.8626"
+b = "0"
+[result]
+energy_per_particle = "a * (1 - zeta^2) / (b + rs / rf)"
+[variant.lp_b_xc]
+libxc = "lda_xc_lp_b"
+id = 548
+a = "-0.906"
+b = "2.1987e-2"

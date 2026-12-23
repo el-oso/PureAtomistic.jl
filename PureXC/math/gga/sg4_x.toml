@@ -1,0 +1,21 @@
+format = 1
+name = "sg4_x"
+libxc = "gga_x_sg4"
+id = 533
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.93.045126"]
+checked = "libxc"
+[params]
+mu_total = "0.26"
+mu1 = "0.042"
+nu = "-0.195"
+kappa_total = "0.804"
+[define]
+mu2 = "mu_total - mu1"
+k2 = "-mu2^2 / nu"
+k1 = "kappa_total - k2"
+w = "mu1 * s^2 / k1"
+F = "1 + k1 + k2 - k1 / poly(w, 1, 1, 1, 1, 1) - k2 / (1 + mu2 * s^2 / k2)"
+[result]
+enhancement = "F"

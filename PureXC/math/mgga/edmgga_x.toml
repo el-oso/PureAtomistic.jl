@@ -1,0 +1,26 @@
+format = 1
+name = "edmgga_x"
+libxc = "mgga_x_edmgga"
+id = 686
+frame = "general"
+[source]
+doi = ["10.1063/1.1388047"]
+checked = "libxc"
+[constants]
+b = "(2 * pi / 9) * sqrt(6//5)"
+c1 = "cbrt(4 * pi^2 / 3) / 3"
+c2 = "1 - c1"
+kap = "0.09834"
+[params]
+mu = "0.21"
+a = "0.704"
+[define]
+c3 = "c2 * sqrt(2 * a) / (2 * b)"
+c4 = "(c3^2 - kap * mu) / c3^3"
+Fup = "c1 + c2 * X_a / (1 + c3 * sqrt(X_a) * asinh(c4 * (X_a - 1)))"
+Fdn = "c1 + c2 * X_b / (1 + c3 * sqrt(X_b) * asinh(c4 * (X_b - 1)))"
+[spin]
+Q_s = "1 - (tau_s - tau_w_s - lapl_s / 4) / tau_tf_s"
+X_s = "exp(asinh(a * Q_s))"
+[result]
+energy_per_volume = "ex_a * Fup + ex_b * Fdn"

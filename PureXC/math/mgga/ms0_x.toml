@@ -1,0 +1,57 @@
+format = 1
+name = "ms0_x"
+libxc = "mgga_x_ms0"
+id = 221
+frame = "mgga_x"
+[source]
+doi = ["10.1063/1.4742312"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+[params]
+kappa = "0.29"
+c = "0.28771"
+b = "1.0"
+a0 = "0"
+[define]
+F1 = "1 + kappa - kappa^2 / (kappa + mu * s^2)"
+F0 = "1 + kappa - kappa^2 / (kappa + mu * s^2 + c)"
+f = "(1 - alpha^2)^3 / (1 + alpha^3 + b * alpha^6)"
+F = "F1 + f * (F0 - F1)"
+[result]
+enhancement = "(1 - a0) * F"
+[exact_exchange]
+alpha = "a0"
+[variant.ms1_x]
+libxc = "mgga_x_ms1"
+id = 222
+doi = ["10.1063/1.4789414"]
+checked = "libxc"
+kappa = "0.404"
+c = "0.18150"
+b = "1.0"
+[variant.ms2_x]
+libxc = "mgga_x_ms2"
+id = 223
+doi = ["10.1063/1.4789414"]
+checked = "libxc"
+kappa = "0.504"
+c = "0.14601"
+b = "4.0"
+[variant.ms2h_x]
+libxc = "hyb_mgga_x_ms2h"
+id = 224
+doi = ["10.1063/1.4789414"]
+checked = "libxc"
+kappa = "0.504"
+c = "0.14601"
+b = "4.0"
+a0 = "0.09"
+[variant.ms2_rev_x]
+libxc = "mgga_x_ms2_rev"
+id = 228
+doi = ["10.1063/1.4789414", "10.1103/PhysRevB.99.041119"]
+checked = "libxc"
+kappa = "0.504"
+c = "0.14607"
+b = "4.0"

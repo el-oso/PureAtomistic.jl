@@ -1,0 +1,58 @@
+format = 1
+name = "scan_x"
+libxc = "mgga_x_scan"
+id = 263
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevLett.115.036402"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+b2 = "sqrt(5913//405000)"
+b1 = "(511//13500) / (2 * b2)"
+b3 = "1//2"
+a1 = "4.9479"
+h0x = "1.174"
+[params]
+c1x = "0.667"
+c2x = "0.8"
+dx = "1.24"
+k1 = "0.065"
+a0 = "0"
+[define]
+p = "s^2"
+b4 = "mu^2 / k1 - 1606//18225 - b1^2"
+x = "mu * p + b4 * p^2 * exp(-b4 * p / mu) + (b1 * p + b2 * (1 - alpha) * exp(-b3 * (1 - alpha)^2))^2"
+h1x = "1 + k1 - k1^2 / (k1 + x)"
+lo = "min(alpha, 999//1000)"
+hi = "max(alpha, 1001//1000)"
+f = "ifelse(alpha < 1, exp(-c1x * lo / (1 - lo)), -dx * exp(c2x / (1 - hi)))"
+gx = "1 - exp(-a1 / sqrt(s))"
+F = "(h1x + f * (h0x - h1x)) * gx"
+[result]
+enhancement = "(1 - a0) * F"
+[exact_exchange]
+alpha = "a0"
+[variant.scan0_x]
+libxc = "hyb_mgga_x_scan0"
+id = 264
+doi = ["10.1063/1.4940734"]
+checked = "libxc"
+a0 = "0.25"
+[variant.revscan_x]
+libxc = "mgga_x_revscan"
+id = 581
+doi = ["10.1021/acs.jctc.8b00072"]
+checked = "libxc"
+c1x = "0.607"
+c2x = "0.7"
+dx = "1.37"
+[variant.revscan0_x]
+libxc = "hyb_mgga_x_revscan0"
+id = 583
+doi = ["10.1021/acs.jctc.8b00072"]
+checked = "libxc"
+c1x = "0.607"
+c2x = "0.7"
+dx = "1.37"
+a0 = "0.25"

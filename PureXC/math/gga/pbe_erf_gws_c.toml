@@ -1,0 +1,25 @@
+format = 1
+name = "pbe_erf_gws_c"
+libxc = "gga_c_pbe_erf_gws"
+id = 657
+frame = "gga_c"
+use = ["lda_c_pw"]
+external = ["omega"]
+[source]
+doi = ["10.1039/B509242F", "10.1016/j.chemphys.2006.05.020"]
+checked = "libxc"
+[params]
+beta = "0.06672455060314922"
+gamma = "0.031090690869654895034"
+alpha_c = "2.78"
+omega = "0.5"
+[component.sr]
+of = "pw_erf_c"
+omega = "omega"
+[define]
+beta_sr = "beta * (sr / lda_c_pw)^alpha_c"
+g3 = "(((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2)^3"
+A = "beta_sr / (gamma * expm1(-sr / (gamma * g3)))"
+H = "gamma * g3 * log1p(beta_sr / gamma * t^2 * (1 + A * t^2) / (1 + A * t^2 + A^2 * t^4))"
+[result]
+energy_per_particle = "sr + H"

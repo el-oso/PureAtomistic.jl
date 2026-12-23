@@ -1,0 +1,17 @@
+format = 1
+name = "hpbeint_xc"
+libxc = "hyb_gga_xc_hpbeint"
+id = 472
+frame = "mix"
+use = ["pbeint_x", "pbeint_c"]
+external = ["a0"]
+[source]
+doi = ["10.1002/qua.24042"]
+checked = "libxc"
+[params]
+a0 = "1//6"
+[result.weights]
+pbeint_x = "1 - a0"
+pbeint_c = "1"
+[exact_exchange]
+alpha = "a0"

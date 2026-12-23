@@ -1,0 +1,24 @@
+format = 1
+name = "airy_x"
+libxc = "gga_x_airy"
+id = 192
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.80.035125"]
+checked = "libxc"
+[params]
+a1 = "0.041106"
+a2 = "2.626712"
+a3 = "0.092070"
+a4 = "0.657946"
+a5 = "133.983631"
+a6 = "3.217063"
+a7 = "136.707378"
+a8 = "3.223476"
+a9 = "2.675484"
+a10 = "3.473804"
+[define]
+Fgrad = "a1 * s^a2 / (1 + a3 * s^a2)^a4"
+Fslow = "(1 - a5 * s^a6 + a7 * s^a8) / (1 + a9 * s^a10)"
+[result]
+enhancement = "Fgrad + Fslow"

@@ -1,0 +1,24 @@
+format = 1
+name = "tpssloc_c"
+libxc = "mgga_c_tpssloc"
+id = 247
+frame = "general"
+use = ["pbeloc_c"]
+[source]
+doi = ["10.1103/PhysRevB.86.035130"]
+checked = "libxc"
+[params]
+c0 = "0.35"
+c1 = "0.87"
+c2 = "0.50"
+c3 = "2.26"
+d = "4.5"
+[define]
+z = "min(tau_w / tau, 1)"
+xi2 = "((1 - zeta)^2 * sigma_a + (1 + zeta)^2 * sigma_b - 2 * (1 - zeta^2) * sigma_ab) / (4 * (3 * pi^2)^(2//3) * n^(8//3))"
+C = "poly(zeta^2, c0, c1, c2, c3) / (1 + xi2 * ((1 + zeta)^(-4//3) + (1 - zeta)^(-4//3)) / 2)^4"
+e_a = "max(pbeloc_c_a, n_a * pbeloc_c)"
+e_b = "max(pbeloc_c_b, n_b * pbeloc_c)"
+e_pkzb = "pbeloc_c * (1 + C * z^2) - (1 + C) * z^2 * (e_a + e_b) / n"
+[result]
+energy_per_particle = "e_pkzb * (1 + d * e_pkzb * z^3)"

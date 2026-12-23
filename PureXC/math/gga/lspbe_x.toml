@@ -1,0 +1,17 @@
+format = 1
+name = "lspbe_x"
+libxc = "gga_x_lspbe"
+id = 168
+frame = "gga_x"
+[source]
+doi = ["10.1016/j.cplett.2016.03.028"]
+checked = "libxc"
+[params]
+kappa = "0.804"
+mu = "0.2195149727645171"
+a = "0.00145165"
+[define]
+mu_total = "mu + a * (1 + kappa)"
+F = "1 + kappa * (1 - kappa / (kappa + mu_total * s^2)) + (1 + kappa) * expm1(-a * s^2)"
+[result]
+enhancement = "F"

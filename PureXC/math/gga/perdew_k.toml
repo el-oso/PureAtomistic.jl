@@ -1,0 +1,16 @@
+format = 1
+name = "perdew_k"
+libxc = "gga_k_perdew"
+id = 517
+frame = "gga_k"
+[source]
+doi = ["10.1016/0375-9601(92)91058-Y"]
+checked = "libxc"
+[params]
+a1 = "88.3960"
+a2 = "16.3683"
+b1 = "88.2108"
+[define]
+F = "(1 + a1 * s^2 + a2 * s^4) / (1 + b1 * s^2)"
+[result]
+enhancement = "F"

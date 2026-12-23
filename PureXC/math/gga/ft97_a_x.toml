@@ -1,0 +1,14 @@
+format = 1
+name = "ft97_a_x"
+libxc = "gga_x_ft97_a"
+id = 114
+frame = "gga_x"
+[source]
+doi = ["10.1080/002689797170950"]
+checked = "libxc"
+[constants]
+Cx = "(3//4) * cbrt(6 / pi)"
+[params]
+b0 = "0.00293"
+[result]
+enhancement = "1 + b0 * x_s^2 / (Cx * sqrt(1 + 9 * (b0 * x_s * asinh(x_s^2))^2))"

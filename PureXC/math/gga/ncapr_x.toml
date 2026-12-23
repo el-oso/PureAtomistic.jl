@@ -1,0 +1,18 @@
+format = 1
+name = "ncapr_x"
+libxc = "gga_x_ncapr"
+id = 324
+frame = "gga_x"
+[source]
+doi = ["10.1063/5.0096678"]
+checked = "libxc"
+[params]
+mu = "0.2195149727645171"
+al = "0.3431510377915187"
+be = "0.017982946634292535"
+ze = "0.5"
+[define]
+g = "tanh(s) * asinh(s)"
+tail = "(1 - ze) * s * log1p(s) + ze * s"
+[result]
+enhancement = "1 + mu * g * (1 + al * tail) / (1 + be * g)"

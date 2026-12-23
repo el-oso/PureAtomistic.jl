@@ -1,0 +1,39 @@
+format = 1
+name = "hl_c"
+libxc = "lda_c_hl"
+id = 4
+frame = "lda_c"
+[source]
+doi = ["10.1088/0022-3719/4/14/022"]
+checked = "libxc"
+[params]
+rP = "21.0"
+rF = "21.0"
+cP = "0.0225"
+cF = "0.0225"
+[define]
+xP = "rs / rP"
+xF = "rs / rF"
+eP = "-cP * ((1 + xP^3) * log1p(1 / xP) + xP / 2 - xP^2 - 1//3)"
+eF = "-cF * ((1 + xF^3) * log1p(1 / xF) + xF / 2 - xF^2 - 1//3)"
+f = "((1 + zeta)^(4//3) + (1 - zeta)^(4//3) - 2) / (2^(4//3) - 2)"
+[result]
+energy_per_particle = "eP + (eF - eP) * f"
+[variant.gl_c]
+libxc = "lda_c_gl"
+id = 5
+rP = "11.4"
+rF = "15.9"
+cP = "0.0333"
+cF = "0.0203"
+doi = ["10.1103/PhysRevB.13.4274"]
+checked = "libxc"
+[variant.vbh_c]
+libxc = "lda_c_vbh"
+id = 17
+rP = "30.0"
+rF = "75.0"
+cP = "0.0252"
+cF = "0.0127"
+doi = ["10.1088/0022-3719/5/13/012"]
+checked = "libxc"

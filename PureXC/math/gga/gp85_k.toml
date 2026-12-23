@@ -1,0 +1,15 @@
+format = 1
+name = "gp85_k"
+libxc = "gga_k_gp85"
+id = 510
+frame = "gga_k"
+external = ["electrons"]
+[source]
+doi = ["10.1063/1.448229"]
+checked = "libxc"
+[params]
+electrons = "1"
+[define]
+gamma_n = "cbrt(6 * pi^2) * pi^2 / 4 * (1 - 1 / electrons) * (1 + 1 / electrons + 6 / electrons^2)"
+[result]
+enhancement = "gamma_n + 5//3 * s^2"

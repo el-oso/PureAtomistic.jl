@@ -1,0 +1,23 @@
+format = 1
+name = "b94_hyb_xc"
+libxc = "hyb_mgga_xc_b94_hyb"
+id = 398
+frame = "mix"
+use = ["br89_1_x"]
+external = ["a0", "c_ss", "c_os"]
+[source]
+doi = ["10.1002/qua.560520855"]
+checked = "libxc"
+[params]
+a0 = "0.154"
+c_ss = "0.88"
+c_os = "0.66"
+[component.dyn]
+of = "b94_c"
+c_ss = "c_ss"
+c_os = "c_os"
+[result.weights]
+br89_1_x = "1 - a0"
+dyn = "1"
+[exact_exchange]
+alpha = "a0"

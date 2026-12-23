@@ -1,0 +1,15 @@
+format = 1
+name = "revscanl_x"
+libxc = "mgga_x_revscanl"
+id = 701
+frame = "general"
+use = ["pc07_opt_k"]
+[source]
+doi = ["10.1103/PhysRevA.96.052512", "10.1103/PhysRevB.98.115161", "10.1021/acs.jctc.8b00072"]
+checked = "libxc"
+[component.orbital]
+of = "revscan_x"
+tau_a = "pc07_opt_k_a"
+tau_b = "pc07_opt_k_b"
+[result]
+energy_per_particle = "orbital"

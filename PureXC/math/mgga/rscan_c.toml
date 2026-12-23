@@ -1,0 +1,35 @@
+format = 1
+name = "rscan_c"
+libxc = "mgga_c_rscan"
+id = 494
+frame = "general"
+use = ["scan_e0_c"]
+[source]
+doi = ["10.1063/1.5094646"]
+checked = "libxc"
+[constants]
+b1c = "0.0285764"
+b2c = "0.0889"
+b3c = "0.125541"
+chi = "0.12802585262625815"
+Gz = "2.363"
+[params]
+c2c = "1.5"
+dc = "0.7"
+taur = "0.0001"
+alphar = "0.001"
+[params.arrays]
+cf = ["1", "-0.64", "-0.4352", "-1.535685604549", "3.061560252175", "-1.915710236206", "0.516884468372", "-0.051848879792"]
+[define]
+ds = "((1 + zeta)^(5//3) + (1 - zeta)^(5//3)) / 2"
+al = "(tau - tau_w) / (ds * (tau_tf + taur))"
+ar = "al^3 / (al^2 + alphar)"
+f = "ifelse(ar <= 5//2, poly(min(ar, 5//2), cf), -dc * exp(c2c / (1 - max(ar, 5//2))))"
+e0lda = "-b1c / (1 + b2c * sqrt(rs) + b3c * rs)"
+Gc = "(1 - Gz * (((1 + zeta)^(4//3) + (1 - zeta)^(4//3)) / 2 - 1)) * (1 - zeta^12)"
+w0 = "expm1(-e0lda / b1c)"
+ginf = "1 / (1 + 4 * chi * s^2)^(1//4)"
+H0 = "b1c * log(1 + w0 * (1 - ginf))"
+e0 = "(e0lda + H0) * Gc"
+[result]
+energy_per_particle = "scan_e0_c + f * (e0 - scan_e0_c)"

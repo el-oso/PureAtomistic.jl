@@ -1,0 +1,34 @@
+format = 1
+name = "tau_hcth_c"
+libxc = "gga_c_tau_hcth"
+id = 281
+frame = "general"
+use = ["lda_c_pw"]
+[source]
+doi = ["10.1063/1.1476309"]
+checked = "libxc"
+[params]
+g_par = "0.2"
+g_opp = "0.006"
+[params.arrays]
+c_par = ["0.41385", "-0.9086", "-0.0549", "1.7480", "0"]
+c_opp = ["0.65262", "6.3638", "-14.080", "-3.3755", "0"]
+[spin]
+epar_s = "lda_c_pw_s * poly(g_par * x_s^2 / (1 + g_par * x_s^2), c_par)"
+[define]
+xav2 = "(x_a^2 + x_b^2) / 2"
+eopp = "n * lda_c_pw - lda_c_pw_a - lda_c_pw_b"
+[result]
+energy_per_volume = "epar_a + epar_b + eopp * poly(g_opp * xav2 / (1 + g_opp * xav2), c_opp)"
+[variant.bmk_c]
+libxc = "gga_c_bmk"
+id = 280
+doi = ["10.1063/1.1774975"]
+checked = "libxc"
+c_par = ["-2.19098", "23.8939", "-44.3303", "22.5982", "0"]
+c_opp = ["1.22334", "-3.4631", "10.0731", "-11.1974", "0"]
+[variant.hyb_tau_hcth_c]
+libxc = "gga_c_hyb_tau_hcth"
+id = 283
+c_par = ["0.18600", "3.9782", "-7.0694", "3.4747", "0"]
+c_opp = ["0.80490", "3.8388", "-13.547", "3.9133", "0"]

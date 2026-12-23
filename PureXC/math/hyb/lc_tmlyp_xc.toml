@@ -1,0 +1,23 @@
+format = 1
+name = "lc_tmlyp_xc"
+libxc = "hyb_mgga_xc_lc_tmlyp"
+id = 720
+frame = "mix"
+use = ["lyp_c"]
+external = ["omega"]
+[source]
+doi = ["10.1016/j.cplett.2018.10.007"]
+checked = "libxc"
+[params]
+omega = "0.28"
+[component.sr]
+of = "pjs18_x"
+omega = "omega"
+[result.weights]
+sr = "1"
+lyp_c = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"

@@ -1,0 +1,13 @@
+format = 1
+name = "vwn_1_c"
+libxc = "lda_c_vwn_1"
+id = 28
+frame = "lda_c"
+use = ["lda_c_vwn"]
+[source]
+doi = ["10.1139/p80-159"]
+checked = "libxc"
+[define]
+f = "((1 + zeta)^(4//3) + (1 - zeta)^(4//3) - 2) / (2^(4//3) - 2)"
+[result]
+energy_per_particle = "(1 - f) * lda_c_vwn(rs, 0) + f * lda_c_vwn(rs, 1)"

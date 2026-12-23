@@ -1,0 +1,22 @@
+format = 1
+name = "dldf_x"
+libxc = "hyb_mgga_x_dldf"
+id = 36
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevLett.103.263201"]
+checked = "libxc"
+[params]
+kappa = "4.8827323"
+mu = "0.3511128"
+ax = "0.6144129"
+[params.arrays]
+aw = ["1", "-0.1637571", "-0.1880028", "-0.4490609", "-0.0082359"]
+[define]
+r = "alpha + 5 * s^2 / 3"
+w = "(1 - r) / (1 + r)"
+Fgrad = "1 + kappa * (1 - kappa / (kappa + mu * s^2))"
+[result]
+enhancement = "(1 - ax) * Fgrad * poly(w, aw)"
+[exact_exchange]
+alpha = "ax"

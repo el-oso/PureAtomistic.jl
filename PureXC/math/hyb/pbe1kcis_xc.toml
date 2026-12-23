@@ -1,0 +1,16 @@
+format = 1
+name = "pbe1kcis_xc"
+libxc = "hyb_mgga_xc_pbe1kcis"
+id = 568
+frame = "mix"
+use = ["pbe_x", "kcis_c"]
+[source]
+doi = ["10.1021/ct049851d"]
+checked = "libxc"
+[params]
+a0 = "0.22"
+[result.weights]
+pbe_x = "1 - a0"
+kcis_c = "1"
+[exact_exchange]
+alpha = "a0"

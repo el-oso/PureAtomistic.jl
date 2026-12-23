@@ -1,0 +1,16 @@
+format = 1
+name = "vcml_rvv10_xc"
+libxc = "mgga_xc_vcml_rvv10"
+id = 652
+frame = "mix"
+use = ["vcml_x", "regtpss_c"]
+[source]
+doi = ["10.1002/jcc.26872"]
+checked = "libxc"
+[result.weights]
+vcml_x = "1"
+regtpss_c = "1"
+[nonlocal]
+kind = "rvv10"
+b = "15.35"
+C = "0.0093"

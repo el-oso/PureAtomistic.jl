@@ -1,0 +1,14 @@
+format = 1
+name = "g96_x"
+libxc = "gga_x_g96"
+id = 107
+frame = "gga_x"
+[source]
+doi = ["10.1080/002689796173813"]
+checked = "libxc"
+[constants]
+Ax = "(3//4) * cbrt(6 / pi)"
+[params]
+b = "1//137"
+[result]
+enhancement = "1 + (b / Ax) * x_s^(3//2)"

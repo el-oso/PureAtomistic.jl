@@ -1,0 +1,23 @@
+format = 1
+name = "tpssh_xc"
+libxc = "hyb_mgga_xc_tpssh"
+id = 457
+frame = "mix"
+use = ["tpss_x", "tpss_c"]
+external = ["a0"]
+[source]
+doi = ["10.1063/1.1626543"]
+checked = "libxc"
+[params]
+a0 = "0.10"
+[result.weights]
+tpss_x = "1 - a0"
+tpss_c = "1"
+[exact_exchange]
+alpha = "a0"
+[variant.tpss0_xc]
+libxc = "hyb_mgga_xc_tpss0"
+id = 396
+doi = ["10.1021/jp050036j"]
+checked = "libxc"
+a0 = "0.25"

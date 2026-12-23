@@ -1,0 +1,23 @@
+format = 1
+name = "lc_pbeop_xc"
+libxc = "hyb_gga_xc_lc_pbeop"
+id = 637
+frame = "mix"
+use = ["op_pbe_c"]
+external = ["omega"]
+[source]
+doi = ["10.1063/1.1688752"]
+checked = "libxc"
+[params]
+omega = "0.33"
+[component.pbe_sr]
+of = "ityh_pbe_x"
+omega = "omega"
+[result.weights]
+pbe_sr = "1"
+op_pbe_c = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"

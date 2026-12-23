@@ -1,0 +1,18 @@
+format = 1
+name = "js17_2d_x"
+libxc = "mgga_x_2d_js17"
+id = 609
+frame = "mgga_x"
+dimension = 2
+[source]
+doi = ["10.1021/acs.jpca.7b03686"]
+checked = "libxc"
+[params]
+lam = "0.74"
+beta = "30.0"
+[define]
+p = "(2 * lam - 1)^2 * s^2"
+f = "(1 + 90 * p + beta * p^2)^(1//15)"
+R = "1 + 128 * p / 21 + (3 * (lam^2 - lam + 1//2) * (y_s - 4 * pi) - y_s) / (4 * pi)"
+[result]
+enhancement = "1 / f + 2 * R / (5 * f^3)"

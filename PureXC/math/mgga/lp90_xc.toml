@@ -1,0 +1,16 @@
+format = 1
+name = "lp90_xc"
+libxc = "mgga_xc_lp90"
+id = 564
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevA.42.193"]
+checked = "libxc"
+[params]
+c0 = "0.80569"
+d0 = "0.0030124"
+k = "0.0040743"
+[define]
+tw = "(sigma / n - lapl) / 8"
+[result]
+energy_per_particle = "-(c0 + d0 * tw / n^(5//3)) / (1 / cbrt(n) + k)"

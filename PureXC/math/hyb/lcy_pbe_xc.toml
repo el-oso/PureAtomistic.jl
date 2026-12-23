@@ -1,0 +1,22 @@
+format = 1
+name = "lcy_pbe_xc"
+libxc = "hyb_gga_xc_lcy_pbe"
+id = 467
+frame = "mix"
+use = ["pbe_c"]
+[source]
+doi = ["10.1021/ct300006h", "10.1021/ct301112m"]
+checked = "libxc"
+[params]
+omega = "0.75"
+[component.short]
+of = "sfat_pbe_x"
+omega = "omega"
+[result.weights]
+short = "1"
+pbe_c = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "yukawa"

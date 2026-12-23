@@ -1,0 +1,30 @@
+format = 1
+name = "lypr_c"
+libxc = "gga_c_lypr"
+id = 624
+frame = "general"
+external = ["omega"]
+[source]
+doi = ["10.1021/acs.jpclett.0c03621"]
+checked = "libxc"
+[constants]
+CF = "(3//10) * cbrt(3 * pi^2)^2"
+[params]
+a = "0.04918"
+b = "0.132"
+c = "0.2533"
+d = "0.349"
+m1 = "35//229"
+m2 = "200//229"
+omega = "0.33"
+[define]
+r = "1 / cbrt(n)"
+delta = "c * r + d * r / (1 + d * r)"
+W = "b * exp(-c * r) / ((1 + d * r) * n^(11//3))"
+P = "2^(11//3) * CF * (n_a^(8//3) + n_b^(8//3)) + (47 - 7 * delta) / 18 * sigma - (5//2 - delta / 18) * (sigma_a + sigma_b) - (delta - 11) / 9 * (n_a * sigma_a + n_b * sigma_b) / n"
+G1 = "n_a * n_b * P - (2//3) * n^2 * sigma + ((2//3) * n^2 - n_a^2) * sigma_b + ((2//3) * n^2 - n_b^2) * sigma_a"
+G2 = "n_a * n_b * ((7//3) * sigma_ab + (1 + n_a / (3 * n)) * sigma_a + (1 + n_b / (3 * n)) * sigma_b)"
+eta = "-2 / (3 * sqrt(pi)) * m2 * omega * exp(-(m2 * omega * r)^2)"
+E0 = "4 * n_a * n_b / (n * (1 + d * r))"
+[result]
+energy_per_volume = "-a * (erfc(m1 * omega * r) * E0 + erfc(m2 * omega * r) * W * G1 + eta * r * W * G2)"

@@ -1,0 +1,16 @@
+format = 1
+name = "lp96_c"
+libxc = "lda_c_lp96"
+id = 289
+frame = "lda_c"
+[source]
+doi = ["10.1103/PhysRevA.53.2211", "10.1016/S0166-1280(99)00410-8"]
+checked = "libxc"
+[params]
+c0 = "-0.0603"
+c1 = "0.0175"
+c2 = "-0.00053"
+[define]
+ell = "cbrt(4 * pi / 3) * rs"
+[result]
+energy_per_particle = "poly(ell, c0, c1, c2)"

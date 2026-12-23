@@ -1,0 +1,13 @@
+format = 1
+name = "fr_b88_k"
+libxc = "gga_k_fr_b88"
+id = 514
+frame = "gga_k"
+[source]
+doi = ["10.1016/0009-2614(94)01321-L"]
+checked = "libxc"
+[params]
+b = "0.004596"
+c = "0.02774"
+[result]
+enhancement = "1 + b * x_s^2 / (1 + c * x_s * asinh(x_s))"

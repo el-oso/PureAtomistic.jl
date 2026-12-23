@@ -1,0 +1,21 @@
+format = 1
+name = "pbetrans_x"
+libxc = "gga_x_pbetrans"
+id = 291
+frame = "gga_x"
+[source]
+doi = ["10.1080/00268976.2015.1132788"]
+checked = "libxc"
+[constants]
+a = "2 * cbrt(3 * pi^2)"
+[params]
+kappa_small = "1.227"
+kappa_large = "0.814"
+mu = "0.219"
+b = "3"
+[define]
+g = "1 / (1 + exp(-a * (s - b)))"
+kappa = "(1 - g) * kappa_small + g * kappa_large"
+F = "1 + kappa * (1 - kappa / (kappa + mu * s^2))"
+[result]
+enhancement = "F"

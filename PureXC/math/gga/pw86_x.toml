@@ -1,0 +1,22 @@
+format = 1
+name = "pw86_x"
+libxc = "gga_x_pw86"
+id = 108
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.33.8800"]
+checked = "libxc"
+[params]
+a = "1.296"
+b = "14"
+c = "0.2"
+[result]
+enhancement = "(1 + a * s^2 + b * s^4 + c * s^6)^(1//15)"
+[variant.rpw86_x]
+libxc = "gga_x_rpw86"
+id = 144
+a = "15 * (617//5000)"
+b = "17.33"
+c = "0.163"
+doi = ["10.1021/ct900365q"]
+checked = "libxc"

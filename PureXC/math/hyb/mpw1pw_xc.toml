@@ -1,0 +1,17 @@
+format = 1
+name = "mpw1pw_xc"
+libxc = "hyb_gga_xc_mpw1pw"
+id = 418
+frame = "mix"
+use = ["mpw91_x", "pw91_c"]
+external = ["a0"]
+[source]
+doi = ["10.1063/1.475428"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+[result.weights]
+mpw91_x = "1 - a0"
+pw91_c = "1"
+[exact_exchange]
+alpha = "a0"

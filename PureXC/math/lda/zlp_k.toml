@@ -1,0 +1,18 @@
+format = 1
+name = "zlp_k"
+libxc = "lda_k_zlp"
+id = 550
+frame = "lda_c"
+[source]
+doi = ["10.1016/0009-2614(94)01321-L", "10.1103/PhysRevA.47.918"]
+checked = "libxc"
+[constants]
+rw = "cbrt(3 / (4 * pi))"
+[params]
+C = "3.2372"
+k = "0.00196"
+[define]
+g = "((1 + zeta)^(5//3) + (1 - zeta)^(5//3)) / 2"
+d = "k * rw / rs"
+[result]
+energy_per_particle = "C * rw / rs^2 * g * (1 - d * log1p(1 / d))"

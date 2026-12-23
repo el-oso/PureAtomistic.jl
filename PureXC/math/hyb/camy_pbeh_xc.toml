@@ -1,0 +1,26 @@
+format = 1
+name = "camy_pbeh_xc"
+libxc = "hyb_gga_xc_camy_pbeh"
+id = 682
+frame = "mix"
+use = ["pbe_x", "pbe_c"]
+external = ["hf_lr", "hf_sr_add", "omega"]
+[source]
+doi = ["10.1103/PhysRevMaterials.2.073803"]
+checked = "libxc"
+[params]
+hf_lr = "0.2"
+hf_sr_add = "0.8"
+omega = "0.7"
+[component.short]
+of = "sfat_x"
+omega = "omega"
+[result.weights]
+pbe_x = "1 - hf_lr"
+short = "-hf_sr_add"
+pbe_c = "1"
+[exact_exchange]
+alpha = "hf_lr"
+beta = "hf_sr_add"
+omega = "omega"
+kind = "yukawa"

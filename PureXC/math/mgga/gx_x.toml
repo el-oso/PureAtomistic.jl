@@ -1,0 +1,21 @@
+format = 1
+name = "gx_x"
+libxc = "mgga_x_gx"
+id = 575
+frame = "mgga_x"
+[source]
+doi = ["10.1063/1.4978409"]
+checked = "libxc"
+[constants]
+r0 = "(4//3) * cbrt(2 / pi) / ((3//4) * cbrt(6 / pi))"
+[params]
+c0 = "0.827411"
+c1 = "-0.643560"
+ainf = "0.852"
+[define]
+lo = "min(alpha, 1)"
+hi = "max(alpha, 1)"
+Flo = "r0 + (1 - r0) * lo * (c0 + c1 * lo) / (1 + (c0 + c1 - 1) * lo)"
+Fhi = "1 + (1 - ainf) * (1 - hi) / (1 + hi)"
+[result]
+enhancement = "ifelse(alpha < 1, Flo, Fhi)"

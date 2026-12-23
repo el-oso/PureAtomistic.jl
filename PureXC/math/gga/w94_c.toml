@@ -1,0 +1,15 @@
+format = 1
+name = "w94_c"
+libxc = "gga_c_w94"
+id = 561
+frame = "general"
+[source]
+doi = ["10.1016/0301-0104(93)E0444-Z"]
+checked = "libxc"
+[params]
+a = "-1"
+b = "11.8"
+c = "0.150670"
+d = "0.01102"
+[result]
+energy_per_particle = "a * sqrt(1 - abs(zeta)^(5//3)) / (b + c * x^(51//16) + d * x^2 / cbrt(n) + rs)"

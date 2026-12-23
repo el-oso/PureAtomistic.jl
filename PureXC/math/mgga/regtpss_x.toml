@@ -1,0 +1,17 @@
+format = 1
+name = "regtpss_x"
+libxc = "mgga_x_regtpss"
+id = 603
+frame = "mgga_x"
+use = ["revtpss_x"]
+[source]
+doi = ["10.1021/ct300269u"]
+checked = "libxc"
+[params]
+c = "3"
+d = "1.475"
+[define]
+f = "(1 - alpha)^3 / (1 + (d * alpha)^2)^(3//2)"
+F = "revtpss_x(s, alpha) + f * exp(-c * s^2) * (revtpss_x(s, 0) - revtpss_x(s, alpha))"
+[result]
+enhancement = "F"

@@ -1,0 +1,28 @@
+format = 1
+name = "edf1_xc"
+libxc = "gga_xc_edf1"
+id = 165
+frame = "mix"
+use = ["slater_x", "b88_x"]
+[source]
+doi = ["10.1016/S0009-2614(97)01282-7"]
+checked = "libxc"
+[params]
+cx = "1.030952"
+c1 = "10.4017"
+c2 = "-8.44793"
+[component.b88_mod]
+of = "b88_x"
+beta = "0.0035"
+gamma = "6"
+[component.lyp_mod]
+of = "lyp_c"
+a = "0.055"
+b = "0.158"
+c = "0.25"
+d = "0.3505"
+[result.weights]
+slater_x = "cx - c1 - c2"
+b88_mod = "c1"
+b88_x = "c2"
+lyp_mod = "1"

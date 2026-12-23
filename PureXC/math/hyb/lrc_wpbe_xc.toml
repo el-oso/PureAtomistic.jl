@@ -1,0 +1,65 @@
+format = 1
+name = "lrc_wpbe_xc"
+libxc = "hyb_gga_xc_lrc_wpbe"
+id = 473
+frame = "mix"
+use = ["pbe_c"]
+external = ["hf_lr", "hf_sr_add", "omega"]
+[source]
+doi = ["10.1063/1.3073302"]
+checked = "libxc"
+[params]
+hf_lr = "1"
+hf_sr_add = "-1"
+omega = "0.30"
+[component.short]
+of = "hjs_pbe_x"
+omega = "omega"
+[result.weights]
+short = "-hf_sr_add"
+pbe_c = "1"
+[exact_exchange]
+alpha = "hf_lr"
+beta = "hf_sr_add"
+omega = "omega"
+kind = "erf"
+[variant.lrc_wpbeh_xc]
+libxc = "hyb_gga_xc_lrc_wpbeh"
+id = 465
+hf_lr = "1.00"
+hf_sr_add = "-0.80"
+omega = "0.20"
+doi = ["10.1063/1.3073302"]
+checked = "libxc"
+[variant.lc_wpbe_whs_xc]
+libxc = "hyb_gga_xc_lc_wpbe_whs"
+id = 486
+hf_lr = "1.00"
+hf_sr_add = "-1.00"
+omega = "0.40"
+doi = ["10.1021/ct800530u", "10.1063/1.2921797"]
+checked = "libxc"
+[variant.lc_wpbeh_whs_xc]
+libxc = "hyb_gga_xc_lc_wpbeh_whs"
+id = 487
+hf_lr = "1.00"
+hf_sr_add = "-0.75"
+omega = "0.40"
+doi = ["10.1021/ct800530u", "10.1063/1.2921797"]
+checked = "libxc"
+[variant.lc_wpbe08_whs_xc]
+libxc = "hyb_gga_xc_lc_wpbe08_whs"
+id = 488
+hf_lr = "1.00"
+hf_sr_add = "-1.00"
+omega = "0.45"
+doi = ["10.1021/ct800530u", "10.1063/1.2921797"]
+checked = "libxc"
+[variant.whpbe0_xc]
+libxc = "hyb_gga_xc_whpbe0"
+id = 615
+hf_lr = "0.50"
+hf_sr_add = "-0.25"
+omega = "0.20"
+doi = ["10.1021/acs.jctc.9b00823"]
+checked = "libxc"

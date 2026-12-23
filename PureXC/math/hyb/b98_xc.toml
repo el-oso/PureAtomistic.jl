@@ -1,0 +1,33 @@
+format = 1
+name = "b98_xc"
+libxc = "hyb_mgga_xc_b98"
+id = 598
+frame = "general"
+use = ["lda_c_pw"]
+[source]
+doi = ["10.1063/1.476722"]
+checked = "libxc"
+[constants]
+ctf = "(3//10) * (6 * pi^2)^(2//3)"
+[params]
+a0 = "0.1985"
+g_ex = "0.11"
+g_par = "1.6"
+g_opp = "0.14"
+[params.arrays]
+c_ex = ["0.8085", "0.6682", "0.1420"]
+c_par = ["0.2606", "-0.9608", "0.9023"]
+c_opp = ["1.2033", "-2.2717", "0.9596"]
+[spin]
+curv_s = "1 - (y_s - x_s^2 / 8 - u_s / 4) / ctf"
+gex_s = "poly(g_ex * curv_s / sqrt(1 + g_ex^2 * curv_s^2), c_ex)"
+gpar_s = "poly(g_par * curv_s / sqrt(1 + g_par^2 * curv_s^2), c_par)"
+epar_s = "lda_c_pw_s * gpar_s * (1 - z_s)"
+[define]
+qav = "(curv_a + curv_b) / 2"
+eopp = "n * lda_c_pw - lda_c_pw_a - lda_c_pw_b"
+[result]
+spin_enhancement_x = "gex_s"
+energy_per_volume = "epar_a + epar_b + eopp * poly(g_opp * qav / sqrt(1 + g_opp^2 * qav^2), c_opp)"
+[exact_exchange]
+alpha = "a0"

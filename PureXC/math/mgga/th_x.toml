@@ -1,0 +1,14 @@
+format = 1
+name = "th_x"
+libxc = "mgga_x_th"
+id = 225
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevB.62.15527"]
+checked = "libxc"
+[constants]
+ctf = "(3//10) * (6 * pi^2)^(2//3)"
+[define]
+F = "ctf / y_s * (1 + 7 * z_s / 27)"
+[result]
+enhancement = "F"

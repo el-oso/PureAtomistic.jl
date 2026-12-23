@@ -1,0 +1,16 @@
+format = 1
+name = "pbe_2d_x"
+libxc = "gga_x_2d_pbe"
+id = 129
+frame = "gga_x"
+dimension = 2
+[source]
+doi = ["10.1021/ct4010728"]
+checked = "libxc"
+[params]
+kappa = "0.4604"
+mu = "0.354546875"
+[define]
+F = "1 + kappa * (1 - kappa / (kappa + mu * s^2))"
+[result]
+enhancement = "F"

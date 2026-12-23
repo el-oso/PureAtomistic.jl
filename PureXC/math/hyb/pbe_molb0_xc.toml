@@ -1,0 +1,21 @@
+format = 1
+name = "pbe_molb0_xc"
+libxc = "hyb_gga_xc_pbe_molb0"
+id = 276
+frame = "mix"
+use = ["pbe_mol_x"]
+external = ["a0"]
+[source]
+doi = ["10.1063/1.3691197"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+beta = "0.06288"
+[component.pbe_c_beta]
+of = "pbe_c"
+beta = "beta"
+[result.weights]
+pbe_mol_x = "1 - a0"
+pbe_c_beta = "1"
+[exact_exchange]
+alpha = "a0"

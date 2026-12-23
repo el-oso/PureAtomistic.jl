@@ -1,0 +1,17 @@
+format = 1
+name = "pbe38_xc"
+libxc = "hyb_gga_xc_pbe38"
+id = 393
+frame = "mix"
+use = ["pbe_x", "pbe_c"]
+external = ["a0"]
+[source]
+doi = ["10.1063/1.3382344"]
+checked = "libxc"
+[params]
+a0 = "3//8"
+[result.weights]
+pbe_x = "1 - a0"
+pbe_c = "1"
+[exact_exchange]
+alpha = "a0"

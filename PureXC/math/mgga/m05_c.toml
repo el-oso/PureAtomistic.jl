@@ -1,0 +1,33 @@
+format = 1
+name = "m05_c"
+libxc = "mgga_c_m05"
+id = 237
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1063/1.2126975"]
+checked = "libxc"
+[params]
+g_par = "0.06"
+g_opp = "0.0031"
+y_cut = "1e-10"
+[params.arrays]
+c_par = ["1.00000e0", "3.77344e0", "-26.04463e0", "30.69913e0", "-9.22695e0"]
+c_opp = ["1.00000e0", "3.78569e0", "-14.15261e0", "-7.46589e0", "17.94491e0"]
+[spin]
+v_s = "g_par * x_s^2 / (1 + g_par * x_s^2)"
+hole_s = "-(1 - z_s) * expm1(-4 * (y_s / y_cut)^2)"
+Epar_s = "lda_c_pw_mod_s * hole_s * poly(v_s, c_par)"
+[define]
+X2 = "x_a^2 + x_b^2"
+vopp = "g_opp * X2 / (1 + g_opp * X2)"
+Eopp = "(n * lda_c_pw_mod - lda_c_pw_mod_a - lda_c_pw_mod_b) * poly(vopp, c_opp)"
+[result]
+energy_per_volume = "Epar_a + Epar_b + Eopp"
+[variant.m05_2x_c]
+libxc = "mgga_c_m05_2x"
+id = 238
+c_par = ["1.00000e0", "-3.05430e0", "7.61854e0", "1.47665e0", "-11.92365e0"]
+c_opp = ["1.00000e0", "1.09297e0", "-3.79171e0", "2.82810e0", "-10.58909e0"]
+doi = ["10.1021/ct0502763"]
+checked = "libxc"

@@ -1,0 +1,17 @@
+format = 1
+name = "blyp35_xc"
+libxc = "hyb_gga_xc_blyp35"
+id = 499
+frame = "mix"
+use = ["b88_x", "lyp_c"]
+external = ["a0"]
+[source]
+doi = ["10.1021/ja9070859", "10.1039/C1CP21772K"]
+checked = "libxc"
+[params]
+a0 = "0.35"
+[result.weights]
+b88_x = "1 - a0"
+lyp_c = "1"
+[exact_exchange]
+alpha = "a0"

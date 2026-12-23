@@ -1,0 +1,32 @@
+format = 1
+name = "pjs18_x"
+libxc = "hyb_mgga_x_pjs18"
+id = 706
+frame = "general"
+external = ["omega"]
+[source]
+doi = ["10.1039/C8CP00717A"]
+checked = "libxc"
+[constants]
+K = "(3//10) * cbrt(6 * pi^2)^2"
+[params]
+lambda = "0.6866"
+beta = "79.873"
+omega = "0.33"
+[spin]
+H_s = "(2 * lambda - 1)^2 * s_s^2"
+f_s = "(1 + (700//27) * H_s + beta * H_s^2)^(1//10)"
+G_s = "(3 * (lambda^2 - lambda + 1//2) * (y_s - K - x_s^2 / 72) - (y_s - K) + (7//18) * (2 * lambda - 1)^2 * x_s^2) / K"
+A_s = "omega / (2 * cbrt(6 * pi^2 * n_s) * f_s)"
+B_s = "exp(-1 / (4 * A_s^2))"
+R_s = "sqrt(pi) * erf(1 / (2 * A_s))"
+J1_s = "1 - (8//3) * A_s * (R_s + (2 * A_s - 4 * A_s^3) * B_s - 3 * A_s + 4 * A_s^3)"
+J2_s = "1 + 24 * A_s^2 * ((20 * A_s^2 - 64 * A_s^4) * B_s - 3 - 36 * A_s^2 + 64 * A_s^4 + 10 * A_s * R_s)"
+J3_s = "1 + (8//7) * A_s * ((-8 * A_s + 256 * A_s^3 - 576 * A_s^5 + 3840 * A_s^7 - 122880 * A_s^9) * B_s + 24 * A_s^3 * (-35 + 224 * A_s^2 - 1440 * A_s^4 + 5120 * A_s^6) + 2 * (-2 + 60 * A_s^2) * R_s)"
+[result]
+spin_enhancement_x = "J1_s / f_s^2 + 7 * J2_s * G_s / (9 * f_s^4) + 245 * J3_s * H_s / (54 * f_s^4)"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"

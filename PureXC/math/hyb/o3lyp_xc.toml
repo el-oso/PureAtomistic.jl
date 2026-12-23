@@ -1,0 +1,23 @@
+format = 1
+name = "o3lyp_xc"
+libxc = "hyb_gga_xc_o3lyp"
+id = 404
+frame = "mix"
+use = ["slater_x", "optx_x", "lda_c_vwn", "lyp_c"]
+external = ["a0", "b", "c", "ac"]
+[source]
+doi = ["10.1016/S0009-2614(01)00581-4", "10.1080/00268970010023435"]
+checked = "libxc"
+[params]
+a0 = "0.1161"
+b = "0.9262"
+c = "0.8133"
+ac = "0.81"
+a1 = "1.05151"
+[result.weights]
+slater_x = "b - a1 * c"
+optx_x = "c"
+lda_c_vwn = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "a0"

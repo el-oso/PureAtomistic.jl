@@ -1,0 +1,31 @@
+format = 1
+name = "msrpbel_x"
+libxc = "mgga_x_msrpbel"
+id = 763
+frame = "mgga_x"
+[source]
+doi = ["10.1021/acs.jpca.9b02914"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+[params]
+kappa = "0.804"
+c = "0.0767086"
+b = "1.0"
+eta = "0.0"
+[define]
+u1 = "mu * s^2"
+u0 = "mu * s^2 + c"
+F1 = "1 + kappa * (1 - exp(-u1 / kappa))"
+F0 = "1 + kappa * (1 - exp(-u0 / kappa))"
+ar = "alpha / (1 + 5 * eta * s^2 / 3)"
+f = "(1 - ar^2)^3 / (1 + ar^3 + b * ar^6)"
+F = "F1 + f * (F0 - F1)"
+[result]
+enhancement = "F"
+[variant.rmsrpbel_x]
+libxc = "mgga_x_rmsrpbel"
+id = 764
+doi = ["10.1021/acs.jpcc.4c01110"]
+checked = "libxc"
+eta = "0.001"

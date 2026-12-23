@@ -1,0 +1,20 @@
+format = 1
+name = "absp1_k"
+libxc = "gga_k_absp1"
+id = 506
+frame = "gga_k"
+external = ["electrons"]
+[source]
+doi = ["10.1073/pnas.77.12.6978"]
+checked = "libxc"
+[params]
+electrons = "1"
+c = "1.412"
+[define]
+gamma_n = "1 - c / cbrt(electrons)"
+[result]
+enhancement = "gamma_n + 5//3 * s^2"
+[variant.absp2_k]
+libxc = "gga_k_absp2"
+id = 507
+c = "1.332"

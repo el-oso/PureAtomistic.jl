@@ -1,0 +1,19 @@
+format = 1
+name = "vt84f_k"
+libxc = "gga_k_vt84f"
+id = 619
+frame = "gga_k"
+[source]
+doi = ["10.1103/PhysRevB.88.161108"]
+checked = "libxc"
+[constants]
+vc = "1//1000"
+[params]
+mu = "2.778"
+a = "1.2965"
+[define]
+v = "a * s^4"
+ratio = "ifelse(v < vc, poly(v, 1, -1//2, 1//6, -1//24, 1//120, -1//720, 1//5040, -1//40320, 1//362880, -1//3628800), -expm1(-v) / max(v, vc))"
+F = "1 + 5 * s^2 / 3 - mu * s^2 * exp(-a * s^2) / (1 + mu * s^2) + a * s^2 * ratio + expm1(-v)"
+[result]
+enhancement = "F"

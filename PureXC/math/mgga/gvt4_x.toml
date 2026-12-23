@@ -1,0 +1,25 @@
+format = 1
+name = "gvt4_x"
+libxc = "mgga_x_gvt4"
+id = 204
+frame = "mgga_x"
+[source]
+doi = ["10.1063/1.476577"]
+checked = "libxc"
+[constants]
+cx = "3//4 * cbrt(6 / pi)"
+cf = "3//5 * (6 * pi^2)^(2//3)"
+[params]
+alpha_x = "0.00186726"
+a = "-0.9800683"
+b = "-0.003556788"
+c = "0.006250326"
+d = "-0.00002354518"
+e = "-0.0001282732"
+f = "0.0003574822"
+[define]
+w = "2 * y_s - cf"
+g = "1 + alpha_x * (x_s^2 + w)"
+h = "a / g + (b * x_s^2 + c * w) / g^2 + (d * x_s^4 + e * x_s^2 * w + f * w^2) / g^3"
+[result]
+enhancement = "-h / cx"

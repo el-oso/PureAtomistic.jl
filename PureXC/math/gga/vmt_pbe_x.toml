@@ -1,0 +1,20 @@
+format = 1
+name = "vmt_pbe_x"
+libxc = "gga_x_vmt_pbe"
+id = 71
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.3152713"]
+checked = "libxc"
+[params]
+mu = "0.2195149727645171"
+alpha = "0.002762"
+[define]
+F = "1 + mu * s^2 * exp(-alpha * s^2) / (1 + mu * s^2)"
+[result]
+enhancement = "F"
+[variant.vmt_ge_x]
+libxc = "gga_x_vmt_ge"
+id = 70
+mu = "10//81"
+alpha = "0.001553"

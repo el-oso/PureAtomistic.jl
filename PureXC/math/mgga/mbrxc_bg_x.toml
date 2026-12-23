@@ -1,0 +1,20 @@
+format = 1
+name = "mbrxc_bg_x"
+libxc = "mgga_x_mbrxc_bg"
+id = 696
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevB.100.045147"]
+checked = "libxc"
+[constants]
+ctf = "(3//10) * cbrt(6 * pi^2)^2"
+[params]
+a1 = "0.074746"
+a2 = "0.147"
+a3 = "0.0032"
+[spin]
+curv_s = "2 * a1 * y_s - ctf + a2 * x_s^2 + a3 * x_s^4"
+b_s = "root(v, -1, inf, 6 * curv_s * (1 + v)^(5//3) * exp(-2 * v / 3) - cbrt(32 * pi)^2 * (v - 3))"
+hole_s = "(-8 * expm1(-b_s) / b_s - (b_s + 5) * exp(-b_s)) * exp(b_s / 3) / cbrt(1 + b_s)"
+[result]
+spin_energy = "-cbrt(32 * pi) / 16 * n_s^(4//3) * hole_s"

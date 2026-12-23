@@ -1,0 +1,28 @@
+format = 1
+name = "opwlyp_d_xc"
+libxc = "gga_xc_opwlyp_d"
+id = 66
+frame = "general"
+[source]
+doi = ["10.1021/ct900489g"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+b0 = "5 * (36 * pi)^(-5//3)"
+[params]
+bx = "0.00402"
+cexp = "0.8894"
+dpow = "0.79"
+eps = "1e-6"
+[component.corr]
+of = "lyp_c"
+a = "0.04960"
+b = "0.144"
+c = "0.2262"
+d = "0.346"
+[spin]
+num_s = "bx * x_s^2 - (bx - b0) * x_s^2 * exp(-cexp * x_s^2) - eps * x_s^dpow"
+den_s = "cx * (1 + 6 * bx * x_s * asinh(x_s)) + eps * x_s^dpow"
+[result]
+spin_enhancement_x = "1 + num_s / den_s"
+energy_per_particle = "corr"

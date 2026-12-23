@@ -1,0 +1,17 @@
+format = 1
+name = "q2d_c"
+libxc = "gga_c_q2d"
+id = 47
+frame = "general"
+use = ["pbe_c", "amgb_2d_c"]
+[source]
+doi = ["10.1103/PhysRevLett.108.126402"]
+checked = "libxc"
+[params]
+c2 = "1.704"
+d2 = "1000000"
+[define]
+rs2 = "c2 * sqrt(s / cbrt(2)) * rs / cbrt(3 / (4 * pi))"
+w = "t^4 * (1 + t^2) / (d2 + t^6)"
+[result]
+energy_per_particle = "(1 - w) * pbe_c + w * amgb_2d_c(rs2, zeta)"

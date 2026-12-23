@@ -1,0 +1,17 @@
+format = 1
+name = "htbs_x"
+libxc = "gga_x_htbs"
+id = 191
+frame = "gga_x"
+use = ["rpbe_x", "wc_x"]
+[source]
+doi = ["10.1103/PhysRevB.83.205117"]
+checked = "libxc"
+[params]
+s1 = "0.6"
+s2 = "2.6"
+[define]
+v = "min(max((s - s1) / (s2 - s1), 0), 1)"
+g = "v^3 * (10 - 15 * v + 6 * v^2)"
+[result]
+enhancement = "g * rpbe_x(s) + (1 - g) * wc_x(s)"

@@ -1,0 +1,24 @@
+format = 1
+name = "revtpss_c"
+libxc = "mgga_c_revtpss"
+id = 241
+frame = "general"
+use = ["regtpss_c"]
+[source]
+doi = ["10.1103/PhysRevLett.103.026403", "10.1103/PhysRevLett.106.179902"]
+checked = "libxc"
+[params]
+c0 = "0.59"
+c1 = "0.9269"
+c2 = "0.6225"
+c3 = "2.1540"
+d = "2.8"
+[define]
+z = "min(tau_w / tau, 1)"
+xi2 = "((1 - zeta)^2 * sigma_a + (1 + zeta)^2 * sigma_b - 2 * (1 - zeta^2) * sigma_ab) / (4 * (3 * pi^2)^(2//3) * n^(8//3))"
+C = "poly(zeta^2, c0, c1, c2, c3) / (1 + xi2 * ((1 + zeta)^(-4//3) + (1 - zeta)^(-4//3)) / 2)^4"
+e_a = "max(regtpss_c_a, n_a * regtpss_c)"
+e_b = "max(regtpss_c_b, n_b * regtpss_c)"
+e_pkzb = "regtpss_c * (1 + C * z^2) - (1 + C) * z^2 * (e_a + e_b) / n"
+[result]
+energy_per_particle = "e_pkzb * (1 + d * e_pkzb * z^3)"

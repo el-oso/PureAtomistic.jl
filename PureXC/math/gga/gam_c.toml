@@ -1,0 +1,22 @@
+format = 1
+name = "gam_c"
+libxc = "gga_c_gam"
+id = 33
+frame = "general"
+use = ["lda_c_pw"]
+[source]
+doi = ["10.1039/C5CP01425E"]
+checked = "libxc"
+[params]
+g_par = "0.2"
+g_opp = "0.006"
+[params.arrays]
+c_par = ["0.231765", "0.575592", "-3.43391", "-5.77281", "9.52448"]
+c_opp = ["0.860548", "-2.94135", "15.4176", "-5.99825", "-23.4119"]
+[spin]
+epar_s = "lda_c_pw_s * poly(g_par * x_s^2 / (1 + g_par * x_s^2), c_par)"
+[define]
+xav2 = "(x_a^2 + x_b^2) / 2"
+eopp = "n * lda_c_pw - lda_c_pw_a - lda_c_pw_b"
+[result]
+energy_per_volume = "epar_a + epar_b + eopp * poly(g_opp * xav2 / (1 + g_opp * xav2), c_opp)"

@@ -1,0 +1,16 @@
+format = 1
+name = "tpss1kcis_xc"
+libxc = "hyb_mgga_xc_tpss1kcis"
+id = 569
+frame = "mix"
+use = ["tpss_x", "kcis_c"]
+[source]
+doi = ["10.1039/B416937A"]
+checked = "libxc"
+[params]
+a0 = "0.13"
+[result.weights]
+tpss_x = "1 - a0"
+kcis_c = "1"
+[exact_exchange]
+alpha = "a0"

@@ -1,0 +1,24 @@
+format = 1
+name = "r2scanh_xc"
+libxc = "hyb_mgga_xc_r2scanh"
+id = 659
+frame = "mix"
+use = ["r2scan_x", "r2scan_c"]
+[source]
+doi = ["10.1063/5.0086040"]
+checked = "libxc"
+[params]
+a0 = "0.10"
+[result.weights]
+r2scan_x = "1 - a0"
+r2scan_c = "1"
+[exact_exchange]
+alpha = "a0"
+[variant.r2scan0_xc]
+libxc = "hyb_mgga_xc_r2scan0"
+id = 660
+a0 = "0.25"
+[variant.r2scan50_xc]
+libxc = "hyb_mgga_xc_r2scan50"
+id = 661
+a0 = "0.50"

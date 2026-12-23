@@ -1,0 +1,31 @@
+format = 1
+name = "tm_x"
+libxc = "mgga_x_tm"
+id = 540
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevLett.117.073001"]
+checked = "libxc"
+[params]
+lambda = "0.6866"
+beta = "79.873"
+b = "0"
+[define]
+p = "s^2"
+y = "(2 * lambda - 1)^2 * p"
+f = "(1 + 700 * y / 27 + beta * y^2)^(1//10)"
+r = "alpha + 5 * p / 3"
+R = "1 + 595 * y / 54 - (r - 3 * (lambda^2 - lambda + 1//2) * (r - 1 - 5 * p / 27))"
+Fdme = "1 / f^2 + 7 * R / (9 * f^4)"
+qt = "9 * (alpha - 1) / (20 * sqrt(1 + b * alpha * (alpha - 1))) + 2 * p / 3"
+zw = "min(z_s, 1)"
+Fsc = "(1 + 10 * ((10//81 + 50 * p / 729) * p + 146 * qt^2 / 2025 - 73 * qt / 405 * (3 * zw / 5) * (1 - zw)))^(1//10)"
+w = "(zw^2 + 3 * zw^3) / (1 + zw^3)^2"
+[result]
+enhancement = "w * Fdme + (1 - w) * Fsc"
+[variant.revtm_x]
+libxc = "mgga_x_revtm"
+id = 693
+b = "0.4"
+doi = ["10.1021/acs.jpca.9b02921"]
+checked = "libxc"

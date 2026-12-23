@@ -1,0 +1,37 @@
+format = 1
+name = "rmggac_c"
+libxc = "mgga_c_rmggac"
+id = 643
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1088/1367-2630/abfd4d"]
+checked = "libxc"
+[constants]
+gamma = "(1 - log(2)) / pi^2"
+beta = "0.066725"
+gamma0 = "0.031091"
+gamma1 = "0.08"
+gamma2 = "0.3"
+b1c = "0.0285764"
+b2c = "0.0889"
+b3c = "0.125541"
+chi = "0.12802585262625815"
+Gz = "2.363"
+[define]
+al = "(tau - tau_w) / tau_tf"
+g = "(1 + gamma1) * al / (gamma1 + al + gamma2 * s^2)"
+f2 = "3 * g^3 / (1 + g^3 + g^6)"
+e0lda = "-b1c / (1 + b2c * sqrt(rs) + b3c * rs)"
+Gc = "(1 - Gz * (((1 + zeta)^(4//3) + (1 - zeta)^(4//3)) / 2 - 1)) * (1 - zeta^12)"
+w0 = "expm1(-e0lda / b1c)"
+ginf = "1 / (1 + 4 * chi * s^2)^(1//4)"
+H0 = "b1c * log(1 + w0 * (1 - ginf))"
+e0 = "(e0lda + H0) * Gc"
+A = "beta / (gamma * expm1(-lda_c_pw_mod / (gamma * phi^3)))"
+gt = "1 / (1 + 4 * A * t^2)^(1//4)"
+w1 = "expm1(-lda_c_pw_mod / (gamma0 * phi^3))"
+H1 = "gamma0 * phi^3 * log(1 + w1 * (1 - gt))"
+e1 = "lda_c_pw_mod + H1"
+[result]
+energy_per_particle = "e0 * (1 - f2) + e1 * f2"

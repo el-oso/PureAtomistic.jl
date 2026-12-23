@@ -1,0 +1,16 @@
+format = 1
+name = "vsk_k"
+libxc = "gga_k_vsk"
+id = 518
+frame = "gga_k"
+[source]
+doi = ["10.1103/PhysRevB.57.12611"]
+checked = "libxc"
+[params]
+a1 = "0.95"
+a2 = "0.05"
+b = "0.396"
+[define]
+x = "(5//27) * s^2"
+[result]
+enhancement = "(1 + a1 * x + 9 * b * x^3) / (1 - a2 * x + b * x^2)"

@@ -1,0 +1,22 @@
+format = 1
+name = "b88b95_xc"
+libxc = "hyb_mgga_xc_b88b95"
+id = 440
+frame = "mix"
+use = ["b88_x", "bc95_c"]
+[source]
+doi = ["10.1063/1.470829"]
+checked = "libxc"
+[params]
+a0 = "0.28"
+[result.weights]
+b88_x = "1 - a0"
+bc95_c = "1"
+[exact_exchange]
+alpha = "a0"
+[variant.bb1k_xc]
+libxc = "hyb_mgga_xc_bb1k"
+id = 443
+doi = ["10.1021/jp049908s"]
+checked = "libxc"
+a0 = "0.42"

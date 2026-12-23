@@ -1,0 +1,10 @@
+format = 1
+name = "gea2_k"
+libxc = "mgga_k_gea2"
+id = 627
+frame = "general"
+[source]
+doi = []
+checked = "libxc"
+[result]
+spin_enhancement_k = "1 + 5 * s_s^2 / 27 + 20 * q_s / 9"

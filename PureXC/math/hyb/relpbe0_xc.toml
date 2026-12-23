@@ -1,0 +1,30 @@
+format = 1
+name = "relpbe0_xc"
+libxc = "hyb_gga_xc_relpbe0"
+id = 325
+frame = "mix"
+use = ["lda_c_pw_mod"]
+external = ["a0", "c_gga", "c_lda", "kappa", "beta", "mu"]
+[source]
+doi = ["10.1063/5.0067631"]
+checked = "libxc"
+[params]
+a0 = "0.2311865490779869"
+c_gga = "0.39051822098129085"
+c_lda = "0.6094817790187091"
+kappa = "1.009008835630956"
+beta = "0.06791249476107648"
+mu = "0.04102242166916949"
+[component.pbe_x_fit]
+of = "pbe_x"
+kappa = "kappa"
+mu = "mu"
+[component.pbe_c_fit]
+of = "pbe_c"
+beta = "beta"
+[result.weights]
+pbe_x_fit = "1 - a0"
+pbe_c_fit = "c_gga"
+lda_c_pw_mod = "c_lda - c_gga"
+[exact_exchange]
+alpha = "a0"

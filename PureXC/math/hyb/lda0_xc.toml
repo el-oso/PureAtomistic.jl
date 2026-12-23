@@ -1,0 +1,16 @@
+format = 1
+name = "lda0_xc"
+libxc = "hyb_lda_xc_lda0"
+id = 177
+frame = "mix"
+use = ["slater_x", "lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevLett.108.126404"]
+checked = "libxc"
+[params]
+a0 = "0.25"
+[result.weights]
+slater_x = "1 - a0"
+lda_c_pw_mod = "1 - a0"
+[exact_exchange]
+alpha = "a0"

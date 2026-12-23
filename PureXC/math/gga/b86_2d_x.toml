@@ -1,0 +1,14 @@
+format = 1
+name = "b86_2d_x"
+libxc = "gga_x_2d_b86"
+id = 128
+frame = "gga_x"
+dimension = 2
+[source]
+doi = ["10.1021/ct4010728"]
+checked = "libxc"
+[params]
+beta = "0.002105"
+gamma = "0.000119"
+[result]
+enhancement = "(1 + beta * x_s^2) / (1 + gamma * x_s^2)"

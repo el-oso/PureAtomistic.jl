@@ -1,0 +1,15 @@
+format = 1
+name = "rpbe_x"
+libxc = "gga_x_rpbe"
+id = 117
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.59.7413"]
+checked = "libxc"
+[params]
+kappa = "0.804"
+mu = "0.2195149727645171"
+[define]
+F = "1 - kappa * expm1(-mu * s^2 / kappa)"
+[result]
+enhancement = "F"

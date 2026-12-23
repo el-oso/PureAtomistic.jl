@@ -1,0 +1,17 @@
+format = 1
+name = "ow_c"
+libxc = "lda_c_ow"
+id = 574
+frame = "general"
+[source]
+doi = ["10.1039/FT9959104337"]
+checked = "libxc"
+[params]
+a = "0.0526"
+d = "0.349"
+[result]
+energy_per_volume = "-4 * a * n_a * n_b / (n * (1 + d / cbrt(n)))"
+[variant.ow_lyp_c]
+libxc = "lda_c_ow_lyp"
+id = 573
+a = "0.04918"

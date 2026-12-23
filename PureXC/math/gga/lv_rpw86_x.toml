@@ -1,0 +1,17 @@
+format = 1
+name = "lv_rpw86_x"
+libxc = "gga_x_lv_rpw86"
+id = 58
+frame = "gga_x"
+use = ["rpw86_x"]
+[source]
+doi = ["10.1103/PhysRevB.89.035412"]
+checked = "libxc"
+[params]
+a = "0.02178"
+b = "1.15"
+Z = "0.8491"
+[define]
+mu_lv = "Z / 9"
+[result]
+enhancement = "(1 + mu_lv * s^2) / (1 + a * s^6) + a * s^6 * rpw86_x(s) / (b + a * s^6)"

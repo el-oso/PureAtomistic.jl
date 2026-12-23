@@ -1,0 +1,16 @@
+format = 1
+name = "soft_1d_x"
+libxc = "lda_x_1d_soft"
+id = 21
+frame = "lda_x"
+dimension = 1
+external = ["b"]
+[source]
+doi = ["10.1103/PhysRevA.83.032503"]
+checked = "libxc"
+[params]
+b = "1"
+[define]
+u = "pi * b * n"
+[result]
+energy_per_particle = "-1 / (pi * b) * integral(v, 0, u, (1 - v / u) * besselk0(v))"

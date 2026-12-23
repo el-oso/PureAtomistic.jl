@@ -1,0 +1,12 @@
+format = 1
+name = "ncap_xc"
+libxc = "gga_xc_ncap"
+id = 181
+frame = "mix"
+use = ["ncap_x", "p86_c"]
+[source]
+doi = ["10.1021/acs.jctc.8b00998"]
+checked = "libxc"
+[result.weights]
+ncap_x = "1"
+p86_c = "1"

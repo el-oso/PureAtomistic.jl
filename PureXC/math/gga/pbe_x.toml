@@ -1,0 +1,86 @@
+format = 1
+name = "pbe_x"
+libxc = "gga_x_pbe"
+id = 101
+frame = "gga_x"
+use = ["slater_x"]
+[source]
+doi = []
+checked = "libxc"
+[params]
+kappa = "0.804"
+mu = "0.2195149727645171"
+[define]
+x = "mu * s^2 / kappa"
+F = "1 + kappa - kappa / (1 + x)"
+[result]
+enhancement = "F"
+[variant.pbe_sol_x]
+libxc = "gga_x_pbe_sol"
+id = 116
+mu = "10//81"
+doi = ["10.1103/PhysRevLett.100.136406"]
+checked = "libxc"
+[variant.pbe_mol_x]
+libxc = "gga_x_pbe_mol"
+id = 49
+mu = "0.27583"
+doi = ["10.1063/1.3691197"]
+checked = "libxc"
+[variant.pbe_tca_x]
+libxc = "gga_x_pbe_tca"
+id = 59
+kappa = "1.227"
+doi = ["10.1016/j.cplett.2008.06.032"]
+checked = "libxc"
+[variant.pbe_r_x]
+libxc = "gga_x_pbe_r"
+id = 102
+kappa = "1.245"
+doi = ["10.1103/PhysRevLett.80.890"]
+checked = "libxc"
+[variant.xpbe_x]
+libxc = "gga_x_xpbe"
+id = 123
+kappa = "0.91954"
+mu = "0.23214"
+doi = ["10.1063/1.1771632"]
+checked = "libxc"
+[variant.pbe_jsjr_x]
+libxc = "gga_x_pbe_jsjr"
+id = 126
+mu = "(46//1000) * pi^2 / 3"
+doi = ["10.1103/PhysRevB.79.201106"]
+checked = "libxc"
+[variant.pbek1_vdw_x]
+libxc = "gga_x_pbek1_vdw"
+id = 140
+kappa = "1"
+doi = ["10.1088/0953-8984/22/2/022201"]
+checked = "libxc"
+[variant.apbe_x]
+libxc = "gga_x_apbe"
+id = 184
+mu = "0.260"
+doi = ["10.1103/PhysRevLett.106.186406"]
+checked = "libxc"
+[variant.pbefe_x]
+libxc = "gga_x_pbefe"
+id = 265
+kappa = "0.437"
+mu = "0.346"
+doi = ["10.1021/acs.jctc.5b00529"]
+checked = "libxc"
+[variant.pbe_mod_x]
+libxc = "gga_x_pbe_mod"
+id = 320
+mu = "(66725//1000000) * pi^2 / 3"
+doi = ["10.1103/PhysRevLett.77.3865", "10.1103/PhysRevLett.78.1396"]
+checked = "libxc"
+[variant.pbe_gaussian_x]
+libxc = "gga_x_pbe_gaussian"
+id = 321
+kappa = "0.804000423825475"
+mu = "0.219510240580611"
+doi = ["10.1103/PhysRevLett.77.3865", "10.1103/PhysRevLett.78.1396"]
+checked = "libxc"

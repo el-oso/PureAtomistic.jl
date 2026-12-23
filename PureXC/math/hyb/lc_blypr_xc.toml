@@ -1,0 +1,25 @@
+format = 1
+name = "lc_blypr_xc"
+libxc = "hyb_gga_xc_lc_blypr"
+id = 639
+frame = "mix"
+external = ["omega"]
+[source]
+doi = ["10.1021/acs.jpclett.0c03621"]
+checked = "libxc"
+[params]
+omega = "0.33"
+[component.b88_sr]
+of = "ityh_x"
+omega = "omega"
+[component.lyp_sr]
+of = "lypr_c"
+omega = "omega"
+[result.weights]
+b88_sr = "1"
+lyp_sr = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"

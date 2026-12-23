@@ -1,0 +1,20 @@
+format = 1
+name = "vv10_xc"
+libxc = "gga_xc_vv10"
+id = 255
+frame = "mix"
+use = ["rpw86_x", "pbe_c"]
+external = ["b", "C"]
+[source]
+doi = ["10.1063/1.3521275"]
+checked = "libxc"
+[params]
+b = "5.9"
+C = "0.0093"
+[result.weights]
+rpw86_x = "1"
+pbe_c = "1"
+[nonlocal]
+kind = "vv10"
+b = "b"
+C = "C"

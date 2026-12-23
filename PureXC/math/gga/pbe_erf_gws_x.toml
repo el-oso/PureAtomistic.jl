@@ -1,0 +1,31 @@
+format = 1
+name = "pbe_erf_gws_x"
+libxc = "gga_x_pbe_erf_gws"
+id = 655
+frame = "general"
+external = ["omega"]
+[source]
+doi = ["10.1039/B509242F", "10.1016/j.chemphys.2006.05.020"]
+checked = "libxc"
+[constants]
+b0 = "7//81"
+[params]
+kappa = "0.8040"
+mu = "0.2195149727645171"
+alpha_x = "19.0"
+omega = "0.5"
+[component.sr]
+of = "erf_x"
+omega = "omega"
+[spin]
+m_s = "omega / (2 * cbrt(6 * pi^2 * n_s))"
+decay_s = "exp(-1 / (4 * m_s^2))"
+c1_s = "1 + 22 * m_s^2 + 144 * m_s^4"
+c2_s = "2 * m_s^2 * (72 * m_s^2 - 7)"
+c3_s = "864 * m_s^4 * (1 - 2 * m_s^2)"
+c4_s = "m_s^2 * (32 * m_s^4 - 24 * m_s^2 - 3 + 8 * m_s * sqrt(pi) * erf(1 / (2 * m_s)))"
+b_s = "(c2_s - c1_s * decay_s) / (54 * c4_s + c3_s * decay_s)"
+bsr_s = "mu * b_s / b0 * exp(-alpha_x * m_s^2)"
+F_s = "1 + kappa - kappa / (1 + bsr_s * s_s^2 / kappa)"
+[result]
+spin_energy = "sr_s * F_s"

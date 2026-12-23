@@ -1,0 +1,48 @@
+format = 1
+name = "b88_x"
+libxc = "gga_x_b88"
+id = 106
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevA.38.3098"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+[params]
+beta = "0.0042"
+gamma = "6"
+[define]
+F = "1 + beta * x_s^2 / (cx * (1 + gamma * beta * x_s * asinh(x_s)))"
+[result]
+enhancement = "F"
+[variant.optb88_vdw_x]
+libxc = "gga_x_optb88_vdw"
+id = 139
+beta = "0.00336865923905927"
+gamma = "6.98131700797731"
+doi = ["10.1088/0953-8984/22/2/022201"]
+checked = "libxc"
+[variant.mb88_x]
+libxc = "gga_x_mb88"
+id = 149
+beta = "0.0011"
+doi = ["10.1021/jp903672e"]
+checked = "libxc"
+[variant.b88_6311g_x]
+libxc = "gga_x_b88_6311g"
+id = 179
+beta = "0.0051"
+doi = ["10.1088/0953-4075/27/3/009"]
+checked = "libxc"
+[variant.eb88_x]
+libxc = "gga_x_eb88"
+id = 271
+beta = "1 / (200 * cbrt(2))"
+doi = ["10.1139/V09-095"]
+checked = "libxc"
+[variant.b88m_x]
+libxc = "gga_x_b88m"
+id = 570
+beta = "0.0045"
+doi = ["10.1063/1.1321309"]
+checked = "libxc"

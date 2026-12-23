@@ -1,0 +1,25 @@
+format = 1
+name = "lc_wpbesol_whs_xc"
+libxc = "hyb_gga_xc_lc_wpbesol_whs"
+id = 489
+frame = "mix"
+use = ["pbe_sol_c"]
+external = ["hf_lr", "hf_sr_add", "omega"]
+[source]
+doi = ["10.1021/ct800530u", "10.1063/1.2921797"]
+checked = "libxc"
+[params]
+hf_lr = "1"
+hf_sr_add = "-1"
+omega = "0.60"
+[component.short]
+of = "hjs_pbe_sol_x"
+omega = "omega"
+[result.weights]
+short = "-hf_sr_add"
+pbe_sol_c = "1"
+[exact_exchange]
+alpha = "hf_lr"
+beta = "hf_sr_add"
+omega = "omega"
+kind = "erf"

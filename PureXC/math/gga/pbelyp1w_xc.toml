@@ -1,0 +1,15 @@
+format = 1
+name = "pbelyp1w_xc"
+libxc = "gga_xc_pbelyp1w"
+id = 175
+frame = "mix"
+use = ["lda_c_vwn", "pbe_x", "lyp_c"]
+[source]
+doi = ["10.1021/jp052436c"]
+checked = "libxc"
+[params]
+ag = "74 / 100"
+[result.weights]
+lda_c_vwn = "1 - ag"
+pbe_x = "1"
+lyp_c = "ag"

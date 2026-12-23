@@ -1,0 +1,18 @@
+format = 1
+name = "pbeint_x"
+libxc = "gga_x_pbeint"
+id = 60
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.82.113104"]
+checked = "libxc"
+[params]
+kappa = "0.804"
+a = "0.197"
+mu_small = "10//81"
+mu_large = "0.2195149727645171"
+[define]
+mu = "mu_small + (mu_large - mu_small) * a * s^2 / (1 + a * s^2)"
+F = "1 + kappa * (1 - kappa / (kappa + mu * s^2))"
+[result]
+enhancement = "F"

@@ -1,0 +1,24 @@
+format = 1
+name = "mvsb_x"
+libxc = "mgga_x_mvsb"
+id = 302
+frame = "mgga_x"
+[source]
+doi = []
+checked = "libxc"
+[params]
+e1 = "-1.6665"
+c1 = "7.8393"
+k0 = "0.174"
+b = "0.0233"
+[define]
+beta = "alpha / (alpha + 5 * s^2 / 3 - 1)"
+f = "(1 - beta) / ((1 + e1 * beta^2)^2 + c1 * beta^4)^(1//4)"
+F = "(1 + k0 * f) / (1 + b * s^4)^(1//8)"
+[result]
+enhancement = "F"
+[variant.mvsbs_x]
+libxc = "mgga_x_mvsbs"
+id = 303
+e1 = "-2.3800"
+c1 = "6.3783"

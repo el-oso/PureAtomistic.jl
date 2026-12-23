@@ -1,0 +1,15 @@
+format = 1
+name = "ol2_x"
+libxc = "gga_x_ol2"
+id = 183
+frame = "gga_x"
+[source]
+doi = ["10.1016/0009-2614(94)01321-L", "10.1002/qua.560400309"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+[params]
+a = "0.07064"
+c = "34.0135"
+[result]
+enhancement = "cbrt(2) * a / cx * (1 + x_s^2 / 72 + cbrt(2) * c * x_s / (cbrt(2) + 4 * x_s))"

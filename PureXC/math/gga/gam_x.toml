@@ -1,0 +1,23 @@
+format = 1
+name = "gam_x"
+libxc = "gga_x_gam"
+id = 32
+frame = "general"
+[source]
+doi = ["10.1039/C5CP01425E"]
+checked = "libxc"
+[params]
+omega_n = "2.5"
+gamma_x = "0.004"
+[params.arrays]
+cvu = [
+  ["1.32730", "0.886102", "-5.73833", "8.60197"],
+  ["-0.786018", "-4.78787", "3.90989", "-2.11611"],
+  ["0.802575", "14.4363", "8.42735", "-6.21552"],
+  ["-0.142331", "-13.4598", "1.52355", "-10.0530"],
+]
+[spin]
+vden_s = "omega_n * cbrt(n_s) / (1 + omega_n * cbrt(n_s))"
+ugrad_s = "gamma_x * x_s^2 / (1 + gamma_x * x_s^2)"
+[result]
+spin_enhancement_x = "poly2(vden_s, ugrad_s, cvu)"

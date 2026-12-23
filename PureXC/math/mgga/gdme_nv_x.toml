@@ -1,0 +1,28 @@
+format = 1
+name = "gdme_nv_x"
+libxc = "mgga_x_gdme_nv"
+id = 687
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevC.5.1472", "10.1080/00268979600100561"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+kf = "cbrt(3 * pi^2)"
+[params]
+a = "1//2"
+cA = "9 * pi / 4"
+cB = "35 * pi / 12"
+[spin]
+lead_s = "cbrt(2) * (cA + 3 * cB / 5) / (cx * kf^2)"
+corr_s = "cB * ((a^2 - a + 1//2) * u_s - 2 * y_s) / (cbrt(2) * cx * kf^4)"
+[result]
+spin_enhancement_x = "lead_s + corr_s"
+[variant.gdme_0_x]
+libxc = "mgga_x_gdme_0"
+id = 689
+a = "0"
+[variant.gdme_kos_x]
+libxc = "mgga_x_gdme_kos"
+id = 690
+a = "0.00638"

@@ -1,0 +1,16 @@
+format = 1
+name = "kgg99_x"
+libxc = "gga_x_kgg99"
+id = 544
+frame = "mix"
+use = ["slater_x", "gg99_x"]
+[source]
+doi = ["10.1016/S0009-2614(99)00836-2"]
+checked = "libxc"
+[constants]
+Cx = "(3//4) * cbrt(6 / pi)"
+[params]
+k = "0.047"
+[result.weights]
+slater_x = "-k / Cx"
+gg99_x = "1"

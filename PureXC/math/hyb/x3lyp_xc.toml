@@ -1,0 +1,24 @@
+format = 1
+name = "x3lyp_xc"
+libxc = "hyb_gga_xc_x3lyp"
+id = 411
+frame = "mix"
+use = ["slater_x", "b88_x", "pw91_x", "lda_c_vwn_rpa", "lyp_c"]
+external = ["a0", "ax", "ac", "c1", "c2"]
+[source]
+doi = ["10.1073/pnas.0308730100"]
+checked = "libxc"
+[params]
+a0 = "0.218"
+ax = "0.709"
+ac = "0.871"
+c1 = "0.765"
+c2 = "0.235"
+[result.weights]
+slater_x = "1 - a0 - ax * (c1 + c2)"
+b88_x = "ax * c1"
+pw91_x = "ax * c2"
+lda_c_vwn_rpa = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "a0"

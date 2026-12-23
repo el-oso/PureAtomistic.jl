@@ -1,0 +1,17 @@
+format = 1
+name = "b1wc_xc"
+libxc = "hyb_gga_xc_b1wc"
+id = 412
+frame = "mix"
+use = ["wc_x", "pbe_c"]
+external = ["a0"]
+[source]
+doi = ["10.1103/PhysRevB.77.165107"]
+checked = "libxc"
+[params]
+a0 = "0.16"
+[result.weights]
+wc_x = "1 - a0"
+pbe_c = "1"
+[exact_exchange]
+alpha = "a0"

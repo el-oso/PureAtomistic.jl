@@ -1,0 +1,17 @@
+format = 1
+name = "yukawa_x"
+libxc = "lda_x_yukawa"
+id = 641
+frame = "lda_x"
+use = ["slater_x"]
+external = ["omega"]
+[source]
+doi = ["10.1002/qua.560560417"]
+checked = "libxc"
+[params]
+omega = "0.3"
+[define]
+a = "omega / (2 * cbrt(3 * pi^2 * n))"
+att = "1 - 8//3 * a * (atan(1 / a) + a / 4 * (1 - (a^2 + 3) * log1p(1 / a^2)))"
+[result]
+energy_per_particle = "slater_x(n) * att"

@@ -1,0 +1,57 @@
+format = 1
+name = "ssb_x"
+libxc = "gga_x_ssb"
+id = 91
+frame = "general"
+[source]
+doi = ["10.1063/1.3213193"]
+checked = "libxc"
+[params]
+A = "1.071769"
+B = "0.137574"
+C = "0.187883"
+D = "0.137574"
+E = "6.635315"
+F = "0.995010"
+u = "-1.205643"
+delta = "0.1"
+[spin]
+pbe_part_s = "A + B * s_s^2 / (1 + C * s_s^2)"
+switch_part_s = "(1 - u) * D * s_s^2 / (1 + E * s_s^4)"
+kt_part_s = "u * F * B * s_s^2 * n_s^(4//3) / (n_s^(4//3) + delta)"
+[result]
+spin_enhancement_x = "pbe_part_s - switch_part_s - kt_part_s"
+[variant.ssb_sw_x]
+libxc = "gga_x_ssb_sw"
+id = 90
+doi = ["10.3233/JCM-2009-0230"]
+checked = "libxc"
+A = "1.05151"
+B = "0.191458"
+C = "0.254433"
+D = "0.180708"
+E = "4.036674"
+F = "0"
+u = "0"
+[variant.ssb_d_x]
+libxc = "gga_x_ssb_d"
+id = 92
+A = "1.079966"
+B = "0.197465"
+C = "0.272729"
+D = "0.197465"
+E = "5.873645"
+F = "0.949488"
+u = "-0.749940"
+[variant.revssb_d_x]
+libxc = "gga_x_revssb_d"
+id = 312
+doi = ["10.1002/jcc.21693"]
+checked = "libxc"
+A = "1.082138"
+B = "0.177998"
+C = "0.246582"
+D = "0.177998"
+E = "6.284673"
+F = "1.0"
+u = "-0.618168"

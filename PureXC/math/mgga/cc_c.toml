@@ -1,0 +1,11 @@
+format = 1
+name = "cc_c"
+libxc = "mgga_c_cc"
+id = 387
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1063/1.4865942"]
+checked = "libxc"
+[result]
+energy_per_particle = "lda_c_pw_mod * (1 - tau_w / tau * zeta^2)"

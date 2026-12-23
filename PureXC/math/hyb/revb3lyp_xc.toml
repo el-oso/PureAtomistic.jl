@@ -1,0 +1,21 @@
+format = 1
+name = "revb3lyp_xc"
+libxc = "hyb_gga_xc_revb3lyp"
+id = 454
+frame = "mix"
+use = ["slater_x", "b88_x", "lda_c_vwn_rpa", "lyp_c"]
+external = ["a0", "ax", "ac"]
+[source]
+doi = ["10.1016/j.comptc.2013.04.009"]
+checked = "libxc"
+[params]
+a0 = "0.20"
+ax = "0.67"
+ac = "0.84"
+[result.weights]
+slater_x = "1 - a0 - ax"
+b88_x = "ax"
+lda_c_vwn_rpa = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "a0"

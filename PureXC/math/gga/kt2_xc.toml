@@ -1,0 +1,16 @@
+format = 1
+name = "kt2_xc"
+libxc = "gga_xc_kt2"
+id = 146
+frame = "mix"
+use = ["slater_x", "kt1_x", "lda_c_vwn"]
+[source]
+doi = ["10.1063/1.1590634"]
+checked = "libxc"
+[params]
+alpha = "1.07173"
+beta = "0.576727"
+[result.weights]
+slater_x = "alpha - 1"
+kt1_x = "1"
+lda_c_vwn = "beta"

@@ -1,0 +1,20 @@
+format = 1
+name = "hcth_a_x"
+libxc = "gga_x_hcth_a"
+id = 34
+frame = "gga_x"
+[source]
+doi = ["10.1063/1.477267"]
+checked = "libxc"
+[constants]
+Ax = "(3//4) * cbrt(6 / pi)"
+[params]
+beta = "0.0042"
+gamma = "6"
+c0 = "1.09878"
+c1 = "-2.51173"
+c2 = "0.0156233"
+[define]
+D = "1 + gamma * beta * x_s * asinh(x_s)"
+[result]
+enhancement = "c0 - (c1 / Ax) * beta * x_s^2 / D - (c2 / Ax) * x_s^2 / D^2"

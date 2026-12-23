@@ -1,0 +1,21 @@
+format = 1
+name = "l04_k"
+libxc = "mgga_k_l04"
+id = 617
+frame = "general"
+[source]
+doi = ["10.1021/ct400836s"]
+checked = "libxc"
+[params]
+kappa = "0.402"
+[spin]
+g2_s = "5 * s_s^2 / 27"
+g4_s = "8 * q_s^2 / 81 - s_s^2 * q_s / 9 + 8 * s_s^4 / 243"
+v1_s = "g2_s + g4_s + g2_s^2 / kappa"
+v2_s = "2 * g2_s * g4_s / kappa + g2_s^3 / kappa^2"
+[result]
+spin_enhancement_k = "1 + kappa * (2 - 1 / (1 + v1_s / kappa) - 1 / (1 + v2_s / kappa))"
+[variant.l06_k]
+libxc = "mgga_k_l06"
+id = 618
+kappa = "0.623"

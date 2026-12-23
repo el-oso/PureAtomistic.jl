@@ -1,0 +1,14 @@
+format = 1
+name = "xalpha_c"
+libxc = "lda_c_xalpha"
+id = 6
+frame = "mix"
+use = ["slater_x"]
+external = ["alpha"]
+[source]
+doi = ["10.1103/PhysRev.81.385"]
+checked = "libxc"
+[params]
+alpha = "1.0"
+[result.weights]
+slater_x = "(3//2) * alpha - 1"

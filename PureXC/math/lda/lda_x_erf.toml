@@ -1,0 +1,17 @@
+format = 1
+name = "lda_x_erf"
+libxc = "lda_x_erf"
+id = 546
+frame = "lda_x"
+use = ["slater_x"]
+external = ["omega"]
+[source]
+doi = ["10.1080/00268979609484488", "10.1002/qua.20259", "10.1063/1.1688752"]
+checked = "libxc"
+[params]
+omega = "0.3"
+[define]
+a = "omega / (2 * cbrt(3 * pi^2 * n))"
+att = "1 - 8//3 * a * (sqrt(pi) * erf(1 / (2 * a)) + (2 * a - 4 * a^3) * exp(-1 / (4 * a^2)) - 3 * a + 4 * a^3)"
+[result]
+energy_per_particle = "slater_x(n) * att"

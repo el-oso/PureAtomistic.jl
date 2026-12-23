@@ -1,0 +1,22 @@
+format = 1
+name = "regtpss_c"
+libxc = "gga_c_regtpss"
+id = 83
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevLett.103.026403"]
+checked = "libxc"
+[constants]
+gamma = "(1 - log(2)) / pi^2"
+[params]
+beta0 = "0.066724550603149220"
+b1 = "0.1"
+b2 = "0.1778"
+[define]
+beta = "beta0 * (1 + b1 * rs) / (1 + b2 * rs)"
+g3 = "(((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2)^3"
+A = "beta / (gamma * expm1(-lda_c_pw_mod / (gamma * g3)))"
+H = "gamma * g3 * log1p(beta / gamma * t^2 * (1 + A * t^2) / (1 + A * t^2 + A^2 * t^4))"
+[result]
+energy_per_particle = "lda_c_pw_mod + H"

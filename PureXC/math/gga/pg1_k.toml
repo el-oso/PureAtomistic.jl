@@ -1,0 +1,14 @@
+format = 1
+name = "pg1_k"
+libxc = "gga_k_pg1"
+id = 219
+frame = "gga_k"
+[source]
+doi = ["10.1021/acs.jpclett.8b01926"]
+checked = "libxc"
+[params]
+mu = "1"
+[define]
+F = "5 * s^2 / 3 + exp(-mu * s^2)"
+[result]
+enhancement = "F"

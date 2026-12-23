@@ -1,0 +1,18 @@
+format = 1
+name = "rc04_c"
+libxc = "lda_c_rc04"
+id = 27
+frame = "lda_c"
+[source]
+doi = ["10.1063/1.1792153"]
+checked = "libxc"
+[params]
+A = "-0.655868"
+B = "4.888270"
+C = "3.177037"
+D = "0.897889"
+[define]
+ph = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+eps = "ph^3 * (A * atan(B + C * rs) + D) / rs"
+[result]
+energy_per_particle = "eps"

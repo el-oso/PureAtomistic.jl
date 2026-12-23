@@ -1,0 +1,35 @@
+format = 1
+name = "cam_o3lyp_xc"
+libxc = "hyb_gga_xc_cam_o3lyp"
+id = 395
+frame = "mix"
+use = ["lda_c_vwn", "lyp_c"]
+external = ["hf_sr", "cs", "cg", "ac", "hf_lr", "omega"]
+[source]
+doi = ["10.1021/acs.jctc.8b00069"]
+checked = "libxc"
+[constants]
+a1 = "1.05151"
+[params]
+hf_sr = "0.1161"
+cs = "0.9262"
+cg = "0.8133"
+ac = "0.81"
+hf_lr = "0.80"
+omega = "0.33"
+[component.slater_sr]
+of = "erf_x"
+omega = "omega"
+[component.optx_sr]
+of = "ityh_optx_x"
+omega = "omega"
+[result.weights]
+slater_sr = "cs - a1 * cg"
+optx_sr = "cg"
+lda_c_vwn = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "hf_lr"
+beta = "hf_sr - hf_lr"
+omega = "omega"
+kind = "erf"

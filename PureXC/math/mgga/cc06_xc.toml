@@ -1,0 +1,17 @@
+format = 1
+name = "cc06_xc"
+libxc = "mgga_xc_cc06"
+id = 229
+frame = "general"
+use = ["slater_x", "lda_c_pw"]
+[source]
+doi = ["10.1103/PhysRevB.74.081202"]
+checked = "libxc"
+[params]
+alpha = "-0.0007"
+beta = "0.0080"
+gamma = "0.026"
+[define]
+L = "rs^2 * lapl / n"
+[result]
+energy_per_particle = "(slater_x + lda_c_pw) * (1 + (alpha + beta * L) / (1 + gamma * L))"

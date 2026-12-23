@@ -1,0 +1,14 @@
+format = 1
+name = "tca_c"
+libxc = "gga_c_tca"
+id = 100
+frame = "general"
+use = ["rc04_c"]
+[source]
+doi = ["10.1063/1.2816137"]
+checked = "libxc"
+[params]
+sig = "1.43"
+al = "2.30"
+[result]
+energy_per_particle = "rc04_c / (1 + sig * s^al)"

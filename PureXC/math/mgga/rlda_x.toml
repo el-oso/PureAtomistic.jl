@@ -1,0 +1,12 @@
+format = 1
+name = "rlda_x"
+libxc = "mgga_x_rlda"
+id = 688
+frame = "general"
+[source]
+doi = ["10.1016/0370-2693(78)90509-9", "10.1080/00268979600100561"]
+checked = "libxc"
+[params]
+pref = "1"
+[result]
+spin_energy = "-(15//4) * pi * pref * n_s^(4//3) / (2 * y_s - u_s / 4)"

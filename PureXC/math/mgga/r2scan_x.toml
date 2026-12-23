@@ -1,0 +1,40 @@
+format = 1
+name = "r2scan_x"
+libxc = "mgga_x_r2scan"
+id = 497
+frame = "mgga_x"
+[source]
+doi = ["10.1021/acs.jpclett.0c02405", "10.1021/acs.jpclett.0c03077"]
+checked = "libxc"
+[constants]
+mu = "10//81"
+a1 = "4.9479"
+h0x = "1.174"
+[params]
+c1x = "0.667"
+c2x = "0.8"
+dx = "1.24"
+k1 = "0.065"
+eta = "0.001"
+dp2 = "0.361"
+[params.arrays]
+cf = ["1", "-0.667", "-0.4445555", "-0.663086601049", "1.451297044490", "-0.887998041597", "0.234528941479", "-0.023185843322"]
+kk = ["0", "1", "2", "3", "4", "5", "6", "7"]
+[define]
+p = "s^2"
+ar = "alpha / (1 + 5 * eta * p / 3)"
+lo = "min(ar, 0)"
+hi = "max(ar, 5//2)"
+f = "ifelse(ar <= 0, exp(-c1x * lo / (1 - lo)), ifelse(ar <= 5//2, poly(min(ar, 5//2), cf), -dx * exp(c2x / (1 - hi))))"
+C2 = "(h0x - 1) * sum((kk + 1) * cf, cf, kk)"
+Ceta = "20//27 + 5 * eta / 3"
+x = "(Ceta * C2 * exp(-p^2 / dp2^4) + mu) * p"
+h1x = "1 + k1 - k1^2 / (k1 + x)"
+gx = "1 - exp(-a1 / sqrt(s))"
+F = "(h1x + f * (h0x - h1x)) * gx"
+[result]
+enhancement = "F"
+[variant.r2scan01_x]
+libxc = "mgga_x_r2scan01"
+id = 645
+eta = "0.01"

@@ -1,0 +1,30 @@
+format = 1
+name = "s12g_x"
+libxc = "gga_x_s12g"
+id = 495
+frame = "gga_x"
+[source]
+doi = ["10.1016/j.cplett.2013.06.045"]
+checked = "libxc"
+[params]
+A = "1.03842032"
+Fmax = "1.757"
+C = "0.00403198"
+D = "0.00104596"
+E = "0.00594635"
+a0 = "0"
+[define]
+B = "Fmax - A"
+F = "A + B * (1 - 1 / (1 + C * x_s^2 + D * x_s^4)) * (1 - 1 / (1 + E * x_s^2))"
+[result]
+enhancement = "(1 - a0) * F"
+[exact_exchange]
+alpha = "a0"
+[variant.s12h_x]
+libxc = "hyb_gga_x_s12h"
+id = 496
+A = "1.02543951"
+C = "0.00761554"
+D = "0.00211063"
+E = "0.00604672"
+a0 = "0.25"

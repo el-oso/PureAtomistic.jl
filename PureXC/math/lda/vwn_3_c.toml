@@ -1,0 +1,29 @@
+format = 1
+name = "vwn_3_c"
+libxc = "lda_c_vwn_3"
+id = 30
+frame = "lda_c"
+use = ["lda_c_vwn", "lda_c_vwn_rpa"]
+[source]
+doi = ["10.1139/p80-159"]
+checked = "libxc"
+[constants]
+fpp0 = "4 / (9 * (cbrt(2) - 1))"
+A = "-1 / (6 * pi^2)"
+[params]
+b = "1.06835"
+c = "11.4813"
+x0 = "-0.228344"
+[define]
+y = "sqrt(rs)"
+X = "rs + b * y + c"
+X0 = "x0^2 + b * x0 + c"
+Q = "sqrt(4 * c - b^2)"
+angle = "atan(Q / (2 * y + b))"
+stiffness = "A * (log(rs / X) + 2 * b / Q * angle - b * x0 / X0 * (log((y - x0)^2 / X) + 2 * (b + 2 * x0) / Q * angle))"
+f = "((1 + zeta)^(4//3) + (1 - zeta)^(4//3) - 2) / (2^(4//3) - 2)"
+e0 = "lda_c_vwn(rs, 0)"
+gap = "lda_c_vwn(rs, 1) - e0"
+gap_rpa = "lda_c_vwn_rpa(rs, 1) - lda_c_vwn_rpa(rs, 0)"
+[result]
+energy_per_particle = "e0 + f * gap * ((1 - zeta^4) * stiffness / (fpp0 * gap_rpa) + zeta^4)"

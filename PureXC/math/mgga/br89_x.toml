@@ -1,0 +1,19 @@
+format = 1
+name = "br89_x"
+libxc = "mgga_x_br89"
+id = 206
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevA.39.3761"]
+checked = "libxc"
+[params]
+gamma = "0.8"
+[spin]
+curv_s = "(u_s - 4 * gamma * y_s + gamma * x_s^2 / 2) / 6"
+b_s = "root(v, 0, inf, curv_s * v * exp(-2 * v / 3) - 2 * cbrt(pi)^2 * (v - 2) / 3)"
+[result]
+spin_energy = "-cbrt(pi) * n_s^(4//3) * exp(b_s / 3) * (-expm1(-b_s) - b_s * exp(-b_s) / 2) / b_s"
+[variant.br89_1_x]
+libxc = "mgga_x_br89_1"
+id = 214
+gamma = "1"

@@ -1,0 +1,21 @@
+format = 1
+name = "mohlyp_xc"
+libxc = "gga_xc_mohlyp"
+id = 194
+frame = "general"
+use = ["lda_c_vwn", "lyp_c"]
+[source]
+doi = ["10.1021/jp0539223"]
+checked = "libxc"
+[constants]
+cx = "(3//4) * cbrt(6 / pi)"
+[params]
+a1 = "1"
+a2 = "1.292"
+gamma = "0.006"
+cc = "0.5"
+[spin]
+w_s = "gamma * x_s^2 / (1 + gamma * x_s^2)"
+[result]
+spin_enhancement_x = "a1 + a2 * w_s^2 / cx"
+energy_per_particle = "(1 - cc) * lda_c_vwn + cc * lyp_c"

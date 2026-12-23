@@ -1,0 +1,25 @@
+format = 1
+name = "bn05_xc"
+libxc = "hyb_lda_xc_bn05"
+id = 588
+frame = "general"
+use = ["lda_c_pw_mod"]
+external = ["omega"]
+[source]
+doi = ["10.1103/PhysRevLett.94.043002"]
+checked = "libxc"
+[params]
+omega = "1.0"
+A = "3.4602"
+C0 = "3.2"
+C1 = "0.9"
+[component.sr]
+of = "yukawa_x"
+omega = "omega"
+[result]
+energy_per_particle = "sr + lda_c_pw_mod * A / (rs^2 - C1 * rs + C0)"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "yukawa"

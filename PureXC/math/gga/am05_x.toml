@@ -1,0 +1,20 @@
+format = 1
+name = "am05_x"
+libxc = "gga_x_am05"
+id = 120
+frame = "gga_x"
+[source]
+doi = ["10.1103/PhysRevB.72.085108", "10.1063/1.2835596"]
+checked = "libxc"
+[constants]
+d0 = "(2 * pi * cbrt(4//3) / 3)^4"
+[params]
+alpha = "2.804"
+c = "0.7168"
+[define]
+xi = "(3 * lambertw(s^(3//2) / (2 * sqrt(6))) / 2)^(2//3)"
+Flaa = "(1 + c * s^2) / (1 + 3 * c * s * xi * (d0 + xi^2)^(1//4) / pi)"
+X = "1 / (1 + alpha * s^2)"
+F = "X + (1 - X) * Flaa"
+[result]
+enhancement = "F"

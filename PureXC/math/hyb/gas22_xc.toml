@@ -1,0 +1,54 @@
+format = 1
+name = "gas22_xc"
+libxc = "hyb_mgga_xc_gas22"
+id = 658
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1126/sciadv.abq0279"]
+checked = "libxc"
+[params]
+gx = "0.003840616724010807"
+cx00 = "0.862139736374172"
+cx01 = "0.936993691972698"
+cx10 = "0.317533683085033"
+gs = "0.46914023462026644"
+cs01 = "1.0"
+cs10 = "-4.10753796482853"
+cs20 = "-5.24218990333846"
+cs06 = "-1.76643208454076"
+cs46 = "7.5380689617542"
+co00 = "0.805124374375355"
+co20 = "7.98909430970845"
+co60 = "-7.54815900595292"
+co6x = "2.00093961824784"
+co2x = "-1.76098915061634"
+asr = "0.15"
+omega = "0.3"
+[spin]
+r_s = "omega / (2 * cbrt(6 * pi^2 * n_s))"
+att_s = "1 - (8//3) * r_s * (sqrt(pi) * erf(1 / (2 * r_s)) + (2 * r_s - 4 * r_s^3) * exp(-1 / (4 * r_s^2)) - 3 * r_s + 4 * r_s^3)"
+w_s = "(tau_tf_s - tau_s) / (tau_tf_s + tau_s)"
+ux_s = "gx * x_s^2 / (1 + gx * x_s^2)"
+uc_s = "gs * x_s^2 / (1 + gs * x_s^2)"
+Fx_s = "att_s * (cx00 + cx01 * ux_s + cx10 * w_s)"
+Fc_s = "cs01 * uc_s + cs10 * w_s + cs20 * w_s^2 + cs06 * uc_s^6 + cs46 * w_s^4 * uc_s^6"
+ess_s = "lda_c_pw_mod_s * Fc_s"
+[define]
+tr = "(tau_tf_a / tau_a + tau_tf_b / tau_b) / 2"
+wo = "(tr - 1) / (tr + 1)"
+xo = "cbrt((x_a^2 + x_b^2) / 2)"
+eos = "n * lda_c_pw_mod - lda_c_pw_mod_a - lda_c_pw_mod_b"
+Fo = "co00 + co20 * wo^2 + co60 * wo^6 + (co6x * wo^6 + co2x * wo^2) * xo"
+[result]
+spin_enhancement_x = "Fx_s"
+energy_per_volume = "ess_a + ess_b + eos * Fo"
+[exact_exchange]
+alpha = "1"
+beta = "-(1 - asr)"
+omega = "omega"
+kind = "erf"
+[nonlocal]
+kind = "vv10"
+b = "6.0"
+C = "0.01"

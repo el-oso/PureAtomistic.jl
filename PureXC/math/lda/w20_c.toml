@@ -1,0 +1,47 @@
+format = 1
+name = "w20_c"
+libxc = "lda_c_w20"
+id = 317
+frame = "lda_c"
+[source]
+doi = ["10.1103/PhysRevB.103.045130"]
+checked = "libxc"
+[constants]
+zeta3 = "1.2020569031595942853997381615114499907649862923"
+kf1 = "cbrt(9 * pi / 4)"
+a0p = "(1 - log(2)) / pi^2"
+a0f = "(1 - log(2)) / (2 * pi^2)"
+a1p = "(7 * pi^2 / 6 - 12 * log(2) - 1) / (4 * pi^3 * kf1)"
+a1f = "(13 * pi^2 / 12 - 12 * log(2) + 1//2) / (4 * pi^3 * kf1 * 2^(4//3))"
+rp = "-0.071100"
+rf = "-0.049917"
+b0p = "rp + log(2) / 6 - 3 * zeta3 / (4 * pi^2)"
+b0f = "rf + log(2) / 6 - 3 * zeta3 / (4 * pi^2)"
+csp = "3//10 * kf1^2"
+csf = "csp * 2^(2//3)"
+cxp = "-3 * kf1 / (4 * pi)"
+cxf = "cxp * cbrt(2)"
+[params]
+b1p = "-0.01"
+b1f = "0"
+f0 = "-0.9"
+f1 = "1.5"
+f2 = "0"
+rs_c = "100"
+[define]
+D = "exp(-(rs / rs_c)^2)"
+L = "-expm1(-(rs / rs_c)^2)"
+switch = "rs * D / (D + 10 * rs^(5//4))"
+hdp = "D * exp(-2 * b0p / a0p)"
+hdf = "D * exp(-2 * b0f / a0f)"
+c1p = "hdp - 2 * L * (f0 - cxp) / a0p"
+c1f = "hdf - 2 * L * (f0 - cxf) / a0f"
+c32p = "-2 * L * f1 / a0p"
+c32f = "-2 * L * f1 / a0f"
+c2p = "hdp - 2 * L * (f2 - csp) / a0p"
+c2f = "hdf - 2 * L * (f2 - csf) / a0f"
+ep = "-a0p / 2 * log1p(c1p / rs + c32p / rs^(3//2) + c2p / rs^2) + switch * (b1p - a1p * log1p(1 / rs))"
+ef = "-a0f / 2 * log1p(c1f / rs + c32f / rs^(3//2) + c2f / rs^2) + switch * (b1f - a1f * log1p(1 / rs))"
+f = "((1 + zeta)^(4//3) + (1 - zeta)^(4//3) - 2) / (2^(4//3) - 2)"
+[result]
+energy_per_particle = "ep + (ef - ep) * f"

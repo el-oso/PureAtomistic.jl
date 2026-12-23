@@ -1,0 +1,11 @@
+format = 1
+name = "rregtm_c"
+libxc = "mgga_c_rregtm"
+id = 391
+frame = "mix"
+use = ["scan_c"]
+[source]
+doi = ["10.1063/5.0051331"]
+checked = "libxc"
+[result.weights]
+scan_c = "1"

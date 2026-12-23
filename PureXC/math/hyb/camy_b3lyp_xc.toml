@@ -1,0 +1,28 @@
+format = 1
+name = "camy_b3lyp_xc"
+libxc = "hyb_gga_xc_camy_b3lyp"
+id = 470
+frame = "mix"
+use = ["b88_x", "lda_c_vwn", "lyp_c"]
+external = ["ac", "hf_lr", "hf_sr_add", "omega"]
+[source]
+doi = ["10.1021/ct300006h"]
+checked = "libxc"
+[params]
+ac = "0.81"
+hf_lr = "0.65"
+hf_sr_add = "-0.46"
+omega = "0.34"
+[component.b88_sr]
+of = "sfat_x"
+omega = "omega"
+[result.weights]
+b88_x = "1 - hf_lr"
+b88_sr = "-hf_sr_add"
+lda_c_vwn = "1 - ac"
+lyp_c = "ac"
+[exact_exchange]
+alpha = "hf_lr"
+beta = "hf_sr_add"
+omega = "omega"
+kind = "yukawa"

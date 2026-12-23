@@ -1,0 +1,23 @@
+format = 1
+name = "scan_e0_c"
+libxc = "gga_c_scan_e0"
+id = 553
+frame = "gga_c"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevLett.115.036402"]
+checked = "libxc"
+[constants]
+gamma = "(1 - log(2)) / pi^2"
+beta0 = "0.066724550603149220"
+ba = "0.1"
+bb = "0.1778"
+[define]
+ph = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+beta = "beta0 * (1 + ba * rs) / (1 + bb * rs)"
+w1 = "expm1(-lda_c_pw_mod / (gamma * ph^3))"
+A = "beta / (gamma * w1)"
+g = "1 / (1 + 4 * A * t^2)^(1//4)"
+H1 = "gamma * ph^3 * log(1 + w1 * (1 - g))"
+[result]
+energy_per_particle = "lda_c_pw_mod + H1"

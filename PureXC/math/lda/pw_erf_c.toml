@@ -1,0 +1,58 @@
+format = 1
+name = "pw_erf_c"
+libxc = "lda_c_pw_erf"
+id = 654
+frame = "lda_c"
+use = ["lda_c_pw"]
+external = ["omega"]
+[source]
+doi = ["10.1103/PhysRevB.73.155111"]
+checked = "libxc"
+[constants]
+al = "cbrt(4 / (9 * pi))"
+[params]
+omega = "0.5"
+b00 = "0.784949"
+qa = "5.84605"
+qc = "3.91744"
+qd = "3.44851"
+g01 = "0.0207"
+g02 = "0.08193"
+g03 = "-0.01277"
+g04 = "0.001859"
+g0d = "0.7524"
+h1 = "0.02267"
+h2 = "0.4319"
+h3 = "0.04"
+d21 = "-0.388"
+d22 = "0.676"
+d2e = "0.547"
+d31 = "-4.95"
+d3e = "0.31"
+[define]
+phi2 = "((1 + zeta)^(2//3) + (1 - zeta)^(2//3)) / 2"
+phi8 = "((1 + zeta)^(8//3) + (1 - zeta)^(8//3)) / 2"
+v = "omega * sqrt(rs) / phi2"
+qb = "qd + 3 * pi * al / (4 * (1 - log(2)))"
+Q = "-2 * (1 - log(2)) / pi^2 * log(poly(v, 1, qa, qb, qc) / poly(v, 1, qa, qd))"
+g0 = "poly(rs, 1, g01, g02, g03, g04) * exp(-g0d * rs) / 2"
+up = "cbrt((1 + zeta) / 2)"
+dn = "cbrt((1 - zeta) / 2)"
+curv_up = "up^9 * (up - h1 * rs) / (up^2 + h2 * rs * up + h3 * rs^2)"
+curv_dn = "dn^9 * (dn - h1 * rs) / (dn^2 + h2 * rs * dn + h3 * rs^2)"
+curv = "2^(5//3) * (curv_up + curv_dn) / (5 * al^2 * rs^2)"
+D2 = "(d21 / rs + d22) * exp(-d2e * rs)"
+D3 = "(d31 / rs^2 + 1 / rs) * exp(-d3e * rs)"
+C2 = "-3 * (1 - zeta^2) * (g0 - 1//2) / (8 * rs^3)"
+C3 = "-(1 - zeta^2) * g0 / (sqrt(2 * pi) * rs^3)"
+C4 = "-9 * (curv + (1 - zeta^2) * D2 - phi8 / (5 * al^2 * rs^2)) / (64 * rs^3)"
+C5 = "-9 * (curv + (1 - zeta^2) * D3) / (40 * sqrt(2 * pi) * rs^3)"
+b0 = "b00 * rs"
+a1 = "4 * b0^6 * C3 + b0^8 * C5"
+a2 = "4 * b0^6 * C2 + b0^8 * C4 + 6 * b0^4 * lda_c_pw"
+a3 = "b0^8 * C3"
+a4 = "b0^8 * C2 + 4 * b0^6 * lda_c_pw"
+a5 = "b0^8 * lda_c_pw"
+long_range = "(phi2^3 * Q + a1 * omega^3 + a2 * omega^4 + a3 * omega^5 + a4 * omega^6 + a5 * omega^8) / (1 + b0^2 * omega^2)^4"
+[result]
+energy_per_particle = "lda_c_pw - long_range"

@@ -1,0 +1,19 @@
+format = 1
+name = "am05_c"
+libxc = "gga_c_am05"
+id = 135
+frame = "general"
+use = ["lda_c_pw_mod"]
+[source]
+doi = ["10.1103/PhysRevB.72.085108", "10.1063/1.2835596"]
+checked = "libxc"
+[params]
+ax = "2.804"
+gc = "0.8098"
+[spin]
+X_s = "1 / (1 + ax * s_s^2)"
+H_s = "X_s + gc * (1 - X_s)"
+[define]
+Hav = "((1 + zeta) * H_a + (1 - zeta) * H_b) / 2"
+[result]
+energy_per_particle = "lda_c_pw_mod * Hav"

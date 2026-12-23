@@ -1,0 +1,26 @@
+format = 1
+name = "mggac_x"
+libxc = "mgga_x_mggac"
+id = 711
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevB.100.155140"]
+checked = "libxc"
+[constants]
+cx = "3//4 * cbrt(6 / pi)"
+[params]
+b1 = "3.712"
+b2 = "2.0"
+b4 = "0.1"
+b30 = "2.595"
+b34 = "0.5197"
+b32 = "0.559"
+[define]
+b3 = "b30 + b34 * b4 + b32 * b2"
+b5 = "-3 * b3"
+P = "(1 + b4 * alpha + b5 * alpha^2) / (b1 + b2 * alpha + b3 * alpha^2)"
+w = "root(v, -1, 4 + 2 * max(P, 0), (1 + v)^(5//3) * exp(-2 * v / 3) * P - (v - 3))"
+hole = "-8 * expm1(-w) / w - (w + 5) * exp(-w)"
+F = "cbrt(32 * pi) / (16 * cx) * exp(w / 3) * hole / cbrt(1 + w)"
+[result]
+enhancement = "F"

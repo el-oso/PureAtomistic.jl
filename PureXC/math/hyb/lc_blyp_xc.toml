@@ -1,0 +1,29 @@
+format = 1
+name = "lc_blyp_xc"
+libxc = "hyb_gga_xc_lc_blyp"
+id = 400
+frame = "mix"
+use = ["lyp_c"]
+external = ["omega"]
+[source]
+doi = ["10.1063/1.1688752"]
+checked = "libxc"
+[params]
+omega = "0.33"
+[component.b88_sr]
+of = "ityh_x"
+omega = "omega"
+[result.weights]
+b88_sr = "1"
+lyp_c = "1"
+[exact_exchange]
+alpha = "1"
+beta = "-1"
+omega = "omega"
+kind = "erf"
+[variant.lc_blyp_ea_xc]
+libxc = "hyb_gga_xc_lc_blyp_ea"
+id = 625
+omega = "0.30"
+doi = ["10.1021/acs.jctc.6b01249", "10.1063/1.1688752"]
+checked = "libxc"

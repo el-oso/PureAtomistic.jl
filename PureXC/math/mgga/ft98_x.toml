@@ -1,0 +1,26 @@
+format = 1
+name = "ft98_x"
+libxc = "mgga_x_ft98"
+id = 319
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevA.57.189"]
+checked = "libxc"
+[constants]
+Cx = "(3//4) * cbrt(6 / pi)"
+[params]
+a = "0.00528014"
+b = "0.00003904539"
+a1 = "2.816049"
+a2 = "0.879058"
+b1 = "0.398773"
+b2 = "66.364138"
+[spin]
+xi_s = "x_s^2"
+f1_s = "sqrt(1 + a1 * xi_s) / (1 + b1 * xi_s)^(3//4)"
+q1_s = "((xi_s - u_s) / (1 + xi_s))^2"
+q2_s = "exp(-asinh(xi_s^2 - u_s^2 - b2) - asinh(b2))"
+f2_s = "(1 + a2 * q1_s) * (1 + q2_s) / (1 + (cbrt(2) - 1) * q2_s)^3"
+F_s = "sqrt((1 + a * f1_s * xi_s + b * f2_s * (xi_s - u_s)^2) / (1 + 36 * Cx^2 * b * xi_s))"
+[result]
+spin_enhancement_x = "F_s"

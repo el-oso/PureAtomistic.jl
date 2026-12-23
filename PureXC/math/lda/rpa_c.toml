@@ -1,0 +1,17 @@
+format = 1
+name = "rpa_c"
+libxc = "lda_c_rpa"
+id = 3
+frame = "lda_c"
+[source]
+doi = ["10.1103/PhysRev.106.364", "10.1103/PhysRev.133.A371"]
+checked = "libxc"
+[params]
+A = "0.0622"
+B = "-0.096"
+C = "0.018"
+D = "-0.036"
+[define]
+rydberg = "A * log(rs) + B + rs * (C * log(rs) + D)"
+[result]
+energy_per_particle = "rydberg / 2"

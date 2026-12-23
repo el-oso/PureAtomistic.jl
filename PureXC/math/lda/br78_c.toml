@@ -1,0 +1,17 @@
+format = 1
+name = "br78_c"
+libxc = "lda_c_br78"
+id = 552
+frame = "lda_c"
+[source]
+doi = ["10.1063/1.436705"]
+checked = "libxc"
+[constants]
+rs1 = "cbrt(3 / (4 * pi))"
+[params]
+a = "9.810"
+b = "21.437"
+[define]
+eps = "-(1 - zeta^2) / (a + b * rs / rs1)"
+[result]
+energy_per_particle = "eps"

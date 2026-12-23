@@ -1,0 +1,31 @@
+format = 1
+name = "tpss_c"
+libxc = "mgga_c_tpss"
+id = 231
+frame = "general"
+[source]
+doi = ["10.1103/PhysRevLett.91.146401", "10.1063/1.1665298"]
+checked = "libxc"
+[params]
+beta = "0.06672455060314922"
+c0 = "0.53"
+c1 = "0.87"
+c2 = "0.50"
+c3 = "2.26"
+d = "2.8"
+[component.pbe]
+of = "pbe_c"
+beta = "beta"
+[define]
+z = "min(tau_w / tau, 1)"
+xi2 = "((1 - zeta)^2 * sigma_a + (1 + zeta)^2 * sigma_b - 2 * (1 - zeta^2) * sigma_ab) / (4 * (3 * pi^2)^(2//3) * n^(8//3))"
+C = "poly(zeta^2, c0, c1, c2, c3) / (1 + xi2 * ((1 + zeta)^(-4//3) + (1 - zeta)^(-4//3)) / 2)^4"
+e_a = "max(pbe_a, n_a * pbe)"
+e_b = "max(pbe_b, n_b * pbe)"
+e_pkzb = "pbe * (1 + C * z^2) - (1 + C) * z^2 * (e_a + e_b) / n"
+[result]
+energy_per_particle = "e_pkzb * (1 + d * e_pkzb * z^3)"
+[variant.tpss_gaussian_c]
+libxc = "mgga_c_tpss_gaussian"
+id = 323
+beta = "(1575592//100000) * (4235//1000000)"

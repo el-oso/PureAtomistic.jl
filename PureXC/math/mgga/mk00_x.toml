@@ -1,0 +1,12 @@
+format = 1
+name = "mk00_x"
+libxc = "mgga_x_mk00"
+id = 230
+frame = "general"
+[source]
+doi = ["10.1063/1.481298"]
+checked = "libxc"
+[params]
+pref = "4//5"
+[result]
+spin_energy = "-(15//4) * pi * pref * n_s^(4//3) / (2 * y_s - u_s / 4)"

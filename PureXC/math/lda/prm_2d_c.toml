@@ -1,0 +1,20 @@
+format = 1
+name = "prm_2d_c"
+libxc = "lda_c_2d_prm"
+id = 16
+frame = "lda_c"
+dimension = 2
+external = ["electrons"]
+[source]
+doi = ["10.1103/PhysRevB.78.195322"]
+checked = "libxc"
+[params]
+electrons = "2"
+q0 = "3.9274"
+[define]
+c = "pi / (2 * (electrons - 1) * q0^2)"
+b = "q0 / (sqrt(pi) * rs)"
+f = "b / (b + sqrt(pi) / 2)"
+g = "sqrt(pi) * b * (f - 1) / (2 * sqrt(2 + c)) + f * (f - 1) / (2 + c) + sqrt(pi) * f^2 / (4 * b * (2 + c)^(3//2)) + sqrt(pi) * b * (f - 1) / sqrt(1 + c) + f / (1 + c)"
+[result]
+energy_per_particle = "pi / (2 * q0^2) * g"

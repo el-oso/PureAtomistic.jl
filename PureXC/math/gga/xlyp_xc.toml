@@ -1,0 +1,17 @@
+format = 1
+name = "xlyp_xc"
+libxc = "gga_xc_xlyp"
+id = 166
+frame = "mix"
+use = ["slater_x", "b88_x", "pw91_x", "lyp_c"]
+[source]
+doi = ["10.1073/pnas.0308730100"]
+checked = "libxc"
+[params]
+c1 = "0.722"
+c2 = "0.347"
+[result.weights]
+slater_x = "1 - c1 - c2"
+b88_x = "c1"
+pw91_x = "c2"
+lyp_c = "1"

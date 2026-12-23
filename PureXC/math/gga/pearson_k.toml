@@ -1,0 +1,12 @@
+format = 1
+name = "pearson_k"
+libxc = "gga_k_pearson"
+id = 511
+frame = "gga_k"
+[source]
+doi = ["10.1063/1.466274", "10.1063/1.448516"]
+checked = "libxc"
+[define]
+F = "1 + 5 * s^2 / (27 * (1 + s^6))"
+[result]
+enhancement = "F"

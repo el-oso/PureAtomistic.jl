@@ -1,0 +1,21 @@
+format = 1
+name = "ityh_pbe_x"
+libxc = "gga_x_ityh_pbe"
+id = 623
+frame = "general"
+use = ["pbe_x"]
+external = ["omega"]
+[source]
+doi = ["10.1103/PhysRevLett.77.3865", "10.1103/PhysRevLett.78.1396", "10.1063/1.1383587"]
+checked = "libxc"
+[constants]
+cx = "3//4 * cbrt(6 / pi)"
+[params]
+omega = "0.33"
+[spin]
+F_s = "pbe_x(s_s)"
+k_s = "sqrt(9 * pi / (2 * cx * F_s)) * cbrt(n_s)"
+a_s = "omega / (2 * k_s)"
+att_s = "1 - 8//3 * a_s * (sqrt(pi) * erf(1 / (2 * a_s)) + (2 * a_s - 4 * a_s^3) * exp(-1 / (4 * a_s^2)) - 3 * a_s + 4 * a_s^3)"
+[result]
+spin_enhancement_x = "att_s * F_s"

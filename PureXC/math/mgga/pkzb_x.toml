@@ -1,0 +1,17 @@
+format = 1
+name = "pkzb_x"
+libxc = "mgga_x_pkzb"
+id = 213
+frame = "mgga_x"
+[source]
+doi = ["10.1103/PhysRevLett.82.2544"]
+checked = "libxc"
+[params]
+kappa = "0.804"
+D = "0.113"
+[define]
+p = "s^2"
+q = "(9//20) * (alpha - 1) + (2//3) * p"
+x = "(10//81) * p + (146//2025) * q^2 - (73//405) * q * p + (D + (10//81)^2 / kappa) * p^2"
+[result]
+enhancement = "1 + kappa - kappa / (1 + x / kappa)"
