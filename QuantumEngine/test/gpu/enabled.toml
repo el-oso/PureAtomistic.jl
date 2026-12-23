@@ -8,4 +8,6 @@ items = [
     "gpu: launch in a device task",
     "gpu: device arrays",
     "gpu: strict scan",
+    "gpu: blocks",
+    "gpu: orbitals",
 ]

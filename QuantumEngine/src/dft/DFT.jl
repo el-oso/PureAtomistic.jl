@@ -71,6 +71,9 @@ public xc_second_bytes, _kernel_rows, xc_field_bytes
 # `QuantumEngineGPUExt` adds the method for a KernelAbstractions backend.
 public xc_device
 
+# `QuantumEngineGPUExt` evaluates the same functions on a device.
+public AO_LMAX, _component_norm
+
 # The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
 # from this tuple.
 public AVAILABLE

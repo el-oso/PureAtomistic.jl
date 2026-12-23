@@ -4,14 +4,19 @@ can do. Only a task calls them, never a function of another module: the caller w
 
 The module declares `:typestable` alone. That scan reads the body of each function here, not what it calls in
 KernelAbstractions or in the package of the backend. So this module is not proven free of boxing, in anything it calls,
-Base included: it holds no lookup by name, no strings, no numerical work and no error messages, and its helpers are
-named functions. The generated body of a kernel cannot be judged at all, since it calls functions that exist only for
-the device compiler; the work per item stands in functions of the extension, which are proven with host arrays.
+Base included: it holds no lookup by name, no strings and no error messages, and its helpers are named functions. The
+generated body of a kernel cannot be judged at all, since it calls functions that exist only for the device compiler; so a
+kernel here only forms the arguments of its item from the indices, and the work per item stands in functions of the
+extension, which are proven with host arrays.
 """
 module Launch
 
-using KernelAbstractions: Backend, CPU, allocate, supports_float64, synchronize
+using KernelAbstractions: Backend, CPU, @Const, @index, @kernel, allocate, get_backend, supports_float64, synchronize
+using QuantumEngine.Basis: BasisSet
+using QuantumEngine.DFT: MolecularGrid
 using StrictMode: @strict_function, @strict_policy
+import ..QuantumEngineGPUExt: DeviceBasis, DeviceBlocks
+using ..QuantumEngineGPUExt: _HostBasis, _HostBlocks, _host_basis, _host_blocks, _shell_point!
 
 has_float64(backend::Backend) = supports_float64(backend)::Bool
 
@@ -43,8 +48,16 @@ function launch(kernel::K, backend::Backend, ndrange::Dims, args::Vararg{Any, N}
     return nothing
 end
 
+include("launch_aos.jl")
+
 @strict_function guarantees = (:typestable,) signatures = [(CPU,)] has_float64
 @strict_function guarantees = (:typestable,) signatures = [(CPU, Matrix{Float64}), (CPU, Matrix{Float32}), (CPU, Vector{Int32})] upload
+@strict_function guarantees = (:typestable,) signatures = [
+    (CPU, _HostBasis{Float64}), (CPU, _HostBasis{Float32}), (CPU, _HostBlocks),
+] upload
+@strict_function guarantees = (:typestable,) signatures = [
+    (_HostBasis{Float64}, Memory{Float64}, _HostBlocks, Int, Matrix{Float64}, Int), (_HostBasis{Float32}, Memory{Float32}, _HostBlocks, Int, Matrix{Float32}, Int),
+] device_aos
 @strict_function guarantees = (:typestable,) signatures = [(CPU, Type{Float64}, Int), (CPU, Type{Float32}, Int)] buffer
 @strict_function guarantees = (:typestable,) signatures = [(Memory{Float64}, Dims{2}), (Memory{Float32}, Dims{3})] front
 

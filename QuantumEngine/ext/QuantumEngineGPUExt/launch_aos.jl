@@ -1,0 +1,43 @@
+# The orbitals on a device: the uploads and the kernel. Included in `Launch`.
+
+DeviceBasis(backend::Backend, bs::BasisSet) = upload(backend, _host_basis(bs))
+function upload(backend::Backend, h::DeviceBasis)
+    return DeviceBasis(
+        upload(backend, h.l), upload(backend, h.center), upload(backend, h.ao_offset), upload(backend, h.prim_start),
+        upload(backend, h.alpha), upload(backend, h.coef), upload(backend, h.dcoef), upload(backend, h.ddcoef),
+        upload(backend, h.lxyz), upload(backend, h.norm), upload(backend, h.comp_start),
+    )
+end
+
+DeviceBlocks(backend::Backend, grid::MolecularGrid, bs::BasisSet; max_points::Int) = upload(backend, _host_blocks(grid, bs, max_points))
+upload(backend::Backend, h::DeviceBlocks) =
+    DeviceBlocks(h.blocks, h.max_n, h.max_nφ, upload(backend, h.shell), upload(backend, h.row), upload(backend, h.idx))
+
+@kernel function orbital_kernel!(
+        Φ, derivatives, p0, s0, @Const(points), @Const(shell), @Const(row), @Const(l), @Const(center), @Const(prim_start),
+        @Const(alpha), @Const(coef), @Const(dcoef), @Const(ddcoef), @Const(lxyz), @Const(norm), @Const(comp_start),
+    )
+    is, p = @index(Global, NTuple)
+    s = shell[s0 + is]
+    _shell_point!(
+        Φ, row[s0 + is], p, points[1, p0 + p] - center[1, s], points[2, p0 + p] - center[2, s], points[3, p0 + p] - center[3, s],
+        l[s], prim_start[s] + 1, prim_start[s + 1], alpha, coef, dcoef, ddcoef, lxyz, norm, comp_start[l[s] + 1], derivatives,
+    )
+end
+
+"""
+    device_aos(db::DeviceBasis, Φ, blocks::DeviceBlocks, ib, points, derivatives)
+
+Launch the evaluation of the functions of block `ib` at its points, columns of the device array `points`, and return the
+front of the buffer `Φ` that receives them: `nφ × n` times 1, 4 or 10 for `derivatives` 0, 1 or 2, in the order of
+`_shell_point!`. It does not wait for the device.
+"""
+function device_aos(db::DeviceBasis, Φ, blocks::DeviceBlocks, ib::Int, points, derivatives::Int)
+    b = blocks.blocks[ib]
+    F = front(Φ, (b.nφ, b.n, (1, 4, 10)[derivatives + 1]))
+    launch(
+        orbital_kernel!, get_backend(points), (b.ns, b.n), F, derivatives, b.p0, b.s0, points, blocks.shell, blocks.row, db.l,
+        db.center, db.prim_start, db.alpha, db.coef, db.dcoef, db.ddcoef, db.lxyz, db.norm, db.comp_start,
+    )
+    return F
+end

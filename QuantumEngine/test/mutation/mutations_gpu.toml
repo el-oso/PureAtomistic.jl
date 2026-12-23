@@ -2,6 +2,8 @@
 # mutations.toml. A file that only declares its module needs no entry.
 [tests]
 "ext/QuantumEngineGPUExt/arrays.jl" = ["gpu/extension_tests.jl"]
+"ext/QuantumEngineGPUExt/aos.jl" = ["gpu/aos_tests.jl"]
+"ext/QuantumEngineGPUExt/launch_aos.jl" = ["gpu/aos_tests.jl"]
 
 [[mutation]]
 name = "gpu-precision-check-wrong-type"
@@ -9,3 +11,45 @@ file = "ext/QuantumEngineGPUExt/arrays.jl"
 find = "T === Float64 && "
 replace = "T === Float32 && "
 expect = "gpu: precision"
+
+[[mutation]]
+name = "gpu-orbital-gradient-sign"
+file = "ext/QuantumEngineGPUExt/aos.jl"
+find = "(dy * R + yp * S)"
+replace = "(dy * R - yp * S)"
+expect = "gpu: orbitals"
+
+[[mutation]]
+name = "gpu-orbital-coefficient-for-derivative"
+file = "ext/QuantumEngineGPUExt/aos.jl"
+find = "S += dcoef[k] * e"
+replace = "S += coef[k] * e"
+expect = "gpu: orbitals"
+
+[[mutation]]
+name = "gpu-orbital-gradient-order"
+file = "ext/QuantumEngineGPUExt/aos.jl"
+find = "derivatives >= 1 || continue"
+replace = "derivatives >= 2 || continue"
+expect = "gpu: orbitals"
+
+[[mutation]]
+name = "gpu-orbital-mixed-second-derivative"
+file = "ext/QuantumEngineGPUExt/aos.jl"
+find = "(dx * zp + xp * dz) * S"
+replace = "(dx * zp - xp * dz) * S"
+expect = "gpu: orbitals"
+
+[[mutation]]
+name = "gpu-blocks-row-offset"
+file = "ext/QuantumEngineGPUExt/aos.jl"
+find = "push!(row, length(idx) - i0)"
+replace = "push!(row, length(idx))"
+expect = "gpu: blocks"
+
+[[mutation]]
+name = "gpu-orbital-shell-list-offset"
+file = "ext/QuantumEngineGPUExt/launch_aos.jl"
+find = "s = shell[s0 + is]"
+replace = "s = shell[is]"
+expect = "gpu: orbitals"
