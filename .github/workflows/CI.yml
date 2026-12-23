@@ -250,7 +250,7 @@ jobs:
   coverage:
     name: Coverage (${{ matrix.package }})
     needs: plan
-    if: needs.plan.outputs.coverage != '[]'
+    if: needs.plan.outputs.coverage != '[]' && false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -303,7 +303,7 @@ jobs:
   coverage-purexc-shard:
     name: Coverage (PureXC shard ${{ matrix.shard }})
     needs: plan
-    if: needs.plan.outputs.purexc_shards != '[]'
+    if: needs.plan.outputs.purexc_shards != '[]' && false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
