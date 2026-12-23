@@ -1111,17 +1111,24 @@ end
 # Polynomials and Legendre series over a tuple of coefficients, as functions of one variable.
 @inline _math_poly(x, c::NTuple{N, Real}) where {N} = _math_through(@inline(u -> _m06_poly(c, u)), x)
 @inline _math_poly2(x, y, c::NTuple{N, Tuple}) where {N} = _m06_poly(ntuple(@inline(i -> _math_poly(y, c[i])), Val(N)), x)
-# Σ c_k P_k(x) with (k + 1)P_{k+1} = (2k + 1)x P_k − k P_{k−1} (DLMF 18.9.2). The c_k may be series.
+# Σ c_k P_k(x), k from 0 to N − 1, by Clenshaw's scheme (DLMF 3.11.15) on (k + 1)P_{k+1} = (2k + 1)x P_k − k P_{k−1} (DLMF
+# 18.9.2): b_k = c_k + (2k + 1)/(k + 1)·x·b_{k+1} − (k + 1)/(k + 2)·b_{k+2}, and the sum is b_0. The factors are constants, and
+# the scheme is unrolled over the tuple `c`, so that it holds no division and no loop, which would keep a loop over points from
+# being vectorized. The c_k may be series.
 @inline function _math_legendre_sum(x, c::NTuple{N, Any}) where {N}
-    isone(N) && return c[1] + zero(x)
-    p, q = one(x), x
-    s = c[1] + c[2] * x
-    for k in 1:(N - 2)
-        p, q = q, ((2 * k + 1) * (x * q) - k * p) / (k + 1)
-        s += c[k + 2] * q
-    end
-    return s
+    o = one(value(x))
+    up = ntuple(@inline(k -> (2 * k - 1) * o / k), Val(N))
+    down = ntuple(@inline(k -> k * o / (k + 1)), Val(N))
+    return _math_clenshaw(x, c, up, down)[1]
 end
+@inline _math_clenshaw(x, c::Tuple{Any}, up, down) = (c[1] + zero(x), zero(x))
+@inline function _math_clenshaw(x, c::Tuple, up, down)
+    b1, b2 = _math_clenshaw(x, Base.tail(c), Base.tail(up), Base.tail(down))
+    return (_math_add_product(c[1] - down[1] * b2, up[1] * x, b1), b1)
+end
+# a + x·y, in one rounding for numbers.
+@inline _math_add_product(a::AbstractFloat, x::AbstractFloat, y::AbstractFloat) = muladd(x, y, a)
+@inline _math_add_product(a, x, y) = a + x * y
 @inline _math_legendre(x, c::NTuple{N, Real}) where {N} = _math_through(@inline(u -> _math_legendre_sum(u, c)), x)
 @inline _math_legendre2(x, y, c::NTuple{N, Tuple}) where {N} = _math_legendre_sum(x, ntuple(@inline(i -> _math_legendre(y, c[i])), Val(N)))
 
