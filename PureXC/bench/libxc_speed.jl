@@ -16,6 +16,7 @@
 # arms. A child builds the inputs of a cell when the cell arrives, then times it after one untimed
 # call (which pays its compilation and first-touch page faults) and reports the median of the
 # Chairmarks samples (`@be` with a time budget of SECONDS; Chairmarks returns its warm-up call as the only sample when that call exceeds twice the budget).
+# A reference call of more than LONG_CALL seconds is timed once, without the untimed call (`time_cell`).
 # The speed-up of a round against a reference is the reference's time over the PureXC time, so a
 # value above 1 means PureXC is faster.
 #
@@ -218,7 +219,7 @@ selected_functionals() = isnothing(CURRENT[]) ? run_functionals() : (CURRENT[],)
 # Child: measures every cell of one arm and prints `RESULT <cell> <seconds> <cal0> <cal1>` lines.
 # ---------------------------------------------------------------------------------------------
 
-# Median time of a fixed scalar loop over the samples of a 0.1 s `@be` budget. It touches neither
+# Median time of a fixed scalar loop over the samples of a 0.02 s `@be` budget (about 25 samples). It touches neither
 # library, so it moves only with the speed of the core the process is on. The loop is its own
 # function and returns its result, so it cannot be folded away.
 function scalar_loop(x, n)
@@ -228,7 +229,7 @@ function scalar_loop(x, n)
     return x
 end
 
-calibrate() = median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) seconds = 0.1).samples)
+calibrate() = median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) seconds = 0.02).samples)
 
 constructor(PX, name) = T -> bench_functional(PX, name, T)
 
@@ -295,9 +296,17 @@ function libxc_outputs(spin, fam, k, npoints; lapl = false)
     return (; o...)
 end
 
-# (median time, calibration before, calibration after, the time of every Chairmarks sample) of `run`.
-function time_cell(run)
-    run()
+# (median time, calibration before, calibration after, the time of every Chairmarks sample) of `run`, after one untimed
+# call. With the outputs `o` given, their memory is touched first, and a first call of more than LONG_CALL seconds is
+# itself the sample: there is no code of the reference to compile, and a second call would only double the time.
+const LONG_CALL = 1.0
+function time_cell(run, o = nothing)
+    isnothing(o) || foreach(a -> fill!(a, 0), values(o))
+    cal0 = calibrate()
+    first_call = @elapsed run()
+    if !isnothing(o) && first_call > LONG_CALL
+        return first_call, cal0, calibrate(), [first_call]
+    end
     cal0 = calibrate()
     samples = (@be run() seconds = SECONDS).samples
     cal1 = calibrate()
@@ -460,7 +469,7 @@ function child_main(PX, LX, arm, npoints)
                     # Not timed; the calibration still runs, so the calibration of this child is recorded.
                     label, r = "not available", (NaN, calibrate(), calibrate(), Float64[])
                 else
-                    timed = [(label, time_cell(run)) for (label, run, _) in forms]
+                    timed = [(label, time_cell(run, o)) for (label, run, o) in forms]
                     length(x) == 4 || check_lapl_zero(arm, L, forms)
                     label, r = timed[argmin([t[2][1] for t in timed])]
                 end
