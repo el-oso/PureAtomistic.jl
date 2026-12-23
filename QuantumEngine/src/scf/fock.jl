@@ -129,7 +129,6 @@ end
 
 # The method `m` with its J/K path `jk` replaced by `f(jk)`, and with it as a `JKPath{T}`.
 _with_path(f::F, m::HartreeFock) where {F} = HartreeFock(f(m.jk))
-_with_path(::F, m::AbstractMethod) where {F} = m
 _by_value(::Type{T}, m::AbstractMethod) where {T} = _with_path(jk -> JKPath{T}(jk), m)
 
 """
