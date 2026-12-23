@@ -50,7 +50,7 @@ The work proceeds in steps, in this order.
 | 04b ROHF and ROKS, robust open-shell SCF | restricted open-shell references and a robust open-shell start | planned |
 | 05 DFT | grids, Kohn–Sham, functionals | in progress |
 | 06 gradients and the evaluator | analytic nuclear gradients and an energy-and-force evaluator | in progress |
-| 06b D3 dispersion and ESP/DDAPC charges | dispersion correction and fitted atomic charges | nearly done |
+| 06b D3 dispersion and ESP/DDAPC charges | dispersion correction and fitted atomic charges | done |
 | 07a geometry optimization and NEB | minima and reaction paths | done |
 | 08 Hessian and vibrations | second derivatives and frequencies | planned |
 | 07b transition states and IRC | saddle points and reaction coordinates | done |

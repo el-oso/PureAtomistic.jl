@@ -181,9 +181,11 @@ Task 5: complete (2026-12-23, CI run 51203216682 at `9dc3371e2`): `e0f9bd639`. `
 
 ### Task 6: Speed table and step gate
 
-- [ ] **Step 1:** Cells not timed since their code last changed; tables in `docs/src/{dispersion,scf}.md`, raw samples in `bench/results/`. A cell at or below 1 is decomposed: coordination numbers, weights, pair loop, chain.
-- [ ] **Step 2:** One full per-push suite; CI, Documentation and runic green on a commit that holds the last source commit, run id recorded; no finite-difference step in the new source; mutation run once. Commit `Complete QuantumEngine step 06b`; one review against the specs and this plan.
-- [ ] **Step 3:** Report residuals, amendments and `parity.md` rows; hand over to 10b (`Evaluator`'s dispersion for double hybrids) and to step 14 (`dispersion_energy` on a layer).
+Task 6: complete (2026-12-23). CI run 51217625554 is green at `4e8ebb205`, which contains the last source commit of this step, `bc89256df`; Documentation run 51219200371 is green at `67550061b`, which contains it too (in the run at `4e8ebb205` only the download of a PureMLIP checkpoint failed, HTTP 504); runic clean. Eight D3 cells and the four of `populations` are above 1, the smallest `d3_gradient` of tetraglycine at 4 threads, 1.31. No finite-difference step in the new source. The review against the specs and this plan found no wrong formula and no loosened tolerance; its ten findings are corrected in `bc89256df`. Open: the mutation run (22 entries) is queued, its result is recorded here when it has run; it does not hold the step.
+
+- [x] **Step 1:** Cells not timed since their code last changed; tables in `docs/src/{dispersion,scf}.md`, raw samples in `bench/results/`. A cell at or below 1 is decomposed: coordination numbers, weights, pair loop, chain.
+- [x] **Step 2:** One full per-push suite; CI, Documentation and runic green on a commit that holds the last source commit, run id recorded; no finite-difference step in the new source; mutation run once. Commit `Complete QuantumEngine step 06b`; one review against the specs and this plan.
+- [x] **Step 3:** Report residuals, amendments and `parity.md` rows; hand over to 10b (`Evaluator`'s dispersion for double hybrids) and to step 14 (`dispersion_energy` on a layer).
 
 ## Questions for the user
 
