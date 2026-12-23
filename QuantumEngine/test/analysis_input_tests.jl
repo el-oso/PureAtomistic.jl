@@ -30,20 +30,21 @@ end
     end
 end
 
-# The calculation and the cube file, without the analysis, whose functions the items on the reports run.
+# The calculation with the cube file, the Molden file and the tables, without the analysis, whose functions the items on the reports run.
 @testitem "analysis input: h2" setup = [AnalysisInputs] begin
     using QuantumEngine.Analysis: analysis_from_input, read_cube
     A = AnalysisInputs
     mktempdir() do dir
-        r = analysis_from_input(A.input(dir, "export_cube true\n"); what = (), output = joinpath(dir, "c.log"))
-        @test isempty(r.analysis) && r.files == [joinpath(dir, "c.cube")]
+        r = analysis_from_input(A.input(dir, "export_cube true\nexport_molden true\n"); what = (), output = joinpath(dir, "c.log"))
+        @test isempty(r.analysis) && r.files == [joinpath(dir, "c.cube"), joinpath(dir, "c.molden")] && all(isfile, r.files)
         # The energy of the captured report test/oracle/captured/h2_qtaim.stdout.
         @test r.summary.energy ≈ -1.116714325176 atol = 1.0e-9
-        cube = read_cube(only(r.files))
+        cube = read_cube(r.files[1])
         @test cube.grid.n == (40, 40, 40)
         @test sum(cube.data) * prod(cube.grid.step) ≈ 2 atol = 0.05
         log = read(joinpath(dir, "c.log"), String)
-        @test occursin("Total Energy:       -1.1167143", log) && occursin("Wrote " * only(r.files), log)
+        @test occursin("Total Energy:       -1.1167143", log) && all(f -> occursin("Wrote " * f, log), r.files)
+        @test all(t -> occursin(t, log), ("FINAL RESULTS", "Final Coordinates", "ORBITAL ENERGIES", "Löwdin Charge", "DIPOLE MOMENT"))
     end
 end
 
@@ -78,7 +79,7 @@ end
     A = AnalysisInputs
     # The checks alone: a call of `analysis_from_input` compiles the whole calculation.
     check(path; resolution = 0.3, margin = 4.5, what = (:qtaim,), partition = nothing, limit = 512_000_000) =
-        _checked_input(QuantumEngine.Input.parse_input(path).input, path, nothing, resolution, margin, what, partition, 1, limit)
+        _checked_input(QuantumEngine.Input.parse_input(path).input, path, nothing, resolution, margin, collect(Symbol, what), partition, 1, limit)
     mktempdir() do dir
         @test_throws "analysis: unknown report :elf; the reports are qtaim, ext, int, sum, sumviz" check(A.input(dir); what = (:elf,))
         @test_throws "analysis: the partition method must be :near_grid or :grid_bader, got :grid" check(A.input(dir); partition = :grid)

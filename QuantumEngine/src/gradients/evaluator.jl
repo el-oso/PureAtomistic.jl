@@ -185,6 +185,7 @@ _has_mp2(inp::Input.InputFile) = !all(iszero, SCF._pt2_fractions(inp))
 # what `scf_from_input` does not build.
 function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet)
     SCF._check_input_built(inp)
+    SCF._check_no_export(inp)
     kind = inp.method.kind
     kind in (Input.RPA, Input.BWS2, Input.CCSD, Input.CCSD_T) &&
         throw(NotImplemented("09-post-hf §gradients", @msg("the gradient of method $(lowercase(string(Symbol(kind)))) is not built")))

@@ -21,7 +21,16 @@ r = analysis_from_input("water.inp")   # writes water.log, water.ext, water.int,
 | `(:ext,)` | `.ext`: geometry, critical points, bond paths, energy densities | `aimext` |
 | `(:int,)` | `.int`: populations, charges, volumes, energies, multipoles, `λ`, `δ`, Lagrangians of the atoms | `aimint` |
 | `(:qtaim,)`, the default | the two above, the summary `.sum`, and `.sumviz`, a JSON file for viewers | `aimqb` |
-| `()` | none; with `export_cube true` in the input, the density as `<output>.cube` on 40³ points | `run sp` |
+| `()` | none | `run sp` |
+
+For every `what` the log ends with the tables of the final results ([`write_results`](@ref QuantumEngine.Analysis.write_results)): the coordinates, the orbital energies, the atomic
+charges that `population` names, the spin populations and the dipole moment. Settings of the input add files:
+
+| Setting | File |
+|---|---|
+| `export_cube true` | `<output>.cube`: the density on 40³ points |
+| `export_molden true` | `<output>.molden`: the basis set and the orbitals ([`molden_data`](@ref QuantumEngine.Analysis.molden_data)) |
+| `checkpoint <file>` | the converged result, from which a later run with `load_checkpoint true` starts |
 
 All files come from one analysis and one partition of the grid into atoms. The keyword `bader_method near_grid` or `grid`, or the argument
 `partition`, selects it. The other arguments are `resolution`, the spacing of the grid (0.15 bohr), and `margin`, the distance of its edge from the outer

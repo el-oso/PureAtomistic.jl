@@ -477,7 +477,7 @@ _signature(p::CriticalPoint) = 2 * count(>(0), p.eigenvalues) - 3
 
 const REPORT_FILES = (:ext, :int, :sum, :sumviz)
 
-function _check_what(what::Tuple{Vararg{Symbol}}, accepted::Tuple{Vararg{Symbol}})
+function _check_what(what, accepted::Tuple{Vararg{Symbol}})
     for w in what
         w in accepted || throw(ArgumentError(@msg("analysis: unknown report :$(String(w)); the reports are $(Input._join([String(x) for x in accepted], ", ", 1))")))
     end
@@ -491,7 +491,7 @@ Write the report files of `a` that `what` names, `<base>.ext` ([`write_ext`](@re
 ([`write_sum`](@ref)) and `<base>.sumviz` ([`write_sumviz`](@ref)), and return their names. All come from the one analysis `a`. Throws an
 `ArgumentError` for another name in `what` before anything is written.
 """
-function write_reports(base::AbstractString, a::DensityAnalysis; what::Tuple{Vararg{Symbol}} = REPORT_FILES)
+function write_reports(base::AbstractString, a::DensityAnalysis; what::Union{Tuple{Vararg{Symbol}}, AbstractVector{Symbol}} = REPORT_FILES)
     _check_what(what, REPORT_FILES)
     files = String[]
     for w in REPORT_FILES

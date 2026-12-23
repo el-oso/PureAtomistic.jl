@@ -166,12 +166,13 @@ end
         write("h2.inp", h2)
         write("bad.inp", "foo 1\n" * h2)
         write("wfx.inp", "export_wfx true\n" * h2)
+        write("opt.inp", "run opt\nexport_molden true\n" * h2)
         write("a.yaml", "")
         files = readdir()
         for (words, code, message) in [
                 (["gui"], 3, "not implemented (17-cli-build): the command `gui`"), (["plot"], 3, "not implemented"), (["h2.inp", "--kgrid", "2 2 2"], 3, "not implemented (15-planewaves): --kgrid"),
                 (["h2.inp", "--forward-hessian"], 3, "not implemented"), (["none.inp"], 1, "io: opening file \"none.inp\""), (["a.yaml"], 1, "input: a.yaml: YAML input"),
-                (["bad.inp"], 1, "input: bad.inp:1: "), (["run", "nmr.inp"], 3, "not implemented (24"), (["wfx.inp"], 3, "not implemented (17-cli-build): the settings"), (["md", "wfx.inp"], 3, "not implemented (17-cli-build): the settings"), (["nbo.inp"], 3, "not implemented (13"), (["bands.inp"], 3, "not implemented (15"),
+                (["bad.inp"], 1, "input: bad.inp:1: "), (["run", "nmr.inp"], 3, "not implemented (24"), (["wfx.inp"], 3, "not implemented (17-cli-build): export_wfx"), (["md", "wfx.inp"], 3, "not implemented (17-cli-build): export_wfx"), (["opt.inp"], 3, "not implemented (17-cli-build): export_molden"), (["nbo.inp"], 3, "not implemented (13"), (["bands.inp"], 3, "not implemented (15"),
                 (["dos.inp"], 3, "not implemented (15"), (["spectroscopy.inp"], 1, "response: run_mode spectroscopy gives the singlets"), (["h2.inp", "--foo"], 1, "cli: unknown option --foo"), (String[], 1, "cli: no input file"),
                 (["aimext", "h2.inp", "-o", "h2.txt"], 1, "cli: the report of `aimext`"), (["aimint", "h2.inp", "-o", ".int"], 1, "cli: the report of `aimint`"),
                 (["h2.inp", "--gpu"], 3, "not implemented (16-gpu)"), (["h2.inp", "-m", "ccsd-f12"], 3, "not implemented (22"), (["h2.inp", "-M", "nmr"], 3, "not implemented (24"),
@@ -223,9 +224,10 @@ end
     script = raw"""
     using QuantumEngine.CLI: CLI
     const CALLS = String[]
-    for f in (:point, :oniom, :oniom_optimize, :optimize, :ts, :neb, :irc, :freq, :md, :tddft, :spectroscopy, :bsse)
+    for f in (:oniom, :oniom_optimize, :optimize, :ts, :neb, :irc, :freq, :md, :tddft, :spectroscopy, :bsse)
         @eval CLI $(Symbol(:_run_, f))(inp::InputFile, path::String, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string($(string(f)), " ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
     end
+    @eval CLI _run_point(inp::InputFile, path::String, lenient::Bool, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string(lenient ? "lenient " : "", "point ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
     @eval CLI _run_reports(a::Arguments, inp::InputFile, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string(a.command, " ", _report_log(a, inp), " ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
     body(mode, more = "") = "run $mode\nbasis sto-3g\nmethod hf\n$(more)geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
     cd(mktempdir()) do
@@ -238,8 +240,7 @@ end
             write("$mode.inp", body(mode))
             calls("$mode.inp")
         end
-        write("wfx.inp", body("sp", "export_wfx true\n"))
-        foreach(w -> calls(w...), (("wfx.inp",), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "-M", "opt", "-b", "3-21G"), ("none.inp",), ("--version",), ("--help",)))
+        foreach(w -> calls(w...), (("sp.inp", "--lenient"), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "-M", "opt", "-b", "3-21G"), ("none.inp",), ("--version",), ("--help",)))
     end
     """
     cmd = `$(Base.julia_cmd()) --threads=1 --startup-file=no --project=$(Base.active_project()) -e $script`
@@ -251,7 +252,7 @@ end
             ("sp.inp", run("point"), 0), ("opt.inp", run("optimize"), 0), ("ts.inp", run("ts"), 0), ("neb.inp", run("neb"), 0), ("irc.inp", run("irc"), 0),
             ("freq.inp", run("freq"), 0), ("optfreq.inp", run("freq"), 0), ("md.inp", run("md"), 0), ("tddft.inp", run("tddft"), 0),
             ("spectroscopy.inp", run("spectroscopy"), 0), ("bsse.inp", run("bsse"), 0), ("qtaim.inp", run("aimqb qtaim.log"), 0), ("nmr.inp", "", 3), ("nbo.inp", "", 3),
-            ("bands.inp", "", 3), ("dos.inp", "", 3), ("wfx.inp", "", 3), ("md sp.inp", run("md"), 0), ("aimext sp.inp", run("aimext sp.log"), 0), ("aimint sp.inp -o r.int", run("aimint r.log"), 0), ("aimext sp.inp -o r.int", "", 1),
+            ("bands.inp", "", 3), ("dos.inp", "", 3), ("sp.inp --lenient", run("lenient point"), 0), ("md sp.inp", run("md"), 0), ("aimext sp.inp", run("aimext sp.log"), 0), ("aimint sp.inp -o r.int", run("aimint r.log"), 0), ("aimext sp.inp -o r.int", "", 1),
             ("sp.inp --memory-limit 7", run("point", 7_000_000), 0), ("sp.inp -M opt -b 3-21G", run("optimize"; basis = "3-21g"), 0), ("none.inp", "", 1), ("--version", "", 0), ("--help", "", 0),
         )
         @test "$words => $call => $code" in lines

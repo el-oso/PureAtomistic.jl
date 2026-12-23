@@ -101,6 +101,8 @@ function optimize_from_input(
         options::OptimizationOptions{Float64} = OptimizationOptions{Float64}(), echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
+    SCF._check_input_built(inp)
+    SCF._check_no_export(inp)
     mol = Input.molecule(inp)
     constraints = Constraint{Float64}[Constraint(c, mol) for c in inp.constraints]
     logfile = _log_file(path, inp, output)

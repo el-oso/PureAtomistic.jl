@@ -2,27 +2,31 @@
 
 """
     analysis_from_input(path; output = nothing, resolution = 0.15, margin = 4.5, what = (:qtaim,), partition = nothing,
-                        echo = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> (; summary, analysis, files)
+                        echo = false, lenient = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> (; summary, analysis, files)
 
 Run the self-consistent field calculation of the input file `path` ([`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input)) and
-analyze its density ([`analyze_density`](@ref) with `resolution` and `margin` in bohr). The run mode of the input is not read, and its
-`export_molden`, `export_wfx` and `population` are not acted on.
+analyze its density ([`analyze_density`](@ref) with `resolution` and `margin` in bohr). The run mode of the input is not read.
 
 `what` names the reports to write: `:ext`, `:int`, `:sum` and `:sumviz`, as in [`write_reports`](@ref), or `:qtaim` for all four. So
-`(:ext,)` is the oracle's program `aimext`, `(:int,)` is `aimint`, and `(:qtaim,)` is `aimqb`. With `what = ()` the density is not analyzed. An input with
-`export_cube true` also gets the total density on 40³ points at a margin of 5 bohr as a Gaussian cube file.
+`(:ext,)` is the oracle's program `aimext`, `(:int,)` is `aimint`, and `(:qtaim,)` is `aimqb`. With `what = ()` the density is not analyzed.
+
+An input with `export_cube true` also gets the total density on 40³ points at a margin of 5 bohr as a Gaussian cube file, one with `export_molden true` its
+orbitals as a Molden file ([`molden_data`](@ref)), and one that names a `checkpoint` the converged result in that file
+([`write_checkpoint`](@ref QuantumEngine.SCF.write_checkpoint)). With `load_checkpoint` the calculation starts from that file; `lenient` lets one that does not
+fit fall back to the input's guess, with a warning. For a method with a correlation energy the density, the orbitals and the tables of the final results are
+those of its reference, without the correlation.
 
 `partition` is `:near_grid` or `:grid_bader` ([`basins`](@ref)); by default it is that of the input's keyword `bader_method`, `near_grid`
 or `grid`, which is `near_grid` when the input does not give it.
 
-The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): the lines of the calculation, warnings and the
-names of the files written. The reports and the cube file have the name of the log with the extensions `.ext`, `.int`, `.sum`, `.sumviz` and
-`.cube`, and the reports the title `<name of the log>` without its extension.
+The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): the lines of the calculation, warnings, the
+tables of the final results ([`write_results`](@ref)) with the charges that the input's `population` names, and the names of the files written. The reports, the cube file
+and the Molden file have the name of the log with the extensions `.ext`, `.int`, `.sum`, `.sumviz`, `.cube` and `.molden`, and the reports the title `<name of the log>` without its extension.
 
 The result has the `summary` of the calculation (an [`SCFSummary`](@ref QuantumEngine.SCF.SCFSummary)), `analysis`, a vector of the one
 [`DensityAnalysis`](@ref) or of none, and the names of the `files` without the log.
 
-Before the calculation it throws an `ArgumentError` for a wrong `what` or `partition` and for a file that would overwrite the input, and a `NotImplemented`
+Before the calculation it throws an `ArgumentError` for a wrong `what` or `partition`, for a file that would overwrite the input and for `export_molden` in a basis set with a shell above g, and a `NotImplemented`
 for a calculation that is not built (as `scf_from_input`). When `what` is not empty, it also refuses before the calculation: a wrong `resolution` or
 `margin`; a grid whose density, or basins whose overlaps ([`delocalization_indices`](@ref)), need more than `memory_limit_bytes`;
 with `:near_grid` the errors of the corrected populations of [`basin_properties`](@ref) (a nucleus too close to the edge of the grid, an element beyond Kr, a basis
@@ -35,31 +39,48 @@ With `echo` the log also goes to standard output.
 analysis_from_input(path::AbstractString; kw...) = analysis_from_input(Input.parse_input(path).input, path; kw...)
 function analysis_from_input(
         inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, resolution::Real = 0.15, margin::Real = 4.5,
-        what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, echo::Bool = false, nworkers::Integer = 1,
+        what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, echo::Bool = false, lenient::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
     nw, mem = Int(nworkers), Int(memory_limit_bytes)
-    (; mol, bs, method, logfile, base) = _checked_input(inp, path, output, resolution, margin, what, partition, nw, mem)
+    # A vector, so that the type of the callback below, which every stage of the calculation is compiled for, does not depend on `what`.
+    reports = Symbol[w for w in what]
+    (; mol, bs, method, logfile, base) = _checked_input(inp, path, output, resolution, margin, reports, partition, nw, mem)
     # The file name of `base`, read by bytes: `basename` boxes in the error of its bounds check.
     name = String(SubString(base, something(findlast(is_path_separator, codeunits(base)), 0) + 1))
     analysis, files = DensityAnalysis{Float64, Float64, typeof(mol)}[], String[]
+    tables = IOBuffer()
     summary = with_run_log(logfile; echo) do log
         logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
-        s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem) do scf
-            if !isempty(what)
+        s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem, lenient) do scf
+            if !isempty(reports)
                 dispersion_energy = _dispersion_energy(_input_dispersion(inp, Float64), mol)
                 a = analyze_density(scf, bs, mol; name, resolution, margin, partition = method, dispersion_energy, nworkers = nw, memory_limit_bytes = mem, logger)
                 push!(analysis, a)
-                append!(files, :qtaim in what ? write_reports(base, a) : write_reports(base, a; what))
+                append!(files, write_reports(base, a; what = :qtaim in reports ? collect(REPORT_FILES) : reports))
             end
             if inp.export_cube
                 grid = cube_grid(mol, (40, 40, 40))
                 write_cube(base * ".cube", mol, grid, reduce(+, evaluate_density(scf, bs, grid; nworkers = nw, memory_limit_bytes = mem).rho))
                 push!(files, base * ".cube")
             end
+            if inp.export_molden
+                data = molden_data(scf, bs, mol)
+                open(io -> write_molden(io, data), base * ".molden", "w")
+                push!(files, base * ".molden")
+            end
+            checkpoint = inp.checkpoint
+            if !isnothing(checkpoint)
+                write_checkpoint(checkpoint, scf, mol, bs)
+                push!(files, checkpoint)
+            end
+            logger.verbosity >= Normal && write_results(tables, scf, bs, mol; inp.population)
             return nothing
         end
+        log_heading(logger, "Final Results")
         print_total_energy(logger, s.energy)
+        log_print(logger, Normal, "")
+        write(log, take!(tables))
         for file in files
             log_success(logger, "Wrote " * file)
         end
@@ -71,14 +92,14 @@ end
 # The molecule and basis, the partition method, the log file and that name without its extension, after every check
 # that `analysis_from_input` makes before the calculation.
 function _checked_input(
-        inp::Input.InputFile, path::AbstractString, output, resolution::Real, margin::Real, what::Tuple{Vararg{Symbol}}, partition, nworkers::Int, memory_limit_bytes::Int,
+        inp::Input.InputFile, path::AbstractString, output, resolution::Real, margin::Real, what::Vector{Symbol}, partition, nworkers::Int, memory_limit_bytes::Int,
     )
     _check_what(what, (:qtaim, REPORT_FILES...))
     method = something(partition, inp.bader_method)
     _check_method(method)
     logfile = log_path(path, isnothing(output) ? inp.output : String(output))
     base = output_base(logfile)
-    check_outputs(path, (logfile, base * ".ext", base * ".int", base * ".sum", base * ".sumviz", base * ".cube"))
+    check_outputs(path, (logfile, base * ".ext", base * ".int", base * ".sum", base * ".sumviz", base * ".cube", base * ".molden", something(inp.checkpoint, "")))
     mol = Input.molecule(inp)
     SCF._check_input_built(inp)
     if !isempty(what)
@@ -88,6 +109,7 @@ function _checked_input(
             throw(ArgumentError("analysis: the localization index of the near-grid partition needs orbitals that are empty or full, but the input has a smearing; use bader_method grid"))
     end
     bs = build_basis(mol, inp.basis)
+    inp.export_molden && _check_molden(bs)
     if !isempty(what)
         # The errors of the grid, of the memory and of the corrected populations do not depend on the calculation.
         box = cube_grid(mol; resolution, margin)

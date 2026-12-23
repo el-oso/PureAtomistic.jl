@@ -17,7 +17,7 @@ using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, log_path, log_prin
 using ..System: Atom, Molecule, nuclear_repulsion
 using ..Units: ANGSTROM_TO_BOHR, HARTREE_TO_KCAL, covalent_radius, element
 using ..Basis: build_basis
-using ..SCF: scf_from_input, WithSolvation, HartreeFock, KohnShamWord, JKPath, _check_input_built, _is_correlated
+using ..SCF: scf_from_input, WithSolvation, HartreeFock, KohnShamWord, JKPath, _check_input_built, _check_no_export, _is_correlated
 using ..Gradients: Evaluator
 using ..Correlation: MP2Evaluator, frozen_core
 using ..Geometry: Constraint, OptimizationOptions, RICOptimizer, optimize, _with_input_evaluator, _with_mp2_evaluator

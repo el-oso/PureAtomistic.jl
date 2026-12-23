@@ -144,11 +144,11 @@ end
 # One function for each kind of run, called with concrete arguments: each returns the exit code.
 @noinline function _run_reports(a::Arguments, inp::InputFile, nworkers::Int, memory_limit_bytes::Int)
     what = a.command === :aimext ? :ext : a.command === :aimint ? :int : :qtaim
-    analysis_from_input(inp, a.file; output = _report_log(a, inp), resolution = something(a.resolution, 0.15), what = (what,), echo = true, nworkers, memory_limit_bytes)
+    analysis_from_input(inp, a.file; output = _report_log(a, inp), resolution = something(a.resolution, 0.15), what = (what,), echo = true, a.lenient, nworkers, memory_limit_bytes)
     return 0
 end
-@noinline _run_point(inp::InputFile, path::String, nworkers::Int, memory_limit_bytes::Int) =
-    (analysis_from_input(inp, path; what = (), echo = true, nworkers, memory_limit_bytes); 0)
+@noinline _run_point(inp::InputFile, path::String, lenient::Bool, nworkers::Int, memory_limit_bytes::Int) =
+    (analysis_from_input(inp, path; what = (), echo = true, lenient, nworkers, memory_limit_bytes); 0)
 @noinline _run_oniom(inp::InputFile, path::String, nworkers::Int, memory_limit_bytes::Int) = (oniom_from_input(inp, path; echo = true, nworkers, memory_limit_bytes); 0)
 @noinline _run_oniom_optimize(inp::InputFile, path::String, nworkers::Int, memory_limit_bytes::Int) =
     _converged(oniom_optimize_from_input(inp, path; echo = true, nworkers, memory_limit_bytes).converged)
@@ -177,18 +177,18 @@ function _converged(converged::Bool)
     return converged ? 0 : 2
 end
 
-# Runs the input `inp` of the file `path` by the function of its run mode, or of `md` when `dynamics` is set.
-function _run_file(inp::InputFile, path::String, dynamics::Bool, nworkers::Int, memory_limit_bytes::Int)
-    (inp.export_molden || inp.export_wfx) && throw(NotImplemented("17-cli-build", "the settings `export_molden` and `export_wfx`"))
-    mode = dynamics ? Input.MolecularDynamics : inp.run_mode
+# Runs the input `inp` of the file of `a` by the function of its run mode, or of the command `md`.
+function _run_file(a::Arguments, inp::InputFile, nworkers::Int, memory_limit_bytes::Int)
+    path = a.file
+    mode = a.command === :md ? Input.MolecularDynamics : inp.run_mode
     if mode === Input.SinglePoint
         isnothing(inp.oniom) || return _run_oniom(inp, path, nworkers, memory_limit_bytes)
-        return _run_point(inp, path, nworkers, memory_limit_bytes)
+        return _run_point(inp, path, a.lenient, nworkers, memory_limit_bytes)
     elseif mode === Input.Optimization
         isnothing(inp.oniom) || return _run_oniom_optimize(inp, path, nworkers, memory_limit_bytes)
         return _run_optimize(inp, path, nworkers, memory_limit_bytes)
     end
-    mode === Input.QTAIM && return _run_reports(Arguments(; command = :aimqb, file = path), inp, nworkers, memory_limit_bytes)
+    mode === Input.QTAIM && return _run_reports(Arguments(; command = :aimqb, file = path, a.lenient), inp, nworkers, memory_limit_bytes)
     mode === Input.TransitionState && return _run_ts(inp, path, nworkers, memory_limit_bytes)
     mode === Input.NEB && return _run_neb(inp, path, nworkers, memory_limit_bytes)
     mode === Input.IRC && return _run_irc(inp, path, nworkers, memory_limit_bytes)
@@ -211,7 +211,7 @@ function _run(a::Arguments)
     inp = _read_input(a)
     nworkers = Threads.nthreads()
     memory_limit_bytes = something(a.memory_limit, 512_000_000)
-    a.command in _RUNS && return _run_file(inp, a.file, a.command === :md, nworkers, memory_limit_bytes)
+    a.command in _RUNS && return _run_file(a, inp, nworkers, memory_limit_bytes)
     return _run_reports(a, inp, nworkers, memory_limit_bytes)
 end
 

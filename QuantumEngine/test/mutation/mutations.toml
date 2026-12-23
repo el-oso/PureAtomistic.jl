@@ -12,6 +12,7 @@
 "src/analysis/grid.jl" = ["analysis_grid_tests.jl"]
 "src/analysis/hirshfeld.jl" = ["analysis_hirshfeld_tests.jl"]
 "src/analysis/igmh.jl" = ["analysis_igmh_tests.jl"]
+"src/analysis/export.jl" = ["analysis_export_tests.jl"]
 "src/analysis/input.jl" = ["analysis_input_tests.jl"]
 "src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
@@ -4066,3 +4067,31 @@ file = "src/integrals/device.jl"
 find = "    (@atomic channel.done.value) == n || _throw_device_failure(d)\n"
 replace = ""
 expect = "device task: runs, fails and closes"
+
+[[mutation]]
+name = "molden-data-beta-is-alpha"
+file = "src/analysis/export.jl"
+find = "N == 1 ? nothing : _molden_orbitals(scf, 2))"
+replace = "N == 1 ? nothing : _molden_orbitals(scf, 1))"
+expect = "single point: molden"
+
+[[mutation]]
+name = "molden-data-order-of-functions"
+file = "src/analysis/export.jl"
+find = "MoldenOrbitals(scf.mo_energies[σ], scf.occupations[σ], scf.mo_coefficients[σ])"
+replace = "MoldenOrbitals(scf.mo_energies[σ], scf.occupations[σ], reverse(scf.mo_coefficients[σ]; dims = 1))"
+expect = "single point: molden"
+
+[[mutation]]
+name = "molden-data-contraction-norm"
+file = "src/analysis/export.jl"
+find = "MoldenShell(s.atom, s.l, s.exponents, s.coefficients)"
+replace = "MoldenShell(s.atom, s.l, s.exponents, 2 .* s.coefficients)"
+expect = "single point: molden"
+
+[[mutation]]
+name = "write-results-spin-populations-sign"
+file = "src/analysis/export.jl"
+find = "(scf.density[1][ν, μ] - scf.density[2][ν, μ])"
+replace = "(scf.density[1][ν, μ] + scf.density[2][ν, μ])"
+expect = "single point: final tables"

@@ -35,7 +35,8 @@ A run uses the threads that Julia was started with.
 The options that change a setting of the input file (`--method`, `--basis`, `--mode` and the others that `run --help` lists) replace the value in the
 file; a setting without an option keeps it. `--hubbard` replaces the U of the elements it names and leaves the others, and `--aux-basis` also
 switches density fitting of J on. The changed input passes the checks of an input file, so `--method rhf` on a triplet is an error.
-`--lenient` reads the file as the oracle does: what the strict reader refuses and the oracle accepts is a warning on standard error.
+`--lenient` reads the file as the oracle does: what the strict reader refuses and the oracle accepts is a warning on standard error, and a checkpoint that does not
+fit the input is one in the log of a single point, which then starts from the guess of the input.
 
 ## Run modes
 
@@ -53,8 +54,8 @@ switches density fitting of J on. The changed input passes the checks of an inpu
 | `nmr`, `nbo`, `bands`, `dos` | refused, exit code 3 |
 
 Each function writes its files beside the input file, and all but `irc` and `neb` a log, which is also written to standard output; with `--output` the log
-is beside the report. An input with
-`export_molden` or `export_wfx` is refused with exit code 3, and `population` has no effect.
+is beside the report. A single point and the reports also write the [Molden and cube files and the checkpoint](analysis.md) that the input asks for. Every other run mode refuses
+`export_molden` and `export_cube` with exit code 3, and every run mode refuses the [settings that no run acts on](input.md#Settings-without-effect).
 
 ## Exit codes
 

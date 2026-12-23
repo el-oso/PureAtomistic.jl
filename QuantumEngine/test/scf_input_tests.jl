@@ -448,7 +448,7 @@ end
     expect_section(() -> run_input(mk(h2; oniom = ONIOMSpec(spec, spec, [1], nothing, nothing))), "14-embedding §ONIOM")
 end
 
-# Every field of `InputFile` is read by the conversion, left to the driver, or rejected as unbuilt.
+# Every field of `InputFile` is read by the conversion, left to the driver, rejected as unbuilt, or refused by `check_unused` when it is set.
 # A new field is in none and fails here.
 @testitem "input: every InputFile field is classified" begin
     using QuantumEngine.Input: InputFile
@@ -461,16 +461,17 @@ end
     thrown_fields = (
         :diis_method, :compute_mode,
         :admm, :admm_basis, :use_ecp, :ecp_name, :use_dmft, :dmft_temperature, :dmft_n_freq, :dmft_n_bath,
-        :dmft_u, :dmft_j, :lattice, :pbc, :pw_cutoff, :kpoints, :dos_k_grid, :dos_sigma, :kpath,
+        :dmft_u, :dmft_j, :lattice,
         :use_f12, :f12_gamma, :f12_model, :oniom, :zora,
     )
     driver_fields = (
-        :product_atoms, :title, :run_mode, :ts_target_mode, :ts_trust_radius, :neb_k, :neb_images,
-        :climbing_image, :temperature, :pressure, :symmetry_number, :nbo, :output, :verbosity, :export_molden,
-        :export_cube, :export_wfx, :population, :constraints, :irc_step_size, :irc_max_points, :irc_direction,
+        :product_atoms, :title, :run_mode, :neb_k, :neb_images,
+        :climbing_image, :temperature, :pressure, :symmetry_number, :output, :verbosity, :export_molden,
+        :export_cube, :population, :constraints, :irc_step_size, :irc_max_points, :irc_direction,
         :tddft_states, :tddft_method, :compute_soc, :tddft_triplets, :fragments, :fragment_charges, :fragment_multiplicities, :md, :bader_method,
     )
-    sets = (read_fields, thrown_fields, driver_fields)
+    refused_fields = (:export_wfx, :nbo, :ts_target_mode, :ts_trust_radius, :kpoints, :kpath, :dos_k_grid, :dos_sigma, :pw_cutoff, :pbc)
+    sets = (read_fields, thrown_fields, driver_fields, refused_fields)
     all_fields = Tuple(fieldnames(InputFile))
     @test isempty(setdiff(all_fields, Iterators.flatten(sets)))
     @test isempty(setdiff(Iterators.flatten(sets), all_fields))

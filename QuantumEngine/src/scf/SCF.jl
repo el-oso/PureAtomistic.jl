@@ -90,6 +90,8 @@ public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_pla
 
 # Whether an input's method adds a correlation energy, whose density no result holds: `Analysis.analysis_from_input` refuses it.
 public _is_correlated
+# The refusals of settings that a run does not act on; the runs without exports refuse those with `_check_no_export`.
+public check_unused, _check_no_export
 
 # The free-atom densities, which `Analysis` builds promolecular densities from.
 public atomic_densities

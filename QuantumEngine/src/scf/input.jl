@@ -103,8 +103,34 @@ function _dispersion_energy(dispersion::Vector{Dispersion.D3BJ{T}}, mol::Molecul
     return E
 end
 
+"""
+    check_unused(inp::InputFile) -> nothing
+
+Refuse the settings of `inp` that no run acts on, so that none is dropped without a message: `export_wfx` and `nbo`, with a `NotImplemented`,
+and, with an `ArgumentError`, a value other than the default of `ts_target_mode` and `ts_trust_radius`, and of the plane-wave settings `kpoints`,
+`kpath`, `dos_k_grid`, `dos_sigma`, `pw_cutoff` and `pbc` of an input without a lattice. Every function that runs an input calls it before it computes.
+"""
+function check_unused(inp::Input.InputFile)
+    inp.export_wfx && throw(NotImplemented("17-cli-build", "export_wfx is requested; export_molden writes the orbitals"))
+    inp.nbo && throw(NotImplemented("13-analysis", "the natural atomic orbitals of nbo are requested"))
+    (inp.ts_target_mode == _UNSET.ts_target_mode && inp.ts_trust_radius == _UNSET.ts_trust_radius) ||
+        throw(ArgumentError("scf: ts_target_mode and ts_trust_radius have no effect: the search follows the lowest mode and sets its own trust radius"))
+    if isnothing(inp.lattice)
+        unset = inp.kpoints == _UNSET.kpoints && isempty(inp.kpath) && inp.dos_k_grid == _UNSET.dos_k_grid && inp.dos_sigma == _UNSET.dos_sigma &&
+            isnothing(inp.pw_cutoff) && inp.pbc == _UNSET.pbc
+        unset || throw(ArgumentError("scf: kpoints, kpath, dos_kgrid, dos_sigma, pw_cutoff and pbc need a lattice, which the input does not give"))
+    end
+    return nothing
+end
+const _UNSET = Input.InputFile()
+
+# Refuses the exports in a run that writes none: `Analysis.analysis_from_input` does, for one geometry.
+_check_no_export(inp::Input.InputFile) = inp.export_molden || inp.export_cube ?
+    throw(NotImplemented("17-cli-build", "export_molden and export_cube are requested; only a single point writes them (Analysis.analysis_from_input)")) : nothing
+
 # The conversions of the input file that no code of this build implements throw `NotImplemented`.
 function _check_input_built(inp::Input.InputFile)
+    check_unused(inp)
     _check_method_built(inp)
     inp.use_ecp && throw(
         NotImplemented("14-embedding §ECP", "an effective core potential is requested; the core Hamiltonian has no ECP terms")

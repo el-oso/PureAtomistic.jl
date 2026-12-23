@@ -131,6 +131,7 @@ end
 # names the run. The parser compares the reference with the multiplicity of the whole system only, and of the `method` line only.
 function _check_run(inp::InputFile, what::String)
     _check_input_built(inp)
+    _check_no_export(inp)
     inp.method.reference === Input.Restricted && inp.multiplicity != 1 &&
         throw(ArgumentError(@msg("embedding: $(what) has multiplicity $(inp.multiplicity), and its method asks for a restricted reference")))
     mol = Input.molecule(inp)

@@ -116,6 +116,23 @@ error.
 - `f12_gamma` and `f12_model` need `f12 true` or an F12 method (`mp2-f12`, `ccsd-f12`,
   `ccsd(t)-f12` and their spellings).
 
+## Settings without effect
+
+Every function that runs an input refuses, before it computes, the settings that no run acts on ([`check_unused`](@ref QuantumEngine.SCF.check_unused)):
+
+- `export_wfx true` and `nbo true`;
+- `ts_target_mode` and `ts_trust_radius` with a value other than their default;
+- `kpoints`, `kpath`, `dos_k_grid`, `dos_sigma`, `pw_cutoff` and `pbc` with a value other than their default in an input without a `cell`. An input with a `cell` is refused as a whole.
+
+`export_molden` and `export_cube` are refused by every function but `Analysis.analysis_from_input`. These settings are accepted and do nothing:
+
+- `title`, which no output holds;
+- the settings of another run mode: those of `neb`, `irc`, `md` and `tddft`, `temperature` outside `freq`, `optfreq` and `md`, `pressure` and `symmetry_number` outside `freq` and `optfreq`,
+  `freeze_*` outside `opt`, `ts` and `optfreq` (`irc` refuses them), `product_geometry` outside `neb`, `fragments` outside `bsse`, `population` outside a single point and `qtaim`, `bader_method` outside `qtaim`;
+- `dmft_*`, `admm_basis` without the setting that switches the method on, and `aux_basis` without density fitting and in a method without a correlation energy;
+- `verbosity` in `opt`, `ts`, `neb`, `irc`, `freq` and `optfreq`;
+- `checkpoint` without `load_checkpoint` outside a single point and `qtaim`: no file is written.
+
 ## Deviations from the oracle
 
 Besides rejecting what the oracle accepts silently, the parser reads these inputs differently in

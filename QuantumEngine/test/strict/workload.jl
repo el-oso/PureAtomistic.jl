@@ -3651,10 +3651,10 @@ function workload_analysis_input()
     h2 = "basis sto-3g\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\n"
     mktempdir() do dir
         path = joinpath(dir, "h2.inp")
-        write(path, "multiplicity 1\nexport_cube true\nmethod rhf\ndispersion true\n" * h2)
+        write(path, "multiplicity 1\nexport_cube true\nexport_molden true\ncheckpoint $(joinpath(dir, "a.qchk"))\nmethod rhf\ndispersion true\n" * h2)
         An.analysis_from_input(path; resolution = 0.6, what = (:qtaim,))
         An.analysis_from_input(path; what = (), output = joinpath(dir, "b.log"))
-        write(path, "charge 1\nmultiplicity 2\nbader_method grid\nmethod uhf\n" * h2)
+        write(path, "charge 1\nmultiplicity 2\nexport_molden true\nbader_method grid\nmethod uhf\n" * h2)
         An.analysis_from_input(path; resolution = 0.6)
         for memory_limit_bytes in (1, 639)
             try
@@ -3663,7 +3663,7 @@ function workload_analysis_input()
                 e isa ArgumentError || rethrow()
             end
         end
-        for (method, line) in (("mp2", ""), ("rhf", "smearing 300\n"), ("rhf", "ecp def2\n"))
+        for (method, line) in (("mp2", ""), ("rhf", "smearing 300\n"), ("rhf", "ecp def2\n"), ("rhf", "export_wfx true\n"), ("rhf", "nbo true\n"), ("rhf", "ts_trust_radius 0.3\n"), ("rhf", "pw_cutoff 20\n"))
             write(path, "multiplicity 1\nmethod $method\n" * line * h2)
             try
                 An.analysis_from_input(path)
