@@ -1414,3 +1414,18 @@ end
     @test PureXC._pbe_order(variable(Val(1), Val(1), Val(1), 0.3)) == 1
     @test PureXC._pbe_order(variable(Val(1), Val(2), Val(1), 0.3)) == 2
 end
+
+# The Float32 methods against the Float64 ones, those against 256 bits, and a channel so empty that 1 - |ζ| is below its floor ε_ζ.
+@testitem "pbe_c and lyp_c in Float32 and at a nearly empty channel" begin
+    close(a, b, rtol) = all(isapprox.(Tuple(a), Tuple(b); rtol))
+    fields(o) = reduce((s, v) -> (s..., v...), values(o); init = ())
+    for f in (pbe_c, lyp_c), x in ((0.3f0, 0.1f0), ((0.2f0, 0.1f0), (0.04f0, 0.01f0, 0.03f0)))
+        @test close(fields(xc_derivatives(f(Float32), Val(2), x...)), fields(xc_derivatives(f(), Val(2), map(v -> Float64.(v), x)...)), 1.0e-5)
+    end
+    @test close(fields(xc_derivatives(lyp_c(), Val(1), 0.3, 0.1)), fields(xc_derivatives(lyp_c(BigFloat), Val(1), big(0.3), big(0.1))), 1.0e-13)
+    x = ((1.0e3, 2.0e-14), (2.0e8, 0.0, 1.0e-30))
+    a, b = xc_derivatives(pbe_c(), Val(3), x...), xc_derivatives(pbe_c(BigFloat), Val(3), map(v -> big.(v), x)...)
+    for k in keys(a)
+        @test close(a[k], b[k], 1.0e-9) || (println(k, " ", a[k], " ", Float64.(b[k])); false)
+    end
+end

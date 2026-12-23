@@ -3,15 +3,17 @@
 # covered. Entries may only be raised or removed.
 uncovered = [
 ]
+# The generated files are not written by hand; every one runs each night, where its values are compared with stored Libxc values
+# and 256 bits (gen/check_generated.jl) and its line coverage is printed.
+excluded = ["src/generated"]
 
 [floors]
-"src/array.jl" = 0.7104
+"src/array.jl" = 0.7315
 "src/composite.jl" = 0.7391
 "src/gga/b88_x.jl" = 0.6100
 "src/gga/mpw91_x.jl" = 0.5722
-"src/gga/pbe_c.jl" = 0.6816
+"src/gga/pbe_c.jl" = 0.7336
 "src/gga/pbe_x.jl" = 0.7237
-"src/lda/erf_attenuation.jl" = 0.7114
 "src/lda/pz81.jl" = 0.6943
 "src/lda/vwn.jl" = 0.6768
 "src/mgga/m06_kernels.jl" = 0.6176

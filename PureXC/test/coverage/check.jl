@@ -17,6 +17,12 @@ function option(name, default)
     return ARGS[i + 1]
 end
 const SRC = joinpath(PKG, option("--root", "src"))
+# Folders the gate leaves out (the key `excluded` of the ratchet file, which says why). `--report <folder>` prints the line
+# coverage of the files below one folder that ran and judges nothing.
+const REPORT = option("--report", "")
+const RATCHET_FILE = joinpath(@__DIR__, "ratchet_$(basename(rstrip(SRC, '/'))).toml")
+const RATCHET = isfile(RATCHET_FILE) ? TOML.parsefile(RATCHET_FILE) : Dict{String, Any}()
+const EXCLUDED = Vector{String}(get(RATCHET, "excluded", String[]))
 
 # process_folder merges the .cov files of every process; a source file without
 # a .cov file reports all its coverable lines as uncovered.
@@ -24,11 +30,19 @@ measured = Dict{String, Float64}()
 lines = Dict{String, Vector{Int}}()
 quiet = ConsoleLogger(stderr, Logging.Warn)
 for fc in with_logger(() -> CoverageTools.process_folder(SRC), quiet)
+    any(d -> startswith(relpath(fc.filename, PKG), d * "/"), isempty(REPORT) ? EXCLUDED : String[]) && continue
+    isempty(REPORT) || (startswith(relpath(fc.filename, PKG), REPORT * "/") && any(x -> !isnothing(x) && x > 0, fc.coverage)) || continue
     covered, total = ConstantMethods.summary(String(fc.source), Int[isnothing(x) ? -1 : x for x in fc.coverage])
     measured[relpath(fc.filename, PKG)] = total == 0 ? 1.0 : covered / total # noidiom
     lines[abspath(fc.filename)] = Int[isnothing(x) ? -1 : x for x in fc.coverage]
 end
 isempty(measured) && error("no source files found under $SRC")
+if !isempty(REPORT)
+    fractions = sort!(collect(values(measured)))
+    foreach(f -> println(rpad(f, 50), round(measured[f]; digits = 4)), sort!(collect(keys(measured)); by = f -> measured[f]))
+    println("\n", length(fractions), " files, median ", round(fractions[(end + 1) ÷ 2]; digits = 4), ", ", count(<(FLOOR), fractions), " below ", FLOOR)
+    exit(0)
+end
 
 # The ratchet (`ratchet_<root folder name>.toml`, absent means empty) lowers the floor of the files in
 # its `floors` table to their recorded coverage and accepts the public methods in `uncovered` (by
@@ -36,8 +50,6 @@ isempty(measured) && error("no source files found under $SRC")
 # FLOOR, or exceeds its recorded figure by more than RAISE, is reported as a warning to raise or remove
 # its entry; coverage below the entry fails, and so does an accepted method that is now covered.
 const RAISE = 0.01
-const RATCHET_FILE = joinpath(@__DIR__, "ratchet_$(basename(rstrip(SRC, '/'))).toml")
-const RATCHET = isfile(RATCHET_FILE) ? TOML.parsefile(RATCHET_FILE) : Dict{String, Any}()
 const FLOORS = Dict{String, Float64}(get(RATCHET, "floors", Dict{String, Any}()))
 const ACCEPTED = Set{String}(get(RATCHET, "uncovered", String[]))
 
@@ -134,6 +146,7 @@ while !isempty(pending)
             for m in methods(value)
                 file = String(m.file)
                 startswith(file, SRC) || continue
+                any(d -> startswith(relpath(file, PKG), d * "/"), EXCLUDED) && continue
                 push!(get!(Vector{Int}, starts, file), Int(m.line))
                 ispub || continue
                 source = get!(() -> readlines(file), sources, file)
