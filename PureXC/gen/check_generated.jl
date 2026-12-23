@@ -16,7 +16,7 @@
 # listed, has grown, has become smaller or is gone gives the status `off`, and DIR/unlisted-*.tsv has it in the format of the
 # list. The other statuses are `ok`, `no_rows` (no stored values, 256 bits only), `known`, `marked_off` (the
 # difference is that of the list `off`, whose cause is not known), `not_finite` (a NaN or infinite entry at a point of the
-# rows, or one at a point of `EXTREME` where 256 bits have a finite value or leave the domain of a function) and `error`. The exit
+# rows, or one at a point of `EXTREME` unless 256 bits have an infinite value or one beyond Float64 there) and `error`. The exit
 # status is 1 if a functional is `off`, `not_finite` or fails with an error.
 #
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
@@ -41,8 +41,8 @@ module CheckGenerated
         ((0.2, 0.1), (0.04, 0.01, 0.03), (0.02, 0.04), (0.15, 0.1)),
         ((0.02, 0.0004), (0.001, 0.0, 1.0e-6), (0.001, -1.0e-5), (0.01, 0.0002)),
     )
-    # The corners of the grid of the comparison with Libxc (`test/libxc/grid.jl`): densities 1e-10, 1e-3 and 1e3, spin
-    # polarization 0, 0.95 and 1, reduced gradients 0 and 10, τ at its bound σ/(8n) with a hundredth of that of the uniform
+    # Points at the ends of the grid of the comparison with Libxc (`test/libxc/grid.jl`): densities 1e-10, 1e-3 and 1e3, spin
+    # polarization 0, 0.95 and 1, reduced gradients 0, 1 and 10, τ at its bound σ/(8n) with a hundredth of that of the uniform
     # gas, and ten times the latter above it.
     function extreme_channel(n, s, α)
         u = cbrt(6 * π^2)^2 * cbrt(n)^5
@@ -58,7 +58,7 @@ module CheckGenerated
         return (ρ, (a[1], sqrt(a[1]) * sqrt(b[1]), b[1]), (a[2], b[2]), (a[3], b[3]))
     end
     const EXTREME = Any[]
-    for n in (1.0e-10, 1.0e-3, 1.0e3), s in (0.0, 10.0), α in (0.01, 10.0)
+    for n in (1.0e-10, 1.0e-3, 1.0e3), s in (0.0, 1.0, 10.0), α in (0.01, 10.0)
         push!(EXTREME, extreme_point(n, s, α), extreme_point(n, s, α, 0.95), extreme_point(n, s, α, 1.0))
     end
     const KNOWN = Dict{Tuple{String, String, String}, Dict{String, Any}}()
@@ -131,7 +131,7 @@ module CheckGenerated
             return nothing
         end
     end
-    # The entries at `EXTREME` that are not finite where 256 bits have a finite value or none.
+    # The entries at `EXTREME` that are not finite, except where 256 bits have an infinite value or one beyond Float64.
     function not_finite_at_extremes(r, f, big_f)
         out = String[]
         for (j, p) in enumerate(EXTREME)
@@ -140,7 +140,7 @@ module CheckGenerated
             b = outputs_or_nothing(r, big_f, widen(p))
             for key in sort!(collect(keys(o)); by = field_order), i in eachindex(o[key])
                 isfinite(o[key][i]) && continue
-                (isnothing(b) || abs(b[key][i]) <= floatmax(Float64)) && push!(out, "$key[$i] at extreme $j")
+                (isnothing(b) || !(abs(b[key][i]) > floatmax(Float64))) && push!(out, "$key[$i] at extreme $j")
             end
         end
         return out
