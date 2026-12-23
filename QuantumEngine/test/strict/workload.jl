@@ -963,7 +963,12 @@ function workload_part_1()
     # The log stream of a run; its echo is on standard output, which this process does not read.
     mktempdir() do dir
         for echo in (false, true)
-            IOm.with_run_log(log -> (write(log, "text\n"); write(log, UInt8('\n')); IOm.log_print(IOm.Logger(devnull, log), IOm.Normal, "line")), joinpath(dir, "run.log"); echo)
+            # `QuantumEngine.IO` in full: a captured `IOm` would leave the calls in the closure unresolved.
+            IOm.with_run_log(joinpath(dir, "run.log"); echo) do log
+                write(log, "text\n")
+                write(log, UInt8('\n'))
+                QuantumEngine.IO.log_print(QuantumEngine.IO.Logger(devnull, log), QuantumEngine.IO.Normal, "line")
+            end
         end
     end
     # The Molden data types in Float64 and Float32, written with and without beta orbitals and read
