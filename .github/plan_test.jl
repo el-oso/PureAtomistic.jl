@@ -6,6 +6,7 @@ include(joinpath(@__DIR__, "plan.jl"))
 const DEPS = Dict(p => dependencies(p) for p in PACKAGES)
 const ALL = Set(first.(job_table()))
 # The jobs a push or a pull request can select: all but the nightly jobs.
+const PUSH = setdiff(ALL, PUREXC_GENERATED_JOBS, [QE_FULL_JOB, QE_SCAN_JOB, TAYLOR_JOB, "PureXC exhaustive items (Julia 1.13)"])
 
 # Jobs for a list of changed files per base commit; a base missing from `changes` is not known.
 jobs(bases, changes) = select_jobs(bases, b -> get(changes, b, nothing), DEPS)
@@ -95,6 +96,7 @@ same(base) = Dict(n => base for n in ALL)
         @test QE_SCAN_JOB ∉ jobs(Dict{String, String}(), Dict())
         @test isdisjoint(PUREXC_GENERATED_JOBS, jobs(Dict{String, String}(), Dict()))
         @test "purexc_generated=false" in outputs(jobs(same("A"), Dict("A" => ["PureXC/src/frames.jl"])))
+        @test "quantumengine_full=false" in outputs(jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"])))
     end
 end
 
