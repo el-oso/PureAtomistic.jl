@@ -32,7 +32,7 @@ const MIN_SWITCHING = 1.0e-8
 # Float32, so that a point on the sphere is not covered.
 _cover_margin(R::T) where {T} = max(T(1.0e-8), 8 * eps(T) * R^2)
 
-# The radius of the probe that defines the solvent-accessible surface, in Å.
+# The radius of the probe that defines the surface of `radii = :sas`, in Å.
 const SAS_PROBE = 1.4
 
 # Throws for an order without a Gaussian width and for an unknown switching word.
@@ -50,22 +50,24 @@ function _check_radius(r::Real)
 end
 
 """
-    CavityOptions(; radii = :bondi, scale = 1.2, order = 110, switching = :none)
+    CavityOptions(; radii = :bondi, scale = 1.2, order = 110, switching = :none, acidity = 0.82)
 
 How [`build_cavity`](@ref) covers a molecule:
 
 - `radii`: `:bondi`, the van der Waals radii of Bondi, and those of Mantina et al. for the main-group
   elements Bondi does not list; `:sas`, the same plus 1.4 Å; `:smd`, the Coulomb radii of the SMD
-  model, which are not implemented; or a vector of radii in bohr, one per atom, used as given;
+  model, used as given ([`smd_radii`](@ref)); or a vector of radii in bohr, one per atom, used as given;
 - `scale`: the factor of the `:bondi` and `:sas` radii;
 - `order`: the number of Lebedev points per sphere, one of
   [`lebedev_orders`](@ref QuantumEngine.DFT.lebedev_orders);
 - `switching`: `:none`, points inside another sphere are left out; or `:iswig`, the charges are
   Gaussians that a smooth function switches off as another sphere covers them, so the energy is a
-  continuous function of the positions of the atoms.
+  continuous function of the positions of the atoms;
+- `acidity`: Abraham's hydrogen-bond acidity of the solvent, on which the `:smd` radius of oxygen depends; the default
+  is that of water.
 
-Throws an `ArgumentError` for another word or order, and for a scale or radius that is not finite
-and positive.
+Throws an `ArgumentError` for another word or order, for a scale or radius that is not finite
+and positive, and for an acidity that is negative or not finite.
 """
 struct CavityOptions
     radii::Symbol               # `:given` for a vector of radii
@@ -73,20 +75,23 @@ struct CavityOptions
     scale::Float64
     order::Int
     switching::Symbol
-    function CavityOptions(radii::Symbol, given::Vector{Float64}, scale::Real, order::Integer, switching::Symbol)
+    acidity::Float64
+    function CavityOptions(radii::Symbol, given::Vector{Float64}, scale::Real, order::Integer, switching::Symbol, acidity::Real)
         isfinite(scale) && scale > 0 ||
             throw(ArgumentError(@msg("solvation: the scale of the radii must be finite and positive, got $(Float64(scale))")))
         _check_grid(order, switching)
         radii === :given || radii === :bondi || radii === :sas || radii === :smd ||
             throw(ArgumentError(@msg("solvation: radii must be :bondi, :sas, :smd or a vector of radii in bohr, got :$(radii)")))
         foreach(_check_radius, given)
-        return new(radii, given, scale, order, switching)
+        0 <= acidity < Inf ||
+            throw(ArgumentError(@msg("solvation: the acidity of the solvent must be finite and not negative, got $(Float64(acidity))")))
+        return new(radii, given, scale, order, switching, acidity)
     end
 end
 
-function CavityOptions(; radii = :bondi, scale::Real = 1.2, order::Integer = 110, switching::Symbol = :none)
+function CavityOptions(; radii = :bondi, scale::Real = 1.2, order::Integer = 110, switching::Symbol = :none, acidity::Real = WATER.alpha)
     kind, given = _radii_choice(radii)
-    return CavityOptions(kind, given, scale, order, switching)
+    return CavityOptions(kind, given, scale, order, switching, acidity)
 end
 
 _radii_choice(radii::Symbol) = radii, Float64[]
@@ -133,8 +138,7 @@ end
 
 # The sphere radius of each atom in bohr, 0 for a ghost.
 function _sphere_radii(mol::Molecule, options::CavityOptions, ::Type{T}) where {T}
-    options.radii === :smd &&
-        throw(NotImplemented("11-solvation §SMD", "the Coulomb radii of the SMD model are requested; give one radius per atom with `radii`"))
+    options.radii === :smd && return convert(Vector{T}, _smd_radii(mol, options.acidity))
     n = length(mol.atoms)
     given = options.radii === :given
     given && length(options.given) != n &&
@@ -179,9 +183,8 @@ on the sphere of atom `i` stands for the area `4π w_k r_i² F`, where `F` is th
   spheres, with the exponent `ζ_i = ζ/(r_i √(4π w_k))`; points with `F < 1e-8` are left out.
 
 Ghost atoms have no sphere, so a molecule of ghosts has an empty cavity. Throws an `ArgumentError`
-for an element without a tabulated radius, a `DimensionMismatch` for a number of given radii other
-than the number of atoms, and [`NotImplemented`](@ref QuantumEngine.Errors.NotImplemented) for the
-`:smd` radii.
+for an element without a tabulated `:bondi` or `:sas` radius and a `DimensionMismatch` for a number of given radii other
+than the number of atoms.
 """
 build_cavity(mol::Molecule{S}, options::CavityOptions) where {S} = build_cavity(mol, options, float(S))
 

@@ -3,7 +3,7 @@
 `QuantumEngine.Solvation` puts a molecule into a conductor-like polarizable continuum (C-PCM). The solute
 sits in a cavity, the union of atomic spheres; outside it the solvent is a medium of relative permittivity ε. The
 solvent responds with charges on the surface of the cavity, which are computed in every iteration of the
-self-consistent field. The SMD model is not implemented.
+self-consistent field. The SMD model adds radii of its own and a surface term for what the continuum leaves out.
 
 ```julia
 using QuantumEngine.SCF, QuantumEngine.Solvation
@@ -13,7 +13,8 @@ r.energy_components.solvation
 ```
 
 In an input file: `solvation pcm`, with `epsilon`, `pcm_radii` (the scale of the radii), `pcm_grid` (the points
-per sphere) and `pcm_switching`; see [Input files](input.md).
+per sphere) and `pcm_switching`, or `solvation smd`, with `solvent`, `epsilon`, `pcm_grid` and `pcm_switching`; see
+[Input files](input.md).
 
 ## Equations
 
@@ -44,6 +45,46 @@ in neither table needs `radii`, one radius per atom.
   the energy. Use it for geometry optimizations and scans. For water in HF/6-31G** it gives the published −6.93 kcal/mol
   (item "pcm: published").
 
+## The SMD model
+
+`SolvationOptions(; model = :smd, solvent)` is the model of Marenich, Cramer and Truhlar, J. Phys. Chem. B 113, 6378 (2009),
+called M here, with part III of its supporting information (MS). `solvent` is a row of `Input.solvent_table()`, or an
+`Input.Solvent` with descriptors of your own. The solvation term of the energy is `½ q·V + G_CDS`.
+
+*Electrostatics.* The C-PCM of the sections above, with the permittivity of the solvent, on the Coulomb radii of M Table 3
+without a scale: H 1.20, C 1.85, N 1.89, F 1.73, Si 2.47, P 2.12, S 2.49, Cl 2.38, Br 3.06 Å, and O 1.52 Å, plus
+`1.8(0.43 − α)` Å in a solvent of hydrogen-bond acidity α below 0.43 (M eq 16). Another element has its radius of Bondi, or
+2 Å where Bondi lists none (M p. 6384); a run from an input file names such elements in a warning. The authors solve the nonhomogeneous Poisson equation by IEF-PCM; this package has no IEF-PCM. In their comparison
+(M Table 12, HF/6-31G*, neutral solutes) the C-PCM of the same program differs from it by 0.08 kcal/mol, mean unsigned, in solvents of
+ε ≥ 32 and by 0.49 kcal/mol below, where it binds more strongly on average. With HF and C-PCM the mean unsigned error of the model in the 90
+nonaqueous solvents is 0.95 kcal/mol instead of 0.73 (M Table 15).
+
+*Surface term.* `G_CDS = Σ_k (σ_k + σ_M) A_k`. `A_k` is the exposed area of atom `k` on Bondi's radii plus 0.4 Å
+(`solvent_radius`), with the smooth switching function and 770 points per sphere whatever the cavity of the charges, so that
+the term has derivatives. The surface tension `σ_k` depends on the elements around atom `k`, by functions of the distances that
+go smoothly to 0 (MS pp. S2 to S4); that of an element other than H, C, N, O, F, Si, S, Cl and Br is 0 (MS p. S3): among the elements with a radius of Bondi,
+He, Li, Ne, Na, Mg, P, Ar, K, Ni, Cu, Zn, Ga, As, Se, Kr, Pd, Ag, Cd, In, Sn, Te, I, Xe, Pt, Au, Hg, Tl, Pb and U. Such an atom adds its area times `σ_M`, and two of them change the tension of other atoms: P that of an O beside
+it, P and I that of an N through the carbon they share. The parameters are `σ̃ = σ̃[n] n + σ̃[α] α + σ̃[β] β` of the solvent
+(M eq 8), or, in water, numbers of their own; the molecular surface tension `σ_M` comes from the surface tension γ and the fractions φ and ψ
+of the solvent (M eq 9) and is 0 in water. The term does not depend on the density: it adds a constant to the SCF, and its gradient and second derivatives,
+those of the surface tensions included, are PureTaylor series.
+
+*Parameters.* The 37 that M keeps, in cal mol⁻¹ Å⁻² (M Tables 4 and 5):
+
+- water, 13: H 48.69, C 129.74, H–C −60.77, C–C −72.95, O–C 68.69, N–C −48.22, N–C(3) 84.10, O–N 121.98, F 38.18, Cl 9.82, Br −8.72,
+  S −9.10, O–P 68.85;
+- factors of the refractive index, 12: C 58.10, H–C −36.37, C–C −62.05, O −17.56, H–O −19.39, O–C −15.70, N 32.62, C–N −99.76, Cl −24.31,
+  Br −35.42, S −33.17, Si −18.04;
+- of the acidity, 5: C 48.10, O 193.06, O–C 95.99, C–N 152.20, N–C −41.00;
+- of the basicity, 4: C 32.87, O −43.79, O–O −128.16, O–N 79.13;
+- molecular, 3: γ 0.35, φ² −4.19, ψ² −6.68.
+
+A pair `X–Y` is the tension that atoms Y near an atom X add to that of X. The item "smd: parameters" compares every number, and the distances of MS, with a second
+transcription of the printed tables (`test/data/smd_parameters.txt`).
+
+*What the energy is.* The free energy of solvation is the energy of the SMD run minus that of the gas-phase run at the same geometry, for a
+concentration of 1 mol/L in both phases; from 1 atm in the gas phase add 1.89 kcal/mol (M p. 6381).
+
 ## Correlation energies
 
 An MP2 or double-hybrid energy in a solvent follows the PTE scheme ("perturbation theory on the energy only"): the
@@ -67,7 +108,8 @@ residual of the charge equations at a fixed density and fixed charges, the solve
 
 The surface points move with their atoms. The derivatives of the matrix elements and of the switching function are
 PureTaylor series. When the integrals at the points do not fit the memory limit of the run, the Hessian computes them again in each
-use, once for as many first-order densities as fit the limit.
+use, once for as many first-order densities as fit the limit. The solvent's terms are the same for every way to build J
+and K, the density-fitted ones included. The SMD model adds the second derivatives of its surface term.
 
 Use `switching = :iswig` for frequencies: in the hard cavity the Hessian, like the gradient, is that
 of a fixed set of points and does not know that a point can appear or vanish. A point leaves the smooth cavity when its
@@ -111,6 +153,10 @@ one thread.
 | | benzene | 12.1 µs | 6.73 µs | 1.80 | | | |
 | `cds_gradient`, area gradient | water | 31.0 µs | 24.9 µs | 1.24 | | | |
 | | benzene | 912 µs | 189 µs | 4.8 | | | |
+| `hessian_total`, SCF, gradient and Hessian | water, STO-3G | 31.95 s | 37.8 ms | 846 | 8.22 s | 27.4 ms | 300 |
+
+The `hessian_total` cell is in `bench/results/oracle_gate_scf_measure_2026-12-23_solvated_hessian.json`. The oracle's time starts from a
+converged SCF and is that of central differences of solvated gradients; QuantumEngine's holds its own SCF.
 
 The two `cds_gradient` arms do not compute the same number: the oracle differentiates the hard areas numerically and
 gets 0 ("Known oracle defects" in [Parity with the oracle](parity.md)), QuantumEngine differentiates the smooth areas
@@ -119,6 +165,20 @@ analytically.
 `pcm_first`, `pcm_iter`, `g_pcm`, `sasa` and `cds_gradient` of the code that computes the integrals of several densities in
 one pass are in `bench/results/oracle_gate_scf_measure_2026-12-22_solvation_stacks.json`: `g_pcm` of benzene takes 356 and 103 ms
 at 1 and 4 threads, and the smallest speed-up of the five is 1.16, `sasa` of water.
+
+## Memory
+
+What a solvated run holds beside the gas-phase one, 6-31G, 110 points per sphere:
+
+| Molecule | Cavity | Points | Charges and factorization | Integrals in memory | Workspace with the integrals in blocks |
+|---|---|---|---|---|---|
+| benzene, 66 functions | hard | 378 | 1.2 MB | 6.7 MB | 3.1 MB |
+| | smooth | 746 | 4.6 MB | 13.2 MB | 3.1 MB |
+| C32H66, 420 functions | hard | 2780 | 62 MB | 1.97 GB | 121 MB |
+| | smooth | 5558 | 248 MB | 3.93 GB | 121 MB |
+
+The factorization grows with the square of the points, the integrals with the points times the packed density. The integrals are
+kept when they fit the memory limit of the run and are computed in blocks when they do not. The surface term of SMD holds 0.4 MB for benzene and 3.1 MB for C32H66.
 
 ## The oracle's solvation code
 
@@ -142,12 +202,12 @@ that commit.
 | `scf/scf_cycle.rs:459-482`, `scf/uhf.rs:183-210` | One update of the charges per iteration from the total density; the same matrix is added to both spins | Same |
 | `vibrations/hessian.rs:63-94` | Frequencies in solvent: central differences of solvated gradients | Differs: analytic second derivatives of the same energy |
 | `solvation/smd.rs:84-278` | 19 solvents. The surface tension is stored as `x · 14.3932` with x in mN/m, as cal mol⁻¹ Å⁻² | Defect: 1 mN/m is 1.43932 cal mol⁻¹ Å⁻² (10⁻²³ J Å⁻² · 6.02214·10²³ mol⁻¹ / 4.184 J cal⁻¹), so every stored value is ten times too large (water 1036.17 against 103.62) |
-| `solvation/smd.rs:358-388` | SMD radii per element, without the dependence of O on the solvent's acidity | Not built: `solvation smd` throws `NotImplemented` |
-| `solvation/smd.rs:403-463` | Surface areas on the SMD radii plus 0.4 Å, with the hard cut | Same as the parity option |
-| `solvation/smd.rs:473-548` | Surface tension per element from a linear table without a source and without the pair terms of the published model; the stored solvent tension divided by 100 | Defect |
-| `solvation/smd.rs:600-628` | Gradient of the surface term by central differences (1e-4 bohr) of hard-cut areas | Defect: the areas are constant between jumps, so the differences see only points that cross a surface |
+| `solvation/smd.rs:358-388` | SMD radii per element, without the dependence of O on the solvent's acidity | Differs: the radii of M Table 3 and eq 16, those of the oracle in water |
+| `solvation/smd.rs:403-463` | Surface areas on the SMD Coulomb radii plus 0.4 Å, with the hard cut | Differs: Bondi's radii plus 0.4 Å (M p. 6382), smooth areas; `surface_areas` gives the oracle's numbers on its radii |
+| `solvation/smd.rs:473-548` | Surface tension per element from a linear table without a source and without the pair terms of the published model; the stored solvent tension divided by 100 | Defect; QuantumEngine has the published parameters |
+| `solvation/smd.rs:600-628` | Gradient of the surface term by central differences (1e-4 bohr) of hard-cut areas | Defect: the areas are constant between jumps, so the differences see only points that cross a surface; QuantumEngine differentiates smooth areas and the surface tensions |
 | `scf/scf_cycle.rs:622-627`, `scf/uhf.rs:328-333` | The SMD surface term is added to the total energy after the SCF; the `SCF converged` line does not hold it | The captured converged energy is compared, the total is a defect |
-| `runners/context.rs:29-50` | Report: `Solv Energy:` for C-PCM, the SMD table for SMD | Same layout |
+| `runners/context.rs:29-50` | Report: `Solv Energy:` for C-PCM, the SMD table for SMD | Same layout, with ψ and `σ_M` added |
 
 ## Captured solvation runs
 

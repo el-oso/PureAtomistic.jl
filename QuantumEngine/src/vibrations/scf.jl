@@ -22,7 +22,8 @@ residual `response_tol`, in at most `response_maxiter` iterations. Every derivat
 centers). A restricted reference has one channel, holding the totals. The returned Hessian is
 `(H + Hᵀ)/2`.
 
-A solvent adds [`solvation_hessian!`](@ref QuantumEngine.Solvation.solvation_hessian!) to the terms at fixed
+A solvent adds [`solvation_hessian!`](@ref QuantumEngine.Solvation.solvation_hessian!) and the second derivatives of the surface term
+of the SMD model ([`smd_surface_hessian!`](@ref QuantumEngine.Solvation.smd_surface_hessian!)) to the terms at fixed
 densities, [`solvation_fock_derivative!`](@ref QuantumEngine.Solvation.solvation_fock_derivative!) to every `F_σ^x`,
 and the response of its surface charges to the coupled-perturbed equations. In a hard cavity the set of surface
 points is held fixed.
@@ -222,6 +223,7 @@ function _response_hessian(
             close(sd)
         end
     end
+    _add_surface_hessian!(H, builder)
     src = _xc_second_source(builder)
     wx, wp, wr = _hessian_workers(nworkers, src)
     xc = _xc_second(src, bs, mol, wx)

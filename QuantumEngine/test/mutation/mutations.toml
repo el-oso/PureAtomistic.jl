@@ -89,7 +89,7 @@
 "src/scf/esp.jl" = ["scf_esp_tests.jl"]
 "src/scf/fock.jl" = ["scf_fock_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl"]
 "src/scf/guess.jl" = ["scf_orthogonal_tests.jl"]
-"src/scf/input.jl" = ["scf_input_tests.jl", "dft_input_tests.jl", "dispersion_evaluator_tests.jl"]
+"src/scf/input.jl" = ["scf_input_tests.jl", "dft_input_tests.jl", "dispersion_evaluator_tests.jl", "solvation_input_tests.jl"]
 "src/scf/newton.jl" = ["scf_newton_tests.jl"]
 "src/scf/options.jl" = ["scf_options_tests.jl"]
 "src/scf/orthogonal.jl" = ["scf_orthogonal_tests.jl"]
@@ -101,7 +101,7 @@
 "src/scf/stability.jl" = ["scf_stability_tests.jl"]
 "src/scf/stabilize.jl" = ["scf_restart_tests.jl", "scf_stabilize_tests.jl"]
 "src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_restart_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
-"src/scf/solvation.jl" = ["solvation_fock_tests.jl"]
+"src/scf/solvation.jl" = ["solvation_fock_tests.jl", "solvation_smd_tests.jl"]
 "src/solvation/cavity.jl" = ["solvation_cavity_tests.jl", "solvation_cpcm_tests.jl"]
 "src/solvation/cpcm.jl" = ["solvation_cpcm_tests.jl"]
 "src/solvation/fock.jl" = ["solvation_fock_tests.jl", "solvation_gradient_tests.jl"]
@@ -1323,11 +1323,11 @@ replace = 'true && return nothing'
 expect = "dft input: unavailable functionals"
 
 [[mutation]]
-name = "input-solvation-unchecked"
+name = "input-smd-epsilon-ignored"
 file = "src/scf/input.jl"
-find = 'inp.solvation.model === Input.SMD &&'
-replace = 'false &&'
-expect = "input: solvation"
+find = "s.custom_epsilon ? s.epsilon : s.solvent.epsilon"
+replace = "s.solvent.epsilon"
+expect = "solvation input: smd"
 
 [[mutation]]
 name = "input-dispersion-vdw-kernel"
@@ -3427,6 +3427,48 @@ file = "src/solvation/smd.jl"
 find = "x *= ifelse(l == m, one(T), f[l])"
 replace = "x *= f[l]"
 expect = "surface areas: gradient"
+
+[[mutation]]
+name = "smd-oxygen-radius-of-water-everywhere"
+file = "src/solvation/smd.jl"
+find = "alpha >= 0.43 ? 1.52 : 1.52 + 1.8 * (0.43 - alpha)"
+replace = "alpha >= 0.0 ? 1.52 : 1.52 + 1.8 * (0.43 - alpha)"
+expect = "smd: parameters"
+
+[[mutation]]
+name = "smd-carbon-nitrogen-sum-not-squared"
+file = "src/solvation/smd.jl"
+find = "p.CN * sum(7, SMD_PAIRS.CN)^2"
+replace = "p.CN * sum(7, SMD_PAIRS.CN)"
+expect = "smd: surface tensions"
+
+[[mutation]]
+name = "smd-nitrogen-power-inside-the-sum"
+file = "src/solvation/smd.jl"
+find = "value(x) > 1.0e-60 ? x^1.3 : 0.0 * x"
+replace = "value(x) > 1.0e-60 ? 1.0 * x : 0.0 * x"
+expect = "smd: surface tensions"
+
+[[mutation]]
+name = "smd-gradient-second-neighbors-dropped"
+file = "src/solvation/smd.jl"
+find = "n = _add_new!(t.depends, n, t.near[l])"
+replace = "n = _add_new!(t.depends, n, k)"
+expect = "smd: derivatives of the surface term"
+
+[[mutation]]
+name = "smd-hessian-cross-term-dropped"
+file = "src/solvation/smd.jl"
+find = "_add_block!(H, b, a, 1.0, h')"
+replace = "_add_block!(H, b, a, 0.0, h')"
+expect = "smd: derivatives of the surface term"
+
+[[mutation]]
+name = "smd-surface-hessian-not-added"
+file = "src/scf/solvation.jl"
+find = "smd_surface_hessian!(H, t)"
+replace = "smd_surface_hessian!(zero(H), t)"
+expect = "smd: solvated run"
 
 [[mutation]]
 name = "potential-derivative-point-stays"

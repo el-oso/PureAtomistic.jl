@@ -27,7 +27,7 @@ using ..Integrals: PotentialWorkspace, ERIGradientWorkspace, _GRAD_CHUNKS, ERIWo
 using PureXC: pt2_fractions
 using ..Dispersion: Dispersion
 using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
-using ..Solvation: CPCM, solvation_gradient!
+using ..Solvation: CPCM, SMDSurface, smd_surface_gradient!, solvation_gradient!
 using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
     SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, AbstractReference, DefaultGuess, GWHGuess, CoreGuess, SADGuess, StartGuess, DensityGuess, HartreeFock, KohnSham,
     SCFOptions, SCFState, SolvationBuilder, WithSolvation, _with_continuum, _with_resources, fock_builder, run_workers, nspin, resume_scf, scf_from_input

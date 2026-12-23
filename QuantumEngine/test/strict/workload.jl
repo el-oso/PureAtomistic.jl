@@ -3726,8 +3726,9 @@ function solvated_response_run(::Type{T}) where {T}
         close(rws)
         close(st)
     end
-    for memory_limit_bytes in (10^7, 4000), m in (h2, h3), inner in (hf, lda)
-        ev = QuantumEngine.Gradients.Evaluator(S.WithSolvation(inner, solvent), "sto-3g"; scf_options = S.SCFOptions{T}(; max_iterations = 200), memory_limit_bytes)
+    smd = S.SolvationOptions(; model = :smd, cavity = Sol.CavityOptions(; order = 50, switching = :iswig))
+    for (memory_limit_bytes, o) in ((10^7, solvent), (4000, solvent), (10^7, smd)), m in (h2, h3), inner in (hf, lda)
+        ev = QuantumEngine.Gradients.Evaluator(S.WithSolvation(inner, o), "sto-3g"; scf_options = S.SCFOptions{T}(; max_iterations = 200), memory_limit_bytes)
         QuantumEngine.Vibrations.hessian(ev, m; response_tol = T === Float64 ? 1.0e-8 : 1.0e-4)
     end
     return nothing
@@ -3819,11 +3820,32 @@ function solvation_derivatives_run(::Type{T}, pcm, bs, ws) where {T}
     return nothing
 end
 
+# The SMD surface term and its derivatives on a cluster of the elements of the model, with a ghost.
+function smd_run(::Type{T}) where {T}
+    Sol = QuantumEngine.Solvation
+    solvents = QuantumEngine.Input.solvent_table()
+    symbols = ("N", "C", "C", "O", "O", "P", "H", "H", "Cl", "F", "H@")
+    mol = Molecule([Atom(s, T[1.9 * (k % 3), 1.8 * (k % 4), 0.7 * k]) for (k, s) in enumerate(symbols)])
+    n = length(symbols)
+    for name in ("water", "ethanol")
+        Sol.smd_radii(mol, solvents[name])
+        Sol.smd_has_radius(4)
+        Sol.smd_surface_tensions(mol, solvents[name])
+        t = Sol.smd_surface_term(mol, solvents[name])
+        for a in (identity, A -> view(A, axes(A)...))
+            Sol.smd_surface_gradient!(a(zeros(T, n, 3)), t)
+            Sol.smd_surface_hessian!(a(zeros(T, 3n, 3n)), t)
+        end
+    end
+    return nothing
+end
+
 function workload_solvation()
     Sol = QuantumEngine.Solvation
     for T in (Float64, Float32)
+        Base.invokelatest(smd_run, T)
         mol = Molecule([Atom("O", T[0, 0, 0]), Atom("H", T[0, 0, 1.8]), Atom("H@", T[0, 1.8, 0])])
-        for switching in (:none, :iswig), radii in (:bondi, :sas, T[3, 2, 2])
+        for switching in (:none, :iswig), radii in (:bondi, :sas, :smd, T[3, 2, 2])
             cavity = Sol.build_cavity(mol, Sol.CavityOptions(; radii, order = 6, switching))
             pcm = Sol.CPCM(cavity, 80; nworkers = 2)
             V = ones(T, length(pcm.q))

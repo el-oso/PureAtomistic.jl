@@ -41,15 +41,17 @@ using ..Errors: @msg, NumericalError, NotImplemented, FunctionalUnavailable, SCF
 using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
 import ..Integrals: park!, unpark!
-using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, BOHR_TO_ANGSTROM, element
-using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
+using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, HARTREE_TO_KCAL, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM, element, nelements
+using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int, fmt_str
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
 import ..DFT
 using ..Dispersion: Dispersion
 using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, _kernel_rows, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
-using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives
+using ..Input: Solvent, WATER
+using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives,
+    SMDSurface, smd_has_radius, smd_surface_term, smd_surface_hessian!, _molecule64
 using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
     dipole, hermite_E!, hermite_index, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,

@@ -196,7 +196,7 @@ function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet
         throw(NotImplemented("09-post-hf §gradients", @msg("the gradient of method $(lowercase(string(Symbol(kind)))) is not built")))
     mp2 = kind === Input.MP2
     if mp2
-        inp.solvation.model === Input.PCM && throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
+        inp.solvation.model === Input.NoSolvation || throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
         # The unrestricted MP2 gradient is checked on open shells only.
         inp.method.reference === Input.Unrestricted && mol.multiplicity == 1 &&
             throw(NotImplemented("09-post-hf §gradients", "the MP2 gradient of a singlet takes the restricted reference"))

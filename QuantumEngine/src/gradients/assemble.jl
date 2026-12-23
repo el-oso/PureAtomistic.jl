@@ -1,12 +1,13 @@
 # The nuclear gradient of a converged SCF: the sum of the nuclear-repulsion, one-electron, Pulay,
 # two-electron and, for a Kohn-Sham run, exchange-correlation terms.
 
-# The continuum of a solvated run and the workspace of its potential integrals, which are not kept: the
-# gradient uses each once.
+# The continuum of a solvated run, the workspace of its potential integrals, which are not kept (the
+# gradient uses each once), and the surface term of the SMD model, one or none.
 struct _SolventGradient{T <: AbstractFloat}
     pcm::CPCM{T}
     bs::BasisSet{T}
     ws::PotentialWorkspace{T}
+    surface::Vector{SMDSurface}
 end
 
 """
@@ -49,15 +50,16 @@ end
 GradientWorkspace(
     mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nworkers::Integer = 1,
     memory_limit_bytes::Integer = 512_000_000, pt2_elsewhere::Bool = false
-) where {T <: AbstractFloat} = _gradient_workspace(mol, bs, builder, CPCM{T}[], nworkers, memory_limit_bytes, pt2_elsewhere)
+) where {T <: AbstractFloat} = _gradient_workspace(mol, bs, builder, CPCM{T}[], SMDSurface[], nworkers, memory_limit_bytes, pt2_elsewhere)
 
 GradientWorkspace(
     mol::Molecule, bs::BasisSet{T}, builder::SolvationBuilder{T, B}; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
 ) where {T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}} =
-    _gradient_workspace(mol, bs, builder.inner, builder.pcm, nworkers, memory_limit_bytes, false)
+    _gradient_workspace(mol, bs, builder.inner, builder.pcm, builder.surface, nworkers, memory_limit_bytes, false)
 
 function _gradient_workspace(
-        mol::Molecule, bs::BasisSet{T}, builder, pcm::Vector{CPCM{T}}, nworkers::Integer, memory_limit_bytes::Integer, pt2_elsewhere::Bool
+        mol::Molecule, bs::BasisSet{T}, builder, pcm::Vector{CPCM{T}}, surface::Vector{SMDSurface}, nworkers::Integer, memory_limit_bytes::Integer,
+        pt2_elsewhere::Bool
     ) where {T <: AbstractFloat}
     nat = length(mol.atoms)
     top = maximum(sh -> sh.atom, bs.shells; init = 0)
@@ -70,7 +72,7 @@ function _gradient_workspace(
     w_xc, w_rest = _split_workers(builder, Int(nworkers))
     two = _two_electron_workspace(builder, bs, a_x, isempty(pcm) ? w_rest : 1, memory_limit_bytes)
     xc = _xc_workspace(builder, bs, mol, w_xc)
-    solvent = _SolventGradient{T}[_SolventGradient{T}(c, bs, PotentialWorkspace(bs, length(c.q); nworkers = w_rest, memory_limit_bytes = 0)) for c in pcm]
+    solvent = _SolventGradient{T}[_SolventGradient{T}(c, bs, PotentialWorkspace(bs, length(c.q); nworkers = w_rest, memory_limit_bytes = 0), surface) for c in pcm]
     one = OneElectronGradientWorkspace(bs)
     n = bs.nao
     return GradientWorkspace{T, typeof(one), typeof(two), typeof(mol), typeof(xc)}(
@@ -203,7 +205,7 @@ Overwrite `res` with the gradient (Ha/bohr, `3 × natom`) of the energy of the c
 `total` and the components `nuclear`, `one_electron`, `pulay`, `two_electron` and, for a Kohn–Sham
 builder with a functional, `xc` (the basis functions and the density at fixed grid weights) and
 `xc_weight` (the Becke weights, the grid following the nuclei), and, for a
-run in a solvent, `solvation` (see [`solvation_gradient!`](@ref QuantumEngine.Solvation.solvation_gradient!)); the others are zero. The one-electron
+run in a solvent, `solvation` (see [`solvation_gradient!`](@ref QuantumEngine.Solvation.solvation_gradient!), and [`smd_surface_gradient!`](@ref QuantumEngine.Solvation.smd_surface_gradient!) for the surface term of the SMD model); the others are zero. The one-electron
 term uses the total density, the Pulay term the energy-weighted density
 `Σ_σ Σ_i n_i ε_i C_i C_iᵀ` of the stored orbital energies and occupations (so a run with a level
 shift or smearing is differentiated with the energies it stored), the two-electron term the J/K path
@@ -251,6 +253,9 @@ function _solvation_term!(res, ws::GradientWorkspace{T}) where {T}
     s = ws.solvent[1]
     fill!(ws.G, zero(T))
     solvation_gradient!(ws.G, s.pcm, s.bs, ws.P, ws.mol, s.ws)
+    for t in s.surface
+        smd_surface_gradient!(ws.G, t)
+    end
     _store!(res.total, res.components.solvation, ws.G)
     return nothing
 end

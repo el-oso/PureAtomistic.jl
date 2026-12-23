@@ -242,8 +242,10 @@ Task 6: complete (2026-12-22; 3afdd0e9c). `sasa` water 1.29, benzene 1.80; `cds_
 - Produces: `smd_radii(mol, solvent)`, `smd_surface_tensions(mol, solvent)` (with their geometry dependence), `smd_surface_term(mol, solvent) -> (G_CDS, σ, areas)` and its gradient; `SolvationOptions(model = :smd, solvent = …)`.
 
 - [ ] **Step 1: Transcribe** the Coulomb radii (including the dependence of O on the solvent's acidity), the surface-tension parameters for water and for other solvents, the pair functions and their cutoffs, each block citing page, table and equation of S4. Two people or agents transcribe separately; the files must be identical.
-- [ ] **Step 2: Failing tests:** the paper's own published numbers for at least three solutes in water and one in a nonaqueous solvent, at a level of theory QE has (HF/6-31G* or B3LYP/6-31G*), chosen when the paper is open and written into the test with their table; if the paper lists no per-solute values, that is Stop 6; the gradient (surface tensions included, by PureTaylor over the pair distances) against finite differences; an element without parameters throws and names it.
+- [ ] **Step 2: Failing tests:** the paper's own published numbers for at least three solutes in water and one in a nonaqueous solvent, at a level of theory QE has (HF/6-31G* or B3LYP/6-31G*), chosen when the paper is open and written into the test with their table; if the paper lists no per-solute values, that is Stop 6; the gradient (surface tensions included, by PureTaylor over the pair distances) against finite differences; ~~an element without parameters throws and names it~~ (ruling of 2026-12-23: the paper defines every element, Bondi's radius or 2.0 Å where Bondi lists none, p. 6384, and the surface tension 0 for every element but H, C, N, O, F, Si, S, Cl and Br, part III p. S3; a run from an input file names in one warning the elements that have the 2.0 Å).
 - [ ] **Step 3:** Implement; electrostatics by C-PCM on the SMD radii without scaling (the abstract of S4 allows a conductor-like algorithm; the difference to IEF-PCM is a documented limitation, largest in solvents of low ε, S1 Table V). Remove the `smd` refusal; the report in the oracle's layout (`runners/context.rs:31-45`). StrictModeTest; review; push `Add the SMD solvation model`.
+
+Amendments (2026-12-23). `smd_surface_term` returns an `SMDSurface`, which holds the energy, the tensions and the areas, and `smd_surface_gradient!` and `smd_surface_hessian!` differentiate it. Published numbers: M prints no single solutes; for the classes of one member the reference value (supporting information, part I) plus the mean signed error (part II) is the computed value of that solute. Tolerance 0.3 kcal/mol, geometries B3LYP/6-31G*, fixed before the run. Four of five solutes pass, dimethyl sulfoxide with the refractive index of the 1999 database; 3-bromopropene misses by 0.07, and so does the class H2, NH3, H2O, (H2O)2 (docs/src/solvation.md). Whether the task closes with these misses recorded is open.
 
 ### Task 8: Hessian and frequencies in solvent
 
@@ -284,6 +286,10 @@ Task 6: complete (2026-12-22; 3afdd0e9c). `sasa` water 1.29, benzene 1.80; `cds_
 - [ ] **Step 2:** Implement. The factor of `A` is reused; the right-hand sides of all coordinates are solved in one block. In-core integrals serve the response operator as two matrix products per block.
 - [ ] **Step 3:** A/B of base against head on step 08's `hessian_total` cells (gas phase not slower). StrictModeTest, mutations (each term of `G^{xy}` dropped once); the solvated `hessian_total` arm; review; push `Add vibrational frequencies in solvent`.
 - [ ] **Step 4: Density fitting in a solvent** (added 2026-12-22, coordinator): `hessian` refuses `RIJ`, `RIJK` and `RIK` in a solvent. The solvent term of the Hessian does not depend on the J/K path: check whether opening it is only a test and the wiring, against `FDHessian.fd_reference` of the solvated fitted gradient. This step is not complete before it works or the user drops it.
+
+Step 4 done (2026-12-23): only the refusal stood in the way; RIJ, RIJK and RIK agree with central differences of the solvated gradient (item "scf hessian: fitted in a solvent fd").
+
+Task 8: complete (2026-12-23). Solvated `hessian_total` of water: 846 and 300 at 1 and 4 threads.
 
 ### Task 9: Oracle parity and speed table
 
