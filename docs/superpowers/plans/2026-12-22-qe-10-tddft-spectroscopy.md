@@ -260,9 +260,13 @@ Per spin, from `P = P²` and `[F, P] = 0` in the orbital basis (derived here; ch
 
 ### Task 12: Speed table and step gate
 
-- [ ] **Step 1:** Cells whose code changed since their timing are timed again; tables with both gates in `docs/src/response.md`, raw samples in `bench/results/`; D13 for any cell at or below 1.
-- [ ] **Step 2:** One full per-push suite; CI, Documentation and runic green; no finite-difference step in the new source; mutation run once. Commit `Complete QuantumEngine step 10`; one review against spec 10, PLAN.md and this plan.
-- [ ] **Step 3:** Report parity residuals, amendments, `parity.md` rows, and the handovers: step 20 (triplet states for spin–orbit coupling), 21 (excited-state gradients: `X ± Y` and the operator), 24 (`FieldResponse`).
+Task 12: complete (2026-12-23). The Kohn-Sham cells are timed again after the change of the kernel table in 252001b55; every cell is above 1, the smallest 1.27 (water PBE0 triplets at 4 threads, against an oracle without a kernel for triplets). CI run 51240180339 and Documentation run 51240180382 are green on c8f6008d3, which adds one assertion after the last source commit of the step, 1385e7c2d (the coverage gate of the run before it named a refusal that no per-push test called); the QuantumEngine test job took 22 min. The new source has no finite-difference step. All 19 mutation entries of the step are killed, each by its expected item, run before the last rebases. The review found no wrong result; its findings are fixed in f605d0783.
+
+Open, in `QuantumEngine/docs/src/parity.md` with numbers and without an established cause: the spin-flip energies of O2 (2.9e-4 to 3.3e-4 eV) and the PBE Raman activity of water's antisymmetric stretch (39.06 against the oracle's 43.05 Å⁴/amu). Refused with an error: excited states in a solvent, in an electric field, with a Hubbard U, with a dispersion correction or with a double hybrid.
+
+- [x] **Step 1:** Cells whose code changed since their timing are timed again; tables with both gates in `docs/src/response.md`, raw samples in `bench/results/`; D13 for any cell at or below 1.
+- [x] **Step 2:** One full per-push suite; CI, Documentation and runic green; no finite-difference step in the new source; mutation run once. Commit `Complete QuantumEngine step 10`; one review against spec 10, PLAN.md and this plan.
+- [x] **Step 3:** Report parity residuals, amendments, `parity.md` rows, and the handovers: step 20 (triplet states for spin–orbit coupling), 21 (excited-state gradients: `X ± Y` and the operator), 24 (`FieldResponse`).
 
 Task 9: complete (2026-12-23; bef408bc3, f605d0783). `field_second_order` has no `!`: it returns its arrays. The open shells are the cations of water and ammonia: OH has no defined response to a field across its axis. `Response` uses `Geometry` and `Vibrations`. Speed-up on the water minimum 1239 and 589. Per push: "raman: gradient of alpha", "field contract: generic and errors"; the other items carry `:checks`.
 
