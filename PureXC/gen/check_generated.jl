@@ -19,6 +19,9 @@
 # rows, or one at a point of `EXTREME` unless 256 bits have an infinite value or one beyond Float64 there) and `error`. The exit
 # status is 1 if a functional is `off`, `not_finite` or fails with an error.
 #
+# Without stored values of their own: the uniform gas and the gas with one empty channel are compared with 256 bits (`UNIFORM`),
+# and the density of the hydrogen atom with `test/one_electron.toml` (points `atom`).
+#
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
 # differences of the 256-bit first derivatives at two points of each spin case.
 module CheckGenerated
@@ -41,6 +44,11 @@ module CheckGenerated
         ((0.2, 0.1), (0.04, 0.01, 0.03), (0.02, 0.04), (0.15, 0.1)),
         ((0.02, 0.0004), (0.001, 0.0, 1.0e-6), (0.001, -1.0e-5), (0.01, 0.0002)),
     )
+    # Zero gradient, with both channels equal and with one empty; τ is that of the uniform gas and 1e-9 of it, so that a formula
+    # with two branches at α = 1 is on the same side in every precision.
+    const UNIFORM = let t = (1 + 1.0e-9) * 0.3 * cbrt(3 * π^2)^2 * cbrt(0.3)^5
+        ((0.3, 0.0, 0.0, t), ((0.3, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), (cbrt(2)^2 * t, 0.0)))
+    end
     # Points at the ends of the grid of the comparison with Libxc (`test/libxc/grid.jl`): densities 1e-10, 1e-3 and 1e3, spin
     # polarization 0, 0.95 and 1, reduced gradients 0, 1 and 10, τ at its bound σ/(8n) with a hundredth of that of the uniform
     # gas, and ten times the latter above it.
@@ -61,6 +69,8 @@ module CheckGenerated
     for n in (1.0e-10, 1.0e-3, 1.0e3), s in (0.0, 1.0, 10.0), α in (0.01, 10.0)
         push!(EXTREME, extreme_point(n, s, α), extreme_point(n, s, α, 0.95), extreme_point(n, s, α, 1.0))
     end
+    # The size of an input at the density 0.3 of `UNIFORM`: the gradient there is zero, so that of σ is the σ at s = 1.
+    natural_input(key) = key == "vsigma" ? 4 * cbrt(3 * π^2)^2 * cbrt(0.3)^8 : key == "e" || key == "vrho" ? 1.0 : cbrt(3 * π^2)^2 * cbrt(0.3)^5
     const KNOWN = Dict{Tuple{String, String, String}, Dict{String, Any}}()
     const LISTS = TOML.parsefile(joinpath(pkgdir(PureXC), "test", "known_differences.toml"))
     for k in vcat(LISTS["known"], LISTS["off"])
@@ -69,11 +79,13 @@ module CheckGenerated
         any(r -> string(r.name) == key[1], MATH_FUNCTIONALS) || error("known_differences.toml: there is no functional $(key[1])")
         KNOWN[key] = k
     end
+    # Libxc's values of the hydrogen atom's density, written by `gen/one_electron.jl`.
+    const ONE_ELECTRON = TOML.parsefile(joinpath(pkgdir(PureXC), "test", "one_electron.toml"))
     const OFF = Set(String[k["name"] for k in LISTS["off"]])
     OFF == Set(String[string(r.name) for r in MATH_FUNCTIONALS if r.status === :values_off]) ||
         error("the names in the list `off` of known_differences.toml are not those with the status values_off in gen/status.txt")
     # How far the size of a known difference may move: that of a reference value is fixed, that of rounding is not.
-    factor(kind) = kind == "value" ? 2.0 : 10.0
+    factor(kind) = kind in ("value", "atom") ? 2.0 : 10.0
     const COLUMNS = (
         "name", "file", "group", "libxc", "id", "inputs", "status", "rows", "entries", "entries_off", "max_rel_libxc", "at",
         "max_rel_big_order1", "at", "max_rel_big_order2", "at", "libxc_rel_big", "at", "ad_vs_differences", "spin_scatter",
@@ -384,6 +396,32 @@ module CheckGenerated
                 finite &= all(isfinite, o[key])
                 d = maximum(abs, big.(o[key]) .- b[key]) / largest(b, key)
                 d <= FIELD_TOL || observe!(seen, "rounding", key, "extra $j", d)
+            end
+        end
+        for (j, p) in enumerate(UNIFORM)
+            r.inputs === :potential && break
+            o, b = outputs(r, f, Val(1), p), outputs(r, big_f, Val(1), widen(p))
+            # The entries of the channel that has particles, and the potential of the other.
+            for key in keys(o), i in 1:(key == "vrho" ? length(o[key]) : 1)
+                finite &= isfinite(o[key][i])
+                d = Float64(abs(o[key][i] - b[key][i]))
+                # An entry that is zero, or nearly, is known only to the rounding error of the energy at inputs of natural size.
+                d * natural_input(key) <= 10 * NEGLIGIBLE && continue
+                d /= Float64(abs(b[key][i]))
+                d <= FIELD_TOL || observe!(seen, "rounding", key, "uniform $j", d)
+            end
+        end
+        for (j, p) in enumerate(ONE_ELECTRON["points"])
+            r.inputs === :potential && break
+            o = outputs(r, f, Val(1), ((p[1], 0.0), (p[2], 0.0, 0.0), (p[3], 0.0), (p[4], 0.0)))
+            for (i, key) in enumerate(("e", "vrho", "vsigma", "vlapl", "vtau"))
+                want = ONE_ELECTRON["values"][string(r.name)][j][i]
+                isnan(want) && continue
+                d = o[key][1] - want
+                # A difference that changes the energy per particle by less than 1e-12 Hartree does not count.
+                abs(d * (1.0, p...)[i]) <= 1.0e-12 * (i == 1 ? 1.0 : p[1]) && continue
+                el = abs(d / want)
+                el <= TOL || observe!(seen, "atom", key, "atom $j", el)
             end
         end
         bad = disagreements(string(r.name), seen, io_unlisted)
