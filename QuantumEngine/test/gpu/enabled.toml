@@ -6,5 +6,6 @@ items = [
     "gpu: public names only",
     "gpu: precision",
     "gpu: launch in a device task",
+    "gpu: device arrays",
     "gpu: strict scan",
 ]
