@@ -134,10 +134,8 @@ end
 # already ended stays ended.
 function _stop_device(channel::_DeviceChannel, task::Task)
     _os_post(channel.request, -1)
-    try
-        wait(task)
-    catch
-    end
+    # A failed task has been reported already; `Base._wait` waits for its end without throwing its failure.
+    Base._wait(task)
     _os_destroy(channel.request)
     _os_destroy(channel.done)
     _os_destroy(channel.started)
