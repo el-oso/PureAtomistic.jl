@@ -61,9 +61,19 @@ end
 end
 
 @testitem "input: solvation" setup = [Fixtures, InputRef] begin
-    using QuantumEngine.Input: SolvationSpec, SMD
-    inp = mk(Fixtures.h2(); solvation = SolvationSpec(model = SMD))
-    expect_section(() -> run_input(inp), "11-solvation §SMD")
+    using QuantumEngine.Input: SolvationSpec, PCM, SMD, SMDSurface, WATER
+    using QuantumEngine.Solvation: smd_surface_term, surface_areas
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR, HARTREE_TO_KCAL
+    h2 = Fixtures.h2()
+    input(; kw...) = mk(h2; basis = "sto-3g", scf_convergence = 1.0e-10, solvation = SolvationSpec(; kw...))
+    s, _, log = run_input(input(; model = SMD))
+    electrostatic, _, _ = run_input(input(; model = PCM, epsilon = WATER.epsilon, surface = SMDSurface))
+    term = smd_surface_term(h2, WATER)
+    @test s.energy - electrostatic.energy ≈ term.energy atol = 1.0e-10
+    # The parameter of H in water (J. Phys. Chem. B 113, 6378 (2009), Table 4), 48.69 cal mol⁻¹ Å⁻².
+    area = sum(surface_areas(h2, fill(1.6 * ANGSTROM_TO_BOHR, 2), 770; switching = :iswig))
+    @test term.energy * HARTREE_TO_KCAL ≈ 0.04869 * area
+    @test occursin("SMD Solvation Model Results (Solvent: water)\n", log)
 end
 
 @testitem "input: dispersion" setup = [Fixtures, InputRef] begin

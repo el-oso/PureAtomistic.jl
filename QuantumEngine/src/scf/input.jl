@@ -109,8 +109,6 @@ function _check_input_built(inp::Input.InputFile)
     inp.use_ecp && throw(
         NotImplemented("14-embedding §ECP", "an effective core potential is requested; the core Hamiltonian has no ECP terms")
     )
-    inp.solvation.model === Input.SMD &&
-        throw(NotImplemented("11-solvation §SMD", "the SMD solvation model is requested; its published parameters are not in this build"))
     _input_dispersion(inp, Float64)
     inp.use_dmft && throw(NotImplemented("25 DMFT and IQA", "dynamical mean-field theory is requested"))
     inp.admm && throw(NotImplemented("04-scf §ADMM", "the auxiliary density matrix method is requested"))
@@ -188,9 +186,11 @@ Without density fitting the path is `PackedJK` when the packed integral store an
 hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, on the orbitals
 `inp.hubbard_projection` names, each applied U and the projection logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
 `bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
-[`WithField`](@ref) in that field, logged at `Normal` too, with a note for a charged molecule, whose energy in a field depends on the origin. With the solvation model `pcm` the method, so
-decorated, is in the solvent of [`WithSolvation`](@ref): the C-PCM of the input's `epsilon`, `radii_scaling`, `grid_order`,
-`surface` and `switching`, logged at `Normal` with, after the run, the line `  Solv Energy:` of the oracle. With `inp.dispersion` or the `vdw_kernel` `D3BJ` the D3(BJ) energy with the published parameters of the
+[`WithField`](@ref) in that field, logged at `Normal` too, with a note for a charged molecule, whose energy in a field depends on the origin. With a solvation model the method, so
+decorated, is in the solvent of [`WithSolvation`](@ref): with `pcm` the C-PCM of the input's `epsilon`, `radii_scaling`, `grid_order`,
+`surface` and `switching`, logged at `Normal` with, after the run, the line `  Solv Energy:` of the oracle; with `smd` the SMD model of the
+input's `solvent`, `probe_radius`, `grid_order` and `switching`, with, after the run, the report of the oracle's layout (the descriptors of the solvent, the
+electrostatic and the surface energy, and the area and surface tension of each atom). With `inp.dispersion` or the `vdw_kernel` `D3BJ` the D3(BJ) energy with the published parameters of the
 method ([`d3_parameters`](@ref QuantumEngine.Dispersion.d3_parameters)) is added to the summary's `energy`, which also holds it as `dispersion_energy`, and logged in the line `  Disp Energy:`; the
 `SCFResult` does not hold it. A method without such parameters and an element without reference data throw an `ArgumentError` before the run.
 
@@ -234,8 +234,7 @@ parts. For `RPA` the summary's `energy` is the Kohn–Sham energy plus the RPA c
 Hartree–Fock energy of the PBE0 orbitals, which holds no other correlation.
 
 Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), coupled cluster of an unrestricted
-reference, EOM-CCSD and the F12 methods (`"22 coupled-cluster extensions"`), CASSCF and DLPNO-MP2 (`"23 multireference and local correlation"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), SMD
-solvation (`"11-solvation §SMD"`), a van der Waals kernel other than D3(BJ) (`"14-embedding §dispersion"`), DMFT (`"25 DMFT and IQA"`), ADMM
+reference, EOM-CCSD and the F12 methods (`"22 coupled-cluster extensions"`), CASSCF and DLPNO-MP2 (`"23 multireference and local correlation"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), a van der Waals kernel other than D3(BJ) (`"14-embedding §dispersion"`), DMFT (`"25 DMFT and IQA"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
 lattice (`"15-planewaves"`), F12 (`"22 coupled-cluster extensions"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
@@ -305,7 +304,7 @@ function _input_plan(inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logge
     grid = hf ? grid_level_spec(1) : grid_level_spec(inp.grid_level)
     needs_aux = correlated || inp.use_ri_j || inp.use_ri_k
     aux = needs_aux ? [_aux_basis(inp, mol, T, logger)] : BasisSet{T}[]
-    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), inp.hubbard_projection, _input_field(inp, mol, logger), word, grid, _input_solvation(inp, logger), _input_dispersion(inp, T), aux)
+    return _InputPlan{T}(_input_hubbard(inp, mol, bs, logger), inp.hubbard_projection, _input_field(inp, mol, logger), word, grid, _input_solvation(inp, mol, logger), _input_dispersion(inp, T), aux)
 end
 
 # The Hubbard U of the input (an empty set when off). Each U is converted from eV as the oracle
@@ -341,12 +340,34 @@ function _input_field(inp::Input.InputFile, mol::Molecule, logger::Logger)
     return SVector{3, Float64}(field)
 end
 
+# Names in one warning the elements of `mol` that have the default radius of the SMD model.
+function _warn_default_radii(mol::Molecule, logger::Logger)
+    names, seen = "", falses(nelements())
+    for a in mol.atoms
+        (a.ghost || smd_has_radius(a.Z) || seen[a.Z]) && continue
+        seen[a.Z] = true
+        names *= (isempty(names) ? "" : ", ") * a.symbol
+    end
+    isempty(names) || log_warning(
+        logger, @msg("scf: neither the SMD model nor Bondi has a radius for $(names); the model's default of 2 Å is used")
+    )
+    return nothing
+end
+
 # The solvation of the input, the inert model when it asks for none.
-function _input_solvation(inp::Input.InputFile, logger::Logger)
+function _input_solvation(inp::Input.InputFile, mol::Molecule, logger::Logger)
     s = inp.solvation
-    s.model === Input.PCM || return SolvationOptions()
-    radii = s.surface === Input.VdwSurface ? :bondi : s.surface === Input.SASSurface ? :sas : :smd
+    s.model === Input.NoSolvation && return SolvationOptions()
     switching = s.switching === Input.ISWIG ? :iswig : :none
+    if s.model === Input.SMD
+        epsilon = s.custom_epsilon ? s.epsilon : s.solvent.epsilon
+        log_print(logger, Normal, @msg("scf: SMD solvation in $(s.solvent.name), epsilon $(epsilon), $(s.grid_order) points per sphere, switching $(switching)"))
+        _warn_default_radii(mol, logger)
+        cavity = CavityOptions(; order = s.grid_order, switching)
+        return SolvationOptions(; model = :smd, s.solvent, epsilon, cavity, solvent_radius = s.probe_radius)
+    end
+    radii = s.surface === Input.VdwSurface ? :bondi : s.surface === Input.SASSurface ? :sas : :smd
+    radii === :smd && _warn_default_radii(mol, logger)
     cavity = CavityOptions(; radii, scale = s.radii_scaling, order = s.grid_order, switching)
     log_print(logger, Normal, @msg("scf: C-PCM solvation, epsilon $(s.epsilon), $(s.grid_order) points per sphere, switching $(switching)"))
     return SolvationOptions(; model = :cpcm, s.epsilon, cavity)
@@ -466,6 +487,34 @@ function _word_guess(inp::Input.InputFile, ::Type{StartGuess{N, T}}) where {N, T
     throw(ArgumentError(@msg("scf: unknown guess :$(inp.guess) (expected :default, :sad, :gwh or :core)")))
 end
 
+_smd_energy(label::String, E::Float64) =
+    "  " * fmt_str(label, 36) * fmt_fixed(E, 14, 8) * " Hartree (" * fmt_fixed(E * HARTREE_TO_KCAL, 10, 4) * " kcal/mol)"
+
+# The report of an SMD run whose solvation term is `total`: that of the oracle (runners/context.rs:31-45), whose
+# electrostatic energy is, as here, the reaction-field term of the solvated run, without the distortion of the solute.
+function _log_smd(logger::Logger, mol::Molecule, o::SolvationOptions, total::Float64)
+    s, t = o.solvent, smd_surface_term(mol, o.solvent; o.solvent_radius)
+    line(text) = log_print(logger, Normal, text)
+    line(@msg("SMD Solvation Model Results (Solvent: $(s.name))"))
+    line("  Solvent Dielectric Constant (ε):   " * fmt_fixed(o.epsilon, 12, 2))
+    line("  Refractive Index (n_20^D):          " * fmt_fixed(s.n, 12, 4))
+    line("  Surface Tension (γ):                " * fmt_fixed(s.gamma, 12, 2) * " cal/(mol·Å²)")
+    line(
+        "  Acidity (α): " * fmt_fixed(s.alpha, 6, 2) * "   Basicity (β): " * fmt_fixed(s.beta, 6, 2) *
+            "   Aromaticity (φ): " * fmt_fixed(s.phi, 6, 3) * "   Halogenicity (ψ): " * fmt_fixed(s.psi, 6, 3)
+    )
+    line(_smd_energy("Electrostatic Energy (q·V/2):", total - t.energy))
+    line(_smd_energy("Non-electrostatic Energy (G_CDS):", t.energy))
+    line(_smd_energy("Solvation Term of the Energy:", total))
+    line("  Total Solvent-Accessible Surface:   " * fmt_fixed(sum(t.areas), 12, 4) * " Å²")
+    line("  Molecular Surface Tension (σ_M):    " * fmt_fixed(t.molecular, 12, 4) * " cal/(mol·Å²)")
+    line("  Atom   Element      SASA (Å²)    σ_k (cal/(mol·Å²))")
+    for (k, (a, A, σ)) in enumerate(zip(mol.atoms, t.areas, t.tensions))
+        line("  " * fmt_int(k, 4) * "   " * fmt_str(a.symbol, 6) * "     " * fmt_fixed(A, 10, 4) * "     " * fmt_fixed(σ, 12, 4))
+    end
+    return nothing
+end
+
 function _stage_run(
         f::F, ref::AbstractReference, method::WithSolvation, guess::StartGuess, mol::Molecule, bs::BasisSet{T},
         logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
@@ -473,8 +522,9 @@ function _stage_run(
     nw = run_workers(method, bs, options.nworkers)
     nw == options.nworkers || log_print(logger, Normal, @msg("scf: $(nw) of at most $(options.nworkers) workers: the basis set has $(length(bs.shells)) shells"))
     result = run_scf(ref, mol, bs, method; options = _with_resources(options, nw, options.memory_limit_bytes), guess, logger, cancel)
-    method.options.model === :none ||
-        log_print(logger, Normal, "  Solv Energy:   " * fmt_fixed(Float64(result.energy_components.solvation), 20, 12) * " Hartree")
+    solvation = Float64(result.energy_components.solvation)
+    method.options.model === :cpcm && log_print(logger, Normal, "  Solv Energy:   " * fmt_fixed(solvation, 20, 12) * " Hartree")
+    method.options.model === :smd && _log_smd(logger, mol, method.options, solvation)
     f(result)::Nothing
     return SCFSummary{T}(result.energy, result.iterations, result.n_alpha, result.n_beta, nspin(ref))
 end

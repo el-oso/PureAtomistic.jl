@@ -572,6 +572,13 @@ QuantumEngine.Solvation.surface_areas
 QuantumEngine.Solvation.AreaWorkspace
 QuantumEngine.Solvation.surface_area_gradient!
 QuantumEngine.Solvation.surface_area_hessian!
+QuantumEngine.Solvation.SMDSurface
+QuantumEngine.Solvation.smd_radii
+QuantumEngine.Solvation.smd_has_radius
+QuantumEngine.Solvation.smd_surface_tensions
+QuantumEngine.Solvation.smd_surface_term
+QuantumEngine.Solvation.smd_surface_gradient!
+QuantumEngine.Solvation.smd_surface_hessian!
 ```
 
 ## Correlation

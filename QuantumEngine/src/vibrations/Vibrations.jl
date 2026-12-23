@@ -30,7 +30,7 @@ using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fix
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _first_guess, _method_for, _runs_unrestricted, _with_dispersion, _with_workers
 using ..Dispersion: D3Workspace, check_elements, dispersion_hessian!
-using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives
+using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives, _add_surface_hessian!
 using ..Solvation: solvation_hessian!, solvation_fock_derivative!
 using ..Geometry: Geometry, Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
 using ..Input: Input

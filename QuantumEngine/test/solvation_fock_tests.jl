@@ -129,7 +129,7 @@ end
     for epsilon in (1, 0.5, NaN)
         @test_throws "solvation: epsilon must be above 1 (Inf for a conductor), got $(Float64(epsilon))" pcm(; epsilon)
     end
-    @test_throws "solvation: the model must be :none or :cpcm, got :iefpcm" SolvationOptions(; model = :iefpcm)
+    @test_throws "solvation: the model must be :none, :cpcm or :smd, got :iefpcm" SolvationOptions(; model = :iefpcm)
     G(epsilon) = solvated(RestrictedReference(), Fixtures.water(), "sto-3g", pcm(; epsilon)).energy_components.solvation
     @test G(1.0e12) ≈ G(Inf) rtol = 1.0e-10
 end

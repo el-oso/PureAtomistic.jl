@@ -29,7 +29,7 @@ end
 
 @testitem "solvation input: pcm" tags = [:checks] setup = [Fixtures, InputRef, SolvatedRuns] begin
     using .InputRef, .SolvatedRuns
-    using QuantumEngine.Input: SolvationSpec, PCM, SMD, SASSurface, SMDSurface, ISWIG
+    using QuantumEngine.Input: SolvationSpec, PCM, SASSurface, SMDSurface, ISWIG
     using QuantumEngine.SCF: RestrictedReference, SCFOptions
     water = Fixtures.water()
     input(; kw...) = mk(water; basis = "sto-3g", scf_convergence = 1.0e-10, solvation = SolvationSpec(; model = PCM, kw...))
@@ -51,8 +51,54 @@ end
     @test r0.energy_components.solvation == 0 && !occursin("olv", log0)
     @test_throws "solvation: no cavity grid with 111 points per sphere" run_input(input(; grid_order = 111))
     @test_throws "solvation: epsilon must be above 1" run_input(input(; epsilon = 1.0))
-    expect_section(() -> run_input(input(; surface = SMDSurface)), "11-solvation §SMD")
-    expect_section(() -> run_input(mk(water; basis = "sto-3g", solvation = SolvationSpec(; model = SMD))), "11-solvation §SMD")
+    # The radii of the SMD model in water without its surface term.
+    on_smd_radii, _, _ = run_input(input(; surface = SMDSurface))
+    @test on_smd_radii.energy == solvated(RestrictedReference(), water, "sto-3g", pcm(; radii = :smd)).energy
+end
+
+@testitem "solvation input: smd" tags = [:checks] setup = [Fixtures, InputRef, SolvatedRuns] begin
+    using .InputRef, .SolvatedRuns
+    using QuantumEngine.Input: SolvationSpec, SMD, ISWIG, solvent_table
+    using QuantumEngine.SCF: RestrictedReference, SolvationOptions
+    using QuantumEngine.Solvation: CavityOptions, smd_surface_term
+    water, solvents = Fixtures.water(), solvent_table()
+    for (kw, options) in (
+            ((;), SolvationOptions(; model = :smd)),
+            (
+                (; solvent = solvents["toluene"], epsilon = 2.5, custom_epsilon = true, grid_order = 50, switching = ISWIG, probe_radius = 0.9),
+                SolvationOptions(; model = :smd, solvent = solvents["toluene"], epsilon = 2.5, cavity = CavityOptions(; order = 50, switching = :iswig), solvent_radius = 0.9),
+            ),
+        )
+        s, r, log = run_input(mk(water; basis = "sto-3g", scf_convergence = 1.0e-10, solvation = SolvationSpec(; model = SMD, kw...)))
+        @test s.energy == solvated(RestrictedReference(), water, "sto-3g", options).energy
+        name, term = options.solvent.name, smd_surface_term(water, options.solvent; options.solvent_radius)
+        @test occursin("scf: SMD solvation in $name, epsilon $(options.epsilon), $(options.cavity.order) points per sphere, switching $(options.cavity.switching)\n", log)
+        # The oracle's layout (runners/context.rs:31-45).
+        @test occursin("SMD Solvation Model Results (Solvent: $name)\n", log)
+        total = r.energy_components.solvation
+        for (label, E) in (("Electrostatic Energy (q·V/2):", total - term.energy), ("Non-electrostatic Energy (G_CDS):", term.energy), ("Solvation Term of the Energy:", total))
+            line = only(l for l in split(log, '\n') if startswith(l, "  " * label))
+            @test parse(Float64, match(r"(-?\d+\.\d{8}) Hartree", line)[1]) ≈ E atol = 6.0e-9
+            @test parse(Float64, match(r"(-?\d+\.\d{4}) kcal/mol", line)[1]) ≈ E * HARTREE_TO_KCAL atol = 6.0e-5
+        end
+        @test count(l -> occursin(r"^  +[123]   [OH] +\d+\.\d{4} +-?\d+\.\d{4}$", l), split(log, '\n')) == 3
+        @test !occursin("Solv Energy:", log) && !occursin("Warning", log)
+    end
+end
+
+# The 2 Å that stand in for a radius the SMD paper and Bondi do not list are named once in the log.
+@testitem "solvation input: smd default radius" tags = [:checks] setup = [Fixtures, InputRef, SMDReference] begin
+    using .InputRef
+    using QuantumEngine.Input: SolvationSpec, SMD, PCM, SMDSurface
+    using QuantumEngine.Solvation: smd_has_radius
+    # Beryllium hydride: Be is in no table, and its surface tension is 0.
+    mol = Molecule([Atom("Be", zeros(3)), Atom("H", [0, 0, 2.5]), Atom("H", [0, 0, -2.5])])
+    for solvation in (SolvationSpec(; model = SMD), SolvationSpec(; model = PCM, surface = SMDSurface))
+        _, _, log = run_input(mk(mol; basis = "sto-3g", solvation))
+        @test count("neither the SMD model nor Bondi has a radius for Be; the model's default of 2 Å is used", log) == 1
+    end
+    @test all(k -> smd_has_radius(QuantumEngine.Units.element(k).Z), first.(SMDReference.ROWS["radius"]))
+    @test smd_has_radius(12) && !smd_has_radius(4)
 end
 
 @testitem "solvation input: gradient, optimization and band" tags = [:checks] setup = [Fixtures, FDHessian, SolvatedGradients] begin

@@ -1,0 +1,58 @@
+# The parameters of the SMD solvation model as printed in J. Phys. Chem. B 113, 6378 (2009), a blank cell written as 0:
+#   radius     Table 3: element, SMD(aq), SMD(DMSO), Bondi (Å)
+#   eq16       the radius of O from the acidity threshold on, the slope below it, the threshold
+#   tension    Table 4: atom or pair, water, n, alpha, beta (cal mol⁻¹ Å⁻²)
+#   molecular  Table 5 (cal mol⁻¹ Å⁻²)
+#   cot        supporting information, part III, the table on p. S4: pair, r, Δr (Å)
+radius H 1.20 1.20 1.20
+radius C 1.85 1.85 1.70
+radius N 1.89 1.89 1.55
+radius O 1.52 2.29 1.52
+radius F 1.73 1.73 1.47
+radius Si 2.47 2.47 2.10
+radius P 2.12 2.12 1.80
+radius S 2.49 2.49 1.80
+radius Cl 2.38 2.38 1.75
+radius Br 3.06 3.06 1.85
+eq16 1.52 1.8 0.43
+tension H 48.69 0 0 0
+tension C 129.74 58.10 48.10 32.87
+tension H,C -60.77 -36.37 0 0
+tension C,C -72.95 -62.05 0 0
+tension O 0 -17.56 193.06 -43.79
+tension H,O 0 -19.39 0 0
+tension O,C 68.69 -15.70 95.99 0
+tension O,O 0 0 0 -128.16
+tension N 0 32.62 0 0
+tension C,N 0 -99.76 152.20 0
+tension N,C -48.22 0 -41.00 0
+tension N,C(3) 84.10 0 0 0
+tension O,N 121.98 0 0 79.13
+tension F 38.18 0 0 0
+tension Cl 9.82 -24.31 0 0
+tension Br -8.72 -35.42 0 0
+tension S -9.10 -33.17 0 0
+tension O,P 68.85 0 0 0
+tension Si 0 -18.04 0 0
+molecular gamma 0.35
+molecular phi2 -4.19
+molecular psi2 -6.68
+molecular beta2 0.00
+cot H,C 1.55 0.3
+cot H,O 1.55 0.3
+cot C,H 1.55 0.3
+cot C,C 1.84 0.3
+cot C,N 1.84 0.3
+cot C,O 1.84 0.3
+cot C,F 1.84 0.3
+cot C,P 2.2 0.3
+cot C,S 2.2 0.3
+cot C,Cl 2.1 0.3
+cot C,Br 2.3 0.3
+cot C,I 2.6 0.3
+cot N,C 1.84 0.3
+cot N,C(3) 1.225 0.065
+cot O,C 1.33 0.1
+cot O,N 1.5 0.3
+cot O,O 1.8 0.3
+cot O,P 2.1 0.3

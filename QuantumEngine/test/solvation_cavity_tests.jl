@@ -84,7 +84,6 @@ end
     @test_throws "solvation: a radius must be finite and positive, got -1.0" CavityOptions(; radii = [1.0, -1.0])
     mol = Molecule(CavityCheck.atoms([0.0]))
     @test_throws "solvation: 2 radii for 1 atoms" build_cavity(mol, CavityOptions(; radii = [1.0, 1.0]))
-    @test_throws NotImplemented build_cavity(mol, CavityOptions(; radii = :smd))
 end
 
 @testitem "cavity: Float32 and axes" setup = [CavityCheck, Fixtures] begin
