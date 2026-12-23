@@ -107,6 +107,7 @@ items = [
     "inp: h2.inp values",
     "inp: unknown keyword",
     "input: options",
+    "input: solvation",
     "internals: oracle set",
     "irc: bad start",
     "irc: files",

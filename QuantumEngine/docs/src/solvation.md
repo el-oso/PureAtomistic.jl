@@ -90,7 +90,7 @@ concentration of 1 mol/L in both phases; from 1 atm in the gas phase add 1.89 kc
 M prints no table of single solutes, but part II of its supporting information gives the mean signed error of each class of solutes
 (Tables S1 and S2), and five classes have one member. For these the reference value of part I (Table S1) plus the signed error is the free
 energy M computed. The table compares them with this package in HF/6-31G*, in kcal/mol. The geometries are gas-phase ones of this package; those in
-B3LYP/6-31G* and the tolerance of 0.3 kcal/mol were chosen before the comparison. M does not state the level of its geometries. The bromoalkanes are in the form with the anti chain.
+B3LYP/6-31G* and the tolerance of 0.3 kcal/mol were chosen before the comparison. M does not state the level of its geometries. The bromoalkanes are in the form with the anti chain; the "bromotoluene" listed beside p-bromotoluene is taken as benzyl bromide.
 The columns for the geometries in HF/6-31G* were computed after the result with the others was known.
 
 | Solute | Solvent | M | `½ q·V` and distortion | `G_CDS` | Sum | Sum − M | Sum − M, HF geometry |
@@ -117,6 +117,7 @@ The mean signed errors of small classes in water against those of M (Table S1 of
 | silicon compounds (1) | 0.75 | 0.81 | 0.87 | 1.04 | 1.04 | 1.09 |
 | bromoalkenes (1) | −0.97 | **−1.34** | −1.06 | −0.26 | **−0.64** | −0.44 |
 | bromoalkanes (9) | −0.66 | −0.92 | | −0.23 | −0.52 | |
+| bromoarenes (4) | −0.68 | −0.96 | | 0.27 | −0.02 | |
 | hydrazines (3) | −0.76 | −0.82 | −0.63 | 0.06 | −0.12 | 0.02 |
 | nitriles (4) | −0.25 | −0.36 | −0.11 | 0.95 | 0.87 | 1.05 |
 | H2, NH3, H2O, (H2O)2 | −1.38 | **−2.09** | **−1.82** | −0.58 | **−1.26** | **−1.10** |
