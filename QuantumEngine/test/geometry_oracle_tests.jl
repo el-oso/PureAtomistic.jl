@@ -126,6 +126,10 @@ end
         @test [s.step for s in steps] == collect(1:(res.steps))
         @test all(i -> abs(steps[i].energy - res.energies[i]) <= 1.0e-10, eachindex(steps))
         @test all(i -> abs(steps[i].gnorm - res.gnorms[i]) <= 1.0e-3 * res.gnorms[i], eachindex(steps))
+        # After the energy the oracle's table of the final coordinates, whose lines above the atoms are the oracle's; half a unit of the 8 printed decimals.
+        final(text) = (l = split(text, '\n'); i = findlast(startswith("  Total Energy:"), l); l[(i + 1):(i + 7)])
+        @test final(log) == final(read(OracleHarness.captured("h2_opt.log"), String))
+        @test all(abs.(OracleHarness.final_geometry(log) .- vec(res.geometry) .* QuantumEngine.Units.BOHR_TO_ANGSTROM) .<= 5.01e-9)
         # The trajectory has one frame per step, the last at the result geometry.
         lines = readlines(joinpath(dir, "h2_opt.xyz"))
         @test length(lines) == 4 * res.steps

@@ -15,7 +15,10 @@
         ref = saddle_point(H3Band.evaluator(inp), exact, molecule(inp); options = OptimizationOptions{Float64}(; max_steps = 50))
         @test res.converged && res.steps == ref.steps
         @test same(res.energies, ref.energies) && same(res.geometry, ref.geometry) && same(res.hessian, ref.hessian)
-        steps = OracleHarness.opt_steps(read(joinpath(dir, "h3_ts_sto3g.log"), String))
+        log = read(joinpath(dir, "h3_ts_sto3g.log"), String)
+        steps = OracleHarness.opt_steps(log)
+        # The table of the final coordinates, half a unit of its 8 printed decimals.
+        @test all(abs.(OracleHarness.final_geometry(log) .- vec(res.geometry) .* QuantumEngine.Units.BOHR_TO_ANGSTROM) .<= 5.01e-9)
         @test length(steps) == length(res.energies)
         @test all(i -> abs(steps[i].energy - res.energies[i]) <= 1.0e-10, eachindex(steps))
         @test count(startswith("E = "), readlines(joinpath(dir, "h3_ts_sto3g.xyz"))) == length(steps)
