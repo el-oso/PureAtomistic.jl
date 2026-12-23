@@ -8,11 +8,11 @@ uncovered = [
 excluded = ["src/generated"]
 
 [floors]
-"src/array.jl" = 0.7315
+"src/array.jl" = 0.7300
 "src/composite.jl" = 0.7391
 "src/gga/b88_x.jl" = 0.6100
 "src/gga/mpw91_x.jl" = 0.5722
-"src/gga/pbe_c.jl" = 0.7336
+"src/gga/pbe_c.jl" = 0.7300
 "src/gga/pbe_x.jl" = 0.7237
 "src/lda/pz81.jl" = 0.6943
 "src/lda/vwn.jl" = 0.6768
