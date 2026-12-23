@@ -1,16 +1,27 @@
 # Command line
 
-`QuantumEngine.CLI` is the command line of the package. Its entry is `main`, which Julia's option `-m` starts:
+`QuantumEngine.CLI` is the command line of the package, and `quantum_engine`, a Julia app, the program that runs it:
 
 ```
-julia --project=<environment> --threads=4 -m QuantumEngine.CLI run h2.inp
+quantum_engine run h2.inp
 ```
 
-The command line is `[COMMAND] [OPTIONS] FILE`. Without a command the file is run. `--help` lists the commands, and `COMMAND --help` the
-options of one.
+## Installation
+
+QuantumEngine and the packages it depends on are not registered, so the app is installed from a checkout of the repository, with Julia 1.13:
+
+```julia
+using Pkg
+Pkg.Apps.develop(path = "<checkout>/QuantumEngine")
+```
+
+This writes the program into the folder `bin` of the first Julia depot, `~/.julia/bin` by default, which has to be in `PATH`. The program runs the code of
+the checkout, which has to stay where it is; after a change of that code the next command compiles it again. `Pkg.Apps.rm("quantum_engine")` removes the
+program. Apps are an experimental feature of Pkg. Installed this way with Julia 1.13.5 and tried from another folder on `h2.inp`: Linux on x86-64 and macOS on
+Apple silicon.
 
 The entry is compiled with every run mode when the package is installed, so a command starts at once. An installation needs 8.6 GiB of free memory on
-Linux and 9.5 GiB on macOS. Measured on one Linux host (each command in a fresh process):
+Linux and 10.0 GiB on macOS. Measured on one Linux host (each command in a fresh process):
 
 | | installation | image | peak memory | `version` | energy of H₂ |
 |:--|--:|--:|--:|--:|--:|
@@ -18,6 +29,27 @@ Linux and 9.5 GiB on macOS. Measured on one Linux host (each command in a fresh 
 | without the compiled entry | 239 s | 179 MB | 5.8 GiB | 236 s | 235 s |
 
 On an Apple M6 the installation takes 88 s and the image 431 MB.
+
+## Threads and memory
+
+The app starts Julia with `--threads=auto`, one thread for each processor that the system gives the process (two for a core with two hardware threads). Options before a `--` go to Julia, so this run leaves two of eight processors free:
+
+```
+quantum_engine --threads=6 -- run h2.inp
+```
+
+Without the app, Julia's option `-m` starts the same entry:
+
+```
+julia --project=<checkout>/QuantumEngine --threads=6 -m QuantumEngine.CLI run h2.inp
+```
+
+`--memory-limit MB` is the memory of the stored arrays, 512 MB without it.
+
+## Commands and options
+
+The command line is `[COMMAND] [OPTIONS] FILE`. Without a command the file is run. `--help` lists the commands, and `COMMAND --help` the
+options of one.
 
 | Command | Runs |
 |:--|:--|
@@ -29,8 +61,8 @@ On an Apple M6 the installation takes 88 s and the image 431 MB.
 | `version` | prints the version |
 
 An option is `--name value`, `--name=value` or `-x value`. The reports take `--resolution` (`-r`), the grid spacing in bohr, and `aimext`
-and `aimint` take `--output` (`-o`), the name of the report. `--memory-limit MB` is the memory of the stored arrays, 512 MB without it.
-A run uses the threads that Julia was started with. Its standard output begins with a line that is not in the log: the version, the file and the number of threads;
+and `aimint` take `--output` (`-o`), the name of the report.
+The standard output of a run begins with a line that is not in the log: the version, the file and the number of threads;
 `--verbosity 0` leaves it out. The log ends with the energy, the number of worker threads and the names of the files written.
 
 The options that change a setting of the input file (`--method`, `--basis`, `--mode` and the others that `run --help` lists) replace the value in the

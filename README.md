@@ -13,7 +13,9 @@ A monorepo for pure-Julia atomistic simulation packages.
   mPW2PLYP), spin-restricted and spin-polarized, with their derivatives to any order through
   PureTaylor. Libxc is its test oracle only. It requires Julia 1.13.
 - `QuantumEngine/` is a quantum-chemistry program, a pure-Julia rewrite of the Rust
-  `quantum_engine`, whose outputs are its test oracle. It requires Julia 1.13.
+  `quantum_engine`, whose outputs are its test oracle. Its program for the command line is the
+  Julia app `quantum_engine`, installed from a checkout with `Pkg.Apps.develop`; see
+  `QuantumEngine/docs/src/cli.md`. It requires Julia 1.13.
 
 Goals for every package here:
 

@@ -3,13 +3,12 @@
     # The line before the log of a run on standard output.
     banner(file) = "quantum_engine $(pkgversion(parentmodule(run_command))): $file, $(Threads.nthreads()) threads\n"
     # The exit code of a command line with what it writes to standard output and standard error.
-    command(args::String...) = captured(() -> run_command(collect(String, args)))
-    function captured(run)
+    function command(args::String...)
         return mktempdir() do dir
             out, err = joinpath(dir, "out"), joinpath(dir, "err")
             code = open(out, "w") do o
                 open(err, "w") do e
-                    redirect_stdio(run; stdout = o, stderr = e)
+                    redirect_stdio(() -> run_command(collect(String, args)); stdout = o, stderr = e)
                 end
             end
             (code, read(out, String), read(err, String))
@@ -132,9 +131,8 @@ end
     @test startswith(usage(:version), "usage: quantum_engine version\n")
 end
 
-@testitem "cli: exit codes" tags = [:checks] setup = [CommandLine] begin
+@testitem "cli: exit codes" tags = [:checks] begin
     using QuantumEngine
-    using .CommandLine: captured
     using QuantumEngine.CLI: CLI, exit_code
     using QuantumEngine.Dynamics: MDStepError
     using QuantumEngine.Errors: JSONSyntaxError
@@ -158,14 +156,6 @@ end
     for e in (BoundsError([1], 2), DomainError(-1.0), ArgumentError(lazy"x"))
         @test exit_code(e) == 1
         @test all(isempty, map(CLI._error_text, (e, MDStepError(5, e), OptimizationStepError(failure, e))))
-    end
-    # A reaction path that ends at its largest number of points gives a warning and the code 0. Linear water is a saddle of its bend.
-    cd(mktempdir()) do
-        write("path.inp", "run irc\nirc_points 1\nirc_direction forward\nbasis sto-3g\nmethod hf\ngeometry angstrom\nO 0 0 0\nH 0 0 0.94\nH 0 0 -0.94\nend\n")
-        code, out, err = captured(() -> CLI._run_irc(parse_input("path.inp").input, "path.inp", 1, 512_000_000))
-        @test code == 0 && err == "warning: a branch of the path ends at its last point, not at a minimum\n"
-        @test out == read("path.log", String) && occursin(r"\nIRC forward    1: s =   0\.1000 E = +-7\d\.\d{10}\n", out)
-        @test endswith(out, "✓ Wrote path_irc_path.xyz\n✓ Wrote path_irc_profile.csv\n") && isfile("path_irc_path.xyz")
     end
 end
 
@@ -254,6 +244,11 @@ end
         energies = [parse(Float64, m[1]) for m in eachmatch(r"  Total Energy:\s+(\S+) Hartree", log)]
         @test length(energies) == 2
         @test energies[1] ≈ energies[2] atol = 1.0e-8
+        # A reaction path that ends at its largest number of points gives a warning and the code 0. Linear water is a saddle of its bend.
+        write("path.inp", "run irc\nirc_points 1\nirc_direction forward\nbasis sto-3g\nmethod hf\ngeometry angstrom\nO 0 0 0\nH 0 0 0.94\nH 0 0 -0.94\nend\n")
+        @test command("path.inp") == (0, banner("path.inp") * read("path.log", String), "warning: a branch of the path ends at its last point, not at a minimum\n")
+        @test occursin(r"\nIRC forward    1: s =   0\.1000 E = +-7\d\.\d{10}\n", read("path.log", String))
+        @test last_lines("path.log", 2) == ["✓ Wrote path_irc_path.xyz", "✓ Wrote path_irc_profile.csv"] && isfile("path_irc_path.xyz")
     end
 end
 
@@ -269,10 +264,36 @@ end
     end
 end
 
+# The program as a process: the module is started by the option `-m`, as in the app, and the exit code of `main` is that of the process. In the test environment,
+# not in that of the app, StrictMode writes a block of lines to standard error when it is loaded; without it standard error holds the errors of the program alone.
+@testitem "cli: process" tags = [:checks] begin
+    using TOML
+    cd(mktempdir()) do
+        function process(words...)
+            cmd = `$(Base.julia_cmd()) --code-coverage=none --startup-file=no --project=$(Base.active_project()) -m QuantumEngine.CLI $words`
+            cmd = addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
+            out, err = IOBuffer(), IOBuffer()
+            code = run(pipeline(ignorestatus(cmd); stdout = out, stderr = err)).exitcode
+            return code, String(take!(out)), replace(String(take!(err)), r"^┌ StrictMode: checks ENABLED.*\n(│.*\n)*└.*\n"m => ""; count = 1)
+        end
+        # What the app adds to this start is written in the project file of the package.
+        project = TOML.parsefile(joinpath(pkgdir(QuantumEngine), "Project.toml"))
+        @test project["apps"] == Dict("quantum_engine" => Dict("submodule" => "CLI", "julia_flags" => ["--threads=auto"]))
+        @test project["preferences"]["StrictMode"] == Dict("banner" => false)
+        @test process("version") == (0, "quantum_engine $(pkgversion(QuantumEngine))\n", "")
+        @test process("run", "none.inp") == (1, "", "io: opening file \"none.inp\": $(Libc.strerror(Libc.ENOENT))\n")
+        write("h2.inp", "basis sto-3g\nmethod hf\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n")
+        code, out, err = process("h2.inp")
+        @test (code, err) == (0, "") && startswith(out, "quantum_engine ") && endswith(out, read("h2.log", String))
+    end
+end
+
 # The function that each command and run mode calls, in a child process in which the functions of the modes record their call instead of
 # running: `run_command` compiles in seconds there, without the code below them.
-@testitem "cli: run modes" tags = [:checks] begin
-    script = raw"""
+@testmodule RunStubs begin
+    # A program that replaces the run functions by ones that print their arguments, defines `calls` and `body`, and
+    # is completed by the calls of an item.
+    const STUBS = raw"""
     using QuantumEngine.CLI: CLI
     const CALLS = String[]
     for f in (:oniom, :oniom_optimize, :neb, :irc, :md, :bsse)
@@ -299,30 +320,54 @@ end
             code = CLI.main(collect(String, words))
             println(join(words, ' '), " => ", join(CALLS, ','), " => ", code)
         end
-        for mode in ("sp", "opt", "ts", "neb", "irc", "freq", "optfreq", "md", "tddft", "spectroscopy", "bsse", "qtaim", "nmr", "nbo", "bands", "dos")
-            write("$mode.inp", body(mode))
-            calls("$mode.inp")
-        end
+    """
+    # The lines that the program with `script` as its calls prints, and its standard error.
+    function child(script::String)
+        cmd = `$(Base.julia_cmd()) --threads=1 --startup-file=no --project=$(Base.active_project()) -e $(STUBS * script * "\nend\n")`
+        err = IOBuffer()
+        out = withenv(() -> read(pipeline(cmd; stderr = err), String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
+        return split(out, '\n'), String(take!(err))
+    end
+    # What the function `f` prints when it is called.
+    run(f, limit = 512_000_000; basis = "sto-3g") = "$f $basis 1 $limit"
+end
+
+# With exports a run takes none itself, and a single point at its final geometry follows when it converged.
+@testitem "cli: exports after a run" tags = [:checks] setup = [RunStubs] begin
+    using .RunStubs: child, run
+    lines, _ = child(
+        raw"""
         for mode in ("opt", "ts", "freq", "optfreq", "tddft", "spectroscopy")
             write("$mode-molden.inp", body(mode, "export_molden true\n"))
             calls("$mode-molden.inp")
         end
         write("opt-cube.inp", body("opt", "export_cube true\n"))
         foreach(w -> calls(w...), (("opt-cube.inp",), ("opt-molden.inp", "-b", "3-21g"), ("opt-molden.inp", "-b", "none")))
-        foreach(w -> calls(w...), (("sp.inp", "--lenient"), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "-M", "opt", "-b", "3-21G"), ("none.inp",), ("nmr.inp", "-v", "3"), ("--version",), ("--help",), ()))
-    end
-    """
-    cmd = `$(Base.julia_cmd()) --threads=1 --startup-file=no --project=$(Base.active_project()) -e $script`
-    err = IOBuffer()
-    out = withenv(() -> read(pipeline(cmd; stderr = err), String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
-    lines = split(out, '\n')
-    run(f, limit = 512_000_000; basis = "sto-3g") = "$f $basis 1 $limit"
+        """
+    )
     final(f, molden, cube) = run(f) * "," * run("final point") * " at 7.0 molden $molden cube $cube"
     for (words, call, code) in (
             ("opt-molden.inp", final("optimize", true, false), 0), ("ts-molden.inp", final("ts", true, false), 0), ("freq-molden.inp", final("freq", true, false), 0),
             ("optfreq-molden.inp", final("freq", true, false), 0), ("tddft-molden.inp", final("tddft", true, false), 0), ("spectroscopy-molden.inp", final("spectroscopy", true, false), 0),
-            ("opt-cube.inp", final("optimize", false, true), 0), ("opt-molden.inp -b 3-21g", run("optimize"; basis = "3-21g"), 2), ("opt-molden.inp -b none", "", 1), ("", "", 1),
-            ("sp.inp", run("point"), 0), ("opt.inp", run("optimize"), 0), ("ts.inp", run("ts"), 0), ("neb.inp", run("neb"), 0), ("irc.inp", run("irc"), 0),
+            ("opt-cube.inp", final("optimize", false, true), 0), ("opt-molden.inp -b 3-21g", run("optimize"; basis = "3-21g"), 2), ("opt-molden.inp -b none", "", 1),
+        )
+        @test "$words => $call => $code" in lines
+    end
+end
+
+@testitem "cli: run modes" tags = [:checks] setup = [RunStubs] begin
+    using .RunStubs: child, run
+    lines, message = child(
+        raw"""
+        for mode in ("sp", "opt", "ts", "neb", "irc", "freq", "optfreq", "md", "tddft", "spectroscopy", "bsse", "qtaim", "nmr", "nbo", "bands", "dos")
+            write("$mode.inp", body(mode))
+            calls("$mode.inp")
+        end
+        foreach(w -> calls(w...), (("sp.inp", "--lenient"), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "-M", "opt", "-b", "3-21G"), ("none.inp",), ("nmr.inp", "-v", "3"), ("--version",), ("--help",), ()))
+        """
+    )
+    for (words, call, code) in (
+            ("", "", 1), ("sp.inp", run("point"), 0), ("opt.inp", run("optimize"), 0), ("ts.inp", run("ts"), 0), ("neb.inp", run("neb"), 0), ("irc.inp", run("irc"), 0),
             ("freq.inp", run("freq"), 0), ("optfreq.inp", run("freq"), 0), ("md.inp", run("md"), 0), ("tddft.inp", run("tddft"), 0),
             ("spectroscopy.inp", run("spectroscopy"), 0), ("bsse.inp", run("bsse"), 0), ("qtaim.inp", run("aimqb qtaim.log"), 0), ("nmr.inp", "", 3), ("nbo.inp", "", 3),
             ("bands.inp", "", 3), ("dos.inp", "", 3), ("sp.inp --lenient", run("lenient point"), 0), ("md sp.inp", run("md"), 0), ("aimext sp.inp", run("aimext sp.log"), 0), ("aimint sp.inp -o r.int", run("aimint r.log"), 0), ("aimext sp.inp -o r.int", "", 1),
@@ -331,7 +376,6 @@ end
         @test "$words => $call => $code" in lines
     end
     @test "quantum_engine $(pkgversion(QuantumEngine)): sp.inp, 1 threads" in lines
-    message = String(take!(err))
     @test occursin("usage: quantum_engine [COMMAND]", message)
     @test occursin(r"the run mode `nmr`\nbacktrace:\n_run_file at .*:\d+", message) && count("backtrace:", message) == 1
     @test occursin("not implemented (24 magnetic properties): the run mode `nmr`", message) && occursin("io: opening file \"none.inp\"", message)

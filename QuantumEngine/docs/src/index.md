@@ -63,7 +63,7 @@ The work proceeds in steps, in this order.
 | 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | done |
 | 15 plane waves | periodic calculations | deferred |
 | 16 GPU | GPU backends ([Graphics processors](@ref)) | in progress |
-| 17 command line | a command-line program | planned |
+| 17 command line | a command-line program ([Command line](@ref)) | in progress |
 | 18–25 further methods | range-separated and nonlocal DFT; EDIIS, ADIIS and ADMM; ECP, ZORA and SOC; TDDFT gradients; coupled cluster; CASSCF and DLPNO; NMR, VCD and ROA; DMFT and IQA | planned |
 
 ## Installation time and the first calculation
@@ -89,7 +89,7 @@ With the workload the first energy or optimization with PBE, B3LYP, `uhf` or RI-
 paths and the correlated methods are not in the workload; their first run compiles what it needs.
 
 These tables were measured without the entry of the [command line](cli.md), which is compiled at installation as well. With it an installation needs 8.6 GiB of
-memory on Linux and 9.5 GiB on macOS, the cache is 476 MB and 431 MB, and the first run of every run mode finds its code compiled.
+memory on Linux and 10.0 GiB on macOS, the cache is 476 MB and 431 MB, and the first run of every run mode finds its code compiled.
 
 PrecompileTools' own preference `precompile_workload` switches the workload off.
 

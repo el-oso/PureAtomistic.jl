@@ -250,6 +250,8 @@ end
 end
 
 @testitem "irc: files" setup = [IRCCapture] begin
+    using QuantumEngine: Vibrations
+    using QuantumEngine.Input: InputFile, parse_inp
     using QuantumEngine.Geometry: write_irc_xyz, write_irc_csv, IRCResult
     using QuantumEngine.System: Molecule
     using .IRCCapture: capture_path, CAPTURED
@@ -257,6 +259,20 @@ end
     # The writers reproduce the oracle's files byte for byte from the values the files hold.
     @test sprint(write_irc_csv, r) == read(joinpath(CAPTURED, "h3_irc_sto3g.irc_profile.csv"), String)
     @test sprint(write_irc_xyz, r, mol) == read(joinpath(CAPTURED, "h3_irc_sto3g.irc_path.xyz"), String)
+    # The settings that `irc_from_input` reads from the input.
+    for (word, direction) in (("forward", :forward), ("backward", :backward), ("both", :both))
+        inp = parse_inp("run irc\nirc_step 0.05\nirc_points 3\nirc_direction $word\nbasis sto-3g\nmethod hf\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "a.inp").input
+        @test Vibrations._irc_settings(inp) == (; step = 0.05, max_points = 3, direction)
+    end
+    # The end of `irc_from_input`: both files, then the energy of the transition state and their names in the log.
+    cd(mktempdir()) do
+        log = IOBuffer()
+        Vibrations._write_path(Vibrations._run_logger(log, InputFile()), r, mol, "a.xyz", "a.csv", 3)
+        @test read("a.csv", String) == sprint(write_irc_csv, r) && read("a.xyz", String) == sprint(write_irc_xyz, r, mol)
+        text = String(take!(log))
+        @test occursin("FINAL RESULTS", text) && endswith(text, "\n  Worker threads: 3\n✓ Wrote a.xyz\n✓ Wrote a.csv\n")
+        @test parse(Float64, match(r"^  Total Energy: +(\S+) Hartree$"m, text)[1]) == r.energies[r.ts_index]
+    end
     @test_throws "geometry: the path point 1 must be 3 × 2 for 2 atoms" write_irc_xyz(IOBuffer(), r, Molecule(mol.atoms[1:2]; multiplicity = 2))
     short = IRCResult{Float64}(r.s, r.energies[1:6], r.gnorms, r.geometries, r.ts_index, r.reasons, r.eigenvalues)
     @test_throws "geometry: the path arrays must have one length, got 7 coordinates, 6 energies" write_irc_csv(IOBuffer(), short)

@@ -32,7 +32,7 @@ using ..Gradients: _first_guess, _method_for, _runs_unrestricted, _with_dispersi
 using ..Dispersion: D3Workspace, check_elements, dispersion_hessian!
 using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives, _add_surface_hessian!
 using ..Solvation: solvation_hessian!, solvation_fock_derivative!
-using ..Geometry: Geometry, Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
+using ..Geometry: Geometry, Constraint, IRCResult, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
 using ..Input: Input
 using ..IO: Logger, check_outputs, fmt_fixed, fmt_int, fmt_str, log_final_results, log_heading, log_path, output_base, verbosity_from_input, with_run_log
 using ..Errors: OptimizationFailed

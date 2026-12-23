@@ -2970,7 +2970,7 @@ name = "cli-export-start-geometry"
 file = "src/cli/run.jl"
 find = "(d.atoms = atoms; nothing)"
 replace = "nothing"
-expect = "cli: run modes"
+expect = "cli: exports after a run"
 
 [[mutation]]
 name = "cube-double-line-break"

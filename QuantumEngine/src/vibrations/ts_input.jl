@@ -11,6 +11,19 @@ _ts_newton_below(inp::Input.InputFile) = inp.multiplicity > 1 ? NEB_NEWTON_BELOW
 _check_start_hessian(hessian::Symbol) = hessian in (:exact, :model) ||
     throw(ArgumentError(@msg("vibrations: hessian must be :exact or :model, got :$(hessian)")))
 
+# The logger of a run of `inp` on its open log.
+_run_logger(log::IO, inp::Input.InputFile) = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+
+# The files of the path `res` of `mol` and the final lines of its log.
+function _write_path(logger::Logger, res::IRCResult, mol::Molecule, xyz::String, csv::String, nworkers::Int)
+    open(io -> write_irc_xyz(io, res, mol), xyz, "w")
+    open(io -> write_irc_csv(io, res), csv, "w")
+    log_final_results(logger, res.energies[res.ts_index], [xyz, csv], nworkers)
+    return nothing
+end
+
+# The settings of `irc` that the input holds.
+_irc_settings(inp::Input.InputFile) = (; step = inp.irc_step_size, max_points = inp.irc_max_points, direction = _irc_direction(inp.irc_direction))
 _irc_direction(d::Input.IRCDirection) = d === Input.Forward ? :forward : d === Input.Backward ? :backward : :both
 
 """
@@ -59,7 +72,7 @@ function ts_from_input(
             res = open(trajectory, "w") do traj
                 saddle_point(ev, _exact_hessian_of(ev), mol; hessian, constraints, options = opts, log, trajectory = traj, memory_limit_bytes = mem)
             end
-            log_final_results(Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)), res.energy, [trajectory], Int(nworkers))
+            log_final_results(_run_logger(log, inp), res.energy, [trajectory], Int(nworkers))
             return res
         end
     end
@@ -103,15 +116,12 @@ function irc_from_input(
         ev = make()
         hessian === :exact && _check_scf_hessian(ev, mol)
         with_run_log(logfile; echo) do log
-            logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+            logger = _run_logger(log, inp)
             log_heading(logger, "Intrinsic Reaction Coordinate (IRC)")
             res = irc(
-                ev, _exact_hessian_of(ev), mol; rule, hessian, step = inp.irc_step_size, max_points = inp.irc_max_points,
-                direction = _irc_direction(inp.irc_direction), branch_evaluator = make, logger,
+                ev, _exact_hessian_of(ev), mol; rule, hessian, branch_evaluator = make, logger, _irc_settings(inp)...
             )
-            open(io -> write_irc_xyz(io, res, mol), xyz, "w")
-            open(io -> write_irc_csv(io, res), csv, "w")
-            log_final_results(logger, res.energies[res.ts_index], [xyz, csv], Int(nworkers))
+            _write_path(logger, res, mol, xyz, csv, Int(nworkers))
             return res
         end
     end
