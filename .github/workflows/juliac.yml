@@ -1,0 +1,28 @@
+name: juliac
+# Run by hand, to see that the program `quantum_engine` builds with juliac on a hosted runner. It runs no test: the item
+# "juliac --trim build of quantum_engine" compares the runs of the program with the untrimmed ones, on our machines.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quantumengine:
+    name: juliac build (QuantumEngine)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      # The CPU target of the item.
+      - name: Build the bundle
+        env:
+          JULIA_CPU_TARGET: native
+        run: julia QuantumEngine/juliac/build.jl
+      - name: Run the program
+        run: QuantumEngine/juliac/build/bin/quantum_engine version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quantum_engine
+          path: QuantumEngine/juliac/build
+          if-no-files-found: error

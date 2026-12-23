@@ -72,8 +72,7 @@ function parse_input(
     return _molecule_input(fmt, text, source, lenient)
 end
 
-# The `.inp` file `source`. It is a function of its own so that the path of an `.inp` file through
-# `parse_input` can be trim-checked apart from the JSON reader, which is not trim-safe.
+# The `.inp` file `source`, read and parsed.
 _inp_file(source::String, lenient::Bool, solvents::AbstractVector{SolventRow}) =
     parse_inp(_read_file(source); source, lenient, solvents)
 

@@ -1,82 +1,36 @@
-# juliac entry point.
-#   qe_inspect <file.inp>
-# Reads the `.inp` file strictly and prints, one per line, its title, the electron count, the α and
-# β electron counts and the nuclear repulsion energy (hartree, `fmt_fixed(e, 20, 12)`), and exits
-# with 0. An input error, or an `ArgumentError` from the molecule (two atoms at one position)
-# shown as an input error of the file, is printed with `showerror` and exits with 1, as does a file
-# that cannot be read; any other argument count prints the usage line and exits with 1. Everything
-# goes to stdout, and run untrimmed (`julia entry.jl <file.inp>`) it prints the same.
-using QuantumEngine
-using QuantumEngine.IO: fmt_fixed
+# The entry of the trimmed executable `quantum_engine`: the command line of `QuantumEngine.CLI` (`quantum_engine --help`) with the basis
+# files of the bundle. Run untrimmed (`julia --project=juliac juliac/entry.jl run FILE`) it does the same with those of the package.
+using QuantumEngine.CLI: CLI
 
-# The text of a `LazyString`, written by each part's concrete type; any other part type rethrows
-# the exception being handled, so that the original error is shown.
-function _lazy_text(m::LazyString)::String
-    io = IOBuffer()
-    for p in m.parts
-        if p isa String
-            write(io, p)
-        elseif p isa SubString{String}
-            write(io, p)
-        elseif p isa Symbol
-            print(io, p)
-        elseif p isa Char
-            print(io, p)
-        elseif p isa Bool
-            print(io, p)
-        elseif p isa Int
-            print(io, p)
-        elseif p isa Float64
-            print(io, p)
-        else
-            rethrow()
-        end
-    end
-    return String(take!(io))
+# Julia's method splats its arguments into the message, which does not trim for `eachindex` over three or more arrays. JuliaC's own
+# replacement takes an index style as its first argument, where Julia 1.13 passes a string, so it never applies. Only the build
+# defines this method: in any other process it would invalidate the compiled code of the package.
+if Base.generating_output()
+    @eval Base @noinline throw_eachindex_mismatch_indices(indices_str, indsA, indsBs...) =
+        throw(DimensionMismatch("all inputs to eachindex must have the same indices"))
 end
 
-function (@main)(args::Vector{String})::Cint
-    if length(args) != 1
-        print(Core.stdout, "usage: qe_inspect <file.inp>\n")
-        return 1
-    end
-    path = args[1]
-    if !isfile(path)
-        print(Core.stdout, "qe_inspect: cannot read ")
-        print(Core.stdout, path)
-        print(Core.stdout, "\n")
-        return 1
-    end
-    buf = IOBuffer()
-    status = Cint(0)
-    try
-        inp = parse_inp(read(path, String); source = path).input
-        mol = molecule(inp)
-        # Computed before any line is printed, so an error prints alone.
-        vnn = nuclear_repulsion(mol)
-        println(buf, inp.title)
-        println(buf, nelectrons(mol))
-        println(buf, nalpha(mol))
-        println(buf, nbeta(mol))
-        println(buf, fmt_fixed(vnn, 20, 12))
-    catch e
-        # An `ArgumentError` of the molecule is shown as an input error of the file: `showerror` of
-        # an `ArgumentError` prints its abstract `msg` through a runtime dispatch, which does not
-        # trim; a `LazyString` message (thrown only by Base) is written part by part, because printing
-        # it does not trim either, and an `InputError` prints a `String` message.
-        if e isa ArgumentError
-            m = e.msg
-            if m isa LazyString
-                e = InputError(path, 0, _lazy_text(m))
-            elseif m isa String
-                e = InputError(path, 0, m)
-            end
+module Bundle
+
+    using StrictMode: @strict_policy
+
+    # Sets `QUANTUM_ENGINE_BASIS_DIR`, when it is unset or empty, to the `basis_sets/` beside the directory `bindir` of the program, if there is one.
+    function use_basis_files(bindir::String)
+        dir = joinpath(bindir, "..", "basis_sets")
+        if isempty(get(ENV, "QUANTUM_ENGINE_BASIS_DIR", "")) && isdir(dir)
+            ENV["QUANTUM_ENGINE_BASIS_DIR"] = dir
         end
-        e isa InputError || rethrow()
-        showerror(buf, e)
-        write(buf, "\n")
-        status = Cint(1)
+        return nothing
     end
-    write(Core.stdout, take!(buf))
-    return status
+
+    # Last statement: the policy checks the method defined above it. The module owns no name ending in !.
+    @strict_policy (:typestable, :noboxing)
+
+end
+
+# JuliaC needs `main` in `Main`, outside a module; both functions it calls are under the policy. `Sys.BINDIR` is the `bin/` of the bundle,
+# unless the variable `JULIA_BINDIR` names another directory.
+function (@main)(args::Vector{String})::Cint
+    Bundle.use_basis_files(Sys.BINDIR)
+    return CLI.run_command(args)
 end

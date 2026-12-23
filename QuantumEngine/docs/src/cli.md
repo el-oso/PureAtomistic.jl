@@ -49,6 +49,13 @@ Whole commands of the installed app on H₂ in STO-3G with Julia 1.13.5: the med
 Loading the package is 1.5 s of every command. One compilation of the package on this host takes 227 s, with a limit of 5 minutes, a peak memory of 8.3 GiB and an
 image of 479 MB. `bench/cli_latency.jl` measures all of these; its records with every sample are `bench/results/cli_latency_*.json`.
 
+## A program without Julia
+
+`julia <checkout>/QuantumEngine/juliac/build.jl` compiles the same command line to a program that runs without Julia, tried on Linux on x86-64. The folder
+`QuantumEngine/juliac/build` (179 MB) can be moved as a whole, its program is `bin/quantum_engine`, and `JULIA_NUM_THREADS` sets the number of threads. With one
+thread `version` takes 0.03 s, an energy of H₂ 0.03 s with Hartree–Fock and 0.05 s with PBE, and `aimext` 0.37 s (another Linux host than above, AMD Ryzen 5 7640U,
+the clock not fixed; `bench/results/cli_latency_executable_2026-12-23.json`).
+
 ## Threads and memory
 
 The app starts Julia with `--threads=auto`, one thread for each processor that the system gives the process (two for a core with two hardware threads). Options before a `--` go to Julia, so this run leaves two of eight processors free:

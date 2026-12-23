@@ -3,6 +3,7 @@
 # (QUANTUMENGINE_ALL_TESTS=1) bypass the list. An item is added back only when the coverage gate
 # names a gap it closes and it fits the 10 s item budget under CI conditions.
 items = [
+    "juliac entry",
     "cli: arguments",
     "cli: usage",
     "cli: exit codes",
@@ -500,7 +501,6 @@ items = [
     "inp: comments, title and quotes",
     "inp: duplicates",
     "inp: f12 options",
-    "inp: juliac entry",
     "inp: line endings",
     "inp: methods and references",
     "inp: no atoms",

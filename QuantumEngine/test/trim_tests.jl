@@ -1,4 +1,4 @@
-# The entry points the juliac entry calls, validated in one `@validate` block: TrimCheck starts one
+# The entry points of the readers, the writers, the inputs and the kernels, validated in one `@validate` block: TrimCheck starts one
 # worker process per block, and that start-up, not the number of calls, dominates its run time.
 # Each call is still validated and reported on its own.
 #
@@ -6,7 +6,7 @@
 # verifier builds no entry point for a call whose callee is a `UnionAll` type
 # (`unresolved ccallable for Tuple{UnionAll, ...}`). Keyword calls are validated through functions
 # that pass the keywords (`*_kw`).
-@testitem "TrimCheck: entry points of the juliac entry" tags = [:checks] begin
+@testitem "TrimCheck: entry points" tags = [:checks] begin
     using TrimCheck
     @validate(
         init = begin
@@ -277,8 +277,8 @@
             optimize_lbfgs(ev, mol) = optimize(ev, mol; optimizer = CartesianLBFGS())
             optimize_bfgs_constrained(ev, mol, constraints) = optimize(ev, mol; constraints, optimizer = CartesianBFGS())
         end,
-        # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
-        # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
+        # The rendering of every error type and of `InputWarning` into an `IOBuffer`;
+        # the element lookups by symbol and by atomic number; and the atom and
         # molecule constructors, the element-number lookup, the electron counts and the nuclear
         # repulsion in Float64 and Float32; and the xyz writer and the xyz, PDB and CIF readers,
         # through their default and their full keyword calls, with the line helpers they share.
@@ -430,8 +430,8 @@
         QuantumEngine.Input.accepted_populations(),
         QuantumEngine.Input.accepted_surfaces(),
         # The `.inp` parser through its default and its keyword call on `String` and
-        # `SubString{String}` text, the molecule of its result and the keyword list: the calls the
-        # juliac entry makes. Of `parse_input`, the format lookup and the paths of an `.inp` file
+        # `SubString{String}` text, the molecule of its result and the keyword list.
+        # Of `parse_input`, the format lookup and the paths of an `.inp` file
         # and of a molecule file are validated.
         QuantumEngine.Input.input_format(String),
         QuantumEngine.Input.input_format(SubString{String}),
@@ -1018,61 +1018,46 @@
     )
 end
 
-# The frequency run of an input file, validated on its own: its SCF, Hessian and optimization roots are
-# not among the entry points of the block above.
-@testitem "TrimCheck: freq_from_input" tags = [:checks] begin
+# The runs of an input file by its path, validated in one block of their own: frequencies; the gradient and the optimization, whose evaluators
+# are those of every method, MP2 and the double hybrids among them; the analysis with its SCF, grid evaluations, reports and cube file; and
+# the excited states and all spectra.
+@testitem "TrimCheck: input functions" tags = [:checks] begin
     using TrimCheck
     @validate(
         init = begin
             using QuantumEngine
             include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             freq_kw(path, output, nworkers) = QuantumEngine.Vibrations.freq_from_input(path; output, nworkers)
-        end,
-        freq_kw(String, String, Int),
-    )
-end
-
-# The gradient and the optimization of an input file, whose evaluators are those of every method, MP2 and the double hybrids among them.
-@testitem "TrimCheck: gradient and optimization inputs" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             gradient_kw(path, output, nworkers) = QuantumEngine.Gradients.gradient_from_input(path; output, nworkers)
             optimize_kw(path, output, nworkers) = QuantumEngine.Geometry.optimize_from_input(path; output, nworkers)
-        end,
-        gradient_kw(String, String, Int),
-        optimize_kw(String, String, Int),
-    )
-end
-
-# The analysis of an input file: its SCF, grid evaluations, reports and cube file.
-@testitem "TrimCheck: analysis_from_input" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             analysis_kw(path, output, nworkers) = QuantumEngine.Analysis.analysis_from_input(path; output, nworkers)
             report_kw(a, format) = QuantumEngine.Analysis.report(a; format)
             const Whole = QuantumEngine.Analysis.DensityAnalysis{Float64, Float64, Molecule{Float64, Vector{Atom{Float64}}}}
+            tddft_kw(path, output, nworkers) = QuantumEngine.Response.tddft_from_input(path; output, nworkers)
+            spectroscopy_kw(path, output, nworkers) = QuantumEngine.Response.spectroscopy_from_input(path; output, nworkers)
         end,
+        freq_kw(String, String, Int),
+        gradient_kw(String, String, Int),
+        optimize_kw(String, String, Int),
         analysis_kw(String, String, Int),
         report_kw(Whole, Symbol),
+        tddft_kw(String, String, Int),
+        spectroscopy_kw(String, String, Int),
     )
 end
 
-# The excited states and all spectra of an input file, validated on their own.
-@testitem "TrimCheck: tddft_from_input and spectroscopy_from_input" tags = [:checks] begin
+# The whole command line, which is what the trimmed executable runs: every run mode with its log, its reports and its errors. The log
+# is also validated for a function that computes nothing.
+@testitem "TrimCheck: run_command" tags = [:checks] begin
     using TrimCheck
     @validate(
         init = begin
             using QuantumEngine
             include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
-            tddft_kw(path, output, nworkers) = QuantumEngine.Response.tddft_from_input(path; output, nworkers)
-            spectroscopy_kw(path, output, nworkers) = QuantumEngine.Response.spectroscopy_from_input(path; output, nworkers)
+            log_kw(path, echo, append) = QuantumEngine.IO.with_run_log(Returns(nothing), path; echo, append)
         end,
-        tddft_kw(String, String, Int), spectroscopy_kw(String, String, Int),
+        errors_limit = Inf,
+        QuantumEngine.CLI.run_command(Vector{String}),
+        log_kw(String, Bool, Bool),
     )
 end
