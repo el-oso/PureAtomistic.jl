@@ -74,7 +74,7 @@ end
 function xclib_family(id::Symbol)
     s = string(id)
     occursin(r"^(hyb_)?mgga_", s) && return :mgga
-    return startswith(s, "lda_") ? :lda : :gga
+    return occursin(r"^(hyb_)?lda_", s) ? :lda : :gga
 end
 
 # The functional, or the reason it is not available: the library does not know the name, or its

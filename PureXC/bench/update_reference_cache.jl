@@ -1,7 +1,7 @@
 # Merges the reference-arm times of a complete speed record into the reference-time cache of the
 # record's hardware class.
 #
-#   julia --project=PureXC/bench PureXC/bench/update_reference_cache.jl <speed.json>
+#   julia --project=PureXC/bench PureXC/bench/update_reference_cache.jl <speed.json>...
 #
 # The cache is PureXC/bench/results/reference_times_<hw>.json, where <hw> is the record's
 # "hardware" in lowercase with every run of other characters replaced by one underscore. It holds,
@@ -106,6 +106,6 @@ function update_reference_cache(recpath)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) == 1 || error("usage: update_reference_cache.jl <speed.json>")
-    update_reference_cache(ARGS[1])
+    isempty(ARGS) && error("usage: update_reference_cache.jl <speed.json>...")
+    foreach(update_reference_cache, ARGS)
 end

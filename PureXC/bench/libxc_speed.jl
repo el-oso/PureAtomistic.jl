@@ -8,8 +8,8 @@
 #
 # Runs on macOS and Linux and throws on any other system. Each arm runs in its own child process
 # with one thread (`-t 1`, `OMP_NUM_THREADS=1`) that lives for the whole run, every round inside it;
-# each cell an arm times is first run once untimed (`warm_child!`), before the first round that
-# includes it. A round times each cell by PureXC and then by the references back to back
+# each cell of the PureXC arm is first run once untimed (`warm_child!`), before the first round that
+# includes it, which pays its compilation. A round times each cell by PureXC and then by the references back to back
 # (`run_round`), so that the times of one cell come from the same machine state. The order of the references rotates from kept round
 # to kept round (a discarded round is run again in its own order) so that a steady drift of the
 # machine does not favor one of them; the number of kept rounds is a multiple of the number of
@@ -87,7 +87,12 @@
 #   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
 #                        8 with two)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
-#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all of them)
+#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all of FUNCTIONALS). A name of
+#                        `MATH_FUNCTIONALS` that is not in FUNCTIONALS is the generated functional, timed
+#                        against the functional that a reference has under its Libxc name.
+#   PUREXC_SPEED_SPLIT   "1": run the functionals one after the other and write a complete record of each,
+#                        `<name>.json` in the directory PUREXC_SPEED_OUT; those that have one are left out
+#   PUREXC_SPEED_STOP_AFTER  with PUREXC_SPEED_SPLIT, the seconds after which no further functional starts
 #   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
 #                        record then overwrites those cells of the cache when
 #                        `update_reference_cache.jl` merges it
@@ -170,7 +175,11 @@ const NATIVE_IDS = Dict(
 # The functionals that are composites (`XC`s) in PureXC; a reference times them through
 # `component_ids` and, where NATIVE_IDS has one, its own functional.
 const COMPOSITES = ("pbe", "b3lyp", "b2plyp", "dsd_pbep86", "mpw2plyp", "tpss", "scan", "m06l", "m062x", "pbe_vdw", "b88_vdw")
+# The Libxc name of a functional with an entry in NATIVE_IDS, or of a generated one.
+native_id(PX, name) = haskey(NATIVE_IDS, name) ? NATIVE_IDS[name] : Symbol(generated_row(PX, name).libxc)
 const SPINS = (:restricted, :polarized)
+const SPLIT = get(ENV, "PUREXC_SPEED_SPLIT", "") == "1"
+const STOP_AFTER = parse(Float64, get(ENV, "PUREXC_SPEED_STOP_AFTER", "Inf"))
 const RETIME = get(ENV, "PUREXC_SPEED_RETIME", "") == "1"
 const CHECK_CELLS = (("lda_x", :restricted, 0, "Float64"), ("pbe", :polarized, 1, "Float64"), ("b3lyp", :polarized, 2, "Float64"))
 const POPULATION = get(ENV, "PUREXC_SPEED_POPULATION", "grid")
@@ -200,7 +209,10 @@ end
 
 check_os() = Sys.isapple() || Sys.islinux() || error("the speed bench runs on macOS and Linux, not ", Sys.KERNEL)
 
-selected_functionals() = Tuple(split(get(ENV, "PUREXC_SPEED_ONLY", join(FUNCTIONALS, ",")), ','))
+# The functional of the record being written, with PUREXC_SPEED_SPLIT; `nothing`: all of the run.
+const CURRENT = Ref{Union{Nothing, String}}(nothing)
+run_functionals() = Tuple(String.(split(get(ENV, "PUREXC_SPEED_ONLY", join(FUNCTIONALS, ",")), ',')))
+selected_functionals() = isnothing(CURRENT[]) ? run_functionals() : (CURRENT[],)
 
 # ---------------------------------------------------------------------------------------------
 # Child: measures every cell of one arm and prints `RESULT <cell> <seconds> <cal0> <cal1>` lines.
@@ -218,7 +230,7 @@ end
 
 calibrate() = median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) seconds = 0.1).samples)
 
-constructor(PX, name) = getfield(PX, Symbol(name))
+constructor(PX, name) = T -> bench_functional(PX, name, T)
 
 # The two populations of a functional and spin case: the grid populations of `points.jl`, or the
 # "rule4" populations.
@@ -283,13 +295,13 @@ function libxc_outputs(spin, fam, k, npoints; lapl = false)
     return (; o...)
 end
 
-# (median time, calibration before, calibration after, number of Chairmarks samples) of `run`.
+# (median time, calibration before, calibration after, the time of every Chairmarks sample) of `run`.
 function time_cell(run)
     run()
     cal0 = calibrate()
     samples = (@be run() seconds = SECONDS).samples
     cal1 = calibrate()
-    return median([s.time for s in samples]), cal0, cal1, length(samples)
+    return median([s.time for s in samples]), cal0, cal1, [s.time for s in samples]
 end
 
 include(joinpath(@__DIR__, "xclib.jl"))
@@ -333,13 +345,13 @@ component_weights(xc) = map(t -> Float64(t[1]), xc.terms)
 
 # The closure that evaluates the Libxc functional `id` at order k on x into the outputs o, or
 # nothing when the library `L` does not evaluate it at that order.
-# A meta-GGA is called with a Laplacian input of zeros, allocated here, outside the timed call.
+# A meta-GGA of (ρ, σ, τ) is called with a Laplacian input of zeros, allocated here, outside the timed call.
 function reference_run(LX, L, id, nspin, k, x, o)
     fam = xclib_family(id)
     rho = x[1]
     sigma = fam === :lda ? nothing : x[2]
-    tau = fam === :mgga ? x[3] : nothing
-    lapl = fam === :mgga ? zero(tau) : nothing
+    tau = fam === :mgga ? last(x) : nothing
+    lapl = fam === :mgga ? (length(x) == 4 ? x[3] : zero(tau)) : nothing
     if isnothing(L)
         f = LX.Functional(id; n_spin = nspin)
         kw = fam === :lda ? (; rho) : fam === :gga ? (; rho, sigma) : (; rho, sigma, lapl, tau)
@@ -357,8 +369,8 @@ end
 # of the arm, or nothing for Libxc.jl (`LX`).
 function reference_forms(PX, LX, L, name, spin, k, x)
     nspin = spin === :restricted ? 1 : 2
-    fam = (:lda, :gga, :mgga)[length(x)]
-    lapl = !isnothing(L)
+    fam = (:lda, :gga, :mgga, :mgga)[length(x)]
+    lapl = !isnothing(L) || length(x) == 4
     npoints = size(x[1], ndims(x[1]))
     function one(id)
         o = libxc_outputs(spin, xclib_family(id), k, npoints; lapl)
@@ -366,8 +378,8 @@ function reference_forms(PX, LX, L, name, spin, k, x)
         return isnothing(run) ? nothing : (o, run)
     end
     forms = Tuple{String, Any, Any}[]
-    if haskey(NATIVE_IDS, name)
-        part = one(NATIVE_IDS[name])
+    if haskey(NATIVE_IDS, name) || !(name in COMPOSITES)
+        part = one(native_id(PX, name))
         part === nothing || push!(forms, ("native", last(part), first(part)))
     end
     if name in COMPOSITES
@@ -386,6 +398,9 @@ end
 
 # The C-interface library of an arm, or nothing for Libxc.jl.
 arm_library(arm) = arm == "rustxc" ? XCLib(RUSTXC_LIB) : arm == "libxc" && !isempty(LIBXC_LIB) ? XCLib(LIBXC_LIB) : nothing
+
+# The line `RESULT <cell> <median seconds> <calibration before> <calibration after> <samples, comma-separated> <form>`.
+print_result(key, r, form) = println("RESULT\t", key, "\t", join(r[1:3], '\t'), "\t", join((@sprintf("%.6g", t) for t in r[4]), ','), "\t", form)
 
 # A child serves the cells the driver sends on stdin, one `name<TAB>spin<TAB>k<TAB>precision` line
 # each, in the order of `cells()`, and answers each with one RESULT line; `END` ends it. It prints
@@ -410,9 +425,8 @@ function child_main(PX, LX, arm, npoints)
         name, spin, k = String(name), Symbol(spin_s), parse(Int, k_s)
         # The cells of a functional arrive together, so the inputs of the previous one are dropped.
         all(kk -> first(kk) == name, keys(pops_of)) || (empty!(pops_of); empty!(inputs))
-        # The seed follows the position in FUNCTIONALS, so a PUREXC_SPEED_ONLY run draws the same points.
-        fi = findfirst(==(name), FUNCTIONALS)
-        isnothing(fi) && error(lazy"unknown functional $name")
+        # The seed does not depend on the other functionals of the run (`functional_index`).
+        fi = functional_index(PX, name)
         si = findfirst(==(spin), spins())
         pops = get!(() -> populations(PX, name, spin), pops_of, (name, spin))
         # Printed with every cell, so that each round's record has the populations.
@@ -430,7 +444,7 @@ function child_main(PX, LX, arm, npoints)
                 println("WARMED\t", key)
             else
                 r = time_cell(() -> PX.xc_evaluate!(out, f, Val(k), x...))
-                println("RESULT\t", key, "\t", join(r, '\t'), "\tpurexc")
+                print_result(key, r, "purexc")
             end
         else
             x = get!(() -> draw(pop, npoints, Float64, spin, cell_seed(fi, si, prec)), inputs, (name, spin, prec))
@@ -442,15 +456,15 @@ function child_main(PX, LX, arm, npoints)
                 println("WARMED\t", key)
             else
                 if isempty(forms)
-                    arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
+                    arm == "rustxc" || !(name in FUNCTIONALS) || error(ARM_NAMES[arm], " has no form of ", name)
                     # Not timed; the calibration still runs, so the calibration of this child is recorded.
-                    label, r = "not available", (NaN, calibrate(), calibrate(), 0)
+                    label, r = "not available", (NaN, calibrate(), calibrate(), Float64[])
                 else
                     timed = [(label, time_cell(run)) for (label, run, _) in forms]
-                    check_lapl_zero(arm, L, forms)
+                    length(x) == 4 || check_lapl_zero(arm, L, forms)
                     label, r = timed[argmin([t[2][1] for t in timed])]
                 end
-                println("RESULT\t", key, "\t", join(r, '\t'), "\t", label)
+                print_result(key, r, label)
             end
         end
         flush(stdout)
@@ -472,9 +486,8 @@ function probes_main(PX, npoints)
     Threads.nthreads() == 1 || error("expected one thread, got ", Threads.nthreads())
     println("HOST\t", JSON.json(host_target()))
     for name in selected_functionals(), (si, spin) in enumerate(spins())
-        # The seed follows the position in FUNCTIONALS, so a PUREXC_SPEED_ONLY run draws the same points.
-        fi = findfirst(==(name), FUNCTIONALS)
-        isnothing(fi) && error(lazy"unknown functional $name")
+        # The seed does not depend on the other functionals of the run (`functional_index`).
+        fi = functional_index(PX, name)
         pops = populations(PX, name, spin)
         for (prec, pop) in (("Float64", pops.f64), ("Float32", pops.f32))
             seed = cell_seed(fi, si, prec)
@@ -766,7 +779,7 @@ function child_line!(res, line)
     f = split(line, '\t')
     if f[1] == "RESULT"
         res.results[f[2]] = (parse(Float64, f[3]), parse(Float64, f[4]), parse(Float64, f[5]))
-        res.samples[f[2]] = parse(Int, f[6])
+        res.samples[f[2]] = parse.(Float64, split(f[6], ','; keepempty = false))
         res.forms[f[2]] = f[7]
         return true
     elseif f[1] == "WARMED"
@@ -853,22 +866,23 @@ end
 # then by the references back to back in the round's order: a reference times the cells of its
 # plan, and on macOS also every cell `in_band` of that round, so that a speed-up divides times from
 # the same machine state. `modes[cell]` is "back to back" where the references were timed beside
-# PureXC in the round because of the band, and "plan" otherwise. The cells an arm will time are run
-# once untimed (`warm_child!`) before the first round that includes them.
+# PureXC in the round because of the band, and "plan" otherwise. PureXC runs the cells once untimed
+# (`warm_child!`) before the first round that includes them; a reference compiles nothing but the call.
 function run_round(order, npoints, plan, cache, procs, warmed)
     for arm in order
         haskey(procs, arm) || (procs[arm] = start_child(arm, npoints))
     end
     res = Dict(
         arm => (;
-            results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Int}(),
+            results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(),
             pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(),
         ) for arm in order
     )
+    t0 = time()
     allkeys = Set(cell_key(c.functional, c.spin, c.order, c.precision) for c in cells())
-    for arm in order
-        warm_child!(res[arm], procs[arm], arm, warmed, arm == "purexc" || BAND ? allkeys : plan[arm])
-    end
+    warm_child!(res["purexc"], procs["purexc"], "purexc", warmed, allkeys)
+    @printf("  PureXC warm-up %.1f s\n", time() - t0)
+    t0 = time()
     refs = filter(!=("purexc"), order)
     for c in cells()
         key = cell_key(c.functional, c.spin, c.order, c.precision)
@@ -884,6 +898,7 @@ function run_round(order, npoints, plan, cache, procs, warmed)
             read_child!(res[arm], procs[arm], arm, true)
         end
     end
+    @printf("  cells %.1f s\n", time() - t0)
     for arm in order
         println(procs[arm], "PKG")
         flush(procs[arm])
@@ -1050,7 +1065,8 @@ function drifted_arms(cache, retimed, kept)
     drifted = String[]
     isnothing(cache) && return drifted
     for arm in REFERENCES
-        arm in retimed && continue
+        # At a tolerance of 1 or more the rule is off, and a run may time no reference cell.
+        (arm in retimed || CAL_PAIR_TOLERANCE >= 1) && continue
         cells_of_arm = cache["cells"][arm]
         reason = nothing
         cached_cal = [Float64(e["calibration_s"]) for e in values(cells_of_arm) if haskey(e, "calibration_s")]
@@ -1100,6 +1116,7 @@ function driver_main()
 end
 
 function driver_run(procs)
+    t0 = time()
     warmed = Dict(arm => Set{String}() for arm in ARMS)
     isempty(LIBXC_LIB) || !isempty(LIBXC_BUILD) ||
         error("PUREXC_LIBXC_LIB is set but PUREXC_LIBXC_BUILD is not: set it to the build label of the library, for example \"7.0.0_O3_march=native\"")
@@ -1123,6 +1140,43 @@ function driver_run(procs)
     RETIME && println("reference-time cache ignored: every cell of every arm is timed")
     isnothing(cache) || println("reference-time cache: ", length(cache["cells"]["libxc"]), " Libxc and ", length(cache["cells"]["rustxc"]), " rustxc cells")
     run_selfchecks()
+    @printf("self-checks done after %.1f s\n", time() - t0)
+    setup = (; nrounds, npoints, head, deps, libxc, cache)
+    SPLIT ? time_split(out, t0, procs, warmed, setup) : time_rounds(out, procs, warmed, setup)
+    return
+end
+
+# With PUREXC_SPEED_SPLIT: a complete record per functional, `<name>.json` in the directory `out`. A functional that
+# has one there is left out, so that a run that was stopped goes on where it ended. One that throws leaves
+# `<name>.failed` with the error and ends the run; the next run leaves it out.
+function time_split(out, t0, procs, warmed, setup)
+    mkpath(out)
+    recorded(name) = isfile(joinpath(out, name * ".json")) || isfile(joinpath(out, name * ".failed"))
+    left = filter(!recorded, run_functionals())
+    for (i, name) in enumerate(left)
+        if time() - t0 > STOP_AFTER
+            println("stopped after ", round(Int, time() - t0), " s; ", length(left) - i + 1, " functionals left")
+            return
+        end
+        CURRENT[] = name
+        t = time()
+        part = joinpath(out, name * ".part")
+        try
+            time_rounds(part, procs, warmed, setup)
+        catch err
+            open(io -> showerror(io, err, catch_backtrace()), joinpath(out, name * ".failed"), "w")
+            rethrow()
+        end
+        mv(part, joinpath(out, name * ".json"))
+        @printf("functional %s took %.1f s\n", name, time() - t)
+        flush(stdout)
+    end
+    println("nothing left")
+    return
+end
+
+# The kept rounds of the selected functionals and their record at `out`.
+function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc, cache))
     kept = Any[]
     discarded = Any[]
     last = Dict{String, Any}()
@@ -1145,7 +1199,7 @@ function driver_run(procs)
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
             seconds_per_cell = SECONDS,
-            samples_per_case = "per cell and arm, in `purexc_samples` and each reference's `samples` (one per kept round; absent for a cached reference): the number of Chairmarks samples of the median, 1 for a case taking over $(2 * SECONDS) s",
+            samples_per_case = "per cell and arm, in `purexc_samples` and each reference's `samples` (one list per kept round; absent for a cached reference): the seconds of every Chairmarks sample of the median, one for a case taking over $(2 * SECONDS) s",
             speedup = "reference time / PureXC time per round; above 1 means PureXC is faster",
             gate = "every cell, Float64 and Float32: minimum speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; the rustxc goal of $RUSTXC_GOAL is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points" * (isempty(RUSTXC_LIB) ? "; rustxc not configured, so this is not a gate run" : ""),
             composites = "a reference's time of pbe, b3lyp, b2plyp, dsd_pbep86 and mpw2plyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
@@ -1180,7 +1234,7 @@ function driver_run(procs)
             sw0 = swap_used_mb()
             r = Dict{String, Any}(run_round(order, npoints, plan, cache, procs, warmed))
             for arm in ARMS
-                haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = (; results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Int}(), pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}()))
+                haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = (; results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(), pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}()))
             end
             sw1 = swap_used_mb()
             orderstr = join((ARM_NAMES[a] for a in order), ",")
