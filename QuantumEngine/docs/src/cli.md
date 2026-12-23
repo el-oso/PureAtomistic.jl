@@ -9,8 +9,15 @@ julia --project=<environment> --threads=4 -m QuantumEngine.CLI run h2.inp
 The command line is `[COMMAND] [OPTIONS] FILE`. Without a command the file is run. `--help` lists the commands, and `COMMAND --help` the
 options of one.
 
-The entry is not compiled when the package is installed: the first command of a process, `--version` included, compiles every run mode before it
-does anything (177 s on one Linux host).
+The entry is compiled with every run mode when the package is installed, so a command starts at once. An installation needs 8.6 GiB of free memory on
+Linux and 9.5 GiB on macOS. Measured on one Linux host (each command in a fresh process):
+
+| | installation | image | peak memory | `version` | energy of H₂ |
+|:--|--:|--:|--:|--:|--:|
+| as installed | 223 s | 476 MB | 8.6 GiB | 1.6 s | 1.5 s |
+| without the compiled entry | 239 s | 179 MB | 5.8 GiB | 236 s | 235 s |
+
+On an Apple M6 the installation takes 88 s and the image 431 MB.
 
 | Command | Runs |
 |:--|:--|

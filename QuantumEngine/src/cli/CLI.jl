@@ -31,6 +31,9 @@ public Arguments, parse_arguments, apply_overrides, usage, exit_code, run_comman
 
 (@main)(args::Vector{String}) = run_command(args)
 
+# Compiles every run mode into the package image: without it the first command of each process, `version` included, compiles them all.
+@assert precompile(main, (Vector{String},))
+
 # Last statement: the policy checks the methods defined above it. The module owns no name ending in !.
 @strict_policy (:typestable, :noboxing)
 

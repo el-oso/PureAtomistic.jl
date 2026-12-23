@@ -87,7 +87,9 @@ The same on an Apple M6, without a fixed clock:
 
 With the workload the first energy or optimization with PBE, B3LYP, `uhf` or RI-J with RI-K takes at most 1.5 s. Frequencies, transition states, reaction
 paths and the correlated methods are not in the workload; their first run compiles what it needs.
-Precompiling with the workload takes 4.5 GiB of memory on the Linux host and 5.9 GiB on the Mac, without it 1.7 GiB and 1.1 GiB.
+
+These tables were measured without the entry of the [command line](cli.md), which is compiled at installation as well. With it an installation needs 8.6 GiB of
+memory on Linux and 9.5 GiB on macOS, the cache is 476 MB and 431 MB, and the first run of every run mode finds its code compiled.
 
 PrecompileTools' own preference `precompile_workload` switches the workload off.
 
