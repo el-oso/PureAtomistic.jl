@@ -91,8 +91,9 @@ module ConvertMath
     const OPPOSITE_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
     # Those without an energy at a polarized point, only derivatives: they serve as terms of a sum (`MathMix`) alone.
     const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
-    # The functions of `src/attenuation.jl`, which only hints may call.
-    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3)
+    # The functions of `src/attenuation.jl`, and `number(x)`, the value of x with no derivative: only hints may call
+    # them.
+    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :number)
 
     table(doc::Doc, name::String)::Table = get(doc, name, Table())
     texts(doc::Doc, name::String)::Dict{String, String} = Dict{String, String}(k => v.text for (k, v) in table(doc, name) if v.kind === :string)
@@ -526,6 +527,7 @@ module ConvertMath
     # closed forms, which 512 bits keep from cancelling.
     function big_call(f::Symbol, x::BigFloat)::BigFloat
         f === :abs && return abs(x)
+        f === :number && return x
         f === :exp && return exp(x)
         f === :expm1 && return expm1(x)
         f === :log && return x > 0 ? log(x) : BigFloat(NaN)
@@ -574,6 +576,7 @@ module ConvertMath
             v = big_call(f, g.values[x])
             isfinite(v) && return number!(g, v)
         end
+        f === :number && return node!(g, :call, f, [x], node_sign(g, x))
         s = node_sign(g, x)
         if f === :abs
             s >= 1 && return x
@@ -639,7 +642,7 @@ module ConvertMath
     end
 
     # A node of `op` over the expression args[1], in which the variables `ids` are bound.
-    function closed!(g::Graph, op::Symbol, args::Vector{Int}, ids::Vector{Int})::Int
+    function closed!(g::Graph, op::Symbol, args::Vector{Int}, ids::Vector{Int}, p::Int = 0, q::Int = 0)::Int
         level = 1
         bound = Int[]
         for a in args
@@ -647,7 +650,7 @@ module ConvertMath
             union!(bound, g.nodes[a].bound)
         end
         s = op === :integral && node_sign(g, args[1]) >= 1 ? 1 : 0
-        return node!(g, op, :none, args, 0, 0, level, s, sort!(setdiff!(bound, ids)))
+        return node!(g, op, :none, args, p, q, level, s, sort!(setdiff!(bound, ids)))
     end
 
     # --- the inputs of the format -----------------------------------------------------------------------
@@ -1380,7 +1383,9 @@ module ConvertMath
         c.bound[v] = id
         inner = lower!(st, c, x.args[4], own)
         delete!(c.bound, v)
-        return closed!(st.g, f, [inner, lo, hi, id], [id])
+        length(x.args) == 7 || return closed!(st.g, f, [inner, lo, hi, id], [id])
+        # A root with a start value: its fifth argument, and the step counts in p (Float64) and q (Float32).
+        return closed!(st.g, f, [inner, lo, hi, id, lower!(st, c, x.args[5], own)], [id], parse(Int, x.args[6].text), parse(Int, x.args[7].text))
     end
 
     include("emit.jl")

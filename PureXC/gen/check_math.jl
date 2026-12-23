@@ -339,9 +339,16 @@ module CheckMath
         return nothing
     end
 
-    # root(v, lo, hi, expr) and integral(v, lo, hi, expr): `v` is a value inside `expr` only.
+    # root(v, lo, hi, expr) and integral(v, lo, hi, expr): `v` is a value inside `expr` only. A `root` may go on with
+    # a start value and the numbers of Newton steps from it in Float64 and in Float32.
     function walk_bound!(errs::Vector{String}, refs::Vector{Symbol}, x::Tree, where_::String, scope::Scope, f::Symbol)::Nothing
-        if length(x.args) != 4
+        started = f === :root && length(x.args) == 7
+        if started
+            walk!(errs, refs, x.args[5], where_, scope, false)
+            for i in 6:7
+                x.args[i].kind === :integer || push!(errs, concat(where_, ": the step counts of `root` are integer literals"))
+            end
+        elseif length(x.args) != 4
             push!(errs, concat(where_, ": `", f, "` takes an unknown, two bounds and an expression"))
             return nothing
         end

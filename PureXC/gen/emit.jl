@@ -173,6 +173,7 @@ end
 
 # The Julia function for the function `f` of the format at the node x.
 function function_name(e::Emitter, f::Symbol, x::Int)::String
+    f === :number && return "_math_number"
     f in HINT_CALLS && return String(f)
     f === :asinh_ratio && return "_b88_h"
     e.low && return String(f)
@@ -282,7 +283,7 @@ function children(g::Graph, i::Int)::Vector{Int}
     out = Int[]
     free_nodes!(out, g, n.args[1], own_bound(g, n))
     if n.op !== :sum
-        for a in (n.args[2], n.args[3])
+        for a in (is_started(n) ? Int[n.args[5]] : Int[n.args[2], n.args[3]])
             is_low(g, a) || a in out || push!(out, a)
         end
     end
@@ -350,7 +351,7 @@ end
 # The operations of a node that cost a product of series or more; a function with a loop or many terms counts more.
 function series_operations(n::Node)::Int
     n.op in (:leaf, :add, :scaled, :select) && return 0
-    n.op === :call && n.name in (:abs, :max, :min, :zeta_of) && return 0
+    n.op === :call && n.name in (:abs, :max, :min, :zeta_of, :number) && return 0
     return n.op in (:value, :same, :sum, :root, :integral) || is_loop(n) ? 8 : 1
 end
 # The nodes below i, itself included, down to the variable v.
@@ -453,7 +454,9 @@ end
 # The functions of PureTaylor and the closed nodes whose evaluation has a loop or a branch on its data: a loop over
 # points that holds one does not vectorize.
 const LOOP_CALLS = (:erf, :erfc, :erfcx, :expint_e1, :expint_e1x, :lambertw, :dilog, :besseli0, :besseli1, :besselk0, :besselk1)
-is_loop(n::Node)::Bool = n.op === :root || n.op === :integral || (n.op === :call && n.name in LOOP_CALLS)
+# A root with a start value: a fixed number of Newton steps, no loop.
+is_started(n::Node)::Bool = n.op === :root && length(n.args) == 5
+is_loop(n::Node)::Bool = (n.op === :root && !is_started(n)) || n.op === :integral || (n.op === :call && n.name in LOOP_CALLS)
 function has_loop(g::Graph, i::Int)::Bool
     is_loop(g.nodes[i]) && return true
     for a in g.nodes[i].args
@@ -591,15 +594,15 @@ function bound_text(e::Emitter, i::Int)::Text
         f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], arrays, Statement[], "")
         return call_text("_math_sum", appended([f], String[use!(e, a).s for a in arrays]))
     end
-    lo, hi = argument(e, n.args[2]), argument(e, n.args[3])
     v = g.nodes[n.args[4]].name
-    n.op === :integral && return call_text("_math_integral", [lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], concat("_math_type(", v, ')')), lo, hi])
+    n.op === :integral && return call_text("_math_integral", [lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], concat("_math_type(", v, ')')), argument(e, n.args[2]), argument(e, n.args[3])])
     # The zero is found for the numbers behind the series, so the inputs of the expression are arguments.
     free = Int[]
     free_nodes!(free, g, n.args[1], own_bound(g, n))
     names = Symbol[Symbol(ref(e, a).s) for a in free]
     f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], appended([v], names), Statement[], concat("_math_type(", v, ')'))
-    return call_text("_math_root", appended([f, lo, hi], String[String(a) for a in names]))
+    is_started(n) && return call_text("_math_newton", appended([f, argument(e, n.args[5]), concat("Val(", n.p, ")"), concat("Val(", n.q, ")")], String[String(a) for a in names]))
+    return call_text("_math_root", appended([f, argument(e, n.args[2]), argument(e, n.args[3])], String[String(a) for a in names]))
 end
 
 # --- functions ----------------------------------------------------------------------------------------------------

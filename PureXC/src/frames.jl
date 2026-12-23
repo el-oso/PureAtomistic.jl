@@ -1192,6 +1192,33 @@ end
     end
     return v
 end
+# The value of x, with no derivative: for a quantity of which only the number enters, as the start of a root.
+@inline _math_number(x) = value(x)
+
+# The same zero from a start value v0, without a bracket and without a branch: S64 Newton steps in Float64 and
+# S32 in Float32, counts for which every admissible start reaches the rounding of the zero. Any other number type
+# goes on until a step changes nothing in its precision.
+@inline function _math_newton(h::H, v0, s64::Val, s32::Val, x::Vararg{Any, M}) where {H, M}
+    v = _math_newton_value(h, float(value(v0)), s64, s32, map(value, x)...)
+    return _math_root_series(h, v, _math_zero(x...), x...)
+end
+@inline _math_newton_value(h::H, v::Float64, s64::Val, ::Val, x::Vararg{Any, M}) where {H, M} = _math_newton_steps(h, v, s64, x...)
+@inline _math_newton_value(h::H, v::Float32, ::Val, s32::Val, x::Vararg{Any, M}) where {H, M} = _math_newton_steps(h, v, s32, x...)
+function _math_newton_value(h::H, v::R, s64::Val, ::Val, x::Vararg{Any, M}) where {H, R, M}
+    v = _math_newton_steps(h, v, s64, x...)
+    for _ in 1:precision(R)
+        w = _math_newton_steps(h, v, Val(1), x...)
+        done = abs(w - v) <= 2 * eps(R) * abs(v)
+        v = w
+        done && return v
+    end
+    return v
+end
+@inline _math_newton_steps(h::H, v, ::Val{0}, x::Vararg{Any, M}) where {H, M} = v
+@inline function _math_newton_steps(h::H, v, ::Val{S}, x::Vararg{Any, M}) where {H, S, M}
+    hv, slope = _math_slope(h, v, x...)
+    return _math_newton_steps(h, v - hv / slope, Val(S - 1), x...)
+end
 # h and its derivative in v at the number v.
 @inline function _math_slope(h::H, v::R, x::Vararg{Any, M}) where {H, R, M}
     c = h(variable(Val(1), Val(1), Val(1), v), x...).c
