@@ -608,20 +608,40 @@ end
 
 # --- seeds ----------------------------------------------------------------------------------------------
 
-# The seeds of one channel's n, σ, ∇²n and τ: each input at the larger of its size and its natural size at the
-# channel's density, the σ at which s is 1, τ of the uniform gas and the ∇²n at which q is of order 1.
+# The seeds of one channel's n, σ, ∇²n and τ: the power of two at or below the larger of the input's size and its natural
+# size at the channel's density, the σ at which s is about 1, about τ of the uniform gas and the ∇²n at which q is of order
+# 1. A seed only has to be of the size of its input; as a power of two it has an exact reciprocal, and neither takes a
+# division or a cube root.
+@inline _math_scale(x::Real) = x
+@inline _math_scale(x::Float64) = reinterpret(Float64, reinterpret(UInt64, min(x, 0x1p1022)) & 0x7ff0000000000000)
+@inline _math_scale_inverse(s::Real) = inv(s)
+@inline _math_scale_inverse(s::Float64) = reinterpret(Float64, 0x7fe0000000000000 - reinterpret(UInt64, s))
+@inline _inverse_scales(::_MathFunctional, s::Tuple) = map(_math_scale_inverse, s)
+# A density of an LDA is its own seed: the powers of n are formed with its reciprocal in any case.
+@inline _math_density_scale(::_MathFunctional, x) = _math_scale(x)
+@inline _math_density_scale(::MathLDA, x) = x
+@inline _inverse_scales(::MathLDA, s::Tuple) = map(inv, s)
+# The natural sizes 4(6π²)^(2/3)·n^(8/3), about 2⁶·n^(8/3), and `_tau_size`, about 2·n^(5/3), of a positive normal n; in
+# Float64 as powers of two, with 5/3 = 1 + 1/2 + 1/8 + 1/32 + 1/128 + … in shifts of the exponent of n.
+@inline _math_sigma_size(n::R) where {R} = _pbe_x_c6(R) * _pow8(fast_cbrt(n))
+@inline _math_sigma_size(n::Float64) = _math_power_of_two(_math_exponent(n) + _math_five_thirds(_math_exponent(n)) + 6)
+@inline _math_tau_size(n) = _tau_size(n)
+@inline _math_tau_size(n::Float64) = _math_power_of_two(_math_five_thirds(_math_exponent(n)) + 1)
+@inline _math_exponent(n::Float64) = reinterpret(Int64, n) >> 52 - 1023
+@inline _math_five_thirds(e::Int64) = e + e >> 1 + e >> 3 + e >> 5 + e >> 7
+@inline _math_power_of_two(e::Int64) = reinterpret(Float64, (clamp(e, -1022, 1022) + 1023) << 52)
 @inline _math_sigma_seed(::Nothing, n::R, m::R) where {R} = nothing
-@inline _math_sigma_seed(σ, n::R, m::R) where {R} = max(abs(σ), _pbe_x_c6(R) * _pow8(fast_cbrt(n)), m)
+@inline _math_sigma_seed(σ, n::R, m::R) where {R} = _math_scale(max(abs(σ), _math_sigma_size(n), m))
 @inline _math_tau_seed(::Nothing, n::R, m::R) where {R} = nothing
-@inline _math_tau_seed(τ, n::R, m::R) where {R} = max(abs(τ), _tau_size(n), m)
+@inline _math_tau_seed(τ, n::R, m::R) where {R} = _math_scale(max(abs(τ), _math_tau_size(n), m))
 @inline _math_lapl_seed(::Nothing, n::R, m::R) where {R} = nothing
-@inline _math_lapl_seed(l, n::R, m::R) where {R} = max(abs(l), _tau_size(n), m)
+@inline _math_lapl_seed(l, n::R, m::R) where {R} = _math_scale(max(abs(l), _math_tau_size(n), m))
 @inline function _math_channel_seeds(f, n::R, σ, l, τ) where {R}
     m = _seed_minimum(R)
     nr = max(n, convert(R, f.thresholds.density), m)
     return (_density_seed_of(f, n, m), _math_sigma_seed(σ, nr, m), _math_lapl_seed(l, nr, m), _math_tau_seed(τ, nr, m))
 end
-@inline _density_seed_of(f, n::R, m::R) where {R} = max(abs(n), convert(R, f.thresholds.density), m)
+@inline _density_seed_of(f, n::R, m::R) where {R} = _math_density_scale(f, max(abs(n), convert(R, f.thresholds.density), m))
 
 # The seeds of n_α and n_β of an energy of n and ζ: the larger channel at the total density, the smaller at its
 # share of it, at least ε_ζ (as the ζ-LDAs, `_seed_scales`).
@@ -629,8 +649,8 @@ end
     t = convert(R, f.thresholds.density)
     a, b = max(ρ[1], t), max(ρ[2], t)
     m = _seed_minimum(R)
-    s = max(a + b, m)
-    small = max(min(2 * min(a, b), s), s * convert(R, f.thresholds.zeta), m)
+    s = _math_density_scale(f, max(a + b, m))
+    small = _math_density_scale(f, max(min(2 * min(a, b), s), s * convert(R, f.thresholds.zeta), m))
     return a >= b ? (s, small, s) : (small, s, s)
 end
 
@@ -645,7 +665,7 @@ end
     return _math_present((a[1], b[1], a[2], ab, b[2], a[3], b[3], a[4], b[4]))
 end
 @inline _math_cross_seed(::Nothing, m) = nothing
-@inline _math_cross_seed(σ::Tuple, m) = max(abs(σ[2]), m)
+@inline _math_cross_seed(σ::Tuple, m) = _math_scale(max(abs(σ[2]), m))
 @inline function _math_seeds(::Any, f, ρ::NTuple{2, R}, σ, l, τ) where {R}
     m = _seed_minimum(R)
     sa, sb, n = _math_density_seeds(f, ρ)
@@ -673,7 +693,7 @@ end
 @inline function _math_channel_derivatives(f, ::Val{K}, x::NTuple{N}, s::NTuple{N}) where {K, N}
     v = _seed(Val(K), x, s)
     c = _math_one_channel(f.thresholds, _math_tau_threshold(f), _math_inputs(f, v)...)
-    return derivatives(_math_uncut(_math_channel(f, c).energy, c.cut), map(inv, s))
+    return derivatives(_math_uncut(_math_channel(f, c).energy, c.cut), _inverse_scales(f, s))
 end
 # The variables v of one channel as (n, σ, ∇²n, τ), `nothing` for an absent one.
 @inline _math_inputs(::MathLDA, v) = (v[1], nothing, nothing, nothing)
@@ -707,7 +727,7 @@ end
     s = (sa, sb, _math_sigma_seed(p.sigma, n, _seed_minimum(typeof(n))))
     v = _seed(Val(K), (p.a.n, p.b.n, p.sigma), s)
     e = _math_total(f, _math_reduced(f.thresholds, v[1], v[2], v[3], nothing), nothing, nothing)
-    d = _p86_expand(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), map(inv, s)))
+    d = _p86_expand(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), _inverse_scales(f, s)))
     return _outputs(Val(K), Val(2), Val(3), _math_cut_all(d, _math_cutoff(f, r)))
 end
 
@@ -731,7 +751,7 @@ end
     s = (sa, sb, _math_sigma_seed(p.sigma, n, m), _math_tau_seed(p.tau, n, m))
     v = _seed(Val(K), (p.a.n, p.b.n, p.sigma, p.tau), s)
     e = _math_total(f, _math_reduced(f.thresholds, v...), nothing, nothing)
-    d = _scan_c_merge(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), map(inv, s)))
+    d = _scan_c_merge(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), _inverse_scales(f, s)))
     return _outputs(Val(K), Val(2), Val(3), Val(2), _math_cut_all(d, _math_cutoff(f, r)))
 end
 
@@ -759,7 +779,7 @@ end
     R = _result_type(f, ρ, σ, l, τ)
     x = (convert(R, ρ), convert(R, σ), convert(R, l), convert(R, _given_tau(f, τ)))
     s = _math_seeds(f, x...)
-    d = derivatives(_energy_density(f, _seed(Val(K), x, s)...), map(inv, s))
+    d = derivatives(_energy_density(f, _seed(Val(K), x, s)...), _inverse_scales(f, s))
     return _outputs_laplacian(Val(K), Val(1), Val(1), Val(1), Val(1), _math_cut_all(d, _math_cutoff(f, x[1])))
 end
 @inline function _derivatives_at(f::MathLaplacian, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real})
@@ -777,7 +797,7 @@ end
     s = _math_seeds(f, r, g, l, t)
     v = _seed(Val(K), (r..., g..., l..., t...), s)
     e = _energy_density(f, (v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7]), (v[8], v[9]))
-    return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(derivatives(e, map(inv, s)), _math_cutoff(f, r)))
+    return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(derivatives(e, _inverse_scales(f, s)), _math_cutoff(f, r)))
 end
 
 @inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) =

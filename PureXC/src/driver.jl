@@ -95,9 +95,12 @@ end
     return _derived(f, Val(K), gρ, gσ, x, s, e), raised
 end
 
+# The reciprocals of the seed scales of f.
+@inline _inverse_scales(f, s::Tuple) = map(inv, s)
+
 # The output fields of `_derive` from the energy density `e`, a series seeded at the scales `s`.
 @inline function _derived(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}, e) where {K, N}
-    d = derivatives(e, map(inv, s))
+    d = derivatives(e, _inverse_scales(f, s))
     cut = _cutoff(f, _group(gρ, gσ, x)...)
     return _outputs(Val(K), gρ, gσ, ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(length(d))))
 end
@@ -125,7 +128,7 @@ end
 end
 
 @inline function _derived(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}, e) where {K, N}
-    d = derivatives(e, map(inv, s))
+    d = derivatives(e, _inverse_scales(f, s))
     cut = _cutoff(f, _group(gρ, gσ, gτ, x)...)
     return _outputs(Val(K), gρ, gσ, gτ, ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(length(d))))
 end
