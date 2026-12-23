@@ -126,7 +126,7 @@ end
     using ForwardDiff
     @test fast_cbrt(big"2.0") == cbrt(big"2.0")                    # exact: the same Base call
     @test PureTaylor.fast_cbrt_twostep(big"2.0") == cbrt(big"2.0")    # exact: the same Base call
-    for (f, g) in ((fast_sqrt, sqrt), (fast_invcbrt, x -> inv(cbrt(x))), (fast_log, log), (fast_log1p, log1p), (fast_exp, exp), (fast_expm1, expm1), (fast_atan, atan))
+    for (f, g) in ((fast_sqrt, sqrt), (fast_invcbrt, x -> inv(cbrt(x))), (fast_log, log), (fast_log1p, log1p), (fast_exp, exp), (fast_expm1, expm1), (fast_atan, atan), (fast_asinh, asinh))
         @test f(big"0.7") == g(big"0.7")                            # exact: the same Base call
     end
     @test ForwardDiff.derivative(fast_log, 2.0) == ForwardDiff.derivative(log, 2.0)   # exact: the same Base call
@@ -135,7 +135,7 @@ end
 # The property the kernels exist for: a loop calling them can be vectorized.
 @testitem "fast kernels compile to branch-free code without calls" begin
     using InteractiveUtils: code_llvm
-    for f in (fast_sqrt, fast_cbrt, PureTaylor.fast_cbrt_twostep, PureTaylor.fast_cbrt_pair, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan), T in (Float32, Float64)
+    for f in (fast_sqrt, fast_cbrt, PureTaylor.fast_cbrt_twostep, PureTaylor.fast_cbrt_pair, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan, fast_asinh), T in (Float32, Float64)
         io = IOBuffer()
         code_llvm(io, f, (T,); debuginfo = :none, optimize = true)
         ir = String(take!(io))

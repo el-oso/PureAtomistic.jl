@@ -15,6 +15,7 @@
     )
     const OTHER = (
         "+", "-", "*", "/", "inv", "^", "literal_pow", "sqrt", "cbrt", "exp", "expm1", "log", "log1p", "atan",
+        "sin", "cos", "tan", "asin", "acos", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
         "zero", "one", "isfinite", "isnan",
         "convert", "promote_rule", "float", "<", "<=", "==", "isless", "floor",
     )

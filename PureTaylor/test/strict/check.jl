@@ -45,7 +45,8 @@ println("UNJUDGED ", unjudged)
 # Every Base function the package adds methods to, with the guarantees its methods are held to. A
 # method of a function missing here fails the item, so a new one is listed when it is written.
 const OTHER_FUNCTIONS = (
-    +, -, *, /, inv, ^, Base.literal_pow, sqrt, cbrt, exp, expm1, log, log1p, atan, zero, one, isfinite, isnan,
+    +, -, *, /, inv, ^, Base.literal_pow, sqrt, cbrt, exp, expm1, log, log1p, atan,
+    sin, cos, tan, asin, acos, sinh, cosh, tanh, asinh, acosh, atanh, zero, one, isfinite, isnan,
     convert, promote_rule, float, <, <=, ==, isless, floor,
 )
 const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => GUARANTEES for f in OTHER_FUNCTIONS)

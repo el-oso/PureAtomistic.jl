@@ -8,13 +8,15 @@ include("type.jl")
 include("arith.jl")
 include("univariate.jl")
 include("fast.jl")
+include("special.jl")
 include("substitute.jl")
 include("real.jl")
 
 export Taylor, variable, constant, value, derivatives
-export fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan
+export fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan, fast_asinh
 export substitute
 public coefficient, power_series, compose, fast_cbrt_twostep, fast_cbrt_pair
+public erf, erfc, erfcx, expint_e1, expint_e1x, lambertw, dilog, besseli0, besseli1, besselk0, besselk1
 
 # Code generation: these build the bodies and tables of generated methods, so they run when a
 # method is generated, never when a kernel is called.

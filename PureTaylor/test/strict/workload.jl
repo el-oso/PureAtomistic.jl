@@ -2,7 +2,7 @@
 # this file in a child process that loads only the package, so no test fixture adds a
 # specialization of its own.
 using PureTaylor
-using PureTaylor: coefficient, power_series, compose
+using PureTaylor: coefficient, power_series, compose, erf, erfc, erfcx, expint_e1, expint_e1x, lambertw, dilog, besseli0, besseli1, besselk0, besselk1
 
 # Every exported and public function and every Base method of the package, on the Taylor numbers
 # `numbers` (all over the same `N` and `K`, with coefficients of type `T`) and the scalar `x::T`.
@@ -44,6 +44,18 @@ function exercise_one(a::Taylor{N, K}, x::T) where {N, K, T}
     return nothing
 end
 
+# The functions of `special.jl` at x in (0, 1) and at x + 2, on the two sides of their switch points.
+function exercise_special(a, x)
+    for f in (sin, cos, tan, asin, acos, sinh, cosh, tanh, asinh, atanh, fast_asinh, dilog)
+        f(a); f(x)
+    end
+    acosh(a + 2)
+    for f in (erf, erfc, erfcx, expint_e1, expint_e1x, lambertw, besseli0, besseli1, besselk0, besselk1)
+        f(a); f(a + 2); f(x); f(x + 2)
+    end
+    return nothing
+end
+
 # `a^n` with an exponent known only at run time (a literal exponent lowers to `literal_pow`).
 pow(a, n::Int) = a^n
 
@@ -55,6 +67,8 @@ function strict_workload(::Val{N}, ::Val{K}, ::Type{T}) where {N, K, T}
     single = variable(Val(N), Val(K), Val(1), x)
     none = constant(Val(N), Val(K), x)
     exercise((full, single, none), x)
+    exercise_special(full / full * x, x)
+    exercise_special(single, x)
     # A change of variables onto two new variables.
     v = variable(Val(2), Val(K), Val(1), x) + variable(Val(2), Val(K), Val(2), x, T(2))
     substitute(full, ntuple(_ -> v, Val(N)))
@@ -70,14 +84,20 @@ function run_workload()
     # (3, 8) and (1, 130) are above `_UNROLL_MAX` (L = 165 and 131), so their kernels are the loop
     # forms; (1, 130) also takes the loop form of the recurrence of the power series (K + 1 = 131).
     for (N, K) in ((1, 0), (1, 3), (2, 2), (2, 3), (5, 2), (5, 3), (3, 8)), T in (Float32, Float64)
-        strict_workload(Val(N), Val(K), T)
+        # `invokelatest` keeps inference from following the call with abstract arguments, which would make
+        # specializations for coefficient types that never run (BigFloat), and the sweep would judge them.
+        Base.invokelatest(strict_workload, Val(N), Val(K), T)
     end
     for T in (Float32, Float64)
         x = T(0.7)
-        exercise((variable(Val(1), Val(130), Val(1), x),), x)
+        a = variable(Val(1), Val(130), Val(1), x)
+        exercise((a,), x)
+        for f in (sin, tan, asin, erf, erfcx), b in (a, a + 2)
+            f === asin && b !== a || Base.invokelatest(f, b)
+        end
     end
     # The fallbacks of the fast kernels for other `Real`s.
-    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan)
+    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan, fast_asinh)
         f(2)
     end
     return nothing
