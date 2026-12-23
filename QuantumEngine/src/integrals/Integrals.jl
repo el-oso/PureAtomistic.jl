@@ -56,6 +56,7 @@ include("hermite.jl")
 include("hermite_r.jl")
 include("pairs.jl")
 include("workers.jl")
+include("device.jl")
 include("one_electron.jl")
 include("properties.jl")
 include("eri.jl")
@@ -97,6 +98,7 @@ export PotentialWorkspace, compute_integrals!, potential!, potential_fock!, fiel
 export PotentialDerivativeWorkspace, potential_derivative!, potential_fock_derivative!, potential_hessian!
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
+public DeviceTask, run_device!, device_work
 
 # The most workers of `ERIHessianWorkspace` and of the second derivatives of the electrostatic potential.
 public _HESS_CHUNKS, _FIELD_PAIRS
@@ -222,6 +224,7 @@ public _HESS_CHUNKS, _FIELD_PAIRS
     (Matrix{Float64}, BasisSet{Float64}, Matrix{Float64}, Vector{Float64}, Matrix{Float64}, PotentialWorkspace{Float64}),
     (Matrix{Float32}, BasisSet{Float32}, Matrix{Float32}, Vector{Float32}, Matrix{Float32}, PotentialWorkspace{Float32}),
 ] potential_gradient!
+@strict_function signatures = [(DeviceTask{Float64}, Int), (DeviceTask{Float32}, Int)] run_device!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

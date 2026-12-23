@@ -201,10 +201,14 @@ end
 
 _release!(w::ChunkWorkers) = (@atomic w.busy = false; nothing)
 
+# The pool of a task that stops others: the held threads are all in the default pool, so a stop scheduled there might
+# find no thread that is free.
+_stopping_pool() = Threads.nthreads(:interactive) > 0 ? :interactive : :default
+
 # A finalizer must not wait for another task, which stopping the workers does, so it hands the
 # stop to a new task.
 function _stop_when_unreachable(w::ChunkWorkers)
-    _pool_is_live(@atomic w.state) && Threads.@spawn _stop_pool(w.pool)
+    _pool_is_live(@atomic w.state) && Threads.@spawn _stopping_pool() _stop_pool(w.pool)
     return nothing
 end
 

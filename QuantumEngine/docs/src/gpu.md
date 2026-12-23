@@ -8,6 +8,12 @@ grids on a GPU. None of these is built: the extension checks the precision of th
 KernelAbstractions is a weak dependency. An installation of QuantumEngine without it holds no binary package
 ([Dependencies](@ref)), and nothing below concerns it.
 
+## The device task
+
+A device is reached only from a task of its own ([`Integrals.DeviceTask`](@ref QuantumEngine.Integrals.DeviceTask)), so start
+Julia with one thread more than the calculation uses. Launching a kernel may allocate on the host; those bytes are spent
+in that task, and the calling function allocates none.
+
 ## Precision
 
 The device works in the element type of the basis set. A backend without Float64 (Metal) refuses a `Float64`
@@ -33,7 +39,8 @@ julia --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/gpu/runtests.jl
 
 Each push runs the items of `test/gpu/enabled.toml` on the CPU backend of KernelAbstractions.
 
-StrictMode does not check the code that KernelAbstractions generates for a device, since that code calls functions that exist
+The functions that touch a device stand in the submodule `Launch` of the extension, which StrictMode checks for
+type stability of their own bodies and not for boxing. It does not check the code that KernelAbstractions generates for a device, since that code calls functions that exist
 only for the device compiler.
 
 ```@docs

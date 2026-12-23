@@ -210,6 +210,17 @@ energy `E_J = ½ tr(P J)` is 67.993919332961 exact and 67.993911275017 fitted. T
 `E_J − E_J^RI = 8.0579e-6`. It is positive, as the fit's error must be. The placeholder set gives
 `1.8922e-3`.
 
+## A device behind a task
+
+A GPU is reached through a task of its own. The caller posts a phase and waits; the device task launches the kernels,
+multiplies matrices and copies the results into host arrays. No GPU term is built yet ([Graphics processors](@ref)).
+
+```@docs
+QuantumEngine.Integrals.DeviceTask
+QuantumEngine.Integrals.run_device!
+QuantumEngine.Integrals.device_work
+```
+
 ## First-order perturbed matrices
 
 [`perturbed_one_electron!`](@ref QuantumEngine.Integrals.perturbed_one_electron!), [`dipole_derivative!`](@ref QuantumEngine.Integrals.dipole_derivative!) and [`fock_derivative!`](@ref QuantumEngine.Integrals.fock_derivative!) give the

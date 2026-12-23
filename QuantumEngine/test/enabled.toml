@@ -224,6 +224,7 @@ items = [
     "oracle lebedev: strict signatures",
     "pruning: constructor holds the StrictMode policy",
     "jk threads: two workers equal serial",
+    "device task: runs, fails and closes",
     "system: allocation-free counts",
     "two-electron gradient: path cutoff",
     "units: allocation-free lookup",

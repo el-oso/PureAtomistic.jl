@@ -4284,6 +4284,19 @@ function dispersion_run(::Type{T}, water) where {T}
     return nothing
 end
 
+# A job for the device task; its work allocates, as a launch does.
+struct WorkloadDevice end
+QuantumEngine.Integrals.device_work(::WorkloadDevice, host::Vector{Matrix{T}}, phase::Int) where {T} = (copyto!(host[2], T(phase) .* host[1]); nothing)
+
+function workload_device()
+    for T in (Float64, Float32)
+        d = QuantumEngine.Integrals.DeviceTask{T}(WorkloadDevice(), [ones(T, 2, 2), zeros(T, 2, 2)])
+        QuantumEngine.Integrals.run_device!(d, 1)
+        close(d)
+    end
+    return nothing
+end
+
 # Each part is called through `invokelatest`, so inferring this function does not infer the
 # parts: each compiles when it runs, and the compiler's memory for one part is released before the
 # next, which keeps the peak of the run below that of one function holding every part.
@@ -4306,6 +4319,7 @@ function run_workload()
     part("dynamics", workload_dynamics, io)
     part("potential", workload_potential)
     part("solvation", workload_solvation)
+    part("device", workload_device)
     foreach(T -> part("dispersion_$T", dispersion_run, T, water), (Float64, Float32))
     part("solvated_scf", workload_solvated_scf)
     part("response", workload_response, io)

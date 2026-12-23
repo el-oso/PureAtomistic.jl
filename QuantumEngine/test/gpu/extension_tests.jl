@@ -21,7 +21,6 @@ end
 end
 
 @testitem "gpu: precision" tags = [:gpu] setup = [GPUBackend, Fixtures] begin
-    using KernelAbstractions: supports_float64
     using QuantumEngine: build_basis
     using QuantumEngine.DFT: build_grid, grid_level_spec, xc_device
     using StrictMode, StrictModeTest
@@ -31,11 +30,11 @@ end
     grid = build_grid(mol, bs, grid_level_spec(0))
     # The error comes before any launch, so a backend with no device behind it shows it too.
     @test_throws "gpu: Single has no Float64; build the basis set in Float32" xc_device(SingleBackend(), grid, bs)
-    supports_float64(backend) || @test_throws "has no Float64; build the basis set in Float32" xc_device(backend, grid, bs)
-    @test isnothing(ext._check_precision(SingleBackend(), Float32))
-    @test all(T -> isnothing(ext._check_precision(backend, T)), precisions)
-    # The CPU backend answers `supports_float64` by starting its runtime, whose own code holds findings; a backend that
-    # answers with a constant leaves the code of the extension to be judged.
-    sigs = [(ext._check_precision, (SingleBackend, Type{Float32}))]
+    Float64 in precisions || @test_throws "has no Float64; build the basis set in Float32" xc_device(backend, grid, bs)
+    @test !ext._has_float64(SingleBackend())
+    @test ext._has_float64(backend) == (Float64 in precisions)
+    @test isnothing(ext._check_precision(SingleBackend(), false, Float32))
+    @test isnothing(ext._check_precision(backend, true, Float64))
+    sigs = [(ext._check_precision, (typeof(backend), Bool, Type{T})) for T in (Float32, Float64)]
     @test iszero(StrictMode.nfailures(test_signatures(sigs; guarantees = (:typestable, :noboxing))))
 end

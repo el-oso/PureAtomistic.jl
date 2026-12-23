@@ -60,6 +60,7 @@
 "src/gradients/one_electron.jl" = ["gradients_one_electron_tests.jl"]
 "src/integrals/boys.jl" = ["boys_tests.jl"]
 "src/integrals/derivatives.jl" = ["derivatives_tests.jl", "gradients_two_electron_tests.jl", "second_derivatives_tests.jl"]
+"src/integrals/device.jl" = ["device_task_tests.jl"]
 "src/integrals/eri.jl" = ["eri_tests.jl", "references_tests.jl", "ri_tests.jl"]
 "src/integrals/hermite.jl" = ["hermite_tests.jl"]
 "src/integrals/hermite_r.jl" = ["hermite_tests.jl"]
@@ -4051,3 +4052,17 @@ file = "src/scf/response.jl"
 find = "cut = min(16 * size(v.M, 1) * eps(T), T(tol))"
 replace = "cut = 16 * size(v.M, 1) * eps(T)"
 expect = "response: small right-hand sides"
+
+[[mutation]]
+name = "device-task-keeps-its-thread"
+file = "src/integrals/device.jl"
+find = "    Threads.atomic_sub!(_HELD_THREADS, 1)\n"
+replace = ""
+expect = "device task: runs, fails and closes"
+
+[[mutation]]
+name = "device-task-hides-an-error"
+file = "src/integrals/device.jl"
+find = "    (@atomic channel.done.value) == n || _throw_device_failure(d)\n"
+replace = ""
+expect = "device task: runs, fails and closes"
