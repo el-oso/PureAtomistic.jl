@@ -40,6 +40,7 @@ jobs:
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
+      quantumengine_scan: ${{ steps.plan.outputs.quantumengine_scan }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -173,6 +174,41 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
+  # The whole-package StrictMode scan (the items tagged :scan, one scan of about an hour that they share), without
+  # coverage and apart from the full-suite job. It runs every night and not on a push.
+  quantumengine-scan:
+    name: QuantumEngine StrictMode scan (nightly)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_scan == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_SCAN: '1'
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_CHECKS: '1'
+          QE_PROGRESS: '1'
+          # Prints the items still running, with the item table, 5 minutes before the job limit.
+          QE_DEADLINE_S: '5100'
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'yes'
+          coverage: 'false'
   # The QuantumEngine items that are not on the per-push list (not tagged :nightly, with the :checks items)
   # under coverage. With the per-push coverage files added, the union is judged at the 0.95 per-file floor of
   # the ratchet table ratchet_full.toml; the per-push gate judges the listed items at 0.75. It runs every night
@@ -227,6 +263,8 @@ jobs:
           QUANTUMENGINE_NOT_ENABLED: '1'
           QE_PROGRESS: '1'
           QUANTUMENGINE_CHECKS: '1'
+          # Prints the items still running, with the item table, 5 minutes before the job limit.
+          QE_DEADLINE_S: '10500'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
@@ -380,13 +418,49 @@ jobs:
         run: julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
         run: julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl
+  # Compiles everything the QuantumEngine test job and its gate job load, with the flags of the test step, and saves the compiled files
+  # under the cache name that both of them restore: the shards then compile nothing. The one item it runs only loads the package
+  # and the test environment.
+  quantumengine-compile:
+    name: Compile (QuantumEngine)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_shards != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
+          include-matrix: 'false'
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_CHECKS: '1'
+          QUANTUMENGINE_TEST_ITEMS: 'units: constants'
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'auto'
+          coverage: 'true'
+      - name: Compile the coverage checker
+        run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
   # QuantumEngine runs as one job per shard of the suite (QE_SHARD, `SHARDS` in
   # QuantumEngine/test/shards.jl): the per-push suite is the allowlist QuantumEngine/test/enabled.toml,
   # so there is one shard holding every test file. Each job uploads the .cov files of its processes, and the job below merges
   # them and applies the coverage gate.
   coverage-quantumengine-shard:
     name: Coverage (QuantumEngine shard ${{ matrix.shard }})
-    needs: plan
+    needs: [plan, quantumengine-compile]
     if: needs.plan.outputs.quantumengine_shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -403,6 +477,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
+          include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: julia-actions/julia-buildpkg@v1
@@ -444,6 +520,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
+          include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: actions/download-artifact@v8

@@ -54,17 +54,24 @@ end
 deadline = parse(Float64, get(ENV, "QE_DEADLINE_S", "0"))
 deadline > 0 && stop_at_deadline(deadline)
 
-# QE_PROGRESS=1 prints each item's seconds when it ends, so that a run stopped from outside still shows which
-# items were slow.
+# QE_PROGRESS=1 prints each item's seconds when it ends (`ITEM`) and, the first time it is seen running, its name
+# (`RUNNING`), so that a run stopped from outside still shows which items were slow and which one was running.
 function print_progress()
     return Threads.@spawn begin
-        printed = 0
+        ended = Set{Int}()
+        started = Set{Int}()
         while true
             sleep(10)
-            for ts in ITEM_SETS[(printed + 1):end]
-                ts.time_end isa Float64 || break
-                printed += 1
-                println(stderr, "ITEM ", rpad(round(ts.time_end - ts.time_start; digits = 1), 8), ts.description)
+            for i in 1:length(ITEM_SETS)
+                ts = ITEM_SETS[i]
+                if ts.time_end isa Float64
+                    i in ended && continue
+                    push!(ended, i)
+                    println(stderr, "ITEM ", rpad(round(ts.time_end - ts.time_start; digits = 1), 8), ts.description)
+                elseif !(i in started)
+                    push!(started, i)
+                    println(stderr, "RUNNING ", ts.description)
+                end
             end
         end
     end
@@ -81,6 +88,8 @@ include(joinpath(@__DIR__, "shards.jl"))
 # gate checks) only with QUANTUMENGINE_CHECKS=1, which CI sets, and :gpu items never in this suite.
 # :nightly items (minutes each, run by the nightly CI job) run only with QUANTUMENGINE_NIGHTLY=1, and
 # then only they run.
+# :scan items (the whole-package StrictMode scan, about an hour) run only with QUANTUMENGINE_SCAN=1, and then
+# only they run, unless an item, file or ONLY selection names them.
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
 # comma-separated list of test file names, runs only the items of those files, and
 # QUANTUMENGINE_TEST_ITEMS, a newline-separated list of item names, only the items of those names (the
@@ -92,6 +101,7 @@ const PUREXC_BLOCKED = get(ENV, "QUANTUMENGINE_PUREXC_BLOCKED", "") == "1"
 const ORACLE_SRC = !isempty(get(ENV, "QUANTUM_ENGINE_ORACLE_SRC", ""))
 const CHECKS = get(ENV, "QUANTUMENGINE_CHECKS", "") == "1"
 const NIGHTLY = get(ENV, "QUANTUMENGINE_NIGHTLY", "") == "1"
+const SCAN = get(ENV, "QUANTUMENGINE_SCAN", "") == "1"
 const ONLY = get(ENV, "QUANTUMENGINE_ONLY", "")
 const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
@@ -114,6 +124,8 @@ in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
 
 function selected(ti)
     (:nightly in ti.tags) == NIGHTLY || return false
+    explicit = !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY)
+    (SCAN ? (:scan in ti.tags) : (explicit || !(:scan in ti.tags))) || return false
     ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
     NOT_ENABLED && ti.name in ENABLED && return false
     in_shard(basename(ti.filename)) || return false

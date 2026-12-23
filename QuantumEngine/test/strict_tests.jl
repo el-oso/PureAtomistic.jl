@@ -25,7 +25,7 @@
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
 end
 
-@testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
+@testitem "StrictMode policy holds in QuantumEngine" tags = [:checks, :scan] setup = [StrictRun] begin
     using .StrictRun: sections, checked, GATES, MODULES, EVALUATOR_FUNCTIONS
     out, _ = sections()
     failures = filter(startswith("FAIL "), split(out, '\n'))
@@ -52,7 +52,7 @@ end
 # finding's text). The `showerror` method is a method of a function that `Errors` does not own, so the
 # sweep of `Errors` covers those. The control's `!` function that the scan reports as allocating
 # although it does not is cleared by its AllocCheck proof.
-@testitem "StrictMode gates reject the failing control" tags = [:checks] setup = [StrictRun] begin
+@testitem "StrictMode gates reject the failing control" tags = [:checks, :scan] setup = [StrictRun] begin
     using .StrictRun: sections, GATES
     _, out = sections()
     for (engine, g) in GATES
@@ -69,7 +69,7 @@ end
 
 # The calls of the StrictMode workload compile the entry points; no compiled signature of a
 # submodule may then carry an unresolved call. The top module owns no functions and is not swept.
-@testitem "test_calls sweep finds no unresolved call" tags = [:checks] setup = [StrictRun] begin
+@testitem "test_calls sweep finds no unresolved call" tags = [:checks, :scan] setup = [StrictRun] begin
     using .StrictRun: sections
     out, _ = sections()
     @test !occursin(r"^FAIL calls "m, out)
@@ -80,7 +80,7 @@ end
 end
 
 # Every exemption is still needed, has a compiled specialization, and states its reason.
-@testitem "every exemption is used and reasoned" tags = [:checks] setup = [StrictRun] begin
+@testitem "every exemption is used and reasoned" tags = [:checks, :scan] setup = [StrictRun] begin
     using .StrictRun: sections
     out, _ = sections()
     for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
