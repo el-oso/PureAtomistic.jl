@@ -165,6 +165,8 @@ end
     using TrimCheck
     @validate(
         init = begin
+            using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             using QuantumEngine, PureAtomistic, Random
             using QuantumEngine.Dynamics, QuantumEngine.Gradients
             using QuantumEngine.SCF: HartreeFock, PackedJK

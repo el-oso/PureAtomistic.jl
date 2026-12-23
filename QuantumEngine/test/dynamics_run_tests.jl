@@ -311,6 +311,7 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             using QuantumEngine.Dynamics, QuantumEngine.Gradients
             using QuantumEngine.SCF: HartreeFock, PackedJK
             const Mol = Molecule{Float64, Vector{Atom{Float64}}}

@@ -220,6 +220,7 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             bsse_kw(path, output, nworkers) = QuantumEngine.Embedding.bsse_from_input(path; output, nworkers)
             oniom_kw(path, output, nworkers) = QuantumEngine.Embedding.oniom_from_input(path; output, nworkers)
             optimize_kw(path, output, nworkers) = QuantumEngine.Embedding.oniom_optimize_from_input(path; output, nworkers)

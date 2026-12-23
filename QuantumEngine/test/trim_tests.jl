@@ -11,6 +11,7 @@
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             using QuantumEngine.Input
             using QuantumEngine.Input: SolventRow, Node, parse_structured
             using QuantumEngine.IO: MoldenShell, MoldenOrbitals, MoldenData
@@ -1058,6 +1059,7 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             freq_kw(path, output, nworkers) = QuantumEngine.Vibrations.freq_from_input(path; output, nworkers)
         end,
         freq_kw(String, String, Int),
@@ -1070,6 +1072,7 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             gradient_kw(path, output, nworkers) = QuantumEngine.Gradients.gradient_from_input(path; output, nworkers)
             optimize_kw(path, output, nworkers) = QuantumEngine.Geometry.optimize_from_input(path; output, nworkers)
         end,
@@ -1084,6 +1087,7 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             analysis_kw(path, output, nworkers) = QuantumEngine.Analysis.analysis_from_input(path; output, nworkers)
             report_kw(a, format) = QuantumEngine.Analysis.report(a; format)
             const Whole = QuantumEngine.Analysis.DensityAnalysis{Float64, Float64, Molecule{Float64, Vector{Atom{Float64}}}}
@@ -1099,6 +1103,7 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             tddft_kw(path, output, nworkers) = QuantumEngine.Response.tddft_from_input(path; output, nworkers)
         end,
         tddft_kw(String, String, Int),

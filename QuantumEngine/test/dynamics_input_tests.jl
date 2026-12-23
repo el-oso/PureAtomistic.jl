@@ -196,6 +196,7 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             using QuantumEngine.Dynamics: md_from_input
             run_input(path, output) = md_from_input(path; output)
         end,
