@@ -131,6 +131,51 @@ gives.
 | settings that no run acts on (`SCF.check_unused`) | an error | ignored | a setting is never dropped without a message |
 | the formats of `Analysis.report` | one set of columns for Markdown, CSV and JSON, the names of the oracle's CSV; notes with the partition and the electrons | other columns and names in each format (`analysis/report.rs`) | the same content in every format |
 
+## The command line against the oracle
+
+What the program `quantum_engine` does with its words, its exit code and its files ([Command line](cli.md)). The item "cli: oracle outputs" runs the inputs of four
+captures, a single point, an optimization, frequencies and an `aimext` report, as commands and reads their standard output and report with the extractors of the harness.
+The optimizer of the program goes on where the oracle stops (`h2_opt` at |grad| = 7.405e-5), so its final energy is lower by the part `g²/2k` that the remaining gradient `g`
+along the bond is worth, 2.4e-9 Ha with the force constant `k` of the capture `h2_rhf_sto3g_freq`. The item takes that part off the stored energy and holds the difference to
+the `hf.energy` row; the gradient norm may be smaller than the stored one, and the geometry has its row, unchanged.
+The frequency of H₂ is 0.005 cm⁻¹ below the stored one. The thermochemistry computed from it equals the stored values in every printed digit, and so does the `aimext` report.
+
+| command line | QuantumEngine | oracle | cause |
+|---|---|---|---|
+| the exit code of an error | 1 for the command line, the input or a file, 2 for a calculation that failed or an optimization that did not converge, 3 for what is not implemented | 1 for every error | a script can tell a wrong input from a failed calculation |
+| no word at all | the usage on standard error, exit code 1 | a hint, exit code 0 | nothing was run |
+| `--verbosity` and `--tddft-states` that are not given | the values of the input file | the defaults 1 and 10 of the options replace the values of the input file (`runners/mod.rs:199-202`) | an option acts only when it is given (item "cli: overrides") |
+| an unknown word of `--method` or `--mode`, a bad part of `--field` or `--hubbard` | an error that names the accepted words or the form | ignored; the run takes the value of the input file (`runners/mod.rs:117-221`) | a word is never dropped without a message (item "cli: arguments") |
+| `--method uhf`, `--method "ccsd(t)"` | the method that the word names | RHF and CCSD (`runners/mod.rs:117-221`) | the option and the keyword `method` take the same words |
+| `--forward-hessian` | refused, exit code 3 | one-sided differences for the Hessian | the Hessian is analytic |
+| `--kgrid`, `--kpath` | refused, exit code 3 | the settings of a plane-wave run | plane waves are not built |
+| `aimext --no-rcp`, `aimext --no-ccp`, `aimint --no-deloc` | refused, exit code 3 | leave out the ring points, the cage points or the delocalization indices | without ring or cage points the Poincaré–Hopf sum of the report can be wrong |
+| `aimext`, `aimint` and `aimqb` beside a file `<input>.chk` | the density comes from the input; a checkpoint is read only when the input has `load_checkpoint` | the checkpoint is read whatever method wrote it (`analysis/aim.rs:778-792`) | a file of the same name may hold another calculation |
+| `aimext`, `aimint` and `aimqb` on a `.chk` or `.wfx` file | not supported: the file is read as an input and refused | the density of the file; for a `.wfx` file in STO-3G, whatever its basis set (`analysis/aim.rs:759-772`) | a checkpoint here restarts a self-consistent field and is no source of a density |
+| `export_wfx` | refused, exit code 3 | writes `<input>.wfx` (`runners/context.rs`, from `:96`) | the Molden file holds the orbitals |
+| `export_molden` and `export_cube` in `neb`, `irc`, `md`, `bsse` and with an `oniom` block | refused before the run, exit code 3 | not compared | these runs have no single final geometry or density |
+| the final results in the log of `opt` and `ts` | the energy and the final coordinates; the tables of a single point follow when the input asks for `export_molden` or `export_cube` | the tables of a single point as well (`runners/geom_opt.rs:66-81`) | the further single point runs only when it is asked for |
+| `plot`, `gui` | refused, exit code 3 | a plot of the bands, a desktop program | not part of the program |
+
+The logs of five run modes against those of the captures `h2_opt`, `h3_ts_sto3g`, `h3_neb_sto3g`, `h3_irc_sto3g` and `water_dimer_rhf_sto3g_bsse_1e10`, and of
+every run mode for the head of the log:
+
+| run mode | table or lines of the oracle's log | the log here |
+|---|---|---|
+| every one | `CALCULATION SUMMARY`, `Initial Geometry (Bohr)`, the last line `Calculation completed successfully.` | missing |
+| `opt`, `ts` | the SCF iterations of every step; the box `TRANSITION STATE SEARCH`; the line `Geometry optimization CONVERGED` | missing; one `[OPT]` line for each step |
+| `opt`, `ts` | `Final Coordinates (Bohr/Angstrom)` | the same table; none in an `opt` with an `oniom` block |
+| `opt`, `ts` | the final SCF, `ORBITAL ENERGIES`, `POPULATION ANALYSIS (Atomic Charges)`, `DIPOLE MOMENT`; for an open shell `ATOMIC SPIN POPULATION (UHF Mulliken)` | only with `export_molden` or `export_cube`, from the single point that follows |
+| `opt`, `ts` | `BLOECHL LOCALIZED CHARGES` | missing |
+| `neb` | every fifth step with the largest force and the energies of all images | other wording: every step with the highest energy and the largest force |
+| `neb` | `Final NEB Energy Profile`, the box `Barrier` | missing; the energies are in the comment lines of the band's xyz file |
+| `neb` | `SADDLE POINT ANALYSIS`: `Final Coordinates (Bohr/Angstrom)` and the tables of a single point for the climbing image | missing; its energy is the `Total Energy` line |
+| `irc` | step size, number of points and direction; energy and gradient of the transition state | missing; its energy is the `Total Energy` line |
+| `irc` | one line per point with `s`, energy, relative energy and gradient norm, by branch, and why a branch ends | other wording: one line per point with the branch, `s` and the energy; a branch that ends at its last point is a warning on standard error |
+| `irc` | `INTRINSIC REACTION COORDINATE PROFILE` | missing; its columns are in the file `<name>_irc_profile.csv` |
+| `bsse` | the headings of the runs, `Step 1: Calculating Dimer Energy`, `Fragment 1: Indices …` | other wording and order: the fragments first, the whole system last |
+| `bsse` | `BSSE Summary` with five energies | the same labels, with 12 decimals in place of 8 |
+
 ## The independent DFT reference
 
 The reference for DFT energies is NWChem 7.3.1 with its built-in functionals, each `xc` line

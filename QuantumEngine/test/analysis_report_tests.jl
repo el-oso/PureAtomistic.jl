@@ -168,8 +168,9 @@ end
         @test files == [joinpath(dir, "h2." * x) for x in ("ext", "int", "sum", "sumviz")] && all(isfile, files)
         ours, oracle = OracleHarness.ext_report(files[1]), OracleHarness.ext_report(OracleHarness.captured("h2_qtaim.ext"))
         @test keys(ours) == keys(oracle)
+        refs, rows = OracleHarness.references(), OracleHarness.TOML.parsefile(OracleHarness.TOLERANCES)
         for (k, v) in oracle
-            @test ours[k] ≈ v atol = (startswith(k, "n_") ? 0 : 1.0e-5)
+            @test abs(ours[k] - v) <= OracleHarness.tolerance("h2_qtaim", "ext_report." * k, refs, rows)
         end
         @test write_reports(joinpath(dir, "b"), a; what = (:sum,)) == [joinpath(dir, "b.sum")]
         @test_throws "analysis: unknown report :qtaim; the reports are ext, int, sum, sumviz" write_reports(joinpath(dir, "c"), a; what = (:ext, :qtaim))

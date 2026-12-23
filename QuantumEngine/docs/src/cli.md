@@ -60,14 +60,45 @@ options of one.
 | `aimqb FILE` | the reports `.ext`, `.int`, `.sum` and `.sumviz` |
 | `version` | prints the version |
 
-An option is `--name value`, `--name=value` or `-x value`. The reports take `--resolution` (`-r`), the grid spacing in bohr, and `aimext`
-and `aimint` take `--output` (`-o`), the name of the report.
-The standard output of a run begins with a line that is not in the log: the version, the file and the number of threads;
-`--verbosity 0` leaves it out. The log ends with the energy, the number of worker threads and the names of the files written.
+An option is `--name value`, `--name=value` or `-x value`:
 
-The options that change a setting of the input file (`--method`, `--basis`, `--mode` and the others that `run --help` lists) replace the value in the
-file; a setting without an option keeps it. `--hubbard` replaces the U of the elements it names and leaves the others, and `--aux-basis` also
-switches density fitting of J on. The changed input passes the checks of an input file, so `--method rhf` on a triplet is an error.
+| Option | Value | Effect |
+|:--|:--|:--|
+| `--method`, `-m` | name | the method |
+| `--basis`, `-b` | name | the basis set |
+| `--aux-basis` | name | the auxiliary basis set; switches density fitting of J on |
+| `--mode`, `-M` | run mode | the run mode, a word of the table below or `singlepoint`, `transition_state` or `uv`; `run` only |
+| `--max-iter` | integer | the largest number of SCF iterations |
+| `--convergence`, `-c` | number | the convergence threshold of the SCF |
+| `--dispersion` | | adds the D3(BJ) dispersion correction |
+| `--vdw-kernel` | name | the van der Waals correction |
+| `--hubbard` | `Fe:5.0,O:2.0` | Hubbard U in eV by element |
+| `--field` | `"X Y Z"` | a uniform electric field in atomic units |
+| `--tddft-states` | integer | the number of excited states |
+| `--compute-mode` | `cpu`, `gpu`, `hybrid` | where the integrals are computed; a run accepts `cpu` only |
+| `--gpu` | | the same as `--compute-mode gpu` |
+| `--verbosity`, `-v` | integer | 0 for few lines, 1 for the usual ones, 2 or more for all |
+| `--analytical-hessian` | | none: the Hessian is always analytic |
+| `--resolution`, `-r` | number | the spacing of the density grid in bohr, 0.15 without it; `aimext`, `aimint` and `aimqb` only |
+| `--output`, `-o` | file | the report, a file `*.ext` or `*.int`; `aimext` and `aimint` only |
+| `--sumviz` | | none: the `.sumviz` file is always written; `aimqb` only |
+| `--lenient` | | reads the input as the oracle does, with warnings |
+| `--memory-limit` | MB | the memory of the stored arrays, 512 without it |
+| `--help`, `-h` | | prints the options of the command |
+| `--kgrid` | | refused: plane waves are not built |
+| `--kpath` | | refused: plane waves are not built |
+| `--forward-hessian` | | refused: the Hessian is not a finite difference |
+| `--no-rcp`, `--no-ccp` | | of `aimext`, refused: without the ring or cage points the Poincaré–Hopf sum of the report can be wrong |
+| `--no-deloc` | | of `aimint`, refused: the report always holds the delocalization indices |
+
+The options of the oracle that are refused give the exit code 3, as its commands `gui` and `plot` do. The options without a command in the table belong to
+`run` and `md`; the reports take `--lenient`, `--memory-limit` and `--help` of these.
+
+The standard output of a run begins with a line that is not in the log: the version, the file and the number of threads;
+`--verbosity 0` leaves it out. The log ends with the energy, after `ts` and an `opt` without an `oniom` block the final coordinates, the number of worker threads and the names of the files written.
+
+An option that changes a setting of the input file replaces the value in the file; a setting without an option keeps it. `--hubbard` replaces the U of the elements it
+names and leaves the others. The changed input passes the checks of an input file, so `--method rhf` on a triplet is an error.
 `--lenient` reads the file as the oracle does: what the strict reader refuses and the oracle accepts is a warning on standard error, and a checkpoint that does not
 fit the input is one in the log of a single point, which then starts from the guess of the input.
 
@@ -75,21 +106,79 @@ fit the input is one in the log of a single point, which then starts from the gu
 
 | Run mode | Function |
 |:--|:--|
-| `sp` | `analysis_from_input` without a report, or `oniom_from_input` for an input with an `oniom` block |
-| `opt` | `optimize_from_input`, or `oniom_optimize_from_input` with an `oniom` block |
-| `ts`, `irc`, `neb` | `ts_from_input`, `irc_from_input`, `neb_from_input` |
-| `freq`, `optfreq` | `freq_from_input` |
-| `md` | `md_from_input` |
-| `qtaim` | `analysis_from_input`, as `aimqb` |
-| `tddft` | `tddft_from_input` |
-| `bsse` | `bsse_from_input` |
-| `spectroscopy` | `spectroscopy_from_input` |
-| `nmr`, `nbo`, `bands`, `dos` | refused, exit code 3 |
+| `sp`, `single_point` | `analysis_from_input` without a report, or `oniom_from_input` for an input with an `oniom` block |
+| `opt`, `optimization` | `optimize_from_input`, or `oniom_optimize_from_input` with an `oniom` block |
+| `ts`, `saddle` | `ts_from_input` |
+| `irc`, `intrinsic_reaction_coordinate` | `irc_from_input` |
+| `neb`, `path` | `neb_from_input` |
+| `freq`, `frequency`, `optfreq`, `optimize_frequency` | `freq_from_input` |
+| `md`, `bomd` | `md_from_input` |
+| `qtaim`, `topology`, `aim` | `analysis_from_input`, as `aimqb` |
+| `tddft`, `excited` | `tddft_from_input` |
+| `bsse`, `counterpoise` | `bsse_from_input` |
+| `spectroscopy`, `spec` | `spectroscopy_from_input` |
+| `nmr`, `shielding`, `nbo`, `bands`, `band_structure`, `dos` | refused, exit code 3 |
 
 Each function writes its files beside the input file and a log, which is also written to standard output; with `--output` the log
 is beside the report. A single point and the reports also write the [Molden and cube files and the checkpoint](analysis.md) that the input asks for. When the input of `opt`, `ts`,
 `freq`, `optfreq`, `tddft` or `spectroscopy` has `export_molden` or `export_cube`, a single point at the final geometry follows a converged run, writes these files and continues the log. `neb`, `irc`,
 `md`, `bsse` and an input with an `oniom` block refuse both with exit code 3, and every run mode refuses the [settings that no run acts on](input.md#Settings-without-effect).
+
+## Settings of the input file
+
+Every setting, a field of `Input.InputFile`, with its keyword in an [`.inp` file](input.md) and the runs that act on it. A setting that is *refused* ends the run with an
+error before it computes, when it has another value than its default. In a run that the table does not name a setting does nothing, as the list of
+[settings without effect](input.md#Settings-without-effect) says.
+
+| Setting | Keyword | Acts in |
+|:--|:--|:--|
+| `atoms` | `geometry` | every run |
+| `point_charges` | `charges` | every run; `md` takes them with `remove_drift false` only |
+| `product_atoms` | `product_geometry` | `neb` |
+| `title` | `title` | none |
+| `run_mode` | `run`, `optimize` | every run |
+| `charge`, `multiplicity`, `basis`, `method` | the same | every run |
+| `scf_convergence`, `conv_tol_density` | the same | the SCF of every run |
+| `max_iterations` | `max_iterations` | the SCF of every run, with at least 100 iterations in `md`; also the number of steps of `ts` and `optfreq` |
+| `diis_method` | `diis_method` | refused unless `cdiis` |
+| `diis_reset_threshold`, `damping`, `smearing`, `level_shift` | `diis_reset`, `damping`, `smearing`, `level_shift` | the SCF of every run |
+| `auto_stabilize`, `robust_convergence` | the same | the SCF of every run |
+| `guess`, `guess_charges`, `guess_spins` | the same | the SCF of every run |
+| `grid_level` | `grid` | Kohn–Sham methods |
+| `electric_field` | `field` | `sp`, `bsse` and the reports; refused by `tddft` and the runs that need a gradient |
+| `hubbard` | `hubbard` | `sp`, `bsse` and the reports; a U that selects a shell of the basis set is refused by `tddft` and the runs that need a gradient |
+| `hubbard_projection` | `hubbard_projection` | the runs with a `hubbard` U |
+| `use_ri_j`, `use_ri_k`, `aux_basis` | `ri_j`, `ri_k`, `aux_basis` | the SCF of every run |
+| `dispersion`, `vdw_kernel` | the same | every run but `tddft`, which refuses them; a kernel other than `d3bj` is refused |
+| `solvation` | `solvation`, `solvent`, `epsilon`, `pcm_radii`, `pcm_grid`, `pcm_switching` | every run but `tddft`, `spectroscopy` and an input with an `oniom` block, which refuse it; the gradient of MP2 and of a double hybrid refuses it too |
+| `compute_mode` | `compute_mode`, `gpu` | refused unless `cpu` |
+| `checkpoint` | `checkpoint` | written by a single point and the reports, read with `load_checkpoint` |
+| `load_checkpoint` | `load_checkpoint` | `sp` and the reports; refused by the others |
+| `ts_target_mode`, `ts_trust_radius` | the same | refused |
+| `neb_k`, `neb_images`, `climbing_image` | the same | `neb` |
+| `temperature` | `temperature` | `freq`, `optfreq`, `md` |
+| `pressure`, `symmetry_number` | the same | `freq`, `optfreq` |
+| `constraints` | `freeze_atom`, `freeze_bond`, `freeze_angle`, `freeze_dihedral` | `opt`, `ts`, `optfreq`; refused by `irc` |
+| `irc_step_size`, `irc_max_points`, `irc_direction` | the same | `irc` |
+| `tddft_states` | `tddft_states` | `tddft`, `spectroscopy` |
+| `tddft_method`, `tddft_triplets` | the same | `tddft`; refused by `spectroscopy` |
+| `compute_soc` | `compute_soc` | refused by `tddft` and `spectroscopy` |
+| `md` | `time_step`, `max_steps`, `thermostat`, `thermostat_chain_length`, `thermostat_tau`, `remove_drift`, `md_seed`, `trajectory_file` | `md` |
+| `fragments`, `fragment_charges`, `fragment_multiplicities` | the same | `bsse` |
+| `oniom` | `oniom`, `oniom_high`, `oniom_low`, `oniom_model`, `oniom_model_charge`, `oniom_model_multiplicity` | `sp`, `opt`; refused by the others |
+| `bader_method` | `bader_method` | `qtaim` and the reports |
+| `output` | `output` | every run: the name of the log |
+| `verbosity` | `verbosity` | every run |
+| `population` | `population` | `sp` and the reports |
+| `export_molden`, `export_cube` | the same | see [Run modes](#Run-modes) |
+| `export_wfx` | `export_wfx` | refused |
+| `nbo` | `nbo` | refused |
+| `zora`, `use_f12`, `f12_gamma`, `f12_model` | `zora`, `f12`, `f12_gamma`, `f12_model` | refused |
+| `admm`, `admm_basis` | the same | refused; `admm_basis` alone does nothing |
+| `use_ecp`, `ecp_name` | `ecp`, `ecp_name` | refused |
+| `use_dmft`, `dmft_temperature`, `dmft_n_freq`, `dmft_n_bath`, `dmft_u`, `dmft_j` | `dmft`, `dmft_temp`, `dmft_n_freq`, `dmft_n_bath` | refused; without `dmft` the others do nothing |
+| `lattice`, `pbc` | `cell`, `pbc` | refused |
+| `kpoints`, `kpath`, `dos_k_grid`, `dos_sigma`, `pw_cutoff` | the same | refused |
 
 ## Exit codes
 
@@ -103,9 +192,6 @@ is beside the report. A single point and the reports also write the [Molden and 
 An error is one line on standard error; at verbosity 3 and above, given by `--verbosity` or by the input file, its backtrace follows. A command line without a word
 prints the usage there, with the code 1. A band that is not converged and a reaction path that ends at its largest number of points give a
 warning there and the code 0. An error of any other type is a defect of the program: Julia prints it with its backtrace, and the code is 1.
-
-The commands `gui` and `plot` and the options `--kgrid`, `--kpath`, `--forward-hessian`, `--no-rcp`, `--no-ccp` and `--no-deloc` of the
-oracle are refused.
 
 ```@docs
 QuantumEngine.CLI

@@ -82,3 +82,43 @@ basis = "kind (a): half a unit of the oracle's printed digit (`{:.4}`), 5e-5 aâ‚
 [raman.relative]
 value = 2e-3
 basis = "kind (c): a measured margin, relative to one Raman activity. The two a1 modes of water differ by 1.3e-3 and 2.6e-4 because the oracle's numerical Hessian leaves them turned into each other by 1.45e-3 rad; the same angle reproduces its infrared intensities, and the sum of the two activities agrees to 1e-6 (item 'raman: oracle')"
+
+[qtaim.bcp1.rho]
+value = 5e-7
+basis = "kind (a): half a unit of the 6 decimals of the density at a bond critical point in the `.ext` report, in atomic units"
+
+[qtaim.bcp1.laplacian]
+value = 5e-7
+basis = "kind (a): half a unit of the 6 decimals of the Laplacian at a bond critical point in the `.ext` report, in atomic units"
+
+[qtaim.bcp1.r_e]
+value = 5e-6
+basis = "kind (a): half a unit of the 5 decimals of the distance of the bonded atoms in the `.ext` report, in bohr"
+
+[qtaim.bcp1.r_b]
+value = 5e-6
+basis = "kind (a): half a unit of the 5 decimals of the length of a bond path in the `.ext` report, in bohr"
+
+[qtaim.bcp1.delta_r]
+value = 5e-6
+basis = "kind (a): half a unit of the 5 decimals of the difference of the two lengths in the `.ext` report, in bohr"
+
+[qtaim.bcp1.ellipticity]
+value = 5e-6
+basis = "kind (a): half a unit of the 5 decimals of the ellipticity at a bond critical point in the `.ext` report"
+
+[qtaim.n_nacp]
+value = 0.0
+basis = "kind (a): the count of nuclear attractors, an integer"
+
+[qtaim.n_bcp]
+value = 0.0
+basis = "kind (a): the count of bond critical points, an integer"
+
+[qtaim.n_rcp]
+value = 0.0
+basis = "kind (a): the count of ring critical points, an integer"
+
+[qtaim.n_ccp]
+value = 0.0
+basis = "kind (a): the count of cage critical points, an integer"

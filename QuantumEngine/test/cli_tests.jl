@@ -230,7 +230,7 @@ end
         threads = "  Worker threads: $(Threads.nthreads())"
         @test command("sp.inp", "-M", "opt") == (0, banner("sp.inp") * read("sp.log", String), "")
         @test startswith(read("sp.log", String), "[OPT] Step") && isfile("sp.xyz")
-        @test startswith(last_lines("sp.log", 3)[1], "  Total Energy: ") && last_lines("sp.log", 2) == [threads, "✓ Wrote sp.xyz"]
+        @test occursin("\n  Total Energy: ", read("sp.log", String)) && last_lines("sp.log", 2) == [threads, "✓ Wrote sp.xyz"]
         @test command("sp.inp", "-M", "freq") == (0, banner("sp.inp") * read("sp.log", String), "")
         @test occursin("THERMOCHEMI", read("sp.log", String)) && last_lines("sp.log", 1) == [threads]
         @test command("aimext", "sp.inp", "-r", "0.3", "-o", "report.ext") == (0, banner("sp.inp") * read("report.log", String), "")
@@ -267,12 +267,64 @@ end
     end
 end
 
+# The program's standard output and reports, read by the extractors of the oracle's outputs, give the stored values of the oracle within their tolerance rows. The
+# program optimizes further than the oracle, whose last energy still holds the part g²/2k of its remaining gradient g along the bond, with the force constant k of its
+# own frequency run in the same method and basis set: that part is taken off the stored energy, and the gradient norm may only be smaller. The norm is that of both
+# atoms, whose gradients are opposite, so g² is half its square, and k is the mass-weighted eigenvalue times the reduced mass, half the mass of one atom.
+@testitem "cli: oracle outputs" tags = [:checks] setup = [CommandLine, OracleHarness] begin
+    using .CommandLine: command
+    using .OracleHarness: captured, captured_quantities, case_command, case_input, case_table, eigenvalues, opt_steps, quantity, tolerance, total_energy
+    using QuantumEngine.Units: element
+    settings(case) = (inp = QuantumEngine.Input.parse_inp(case_input(case)).input; (inp.method, inp.basis))
+    @test isequal(settings("h2_opt"), settings("h2_rhf_sto3g_freq"))
+    k = only(eigenvalues(read(captured("h2_rhf_sto3g_freq.log"), String))) * element(1).mass_average / 2
+    remainder = last(opt_steps(read(captured("h2_opt.log"), String))).gnorm^2 / 2 / 2k
+    cd(mktempdir()) do
+        for case in ("h2_rhf_sto3g_1e10", "h2_opt", "h2_rhf_sto3g_freq", "h2_qtaim")
+            write("$case.inp", case_input(case))
+            c, out, err = command(case_command(case), "$case.inp")
+            @test c == 0 && isempty(err)
+            for key in captured_quantities(case)
+                ours, stored, tol = quantity(case, key, out, out, "."), case_table(case)[key], tolerance(case, key)
+                println("cli: $case $key: $ours against $stored, tolerance $tol")
+                if key == "opt_gnorm"
+                    @test ours <= stored + tol
+                else
+                    expected = key == "opt_energy" ? stored - remainder : stored
+                    @test length(ours) == length(expected) && all(abs.(ours .- expected) .<= tol)
+                    # The final results hold the energy of the last step, whose line has 10 decimals.
+                    key == "opt_energy" && @test abs(total_energy(out) - ours) <= 1.0e-10
+                end
+            end
+        end
+    end
+end
+
+# The first cells of a table of the manual name every option, every word of a run mode and every setting of an input file, and nothing else.
+@testitem "cli: manual tables" tags = [:checks] begin
+    using QuantumEngine: Input
+    using QuantumEngine.CLI: CLI
+    lines = readlines(joinpath(pkgdir(QuantumEngine), "docs", "src", "cli.md"))
+    function table(head)
+        i = findfirst(startswith("| $head |"), lines)
+        return isnothing(i) ? SubString{String}[] : split.(collect(Iterators.takewhile(startswith('|'), lines[(i + 2):end])), '|')
+    end
+    words(rows) = sort!([String(m[1]) for r in rows for m in eachmatch(r"`([^`]+)`", r[2])])
+    spellings(o) = isempty(o.letter) ? ["--" * o.name] : ["--" * o.name, "-" * o.letter]
+    options = table("Option")
+    refused(r) = occursin("refused", r[4])
+    @test words(filter(!refused, options)) == sort!(["--help"; "-h"; reduce(vcat, [spellings(o) for o in CLI._OPTIONS if isempty(o.section)])])
+    @test words(filter(refused, options)) == sort!(reduce(vcat, [spellings(o) for o in CLI._OPTIONS if !isempty(o.section)]))
+    @test words(table("Run mode")) == sort(Input.accepted_run_modes())
+    @test words(table("Setting")) == sort!(collect(String, map(string, fieldnames(Input.InputFile))))
+end
+
 # The program as a process: the module is started by the option `-m`, as in the app, and the exit code of `main` is that of the process. In the test environment,
 # not in that of the app, StrictMode writes a block of lines to standard error when it is loaded; without it standard error holds the errors of the program alone.
 @testitem "cli: process" tags = [:checks] begin
     using TOML
     cd(mktempdir()) do
-        function process(words...)
+        function process(words)
             cmd = `$(Base.julia_cmd()) --code-coverage=none --startup-file=no --project=$(Base.active_project()) -m QuantumEngine.CLI $words`
             cmd = addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
             out, err = IOBuffer(), IOBuffer()
@@ -283,10 +335,10 @@ end
         project = TOML.parsefile(joinpath(pkgdir(QuantumEngine), "Project.toml"))
         @test project["apps"] == Dict("quantum_engine" => Dict("submodule" => "CLI", "julia_flags" => ["--threads=auto"]))
         @test project["preferences"]["StrictMode"] == Dict("banner" => false)
-        @test process("version") == (0, "quantum_engine $(pkgversion(QuantumEngine))\n", "")
-        @test process("run", "none.inp") == (1, "", "io: opening file \"none.inp\": $(Libc.strerror(Libc.ENOENT))\n")
         write("h2.inp", "basis sto-3g\nmethod hf\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n")
-        code, out, err = process("h2.inp")
+        version, missing_file, (code, out, err) = asyncmap(process, (["version"], ["run", "none.inp"], ["h2.inp"]))
+        @test version == (0, "quantum_engine $(pkgversion(QuantumEngine))\n", "")
+        @test missing_file == (1, "", "io: opening file \"none.inp\": $(Libc.strerror(Libc.ENOENT))\n")
         @test (code, err) == (0, "") && startswith(out, "quantum_engine ") && endswith(out, read("h2.log", String))
     end
 end
