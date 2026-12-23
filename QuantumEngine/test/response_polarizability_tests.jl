@@ -10,18 +10,18 @@
     export fd_polarizability
 
     """
-        fd_polarizability(fd, ref, mol, bs, method; h = 2e-3, along = 1:3) -> (R, bound)
+        fd_polarizability(fd, ref, mol, bs, method; h = 2e-3, along = 1:3, fields = unit vectors of along) -> (R, bound)
 
-    The columns `along` of `∂μ_i/∂E_j` by central differences of the converged dipole moment in the fields `±h`, `±2h` and `±4h`, with `fd = (fd_reference, rounding_scale)` and
+    The product of `∂μ_i/∂E_j` with each field direction of `fields` (default: the columns `along`) by central differences of the converged dipole moment in the fields `±h`, `±2h` and `±4h`, with `fd = (fd_reference, rounding_scale)` and
     the run-to-run spread of the dipole moment between two self-consistent field tolerances as its error.
     """
-    function fd_polarizability(fd, ref, mol, bs, method; h = 2.0e-3, along = 1:3)
+    function fd_polarizability(fd, ref, mol, bs, method; h = 2.0e-3, along = 1:3, fields = [Float64.(1:3 .== j) for j in along])
         fd_reference, rounding_scale = fd
         D = dipole(bs)
         opts(e) = SCFOptions(; energy_tol = e, commutator_tol = 100e, density_tol = 100e, max_iterations = 300)
         μ(f, e) = collect(dipole_moment(run_scf(ref, mol, bs, WithField(method, SVector{3}(f)); options = opts(e)), D, mol))
         unit(j) = Float64.(1:3 .== j)
-        diff(s) = reduce(hcat, [(μ(s * unit(j), 1.0e-11) - μ(-s * unit(j), 1.0e-11)) / 2s for j in along])
+        diff(s) = reduce(hcat, [(μ(s * F, 1.0e-11) - μ(-s * F, 1.0e-11)) / 2s for F in fields])
         δ = maximum(maximum(abs, μ(h * unit(j), 1.0e-11) - μ(h * unit(j), 1.0e-12)) for j in along)
         return fd_reference(diff(h), diff(2h), diff(4h), max(δ, rounding_scale(mol, bs.nao)[2] * eps()), h)
     end
@@ -111,9 +111,11 @@ end
     r, _, _, bs = run = converged(mol; basis = "6-31g", xc = :pbe)
     α = polarizability(run...; tol = 1.0e-10)
     m = KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK(); grid = grid_level_spec(1))
-    R, bound = fd_polarizability((FDHessian.fd_reference, FDHessian.rounding_scale), RestrictedReference(), mol, bs, m)
-    println("polarizability: oracle, pbe: largest difference to finite fields ", maximum(abs, α - R), ", bound ", maximum(bound))
-    @test all(abs.(α - R) .<= bound)
+    # One field direction with an unequal nonzero component on every axis: a wrong element of any column of α moves α n.
+    n = [1.0, 2.0, 3.0] / sqrt(14)
+    R, bound = fd_polarizability((FDHessian.fd_reference, FDHessian.rounding_scale), RestrictedReference(), mol, bs, m; fields = [n])
+    println("polarizability: oracle, pbe: largest difference to finite fields ", maximum(abs, α * n - vec(R)), ", bound ", maximum(bound))
+    @test all(abs.(α * n - vec(R)) .<= vec(bound))
     ref = reshape(reference_vector(case, "polarizability"), 3, 3)
     function δ(F)
         rF = iszero(F) ? r : run_scf(RestrictedReference(), mol, bs, WithField(m, SVector{3}(F)); options = TIGHT)

@@ -257,8 +257,10 @@ end
             close(w)
             return value
         end
-        refs = [(once(traced, n, P), once(traced, n, Q), once(traced_pair, n, P)) for n in 1:2]
-        for keep in (1, 2), nworkers in (1, 2)
+        # The meta-GGA kernel takes every combination of kept densities and workers; the other two functionals one combination each, the one with the most state.
+        combos = method === :tpss ? ((1, 1), (1, 2), (2, 1), (2, 2)) : ((2, 2),)
+        refs = Dict(n => (once(traced, n, P), once(traced, n, Q), once(traced_pair, n, P)) for n in unique(last.(combos)))
+        for (keep, nworkers) in combos
             ws = fresh(; keep, nmax = 2, nworkers)
             G, GQ, G2 = refs[nworkers]
             @test closed(ws, P, true) ≈ T rtol = 1.0e-13

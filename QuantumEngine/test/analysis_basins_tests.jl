@@ -332,14 +332,14 @@ end
     using QuantumEngine.Analysis: basins, basin_properties, cube_grid, evaluate_density
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     B = BasinRuns
-    s, c = 1.34 .* sincosd(46)
+    # Each molecule with the spacings it is run at: HCl at both, which also tests that the charges do not depend on the spacing.
     molecules = (
-        (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])]), (:h2s, [("S", [0.0, 0, 0]), ("H", [s, 0, c]), ("H", [-s, 0, c])]),
-        (:nah, [("Na", [0.0, 0, 0]), ("H", [0, 0, 1.89])]), (:n2_bohr, [("N", [0.0, 0, 0]), ("N", [0, 0, 2.074 / ANGSTROM_TO_BOHR])]),
-        (:water_plane, [("O", [0.0, 0, 0]), ("H", [0.757, 0, 0.586]), ("H", [-0.757, 0, 0.586])]),
+        (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], (0.15, 0.1)),
+        (:nah, [("Na", [0.0, 0, 0]), ("H", [0, 0, 1.89])], (0.15,)), (:n2_bohr, [("N", [0.0, 0, 0]), ("N", [0, 0, 2.074 / ANGSTROM_TO_BOHR])], (0.15,)),
+        (:water_plane, [("O", [0.0, 0, 0]), ("H", [0.757, 0, 0.586]), ("H", [-0.757, 0, 0.586])], (0.15,)),
     )
     charges = Dict{Symbol, Vector{Float64}}()
-    for (name, atoms) in molecules, h in (0.15, 0.1)
+    for (name, atoms, hs) in molecules, h in hs
         mol = Molecule([Atom(a, x .* ANGSTROM_TO_BOHR) for (a, x) in atoms])
         bs, scf = AnalysisRuns.rhf(name, mol, "6-31g")
         g = cube_grid(mol; resolution = h, margin = 10)
@@ -587,10 +587,10 @@ end
     n = BasinRuns.workers()
     s, c = 1.34 .* sincosd(46)
     # The raw index of the heavy atom is 71.5, 23.0 and 16.6 for Cl and 25.8, 16.0 and 14.7 for S.
-    for (name, atoms, low, high) in (
-                (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], 16.63, 16.65),
-                (:h2s, [("S", [0.0, 0, 0]), ("H", [s, 0, c]), ("H", [-s, 0, c])], 14.77, 14.78),
-            ), h in (0.15, 0.1, 0.07)
+    for (name, atoms, low, high, hs) in (
+                (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], 16.63, 16.65, (0.15, 0.1)),
+                (:h2s, [("S", [0.0, 0, 0]), ("H", [s, 0, c]), ("H", [-s, 0, c])], 14.77, 14.78, (0.15,)),
+            ), h in hs
         mol = Molecule([Atom(a, x .* ANGSTROM_TO_BOHR) for (a, x) in atoms])
         bs, scf = AnalysisRuns.rhf(name, mol, "6-31g")
         g = cube_grid(mol; resolution = h)

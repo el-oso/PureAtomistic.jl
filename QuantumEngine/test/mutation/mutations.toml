@@ -4332,3 +4332,55 @@ file = "src/analysis/input.jl"
 find = "memory_limit_bytes = mem, lenient, backend)"
 replace = "memory_limit_bytes = mem, lenient)"
 expect = "input: on a device"
+
+# The same bugs as above, judged by the shortened finite-difference and torque items.
+
+[[mutation]]
+name = "night-polarizability-rhs-sign"
+file = "src/response/polarizability.jl"
+find = "Q[σ][:, :, i] = .-("
+replace = "Q[σ][:, :, i] = .+("
+expect = "polarizability: finite field"
+
+[[mutation]]
+name = "night-oracle-pbe-rhs-sign"
+file = "src/response/polarizability.jl"
+find = "Q[σ][:, :, i] = .-("
+replace = "Q[σ][:, :, i] = .+("
+expect = "polarizability: oracle, pbe"
+
+[[mutation]]
+name = "night-dh-all-potential-term"
+file = "src/correlation/mp2_gradient.jl"
+find = "isempty(v.Gxc) || _add_scaled!(G, one(T), v.Gxc)"
+replace = "isempty(v.Gxc) || _add_scaled!(G, zero(T), v.Gxc)"
+expect = "dh gradient: all coordinates"
+
+[[mutation]]
+name = "night-torque-pulay-xy-swapped"
+file = "src/gradients/assemble.jl"
+find = "_store!(res.total, res.components.pulay, G)"
+replace = "_store!(res.total, res.components.pulay, G[:, [2, 1, 3]])"
+expect = "ks gradient: invariance"
+
+[[mutation]]
+name = "night-torque-nuclear-yz-swapped"
+file = "src/gradients/assemble.jl"
+find = "_store!(res.total, res.components.nuclear, G)"
+replace = "_store!(res.total, res.components.nuclear, G[:, [1, 3, 2]])"
+expect = "ks gradient: invariance"
+
+[[mutation]]
+name = "night-totals-radial-weight"
+file = "src/analysis/basins.jl"
+find = "total += r^3 * ρ[k]"
+replace = "total += r^2 * ρ[k]"
+expect = "basins: corrected totals"
+
+[[mutation]]
+name = "night-localization-half"
+file = "src/analysis/basins.jl"
+find = "init = zero(T)) / 2 for a in 1:natoms"
+replace = "init = zero(T)) for a in 1:natoms"
+expect = "basins: localization index"
+

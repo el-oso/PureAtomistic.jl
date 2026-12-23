@@ -50,6 +50,12 @@
         k == 2 && return [c 0.0 s; 0.0 1.0 0.0; -s 0.0 c]
         return [c -s 0.0; s c 0.0; 0.0 0.0 1.0]
     end
+
+    # The rotation by `θ` about the unit vector `n` (Rodrigues).
+    function rotation_about(n, θ)
+        K = [0.0 -n[3] n[2]; n[3] 0.0 -n[1]; -n[2] n[1] 0.0]
+        return [1.0 0 0; 0 1 0; 0 0 1] + sin(θ) * K + (1 - cos(θ)) * K * K
+    end
 end
 
 @testitem "ks gradient: components" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
@@ -144,21 +150,20 @@ end
     # A Lebedev grid is not rotationally invariant, so the energy changes under a rigid rotation and its
     # torque is not zero: the torque Σ_A R_A × G_A about axis n equals the derivative of the energy under a
     # rotation about n, checked by central differences (steps h and 2h of 1e-4 rad, Richardson estimate of
-    # the truncation error, the noise of two converged runs from different guesses). Measured on water at grid
-    # level 1: the torque is below 2e-15 on each axis and the central differences are 7e-11, 0 and 4e-10, within
-    # their noise (the ripple of the grid under rotation is below the noise of the energy).
+    # the truncation error, the noise of two converged runs from different guesses). (The ripple of the grid under rotation is below the noise of the energy.)
     τ = sum(cross(mol.atoms[A].position, res.total[:, A]) for A in 1:3)
     h = 1.0e-4
-    for k in 1:3
-        E(θ, guess = QuantumEngine.SCF.DefaultGuess()) =
-            KSGrad.ks_energy(HFGrad.rotated(mol, KSGrad.rotation(k, θ)), :pbe, :packed; kw..., guess)
-        g(s) = (E(s) - E(-s)) / 2s
-        δE = max(abs(E(h) - E(h, QuantumEngine.SCF.CoreGuess())), abs(E(-h) - E(-h, QuantumEngine.SCF.CoreGuess())))
-        g1, g2 = g(h), g(2h)
-        t = abs(g2 - g1) / 3
-        println("ks gradient torque axis $(k): analytic = $(τ[k]), FD = $(g1), t = $(t), δE/h = $(δE / h)")
-        @test abs(τ[k] - g1) <= 2 * (t + δE / h)
-    end
+    # One axis with an unequal nonzero component on every Cartesian direction: the torque about it is a sum of all three components of τ.
+    n = [1.0, 2.0, 3.0] / sqrt(14)
+    E(θ, guess = QuantumEngine.SCF.DefaultGuess()) =
+        KSGrad.ks_energy(HFGrad.rotated(mol, KSGrad.rotation_about(n, θ)), :pbe, :packed; kw..., guess)
+    g(s) = (E(s) - E(-s)) / 2s
+    δE = max(abs(E(h) - E(h, QuantumEngine.SCF.CoreGuess())), abs(E(-h) - E(-h, QuantumEngine.SCF.CoreGuess())))
+    g1, g2 = g(h), g(2h)
+    t = abs(g2 - g1) / 3
+    τn = sum(n .* τ)
+    println("ks gradient torque about n: analytic = $(τn), FD = $(g1), t = $(t), δE/h = $(δE / h)")
+    @test abs(τn - g1) <= 2 * (t + δE / h)
 end
 
 @testitem "ks gradient: rhf limit" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin

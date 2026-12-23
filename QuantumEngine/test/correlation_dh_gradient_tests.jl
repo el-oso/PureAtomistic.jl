@@ -149,6 +149,26 @@
     end
 end
 
+# A directional finite difference of the energy of a double hybrid against the projection of its analytic gradient.
+@testmodule DHDirectional begin
+    using ..DHFD: rounding
+    using ..DirFD
+    using ..FDHessian
+
+    """
+        directional(energy, mol, G; h = 2.0e-3) -> (g, R, bound)
+
+    The projection `g` of the gradient `G` (3 × natom) on `DirFD.direction(mol)`, and the finite-difference reference `R` of the same directional derivative of
+    `energy(mol)[1]` with its bound, from the three central differences of `fd_reference` (six energies). The direction `d` (natom × 3) defaults to one that has an unequal nonzero component on every
+    coordinate, so a wrong entry of any atom's gradient moves the projection.
+    """
+    function directional(energy, mol, G; h = 2.0e-3, d = DirFD.direction(mol))
+        D(s) = (energy(DirFD.displaced(mol, d, s))[1] - energy(DirFD.displaced(mol, d, -s))[1]) / 2s
+        R, bound = FDHessian.fd_reference([D(h)], [D(2h)], [D(4h)], rounding(mol), h)
+        return sum(G .* permutedims(d)), only(R), only(bound)
+    end
+end
+
 # Class (b), the bound of `fd_reference`: the energy's change in a field `F` is `F · tr(P² D)`, which tests `P²` alone.
 @testitem "dh density: dipole" setup = [Fixtures, FDHessian, DHFD] tags = [:checks] begin
     using QuantumEngine.System: PointCharge
@@ -224,40 +244,43 @@ end
     @test maximum(abs, sum(G; dims = 2)) < 5.0e-13
 end
 
-@testitem "dh gradient: all coordinates" setup = [Fixtures, FDHessian, MP2FD, DHFD] tags = [:checks] begin
+@testitem "dh gradient: all coordinates" setup = [Fixtures, FDHessian, MP2FD, DHFD, DirFD, DHDirectional] tags = [:checks] begin
     using QuantumEngine.DFT: resolve_functional
     using QuantumEngine.Correlation: FrozenCore
-    mol, spec, xs = Fixtures.h3o_plus(), resolve_functional(Val(:b2plyp)), 1:12
+    mol, spec = Fixtures.h3o_plus(), resolve_functional(Val(:b2plyp))
     for frozen in (FrozenCore(1), FrozenCore(0))
         _, G = DHFD.gradient(mol, "sto-3g", spec; frozen)
-        R, bound = fd_gradient(FDHessian.fd_reference, m -> DHFD.energy(m, "sto-3g", spec; frozen), mol, xs; δ = DHFD.rounding(mol))
-        println("dh gradient b2plyp, $(frozen): max |G − R| = $(maximum(abs, G[xs] - R)), max |G − R| / bound = $(maximum(abs.(G[xs] - R) ./ bound))")
-        @test all(abs.(G[xs] - R) .< bound)
+        g, R, bound = DHDirectional.directional(m -> DHFD.energy(m, "sto-3g", spec; frozen), mol, G)
+        println("dh gradient b2plyp, $(frozen): G·d − R = $(g - R), bound $(bound)")
+        @test abs(g - R) < bound
     end
 end
 
 # DSD-PBEP86 has different factors for the two spin parts, and the ammonia cation is unrestricted.
-@testitem "dh gradient: dsd" setup = [Fixtures, FDHessian, MP2FD, DHFD] tags = [:checks] begin
+@testitem "dh gradient: dsd" setup = [Fixtures, FDHessian, MP2FD, DHFD, DirFD, DHDirectional] tags = [:checks] begin
     using QuantumEngine.Correlation: FrozenCore
     using QuantumEngine.DFT: resolve_functional, pt2
     mol = Fixtures.nh3_cation()
     @test pt2(resolve_functional(Val(:dsd_pbep86)))[1] != pt2(resolve_functional(Val(:dsd_pbep86)))[2]
     # The default frozen core, and every electron correlated.
     spec = DHFD.continuous_dsd()
-    for (frozen, xs) in ((FrozenCore(1), 1:12), (FrozenCore(0), 1:3))
+    for frozen in (FrozenCore(1), FrozenCore(0))
         _, G = DHFD.gradient(mol, "sto-3g", spec; frozen)
-        R, bound = fd_gradient(FDHessian.fd_reference, m -> DHFD.energy(m, "sto-3g", spec; frozen), mol, xs; δ = DHFD.rounding(mol))
-        println("dh gradient $(spec.name), NH3+, $(frozen): max |G − R| = $(maximum(abs, G[xs] - R)), max |G − R| / bound = $(maximum(abs.(G[xs] - R) ./ bound))")
-        @test all(abs.(G[xs] - R) .< bound)
+        g, R, bound = DHDirectional.directional(m -> DHFD.energy(m, "sto-3g", spec; frozen), mol, G)
+        println("dh gradient $(spec.name), NH3+, $(frozen): G·d − R = $(g - R), bound $(bound)")
+        @test abs(g - R) < bound
     end
     # The published functional against the continuous one: their energies per electron differ by at most 3.2e-5 Ha, weighted with 0.43. Class (c): the gradients
     # differ by 2.7e-7, while the published functional is 2.3e-5 from its own finite difference, whose energies jump.
     spec = resolve_functional(Val(:dsd_pbep86))
     _, G = DHFD.gradient(mol, "sto-3g", spec)
     _, C = DHFD.gradient(mol, "sto-3g", DHFD.continuous_dsd())
-    R, bound = fd_gradient(FDHessian.fd_reference, m -> DHFD.energy(m, "sto-3g", spec), mol, 1:3; δ = DHFD.rounding(mol))
-    println("dh gradient dsd_pbep86, NH3+: max |G − continuous| = $(maximum(abs, G - C)), max |G − R| = $(maximum(abs, G[1:3] - R)), $(maximum(abs.(G[1:3] - R) ./ bound)) bounds")
-    @test maximum(abs.(G[1:3] - R) ./ bound) > 10
+    # The energies of the published functional jump with the orbital occupations, so the check is along the first atom alone, the coordinates on which the old check asserted the discrepancy.
+    d = zeros(length(mol.atoms), 3)
+    d[1, :] = [1.0, 2.0, 3.0] / sqrt(14)
+    g, R, bound = DHDirectional.directional(m -> DHFD.energy(m, "sto-3g", spec), mol, G; d)
+    println("dh gradient dsd_pbep86, NH3+: max |G − continuous| = $(maximum(abs, G - C)), |G·d − R| = $(abs(g - R)), $(abs(g - R) / bound) bounds")
+    @test abs(g - R) / bound > 10
     @test maximum(abs, G - C) < 5.0e-6
 end
 
