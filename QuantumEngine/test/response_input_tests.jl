@@ -97,7 +97,7 @@ end
                 ("run tddft", "run tddft\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
                 ("run tddft", "run tddft\ndispersion true", "excited states with a dispersion correction are not built"),
                 ("method hf", "method mp2", "only the gradient and the geometry optimization take method mp2"),
-                ("method hf", "method b2plyp", "the gradient of a double-hybrid method is not built"),
+                ("method hf", "method b2plyp", "only the gradient and the geometry optimization take method b2plyp"),
                 ("tddft_triplets true", "tddft_method spin_flip", "spin flip starts from an unrestricted reference of high spin"),
                 ("tddft_triplets true", "tddft_triplets true\ntddft_method spin_flip\nmultiplicity 3", "tddft_triplets has no meaning for spin flip"),
                 ("method hf", "method uhf", "tddft_triplets needs a restricted reference"),
@@ -238,7 +238,7 @@ end
         for (from, to, err) in (
                 ("run_mode spectroscopy", "run_mode spectroscopy\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),
                 ("method hf", "method mp2", "only the gradient and the geometry optimization take method mp2"),
-                ("method hf", "method b2plyp", "the gradient of a double-hybrid method is not built"),
+                ("method hf", "method b2plyp", "only the gradient and the geometry optimization take method b2plyp"),
                 ("num_tddft_states 1", "num_tddft_states 0", "num_tddft_states must be at least 1"),
                 ("num_tddft_states 1", "num_tddft_states 1\ntddft_method rpa", "gives the singlets of the Tamm–Dancoff approximation"),
                 ("num_tddft_states 1", "num_tddft_states 1\ntddft_triplets true", "gives the singlets of the Tamm–Dancoff approximation"),

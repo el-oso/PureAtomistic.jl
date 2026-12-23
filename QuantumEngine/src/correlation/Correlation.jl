@@ -21,9 +21,9 @@ import ..Input
 using ..Basis: BasisFile, BasisSet, build_basis
 using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, EigenWorkspace, symmetric_eigen!, DIIS, extrapolate!,
     HartreeFock, KohnSham, KohnShamWord, WithSolvation, ResponseWorkspace, SCFState, resume_scf, response_apply!, solve_response!,
-    AbstractFockBuilder, HFBuilder, RIBuilder, KSBuilder, XCTerm, XCSumTerm
+    AbstractMethod, AbstractFockBuilder, HFBuilder, RIBuilder, KSBuilder, SolvationBuilder, XCTerm, XCSumTerm, XCSecondSum, KOHN_SHAM_WORDS
 using ..Dispersion: check_elements, d3_parameters
-using ..DFT: XCSpec, XCSecondWorkspace, xc_second_bytes, _kernel_rows, xc_potential_gradient!, pt2
+using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, xc_second_bytes, _kernel_rows, xc_potential_gradient!, pt2, resolve_functional
 using ..Integrals: RIContext, PackedERI, MDEngine, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers, two_center, ri_three_center_gradient!,
     ri_two_center_gradient!
 using ..Gradients: Gradients, Evaluator, GradientResult, GradientWorkspace, TwoElectronCrossWorkspace, gradient!, one_electron_gradient!, pulay_gradient!,

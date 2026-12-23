@@ -51,8 +51,8 @@ export Evaluator, gradient_from_input
 public mp2_evaluator, mp2_energy_gradient, cross_workspace_bytes
 
 # The refusals of `gradient_from_input` for inputs whose energy it does not differentiate, repeated by the
-# input paths of `Geometry`.
-public _check_gradient_input, _fitted_cross!
+# input paths of `Geometry`, and whether the method of an input has an MP2 energy.
+public _check_gradient_input, _fitted_cross!, _has_mp2
 
 # The D3(BJ) term of an evaluator, added by the evaluators of other modules.
 public _with_dispersion

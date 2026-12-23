@@ -340,7 +340,7 @@ end
 end
 
 @testitem "dh gradient: refused" setup = [Fixtures, DHFD] tags = [:checks] begin
-    using QuantumEngine.SCF: SCFState, resume_scf, RestrictedReference, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, HartreeFock, WithField
+    using QuantumEngine.SCF: SCFState, resume_scf, RestrictedReference, KohnSham, PackedJK, HartreeFock, WithField
     using StaticArrays: SVector
     using QuantumEngine.DFT: resolve_functional, grid_level_spec
     using QuantumEngine.Gradients: GradientWorkspace, mp2_energy_gradient
@@ -357,11 +357,6 @@ end
     close(field)
     @test_throws "correlation: the MP2 gradient takes an HFBuilder, an RIBuilder or a KSBuilder, not a FieldBuilder" mp2_energy_gradient(mol, bs, rf, field.builder, aux)
     @test_throws "correlation: the fitted integrals of the MP2 gradient do not fit" mp2_energy_gradient(mol, bs, r, st.builder, aux; memory_limit_bytes = 500)
-    word = findfirst(==(Val(:b2plyp)), KOHN_SHAM_WORDS)
-    sw = SCFState(RestrictedReference(), mol, bs, KohnShamWord(word, PackedJK(); grid))
-    rw = resume_scf(sw)
-    close(sw)
-    @test_throws "correlation: the gradient on Kohn–Sham orbitals takes a KohnSham method" mp2_energy_gradient(mol, bs, rw, sw.builder, aux)
 end
 
 @testitem "dh gradient: float32" setup = [Fixtures, DHFD] tags = [:checks] begin

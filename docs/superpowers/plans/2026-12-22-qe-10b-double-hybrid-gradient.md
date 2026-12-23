@@ -19,6 +19,7 @@
 2. **The oracle's double-hybrid gradient is wrong** (E1): it takes the Hartree–Fock response with full exchange on Kohn–Sham orbitals, has no exchange-correlation kernel anywhere, and inherits the defects of its MP2 gradient. It is no reference; the reference is a finite difference of QE's own energy. Its time counts, because it does less work than is needed.
 3. The published correlation weights are used (Q-DH: `1 − c` on the semilocal part, spin-resolved fractions for DSD-PBEP86), as in the energy since step 05.
 4. **The Hessian of a double hybrid is not in this step.** Today's error names "10b double-hybrid Hessian"; the MP2 Hessian has no step either. Both go to step 21 (ruled, 2026-12-22; "Moved out" below), and both errors name it.
+5. **Changed 2026-12-23, coordinator: the input path keeps the word.** Task 3 has it resolve the word to its functional with `resolve_functional(f, word)`, one call per method. That compiles the whole evaluator once per functional; the path takes the `KohnShamWord` of the other input runs instead, `MP2Evaluator` accepts it, and the arrays of the response and of the MP2 density stand in structs without the builder, so that their algebra is compiled once per element type and number of spins. The first call of an optimization from an input file may grow by at most 20 s on the Linux hosts.
 
 ## Task order and parallelism
 

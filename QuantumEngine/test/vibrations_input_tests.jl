@@ -163,7 +163,7 @@ end
         # Inputs whose gradient or Hessian is not built throw before the log is written.
         for change in (
                 "method rhf" => "method mp2" => "only the gradient and the geometry optimization take method mp2",
-                "method rhf" => "method b2plyp" => "the gradient of a double-hybrid method is not built",
+                "method rhf" => "method b2plyp" => "only the gradient and the geometry optimization take method b2plyp",
             )
             write(path, replace(text, change.first => change.second.first))
             @test_throws NotImplemented freq_from_input(path; output = joinpath(dir, "x.log"))

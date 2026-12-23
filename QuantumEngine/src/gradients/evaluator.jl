@@ -186,24 +186,23 @@ function _path_label(b::RIBuilder, gws::GradientWorkspace)
     return ((((String(nameof(typeof(b.path))) * ": SCF ") * scf_core) * ", gradient ") * grad_core)
 end
 
+# Whether the input's method has a density-fitted MP2 energy, scaled in a double hybrid.
+_has_mp2(inp::Input.InputFile) = !all(iszero, SCF._pt2_fractions(inp))
+
 # Throws `NotImplemented` for every input whose energy the gradient does not differentiate: a correlated method other than
-# MP2, a double hybrid, an electric field, a Hubbard U that selects an orbital, a restricted open-shell reference, and
+# MP2 and the double hybrids, an electric field, a Hubbard U that selects an orbital, a restricted open-shell reference, and
 # what `scf_from_input` does not build.
 function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet)
     SCF._check_input_built(inp)
     kind = inp.method.kind
     kind in (Input.RPA, Input.BWS2, Input.CCSD, Input.CCSD_T) &&
         throw(NotImplemented("09-post-hf §gradients", @msg("the gradient of method $(lowercase(string(Symbol(kind)))) is not built")))
-    mp2 = kind === Input.MP2
-    if mp2
+    if _has_mp2(inp)
         inp.solvation.model === Input.NoSolvation || throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
         # The unrestricted MP2 gradient is checked on open shells only.
         inp.method.reference === Input.Unrestricted && mol.multiplicity == 1 &&
             throw(NotImplemented("09-post-hf §gradients", "the MP2 gradient of a singlet takes the restricted reference"))
     end
-    c = SCF._pt2_fractions(inp)
-    mp2 || (iszero(c[1]) && iszero(c[2])) ||
-        throw(NotImplemented("10 §10b double-hybrid gradient", "the gradient of a double-hybrid method is not built for input files; Correlation.MP2Evaluator gives it"))
     isnothing(inp.electric_field) ||
         throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
     any(h -> abs(h.U) >= 1.0e-10 && SCF._hubbard_selects(h.symbol, mol, bs), inp.hubbard) &&
@@ -224,12 +223,12 @@ line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extende
 `PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
 
 The method is Hartree–Fock, MP2 (Hartree–Fock plus the density-fitted correlation energy, with the default frozen core) or a restricted or unrestricted Kohn–Sham
-functional of the LDA, GGA, hybrid or meta-GGA family, on the grid of the input's `grid_level`, in the solvent of the input (C-PCM or SMD) when it asks for one (not for MP2) and with its D3(BJ) dispersion; the
+functional of the LDA, GGA, hybrid, meta-GGA or double-hybrid family, on the grid of the input's `grid_level`, in the solvent of the input (C-PCM or SMD) when it asks for one (not with an MP2 energy) and with its D3(BJ) dispersion; the
 reference is that of `scf_from_input`. A
 Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the functional's registry word, and
 its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
-for every input whose energy this gradient does not differentiate: the correlated methods other than MP2, a double hybrid
-(`"10 §10b double-hybrid gradient"`), an electric field, a Hubbard U, a restricted open-shell reference and
+for every input whose energy this gradient does not differentiate: the correlated methods other than MP2 and the double hybrids,
+an electric field, a Hubbard U, a restricted open-shell reference and
 what `scf_from_input` does not build (a van der Waals kernel other than D3(BJ) among them), an `ArgumentError` for a dispersion correction of a method without published parameters, and one when `output` is
 the input file; all of them throw before the SCF runs and no file is written.
 """
@@ -252,7 +251,7 @@ end
 """
     mp2_evaluator(ev::Evaluator, aux_basis::String) -> evaluator
 
-The energy-and-gradient evaluator of Hartree–Fock plus density-fitted MP2 on the evaluator `ev`, with the default frozen core of each molecule. The method is that
+The energy-and-gradient evaluator of Hartree–Fock plus density-fitted MP2, or of a double hybrid, on the evaluator `ev`, with the default frozen core of each molecule. The method is that
 of `QuantumEngine.Correlation`, which sits above `Gradients`.
 """
 function mp2_evaluator end
@@ -262,15 +261,15 @@ function mp2_evaluator end
         -> (; energy, gradient, correlation_energy, dropped, path)
 
 The energy of the converged Hartree–Fock or Kohn–Sham result `scf` plus its density-fitted MP2 energy, whose opposite-spin and same-spin parts are scaled by `c`, and the
-[`GradientResult`](@ref) of the sum, on the J/K path of `builder`, whose workers have stopped, fitted in `aux`. On Kohn–Sham orbitals the response takes the kernel of the functional on the builder's grid, and a double hybrid needs its own fractions `c = pt2(spec)`: the default is that of MP2. The builder of a `KohnShamWord` is refused, since
-its functional is a value; so is one of a field, a Hubbard term or a solvent. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
+[`GradientResult`](@ref) of the sum, on the J/K path of `builder`, whose workers have stopped, fitted in `aux`. On Kohn–Sham orbitals the response takes the kernel of the functional on the builder's grid, and a double hybrid needs its own fractions `c = pt2(spec)`: the default is that of MP2. The builder
+of a field, a Hubbard term or a solvent is refused. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
 """
 function mp2_energy_gradient end
 
 function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, memory_limit_bytes::Int) where {T}
     box = SCFResult{typeof(ref), nspin(ref), T}[]
     logger = Logger(devnull, devnull; verbosity = Silent)
-    mp2 = inp.method.kind === Input.MP2
+    mp2 = _has_mp2(inp)
     if mp2
         # The SCF alone: the MP2 energy comes with its density.
         options = SCF._input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, false)
@@ -303,21 +302,28 @@ function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, 
     end
 end
 
-# Hartree–Fock, MP2, or Kohn–Sham with the plan's word and grid, on the path `jk`: each its own call, as a method of
+# Hartree–Fock, MP2, a double hybrid, or Kohn–Sham with the plan's word and grid, on the path `jk`: each its own call, as a method of
 # either type held in a local would not be inferred.
 function _input_method(ref, jk, plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
-    if inp.method.kind === Input.MP2
-        builder = _gradient_builder(HartreeFock(jk), ref, bs, mol, zeros(eltype(scf.density[1]), bs.nao, bs.nao), nworkers, memory_limit_bytes, nocc)
-        close(builder)
-        r = mp2_energy_gradient(mol, bs, scf, builder, plan.aux[1]; nworkers, memory_limit_bytes)
-        _write_forces(output, mol, r.energy, r.gradient.total)
-        return r.gradient
+    if _has_mp2(inp)
+        c = SCF._pt2_fractions(inp)
+        iszero(plan.word) && return _write_mp2_gradient(ref, HartreeFock(jk), c, plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _write_mp2_gradient(ref, KohnShamWord(plan.word, jk; grid = plan.grid), c, plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end
     if iszero(plan.word)
         return _write_gradient(ref, WithSolvation(HartreeFock(jk), plan.solvation), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end
     method = WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation)
     return _write_gradient(ref, method, plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+end
+
+function _write_mp2_gradient(ref, method, c::NTuple{2, Float64}, plan, mol, bs::BasisSet{T}, scf, output, nworkers, memory_limit_bytes, nocc) where {T}
+    builder = _gradient_builder(method, ref, bs, mol, zeros(T, bs.nao, bs.nao), nworkers, memory_limit_bytes, nocc)
+    close(builder)
+    r = mp2_energy_gradient(mol, bs, scf, builder, plan.aux[1]; c, nworkers, memory_limit_bytes)
+    E = r.energy + _with_dispersion(r.gradient, plan.dispersion, mol)
+    _write_forces(output, mol, E, r.gradient.total)
+    return r.gradient
 end
 
 function _write_gradient(ref, method, plan, mol, bs::BasisSet{T}, scf, output, limit, memory_limit_bytes, nocc) where {T}

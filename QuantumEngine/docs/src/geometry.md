@@ -426,8 +426,8 @@ Memory: a path holds, per point, a `3 × natom` geometry, an energy, a gradient 
 library path of the command-line subcommands. The method, basis set, SCF tolerances, J/K path (density fitting where the
 input asks for it, else the packed exact path while its integral storage fits `memory_limit_bytes`) and the
 `freeze_atom`, `freeze_bond`, `freeze_angle` and `freeze_dihedral` constraints come from the input, as the SCF and the
-force output read them; the inputs whose gradient is not built (correlated methods other than MP2, MP2 in a solvent, double hybrids, a field, a Hubbard U, a restricted
-open-shell reference) throw `NotImplemented` before any SCF. `optimize_from_input` takes MP2; `neb_from_input` and the other input jobs do not.
+force output read them; the inputs whose gradient is not built (correlated methods other than MP2 and the double hybrids, either of these in a solvent, a field, a Hubbard U, a restricted
+open-shell reference) throw `NotImplemented`, or an `ArgumentError` for a field, a Hubbard U, a smearing or that reference with MP2 or a double hybrid, before any SCF. `optimize_from_input` takes MP2 and the double hybrids; `neb_from_input` and the other input jobs do not.
 Every job of an input file runs the reference and starts from the `guess` that the energy of the same input takes: the optimization, the band, the transition-state search, the
 reaction path, the frequencies and the dynamics. So `uhf` on a singlet runs unrestricted. Only the energy and the gradient restart from a
 checkpoint; the other jobs throw an `ArgumentError` for `load_checkpoint`. `optimize_from_input` takes the optimizer as an argument
@@ -487,7 +487,7 @@ line there, with what QuantumEngine does with it; a deviation names its row in
 | frozen atoms in the Cartesian path: their rows and columns of `H0⁻¹` zeroed | `optimization/optimizer.rs:237-248` (`:238`) | deviates: three unit constraint rows per frozen atom (row "a constrained optimization with `CartesianBFGS`") |
 | the net translation removed from the gradient when no atom is frozen | `optimization/optimizer.rs:152-166` | deviates (row "the net force of an evaluator's gradient in `optimize`") |
 | D3 added inside the optimizer with the `pbe` parameters | `optimization/optimizer.rs:138-148`; `runners/geom_opt.rs:25` | deviates: the evaluator adds it with the parameters of the functional in use |
-| the PT2 gradient of MP2 and double-hybrid runs added inside the optimizer | `optimization/optimizer.rs:112-136` | deviates (row "the gradient of a double-hybrid run") |
+| the PT2 gradient of MP2 and double-hybrid runs added inside the optimizer | `optimization/optimizer.rs:112-136` | deviates: `MP2Evaluator` gives the gradient of the energy it returns ([Correlation](correlation.md), "The oracle's double-hybrid gradient") |
 | primitives: stretch, bend (vertex `j`), torsion; values by `eval` | `optimization/redundant_internals.rs:10-76` | ports (`Primitive`, `primitive_values!`) |
 | stretch and bend rows in closed form, bend clamp and skip; torsion rows by central differences (step 1e-5) | `optimization/redundant_internals.rs:78-141` (`:124`) | deviates (row "the B-matrix rows of the primitives") |
 | radii (Å) H 0.31, C 0.76, N 0.71, O 0.66, F 0.57, S 1.05, Cl 1.02, otherwise 1.0 | `optimization/redundant_internals.rs:151-163` | ports (`_bond_radius`) |

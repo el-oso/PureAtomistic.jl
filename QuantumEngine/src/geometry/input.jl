@@ -51,25 +51,30 @@ end
 """
     _with_input_evaluator(stage, inp::InputFile, nworkers, memory_limit_bytes, newton_below, min_iterations = 0)
 
-`stage(make)` for the evaluator factory `make` of `inp`, after the refusals of `gradient_from_input`, that of MP2, whose evaluator
+`stage(make)` for the evaluator factory `make` of `inp`, after the refusals of `gradient_from_input`, that of MP2 and the double hybrids, whose evaluator
 only `optimize_from_input` takes, and that of a restart from a checkpoint. The evaluator runs the reference and starts from the guess that `scf_from_input` takes. The SCF may
 take the input's `max_iterations`, but at least `min_iterations`. A building block of the `_from_input` runs of
 other modules, not an interface for users.
 """
 function _with_input_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, newton_below::Float64, min_iterations::Int = 0) where {F}
-    inp.method.kind === Input.MP2 &&
-        throw(NotImplemented("09-post-hf §gradients", "of the jobs of an input file only the gradient and the geometry optimization take method mp2"))
+    Gradients._has_mp2(inp) && throw(
+        NotImplemented(
+            "09-post-hf §gradients",
+            @msg("of the jobs of an input file only the gradient and the geometry optimization take method $(lowercase(string(Symbol(inp.method.kind))))")
+        )
+    )
     bs, options, plan = _input_setup(inp, nworkers, memory_limit_bytes, newton_below, min_iterations)
     return _input_path(jk -> _input_evaluator(stage, jk, plan, inp, options, nworkers, memory_limit_bytes), plan, inp, bs, nworkers, memory_limit_bytes)
 end
 
-# As `_with_input_evaluator` for an MP2 input.
+# As `_with_input_evaluator` for an MP2 or a double-hybrid input. The SCF runs in the `WithSolvation` of the other inputs, whose model is `:none` here, so that both have one type.
 function _with_mp2_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int) where {F}
     bs, options, plan = _input_setup(inp, nworkers, memory_limit_bytes, 0.0, 0)
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
     return _input_path(plan, inp, bs, nworkers, memory_limit_bytes) do jk
-        ev = Evaluator(HartreeFock(jk), inp.basis; aux_basis = aux, scf_options = options, nworkers, memory_limit_bytes, guess = SCF._word_guess(inp, StartGuess{1, Float64}))
-        return stage(() -> Gradients.mp2_evaluator(ev, aux))
+        guess = SCF._word_guess(inp, StartGuess{1, Float64})
+        run(method) = stage(() -> Gradients.mp2_evaluator(Evaluator(method, inp.basis; aux_basis = aux, dispersion = !isempty(plan.dispersion), scf_options = options, nworkers, memory_limit_bytes, guess), aux))
+        return iszero(plan.word) ? run(WithSolvation(HartreeFock(jk), plan.solvation)) : run(WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation))
     end
 end
 
@@ -94,7 +99,7 @@ end
 Minimize the energy of the molecule of the input file `path` with the method, basis set and SCF settings
 the input names, by `optimizer` and `options`, subject to its `freeze_atom`, `freeze_bond`, `freeze_angle`
 and `freeze_dihedral` constraints. The energy and gradient come from an [`Evaluator`](@ref
-QuantumEngine.Gradients.Evaluator) of the input's method, or for MP2 an [`MP2Evaluator`](@ref QuantumEngine.Correlation.MP2Evaluator), on the exact or density-fitted J/K path it asks
+QuantumEngine.Gradients.Evaluator) of the input's method, or for MP2 and a double hybrid an [`MP2Evaluator`](@ref QuantumEngine.Correlation.MP2Evaluator), on the exact or density-fitted J/K path it asks
 for, whose SCF starts from the density of the previous step. The inputs the gradient does not
 differentiate throw `NotImplemented` before any SCF, as for [`gradient_from_input`](@ref
 QuantumEngine.Gradients.gradient_from_input).
@@ -119,7 +124,7 @@ function optimize_from_input(
     return open(logfile, "w") do log
         open(trajectory, "w") do traj
             run(make) = optimize(make(), mol; optimizer, constraints, options, log, trajectory = traj, memory_limit_bytes = mem)
-            inp.method.kind === Input.MP2 && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
+            Gradients._has_mp2(inp) && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
             return _with_input_evaluator(run, inp, Int(nworkers), mem, 0.0)
         end
     end

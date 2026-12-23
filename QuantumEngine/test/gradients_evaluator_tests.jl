@@ -297,8 +297,6 @@ end
             @test_throws NotImplemented gradient_from_input(inp_path; output = out)
             @test !isfile(out)
         end
-        write(inp_path, replace(text, "method pbe" => "method b2plyp"))
-        @test_throws "double-hybrid" gradient_from_input(inp_path; output = out)
         write(inp_path, text * "vdw_kernel d3\n")
         @test_throws "the van der Waals kernel d3 is requested" gradient_from_input(inp_path; output = out)
         @test !isfile(out)

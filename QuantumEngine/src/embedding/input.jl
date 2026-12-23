@@ -61,7 +61,7 @@ end
 const _PATHS = (PackedJK, DirectJK, RIJ{BasisSet{Float64}}, RIJK{BasisSet{Float64}}, RIK{BasisSet{Float64}})
 const _HF_LAYERS = map(P -> Evaluator{Float64, WithSolvation{HartreeFock{P}}}, _PATHS)
 const _KS_LAYERS = map(P -> Evaluator{Float64, WithSolvation{KohnShamWord{P}}}, _PATHS)
-const _MP2_LAYERS = map(P -> MP2Evaluator{Float64, Evaluator{Float64, HartreeFock{P}}}, _PATHS)
+const _MP2_LAYERS = map(P -> MP2Evaluator{Float64, Evaluator{Float64, WithSolvation{HartreeFock{P}}}}, _PATHS)
 const _LayerSlots = Tuple{map(E -> Vector{E}, (_HF_LAYERS..., _KS_LAYERS..., _MP2_LAYERS...))...}
 
 # The evaluator of one layer of an input: a slot for every type of evaluator that an input can ask for, with one of them filled.

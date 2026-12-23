@@ -101,13 +101,13 @@ end
 
 The energy and gradient of Hartree–Fock plus RI-MP2, or of a double hybrid, as an evaluator: `mev(mol)` returns `(E, G)`, the total energy in Ha and its gradient in Ha/bohr
 (`3 × natom`), so an [`Evaluator`](@ref QuantumEngine.Gradients.Evaluator) can be replaced by it in the optimizers, the nudged elastic band and the dynamics. `ev` gives the
-method with its J/K path, the basis set, the dispersion, the SCF options and the resources; its starting density is kept from call to call. The method is a `HartreeFock`, or a `KohnSham` whose
-functional has a PT2 term, which is scaled by the functional's fractions. `frozen` is
+method with its J/K path, the basis set, the dispersion, the SCF options and the resources; its starting density is kept from call to call. The method is a `HartreeFock`, or a `KohnSham` or `KohnShamWord` whose
+functional has a PT2 term, which is scaled by the functional's fractions; it may stand in a `WithSolvation` without a solvent. `frozen` is
 the [`FrozenCore`](@ref), or `nothing` for the default of each molecule, and `aux_basis` the fitting set of the correlation, whose file the constructor reads and which is placed on every molecule.
 `mev.correlation_energy`, `mev.dropped` and `mev.ev.iterations` describe the last call: the (scaled) MP2 energy, the metric eigenvalues dropped
 ([`dropped_metric_eigenvalues`](@ref)) and the SCF iterations. The orbital response is solved to a relative residual of 1e-8 (Float64).
 
-Throws an `ArgumentError` for a functional without a PT2 term, for a Hartree–Fock evaluator with `dispersion = true`, since there are no published parameters for MP2 (a `D3BJ` of the caller's is taken), and for a `KohnShamWord`, whose functional is a value, and `NotImplemented` for an evaluator in a solvent.
+Throws an `ArgumentError` for a functional without a PT2 term and for a Hartree–Fock evaluator with `dispersion = true`, since there are no published parameters for MP2 (a `D3BJ` of the caller's is taken), and `NotImplemented` for an evaluator in a solvent.
 """
 mutable struct MP2Evaluator{T <: AbstractFloat, E <: Evaluator{T}}
     const ev::E
@@ -120,9 +120,23 @@ end
 function MP2Evaluator(ev::Evaluator{T}; frozen::Union{Nothing, FrozenCore} = nothing, aux_basis::AbstractString = "def2-universal-jkfit") where {T}
     _pt2_scales(ev.method)
     # The parameters an evaluator finds for its Hartree–Fock method are not those of MP2, which has none: the lookup throws.
-    ev.method isa HartreeFock && ev.published && d3_parameters(:mp2, T)
+    _without_solvent(ev.method) isa HartreeFock && ev.published && d3_parameters(:mp2, T)
     return MP2Evaluator{T, typeof(ev)}(ev, frozen, BasisFile(aux_basis), zero(T), 0)
 end
+
+# The PT2 fractions of a Kohn–Sham word; a word without a PT2 term throws.
+function _word_fractions(word::Int)
+    c = SCF._word_pt2(KOHN_SHAM_WORDS, word, 1)
+    all(iszero, c) && throw(ArgumentError(@msg("correlation: the functional $(SCF._word_name(KOHN_SHAM_WORDS, word, 1)) has no PT2 term; an Evaluator gives its gradient")))
+    return c
+end
+
+# The method and the Fock builder of a run in no solvent, out of their wrapper: `WithSolvation` with the model `:none` gives the SCF of every run of an
+# input file one type.
+_without_solvent(m::AbstractMethod) = m
+_without_solvent(m::WithSolvation) = m.method
+_without_solvent(b::AbstractFockBuilder) = b
+_without_solvent(b::SolvationBuilder) = b.inner
 
 # The factors of the opposite-spin and same-spin MP2 energies of a method; the methods without a gradient throw.
 _pt2_scales(::HartreeFock) = (1.0, 1.0)
@@ -131,9 +145,8 @@ function _pt2_scales(m::KohnSham)
     all(iszero, c) && throw(ArgumentError(@msg("correlation: the functional $(m.spec.name) has no PT2 term; an Evaluator gives its gradient")))
     return c
 end
-_pt2_scales(::KohnShamWord) =
-    throw(ArgumentError("correlation: MP2Evaluator takes a KohnSham method, which holds its functional, not a KohnShamWord"))
-_pt2_scales(::WithSolvation) = throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
+_pt2_scales(m::KohnShamWord) = _word_fractions(m.word)
+_pt2_scales(m::WithSolvation) = m.options.model === :none ? _pt2_scales(m.method) : throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
 
 Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux_basis)
 
@@ -168,7 +181,7 @@ function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess
         # The workspaces of the density and of the gradient need the threads that the builder's workers hold.
         close(st)
     end
-    r = Gradients.mp2_energy_gradient(mol, bs, scf, st.builder, build_basis(mol, mev.aux_basis, T); mev.frozen, c = _pt2_scales(method), ev.nworkers, ev.memory_limit_bytes)
+    r = Gradients.mp2_energy_gradient(mol, bs, scf, _without_solvent(st.builder), build_basis(mol, mev.aux_basis, T); mev.frozen, c = _pt2_scales(method), ev.nworkers, ev.memory_limit_bytes)
     _remember(ev, mol, r.path, scf, store)
     mev.correlation_energy = r.correlation_energy
     mev.dropped = r.dropped
@@ -189,19 +202,38 @@ _response_workers(::Any, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
 # The kernel workspace of the response of `spins` densities on the grid and the functional of the run, for one density at a time, and the bytes left of
 # the limit. The right-hand side, the response, the energy-weighted density and the traced gradient read one kernel, kept at the grid points when `reserve` bytes stay free.
 _response_kernel(::Nothing, bs, mol, nworkers::Int, memory_limit_bytes::Int, spins::Int, reserve::Integer) = nothing, memory_limit_bytes
-function _response_kernel(t::XCTerm, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int, spins::Int, reserve::Integer) where {T}
-    grid = t.ws.job.grid
+function _response_kernel(t::XCTerm, bs::BasisSet, mol::Molecule, nworkers::Int, memory_limit_bytes::Int, spins::Int, reserve::Integer)
+    keep, left = _kernel_memory(t.ws, bs, mol, nworkers, memory_limit_bytes, spins, reserve)
+    return _traced_kernel(t.ws, bs, mol, nworkers, keep), left
+end
+# For a Kohn–Sham word the slots of the double hybrids alone can hold a workspace: no other functional has a PT2 term, so none of their
+# second-order kernels is compiled for it.
+function _response_kernel(t::XCSumTerm{T}, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int, spins::Int, reserve::Integer) where {T}
+    _word_fractions(t.which)
+    keep, left = SCF._on_slot(ws -> _kernel_memory(ws, bs, mol, nworkers, memory_limit_bytes, spins, reserve), t.slots, t.which, 1)
+    return XCSecondSum{T}(t.which, _pt2_slots(t.slots, KOHN_SHAM_WORDS, bs, mol, nworkers, keep)), left
+end
+
+# The spins whose kernel is kept, `spins` or 0, and the bytes left of the limit.
+function _kernel_memory(ws::XCWorkspace, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int, spins::Int, reserve::Integer) where {T}
+    grid = ws.job.grid
     need = xc_second_bytes(T, bs.nao, length(mol.atoms), grid.max_batch; nworkers, nmax = 1)
     _check_bytes("the exchange-correlation kernel of the orbital response", need, memory_limit_bytes)
     left = memory_limit_bytes - Int(need)
-    table = _kernel_rows(t.ws.family, spins) * sizeof(grid.weights)
-    fits = table <= left - reserve
-    xc = XCSecondWorkspace(XCSpec(t.ws.name, t.ws.job.f, t.ws.family), grid, bs, mol, Val(:gradient); nworkers, nmax = 1, keep = fits ? spins : 0)
-    return xc, fits ? left - table : left
+    table = _kernel_rows(ws.family, spins) * sizeof(grid.weights)
+    return table <= left - reserve ? (spins, left - table) : (0, left)
 end
 
-_response_kernel(::XCSumTerm, bs, mol, ::Int, ::Int, ::Int, ::Integer) =
-    throw(ArgumentError("correlation: the gradient on Kohn–Sham orbitals takes a KohnSham method, which holds its functional, not a KohnShamWord"))
+_traced_kernel(ws::XCWorkspace, bs, mol, nworkers::Int, keep::Int) =
+    XCSecondWorkspace(XCSpec(ws.name, ws.job.f, ws.family), ws.job.grid, bs, mol, Val(:gradient); nworkers, nmax = 1, keep)
+
+_pt2_slots(::Tuple{}, ::Tuple{}, bs, mol, nworkers::Int, keep::Int) = ()
+_pt2_slots(slots::Tuple, words::Tuple, bs, mol, nworkers::Int, keep::Int) =
+    (_pt2_slot(first(slots), first(words), bs, mol, nworkers, keep), _pt2_slots(Base.tail(slots), Base.tail(words), bs, mol, nworkers, keep)...)
+_pt2_slot(::Vector, ::Val, bs, mol, nworkers::Int, keep::Int) = ()
+for word in filter(v -> !all(iszero, pt2(resolve_functional(v))), KOHN_SHAM_WORDS)
+    @eval _pt2_slot(here::Vector, ::$(typeof(word)), bs, mol, nworkers::Int, keep::Int) = [_traced_kernel(ws, bs, mol, nworkers, keep) for ws in here]
+end
 
 function Gradients.mp2_energy_gradient(
         mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder, aux::BasisSet{T}; frozen::Union{Nothing, FrozenCore} = nothing, c::NTuple{2, Real} = (1, 1),

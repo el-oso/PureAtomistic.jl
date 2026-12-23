@@ -9,7 +9,7 @@ exact, with a frozen core.
 |---|---|---|---|
 | RI-MP2 | `mp2` | `mp2` | restricted, unrestricted |
 | MP2 gradient | `MP2Evaluator` | `mp2` in `gradient_from_input` and `optimize_from_input` | restricted, unrestricted |
-| double-hybrid gradient | `MP2Evaluator` on a `KohnSham` method | none: the jobs of an input file refuse it | restricted, unrestricted |
+| double-hybrid gradient | `MP2Evaluator` on a `KohnSham` or `KohnShamWord` method | `b2plyp`, `dsd-pbep86`, `mpw2plyp` in `gradient_from_input` and `optimize_from_input` | restricted, unrestricted |
 | direct RPA | `drpa` | `rpa` (on PBE0 orbitals) | restricted, unrestricted |
 | BW-s2 | `bws2` | `bws2` | restricted, unrestricted |
 | CCSD, CCSD(T) | `ccsd`, `ccsd_t` | `ccsd`, `ccsd(t)` | restricted |
@@ -275,11 +275,13 @@ Hartree–Fock one:
 - The cross term has `c_x K`, and one term is new: `Σ_σ tr(P²_σ V_xc,σ^x[P⁰])`, the derivative of the exchange-correlation potential at a fixed density, with the motion
   of the grid points and of the Becke weights (`DFT.xc_potential_gradient!`).
 
-`MP2Evaluator(Evaluator(KohnSham(spec, jk; grid), basis); frozen, aux_basis)` returns the energy and the gradient, with the fractions of `spec`, on every J/K path.
+`MP2Evaluator(Evaluator(KohnSham(spec, jk; grid), basis); frozen, aux_basis)` returns the energy and the gradient, with the fractions of `spec`, on every J/K path. In an input file the
+method word does the same, as a `KohnShamWord`, for a force output and for a geometry optimization; the band, transition-state, frequency and dynamics jobs refuse it, as they refuse `mp2`.
 
 `Gradients.mp2_energy_gradient(mol, bs, scf, builder, aux; c)` runs the steps on a converged Kohn–Sham result: the kernel workspace on the run's own grid and functional
 (`XCSecondWorkspace` with `nmax = 1`), the relaxed density, which leaves the new term in the workspace, and the gradient. The kernel and the exact J and K of the response share the
-workers; all of them stop before those of the gradient start.
+workers; all of them stop before those of the gradient start. The arrays of the response and of the relaxed density stand in structs that do not name the Fock builder, so their algebra is compiled once per
+element type and number of spins, and only the J and K products and the kernel once per path and functional.
 
 The equations are those of the MP2 gradient and of the exchange-correlation kernel; the published derivation (F. Neese, T. Schwabe, S. Grimme, J. Chem. Phys. 126, 124115
 (2007), doi:10.1063/1.2712433) was not opened. They are checked by `tr(P² D)` against the PT2 energy in an electric field, by the gradient against three-step central differences of

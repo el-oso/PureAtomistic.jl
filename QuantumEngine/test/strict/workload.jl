@@ -202,7 +202,7 @@ function evaluator_run(m, mol, o)
                     (1, "hf", ""), (2, "uhf", ""), (1, "hf", "density_fitting true\n"), (1, "hf", "density_fitting true\nri_k true\n"),
                     (1, "hf", "ri_k true\n"),
                     (1, "pbe", ""), (2, "pbe0", ""), (1, "tpss", "density_fitting true\n"),
-                    (1, "mp2", ""), (2, "mp2", ""), (1, "mp2", "density_fitting true\n"), (1, "mp2", "density_fitting true\nri_k true\n"), (1, "mp2", "ri_k true\n"), (1, "pbe", "dispersion true\n"),
+                    (1, "mp2", ""), (2, "mp2", ""), (1, "mp2", "density_fitting true\n"), (1, "mp2", "density_fitting true\nri_k true\n"), (1, "mp2", "ri_k true\n"), (1, "pbe", "dispersion true\n"), (1, "b2plyp", ""), (2, "b2plyp", ""), (1, "b2plyp", "density_fitting true\n"),
                 )
                 third = mult == 2 ? "H 0 0 3.0\n" : ""
                 write(inp, "multiplicity $mult\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\n$(third)end\nbasis sto-3g\nmethod $method\n$extra")
@@ -3671,7 +3671,7 @@ function workload_geometry_input()
     Gm = QuantumEngine.Geometry
     mktempdir() do dir
         h2 = joinpath(dir, "h2.inp")
-        for method in ("hf", "pbe\ndispersion true", "mp2")
+        for method in ("hf", "pbe\ndispersion true", "mp2", "b2plyp\ndispersion true")
             write(h2, "multiplicity 1\nfreeze_bond 0 1 1.5\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod $method\n")
             Gm.optimize_from_input(h2; options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
         end
@@ -3700,7 +3700,7 @@ function workload_geometry_input()
             QuantumEngine.Dynamics.md_from_input(h2)
             QuantumEngine.Dynamics.md_from_input(h2; output = joinpath(dir, "md.log"))
         end
-        write(h2, "run md\nmax_steps 3\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod mp2\n")
+        write(h2, "run md\nmax_steps 3\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod b2plyp\n")
         try
             QuantumEngine.Dynamics.md_from_input(h2)
         catch e

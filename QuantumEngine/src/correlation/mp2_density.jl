@@ -260,7 +260,7 @@ with the unrelaxed blocks, a [`ResponseWorkspace`](@ref QuantumEngine.SCF.Respon
 `ctx` built with `deriv_order = 1`. `nworkers` is the number of chunks of the amplitudes, whose workers call BLAS on one thread each when the
 caller sets it so, and `response_workers` that of the exact J and K of the response; both hold their threads until `close`. `close` stops the workers; `ctx`, `builder` and `xc` stay open.
 `xc` is the exchange-correlation kernel of the response of a Kohn–Sham result: an [`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace) of the functional, the grid and the
-basis of the run. With it and `deriv_order = 1` the workspace also holds `ws.v.Gxc`, `Σ_σ tr(P²_σ ∂V_xc,σ/∂X)` (`natom × 3`), which `mp2_relaxed_density!` leaves for the gradient,
+basis of the run, or for a `KohnShamWord` the `XCSecondSum` that holds it. With it and `deriv_order = 1` the workspace also holds `ws.v.Gxc`, `Σ_σ tr(P²_σ ∂V_xc,σ/∂X)` (`natom × 3`), which `mp2_relaxed_density!` leaves for the gradient,
 so that the workers of `xc` can stop before those of the gradient start.
 
 Throws an `ArgumentError` when the arrays need more than `memory_limit_bytes`, naming both numbers, for a frozen count at or above an occupied one, for a
@@ -276,7 +276,7 @@ MP2GradientWorkspace(::SCFResult{RestrictedOpenReference}, builder, ctx::RIConte
 
 function MP2GradientWorkspace(
         scf::SCFResult{R, N, T}, builder, ctx::RIContext{T}, mol::Molecule; frozen::FrozenCore = frozen_core(mol), nworkers::Int = 1,
-        response_workers::Int = 1, memory_limit_bytes::Int = 512_000_000, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing,
+        response_workers::Int = 1, memory_limit_bytes::Int = 512_000_000, xc::Union{Nothing, XCSecondWorkspace{T}, XCSecondSum{T}} = nothing,
     ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
     no, nv = _mp2_orbitals(scf, frozen)
     n = ctx.eng.basis.nao
@@ -468,6 +468,7 @@ end
 
 # `Σ_σ tr(P²_σ ∂V_xc,σ[P]/∂X)` at the densities `P` of the run, added to `G`; nothing for Hartree–Fock.
 _xc_potential_term!(G::Matrix, ::Nothing, P, P2) = G
+_xc_potential_term!(G::Matrix, xc::XCSecondSum, P, P2) = SCF._on_slot(w -> _xc_potential_term!(G, w, P, P2), xc)
 _xc_potential_term!(G::Matrix{T}, xc::XCSecondWorkspace{T}, P::NTuple{1, Matrix{T}}, P2::NTuple{1, Matrix{T}}) where {T} =
     xc_potential_gradient!(G, xc, P[1], P2[1])
 _xc_potential_term!(G::Matrix{T}, xc::XCSecondWorkspace{T}, P::NTuple{2, Matrix{T}}, P2::NTuple{2, Matrix{T}}) where {T} =

@@ -170,6 +170,7 @@ end
 end
 
 @testitem "embedding input: oniom" tags = [:checks] setup = [EmbeddingInputs] begin
+    using QuantumEngine.Correlation: MP2Evaluator
     using QuantumEngine.Embedding: oniom_from_input, oniom_optimize_from_input, ONIOMPartition, ONIOMEvaluator, model_molecule
     using QuantumEngine.Dispersion: dispersion_energy, d3_parameters
     using QuantumEngine.Geometry: OptimizationResult
@@ -191,6 +192,14 @@ end
         write(path, replace(METHANOL, "model_atoms 1 2\n" => "model_atoms 1 2\nmodel_charge 1\nmodel_multiplicity 2\n"))
         cation = ONIOMEvaluator(ev.high, ev.low_model, ev.low_real, ONIOMPartition(mol, [2, 3]; charge = 1, multiplicity = 2))
         @test abs(oniom_from_input(path).energy - cation(mol)[1]) <= 6.0e-9
+        # An optimization with an MP2 layer: the evaluator of the input against that of the library at the final geometry.
+        write(path, "run_mode opt\n" * replace(METHANOL, "high pbe0" => "high mp2"))
+        mp2 = oniom_optimize_from_input(path)
+        mp2_layers = ONIOMEvaluator(MP2Evaluator(low()), low(), low(), ONIOMPartition(mol, [2, 3]))
+        final = Molecule([Atom(a.symbol, mp2.geometry[:, k]) for (k, a) in enumerate(mol.atoms)])
+        println("embedding input: optimization with an MP2 layer, $(mp2.steps) steps, input − library $(mp2.energy - mp2_layers(final)[1])")
+        @test mp2.converged
+        @test abs(mp2.energy - mp2_layers(final)[1]) <= 6.0e-9
         write(path, "run_mode opt\nguess gwh\ndispersion true\n" * replace(METHANOL, "low hf" => "low uhf"))
         res = oniom_optimize_from_input(path)
         println("embedding input: optimization, $(res.steps) steps, E = $(res.energy)")
