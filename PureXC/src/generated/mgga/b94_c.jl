@@ -30,7 +30,7 @@ end
     n_s = _s.n
     sigma_s = _s.sigma
     tau_s = _s.tau
-    _R_s_ = n_s / _component_channel(_c.br89_1_x, _s)
+    _R_s_ = _component_over_channel(n_s, _c.br89_1_x, _s)
     R_s = _rm1_2 * _R_s_
     _v4 = _math_through(
         @inline(

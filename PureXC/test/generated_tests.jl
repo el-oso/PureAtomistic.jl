@@ -191,6 +191,25 @@ end
     end
 end
 
+# One channel empty, σ = 0, the other of density 1. The formula divides the density of a channel by its exchange energy; the
+# empty channel adds zero. The energy and the derivatives of the occupied channel are the limits of a vanishing density;
+# `vrho[2]` has no finite limit, and its value is that of Libxc 7.0.0, as all numbers here.
+@testitem "generated b88_c and b94_c: one spin channel empty" tags = [:generated] begin
+    c = cbrt(6 * π^2)^2
+    ρ, σ, l, τ = (1.0, 0.0), (0.0, 0.0, 0.0), (0.1 * c, 0.0), (0.3 * c, 0.0)
+    for (name, x, e, vrho) in (
+            (:b88_c, (ρ, σ, τ), -0.019992916012698585, (0.011713740281222495, -0.012716114459544571)),
+            (:b94_c, (ρ, σ, l, τ), -0.014230683887204809, (0.021475187324866783, -0.01329011590686577)),
+        )
+        f = math_functional(Val(name))
+        a, b = xc_derivatives(f, Val(2), x...), xc_derivatives(f, Val(2), map(reverse, x)...)
+        @test a.e ≈ e rtol = 1.0e-10
+        @test all(isapprox.(a.vrho, vrho; rtol = 1.0e-10))
+        @test b.e == a.e && b.vrho == reverse(a.vrho)
+        @test all(v -> all(isfinite, v), a)
+    end
+end
+
 # The two math files with a hand-written counterpart in every order.
 @testitem "generated slater_x and pbe_x against the hand kernels" tags = [:generated] setup = [GeneratedSupport] begin
     using .GeneratedSupport: POINTS, distance

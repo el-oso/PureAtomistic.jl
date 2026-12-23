@@ -555,6 +555,8 @@ end
 # The energy per volume of the component c in the gas that holds the channel s alone, zero for a cut channel. There
 # is no method for a hand-written GGA or meta-GGA: it would raise the empty channel to n_thr, so that ζ is not 1.
 @inline _component_channel(c, s::MathChannel) = _math_uncut(_component_single(c, s), s.cut)
+# x/e_σ with that energy: zero where the channel is cut, whose energy is zero.
+@inline _component_over_channel(x, c, s::MathChannel) = _math_uncut(x / _component_single(c, s), s.cut)
 @inline _component_single(c::PW92Correlation, s::MathChannel) = _ueg_same(c, s.n)
 @inline _component_single(c::_ZetaLDA, s::MathChannel) = _component_energy(c, _math_single(c.thresholds, nothing, MathChannel(s.n, nothing, nothing, nothing, s.cut)))
 @inline _component_single(c::AbstractLDA, s::MathChannel) = _energy_density(c, (s.n, zero(s.n)))

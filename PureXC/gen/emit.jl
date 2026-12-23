@@ -205,6 +205,10 @@ function node_text(e::Emitter, i::Int)::Text
         return product_text(a, ref(e, n.args[2]))
     elseif op === :div
         a = ref(e, n.args[1])
+        d = g.nodes[n.args[2]]
+        if d.op === :channel && isempty(d.args) && !haskey(e.names, n.args[2])
+            return component_text(e, d, a)
+        end
         return quotient_text(a, ref(e, n.args[2]))
     elseif op === :pow
         return power_text(e, i)
@@ -235,7 +239,8 @@ function node_text(e::Emitter, i::Int)::Text
     return component_text(e, n)
 end
 
-function component_text(e::Emitter, n::Node)::Text
+# The value of the component node n; `over` divided by it where that text is given, for the energy of a channel.
+function component_text(e::Emitter, n::Node, over::Union{Text, Nothing} = nothing)::Text
     if n.op === :channel && !isempty(n.args)
         use!(e, :_s)
         return call_text("_component_channel_of", ["_s", ref(e, n.args[1]).s])
@@ -245,6 +250,7 @@ function component_text(e::Emitter, n::Node)::Text
     c = concat("_c.", n.name)
     if n.op === :channel
         use!(e, :_s)
+        isnothing(over) || return call_text("_component_over_channel", [over.s, c, "_s"])
         return call_text("_component_channel", [c, "_s"])
     elseif n.op === :same
         return call_text("_component_same", [c, ref(e, n.args[1]).s])
