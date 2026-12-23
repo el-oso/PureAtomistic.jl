@@ -325,6 +325,7 @@ end
     using TOML
     cd(mktempdir()) do
         function process(words)
+            local code, out, err # Three calls run side by side, and the block below has variables of the same names.
             cmd = `$(Base.julia_cmd()) --code-coverage=none --startup-file=no --project=$(Base.active_project()) -m QuantumEngine.CLI $words`
             cmd = addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
             out, err = IOBuffer(), IOBuffer()
