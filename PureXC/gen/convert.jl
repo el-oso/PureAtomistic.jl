@@ -449,6 +449,7 @@ module ConvertMath
     end
 
     function general_power!(g::Graph, x::Int, b::Int)::Int
+        is_exact(g, x, 1) && return x
         nb = g.nodes[b]
         is_number(g, b) && nb.q > 0 && return power!(g, x, nb.p, nb.q)
         is_number(g, x) && is_number(g, b) && g.values[x] > 0 && return number!(g, g.values[x]^g.values[b])

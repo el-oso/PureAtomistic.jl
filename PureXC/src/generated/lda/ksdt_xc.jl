@@ -95,50 +95,32 @@ end
 
 @inline function _math_total(_f::MathLDA{:ksdt_xc}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
-    (; _c10, _c11, _c12, _c13, _c15, _c8, _c9, a0, a2, a3, a4, aexch, g0, h2, h4, l0) = _math_constants(Val(:ksdt_xc), _R)
-    (; _q1, _q10, _q11, _q12, _q2, _q3, _q4, _q5, _q6, _q7, _q8, _q9, bF, bFd, bP, bPd, cF1, cF2, cP1, cP2, dF, dFd, dP, dPd, eF, eFd, eP, ePd) = _f.params
+    (; _c11, _c8, _c9, a0, a2, a3, a4, aexch, h2, h4) = _math_constants(Val(:ksdt_xc), _R)
+    (; _q1, _q2, _q3, _q4, _q5, bP, bPd, cP1, cP2, dP, dPd, eP, ePd) = _f.params
     _n = _p.n
-    _v15 = _math_through(
+    _v8 = _math_through(
         @inline(
             function (_u1)
                 local _v2 = _math_rpow(_u1, Val(2), Val(3))
                 local _v3 = _math_tanh(_q1 * _v2)
                 local _thP_ = _math_rpow(_u1, Val(-2), Val(3))
                 local thP = _q2 * _thP_
-                local _v4 = _math_rpow(_u1, Val(-4), Val(3))
-                local _v5 = _q3 * _v4
-                local _aP_ = _v3 * _math_poly(thP, (a0, 0, a2, a3, a4)) / _math_poly(_v5, (1, h2, h4))
+                local _v4 = _q3 * _math_rpow(_u1, Val(-4), Val(3))
+                local _aP_ = _v3 * _math_poly(thP, (a0, 0, a2, a3, a4)) / _math_poly(_v4, (1, h2, h4))
                 local aP = aexch * _aP_
-                local _v6 = fast_cbrt(_u1)
-                local _v7 = _math_tanh(_q4 * _v6)
-                local BP = _v7 * _math_poly(_v5, bP) / _math_poly(_v5, bPd)
-                local _v8 = _math_rpow(_u1, Val(-1), Val(6))
-                local EP = _v3 * _math_poly(_v5, eP) / _math_poly(_v5, ePd)
+                local _v5 = _math_tanh(_q4 * fast_cbrt(_u1))
+                local BP = _v5 * _math_poly(_v4, bP) / _math_poly(_v4, bPd)
+                local _v6 = _math_rpow(_u1, Val(-1), Val(6))
+                local EP = _v3 * _math_poly(_v4, eP) / _math_poly(_v4, ePd)
                 local CP = (cP1 + cP2 * _math_exp(_q5 * _v2)) * EP
-                local _v9 = fast_invcbrt(_u1)
-                local DP = _v7 * _math_poly(_v5, dP) / _math_poly(_v5, dPd)
-                local _fP_ = (aP + _c8 * (BP * _v8) + _c9 * (CP * _v9)) / (_v9 * (1 + _c8 * (DP * _v8) + _c9 * (EP * _v9)))
-                local fP = _c11 * _fP_
-                local _v10 = _math_tanh(_q6 * _v2)
-                local thF = _q7 * _thP_
-                local _v11 = _q8 * _v4
-                local _aF_ = _v10 * _math_poly(thF, (a0, 0, a2, a3, a4)) / _math_poly(_v11, (1, h2, h4))
-                local _v12 = _math_tanh(_q9 * _v6)
-                local BF = _v12 * _math_poly(_v11, bF) / _math_poly(_v11, bFd)
-                local EF = _v10 * _math_poly(_v11, eF) / _math_poly(_v11, eFd)
-                local CF = (cF1 + cF2 * _math_exp(_q10 * _v2)) * EF
-                local DF = _v12 * _math_poly(_v11, dF) / _math_poly(_v11, dFd)
-                local _fF_ = (_c10 * _aF_ + _c8 * (BF * _v8) + _c9 * (CF * _v9)) / (_v9 * (1 + _c8 * (DF * _v8) + _c9 * (EF * _v9)))
-                local fF = _c11 * _fF_
-                local _v13 = ((g0 - _c12 * _v9) / (1 + _c13 * _v9)) * _math_exp(_q11 * (_thP_ * (l0 + _q12 * _math_rpow(_u1, Val(-5), Val(6)))))
-                local expo = 2 - _v13
-                local _v14 = _math_pow(1, expo)
-                local interp = (-2 + (_v14 + _v14)) / (-2 + _math_pow(2, expo))
-                return _u1 * (fP + (fF + _c15 * _fP_) * interp)
+                local _v7 = fast_invcbrt(_u1)
+                local DP = _v5 * _math_poly(_v4, dP) / _math_poly(_v4, dPd)
+                local _fP_ = (aP + _c8 * (BP * _v6) + _c9 * (CP * _v7)) / (_v7 * (1 + _c8 * (DP * _v6) + _c9 * (EP * _v7)))
+                return _u1 * _fP_
             end
         ), _n
     )
-    return _v15
+    return _c11 * _v8
 end
 
 _math_shape(::MathLDA{:ksdt_xc}) = _JointTotal()

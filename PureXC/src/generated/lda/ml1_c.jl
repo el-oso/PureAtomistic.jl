@@ -18,17 +18,17 @@ _math_constants(::Val{:ml1_c}, ::Type{BigFloat}) = (; _r1_4 = big"2.5e-01", _r1_
 @inline function _math_construct(::Val{:ml1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:ml1_c), _R)
-    (; D, b2, b3, b4, b5, b6, fc, q0) = _q
+    (; D, b2, b3, b4, b5, b6, fc) = _q
     _q1 = b2 * (D * fc)
     _q3 = b4 / (D * fc)
     _q2 = b3 / (D * fc)
     _q4 = b5 / (D * fc)
     _q5 = b6 / (D * fc)^2
-    _q6 = b2 * (_r1_2 * (D * (fc * (1^q0 + 1^q0))))
-    _q8 = b4 / (_r1_2 * (D * (fc * (1^q0 + 1^q0))))
-    _q7 = b3 / (_r1_2 * (D * (fc * (1^q0 + 1^q0))))
-    _q9 = b5 / (_r1_2 * (D * (fc * (1^q0 + 1^q0))))
-    _q10 = b6 / (_r1_2 * (D * (fc * (1^q0 + 1^q0))))^2
+    _q6 = b2 * (_r1_2 * (D * (2 * fc)))
+    _q8 = b4 / (_r1_2 * (D * (2 * fc)))
+    _q7 = b3 / (_r1_2 * (D * (2 * fc)))
+    _q9 = b5 / (_r1_2 * (D * (2 * fc)))
+    _q10 = b6 / (_r1_2 * (D * (2 * fc)))^2
     return MathLDA{:ml1_c, _T, _P}((; _q..., _q1, _q3, _q2, _q4, _q5, _q6, _q8, _q7, _q9, _q10), (;), _math_thresholds(_T))
 end
 
