@@ -245,6 +245,8 @@ Task 5: complete (2026-12-22, `7fa62e728`). First calls on the Mac: energy 41.9 
 
 Task 6: complete (2026-12-22). Ten cells timed at `e58ffdc70`, no guard failure, the smallest speed-up 37 (`oniom_total` at 4 threads). Last source commit `e58ffdc70`: CI run 51157774403 and Documentation run 51157773828 green on it, runic clean on `QuantumEngine/`. All 15 mutation entries the step adds are killed. The review against spec 14 found stale numbers of the copper chloride ion and gaps in the text on solvents and a U in counterpoise, corrected in `920678e44`. Open: no item runs counterpoise in a field or with a U, or ONIOM with charges, a field or a U.
 
+Open (2026-12-23): the item `"StrictMode policy holds in QuantumEngine"` reports `:noalloc` (SM0002) on `step!`, `_step!`, `_evaluate!` and `_line_search!` of `RICOptimizer` over `Embedding._Recorded{ONIOMEvaluator{…}}`. The rule of `test/strict/check.jl` that skips optimizers over a `Gradients.Evaluator` does not match `_LayerEvaluator`. Whether that rule is widened is a decision of the user; until then the item stays red.
+
 **Files:** `test/embedding_oracle_tests.jl`, `test/oracle/tolerances.toml`, `bench/oracle_gate.jl`, `docs/src/{embedding,parity}.md`.
 
 - [x] **Step 1: Parity items** (`:checks`). (`daf4976bb`: the counterpoise energies within 5e-13 Ha of the capture. The ONIOM energy differs by 4.0e-5 Ha, above the sum of the rows; the oracle's screening of the AO gradients explains it, and the item compares the energy with the same screening, 3.5e-8 Ha, within 1.02e-7.)
