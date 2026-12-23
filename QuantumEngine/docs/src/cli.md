@@ -20,7 +20,7 @@ the checkout, which has to stay where it is; after a change of that code the nex
 program. Apps are an experimental feature of Pkg. Installed this way with Julia 1.13.5 and tried from another folder on `h2.inp`: Linux on x86-64 and macOS on
 Apple silicon.
 
-The entry is compiled with every run mode when the package is installed, so a command starts at once. An installation needs 8.6 GiB of free memory on
+The entry is compiled with every run mode when the package is installed, so a command compiles none of it again. An installation needs 8.6 GiB of free memory on
 Linux and 10.0 GiB on macOS. Measured on one Linux host (each command in a fresh process):
 
 | | installation | image | peak memory | `version` | energy of H₂ |
@@ -29,6 +29,25 @@ Linux and 10.0 GiB on macOS. Measured on one Linux host (each command in a fresh
 | without the compiled entry | 239 s | 179 MB | 5.8 GiB | 236 s | 235 s |
 
 On an Apple M6 the installation takes 88 s and the image 431 MB.
+
+## Start and first calculation
+
+Whole commands of the installed app on H₂ in STO-3G with Julia 1.13.5: the median of 7 new processes after an untimed one, on a Linux x86-64 host (AMD Ryzen 9
+5900X) with a fixed clock of 3.7 GHz and no other job. The first two rows are no commands: Julia with an empty program, and Julia with `using QuantumEngine`.
+
+| | one thread | `--threads=auto` (24) | peak memory, one thread | limit |
+|:--|--:|--:|--:|--:|
+| Julia alone | 0.12 s | 0.13 s | 164 MB | |
+| Julia and the package | 1.61 s | 1.58 s | 525 MB | |
+| `version` | 1.62 s | 1.56 s | 525 MB | 2.0 s |
+| energy, Hartree–Fock | 1.62 s | 1.58 s | 535 MB | 2.0 s |
+| energy, PBE | 1.63 s | 1.63 s | 543 MB | 2.0 s |
+| `run opt` | 1.61 s | 1.60 s | 538 MB | |
+| `run freq` | 1.62 s | 1.58 s | 550 MB | |
+| `aimext` | 1.94 s | 1.67 s | 554 MB | |
+
+Loading the package is 1.5 s of every command. One compilation of the package on this host takes 227 s, with a limit of 5 minutes, a peak memory of 8.3 GiB and an
+image of 479 MB. `bench/cli_latency.jl` measures all of these; its records with every sample are `bench/results/cli_latency_*.json`.
 
 ## Threads and memory
 
