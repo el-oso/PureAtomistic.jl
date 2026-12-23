@@ -126,7 +126,21 @@ and their code stays as it is. The only shared function that is edited is the na
 
 A file with `spin_potential` or `potential` gives a `MathPotential`, which is no `AbstractFunctional` and is evaluated
 by `xc_potential` at order 0 only. `root` is solved in plain numbers inside its bracket. K Newton steps on the series
-with the slope at the value then give K correct orders, with no derivative written by hand. `integral` is a
+with the slope at the value then give K correct orders, with no derivative written by hand. A hint may write
+`root(v, lo, hi, expr, start, k64, k32)`: the zero is then taken from the start value by k64 Newton steps in Float64 and
+k32 in Float32, without a bracket and without a branch, so that the loop over points can vectorize; the bracket still
+defines the zero for the comparison in 256 bits. The start and the step counts of each such hint are proved over the
+whole range of the arguments in `test/math_newton_tests.jl`. A start is written with `number(x)`, the value of x without
+its derivatives, since only its value enters. `gg99_x` solves τ³ − 3aτ − 1 = 0, a = k^(2/3)x²/3, the equation of its
+math file for τ = w²/k^(2/3), where x²w² = 3aτ and 1 + x²w² = τ³. The unknown of the hint is τ/√(1 + 3a), whose cubic
+has coefficients in [0, 1] for every a, where τ(τ² − 3a) overflows for large a; from min((1 + a)/√(1 + 3a), 1), which
+is above the zero, the steps descend to it. Its dilogarithm is the series
+Li₂(−q) = Σ Bₙ(−L)ⁿ⁺¹/((n + 1)n!) in L = ln(1 + q) with the Bernoulli numbers Bₙ (B₁ = −1/2), from
+Li₂(x) = ∫₀ᵘ s/(eˢ − 1) ds with u = −ln(1 − x), cut after n = 14, where L ≤ 0.48 leaves less than 1e-18 of g. The equations of the exchange hole
+(`br89_x`, `bj06_x`, `mbr_x`, `mbrxh_bg_x`, and in e = 1 + v `mbrxc_bg_x` and `mggac_x`) and Lambert's W of `am05_x`
+start from closed forms that have the limits of the zero at both ends of the argument. In e the power e^(5/3) is
+written e·e^(2/3): formed as e²·e^(−1/3) it rounds to 0 for e below √floatmin, and the steps then leave the zero.
+`prhg07_2d_x` and `prhg07_prp10_2d_x` keep the bracket. `integral` is a
 trapezoidal rule after a doubly exponential substitution, with a fixed number of points per precision.
 
 ## Hints

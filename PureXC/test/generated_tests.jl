@@ -113,7 +113,7 @@ end
 
     # Arrays, one point at a time.
     ρ, σ, l, τ = [0.3, 0.02], [0.1, 0.001], [0.05, -0.01], [0.3, 0.01]
-    for (f, x) in ((f, (ρ,)), (math_functional(Val(:gea2_k)), (ρ, σ, l, τ)))
+    for (f, x) in ((f, (ρ,)), (math_functional(Val(:prhg07_2d_x)), (ρ, σ, l, τ)))
         out = xc_outputs(f, Val(1), x...)
         @test xc_evaluate!(out, f, Val(1), x...) === out
         for j in eachindex(ρ)

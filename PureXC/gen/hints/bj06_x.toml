@@ -1,4 +1,6 @@
 [spin]
+ybr_s = "number(3 * curv_s / (2 * cbrt(pi)^2))"
+b_s = "root(v, 0, inf, curv_s * v * exp(-2 * v / 3) - 2 * cbrt(pi)^2 * (v - 2) / 3, ifelse(ybr_s < 0, 2 * (1 - brb * min(ybr_s, 0)) / (1 - (brb + brs) * min(ybr_s, 0) + brb * min(ybr_s, 0)^2), 2 + 3 * log1p(4 * brs * max(ybr_s, 0) / 3) / 2), 5, 3)"
 avg_s = "-expm1(-b_s) / b_s"
 hole_s = "-2 * cbrt(pi * n_s) * exp(b_s / 3) * (avg_s - exp(-b_s) / 2)"
 
@@ -6,3 +8,7 @@ hole_s = "-2 * cbrt(pi * n_s) * exp(b_s / 3) * (avg_s - exp(-b_s) / 2)"
 variable = "b_s"
 switch = "1//2"
 series = "poly(b_s, 1, -1//2, 1//6, -1//24, 1//120, -1//720, 1//5040, -1//40320, 1//362880, -1//3628800, 1//39916800, -1//479001600, 1//6227020800, -1//87178291200, 1//1307674368000, -1//20922789888000, 1//355687428096000, -1//6402373705728000)"
+
+[constants]
+brs = "exp(-4//3)"
+brb = "3 * (1 - brs) / 4"

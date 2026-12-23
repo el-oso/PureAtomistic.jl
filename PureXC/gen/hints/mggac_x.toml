@@ -1,4 +1,9 @@
 [define]
+pmg = "number(P)"
+tmg = "-min(pmg, 0)"
+dmg = "1 + ma * tmg * ((1 + mb * tmg) / (1 + md * tmg))"
+lmg = "3 + 3 * log1p(8 * msig * max(pmg, 0) / 15) / 2"
+w = "root(ev, 0, 5 + 2 * max(P, 0), ev * ev^(2//3) * exp(-2 * (ev - 1) / 3) * P - (ev - 4), ifelse(pmg < 0, 4 * dmg^(-3//5), 1 + lmg + log((1 + lmg) / 4) - mk * (1 - 3 / lmg)^2), 4, 3) - 1"
 avg = "-expm1(-w) / w"
 hole = "8 * avg - (w + 5) * exp(-w)"
 
@@ -6,3 +11,11 @@ hole = "8 * avg - (w + 5) * exp(-w)"
 variable = "w"
 switch = "1//2"
 series = "poly(w, 1, -1//2, 1//6, -1//24, 1//120, -1//720, 1//5040, -1//40320, 1//362880, -1//3628800, 1//39916800, -1//479001600, 1//6227020800, -1//87178291200, 1//1307674368000, -1//20922789888000, 1//355687428096000, -1//6402373705728000)"
+
+[constants]
+msig = "cbrt(4)^5 * exp(-2)"
+ma = "5 * msig / 12"
+mc = "cbrt(4)^2 * exp(2//3)"
+md = "27//100"
+mb = "md * mc / ma"
+mk = "3 + 3 * log(8 * msig / 15) / 2 - log(4)"

@@ -1,2 +1,5 @@
 [define]
-xi = "s * cbrt(3//32) * exp(-2 * lambertw(s^(3//2) / (2 * sqrt(6))) / 3)"
+qw = "s^(3//2) / (2 * sqrt(6))"
+lqw = "log1p(number(qw))"
+lw = "root(v, 0, inf, v - qw * exp(-v), lqw - log1p(lqw) * lqw / (1 + lqw), 4, 3)"
+xi = "s * cbrt(3//32) * exp(-2 * lw / 3)"
