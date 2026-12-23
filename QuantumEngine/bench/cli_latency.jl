@@ -20,6 +20,7 @@ using TOML
 const SAMPLES = 7
 const H2 = "geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
 const H2_DIMER = "geometry angstrom\nH 0 0 0\nH 0 0 0.74\nH 0 0 3\nH 0 0 3.74\nend\n"
+const WATER = "geometry angstrom\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\nend\n"
 input(mode, geometry = H2; method = "rhf", more = "") = "run $mode\nbasis sto-3g\nmethod $method\n$more$geometry"
 captured_input(case) = TOML.parsefile(joinpath(PROJECT_DIR, "test", "oracle", "references.toml"))["case"][case]["input"]
 
@@ -41,7 +42,7 @@ const MODES = [
     ("spectroscopy", ["run", "a.inp"], input("spectroscopy"; more = "tddft_states 1\n")),
     ("counterpoise", ["run", "a.inp"], input("bsse", H2_DIMER; more = "fragments 0,1;2,3\n")),
     ("oniom_energy", ["run", "a.inp"], input("sp", H2_DIMER; more = "oniom\nhigh pbe\nlow rhf\nmodel_atoms 0 1\nend\n")),
-    ("oniom_optimization", ["run", "a.inp"], input("opt", H2_DIMER; more = "oniom\nhigh pbe\nlow rhf\nmodel_atoms 0 1\nend\n")),
+    ("oniom_optimization", ["run", "a.inp"], input("opt", WATER; more = "oniom\nhigh pbe\nlow rhf\nmodel_atoms 0 1\nend\n")),
     ("transition_state", ["run", "a.inp"], captured_input("h3_ts_sto3g")),
     ("band", ["run", "a.inp"], captured_input("h3_neb_sto3g")),
     ("reaction_path", ["run", "a.inp"], captured_input("h3_irc_sto3g") * "\nirc_max_points 2\n"),
