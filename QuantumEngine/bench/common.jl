@@ -124,3 +124,23 @@ function eri_sweep!(bufs, quartets, ws, eng)
     end
     return nothing
 end
+
+"""
+    alkane(n) -> Molecule
+
+The all-trans alkane of `n` carbons: C–C 1.53 Å and C–H 1.09 Å, tetrahedral angles.
+"""
+function alkane(n::Int)
+    Å = QuantumEngine.Units.ANGSTROM_TO_BOHR
+    a, b = 1.53 * sind(54.75), 1.53 * cosd(54.75)
+    atoms = QuantumEngine.System.Atom{Float64}[]
+    for k in 1:n
+        s = iseven(k) ? 1 : -1
+        x = Å * [a * k, s * b / 2, 0.0]
+        push!(atoms, Atom("C", x))
+        push!(atoms, Atom("H", x + Å * [0, s * 0.63, 0.89]), Atom("H", x + Å * [0, s * 0.63, -0.89]))
+        k == 1 && push!(atoms, Atom("H", x + Å * [-0.89, -s * 0.63, 0]))
+        k == n && push!(atoms, Atom("H", x + Å * [0.89, -s * 0.63, 0]))
+    end
+    return Molecule(atoms)
+end

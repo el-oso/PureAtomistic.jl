@@ -1,195 +1,300 @@
-# The exchange-correlation energy and potential on a device against the CPU path at 4 threads.
+# The kernels and whole SCF runs of a device against the CPU path of the same host.
 #
-#   GPU_BACKEND=AMDGPU julia -t 14 --project=QuantumEngine/bench/gpu/amdgpu QuantumEngine/bench/gpu_gate.jl \
-#       [--cells benzene:2048+4096+8192+16384,tetraglycine:4096+8192+16384] [--method pbe] [--grid-level 1] [--rounds 7]
-#       [--reps 3] [--parts-rounds 7] [--precision Float64] [--name gpu_gate_amdgpu]
+#   julia -t 4 --project=QuantumEngine/bench QuantumEngine/bench/gpu_gate.jl prepare --densities DIR [--cells LIST]
+#   julia -t 8 --project=QuantumEngine/bench QuantumEngine/bench/gpu_gate.jl cpu --densities DIR --workers 8 [--cells LIST]
+#   GPU_BACKEND=AMDGPU julia -t 14 --project=QuantumEngine/bench/gpu/amdgpu QuantumEngine/bench/gpu_gate.jl device --densities DIR
+#       [--cells LIST]
 #
-# GPU_BACKEND is Metal, CUDA or AMDGPU. A cell is a case of `bench/oracle_cases` in 6-31G and the block sizes, in points, that
-# the device is timed with. Input: the density of the converged Kohn-Sham SCF of the same method and grid on the CPU, untimed.
+# `prepare` converges the density of every cell on the CPU and writes it to DIR as a checkpoint, unless a checkpoint of the same
+# molecule and basis is there. `cpu` times the CPU path alone. `device` times the CPU path at 4 workers and the device in one warm
+# process; the order of the arms rotates from round to round. BLAS has as many threads as workers for `ri_j` and `ri_k` and one for
+# `vxc_rks` and `density_grid`. GPU_BACKEND is Metal, CUDA or AMDGPU.
 #
-# One process holds every arm of a cell: the CPU path and one device per block size, all with the same 4 workers, one BLAS
-# thread. The order of the arms rotates from round to round. Each device keeps a waiting thread besides the workers, so Julia
-# needs 4 threads and one per block size and more for the parts; at most 4 compute at a time.
+# Further options: [--rounds 7] [--reps 3] [--precision Float64] [--device-limit 8000000000]
+# [--blas 1+WORKERS] [--device-blas default] [--name NAME]. The result goes to `bench/results/<NAME>_<date>.json`, so two jobs of one day
+# need two names. LIST has cells separated by commas:
 #
-# A row gives the median of the per-call times (Chairmarks), every sample, the speed-up of the device over the CPU path and the
-# differences of the energy and the potential. The parts of a device evaluation are timed by themselves, each over all blocks
-# and synchronized once at its end, with one hand-off to the device task, so their sum is not exactly the whole. The row holds the device
-# memory in use after the runs of its cell, with a device of every block size alive, and the peak resident memory of the process so far.
+#   vxc_rks/CASE/LEVEL[/POINTS+POINTS]   energy and potential of PBE on the grid of that level, 6-31G, with those block sizes
+#   ri_j/CASE, ri_k/CASE                 fitted J and K of the density and the occupied orbitals, 6-31G with def2-universal-jkfit
+#   density_grid/CASE/BASIS/BOHR         the density on the cube grid of that spacing
+#   scf_dft/CASE/hybrid                  PBE with packed J and K, the exchange-correlation term on the device
+#   scf_dft/CASE/gpu                     PBE with a fitted J, on the device like the exchange-correlation term (PBE forms no K)
+#   scf_dft/CASE/jsplit                  B3LYP with fitted J and K on the device, and with J on the CPU and K on the device
+#
+# CASE is a geometry of `bench/oracle_cases` or the alkane `C<n>H<2n+2>` (`alkane`). The density of a kernel cell is that of PBE on the
+# grid of level 1 with a fitted J, whatever the level of the cell. The `scf_dft` cells read no density and need `SCF.OnDevice`.
+# `--blas` has the BLAS threads of their CPU arms, of which the faster one is the reference, and `--device-blas` those of their device
+# arms, by default the number that Julia starts with.
+#
+# A row holds the median of the per-call times (Chairmarks), every sample, the speed-up of the device over the CPU path, the mean number
+# of CPUs that each arm kept busy, the largest difference of the result, the device memory in use and the peak resident memory of the
+# process so far. Every device keeps a waiting thread besides the workers, so Julia needs 4 threads and one per block size; at most 4
+# compute at a time.
 include(joinpath(@__DIR__, "common.jl"))
 
-using QuantumEngine.SCF: run_scf, RestrictedReference, KohnSham, PackedJK, SCFOptions
+using QuantumEngine.SCF: SCF, run_scf, RestrictedReference, KohnSham, PackedJK, RIJ, RIJK, SADGuess, SCFOptions, compatible, read_checkpoint, write_checkpoint
 using QuantumEngine.DFT: DFT, XCWorkspace, build_grid, grid_level_spec, resolve_functional, xc_device, xc_energy_potential!
-using QuantumEngine.Integrals: Integrals, DeviceTask, run_chunks!, run_device!
-using KernelAbstractions: KernelAbstractions
+using QuantumEngine.Integrals: Integrals, RIContext, ri_coulomb!, ri_device, ri_exchange!
+using QuantumEngine.Analysis: cube_grid, evaluate_density
+using QuantumEngine.IO: Logger, Normal
 
-const BACKEND_NAME = get(ENV, "GPU_BACKEND", "")
-BACKEND_NAME in ("Metal", "CUDA", "AMDGPU") || error("bench: GPU_BACKEND must be Metal, CUDA or AMDGPU, got \"$BACKEND_NAME\"")
-@eval using $(Symbol(BACKEND_NAME))
-const VENDOR = getfield(@__MODULE__, Symbol(BACKEND_NAME))
-VENDOR.functional() || error("bench: $BACKEND_NAME is not functional on this machine")
-const BACKEND = BACKEND_NAME == "Metal" ? VENDOR.MetalBackend() : BACKEND_NAME == "CUDA" ? VENDOR.CUDABackend() : VENDOR.ROCBackend()
-device_bytes() = Int(BACKEND_NAME == "Metal" ? VENDOR.device().currentAllocatedSize : VENDOR.used_memory())
-const EXT = Base.get_extension(QuantumEngine, :QuantumEngineGPUExt)
-const WORKERS = 4
+const MODE = isempty(ARGS) ? "" : first(ARGS)
+MODE in ("prepare", "cpu", "device") || error("bench: the first argument is prepare, cpu or device, got \"$MODE\"")
+const WORKERS = MODE == "device" ? 4 : parse(Int, getopt(ARGS, "workers", "4"))
+const PRECISION = getopt(ARGS, "precision", "Float64") == "Float32" ? Float32 : Float64
+const ROUNDS, REPS = parse(Int, getopt(ARGS, "rounds", "7")), parse(Int, getopt(ARGS, "reps", "3"))
+const DEVICE_LIMIT = parse(Int, getopt(ARGS, "device-limit", "8000000000"))
+const HOST_LIMIT = 8 * 10^9
+# The BLAS threads of the arms of a whole SCF. A user who sets nothing gets the number that Julia starts with.
+blas_list(s) = [n == "default" ? BLAS.get_num_threads() : parse(Int, n) for n in split(s, '+')]
+const SCF_BLAS = blas_list(getopt(ARGS, "blas", "1+$WORKERS"))
+const DEVICE_BLAS = blas_list(getopt(ARGS, "device-blas", "default"))
+const DENSITIES = getopt(ARGS, "densities", nothing)
+const CELLS = join(
+    (
+        "vxc_rks/water/1", "vxc_rks/benzene/1", "vxc_rks/benzene/3", "vxc_rks/tetraglycine/1", "vxc_rks/C32H66/1", "ri_j/water", "ri_k/water",
+        "ri_j/benzene", "ri_k/benzene", "ri_j/tetraglycine", "ri_k/tetraglycine", "density_grid/water/6-31g/0.15",
+        "density_grid/benzene/sto-3g/0.3", "density_grid/tetraglycine/6-31g/0.15",
+    ), ',',
+)
 
-# The parts of one evaluation with a closed-shell density and without τ, one phase each. The module is built like `Launch` of the
-# extension: it launches kernels, so it declares `:typestable` alone.
-module DeviceParts
-    using KernelAbstractions: synchronize
-    using LinearAlgebra: mul!
-    using QuantumEngine: QuantumEngine
-    using QuantumEngine.Integrals: Integrals
-    using StrictMode: @strict_policy
+@static if MODE == "device"
+    using KernelAbstractions: KernelAbstractions
+    const BACKEND_NAME = get(ENV, "GPU_BACKEND", "")
+    BACKEND_NAME in ("Metal", "CUDA", "AMDGPU") || error("bench: GPU_BACKEND must be Metal, CUDA or AMDGPU, got \"$BACKEND_NAME\"")
+    @eval using $(Symbol(BACKEND_NAME))
+    const VENDOR = getfield(@__MODULE__, Symbol(BACKEND_NAME))
+    VENDOR.functional() || error("bench: $BACKEND_NAME is not functional on this machine")
+    const BACKEND = BACKEND_NAME == "Metal" ? VENDOR.MetalBackend() : BACKEND_NAME == "CUDA" ? VENDOR.CUDABackend() : VENDOR.ROCBackend()
     const EXT = Base.get_extension(QuantumEngine, :QuantumEngineGPUExt)
-    using .EXT: DeviceXC, Launch, _rows
-
-    const PARTS = ("hand-off", "orbitals, one of two passes", "gather", "first product", "densities", "B", "second product", "scatter", "clear and copies")
-
-    struct Parts{D <: DeviceXC}
-        dev::D
-    end
-
-    function Integrals.device_work(parts::Parts, host::Vector{Matrix{T}}, phase::Int) where {T}
-        phase == 1 && return nothing
-        dev = parts.dev
-        npts = size(dev.points, 2)
-        D, C = Launch.front(dev.D, (5, npts)), Launch.front(dev.C, (5, npts))
-        if phase == 9
-            copyto!(dev.P, host[1])
-            copyto!(host[3], D)
-            copyto!(C, host[5])
-            fill!(dev.V, zero(T))
-            copyto!(host[7], dev.V)
-        else
-            for (ib, b) in enumerate(dev.blocks.blocks)
-                m = _rows(b.nφ)
-                Φ, X, B = Launch.front(dev.Φ, (m, b.n, 4)), Launch.front(dev.X, (m, b.n, 1)), Launch.front(dev.B, (m, b.n, 1))
-                Pb, M = Launch.front(dev.Pb, (m, m)), Launch.front(dev.M, (m, m))
-                if phase == 2
-                    Launch.device_aos(dev.basis, dev.Φ, dev.blocks, ib, dev.points, 1, m)
-                elseif phase == 3
-                    Launch.launch(Launch.gather_kernel!, dev.backend, (m, m), Pb, b.i0, b.nφ, dev.P, dev.blocks.idx)
-                elseif phase == 4
-                    mul!(Launch.front(dev.X, (m, b.n)), Pb, Launch.front(dev.Φ, (m, b.n)))
-                elseif phase == 5
-                    Launch.launch(Launch.density_kernel!, dev.backend, (b.n,), D, 0, b.p0, m, false, Φ, X)
-                elseif phase == 6
-                    Launch.launch(Launch.b_kernel!, dev.backend, (m, b.n), B, 0, b.p0, false, Φ, C)
-                elseif phase == 7
-                    Launch.tile_product(dev.backend, M, dev.S, Launch.front(dev.Φ, (m, b.n)), Launch.front(dev.B, (m, b.n)))
-                else
-                    Launch.launch(Launch.scatter_kernel!, dev.backend, (b.nφ, b.nφ), dev.V, b.i0, M, dev.blocks.idx)
-                end
-            end
-        end
-        synchronize(dev.backend)
-        return nothing
-    end
-
-    @strict_policy (:typestable,)
-end
-using .DeviceParts: Parts, PARTS
-
-# A device for the parts, over the host matrices of the workspace.
-function parts_device(::Type{T}, grid, bs, host, max_points) where {T}
-    h, b = EXT._host_basis(bs), EXT._host_blocks(grid, bs, max_points)
-    made = Ref{Any}()
-    wait(Threads.@spawn made[] = EXT.Launch.device_xc(BACKEND, h, b, grid.points, bs.nao, false))
-    return DeviceTask{T}(Parts(made[]), host)
+    device_bytes() = Int(BACKEND_NAME == "Metal" ? VENDOR.device().currentAllocatedSize : VENDOR.used_memory())
+    device_name() = BACKEND_NAME == "AMDGPU" ? VENDOR.HIP.name(VENDOR.device()) : BACKEND_NAME == "CUDA" ? VENDOR.name(VENDOR.device()) : String(VENDOR.device().name)
+else
+    device_bytes() = 0
+    device_name() = nothing
 end
 
-function run_cell(case, sizes, args)
-    T = getopt(args, "precision", "Float64") == "Float32" ? Float32 : Float64
-    method, level = getopt(args, "method", "pbe"), parse(Int, getopt(args, "grid-level", "1"))
-    rounds, reps = parse(Int, getopt(args, "rounds", "7")), parse(Int, getopt(args, "reps", "3"))
-    parts_rounds = parse(Int, getopt(args, "parts-rounds", "7"))
-    mol = case_molecule(case)
-    t = time()
-    ks = run_scf(
-        RestrictedReference(), mol, build_basis(mol, "6-31g"),
-        KohnSham(resolve_functional(Val(Symbol(method)), Float64), PackedJK(); grid = grid_level_spec(level)); options = SCFOptions(energy_tol = 1.0e-8, max_iterations = 300, memory_limit_bytes = 2 * 10^9, nworkers = WORKERS),
+function gate_molecule(case)
+    m = match(r"^C(\d+)H(\d+)$", case)
+    isnothing(m) && return case_molecule(case)
+    n = parse(Int, m[1])
+    parse(Int, m[2]) == 2n + 2 || throw(ArgumentError("bench: $case is no alkane"))
+    return alkane(n)
+end
+
+density_file(case, basis) = joinpath(DENSITIES, "$(case)_$(basis)_pbe_level1.qchk")
+pbe(T) = resolve_functional(Val(:pbe), T)
+gate_options() = SCFOptions(energy_tol = 1.0e-8, max_iterations = 300, memory_limit_bytes = HOST_LIMIT, nworkers = WORKERS)
+
+# The checkpoint of a case, converged first where it is missing. One of another molecule or basis is an error. The run starts from atomic
+# densities: from the default guess the SCF of C32H66 diverges.
+function prepare(case, basis)
+    mol = gate_molecule(case)
+    bs = build_basis(mol, basis)
+    path = density_file(case, basis)
+    if isfile(path)
+        compatible(read_checkpoint(path, RestrictedReference(), Float64), mol, bs, RestrictedReference())
+        return println(basename(path), " is there")
+    end
+    mkpath(DENSITIES)
+    method = KohnSham(pbe(Float64), RIJ(build_basis(mol, "def2-universal-jkfit")); grid = grid_level_spec(1))
+    BLAS.set_num_threads(WORKERS)
+    t = @elapsed r = run_scf(RestrictedReference(), mol, bs, method; options = gate_options(), guess = SADGuess(), logger = Logger(stdout, devnull; verbosity = Normal))
+    write_checkpoint(path, r, mol, bs)
+    println(basename(path), ": ", bs.nao, " functions, ", r.iterations, " iterations, energy ", r.energy, ", ", round(t; digits = 1), " s, peak RSS ", Sys.maxrss() >> 20, " MiB")
+    return flush(stdout)
+end
+
+# The molecule, the basis, the density and the occupied orbitals of a cell in the precision of the run.
+function converged(case, basis)
+    path = density_file(case, basis)
+    isfile(path) || error("bench: $path is missing; run the mode prepare first")
+    mol = gate_molecule(case)
+    stored = read_checkpoint(path, RestrictedReference(), Float64)
+    compatible(stored, mol, build_basis(mol, basis), RestrictedReference())
+    guess = first(stored)
+    C = only(guess.C)[:, only(guess.occ) .> 0]
+    return (; mol, bs = build_basis(mol, basis, PRECISION), P = Matrix{PRECISION}(only(guess.P)), C = Matrix{PRECISION}(C))
+end
+
+med(x) = sorted_median(sort(x))
+largest(a, b) = Float64(maximum(abs, a .- b))
+
+# The samples of every arm, a pair of a name and a call, and the CPUs that it kept busy: `reps` calls per round, the order rotated from
+# round to round. With `reps = 0` a call is timed once in a round, for calls of seconds that have run before.
+function time_arms(arms; reps = REPS)
+    ns = Dict(first(a) => Int[] for a in arms)
+    busy, wall = Dict(first(a) => 0.0 for a in arms), Dict(first(a) => 0.0 for a in arms)
+    for r in 1:ROUNDS, (name, call) in circshift(arms, r - 1)
+        c = ccall(:clock, Clong, ())
+        wall[name] += @elapsed iszero(reps) ? single_sample(round(Int, 1.0e9 * @elapsed call())) : time_calls(call, reps)
+        # `clock` counts the microseconds of every thread of the process.
+        busy[name] += (ccall(:clock, Clong, ()) - c) / 1.0e6
+        append!(ns[name], LAST_SAMPLES)
+    end
+    return (; ns, cpus = Dict(name => busy[name] / wall[name] for name in keys(ns)))
+end
+
+# The row of the arm `name` against the arm `reference` of the CPU, with the facts and differences of its cell.
+function result_row(cell, samples, name, reference = "cpu"; kw...)
+    cpu, own = samples.ns[reference], samples.ns[name]
+    return (;
+        cell, arm = name, workers = WORKERS, precision = string(PRECISION), median_ns = med(own), cpu_median_ns = med(cpu), speedup = med(cpu) / med(own),
+        cpus_busy = samples.cpus[name], cpu_path_cpus_busy = samples.cpus[reference], kw..., device_bytes = device_bytes(), peak_rss_bytes = Int(Sys.maxrss()), samples_ns = own, cpu_samples_ns = cpu,
     )
-    println(stderr, case, ": the SCF took ", round(time() - t; digits = 1), " s")
-    bs = build_basis(mol, "6-31g", T)
-    grid = build_grid(mol, bs, grid_level_spec(level), T; nworkers = WORKERS)
-    P = Matrix{T}(only(ks.density))
-    ws = XCWorkspace{T}(resolve_functional(Val(Symbol(method)), T), grid, bs; nworkers = WORKERS)
-    job = ws.job
-    host = DFT._device_host(DFT.XCPoints(grid), job.P, job.Pβ, job.workers[1].V, job.workers[1].Vβ)
-    # The arms: the CPU path is the workspace without a device.
-    arms = Any[(0, DeviceTask{T}[])]
-    for s in sizes
-        push!(arms, (s, xc_device(BACKEND, grid, bs, host; max_points = s)))
-    end
+end
+
+function time_vxc(cell, case, level, sizes = "4096")
+    (; mol, bs, P) = converged(case, "6-31g")
+    T = PRECISION
+    BLAS.set_num_threads(1)
+    grid = build_grid(mol, bs, grid_level_spec(parse(Int, level)), T; nworkers = WORKERS)
+    ws = XCWorkspace{T}(pbe(T), grid, bs; nworkers = WORKERS)
     V, V0 = zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao)
     E0 = xc_energy_potential!(V0, ws, P)
-    function use(device)
+    facts = (; nao = bs.nao, points = size(grid.points, 2), batches = length(grid.batches), blas_threads = 1)
+    if MODE == "cpu"
+        rows = [result_row(cell, time_arms(["cpu" => () -> xc_energy_potential!(V, ws, P)]), "cpu"; facts...)]
+        close(ws)
+        return rows
+    end
+    job = ws.job
+    host = DFT._device_host(DFT.XCPoints(grid), job.P, job.Pβ, job.workers[1].V, job.workers[1].Vβ)
+    points = parse.(Int, split(sizes, '+'))
+    devices = [only(xc_device(BACKEND, grid, bs, host; max_points = s, device_memory_limit_bytes = DEVICE_LIMIT)) for s in points]
+    # The CPU path is the workspace without a device.
+    function evaluate(device...)
         empty!(job.device)
         append!(job.device, device)
-        return ws
+        return xc_energy_potential!(V, ws, P)
     end
-    samples = Dict(s => Int[] for (s, _) in arms)
-    errors = Dict{Int, NTuple{2, Float64}}()
-    for r in 1:rounds, (s, device) in circshift(arms, r - 1)
-        use(device)
-        errors[s] = (Float64(abs(xc_energy_potential!(V, ws, P) - E0)), Float64(maximum(abs, V .- V0)))
-        time_calls(() -> xc_energy_potential!(V, ws, P), reps)
-        append!(samples[s], LAST_SAMPLES)
-    end
-    med(x) = sorted_median(sort(x))
-    cpu = med(samples[0])
-    rows = map(sizes) do s
-        d = only(last(arms[findfirst(a -> first(a) == s, arms)]))
-        use((d,))
-        phases = [Int[] for _ in 1:(length(PARTS) + 3)]
-        p = parts_device(T, grid, bs, host, s)
-        # The parts work on what the evaluation left in the buffers of `p`, so each runs once in order before it is timed.
-        foreach(k -> run_device!(p, k), (9, 2, 3, 4, 5, 6, 7, 8))
-        calls = Any[() -> run_device!(p, k) for k in eachindex(PARTS)]
-        push!(calls, () -> run_chunks!(ws.pool, job, 1, WORKERS), () -> run_device!(d, DFT.XC_DENSITY), () -> run_device!(d, DFT.XC_POTENTIAL))
-        xc_energy_potential!(V, ws, P)
-        for _ in 1:parts_rounds, k in eachindex(calls)
-            # The device densities of the workspace, which the parts overwrite, for the functional.
-            k > length(PARTS) && xc_energy_potential!(V, ws, P)
-            time_calls(calls[k], 1)
-            append!(phases[k], LAST_SAMPLES)
-        end
-        close(p)
-        names = (PARTS..., "functional", "density pass", "potential pass")
-        (
-            case, method, grid_level = level, precision = string(T), nao = bs.nao, points = size(grid.points, 2), block_points = s,
-            blocks = length(EXT._host_blocks(grid, bs, s).blocks), median_ns = med(samples[s]), cpu_median_ns = cpu, speedup = cpu / med(samples[s]),
-            energy_difference = errors[s][1], potential_difference = errors[s][2],
-            host_batches = Int(sum(w -> w.energy[2], job.workers)), batches = length(grid.batches),
-            parts = [(part = n, median_ns = med(x), samples_ns = x) for (n, x) in zip(names, phases)],
-            device_bytes_all_sizes = device_bytes(), peak_rss_bytes = Int(Sys.maxrss()),
-            samples_ns = samples[s], cpu_samples_ns = samples[0],
+    samples = time_arms(Any["cpu" => () -> evaluate(); ["$s points" => () -> evaluate(d) for (s, d) in zip(points, devices)]])
+    rows = map(points, devices) do s, d
+        fill!(V, T(NaN))
+        E = evaluate(d)
+        differences = (;
+            energy = Float64(E), cpu_energy = Float64(E0), energy_difference = Float64(abs(E - E0)), largest_difference = largest(V, V0), host_batches = Int(sum(w -> w.energy[2], job.workers)),
         )
+        result_row(cell, samples, "$s points"; facts..., block_points = s, blocks = length(EXT._host_blocks(grid, bs, s).blocks), differences...)
     end
-    use(())
-    foreach(a -> foreach(close, last(a)), arms)
+    empty!(job.device)
+    foreach(close, devices)
     close(ws)
     return rows
 end
 
-function main(args)
-    BLAS.set_num_threads(1)
-    rows = Any[]
-    for cell in split(getopt(args, "cells", "benzene:2048+4096+8192+16384,tetraglycine:4096+8192+16384"), ',')
-        case, sizes = split(cell, ':')
-        append!(rows, run_cell(String(case), parse.(Int, split(sizes, '+')), args))
-        for r in rows
-            r.case == case || continue
-            println(case, ", ", r.block_points, " points: ", r.median_ns / 1.0e6, " ms, CPU ", r.cpu_median_ns / 1.0e6, " ms, speed-up ", r.speedup, ", errors ", r.energy_difference, " ", r.potential_difference)
-            foreach(p -> println("    ", rpad(p.part, 30), p.median_ns / 1.0e6), r.parts)
-        end
-    end
-    device = BACKEND_NAME == "AMDGPU" ? VENDOR.HIP.name(VENDOR.device()) : BACKEND_NAME == "CUDA" ? VENDOR.name(VENDOR.device()) : String(VENDOR.device().name)
-    path = write_results(
-        getopt(args, "name", "gpu_gate_$(lowercase(BACKEND_NAME))"),
-        (; run_meta()..., device, basis = "6-31g", workers = WORKERS, statistic = "median_ns: median of the per-call times pooled over rounds (Chairmarks)", rows),
-    )
-    return println("wrote ", basename(path))
+function time_fitted(cell, case, exchange::Bool)
+    (; mol, bs, P, C) = converged(case, "6-31g")
+    BLAS.set_num_threads(WORKERS)
+    aux = build_basis(mol, "def2-universal-jkfit", PRECISION)
+    ctx = RIContext(bs, aux; max_occupied = size(C, 2), memory_limit_bytes = HOST_LIMIT)
+    M, M0 = similar(P), similar(P)
+    fitted!(M, x) = exchange ? ri_exchange!(M, x, C) : ri_coulomb!(M, x, P)
+    fitted!(M0, ctx)
+    facts = (; nao = bs.nao, naux = aux.nao, occupied = size(C, 2), blas_threads = WORKERS)
+    arms = Any["cpu" => () -> fitted!(M, ctx)]
+    MODE == "cpu" && return [result_row(cell, time_arms(arms), "cpu"; facts...)]
+    device = only(ri_device(BACKEND, ctx; device_memory_limit_bytes = DEVICE_LIMIT))
+    samples = time_arms(push!(arms, "device" => () -> fitted!(M, device)))
+    fitted!(M, device)
+    row = result_row(cell, samples, "device"; facts..., largest_difference = largest(M, M0), largest_entry = Float64(maximum(abs, M0)))
+    close(device)
+    return [row]
 end
 
-main(ARGS)
+function time_density(cell, case, basis, spacing)
+    (; mol, bs, P) = converged(case, basis)
+    BLAS.set_num_threads(1)
+    grid = cube_grid(mol; resolution = parse(Float64, spacing))
+    density(; kw...) = only(evaluate_density((P,), bs, grid; nworkers = WORKERS, memory_limit_bytes = HOST_LIMIT, kw...).rho)
+    facts = (; nao = bs.nao, points = length(grid), blas_threads = 1)
+    arms = Any["cpu" => () -> density()]
+    MODE == "cpu" && return [result_row(cell, time_arms(arms), "cpu"; facts...)]
+    on_device() = density(; backend = BACKEND, device_memory_limit_bytes = DEVICE_LIMIT)
+    samples = time_arms(push!(arms, "device" => on_device))
+    return [result_row(cell, samples, "device"; facts..., largest_difference = largest(on_device(), density()))]
+end
+
+# Whole SCF runs with the builder and the guess, one per arm and round. The reference is the fastest arm of the CPU.
+function time_scf(cell, case, offload)
+    offload in ("hybrid", "gpu", "jsplit") || throw(ArgumentError("bench: a cell scf_dft ends in hybrid, gpu or jsplit, got $offload"))
+    placement = Dict("hybrid" => "exchange-correlation; on the CPU: J", "gpu" => "exchange-correlation, J", "jsplit" => "exchange-correlation, J, K")
+    results = Dict{String, Any}()
+    # The arms for one molecule. Every arm sets its number of BLAS threads, and J goes to the device for auxiliary bases of at least
+    # `DEVICE_J_MIN_AUX` functions.
+    function arms_of(mol)
+        bs = build_basis(mol, "6-31g")
+        path = offload == "hybrid" ? PackedJK() : RIJK(build_basis(mol, "def2-universal-jkfit"))
+        method = KohnSham(resolve_functional(Val(offload == "jsplit" ? :b3lyp : :pbe), Float64), path; grid = grid_level_spec(1))
+        # The log of a run tells what the device computed, so an arm cannot time another setting than its own.
+        function run(name, m, blas, on_device = nothing, min_aux = 0)
+            log = IOBuffer()
+            BLAS.set_num_threads(blas)
+            SCF.DEVICE_J_MIN_AUX[] = min_aux
+            r = try
+                run_scf(RestrictedReference(), mol, bs, m; options = gate_options(), logger = Logger(devnull, log; verbosity = Normal))
+            finally
+                SCF.DEVICE_J_MIN_AUX[] = 0
+            end
+            lines = split(String(take!(log)), '\n')
+            placed = filter(startswith("scf: on the device: "), lines)
+            placed == (isnothing(on_device) ? [] : ["scf: on the device: $on_device"]) ||
+                error("bench: the arm $name should have $on_device on the device, its log has $placed")
+            return results[name] = (; r.energy, r.iterations, bs.nao, blas_threads = blas, host_batches = join(filter(contains("grid batches again"), lines)))
+        end
+        arms = Any["cpu, BLAS $n" => () -> run("cpu, BLAS $n", method, n) for n in SCF_BLAS]
+        MODE == "cpu" && return arms
+        on = SCF.OnDevice(method, BACKEND; offload_jk = offload != "hybrid", device_memory_limit_bytes = DEVICE_LIMIT)
+        for n in DEVICE_BLAS
+            push!(arms, "device, BLAS $n" => () -> run("device, BLAS $n", on, n, placement[offload]))
+            offload == "jsplit" &&
+                push!(arms, "J on the CPU, BLAS $n" => () -> run("J on the CPU, BLAS $n", on, n, "exchange-correlation, K; on the CPU: J", typemax(Int)))
+        end
+        return arms
+    end
+    # Runs of water compile every arm.
+    foreach(a -> last(a)(), arms_of(gate_molecule("water")))
+    arms = arms_of(gate_molecule(case))
+    samples = time_arms(arms; reps = 0)
+    reference = argmin(name -> med(samples.ns[name]), ["cpu, BLAS $n" for n in SCF_BLAS])
+    return map(first.(arms)) do name
+        r, r0 = results[name], results[reference]
+        result_row(cell, samples, name, reference; r..., reference, cpu_iterations = r0.iterations, energy_difference = Float64(abs(r.energy - r0.energy)))
+    end
+end
+
+function time_cell(cell)
+    kernel, rest... = String.(split(cell, '/'))
+    kernel == "vxc_rks" && return time_vxc(cell, rest...)
+    kernel in ("ri_j", "ri_k") && return time_fitted(cell, rest..., kernel == "ri_k")
+    kernel == "density_grid" && return time_density(cell, rest...)
+    kernel == "scf_dft" && return time_scf(cell, rest...)
+    throw(ArgumentError("bench: no kernel $kernel; the cells are vxc_rks, ri_j, ri_k, density_grid and scf_dft"))
+end
+
+function main()
+    cells = String.(split(getopt(ARGS, "cells", CELLS), ','))
+    if MODE == "prepare"
+        needed = [(c[2], c[1] == "density_grid" ? c[3] : "6-31g") for c in split.(cells, '/') if c[1] != "scf_dft"]
+        foreach(x -> prepare(x...), unique(needed))
+        return println("bench: done")
+    end
+    rows = Any[]
+    for cell in cells
+        for r in time_cell(cell)
+            push!(rows, r)
+            println(cell, ", ", r.arm, ": ", r.median_ns / 1.0e6, " ms, CPU ", r.cpu_median_ns / 1.0e6, " ms, speed-up ", r.speedup)
+            foreach(k -> haskey(r, k) && println("    ", k, " ", r[k]), (:reference, :cpus_busy, :cpu_path_cpus_busy, :energy, :cpu_energy, :energy_difference, :largest_difference, :host_batches, :iterations))
+        end
+        flush(stdout)
+        # The arrays of a finished cell, on the device too, go before the next one is measured.
+        GC.gc()
+    end
+    name = getopt(ARGS, "name", MODE == "cpu" ? "gpu_gate_cpu$WORKERS" : "gpu_gate_$(lowercase(BACKEND_NAME))")
+    statistic = "median_ns: median of the per-call times pooled over rounds (Chairmarks)"
+    path = write_results(name, (; run_meta()..., device = device_name(), workers = WORKERS, statistic, rows))
+    println("wrote ", basename(path))
+    return println("bench: done")
+end
+
+main()
