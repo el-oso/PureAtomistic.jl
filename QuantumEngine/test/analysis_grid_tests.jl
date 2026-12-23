@@ -156,6 +156,7 @@ end
     P = scf.density[1]
     @test_throws "analysis: derivatives must be 0, 1 or 2, got 3" evaluate_density(scf, bs, X; derivatives = 3)
     @test_throws "analysis: nworkers must be at least 1, got 0" evaluate_density(scf, bs, X; nworkers = 0)
+    @test_throws "analysis: a device needs a KernelAbstractions backend (load KernelAbstractions and Metal, CUDA or AMDGPU), got a value of type String" evaluate_density(scf, bs, X; backend = "x")
     @test_throws "analysis: the points must be a 3 × n matrix, got 2 × 3" evaluate_density(scf, bs, zeros(2, 3))
     @test_throws "analysis: the density matrix must be 2 × 2, got 3 × 3" evaluate_density((zeros(3, 3),), bs, X)
     @test_throws "analysis: a density has 1 (total) or 2 (α, β) density matrices, got 3" evaluate_density((P, P, P), bs, X)

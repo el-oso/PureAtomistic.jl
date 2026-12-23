@@ -62,8 +62,9 @@ end
     end
 end
 
-@testitem "gpu: strict scan" tags = [:gpu] setup = [GPUBackend, LaunchProbe, Fixtures, FittedDevice, DeviceXCCheck] begin
+@testitem "gpu: strict scan" tags = [:gpu] setup = [GPUBackend, LaunchProbe, Fixtures, FittedDevice, DeviceXCCheck, DeviceDensity] begin
     using QuantumEngine: build_basis
+    using QuantumEngine.Analysis: Analysis, DensityFields, evaluate_density
     using QuantumEngine.Basis: BasisSet
     using QuantumEngine.DFT: DFT, MolecularGrid, build_grid, grid_level_spec, xc_device
     using QuantumEngine.Integrals: DeviceTask, ri_device, run_device!
@@ -76,6 +77,7 @@ end
     close(d)
     mol = Fixtures.h2()
     judged = Any[]
+    density_jobs = Type[]
     for S in precisions
         bs = build_basis(mol, "sto-3g", S)
         grid = build_grid(mol, bs, grid_level_spec(0), S)
@@ -86,6 +88,11 @@ end
             close(ws)
         end
         push!(judged, (DFT.XCPoints, (typeof(grid),)), (DFT.XCPoints, (DeviceTask{S},)))
+        for N in 1:2, source in (DeviceDensity.cube(S, 3), DeviceDensity.scattered(S, 5))
+            Ps = ntuple(_ -> S[0.6 0.6; 0.6 0.6], N)
+            evaluate_density(Ps, bs, source; derivatives = 2, tau = true, backend)
+            push!(density_jobs, typeof(DeviceDensity.job(Ps, bs, source, 2, true)))
+        end
         fitted = only(ri_device(backend, context(hydrogen(), S; max_occupied = 1)))
         coulomb(fitted, ones(S, 2, 2))
         exchange(fitted, ones(S, 2, 1))
@@ -94,12 +101,13 @@ end
     # Nothing fails, and each of the named functions was judged and passed.
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
     # What touches a device is judged for `:typestable` in its own module, the rest of the extension for both guarantees.
-    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :tile_product, :device_density, :device_potential, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
+    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :tile_product, :device_density, :device_potential, :density_passes, :density_pass, :density_arrays, :refill, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
     @test passes(audit(LaunchProbe; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:device_work])
     host_side = audit(ext; sweep = true, guarantees = (:typestable, :noboxing), dispatch_suggest = false)
     # The core method that makes the device of a workspace.
     @test passes(audit(DFT; sweep = true, guarantees = (:typestable, :noboxing), only = r"^_xc_device$", dispatch_suggest = false), [:_xc_device])
-    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!, :xc_device, :_xc_bytes, :ri_device, :_ri_device_bytes, :_start_device])
+    @test passes(audit(Analysis; sweep = true, guarantees = (:typestable, :noboxing), only = r"^evaluate_density$", dispatch_suggest = false), [:evaluate_density])
+    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!, :xc_device, :_xc_bytes, :ri_device, :_ri_device_bytes, :_start_device, :_in_task, :density_on_device, :_density_layout, :_density_lengths, :_density_bytes, :_pass_grid, :_store_pass, :_store_points!, :_usable])
     # The work per item is proven with host arrays.
     sigs = Any[(scale_item!, (Matrix{S}, Matrix{S}, S, Int, Int)) for S in (Float32, Float64)]
     append!(sigs, [(ext._shell_point!, Tuple(ext._ShellPoint{S}.parameters)) for S in (Float32, Float64)])
@@ -107,9 +115,22 @@ end
     for (f, args) in (
             (ext._gather_item!, ext._GatherArgs), (ext._density_item!, ext._DensityArgs), (ext._b_item!, ext._BArgs), (ext._tile_item!, ext._TileArgs),
             (ext._slice_item!, ext._SliceArgs), (ext._scatter_item!, ext._ScatterArgs), (ext._zero_rows!, ext._ZeroRowsArgs),
+            (ext._fields_item!, ext._FieldsArgs),
         )
         append!(sigs, [(f, Tuple(args{S}.parameters)) for S in (Float32, Float64)])
     end
+    # The functions on the host that a device evaluation of the density calls, for one and two density matrices, a grid and points.
+    # The entry `density_on_device` is judged by the sweep above alone, like `xc_device`: a proof follows its calls into KernelAbstractions.
+    for J in density_jobs
+        S, N = J.parameters
+        push!(sigs, (Analysis._evaluate_block!, (J, Analysis._DensityWorker{S}, Int)))
+        push!(sigs, (ext._store_points!, (DensityFields{S, N}, Int, Matrix{S}, UnitRange{Int}, Vector{Int}, Int, Int, Bool)))
+        push!(judged, (ext._usable, (Matrix{S}, UnitRange{Int}, Int, Bool)), (ext._density_layout, (J,)), (ext._density_lengths, (J, Int, Int)))
+        push!(judged, (ext._density_bytes, (ext._HostBasis{S}, J, Int, Int)), (ext._pass_grid, (J, UnitRange{Int})))
+        push!(judged, (ext._store_pass, (J, UnitRange{Int}, MolecularGrid{S}, Vector{Int}, Matrix{S})))
+    end
+    f, make = () -> nothing, () -> error("not run")
+    push!(judged, (ext._in_task, (typeof(f),)), (ext._start_device, (typeof(make), Type{Float32})))
     @test iszero(StrictMode.nfailures(test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))))
     # The host arrays are built once per device, so they may allocate.
     host = judged

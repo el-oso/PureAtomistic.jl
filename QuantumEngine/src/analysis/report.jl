@@ -39,7 +39,7 @@ end
 
 """
     analyze_density(scf::SCFResult, bs, mol; name = "molecule", resolution = 0.15, margin = 4.5, partition = :near_grid,
-                    dispersion_energy = 0, nworkers = 1, memory_limit_bytes = 2^31, logger = <standard error>) -> DensityAnalysis
+                    dispersion_energy = 0, nworkers = 1, memory_limit_bytes = 2^31, logger = <standard error>, backend = nothing) -> DensityAnalysis
 
 The critical points of the density of `scf`, its bond paths, and one partition into the basins of the atoms with everything
 integrated over it: populations, charges, volumes, multipoles, energies, localization and delocalization indices and the
@@ -51,6 +51,8 @@ of `:near_grid` are corrected for the error of the grid next to a nucleus, and t
 `memory_limit_bytes` is the limit of each step, and `logger` gets the warning of [`basin_properties`](@ref) about
 missing electrons.
 
+With a KernelAbstractions `backend` a device evaluates the density on the grid ([`evaluate_density`](@ref)); everything after it runs on the CPU.
+
 Throws an `ArgumentError` when `scf` has another number of electrons than `mol`, as with an effective core potential: the density
 lacks the core electrons, so the atomic number minus the population is no charge. Throws also the errors of the steps:
 [`cube_grid`](@ref), [`evaluate_density`](@ref), [`basins`](@ref), [`basin_properties`](@ref), [`delocalization_indices`](@ref) (for
@@ -59,12 +61,13 @@ lacks the core electrons, so the atomic number minus the population is no charge
 function analyze_density(
         scf::SCFResult, bs::BasisSet{T}, mol::Molecule; name::AbstractString = "molecule", resolution::Real = 0.15, margin::Real = 4.5,
         partition::Symbol = :near_grid, dispersion_energy::Real = 0, nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31, logger::Logger = Logger(Core.stderr, devnull),
+        backend = nothing,
     ) where {T <: AbstractFloat}
     n = scf.n_alpha + scf.n_beta
     n == nelectrons(mol) ||
         throw(ArgumentError(@msg("analysis: the density has $n electrons, but the molecule has $(nelectrons(mol)): without all electrons in the density an atom has no Bader charge")))
     grid = cube_grid(mol; resolution, margin)
-    fields = evaluate_density(scf, bs, grid; tau = true, nworkers, memory_limit_bytes)
+    fields = evaluate_density(scf, bs, grid; tau = true, nworkers, memory_limit_bytes, backend)
     p = basins(reduce(+, fields.rho), grid, mol; method = partition, nworkers)
     atoms, _, total, electrons = basin_properties(fields, p, mol, bs; nworkers, logger)
     populations = partition === :near_grid ? T[a.population for a in atoms] : nothing

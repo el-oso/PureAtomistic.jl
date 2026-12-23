@@ -88,16 +88,36 @@ end
 # Chunk `c` of `n`: the blocks `c, c + n, c + 2n, …`. Each block writes its own points, so the fields do
 # not depend on `n`.
 function chunk!(job::_DensityJob, ::Int, c::Int)
-    w = job.workers[c]
     for k in c:length(job.workers):_nblocks(job.source)
-        m = _fill_block!(w.points, w.index, job.source, k)
-        _block_aos!(w, job.bs, job.extents, m)
-        for s in eachindex(job.P)
-            density_fields!(w.hess, w.batch, job.P[s], job.tau)
-            _store_block!(job.fields, s, w, m)
-        end
+        _evaluate_block!(job, job.workers[c], k)
     end
     return nothing
+end
+
+# The fields at the points of block `k`, by the worker `w`.
+function _evaluate_block!(job::_DensityJob, w::_DensityWorker, k::Int)
+    m = _fill_block!(w.points, w.index, job.source, k)
+    _block_aos!(w, job.bs, job.extents, m)
+    for s in eachindex(job.P)
+        density_fields!(w.hess, w.batch, job.P[s], job.tau)
+        _store_block!(job.fields, s, w, m)
+    end
+    return nothing
+end
+
+"""
+    density_on_device(backend, job::_DensityJob, device_memory_limit_bytes::Int) -> Int
+
+Evaluate the fields of `job` on a device and return how many of its blocks the CPU evaluated again. The package extension
+`QuantumEngineGPUExt`, loaded with KernelAbstractions, holds the method for a KernelAbstractions `Backend`; any other
+`backend` is an `ArgumentError`.
+"""
+function density_on_device(backend, ::_DensityJob, ::Int)
+    throw(
+        ArgumentError(
+            @msg("analysis: a device needs a KernelAbstractions backend (load KernelAbstractions and Metal, CUDA or AMDGPU), got a value of type $(nameof(typeof(backend)))")
+        )
+    )
 end
 
 # The fields of density `s` at the `m` points of the worker's block, into those that have entries.
@@ -180,7 +200,7 @@ end
 
 """
     evaluate_density(scf::SCFResult, bs, points; derivatives = 0, tau = false, nworkers = 1,
-                     memory_limit_bytes = 2^31) -> DensityFields
+                     memory_limit_bytes = 2^31, backend = nothing, device_memory_limit_bytes = 2^31) -> DensityFields
     evaluate_density(Ps::NTuple{N, AbstractMatrix}, bs, points; …) -> DensityFields
 
 The density of a self-consistent field result, or of the symmetric density matrices `Ps` (`N = 1` or 2)
@@ -198,6 +218,12 @@ The memory of the result is checked before it is allocated: an `ArgumentError` s
 bytes they need, the limit and, for a grid, a spacing that fits. The limit does not count the buffers of
 the workers: each holds about `nao² + 11 nao $(BLOCK_POINTS)` values with second derivatives, and fewer without.
 
+With a KernelAbstractions `backend` (load KernelAbstractions and Metal, CUDA or AMDGPU, and pass for example `ROCBackend()`) a device
+evaluates the points and `nworkers` is not used. The result is that of the CPU up to rounding and to the values below 1e-15 that the
+screening leaves out. A block in which the device finds a negative density or a value that is not finite is evaluated again by the CPU, so
+its errors are thrown here too; with several faults in the input another one may come first. The device needs a basis in a precision it
+computes in and arrays of at most `device_memory_limit_bytes`, an `ArgumentError` otherwise.
+
 Throws an `ArgumentError` for a point that is not finite in the element type of `bs`, `derivatives` outside 0
 to 2, `nworkers` below 1 or another number of density matrices, a `DimensionMismatch` for arrays of the wrong
 size, and a `NumericalError` for a density that is negative beyond rounding.
@@ -205,6 +231,7 @@ size, and a `NumericalError` for a density that is negative beyond rounding.
 function evaluate_density(
         Ps::NTuple{N, AbstractMatrix}, bs::BasisSet{T}, points::Union{CubeGrid, AbstractMatrix}; derivatives::Integer = 0,
         tau::Bool = false, nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
+        backend = nothing, device_memory_limit_bytes::Integer = 2^31,
     ) where {N, T <: AbstractFloat}
     _check_density_count(N)
     derivatives in (0, 1, 2) || throw(ArgumentError(@msg("analysis: derivatives must be 0, 1 or 2, got $derivatives")))
@@ -214,17 +241,21 @@ function evaluate_density(
     _check_memory(points, N * ((1, 4, 10)[d + 1] + tau), sizeof(T), memory_limit_bytes)
     P = map(p -> _density_matrix(p, bs), Ps)
     fields = _density_fields(T, Val(N), _npoints(points), d, tau)
-    nw = Int(nworkers)
+    nw = isnothing(backend) ? Int(nworkers) : 1
     workers = [_DensityWorker{T}(bs, max(d, Int(tau))) for _ in 1:nw]
     job = _DensityJob{T, N, typeof(points)}(bs, shell_extents(bs), P, points, tau, fields, workers)
-    _run_job(job, nw)
+    if isnothing(backend)
+        _run_job(job, nw)
+    else
+        density_on_device(backend, job, Int(device_memory_limit_bytes))
+    end
     return fields
 end
 
 evaluate_density(
     scf::SCFResult, bs::BasisSet, points::Union{CubeGrid, AbstractMatrix}; derivatives::Integer = 0, tau::Bool = false,
-    nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31,
-) = evaluate_density(scf.density, bs, points; derivatives, tau, nworkers, memory_limit_bytes)
+    nworkers::Integer = 1, memory_limit_bytes::Integer = 2^31, backend = nothing, device_memory_limit_bytes::Integer = 2^31,
+) = evaluate_density(scf.density, bs, points; derivatives, tau, nworkers, memory_limit_bytes, backend, device_memory_limit_bytes)
 
 """
     DensityAt(scf::SCFResult, bs)

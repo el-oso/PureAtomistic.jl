@@ -6,6 +6,8 @@
 "ext/QuantumEngineGPUExt/launch_aos.jl" = ["gpu/aos_tests.jl"]
 "ext/QuantumEngineGPUExt/xc.jl" = ["gpu/xc_tests.jl"]
 "ext/QuantumEngineGPUExt/launch_xc.jl" = ["gpu/xc_tests.jl"]
+"ext/QuantumEngineGPUExt/density.jl" = ["gpu/density_tests.jl"]
+"ext/QuantumEngineGPUExt/launch_density.jl" = ["gpu/density_tests.jl"]
 "ext/QuantumEngineGPUExt/ri.jl" = ["gpu/fitted_tests.jl"]
 "ext/QuantumEngineGPUExt/launch_ri.jl" = ["gpu/fitted_tests.jl"]
 
@@ -106,3 +108,45 @@ file = "ext/QuantumEngineGPUExt/xc.jl"
 find = "min(s * w, n)"
 replace = "min(s * w, n - 1)"
 expect = "gpu: tile product"
+
+[[mutation]]
+name = "gpu-density-gradient-factor"
+file = "ext/QuantumEngineGPUExt/density.jl"
+find = "D[o + 3, q] = 2 * gy"
+replace = "D[o + 3, q] = gy"
+expect = "gpu: density fields"
+
+[[mutation]]
+name = "gpu-density-second-derivative-row"
+file = "ext/QuantumEngineGPUExt/density.jl"
+find = "xz += Φ[μ, p, 7] * x + Φ[μ, p, 4] * X[μ, p, 2]"
+replace = "xz += Φ[μ, p, 7] * x + Φ[μ, p, 3] * X[μ, p, 2]"
+expect = "gpu: density fields"
+
+[[mutation]]
+name = "gpu-density-tau-half"
+file = "ext/QuantumEngineGPUExt/density.jl"
+find = "= t / 2"
+replace = "= t"
+expect = "gpu: density fields"
+
+[[mutation]]
+name = "gpu-density-second-matrix"
+file = "ext/QuantumEngineGPUExt/launch_density.jl"
+find = "b.i0, m, P[s], blocks.idx"
+replace = "b.i0, m, P[1], blocks.idx"
+expect = "gpu: density fields, every request"
+
+[[mutation]]
+name = "gpu-density-pass-start"
+file = "ext/QuantumEngineGPUExt/launch_density.jl"
+find = "min(k + pass_blocks - 1, last_block)"
+replace = "min(k + pass_blocks - 2, last_block)"
+expect = "gpu: density blocks and errors"
+
+[[mutation]]
+name = "gpu-density-negative-stays"
+file = "ext/QuantumEngineGPUExt/density.jl"
+find = "D[o + 1, q] >= zero(T) || return false"
+replace = "isnan(D[o + 1, q]) && return false"
+expect = "gpu: density blocks and errors"

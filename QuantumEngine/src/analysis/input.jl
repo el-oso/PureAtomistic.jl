@@ -2,7 +2,8 @@
 
 """
     analysis_from_input(path; output = nothing, resolution = 0.15, margin = 4.5, what = (:qtaim,), partition = nothing,
-                        echo = false, append = false, lenient = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> (; summary, analysis, files)
+                        echo = false, append = false, lenient = false, nworkers = 1, memory_limit_bytes = 512_000_000,
+                        backend = nothing) -> (; summary, analysis, files)
 
 Run the self-consistent field calculation of the input file `path` ([`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input)) and
 analyze its density ([`analyze_density`](@ref) with `resolution` and `margin` in bohr). The run mode of the input is not read.
@@ -35,12 +36,15 @@ correlation energy, whose density is not that of its orbitals.
 
 An input that is parsed already is given before its path, `analysis_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
 With `echo` the log also goes to standard output, and with `append` it continues the log file, for a single point after another run.
+
+With a KernelAbstractions `backend` a device evaluates the density of the reports and of the cube file ([`evaluate_density`](@ref)). The
+calculation itself and the rest of the analysis run on the CPU.
 """
 analysis_from_input(path::AbstractString; kw...) = analysis_from_input(Input.parse_input(path).input, path; kw...)
 function analysis_from_input(
         inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, resolution::Real = 0.15, margin::Real = 4.5,
         what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, echo::Bool = false, append::Bool = false, lenient::Bool = false,
-        nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
+        nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000, backend = nothing,
     )
     nw, mem = Int(nworkers), Int(memory_limit_bytes)
     # A vector, so that the type of the callback below, which every stage of the calculation is compiled for, does not depend on `what`.
@@ -56,13 +60,13 @@ function analysis_from_input(
         s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem, lenient) do scf
             if !isempty(reports)
                 dispersion_energy = _dispersion_energy(_input_dispersion(inp, Float64), mol)
-                a = analyze_density(scf, bs, mol; name, resolution, margin, partition = method, dispersion_energy, nworkers = nw, memory_limit_bytes = mem, logger)
+                a = analyze_density(scf, bs, mol; name, resolution, margin, partition = method, dispersion_energy, nworkers = nw, memory_limit_bytes = mem, logger, backend)
                 push!(analysis, a)
                 append!(files, write_reports(base, a; what = :qtaim in reports ? collect(REPORT_FILES) : reports))
             end
             if inp.export_cube
                 grid = cube_grid(mol, (40, 40, 40))
-                write_cube(base * ".cube", mol, grid, reduce(+, evaluate_density(scf, bs, grid; nworkers = nw, memory_limit_bytes = mem).rho))
+                write_cube(base * ".cube", mol, grid, reduce(+, evaluate_density(scf, bs, grid; nworkers = nw, memory_limit_bytes = mem, backend).rho))
                 push!(files, base * ".cube")
             end
             if inp.export_molden

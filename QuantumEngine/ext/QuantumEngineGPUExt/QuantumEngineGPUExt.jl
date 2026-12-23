@@ -1,8 +1,9 @@
 module QuantumEngineGPUExt
 
 using KernelAbstractions: Backend, CPU
+using QuantumEngine.Analysis: Analysis, BLOCK_POINTS, CubeGrid, DensityFields, _DensityJob, _evaluate_block!, _fill_block!, _npoints
 using QuantumEngine.Basis: BasisSet, cartesian_component, ncart
-using QuantumEngine.DFT: AO_LMAX, DFT, MolecularGrid, _component_norm
+using QuantumEngine.DFT: AO_LMAX, DFT, MolecularGrid, _component_norm, _shell_list!
 using QuantumEngine.Errors: @msg
 using QuantumEngine.Integrals: Integrals, DeviceTask, MDEngine, RIContext, boys!
 using StrictMode: @strict_function, @strict_policy
@@ -10,6 +11,7 @@ using StrictMode: @strict_function, @strict_policy
 include("aos.jl")
 include("ri.jl")
 include("xc.jl")
+include("density.jl")
 include("launch.jl")
 include("arrays.jl")
 
@@ -24,6 +26,7 @@ const _TileArgs{T} = Tuple{Array{T, 3}, Int, Int, Matrix{T}, Matrix{T}, Int, Int
 const _SliceArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Int}
 const _ScatterArgs{T} = Tuple{Matrix{T}, Int, Int, Matrix{T}, Vector{Int32}, Int}
 const _ZeroRowsArgs{T} = Tuple{Array{T, 3}, Int, Int}
+const _FieldsArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Array{T, 3}, Int, Int, Int, Bool}
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic functions it checks.
 @strict_function guarantees = (:typestable, :noboxing) signatures = [(CPU, Bool, Type{Float64}), (CPU, Bool, Type{Float32})] _check_precision
@@ -45,6 +48,17 @@ const _ZeroRowsArgs{T} = Tuple{Array{T, 3}, Int, Int}
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_SliceArgs{Float64}.parameters), Tuple(_SliceArgs{Float32}.parameters)] _slice_item!
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_ScatterArgs{Float64}.parameters), Tuple(_ScatterArgs{Float32}.parameters)] _scatter_item!
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_ZeroRowsArgs{Float64}.parameters), Tuple(_ZeroRowsArgs{Float32}.parameters)] _zero_rows!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_FieldsArgs{Float64}.parameters), Tuple(_FieldsArgs{Float32}.parameters)] _fields_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [
+    (DensityFields{Float64, 1}, Int, Matrix{Float64}, UnitRange{Int}, Vector{Int}, Int, Int, Bool),
+    (DensityFields{Float32, 1}, Int, Matrix{Float32}, UnitRange{Int}, Vector{Int}, Int, Int, Bool),
+] _store_points!
+@strict_function guarantees = (:typestable, :noboxing) signatures = [(CPU, _GridJob{Float64}, Int), (CPU, _GridJob{Float32}, Int)] Analysis.density_on_device
+@strict_function guarantees = (:typestable, :noboxing) signatures = [(_GridJob{Float64}, UnitRange{Int}), (_GridJob{Float32}, UnitRange{Int})] _pass_grid
+@strict_function guarantees = (:typestable, :noboxing) signatures = [
+    (_GridJob{Float64}, UnitRange{Int}, MolecularGrid{Float64}, Vector{Int}, Matrix{Float64}),
+    (_GridJob{Float32}, UnitRange{Int}, MolecularGrid{Float32}, Vector{Int}, Matrix{Float32}),
+] _store_pass
 
 @strict_function guarantees = (:typestable, :noboxing) signatures = [
     (CPU, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}), (CPU, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}),

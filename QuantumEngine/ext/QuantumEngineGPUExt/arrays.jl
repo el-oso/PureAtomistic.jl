@@ -18,17 +18,23 @@ function _check_precision(backend::Backend, float64::Bool, ::Type{T}) where {T}
     return nothing
 end
 
-# The device that `make` returns, a `DeviceTask{T}`, as a vector of one. `make` allocates device arrays, so it runs in a task (see
-# `Launch`), in the pool of the caller like `_has_float64`; an error of it is thrown here with its own type. The typed vector carries the
-# result, which `fetch` would give without a type.
-function _start_device(make::F, ::Type{T}) where {F, T}
-    made = DeviceTask{T}[]
-    task = Threads.@spawn :samepool push!(made, make())
+# Runs `f()`, which touches a device, in a task (see `Launch`), in the pool of the caller like `_has_float64`. An error of it is thrown
+# here with its own type.
+function _in_task(f::F) where {F}
+    task = Threads.@spawn :samepool f()
     try
         wait(task)
     catch
         istaskfailed(task) || rethrow()
         throw(last(current_exceptions(task)).exception)
     end
+    return nothing
+end
+
+# The device that `make` returns, a `DeviceTask{T}`, as a vector of one. `make` allocates device arrays, so it runs in a task. The typed
+# vector carries the result, which `fetch` would give without a type.
+function _start_device(make::F, ::Type{T}) where {F, T}
+    made = DeviceTask{T}[]
+    _in_task(() -> push!(made, make()))
     return made
 end

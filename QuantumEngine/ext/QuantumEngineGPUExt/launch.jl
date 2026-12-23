@@ -13,12 +13,14 @@ module Launch
 
 using KernelAbstractions: Backend, CPU, @Const, @index, @kernel, allocate, get_backend, supports_float64, synchronize
 using LinearAlgebra: mul!
+using QuantumEngine.Analysis: _DensityJob, _nblocks
 using QuantumEngine.Basis: BasisSet
 using QuantumEngine.DFT: DFT, MolecularGrid, device_density, device_potential
 using QuantumEngine.Integrals: Integrals, DeviceTask, MDEngine, RIContext, _RI_COULOMB, _coulomb_fit!, _ri_device_host, _ri_orbitals, _unpack_column!, boys!
 using StrictMode: @strict_function, @strict_policy
 import ..QuantumEngineGPUExt: DeviceBasis, DeviceBlocks
 using ..QuantumEngineGPUExt: DeviceXC, SLICES, TILE, _b_item!, _buffer_lengths, _density_item!, _gather_item!, _rows, _scatter_item!, _slice_item!, _tile_item!, _zero_rows!
+using ..QuantumEngineGPUExt: _GridJob, _density_layout, _density_lengths, _fields_item!, _pass_grid, _store_pass
 using ..QuantumEngineGPUExt: _HostBasis, _HostBlocks, _host_basis, _host_blocks, _reorder_item!, _shell_point!
 
 has_float64(backend::Backend) = supports_float64(backend)::Bool
@@ -53,6 +55,7 @@ end
 
 include("launch_aos.jl")
 include("launch_xc.jl")
+include("launch_density.jl")
 include("launch_ri.jl")
 
 @strict_function guarantees = (:typestable,) signatures = [(CPU,)] has_float64
@@ -86,6 +89,19 @@ const _FRONT64, _FRONT32 = typeof(front(Memory{Float64}(undef, 0), (0, 0))), typ
 @strict_function guarantees = (:typestable,) signatures = [
     (_HostXC{Float64}, Vector{Matrix{Float64}}, Int), (_HostXC{Float32}, Vector{Matrix{Float32}}, Int),
 ] Integrals.device_work
+@strict_function guarantees = (:typestable,) signatures = [
+    (CPU, _HostBasis{Float64}, _GridJob{Float64}, Int, Int, Int), (CPU, _HostBasis{Float32}, _GridJob{Float32}, Int, Int, Int),
+] density_passes
+@strict_function guarantees = (:typestable,) signatures = [
+    (CPU, _HostBasis{Float64}, _GridJob{Float64}, Int, Int), (CPU, _HostBasis{Float32}, _GridJob{Float32}, Int, Int),
+] density_arrays
+@strict_function guarantees = (:typestable,) signatures = [
+    (CPU, Memory{Float64}, Matrix{Float64}), (CPU, Memory{Float32}, Matrix{Float32}), (CPU, Memory{Int32}, Vector{Int32}),
+] refill
+@strict_function guarantees = (:typestable,) signatures = [
+    (CPU, _FRONT64, _GridJob{Float64}, _HostBasis{Float64}, _HostBlocks, Matrix{Float64}, Tuple{Matrix{Float64}}, Memory{Float64}, Memory{Float64}, Memory{Float64}),
+    (CPU, _FRONT32, _GridJob{Float32}, _HostBasis{Float32}, _HostBlocks, Matrix{Float32}, Tuple{Matrix{Float32}}, Memory{Float32}, Memory{Float32}, Memory{Float32}),
+] density_pass
 
 # Last statement: the policy checks the methods defined above it.
 @strict_policy (:typestable,)

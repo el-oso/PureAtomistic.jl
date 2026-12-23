@@ -69,6 +69,10 @@ export analysis_from_input, molden_data, write_results
 # The checks of a single point, which the command line also makes before a run that ends with one.
 public _checked_input
 
+# `QuantumEngineGPUExt` adds the method for a KernelAbstractions backend, which works on the blocks of the CPU evaluation.
+public density_on_device
+public _DensityJob, BLOCK_POINTS, _npoints, _nblocks, _fill_block!, _evaluate_block!
+
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"

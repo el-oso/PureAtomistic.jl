@@ -5,9 +5,10 @@ backend such as `ROCBackend()` it forms
 
 - the density-fitted Coulomb and exchange matrices: `fock_builder(HartreeFock(RIJK(aux)), …; backend)`, or
   [`Integrals.ri_device`](@ref QuantumEngine.Integrals.ri_device) for a fitting context;
-- the exchange-correlation potential: [`DFT.XCWorkspace`](@ref QuantumEngine.DFT.XCWorkspace) with `backend`.
-
-The density on other point grids is not built.
+- the exchange-correlation potential: [`DFT.XCWorkspace`](@ref QuantumEngine.DFT.XCWorkspace) with `backend`;
+- the density with its derivatives and the kinetic-energy density on a grid or at given points:
+  [`Analysis.evaluate_density`](@ref QuantumEngine.Analysis.evaluate_density) with `backend`, which `Analysis.analysis_from_input` hands
+  on for the density of its reports and of its cube file.
 
 ## The fitted J and K
 
@@ -31,6 +32,20 @@ point. The functional is evaluated on the host by the workers of the `XCWorkspac
 in which the device finds a negative density is evaluated again on the host, which tells rounding from an error. The device holds
 two matrices of `nao²` numbers, 23 numbers per grid point, and the buffers of one block of 4096 points;
 `device_memory_limit_bytes` bounds the sum.
+
+## The density on grids
+
+`evaluate_density(scf, bs, points; backend)` gives the fields of the CPU up to rounding. The points go to the device in passes of at
+most 262,144, so the memory of the device does not grow with the grid: a pass holds 3 numbers per point and the fields asked for, up to 11 per
+point and density, besides the buffers of one block of 4096 points and the density matrices. `device_memory_limit_bytes` bounds
+the sum. A block of 256 points in which the device finds a negative density or a value that is not finite is evaluated again on
+the host, which tells rounding from an error. The search for critical points, which evaluates a gradient on the grid of its own, and
+`DensityAt` stay on the CPU.
+
+On the AMD GPU that the speed gate uses, in Float64, the density of benzene in STO-3G on 107,880 points takes 6.3 ms and that of
+tetraglycine in 6-31G on 3,462,886 points 288 ms, 2.7 and 3.3 times faster than four CPU threads.
+
+The evaluation runs in a task of the thread pool of the caller, which waits, so it needs no thread of its own.
 
 ## The device task
 
@@ -71,4 +86,5 @@ only for the device compiler.
 QuantumEngine.DFT.xc_device
 QuantumEngine.DFT.device_density
 QuantumEngine.DFT.device_potential
+QuantumEngine.Analysis.density_on_device
 ```
