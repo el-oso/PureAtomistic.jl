@@ -162,3 +162,13 @@ end
         @test read(input, String) == "text" && read(other, String) == "old"
     end
 end
+
+# The final lines of an optimization and of a transition-state search, on the types their runs use.
+@testitem "logger: strict signatures of the final results" tags = [:checks] begin
+    using StrictModeTest: test_signatures
+    using QuantumEngine.IO: Logger, RunLog, log_final_results, print_atom_table
+    using QuantumEngine.System: Atom
+    L = Logger{typeof(devnull), RunLog}
+    sigs = Any[(log_final_results, (L, Float64, Vector{Atom{Float64}}, Vector{String}, Int)), (print_atom_table, (L, Vector{Atom{Float64}}))]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end

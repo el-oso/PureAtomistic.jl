@@ -42,7 +42,7 @@ Newton-CG switch is on (`newton_below = 1e-2`).
 
 The log, one [`write_opt_line`](@ref QuantumEngine.Geometry.write_opt_line) per step, goes to the file named by the
 input's `output` setting or `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with
-the extension `.xyz`; the oracle writes no trajectory. The final energy and the name of the trajectory end the log.
+the extension `.xyz`; the oracle writes no trajectory. The final energy, the final coordinates and the name of the trajectory end the log.
 
 Throws an `ArgumentError` before the run for another run mode, for another `hessian` and when an output is the input file.
 
@@ -72,7 +72,7 @@ function ts_from_input(
             res = open(trajectory, "w") do traj
                 saddle_point(ev, _exact_hessian_of(ev), mol; hessian, constraints, options = opts, log, trajectory = traj, memory_limit_bytes = mem)
             end
-            log_final_results(_run_logger(log, inp), res.energy, [trajectory], Int(nworkers))
+            log_final_results(_run_logger(log, inp), res.energy, _moved_atoms(mol, res.geometry), [trajectory], Int(nworkers))
             return res
         end
     end

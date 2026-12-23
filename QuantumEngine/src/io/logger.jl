@@ -159,13 +159,23 @@ end
 
 """
     log_final_results(lg::Logger, e::Real, files::Vector{String}, nworkers::Int) -> nothing
+    log_final_results(lg::Logger, e::Real, atoms::AbstractVector{<:Atom}, files::Vector{String}, nworkers::Int) -> nothing
 
-Writes the heading of the final results, the total energy `e` in Hartree ([`print_total_energy`](@ref)) and the last lines of the run
-([`log_run_end`](@ref)).
+Writes the heading of the final results, the total energy `e` in Hartree ([`print_total_energy`](@ref)), with `atoms` the oracle's table of the final
+coordinates ([`print_atom_table`](@ref)), and the last lines of the run ([`log_run_end`](@ref)).
 """
 function log_final_results(lg::Logger, e::Real, files::Vector{String}, nworkers::Int)
     log_heading(lg, "Final Results")
     print_total_energy(lg, e)
+    log_run_end(lg, files, nworkers)
+    return nothing
+end
+function log_final_results(lg::Logger, e::Real, atoms::AbstractVector{<:Atom}, files::Vector{String}, nworkers::Int)
+    log_heading(lg, "Final Results")
+    print_total_energy(lg, e)
+    log_print(lg, Normal, "")
+    log_section(lg, "Final Coordinates (Bohr/Angstrom)")
+    print_atom_table(lg, atoms)
     log_run_end(lg, files, nworkers)
     return nothing
 end

@@ -89,7 +89,7 @@ QuantumEngine.Gradients.gradient_from_input).
 
 The log, one [`write_opt_line`](@ref) per step, goes to the file named by the input's `output` setting or
 `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with the extension
-`.xyz`; the oracle writes the same log and no trajectory. The final energy and the name of the trajectory end the log. A run
+`.xyz`; the oracle writes the same log and no trajectory. The final energy, the final coordinates and the name of the trajectory end the log. A run
 whose log or trajectory would overwrite the input file throws an `ArgumentError` before it starts.
 
 An input that is parsed already is given before its path, `optimize_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
@@ -115,7 +115,7 @@ function optimize_from_input(
             Gradients._has_mp2(inp) && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
             return _with_input_evaluator(run, inp, Int(nworkers), mem, 0.0)
         end
-        log_final_results(Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)), res.energy, [trajectory], Int(nworkers))
+        log_final_results(Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)), res.energy, _moved_atoms(mol, res.geometry), [trajectory], Int(nworkers))
         return res
     end
 end
