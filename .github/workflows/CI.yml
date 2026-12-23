@@ -40,7 +40,6 @@ jobs:
       purexc_generated: ${{ steps.plan.outputs.purexc_generated }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
-      quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
       quantumengine_scan: ${{ steps.plan.outputs.quantumengine_scan }}
     steps:
@@ -200,37 +199,6 @@ jobs:
         run: |
           julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
           julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl --report src/generated
-  # The QuantumEngine items tagged :nightly take about 25 minutes under coverage; they run every night
-  # and not on a push, without coverage (QUANTUMENGINE_NIGHTLY=1 runs only them).
-  quantumengine-nightly:
-    name: QuantumEngine nightly items (Julia 1.13)
-    needs: plan
-    if: needs.plan.outputs.quantumengine_nightly == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
-          save-always: true
-      - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: QuantumEngine
-      - uses: julia-actions/julia-runtest@v1
-        env:
-          QUANTUMENGINE_NIGHTLY: '1'
-          # Items build workspaces with nworkers = 2, which need two threads in the default pool.
-          JULIA_NUM_THREADS: '2'
-        with:
-          project: QuantumEngine
-          check_bounds: 'yes'
-          coverage: 'false'
   # The whole-package StrictMode scan (the items tagged :scan, one scan of about an hour that they share), without
   # coverage and apart from the full-suite job. It runs every night and not on a push.
   quantumengine-scan:
@@ -259,14 +227,14 @@ jobs:
           QUANTUMENGINE_ALL_TESTS: '1'
           QUANTUMENGINE_CHECKS: '1'
           QE_PROGRESS: '1'
-          # Prints the items still running, with the item table, 5 minutes before the job limit.
-          QE_DEADLINE_S: '5100'
+          # Prints the item table and the items still running about 5 minutes before the job limit; the seconds count from the end of the 15-minute install.
+          QE_DEADLINE_S: '4100'
           JULIA_NUM_THREADS: '2'
         with:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
-  # The QuantumEngine items that are not on the per-push list (not tagged :nightly, with the :checks items)
+  # The QuantumEngine items that are not on the per-push list (with the :checks items)
   # under coverage. With the per-push coverage files added, the union is judged at the 0.95 per-file floor of
   # the ratchet table ratchet_full.toml; the per-push gate judges the listed items at 0.75. It runs every night
   # and not on a push.
@@ -320,8 +288,8 @@ jobs:
           QUANTUMENGINE_NOT_ENABLED: '1'
           QE_PROGRESS: '1'
           QUANTUMENGINE_CHECKS: '1'
-          # Prints the items still running, with the item table, 5 minutes before the job limit.
-          QE_DEADLINE_S: '10500'
+          # Prints the item table and the items still running about 5 minutes before the job limit; the seconds count from the end of the 15-minute install.
+          QE_DEADLINE_S: '9600'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
