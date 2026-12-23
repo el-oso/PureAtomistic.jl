@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:scan_e0_c}) = Val(:scan_e0_c)
+_math_density(::Val{:scan_e0_c}) = 1.0e-14
 _math_external(::Val{:scan_e0_c}) = ()
 _math_defaults(::Val{:scan_e0_c}, ::Type{Float64}) = (;)
 _math_defaults(::Val{:scan_e0_c}, ::Type{Float32}) = (;)
@@ -10,8 +11,8 @@ _math_constants(::Val{:scan_e0_c}, ::Type{Float64}) = (; _c1 = 0.06203504908994,
 _math_constants(::Val{:scan_e0_c}, ::Type{Float32}) = (; _c1 = 0.06203505f0, _c2 = 0.11029832f0, _c3 = -257.31174f0, _rm1_4 = -0.25f0, _c4 = 2.1793725f0, _c5 = 257.31174f0, _c6 = 0.0038863365f0, _r1_2 = 0.5f0, _c7 = -32.163967f0, _c8 = 0.54484314f0, _c9 = 32.163967f0, gamma = 0.031090692f0)
 _math_constants(::Val{:scan_e0_c}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600353e-02", _c2 = big"1.102983172819133229635716111820949581549697863930710880535945350265575198974737e-01", _c3 = big"-2.573117475433185689657607229667612859069454464118649826563460048281985820412273e+02", _rm1_4 = big"-2.5e-01", _c4 = big"2.179372621708147571132147358171552677300158440536780896239046086915177616252061e+00", _c5 = big"2.573117475433185689657607229667612859069454464118649826563460048281985820412273e+02", _c6 = big"3.886336358706861879367607964091328658935280278623000933521831708240434953158367e-03", _r1_2 = big"5e-01", _c7 = big"-3.216396844291482112072009037084516073836818080148312283204325060352482275515341e+01", _c8 = big"5.448431554270368927830368395428881693250396101341952240597615217287944040630152e-01", _c9 = big"3.216396844291482112072009037084516073836818080148312283204325060352482275515341e+01", gamma = big"3.109069086965489503494086371273062927148224222898400746817465366592347962526694e-02")
 
-@inline function _math_construct(::Val{:scan_e0_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:scan_e0_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T))
+@inline function _math_construct(::Val{:scan_e0_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:scan_e0_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:scan_e0_c}, _p::MathPoint, _a, _b)

@@ -12,11 +12,11 @@ _math_defaults(::Val{:xb1k_xc}, ::Type{Float64}) = (; a0 = 0.43, a1 = 0.675, a2 
 _math_defaults(::Val{:xb1k_xc}, ::Type{Float32}) = (; a0 = 0.43f0, a1 = 0.675f0, a2 = 0.235f0)
 _math_defaults(::Val{:xb1k_xc}, ::Type{BigFloat}) = (; a0 = big"0.43", a1 = big"0.675", a2 = big"0.235")
 
-@inline function _math_construct(::Val{:x1b95_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:x1b95_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a0, a1, a2) = _q
     _q1 = a0 * a1
     _q2 = a0 * a2
-    return MathMGGA{:x1b95_xc, _T, _P}((; _q..., _q1, _q2), (; b88_x = b88_x(_P), pw91_x = _math_build(Val(:pw91_x), _P, _P), bc95_c = _math_build(Val(:bc95_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:x1b95_xc, _T, _P}((; _q..., _q1, _q2), (; b88_x = b88_x(_P), pw91_x = _math_build(Val(:pw91_x), _P, _P), bc95_c = _math_build(Val(:bc95_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:x1b95_xc}, _p::MathPoint, _a, _b)

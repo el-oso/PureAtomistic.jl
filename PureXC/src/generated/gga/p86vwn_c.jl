@@ -15,7 +15,7 @@ _math_constants(::Val{:p86vwn_c}, ::Type{Float64}) = (; _c1 = 1.4142135623730951
 _math_constants(::Val{:p86vwn_c}, ::Type{Float32}) = (; _c1 = 1.4142135f0, _c2 = 0.6203505f0, _c3 = 0.38483474f0, _c4 = 2387.3242f0)
 _math_constants(::Val{:p86vwn_c}, ::Type{BigFloat}) = (; _c1 = big"1.414213562373095048801688724209698078569671875376948073176679737990732478462102e+00", _c2 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c3 = big"3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01", _c4 = big"2.387324146378430036533256450587715430516894686106846731215010160883451964513386e+03")
 
-@inline function _math_construct(::Val{:p86vwn_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:p86vwn_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3, _c4) = _math_constants(Val(:p86vwn_c), _R)
     (; Cc, Cx, alpha, beta, delta, ftilde, gamma, nine_pi_root) = _q
@@ -25,7 +25,7 @@ _math_constants(::Val{:p86vwn_c}, ::Type{BigFloat}) = (; _c1 = big"1.41421356237
     _q4 = _c3 * delta
     _q5 = _c4 * beta
     _q6 = -(nine_pi_root * ftilde) * (Cx + Cc)
-    return MathGGA{:p86vwn_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (; lda_c_vwn = lda_c_vwn(_P)), _math_thresholds(_T))
+    return MathGGA{:p86vwn_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (; lda_c_vwn = lda_c_vwn(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:p86vwn_c}, _p::MathPoint, _a, _b)

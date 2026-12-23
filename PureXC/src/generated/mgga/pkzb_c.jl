@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:pkzb_c}) = Val(:pkzb_c)
+_math_density(::Val{:pkzb_c}) = 1.0e-13
 _math_external(::Val{:pkzb_c}) = ()
 _math_defaults(::Val{:pkzb_c}, ::Type{Float64}) = (; c = 0.53)
 _math_defaults(::Val{:pkzb_c}, ::Type{Float32}) = (; c = 0.53f0)
@@ -10,11 +11,11 @@ _math_constants(::Val{:pkzb_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _r1_64 = 0.
 _math_constants(::Val{:pkzb_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _r1_64 = 0.015625f0, _r1_16 = 0.0625f0)
 _math_constants(::Val{:pkzb_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r1_64 = big"1.5625e-02", _r1_16 = big"6.25e-02")
 
-@inline function _math_construct(::Val{:pkzb_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pkzb_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c) = _q
     _q2 = 1 + c
     _q1 = -_q2
-    return MathMGGA{:pkzb_c, _T, _P}((; _q..., _q2, _q1), (; pbe_c = _math_build(Val(:pbe_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:pkzb_c, _T, _P}((; _q..., _q2, _q1), (; pbe_c = _math_build(Val(:pbe_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:pkzb_c}, _s::MathChannel)

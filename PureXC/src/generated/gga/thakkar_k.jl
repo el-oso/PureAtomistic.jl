@@ -10,8 +10,8 @@ _math_constants(::Val{:thakkar_k}, ::Type{Float64}) = (; _c1 = 3.174802103936399
 _math_constants(::Val{:thakkar_k}, ::Type{Float32}) = (; _c1 = 3.174802f0, _c2 = 4.5578f0)
 _math_constants(::Val{:thakkar_k}, ::Type{BigFloat}) = (; _c1 = big"3.174802103936398949503411278544616520782986655799706019616571523650433011248446e+00", _c2 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00")
 
-@inline function _math_construct(::Val{:thakkar_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:thakkar_k, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:thakkar_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:thakkar_k, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:thakkar_k}, _s::MathChannel)

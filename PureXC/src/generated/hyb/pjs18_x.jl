@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:pjs18_x}) = Val(:pjs18_x)
+_math_density(::Val{:pjs18_x}) = 1.0e-14
 _math_external(::Val{:pjs18_x}) = (:omega,)
 _math_defaults(::Val{:pjs18_x}, ::Type{Float64}) = (; beta = 79.873, lambda = 0.6866, omega = 0.33)
 _math_defaults(::Val{:pjs18_x}, ::Type{Float32}) = (; beta = 79.873f0, lambda = 0.6866f0, omega = 0.33f0)
@@ -10,7 +11,7 @@ _math_constants(::Val{:pjs18_x}, ::Type{Float64}) = (; K = 4.557799872345597, _r
 _math_constants(::Val{:pjs18_x}, ::Type{Float32}) = (; K = 4.5578f0, _r1_72 = 0.013888889f0, _c2 = 0.17064764f0, _c3 = -0.9305257f0, _c4 = 0.42661908f0, _c5 = 0.016455308f0, _c6 = 7.795554f0, _r1_2 = 0.5f0, _r7_18 = 0.3888889f0, _c7 = 4.0315504f0)
 _math_constants(::Val{:pjs18_x}, ::Type{BigFloat}) = (; K = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _r1_72 = big"1.388888888888888888888888888888888888888888888888888888888888888888888888888886e-02", _c2 = big"1.706476369216946704439791036665524116615298202548207546167243463761887629742341e-01", _c3 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c4 = big"4.26619092304236676109947759166381029153824550637051886541810865940471907435583e-01", _c5 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c6 = big"7.795554179441507917926941835599713488031224591678111889624624951577321034719946e+00", _r1_2 = big"5e-01", _r7_18 = big"3.88888888888888888888888888888888888888888888888888888888888888888888888888887e-01", _c7 = big"4.03155042227503658923900632412230072550364200352014032782011268313745952526629e+00")
 
-@inline function _math_construct(::Val{:pjs18_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pjs18_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c4, _c5, _c6, _c7, _r1_2, _r7_18) = _math_constants(Val(:pjs18_x), _R)
     (; beta, lambda, omega) = _q
@@ -20,7 +21,7 @@ _math_constants(::Val{:pjs18_x}, ::Type{BigFloat}) = (; K = big"4.55779987234559
     _q4 = 3 * (lambda^2 - lambda + _r1_2)
     _q5 = _r7_18 * (2 * lambda - 1)^2
     _q6 = _c7 * (2 * lambda - 1)^2 / 54
-    return MathMGGA{:pjs18_x, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:pjs18_x, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:pjs18_x}, _s::MathChannel)

@@ -10,13 +10,13 @@ _math_constants(::Val{:lkt_k}, ::Type{Float64}) = (; _c1 = 0.02742551307670093, 
 _math_constants(::Val{:lkt_k}, ::Type{Float32}) = (; _c1 = 0.027425513f0, _c2 = 4.5578f0, _c3 = -0.12827824f0, _c4 = -0.25655648f0)
 _math_constants(::Val{:lkt_k}, ::Type{BigFloat}) = (; _c1 = big"2.742551307670092917849664166069592330274586396952476413483069852474462262085901e-02", _c2 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c3 = big"-1.282782438530421943003109254455883701295729654143265303235955781047127363146449e-01", _c4 = big"-2.565564877060843886006218508911767402591459308286530606471911562094254726292898e-01")
 
-@inline function _math_construct(::Val{:lkt_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lkt_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c3, _c4) = _math_constants(Val(:lkt_k), _R)
     (; a) = _q
     _q1 = _c3 * a
     _q2 = _c4 * a
-    return MathGGA{:lkt_k, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:lkt_k, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:lkt_k}, _s::MathChannel)

@@ -15,12 +15,12 @@ _math_constants(::Val{:pc07_k}, ::Type{Float64}) = (; _c1 = 0.02742551307670093,
 _math_constants(::Val{:pc07_k}, ::Type{Float32}) = (; _c1 = 0.027425513f0, _c2 = 2.6743422f-5, _c3 = 3.008635f-5, _c4 = 8.914474f-6, _c5 = 0.0030472793f0, _c6 = 0.03656735f0, _c7 = 4.5578f0)
 _math_constants(::Val{:pc07_k}, ::Type{BigFloat}) = (; _c1 = big"2.742551307670092917849664166069592330274586396952476413483069852474462262085901e-02", _c2 = big"2.674342284516599703029015002624969872159753058838988730063818684258699690133274e-05", _c3 = big"3.008635070081174665907641877953091106179722191193862321321796019791037151399943e-05", _c4 = big"8.914474281721999010096716675416566240532510196129962433546062280862332300444245e-06", _c5 = big"3.047279230744547686499626851188435922527318218836084903870077613860513624539875e-03", _c6 = big"3.65673507689345722379955222142612310703278186260330188464409313663261634944785e-02", _c7 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00")
 
-@inline function _math_construct(::Val{:pc07_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pc07_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a) = _q
     _q1 = a / 40
     _q2 = 39 * a / 40
     _q3 = -a
-    return MathLaplacian{:pc07_k, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:pc07_k, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:pc07_k}, _s::MathChannel)

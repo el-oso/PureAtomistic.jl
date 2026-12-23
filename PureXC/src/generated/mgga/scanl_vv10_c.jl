@@ -10,8 +10,8 @@ _math_constants(::Val{:scanl_vv10_c}, ::Type{Float64}) = (; _c1 = 0.0093)
 _math_constants(::Val{:scanl_vv10_c}, ::Type{Float32}) = (; _c1 = 0.0093f0)
 _math_constants(::Val{:scanl_vv10_c}, ::Type{BigFloat}) = (; _c1 = big"0.0093")
 
-@inline function _math_construct(::Val{:scanl_vv10_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLaplacian{:scanl_vv10_c, _T, _P}(_q, (; scanl_c = _math_build(Val(:scanl_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:scanl_vv10_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLaplacian{:scanl_vv10_c, _T, _P}(_q, (; scanl_c = _math_build(Val(:scanl_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathLaplacian{:scanl_vv10_c}, _p::MathPoint, _a, _b)

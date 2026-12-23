@@ -2,13 +2,14 @@
 # run the converter.
 
 _math_file(::Val{:optc_c}) = Val(:optc_c)
+_math_density(::Val{:optc_c}) = 1.0e-12
 _math_external(::Val{:optc_c}) = ()
 _math_defaults(::Val{:optc_c}, ::Type{Float64}) = (; c_opp = 1.1015, c_par = 0.6625)
 _math_defaults(::Val{:optc_c}, ::Type{Float32}) = (; c_opp = 1.1015f0, c_par = 0.6625f0)
 _math_defaults(::Val{:optc_c}, ::Type{BigFloat}) = (; c_opp = big"1.1015", c_par = big"0.6625")
 
-@inline function _math_construct(::Val{:optc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:optc_c, _T, _P}(_q, (; pw91_c = _math_build(Val(:pw91_c), _P, _P)), _math_thresholds(_T))
+@inline function _math_construct(::Val{:optc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:optc_c, _T, _P}(_q, (; pw91_c = _math_build(Val(:pw91_c), _P, _P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:optc_c}, _s::MathChannel)

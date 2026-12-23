@@ -7,11 +7,11 @@ _math_defaults(::Val{:zlp_lda_xc}, ::Type{Float64}) = (; a = 0.93222, k = 0.0094
 _math_defaults(::Val{:zlp_lda_xc}, ::Type{Float32}) = (; a = 0.93222f0, k = 0.00947362f0)
 _math_defaults(::Val{:zlp_lda_xc}, ::Type{BigFloat}) = (; a = big"0.93222", k = big"0.00947362")
 
-@inline function _math_construct(::Val{:zlp_lda_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:zlp_lda_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a, k) = _q
     _q2 = -a
     _q1 = 1 / k
-    return MathLDA{:zlp_lda_xc, _T, _P}((; _q..., _q2, _q1), (;), _math_thresholds(_T))
+    return MathLDA{:zlp_lda_xc, _T, _P}((; _q..., _q2, _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:zlp_lda_xc}, _p::MathPoint, _a, _b)

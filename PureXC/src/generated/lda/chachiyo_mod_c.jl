@@ -2,11 +2,13 @@
 # run the converter.
 
 _math_file(::Val{:chachiyo_mod_c}) = Val(:chachiyo_mod_c)
+_math_density(::Val{:chachiyo_mod_c}) = 1.0e-14
 _math_external(::Val{:chachiyo_mod_c}) = ()
 _math_defaults(::Val{:chachiyo_mod_c}, ::Type{Float64}) = (; a0 = -0.01554535, a1 = -0.007772675, b0 = 20.4562557, b1 = 27.4203609, c0 = 20.4562557, c1 = 27.4203609)
 _math_defaults(::Val{:chachiyo_mod_c}, ::Type{Float32}) = (; a0 = -0.01554535f0, a1 = -0.007772675f0, b0 = 20.456255f0, b1 = 27.42036f0, c0 = 20.456255f0, c1 = 27.42036f0)
 _math_defaults(::Val{:chachiyo_mod_c}, ::Type{BigFloat}) = (; a0 = big"-0.01554535", a1 = big"-0.007772675", b0 = big"20.4562557", b1 = big"27.4203609", c0 = big"20.4562557", c1 = big"27.4203609")
 _math_file(::Val{:karasiev_mod_c}) = Val(:chachiyo_mod_c)
+_math_density(::Val{:karasiev_mod_c}) = 1.0e-14
 _math_external(::Val{:karasiev_mod_c}) = ()
 _math_defaults(::Val{:karasiev_mod_c}, ::Type{Float64}) = (; a0 = -0.01554535, a1 = -0.007772675, b0 = 21.7392245, b1 = 28.3559732, c0 = 20.4562557, c1 = 27.4203609)
 _math_defaults(::Val{:karasiev_mod_c}, ::Type{Float32}) = (; a0 = -0.01554535f0, a1 = -0.007772675f0, b0 = 21.739225f0, b1 = 28.355972f0, c0 = 20.456255f0, c1 = 27.42036f0)
@@ -15,7 +17,7 @@ _math_constants(::Val{:chachiyo_mod_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1
 _math_constants(::Val{:chachiyo_mod_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.6203505f0, _c2 = 0.38483474f0)
 _math_constants(::Val{:chachiyo_mod_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01")
 
-@inline function _math_construct(::Val{:chachiyo_mod_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:chachiyo_mod_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2) = _math_constants(Val(:chachiyo_mod_c), _R)
     (; b0, b1, c0, c1) = _q
@@ -23,7 +25,7 @@ _math_constants(::Val{:chachiyo_mod_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e
     _q2 = c0 / _c2
     _q3 = b1 / _c1
     _q4 = c1 / _c2
-    return MathLDA{:chachiyo_mod_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (;), _math_thresholds(_T))
+    return MathLDA{:chachiyo_mod_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:chachiyo_mod_c}, _p::MathPoint, _a, _b)

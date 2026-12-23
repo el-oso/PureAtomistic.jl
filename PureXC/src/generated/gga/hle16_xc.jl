@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:hle16_xc}) = Val(:hle16_xc)
+_math_density(::Val{:hle16_xc}) = 1.0e-14
 _math_external(::Val{:hle16_xc}) = ()
 _math_defaults(::Val{:hle16_xc}, ::Type{Float64}) = (; gos = 0.006, gss = 0.2, gx = 0.004, cop = (0.294538, 2.21187, -9.6109, 21.28605, -21.0026), css = (0.593885, -1.20146, 2.808705, -4.589615, 3.12399), cx = (1.3523, -0.64792375, 4.282025, -3.2862625, 2.8606875))
 _math_defaults(::Val{:hle16_xc}, ::Type{Float32}) = (; gos = 0.006f0, gss = 0.2f0, gx = 0.004f0, cop = (0.294538f0, 2.21187f0, -9.6109f0, 21.28605f0, -21.0026f0), css = (0.593885f0, -1.20146f0, 2.808705f0, -4.589615f0, 3.12399f0), cx = (1.3523f0, -0.64792377f0, 4.282025f0, -3.2862625f0, 2.8606875f0))
@@ -10,12 +11,12 @@ _math_constants(::Val{:hle16_xc}, ::Type{Float64}) = (; _c1 = -0.930525736349100
 _math_constants(::Val{:hle16_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 1.587401f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:hle16_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:hle16_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:hle16_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:hle16_xc), _R)
     (; gos) = _q
     _q1 = _r1_2 * gos
-    return MathGGA{:hle16_xc, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T))
+    return MathGGA{:hle16_xc, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:hle16_xc}, _s::MathChannel)

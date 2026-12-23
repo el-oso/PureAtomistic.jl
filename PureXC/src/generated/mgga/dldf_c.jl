@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:dldf_c}) = Val(:dldf_c)
+_math_density(::Val{:dldf_c}) = 5.0e-15
 _math_external(::Val{:dldf_c}) = ()
 _math_defaults(::Val{:dldf_c}, ::Type{Float64}) = (; gamma_os = 0.0031, gamma_ss = 0.06, y_cut = 1.0e-10, copp = (1.0, 5.9515308, -11.1602877), css = (1.0, -2.5960897, 2.2233793))
 _math_defaults(::Val{:dldf_c}, ::Type{Float32}) = (; gamma_os = 0.0031f0, gamma_ss = 0.06f0, y_cut = 1.0f-10, copp = (1.0f0, 5.951531f0, -11.160288f0), css = (1.0f0, -2.5960896f0, 2.2233794f0))
@@ -10,10 +11,10 @@ _math_constants(::Val{:dldf_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 1.587
 _math_constants(::Val{:dldf_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 1.587401f0)
 _math_constants(::Val{:dldf_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
 
-@inline function _math_construct(::Val{:dldf_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:dldf_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; y_cut) = _q
     _q1 = (-4) * (1 / y_cut)^2
-    return MathMGGA{:dldf_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:dldf_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:dldf_c}, _s::MathChannel)

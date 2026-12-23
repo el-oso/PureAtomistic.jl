@@ -10,10 +10,10 @@ _math_constants(::Val{:tlda_x}, ::Type{Float64}) = (; _c1 = -0.9305257363491001,
 _math_constants(::Val{:tlda_x}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 0.2194041f0)
 _math_constants(::Val{:tlda_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01")
 
-@inline function _math_construct(::Val{:tlda_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:tlda_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c) = _q
     _q1 = 4 * c / 5
-    return MathMGGA{:tlda_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:tlda_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:tlda_x}, _s::MathChannel)

@@ -15,7 +15,7 @@ _math_constants(::Val{:ml1_c}, ::Type{Float64}) = (; _r1_4 = 0.25, _r1_2 = 0.5)
 _math_constants(::Val{:ml1_c}, ::Type{Float32}) = (; _r1_4 = 0.25f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:ml1_c}, ::Type{BigFloat}) = (; _r1_4 = big"2.5e-01", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:ml1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:ml1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:ml1_c), _R)
     (; D, b2, b3, b4, b5, b6, fc) = _q
@@ -29,7 +29,7 @@ _math_constants(::Val{:ml1_c}, ::Type{BigFloat}) = (; _r1_4 = big"2.5e-01", _r1_
     _q7 = b3 / (_r1_2 * (D * (2 * fc)))
     _q9 = b5 / (_r1_2 * (D * (2 * fc)))
     _q10 = b6 / (_r1_2 * (D * (2 * fc)))^2
-    return MathLDA{:ml1_c, _T, _P}((; _q..., _q1, _q3, _q2, _q4, _q5, _q6, _q8, _q7, _q9, _q10), (;), _math_thresholds(_T))
+    return MathLDA{:ml1_c, _T, _P}((; _q..., _q1, _q3, _q2, _q4, _q5, _q6, _q8, _q7, _q9, _q10), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:ml1_c}, _p::MathPoint, _a, _b)

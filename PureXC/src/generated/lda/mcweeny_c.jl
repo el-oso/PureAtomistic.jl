@@ -10,12 +10,12 @@ _math_constants(::Val{:mcweeny_c}, ::Type{Float64}) = (; r1 = 0.6203504908994)
 _math_constants(::Val{:mcweeny_c}, ::Type{Float32}) = (; r1 = 0.6203505f0)
 _math_constants(::Val{:mcweeny_c}, ::Type{BigFloat}) = (; r1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
 
-@inline function _math_construct(::Val{:mcweeny_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:mcweeny_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; r1) = _math_constants(Val(:mcweeny_c), _R)
     (; A) = _q
     _q1 = r1 * A / r1
-    return MathLDA{:mcweeny_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathLDA{:mcweeny_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:mcweeny_c}, _p::MathPoint, _a, _b)

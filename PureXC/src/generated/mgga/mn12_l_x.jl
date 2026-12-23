@@ -20,11 +20,11 @@ _math_constants(::Val{:mn12_l_x}, ::Type{Float64}) = (; _c1 = 4.557799872345597,
 _math_constants(::Val{:mn12_l_x}, ::Type{Float32}) = (; _c1 = 4.5578f0, _c2 = -0.9305257f0)
 _math_constants(::Val{:mn12_l_x}, ::Type{BigFloat}) = (; _c1 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:mn12_l_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:mn12_l_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; omega_n) = _q
     _q1 = omega_n^2
     _q2 = omega_n^3
-    return MathMGGA{:mn12_l_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:mn12_l_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:mn12_l_x}, _s::MathChannel)

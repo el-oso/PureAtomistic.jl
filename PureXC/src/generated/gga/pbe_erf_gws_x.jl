@@ -10,7 +10,7 @@ _math_constants(::Val{:pbe_erf_gws_x}, ::Type{Float64}) = (; mlo = 1.0e-9, _r3_2
 _math_constants(::Val{:pbe_erf_gws_x}, ::Type{Float32}) = (; mlo = 1.0f-9, _r3_2 = 1.5f0, _rm1_4 = -0.25f0, _c2 = 14.179631f0, _r1_2 = 0.5f0, _c3 = 7.795554f0, _c4 = 0.016455308f0, b0 = 0.086419754f0)
 _math_constants(::Val{:pbe_erf_gws_x}, ::Type{BigFloat}) = (; mlo = big"1e-9", _r3_2 = big"1.5e+00", _rm1_4 = big"-2.5e-01", _c2 = big"1.41796308072441282183853398667291614623803956489790970257104623188232902767282e+01", _r1_2 = big"5e-01", _c3 = big"7.795554179441507917926941835599713488031224591678111889624624951577321034719946e+00", _c4 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", b0 = big"8.641975308641975308641975308641975308641975308641975308641975308641975308641933e-02")
 
-@inline function _math_construct(::Val{:pbe_erf_gws_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pbe_erf_gws_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c3, _c4, b0) = _math_constants(Val(:pbe_erf_gws_x), _R)
     (; alpha_x, kappa, mu, omega) = _q
@@ -18,7 +18,7 @@ _math_constants(::Val{:pbe_erf_gws_x}, ::Type{BigFloat}) = (; mlo = big"1e-9", _
     _q1 = omega / _c3
     _q2 = (-alpha_x) * _q1^2
     _q4 = _c4 * (mu / b0) / kappa
-    return MathGGA{:pbe_erf_gws_x, _T, _P}((; _q..., _q3, _q1, _q2, _q4), (; sr = _math_build(Val(:erf_x), _P, _P, (; omega = omega))), _math_thresholds(_T))
+    return MathGGA{:pbe_erf_gws_x, _T, _P}((; _q..., _q3, _q1, _q2, _q4), (; sr = _math_build(Val(:erf_x), _P, _P, (; omega = omega))), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:pbe_erf_gws_x}, _s::MathChannel)

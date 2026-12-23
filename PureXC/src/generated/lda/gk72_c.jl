@@ -10,7 +10,7 @@ _math_constants(::Val{:gk72_c}, ::Type{Float64}) = (; _c1 = 0.6203504908994, _c2
 _math_constants(::Val{:gk72_c}, ::Type{Float32}) = (; _c1 = 0.6203505f0, _c2 = 0.48860252f0, _c3 = 0.38483474f0, _c4 = 0.30310482f0)
 _math_constants(::Val{:gk72_c}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"4.886025119029199215863846228383470045758856081942277021382431574458410003616367e-01", _c3 = big"3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01", _c4 = big"3.031048081136563131363914523625529531335691294173494297257294379774390612249672e-01")
 
-@inline function _math_construct(::Val{:gk72_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:gk72_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2, _c3, _c4) = _math_constants(Val(:gk72_c), _R)
     (; a3, a4, c1, c2, c3, c4) = _q
@@ -20,7 +20,7 @@ _math_constants(::Val{:gk72_c}, ::Type{BigFloat}) = (; _c1 = big"6.2035049089940
     _q4 = c2 / _c2
     _q5 = c3 / _c3
     _q6 = c4 / _c4
-    return MathLDA{:gk72_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (;), _math_thresholds(_T))
+    return MathLDA{:gk72_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:gk72_c}, _p::MathPoint, _a, _b)

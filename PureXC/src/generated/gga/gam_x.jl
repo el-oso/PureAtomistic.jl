@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:gam_x}) = Val(:gam_x)
+_math_density(::Val{:gam_x}) = 1.0e-14
 _math_external(::Val{:gam_x}) = ()
 _math_defaults(::Val{:gam_x}, ::Type{Float64}) = (; gamma_x = 0.004, omega_n = 2.5, cvu = ((1.3273, 0.886102, -5.73833, 8.60197), (-0.786018, -4.78787, 3.90989, -2.11611), (0.802575, 14.4363, 8.42735, -6.21552), (-0.142331, -13.4598, 1.52355, -10.053)))
 _math_defaults(::Val{:gam_x}, ::Type{Float32}) = (; gamma_x = 0.004f0, omega_n = 2.5f0, cvu = ((1.3273f0, 0.886102f0, -5.73833f0, 8.60197f0), (-0.786018f0, -4.78787f0, 3.90989f0, -2.11611f0), (0.802575f0, 14.4363f0, 8.42735f0, -6.21552f0), (-0.142331f0, -13.4598f0, 1.52355f0, -10.053f0)))
@@ -10,8 +11,8 @@ _math_constants(::Val{:gam_x}, ::Type{Float64}) = (; _c1 = -0.9305257363491001)
 _math_constants(::Val{:gam_x}, ::Type{Float32}) = (; _c1 = -0.9305257f0)
 _math_constants(::Val{:gam_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:gam_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:gam_x, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:gam_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:gam_x, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:gam_x}, _s::MathChannel)

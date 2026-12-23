@@ -10,7 +10,7 @@ _math_constants(::Val{:rel_x}, ::Type{Float64}) = (; _r1_20 = 0.05, _r3_2 = 1.5,
 _math_constants(::Val{:rel_x}, ::Type{Float32}) = (; _r1_20 = 0.05f0, _r3_2 = 1.5f0, _c1 = 1.9191583f0, _c2 = 0.6203505f0)
 _math_constants(::Val{:rel_x}, ::Type{BigFloat}) = (; _r1_20 = big"5.000000000000000000000000000000000000000000000000000000000000000000000000000011e-02", _r3_2 = big"1.5e+00", _c1 = big"1.919158292677513006624820326246695499742476867684155683930330870731932779954132e+00", _c2 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
 
-@inline function _math_construct(::Val{:rel_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:rel_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2) = _math_constants(Val(:rel_x), _R)
     (; c) = _q
@@ -23,7 +23,7 @@ _math_constants(::Val{:rel_x}, ::Type{BigFloat}) = (; _r1_20 = big"5.00000000000
     _q7 = 63 * _q1^11 / 1664
     _q8 = 77 * _q1^13 / 2560
     _q9 = 429 * _q1^15 / 17408
-    return MathLDA{:rel_x, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8, _q9), (; slater_x = lda_x(_P)), _math_thresholds(_T))
+    return MathLDA{:rel_x, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8, _q9), (; slater_x = lda_x(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:rel_x}, _p::MathPoint, _a, _b)

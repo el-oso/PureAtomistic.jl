@@ -10,12 +10,12 @@ _math_constants(::Val{:lp90_xc}, ::Type{Float64}) = (; _r1_8 = 0.125)
 _math_constants(::Val{:lp90_xc}, ::Type{Float32}) = (; _r1_8 = 0.125f0)
 _math_constants(::Val{:lp90_xc}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01")
 
-@inline function _math_construct(::Val{:lp90_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lp90_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_8) = _math_constants(Val(:lp90_xc), _R)
     (; d0) = _q
     _q1 = _r1_8 * d0
-    return MathLaplacian{:lp90_xc, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:lp90_xc, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathLaplacian{:lp90_xc}, _p::MathPoint, _a, _b)

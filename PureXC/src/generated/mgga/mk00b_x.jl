@@ -10,10 +10,10 @@ _math_constants(::Val{:mk00b_x}, ::Type{Float64}) = (; _c1 = 0.0016)
 _math_constants(::Val{:mk00b_x}, ::Type{Float32}) = (; _c1 = 0.0016f0)
 _math_constants(::Val{:mk00b_x}, ::Type{BigFloat}) = (; _c1 = big"0.0016")
 
-@inline function _math_construct(::Val{:mk00b_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:mk00b_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:mk00b_x), _R)
-    return MathLaplacian{:mk00b_x, _T, _P}(_q, (; slater_x = lda_x(_P), mk00_x = _math_build(Val(:mk00_x), _P, _P), b88r = _math_build(Val(:b88_x), _P, _P, (; beta = _c1, gamma = convert(_R, 6)))), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:mk00b_x, _T, _P}(_q, (; slater_x = lda_x(_P), mk00_x = _math_build(Val(:mk00_x), _P, _P), b88r = _math_build(Val(:b88_x), _P, _P, (; beta = _c1, gamma = convert(_R, 6)))), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathLaplacian{:mk00b_x}, _p::MathPoint, _a, _b)

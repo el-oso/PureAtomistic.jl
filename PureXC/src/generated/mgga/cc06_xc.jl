@@ -10,13 +10,13 @@ _math_constants(::Val{:cc06_xc}, ::Type{Float64}) = (; _c1 = 0.38483473155912656
 _math_constants(::Val{:cc06_xc}, ::Type{Float32}) = (; _c1 = 0.38483474f0)
 _math_constants(::Val{:cc06_xc}, ::Type{BigFloat}) = (; _c1 = big"3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01")
 
-@inline function _math_construct(::Val{:cc06_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:cc06_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:cc06_xc), _R)
     (; beta, gamma) = _q
     _q1 = _c1 * beta
     _q2 = _c1 * gamma
-    return MathLaplacian{:cc06_xc, _T, _P}((; _q..., _q1, _q2), (; slater_x = lda_x(_P), lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:cc06_xc, _T, _P}((; _q..., _q1, _q2), (; slater_x = lda_x(_P), lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathLaplacian{:cc06_xc}, _p::MathPoint, _a, _b)

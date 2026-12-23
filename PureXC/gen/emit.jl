@@ -891,11 +891,11 @@ function construct_function(st::State, type::String, sum::Bool)::String
         components = String[concat(k.alias, " = ", component_constructor(st, e, k, "_P")) for k in st.file.components if k.alias in st.used_components]
         q = isempty(derived) ? "_q" : concat("(; _q..., ", joined(derived, ", "), ')')
         tau = type == "MathLDA" || type == "MathGGA" ? "" : ", _math_tau_default(_T)"
-        concat(type, "{:", st.file.name, ", _T, _P}(", q, ", ", fields_text(components), ", _math_thresholds(_T)", tau, ')')
+        concat(type, "{:", st.file.name, ", _T, _P}(", q, ", ", fields_text(components), ", _math_thresholds(_T, _d)", tau, ')')
     end
     head = prelude(st, Context(:numbers), Symbol[u for u in e.used if !(u in derived)], "_P", "_q")
     io = IOBuffer()
-    write(io, concat("@inline function _math_construct(::Val{:", st.file.name, "}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}\n"))
+    write(io, concat("@inline function _math_construct(::Val{:", st.file.name, "}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}\n"))
     for l in appended(head, lines)
         write(io, concat("    ", indented(l), '\n'))
     end
@@ -953,6 +953,7 @@ function numbers_text(st::State)::String
     names = appended([st.file.name], st.file.variants)
     for v in names
         write(io, concat("_math_file(::Val{:", v, "}) = Val(:", st.file.name, ")\n"))
+        haskey(st.library.densities, v) && write(io, concat("_math_density(::Val{:", v, "}) = ", repr(parse(Float64, st.library.densities[v])), "\n"))
         write(io, concat("_math_external(::Val{:", v, "}) = ", tuple_text(String[concat(':', k) for k in external]), '\n'))
         for T in TABLE_TYPES
             write(io, concat("_math_defaults(::Val{:", v, "}, ::Type{", T, "}) = ", defaults_text(st, v, T), '\n'))
@@ -1124,7 +1125,7 @@ Every math file below `root` with its hints from the directory `hints`, and the 
 read.
 """
 function read_library(root::String, hints::String)::Tuple{Library, Vector{String}}
-    library = Library(Dict{String, MathFile}(), Dict{String, String}(), Dict{String, Info}(), Set{String}())
+    library = Library(Dict{String, MathFile}(), Dict{String, String}(), Dict{String, Info}(), Set{String}(), Dict{String, String}())
     failures = String[]
     for family in FAMILIES
         dir = path_to(root, family)
@@ -1183,7 +1184,7 @@ function input_digest(package::String)::String
     for file in sort!(readdir(path_to(package, "gen/hints")))
         h = digest(digest(h, file), read(path_to(package, concat("gen/hints/", file)), String))
     end
-    for file in ("status.txt", "check_math.jl", "convert.jl", "emit.jl")
+    for file in ("status.txt", "density_thresholds.txt", "check_math.jl", "convert.jl", "emit.jl")
         h = digest(h, read(path_to(package, concat("gen/", file)), String))
     end
     return hex(h)
@@ -1232,20 +1233,22 @@ end
 
 The generated files of the math files below `root`, by their paths relative to `src/generated/`, and one message
 per math file that is not generated. `names`, where given, are the files or variants to generate, with the files they
-refer to; `statuses` are the statuses set by hand (`status.txt`), and `inputs` is the digest to record (`input_digest`).
+refer to; `statuses` are the statuses set by hand (`status.txt`), `inputs` is the digest to record (`input_digest`)
+and `densities` holds the density thresholds other than 1e-15 (`density_thresholds.txt`).
 """
-function convert_all(root::String, hints::String, names::Vector{String} = String[], statuses::Dict{String, String} = Dict{String, String}(), inputs::String = "")::Tuple{Dict{String, String}, Vector{String}}
+function convert_all(root::String, hints::String, names::Vector{String} = String[], statuses::Dict{String, String} = Dict{String, String}(), inputs::String = "", densities::Dict{String, String} = Dict{String, String}())::Tuple{Dict{String, String}, Vector{String}}
     before = precision(BigFloat)
     setprecision(BigFloat, 512)
     try
         precision(BigFloat) == 512 || throw(ArgumentError("convert: the precision of BigFloat is set by the caller"))
-        return convert_files(root, hints, names, statuses, inputs)
+        return convert_files(root, hints, names, statuses, inputs, densities)
     finally
         setprecision(BigFloat, before)
     end
 end
-function convert_files(root::String, hints::String, names::Vector{String}, statuses::Dict{String, String}, inputs::String)::Tuple{Dict{String, String}, Vector{String}}
+function convert_files(root::String, hints::String, names::Vector{String}, statuses::Dict{String, String}, inputs::String, densities::Dict{String, String})::Tuple{Dict{String, String}, Vector{String}}
     library, failures = read_library(root, hints)
+    merge!(library.densities, densities)
     out = Dict{String, String}()
     active = Set{String}()
     for name in (isempty(names) ? sorted_keys(library.files) : names)
@@ -1315,7 +1318,7 @@ function main(args::Vector{String})::Int
     any(a -> startswith(a, "-"), names) && (print_line("usage: convert.jl [--check | NAME...]"); return 2)
     dir = path_to(@__DIR__, "../src/generated")
     statuses = read_statuses(path_to(@__DIR__, "status.txt"))
-    files, failures = convert_all(path_to(@__DIR__, "../math"), path_to(@__DIR__, "hints"), names, statuses, input_digest(path_to(@__DIR__, "..")))
+    files, failures = convert_all(path_to(@__DIR__, "../math"), path_to(@__DIR__, "hints"), names, statuses, input_digest(path_to(@__DIR__, "..")), read_statuses(path_to(@__DIR__, "density_thresholds.txt")))
     for f in failures
         print_line(f)
     end

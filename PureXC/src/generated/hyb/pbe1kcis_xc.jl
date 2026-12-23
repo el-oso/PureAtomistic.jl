@@ -7,10 +7,10 @@ _math_defaults(::Val{:pbe1kcis_xc}, ::Type{Float64}) = (; a0 = 0.22)
 _math_defaults(::Val{:pbe1kcis_xc}, ::Type{Float32}) = (; a0 = 0.22f0)
 _math_defaults(::Val{:pbe1kcis_xc}, ::Type{BigFloat}) = (; a0 = big"0.22")
 
-@inline function _math_construct(::Val{:pbe1kcis_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pbe1kcis_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a0) = _q
     _q1 = 1 - a0
-    return MathMGGA{:pbe1kcis_xc, _T, _P}((; _q..., _q1), (; pbe_x = pbe_x(_P), kcis_c = _math_build(Val(:kcis_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:pbe1kcis_xc, _T, _P}((; _q..., _q1), (; pbe_x = pbe_x(_P), kcis_c = _math_build(Val(:kcis_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:pbe1kcis_xc}, _p::MathPoint, _a, _b)

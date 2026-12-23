@@ -10,7 +10,7 @@ _math_constants(::Val{:kgg99_x}, ::Type{Float64}) = (; Cx = 0.9305257363491001)
 _math_constants(::Val{:kgg99_x}, ::Type{Float32}) = (; Cx = 0.9305257f0)
 _math_constants(::Val{:kgg99_x}, ::Type{BigFloat}) = (; Cx = big"9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:kgg99_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:kgg99_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; Cx) = _math_constants(Val(:kgg99_x), _R)
     (; k) = _q

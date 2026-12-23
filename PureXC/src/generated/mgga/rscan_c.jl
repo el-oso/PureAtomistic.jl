@@ -10,10 +10,10 @@ _math_constants(::Val{:rscan_c}, ::Type{Float64}) = (; Gz = 2.363, _r1_2 = 0.5, 
 _math_constants(::Val{:rscan_c}, ::Type{Float32}) = (; Gz = 2.363f0, _r1_2 = 0.5f0, _c2 = 0.070019715f0, _c3 = 0.07787942f0, _r1_8 = 0.125f0, _c4 = 2.871234f0, _r5_2 = 2.5f0, _rm1_4 = -0.25f0, _c5 = 0.013376742f0, _c6 = -0.0285764f0, b1c = 0.0285764f0)
 _math_constants(::Val{:rscan_c}, ::Type{BigFloat}) = (; Gz = big"2.363", _r1_2 = big"5e-01", _c2 = big"7.001971296128717497194022557183967331633710399896830176866928262013878037260264e-02", _c3 = big"7.787942097800157749251824319129011890738505035755082938884314691658637573368226e-02", _r1_8 = big"1.25e-01", _c4 = big"2.871234000188191815942496659453719672231622385005915707808457531500921233204302e+00", _r5_2 = big"2.5e+00", _rm1_4 = big"-2.5e-01", _c5 = big"1.337674177213004989301080826570949562028564572009581560607040859618324057985144e-02", _c6 = big"-2.857639999999999999999999999999999999999999999999999999999999999999999999999991e-02", b1c = big"0.0285764")
 
-@inline function _math_construct(::Val{:rscan_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:rscan_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; dc) = _q
     _q1 = -dc
-    return MathMGGA{:rscan_c, _T, _P}((; _q..., _q1), (; scan_e0_c = _math_build(Val(:scan_e0_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:rscan_c, _T, _P}((; _q..., _q1), (; scan_e0_c = _math_build(Val(:scan_e0_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:rscan_c}, _p::MathPoint, _a, _b)

@@ -10,11 +10,11 @@ _math_constants(::Val{:cs1_c}, ::Type{Float64}) = (; _r1_4 = 0.25)
 _math_constants(::Val{:cs1_c}, ::Type{Float32}) = (; _r1_4 = 0.25f0)
 _math_constants(::Val{:cs1_c}, ::Type{BigFloat}) = (; _r1_4 = big"2.5e-01")
 
-@inline function _math_construct(::Val{:cs1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:cs1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c2, c4, gamma) = _q
     _q1 = c2 * gamma^2
     _q2 = c4 * gamma^2
-    return MathGGA{:cs1_c, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:cs1_c, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:cs1_c}, _s::MathChannel)

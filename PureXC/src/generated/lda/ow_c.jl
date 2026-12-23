@@ -12,11 +12,11 @@ _math_defaults(::Val{:ow_lyp_c}, ::Type{Float64}) = (; a = 0.04918, d = 0.349)
 _math_defaults(::Val{:ow_lyp_c}, ::Type{Float32}) = (; a = 0.04918f0, d = 0.349f0)
 _math_defaults(::Val{:ow_lyp_c}, ::Type{BigFloat}) = (; a = big"0.04918", d = big"0.349")
 
-@inline function _math_construct(::Val{:ow_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:ow_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a) = _q
     _q1 = (-4) * a
     _q2 = -a
-    return MathLDA{:ow_c, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T))
+    return MathLDA{:ow_c, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:ow_c}, _p::MathPoint, _a, _b)

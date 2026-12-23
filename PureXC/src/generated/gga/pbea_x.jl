@@ -10,11 +10,11 @@ _math_constants(::Val{:pbea_x}, ::Type{Float64}) = (; _c1 = -0.9305257363491001)
 _math_constants(::Val{:pbea_x}, ::Type{Float32}) = (; _c1 = -0.9305257f0)
 _math_constants(::Val{:pbea_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:pbea_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pbea_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a, kappa, mu_x) = _q
     _q1 = mu_x / (a * kappa)
     _q2 = -a
-    return MathGGA{:pbea_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:pbea_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:pbea_x}, _s::MathChannel)

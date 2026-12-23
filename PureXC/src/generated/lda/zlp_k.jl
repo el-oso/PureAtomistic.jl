@@ -10,7 +10,7 @@ _math_constants(::Val{:zlp_k}, ::Type{Float64}) = (; rw = 0.6203504908994, _c2 =
 _math_constants(::Val{:zlp_k}, ::Type{Float32}) = (; rw = 0.6203505f0, _c2 = 0.38483474f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:zlp_k}, ::Type{BigFloat}) = (; rw = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:zlp_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:zlp_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _r1_2, rw) = _math_constants(Val(:zlp_k), _R)
     (; C, k) = _q
@@ -18,7 +18,7 @@ _math_constants(::Val{:zlp_k}, ::Type{BigFloat}) = (; rw = big"6.203504908994000
     _q3 = rw * k / rw
     _q1 = 1 / _q3
     _q2 = _r1_2 * _q4
-    return MathLDA{:zlp_k, _T, _P}((; _q..., _q4, _q3, _q1, _q2), (;), _math_thresholds(_T))
+    return MathLDA{:zlp_k, _T, _P}((; _q..., _q4, _q3, _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:zlp_k}, _p::MathPoint, _a, _b)

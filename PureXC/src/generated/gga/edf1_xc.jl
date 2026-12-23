@@ -10,7 +10,7 @@ _math_constants(::Val{:edf1_xc}, ::Type{Float64}) = (; _c1 = 0.0035, _c2 = 0.055
 _math_constants(::Val{:edf1_xc}, ::Type{Float32}) = (; _c1 = 0.0035f0, _c2 = 0.055f0, _c3 = 0.158f0, _c4 = 0.25f0, _c5 = 0.3505f0)
 _math_constants(::Val{:edf1_xc}, ::Type{BigFloat}) = (; _c1 = big"0.0035", _c2 = big"0.055", _c3 = big"0.158", _c4 = big"0.25", _c5 = big"0.3505")
 
-@inline function _math_construct(::Val{:edf1_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:edf1_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2, _c3, _c4, _c5) = _math_constants(Val(:edf1_xc), _R)
     (; c1, c2, cx) = _q

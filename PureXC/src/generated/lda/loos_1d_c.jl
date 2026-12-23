@@ -10,7 +10,7 @@ _math_constants(::Val{:loos_1d_c}, ::Type{Float64}) = (; _c1 = 6.675754132818691
 _math_constants(::Val{:loos_1d_c}, ::Type{Float32}) = (; _c1 = 6.675754f0, _c2 = 0.13707784f0, _c3 = 1.6689385f0)
 _math_constants(::Val{:loos_1d_c}, ::Type{BigFloat}) = (; _c1 = big"6.675754132818690967121318945622470559445589894551133651268606161931062783709072e+00", _c2 = big"1.370778389040188697060345972205020991015791584338998698112965191141672892002669e-01", _c3 = big"1.668938533204672741780329736405617639861397473637783412817151540482765695927268e+00")
 
-@inline function _math_construct(::Val{:loos_1d_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:loos_1d_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2, _c3) = _math_constants(Val(:loos_1d_c), _R)
     (; eps1, eta1, k) = _q
@@ -19,7 +19,7 @@ _math_constants(::Val{:loos_1d_c}, ::Type{BigFloat}) = (; _c1 = big"6.6757541328
     _q4 = 4 * (-_c2 + eps1 / k)
     _q5 = 8 * eps1
     _q2 = _c3 * k
-    return MathLDA{:loos_1d_c, _T, _P}((; _q..., _q1, _q3, _q4, _q5, _q2), (;), _math_thresholds(_T))
+    return MathLDA{:loos_1d_c, _T, _P}((; _q..., _q1, _q3, _q4, _q5, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:loos_1d_c}, _p::MathPoint, _a, _b)

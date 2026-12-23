@@ -12,8 +12,8 @@ _math_defaults(::Val{:lp_b_xc}, ::Type{Float64}) = (; a = -0.906, b = 0.021987)
 _math_defaults(::Val{:lp_b_xc}, ::Type{Float32}) = (; a = -0.906f0, b = 0.021987f0)
 _math_defaults(::Val{:lp_b_xc}, ::Type{BigFloat}) = (; a = big"-0.906", b = big"2.1987e-2")
 
-@inline function _math_construct(::Val{:lp_a_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:lp_a_xc, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:lp_a_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:lp_a_xc, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:lp_a_xc}, _p::MathPoint, _a, _b)

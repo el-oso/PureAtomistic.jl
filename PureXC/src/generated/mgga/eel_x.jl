@@ -10,7 +10,7 @@ _math_constants(::Val{:eel_x}, ::Type{Float64}) = (; _c1 = 0.016455307846020558,
 _math_constants(::Val{:eel_x}, ::Type{Float32}) = (; _c1 = 0.016455308f0, dmin = 1.0f-12, _r1_8 = 0.125f0, _c3 = -0.9305257f0, _c4 = 0.2194041f0)
 _math_constants(::Val{:eel_x}, ::Type{BigFloat}) = (; _c1 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", dmin = big"1e-12", _r1_8 = big"1.25e-01", _c3 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c4 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01")
 
-@inline function _math_construct(::Val{:eel_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:eel_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c4) = _math_constants(Val(:eel_x), _R)
     (; a0, c, h0, x0) = _q
@@ -18,7 +18,7 @@ _math_constants(::Val{:eel_x}, ::Type{BigFloat}) = (; _c1 = big"1.64553078460205
     _k_p = (h0 - 1) / (h0 * exp(_q1 / _math_low_power((3 * a0) * tanh(1 / a0) / 5 - x0, 1, 4)))
     _q3 = _c4 / a0
     _q2 = 3 * a0 / 5
-    return MathMGGA{:eel_x, _T, _P}((; _q..., _q1, _k_p, _q3, _q2), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:eel_x, _T, _P}((; _q..., _q1, _k_p, _q3, _q2), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:eel_x}, _s::MathChannel)

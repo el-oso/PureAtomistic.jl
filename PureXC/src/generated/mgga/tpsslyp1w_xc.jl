@@ -7,10 +7,10 @@ _math_defaults(::Val{:tpsslyp1w_xc}, ::Type{Float64}) = (; w = 0.74)
 _math_defaults(::Val{:tpsslyp1w_xc}, ::Type{Float32}) = (; w = 0.74f0)
 _math_defaults(::Val{:tpsslyp1w_xc}, ::Type{BigFloat}) = (; w = big"7.400000000000000000000000000000000000000000000000000000000000000000000000000031e-01")
 
-@inline function _math_construct(::Val{:tpsslyp1w_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:tpsslyp1w_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; w) = _q
     _q1 = 1 - w
-    return MathMGGA{:tpsslyp1w_xc, _T, _P}((; _q..., _q1), (; tpss_x = tpss_x(_P), lda_c_vwn = lda_c_vwn(_P), lyp_c = lyp_c(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:tpsslyp1w_xc, _T, _P}((; _q..., _q1), (; tpss_x = tpss_x(_P), lda_c_vwn = lda_c_vwn(_P), lyp_c = lyp_c(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:tpsslyp1w_xc}, _p::MathPoint, _a, _b)

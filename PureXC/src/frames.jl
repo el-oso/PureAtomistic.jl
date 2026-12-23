@@ -86,8 +86,8 @@ const _MATH_FLOAT32_ALL = typemax(Int)
 
 # `_math_file(Val(variant))`: the `Val` of the file. `_math_defaults(Val(variant), P)`: the parameters and
 # arrays as a `NamedTuple` in P. `_math_external(Val(variant))`: the names a caller may set.
-# `_math_construct(Val(file), T, P, q)`: the functional of the parameters q, given in P. `_math_constants(Val(file), R)`:
-# the constants of the formulas in R.
+# `_math_construct(Val(file), T, P, q, n)`: the functional of the parameters q, given in P, with the density threshold n.
+# `_math_constants(Val(file), R)`: the constants of the formulas in R.
 function _math_file end
 function _math_defaults end
 function _math_external end
@@ -137,9 +137,17 @@ struct _ChannelsAndTotal end
 end
 @inline _math_in(::Type{P}, f::AbstractFunctional) where {P} = _number_type(f) === P ? f : _with_number_type(f, P)
 
+# The components of a formula with the thresholds t. A hand-written one with a density threshold of its own above 1e-15 takes
+# that of the formula: both must hold the same density in an empty channel.
+@inline _math_under(t::Thresholds, components::NamedTuple) = map(c -> _math_under(t, c), components)
+@inline _math_under(t::Thresholds, c) = c
+@inline _math_under(t::Thresholds, c::PBECorrelation{P}) where {P} = PBECorrelation{P}(c.β, c.γ, c.B, c.pw, _math_floor(t, c.thresholds))
+@inline _math_under(t::Thresholds, c::LYPCorrelation{P}) where {P} = LYPCorrelation{P}(c.a, c.b, c.c, c.d, _math_floor(t, c.thresholds))
+@inline _math_floor(t::Thresholds, o::Thresholds{V}) where {V} = Thresholds{V}(t.density, t.sigma, o.zeta, t.sigma_floor)
+
 for F in (:MathLDA, :MathGGA)
     @eval @inline $F{name, T, P}(params::Q, components::C, thresholds) where {name, T, P, Q, C} =
-        $F{name, T, P, Q, C}(params, components, thresholds)
+        $F{name, T, P, Q, C}(params, _math_under(thresholds, components), thresholds)
     @eval function _with_number_type(f::$F{name, T, P0}, ::Type{S}) where {name, T, P0, S}
         P = _parameter_type(S, P0)
         return $F{name, S, P}(_math_in(P, f.params), _math_in(P, f.components), _thresholds_in(S, f.thresholds))
@@ -147,7 +155,7 @@ for F in (:MathLDA, :MathGGA)
 end
 for F in (:MathMGGA, :MathLaplacian, :MathPotential)
     @eval @inline $F{name, T, P}(params::Q, components::C, thresholds, tau_threshold) where {name, T, P, Q, C} =
-        $F{name, T, P, Q, C}(params, components, thresholds, tau_threshold)
+        $F{name, T, P, Q, C}(params, _math_under(thresholds, components), thresholds, tau_threshold)
 end
 for F in (:MathMGGA, :MathLaplacian)
     @eval function _with_number_type(f::$F{name, T, P0}, ::Type{S}) where {name, T, P0, S}
@@ -156,9 +164,10 @@ for F in (:MathMGGA, :MathLaplacian)
     end
 end
 
-# The thresholds of a generated functional: n_thr = 1e-15, the σ floor (n_thr^(4/3))², ε_ζ = eps(Float64) and
-# τ_thr = 1e-20, those of most hand-written functionals (`lda_x`, `pbe_x`, `tpss_x`).
-_math_thresholds(::Type{T}) where {T} = default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16)
+# The thresholds of a generated functional: its n_thr, the σ floor (n_thr^(4/3))², ε_ζ = eps(Float64) and τ_thr = 1e-20, as in
+# the hand-written functionals. `_math_density(Val(name))` is n_thr, 1e-15 unless `gen/density_thresholds.txt` has another one.
+_math_density(::Val) = 1.0e-15
+_math_thresholds(::Type{T}, n::Float64) where {T} = default_thresholds(T, n, n^(4 / 3), 2.220446049250313e-16)
 _math_tau_default(::Type{T}) where {T} = convert(T, 1.0e-20)
 
 @noinline _throw_math_name(::Val{name}) where {name} = throw(ArgumentError(lazy"xc: no math file or variant has the name $name"))
@@ -178,7 +187,7 @@ end
 # The functional `name` in T, its numbers in P, with the parameters `o` in the place of its own; a component may have
 # any parameter of its file changed, a caller only the external ones (`math_functional`).
 @inline _math_build(v::Val, ::Type{T}, ::Type{P}, o::NamedTuple = (;)) where {T, P} =
-    _math_construct(_math_file(v), T, P, _math_merge(P, _math_defaults(v, P), o))
+    _math_construct(_math_file(v), T, P, _math_merge(P, _math_defaults(v, P), o), _math_density(v))
 
 """
     math_functional(Val(name), T = Float64; parameters...)
@@ -463,13 +472,20 @@ end
 @inline _math_energy(::Union{_ReducedTotal, _JointTotal}, f, p::MathPoint) = _math_total(f, p, nothing, nothing)
 @inline function _math_energy(::_ChannelsAndTotal, f, p::MathPoint)
     a, b = _math_channel(f, p.a), _math_channel(f, p.b)
-    return _math_with_channels(_math_uncut(a.energy, p.a.cut), _math_uncut(b.energy, p.b.cut), _math_total(f, p, a, b))
+    return _math_with_channels(_math_uncut(a.energy, p.a.cut), _math_uncut(b.energy, p.b.cut), _math_pair_energy(f, p, _math_total(f, p, a, b)))
 end
 @inline function _math_energy(::_ChannelsAndTotal, f, p::_MathRestricted)
     a = _math_channel(f, p.a)
     e = _math_uncut(a.energy, p.a.cut)
-    return _math_with_channels(e, e, _math_total(f, p, a, a))
+    return _math_with_channels(e, e, _math_pair_energy(f, p, _math_total(f, p, a, a)))
 end
+
+# The energy e of the pairs of opposite spin in the `op_*_c` functionals: zero where one channel is cut and there are no pairs.
+# The formula falls off only as the cube root of the density of the smaller channel, so at n_thr it still holds 1e-6 Hartree.
+# `op_pw91_c` keeps this value, as in Libxc.
+@inline _math_pair_energy(f, p, e) = e
+@inline _math_pair_energy(f::Union{MathLDA{name}, MathGGA{name}}, p, e) where {name} =
+    name in (:op_b88_c, :op_g96_c, :op_pbe_c, :op_xalpha_c) ? _math_uncut(e, p.a.cut | p.b.cut) : e
 
 # The energy per volume at the caller's inputs. Polarized, an energy that is not a sum over the channels is
 # that per particle at the raised channels times the caller's density, as in the hand-written functionals

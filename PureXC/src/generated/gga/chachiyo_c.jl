@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:chachiyo_c}) = Val(:chachiyo_c)
+_math_density(::Val{:chachiyo_c}) = 1.0e-14
 _math_external(::Val{:chachiyo_c}) = ()
 _math_defaults(::Val{:chachiyo_c}, ::Type{Float64}) = (; h = 0.06672632)
 _math_defaults(::Val{:chachiyo_c}, ::Type{Float32}) = (; h = 0.06672632f0)
@@ -10,8 +11,8 @@ _math_constants(::Val{:chachiyo_c}, ::Type{Float64}) = (; _c1 = 0.06346820609770
 _math_constants(::Val{:chachiyo_c}, ::Type{Float32}) = (; _c1 = 0.0634682f0)
 _math_constants(::Val{:chachiyo_c}, ::Type{BigFloat}) = (; _c1 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02")
 
-@inline function _math_construct(::Val{:chachiyo_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:chachiyo_c, _T, _P}(_q, (; chachiyo_mod_c = _math_build(Val(:chachiyo_mod_c), _P, _P)), _math_thresholds(_T))
+@inline function _math_construct(::Val{:chachiyo_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:chachiyo_c, _T, _P}(_q, (; chachiyo_mod_c = _math_build(Val(:chachiyo_mod_c), _P, _P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:chachiyo_c}, _p::MathPoint, _a, _b)

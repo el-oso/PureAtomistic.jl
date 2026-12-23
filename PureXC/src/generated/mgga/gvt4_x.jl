@@ -10,8 +10,8 @@ _math_constants(::Val{:gvt4_x}, ::Type{Float64}) = (; cf = 9.115599744691194)
 _math_constants(::Val{:gvt4_x}, ::Type{Float32}) = (; cf = 9.1156f0)
 _math_constants(::Val{:gvt4_x}, ::Type{BigFloat}) = (; cf = big"9.115599744691194274576327519198610717030962763800148189452065747488365005961193e+00")
 
-@inline function _math_construct(::Val{:gvt4_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:gvt4_x, _T, _P}(_q, (;), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:gvt4_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:gvt4_x, _T, _P}(_q, (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:gvt4_x}, _s::MathChannel)

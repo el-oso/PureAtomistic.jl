@@ -10,13 +10,13 @@ _math_constants(::Val{:exp4_k}, ::Type{Float64}) = (; _c1 = 4.557799872345597, _
 _math_constants(::Val{:exp4_k}, ::Type{Float32}) = (; _c1 = 4.5578f0, _c2 = -0.016455308f0, _c3 = -0.00027077715f0)
 _math_constants(::Val{:exp4_k}, ::Type{BigFloat}) = (; _c1 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"-1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c3 = big"-2.707771563073057199316877690157781995561749972074476089189616417811933436259943e-04")
 
-@inline function _math_construct(::Val{:exp4_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:exp4_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3) = _math_constants(Val(:exp4_k), _R)
     (; a1, a2) = _q
     _q1 = _c2 * a1
     _q2 = _c3 * a2
-    return MathGGA{:exp4_k, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:exp4_k, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:exp4_k}, _s::MathChannel)

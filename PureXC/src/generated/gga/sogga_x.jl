@@ -10,7 +10,7 @@ _math_constants(::Val{:sogga_x}, ::Type{Float64}) = (; _r1_2 = 0.5)
 _math_constants(::Val{:sogga_x}, ::Type{Float32}) = (; _r1_2 = 0.5f0)
 _math_constants(::Val{:sogga_x}, ::Type{BigFloat}) = (; _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:sogga_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:sogga_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:sogga_x), _R)
     (; kappa, mu) = _q

@@ -10,7 +10,7 @@ _math_constants(::Val{:b98_xc}, ::Type{Float64}) = (; _r1_8 = 0.125, _r1_4 = 0.2
 _math_constants(::Val{:b98_xc}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _r1_4 = 0.25f0, _c1 = 0.2194041f0, _c2 = -0.9305257f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:b98_xc}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r1_4 = big"2.5e-01", _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:b98_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:b98_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2, _r1_4) = _math_constants(Val(:b98_xc), _R)
     (; g_ex, g_opp, g_par) = _q
@@ -18,7 +18,7 @@ _math_constants(::Val{:b98_xc}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r
     _q2 = g_par^2
     _q3 = _r1_2 * g_opp
     _q4 = _r1_4 * g_opp^2
-    return MathLaplacian{:b98_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:b98_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:b98_xc}, _s::MathChannel)

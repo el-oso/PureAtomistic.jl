@@ -10,8 +10,8 @@ _math_constants(::Val{:cc_c}, ::Type{Float64}) = (; _r1_8 = 0.125)
 _math_constants(::Val{:cc_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0)
 _math_constants(::Val{:cc_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01")
 
-@inline function _math_construct(::Val{:cc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:cc_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:cc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:cc_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:cc_c}, _p::MathPoint, _a, _b)

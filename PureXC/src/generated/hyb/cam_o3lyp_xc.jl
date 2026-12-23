@@ -10,7 +10,7 @@ _math_constants(::Val{:cam_o3lyp_xc}, ::Type{Float64}) = (; a1 = 1.05151)
 _math_constants(::Val{:cam_o3lyp_xc}, ::Type{Float32}) = (; a1 = 1.05151f0)
 _math_constants(::Val{:cam_o3lyp_xc}, ::Type{BigFloat}) = (; a1 = big"1.05151")
 
-@inline function _math_construct(::Val{:cam_o3lyp_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:cam_o3lyp_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; a1) = _math_constants(Val(:cam_o3lyp_xc), _R)
     (; ac, cg, cs, hf_lr, hf_sr, omega) = _q

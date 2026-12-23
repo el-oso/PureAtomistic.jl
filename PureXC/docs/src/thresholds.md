@@ -270,6 +270,43 @@ at orders 1 to 3. In `Float32` ε_ζ is `eps(Float32)` and the cutoff is 85 as f
 An [`XC`](@ref) has no thresholds of its own: it applies the rule of each term to that term, and
 checks its inputs against every term.
 
+### Generated functionals
+
+σ_thr = n_thr^(4/3), ε_ζ = 2.220446049250313e-16 and, with τ, τ_thr = 1e-20. n_thr is 1e-15 or the value of
+`PureXC/gen/density_thresholds.txt`; those values are the densities at which the energy of Libxc 7.0.0 becomes exactly zero,
+measured from its outputs. Each term of a weighted sum has its own n_thr. The rules are:
+
+1. A total density n < n_thr gives zero energy and zero derivatives.
+2. A sum over the spin channels takes a channel with n_σ ≤ n_thr as zero.
+3. Any other formula takes each channel at max(n_σ, n_thr), with derivatives and energy as in rule 2 of `lda_c_pw`.
+4. `op_b88_c`, `op_g96_c`, `op_pbe_c` and `op_xalpha_c`, the correlation of pairs of opposite spin, are zero where one channel
+   has n_σ ≤ n_thr. Libxc decides this on a rounded density and keeps the term, about 1e-6 Hartree per particle, at some
+   densities. `op_pw91_c` follows rule 3, as in Libxc.
+
+### An empty spin channel
+
+For a fully polarized density, such as that of the hydrogen atom, the energy and the derivatives of the occupied channel are
+those of Libxc within 1e-6, except as listed in `PureXC/test/known_differences.toml`. The potential of the empty channel,
+∂e/∂n_σ at n_σ = 0, does not act on an occupied orbital, but it enters the energies of the virtual orbitals of that spin:
+
+- For exchange and kinetic energies it is zero, by rule 2, as in Libxc.
+- For most correlation functionals it is finite and that of Libxc.
+- For formulas with a power of 1 ± ζ below 1, such as those with φ(ζ) of PBE and a gradient, the exact derivative is infinite. The
+  value is that of the formula at n_σ = n_thr. It is large (at n = 1 and a reduced gradient of 1 it is 155 Hartree for `pbe_c` and
+  above 1000 Hartree for 24 generated functionals, among them `ft97_c`, `w94_c`, `ml1_c` and the M08, M11, MN12 and MN15
+  correlation) and depends on n_thr. It differs from Libxc's by up to a few percent, because Libxc takes 1 − ζ from
+  a rounded ζ: for `tpss_c` and `scan_c` the two agree within 1e-11 where 1 − ζ is a machine number, and are up to 1.8 percent
+  apart elsewhere.
+- For the functionals of rule 4, and `lc_bop_xc` and `lc_pbeop_xc` through them, the correlation part is zero.
+
+The density of one electron has τ = σ/(8n), the lower bound of τ. There some meta-GGAs of Libxc have other derivatives than just
+above the bound: for `br89_x`, `b00_x`, `mggac_x`, `js18_x`, `tm_x`, `task_x`, `lak_x` and their relatives ∂e/∂n of the hydrogen
+atom at 1 and 3 Bohr radii differs by 2 percent (`tm_x`) to a factor of five (`mtask_x`), and rounding of τ decides which one is
+returned. PureXC returns the limit from above, which is the value of the formula at the bound.
+
+In the uniform gas `gx_x` and `pbe_gx_x` have two branches that meet at α = 1. Exactly there Libxc adds both and returns twice
+the energy; PureXC returns the one value that the two branches share.
+
 ## Domain limits
 
 Above these limits the outputs lose their accuracy, so the functionals throw an `ArgumentError`

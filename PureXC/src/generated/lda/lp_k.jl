@@ -10,8 +10,8 @@ _math_constants(::Val{:lp_k}, ::Type{Float64}) = (; _c1 = 4.71238898038469)
 _math_constants(::Val{:lp_k}, ::Type{Float32}) = (; _c1 = 4.712389f0)
 _math_constants(::Val{:lp_k}, ::Type{BigFloat}) = (; _c1 = big"4.712388980384689857693965074919254326295754099062658731462416888461724609429332e+00")
 
-@inline function _math_construct(::Val{:lp_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:lp_k, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:lp_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:lp_k, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathLDA{:lp_k}, _s::MathChannel)

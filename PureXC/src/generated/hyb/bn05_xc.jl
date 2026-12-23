@@ -10,12 +10,12 @@ _math_constants(::Val{:bn05_xc}, ::Type{Float64}) = (; _c1 = 0.38483473155912656
 _math_constants(::Val{:bn05_xc}, ::Type{Float32}) = (; _c1 = 0.38483474f0, _c2 = 0.6203505f0)
 _math_constants(::Val{:bn05_xc}, ::Type{BigFloat}) = (; _c1 = big"3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01", _c2 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
 
-@inline function _math_construct(::Val{:bn05_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:bn05_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2) = _math_constants(Val(:bn05_xc), _R)
     (; C1, omega) = _q
     _q1 = _c2 * C1
-    return MathLDA{:bn05_xc, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P), sr = _math_build(Val(:yukawa_x), _P, _P, (; omega = omega))), _math_thresholds(_T))
+    return MathLDA{:bn05_xc, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P), sr = _math_build(Val(:yukawa_x), _P, _P, (; omega = omega))), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:bn05_xc}, _p::MathPoint, _a, _b)

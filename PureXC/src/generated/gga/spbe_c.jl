@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:spbe_c}) = Val(:spbe_c)
+_math_density(::Val{:spbe_c}) = 1.0e-12
 _math_external(::Val{:spbe_c}) = ()
 _math_defaults(::Val{:spbe_c}, ::Type{Float64}) = (; beta = 0.06672455060314922, gamma = 0.031090690869654894)
 _math_defaults(::Val{:spbe_c}, ::Type{Float32}) = (; beta = 0.06672455f0, gamma = 0.031090692f0)
@@ -10,7 +11,7 @@ _math_constants(::Val{:spbe_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 0.253
 _math_constants(::Val{:spbe_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.2538728f0, _c2 = 0.0634682f0)
 _math_constants(::Val{:spbe_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"2.538728243908148168098465003728648723712817297936336322172105063708803362600503e-01", _c2 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02")
 
-@inline function _math_construct(::Val{:spbe_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:spbe_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2, _r1_8) = _math_constants(Val(:spbe_c), _R)
     (; beta, gamma) = _q
@@ -21,7 +22,7 @@ _math_constants(::Val{:spbe_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c
     _q5 = (-1) / gamma
     _q7 = _c2 * (beta / gamma)
     _q6 = 1 / gamma
-    return MathGGA{:spbe_c, _T, _P}((; _q..., _q4, _q1, _q3, _q2, _q5, _q7, _q6), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T))
+    return MathGGA{:spbe_c, _T, _P}((; _q..., _q4, _q1, _q3, _q2, _q5, _q7, _q6), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:spbe_c}, _p::MathPoint, _a, _b)

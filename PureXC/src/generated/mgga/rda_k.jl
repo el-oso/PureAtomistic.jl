@@ -10,14 +10,14 @@ _math_constants(::Val{:rda_k}, ::Type{Float64}) = (; _c1 = 0.0002707771563073057
 _math_constants(::Val{:rda_k}, ::Type{Float32}) = (; _c1 = 0.00027077715f0, _c2 = 0.016455308f0, _c3 = 4.5578f0, _c4 = 0.027425513f0, _c5 = 0.00027077715f0)
 _math_constants(::Val{:rda_k}, ::Type{BigFloat}) = (; _c1 = big"2.707771563073057199316877690157781995561749972074476089189616417811933436259943e-04", _c2 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c3 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c4 = big"2.742551307670092917849664166069592330274586396952476413483069852474462262085901e-02", _c5 = big"2.707771563073057199316877690157781995561749972074476089189616417811933436259943e-04")
 
-@inline function _math_construct(::Val{:rda_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:rda_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c5) = _math_constants(Val(:rda_k), _R)
     (; a, b, c) = _q
     _q1 = _c5 * a
     _q2 = _c5 * b
     _q3 = _c2 * c
-    return MathLaplacian{:rda_k, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:rda_k, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:rda_k}, _s::MathChannel)

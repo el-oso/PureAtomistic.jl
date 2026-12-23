@@ -20,14 +20,14 @@ _math_constants(::Val{:gdme_nv_x}, ::Type{Float64}) = (; _c1 = -0.93052573634910
 _math_constants(::Val{:gdme_nv_x}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 1.2599211f0, _c3 = 8.905857f0, _r1_2 = 0.5f0, _c4 = 107.39063f0)
 _math_constants(::Val{:gdme_nv_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"1.259921049894873164767210607278228350570251464701507980081975112155299676513956e+00", _c3 = big"8.905857107518963964304626039470661975803225290406782331515926684825444735100371e+00", _r1_2 = big"5e-01", _c4 = big"1.073906294662006904278324496618670449679621871617050927227749714561568715952052e+02")
 
-@inline function _math_construct(::Val{:gdme_nv_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:gdme_nv_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3, _c4, _r1_2) = _math_constants(Val(:gdme_nv_x), _R)
     (; a, cA, cB) = _q
     _lead_s_p = _c2 * (cA + 3 * cB / 5) / _c3
     _q1 = a^2 - a + _r1_2
     _q2 = cB / _c4
-    return MathLaplacian{:gdme_nv_x, _T, _P}((; _q..., _lead_s_p, _q1, _q2), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:gdme_nv_x, _T, _P}((; _q..., _lead_s_p, _q1, _q2), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:gdme_nv_x}, _s::MathChannel)

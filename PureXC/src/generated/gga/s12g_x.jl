@@ -15,13 +15,13 @@ _math_constants(::Val{:s12g_x}, ::Type{Float64}) = (; _c1 = -0.9305257363491001)
 _math_constants(::Val{:s12g_x}, ::Type{Float32}) = (; _c1 = -0.9305257f0)
 _math_constants(::Val{:s12g_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:s12g_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:s12g_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:s12g_x), _R)
     (; A, Fmax, a0) = _q
     _B_p = Fmax - A
     _q2 = _c1 * (1 - a0)
-    return MathGGA{:s12g_x, _T, _P}((; _q..., _B_p, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:s12g_x, _T, _P}((; _q..., _B_p, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:s12g_x}, _s::MathChannel)

@@ -25,8 +25,8 @@ _math_constants(::Val{:m08_hx_c}, ::Type{Float64}) = (; _c1 = 2.871234000188192)
 _math_constants(::Val{:m08_hx_c}, ::Type{Float32}) = (; _c1 = 2.871234f0)
 _math_constants(::Val{:m08_hx_c}, ::Type{BigFloat}) = (; _c1 = big"2.871234000188191815942496659453719672231622385005915707808457531500921233204302e+00")
 
-@inline function _math_construct(::Val{:m08_hx_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:m08_hx_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P), pbe_c = pbe_c(_P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:m08_hx_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:m08_hx_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P), pbe_c = pbe_c(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:m08_hx_c}, _p::MathPoint, _a, _b)

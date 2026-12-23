@@ -10,12 +10,12 @@ _math_constants(::Val{:b97m_v_xc}, ::Type{Float64}) = (; ctf = 4.557799872345597
 _math_constants(::Val{:b97m_v_xc}, ::Type{Float32}) = (; ctf = 4.5578f0, _c2 = -0.9305257f0, _c3 = 1.587401f0, _c4 = 5.0396843f0, _c5 = 0.01f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:b97m_v_xc}, ::Type{BigFloat}) = (; ctf = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c3 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _c4 = big"5.039684199579492659068842429112913402281005858806031920327900448621198706055825e+00", _c5 = big"0.01", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:b97m_v_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:b97m_v_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:b97m_v_xc), _R)
     (; gos) = _q
     _q1 = _r1_2 * gos
-    return MathMGGA{:b97m_v_xc, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:b97m_v_xc, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:b97m_v_xc}, _s::MathChannel)

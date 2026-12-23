@@ -15,7 +15,7 @@ _math_constants(::Val{:cam_s12g_x}, ::Type{Float64}) = (; _c1 = -0.9305257363491
 _math_constants(::Val{:cam_s12g_x}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 7.795554f0)
 _math_constants(::Val{:cam_s12g_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"7.795554179441507917926941835599713488031224591678111889624624951577321034719946e+00")
 
-@inline function _math_construct(::Val{:cam_s12g_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:cam_s12g_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2) = _math_constants(Val(:cam_s12g_x), _R)
     (; A, Fmax, a0, aw, omega) = _q
@@ -24,7 +24,7 @@ _math_constants(::Val{:cam_s12g_x}, ::Type{BigFloat}) = (; _c1 = big"-9.30525736
     _q3 = 1 - a0 + _q5
     _q2 = omega / _c2
     _q4 = a0 + aw
-    return MathGGA{:cam_s12g_x, _T, _P}((; _q..., _q1, _q5, _q3, _q2, _q4), (;), _math_thresholds(_T))
+    return MathGGA{:cam_s12g_x, _T, _P}((; _q..., _q1, _q5, _q3, _q2, _q4), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:cam_s12g_x}, _s::MathChannel)

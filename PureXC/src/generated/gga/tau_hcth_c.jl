@@ -2,16 +2,19 @@
 # run the converter.
 
 _math_file(::Val{:tau_hcth_c}) = Val(:tau_hcth_c)
+_math_density(::Val{:tau_hcth_c}) = 1.0e-14
 _math_external(::Val{:tau_hcth_c}) = ()
 _math_defaults(::Val{:tau_hcth_c}, ::Type{Float64}) = (; g_opp = 0.006, g_par = 0.2, c_opp = (0.65262, 6.3638, -14.08, -3.3755, 0.0), c_par = (0.41385, -0.9086, -0.0549, 1.748, 0.0))
 _math_defaults(::Val{:tau_hcth_c}, ::Type{Float32}) = (; g_opp = 0.006f0, g_par = 0.2f0, c_opp = (0.65262f0, 6.3638f0, -14.08f0, -3.3755f0, 0.0f0), c_par = (0.41385f0, -0.9086f0, -0.0549f0, 1.748f0, 0.0f0))
 _math_defaults(::Val{:tau_hcth_c}, ::Type{BigFloat}) = (; g_opp = big"0.006", g_par = big"0.2", c_opp = (big"0.65262", big"6.3638", big"-14.080", big"-3.3755", big"0.0"), c_par = (big"0.41385", big"-0.9086", big"-0.0549", big"1.7480", big"0.0"))
 _math_file(::Val{:bmk_c}) = Val(:tau_hcth_c)
+_math_density(::Val{:bmk_c}) = 1.0e-14
 _math_external(::Val{:bmk_c}) = ()
 _math_defaults(::Val{:bmk_c}, ::Type{Float64}) = (; g_opp = 0.006, g_par = 0.2, c_opp = (1.22334, -3.4631, 10.0731, -11.1974, 0.0), c_par = (-2.19098, 23.8939, -44.3303, 22.5982, 0.0))
 _math_defaults(::Val{:bmk_c}, ::Type{Float32}) = (; g_opp = 0.006f0, g_par = 0.2f0, c_opp = (1.22334f0, -3.4631f0, 10.0731f0, -11.1974f0, 0.0f0), c_par = (-2.19098f0, 23.8939f0, -44.3303f0, 22.5982f0, 0.0f0))
 _math_defaults(::Val{:bmk_c}, ::Type{BigFloat}) = (; g_opp = big"0.006", g_par = big"0.2", c_opp = (big"1.22334", big"-3.4631", big"10.0731", big"-11.1974", big"0.0"), c_par = (big"-2.19098", big"23.8939", big"-44.3303", big"22.5982", big"0.0"))
 _math_file(::Val{:hyb_tau_hcth_c}) = Val(:tau_hcth_c)
+_math_density(::Val{:hyb_tau_hcth_c}) = 1.0e-14
 _math_external(::Val{:hyb_tau_hcth_c}) = ()
 _math_defaults(::Val{:hyb_tau_hcth_c}, ::Type{Float64}) = (; g_opp = 0.006, g_par = 0.2, c_opp = (0.8049, 3.8388, -13.547, 3.9133, 0.0), c_par = (0.186, 3.9782, -7.0694, 3.4747, 0.0))
 _math_defaults(::Val{:hyb_tau_hcth_c}, ::Type{Float32}) = (; g_opp = 0.006f0, g_par = 0.2f0, c_opp = (0.8049f0, 3.8388f0, -13.547f0, 3.9133f0, 0.0f0), c_par = (0.186f0, 3.9782f0, -7.0694f0, 3.4747f0, 0.0f0))
@@ -20,12 +23,12 @@ _math_constants(::Val{:tau_hcth_c}, ::Type{Float64}) = (; _c1 = 1.58740105196819
 _math_constants(::Val{:tau_hcth_c}, ::Type{Float32}) = (; _c1 = 1.587401f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:tau_hcth_c}, ::Type{BigFloat}) = (; _c1 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:tau_hcth_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:tau_hcth_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:tau_hcth_c), _R)
     (; g_opp) = _q
     _q1 = _r1_2 * g_opp
-    return MathGGA{:tau_hcth_c, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T))
+    return MathGGA{:tau_hcth_c, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:tau_hcth_c}, _s::MathChannel)

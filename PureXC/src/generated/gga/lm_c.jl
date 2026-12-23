@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:lm_c}) = Val(:lm_c)
+_math_density(::Val{:lm_c}) = 1.0e-12
 _math_external(::Val{:lm_c}) = ()
 _math_defaults(::Val{:lm_c}, ::Type{Float64}) = (; f = 0.15)
 _math_defaults(::Val{:lm_c}, ::Type{Float32}) = (; f = 0.15f0)
@@ -10,12 +11,12 @@ _math_constants(::Val{:lm_c}, ::Type{Float64}) = (; J = 0.00214355792182506, _c2
 _math_constants(::Val{:lm_c}, ::Type{Float32}) = (; J = 0.0021435579f0, _c2 = 2.828427f0, _c3 = 0.24498464f0, _c4 = 1.587401f0, _c5 = -1.7454151f0)
 _math_constants(::Val{:lm_c}, ::Type{BigFloat}) = (; J = big"2.143557921825059651871774065310922744076958800306164319383060630257969168149463e-03", _c2 = big"2.828427124746190097603377448419396157139343750753896146353359475981464956924204e+00", _c3 = big"2.449846485906697820380687291929888459442155625808487739048284940301971593221579e-01", _c4 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _c5 = big"-1.745415106125123978875000636778282490365157589267688325356547697850944710706172e+00")
 
-@inline function _math_construct(::Val{:lm_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lm_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c5) = _math_constants(Val(:lm_c), _R)
     (; f) = _q
     _q1 = _c5 * f
-    return MathGGA{:lm_c, _T, _P}((; _q..., _q1), (; vbh_c = _math_build(Val(:vbh_c), _P, _P)), _math_thresholds(_T))
+    return MathGGA{:lm_c, _T, _P}((; _q..., _q1), (; vbh_c = _math_build(Val(:vbh_c), _P, _P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:lm_c}, _p::MathPoint, _a, _b)

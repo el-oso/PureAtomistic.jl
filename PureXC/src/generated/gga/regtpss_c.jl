@@ -10,7 +10,7 @@ _math_constants(::Val{:regtpss_c}, ::Type{Float64}) = (; _c1 = -257.311747543318
 _math_constants(::Val{:regtpss_c}, ::Type{Float32}) = (; _c1 = -257.31174f0, _c2 = 257.31174f0, _c3 = 0.0038863365f0, _c4 = -32.163967f0, _c5 = 32.163967f0, gamma = 0.031090692f0, _c7 = 0.6203505f0, _c8 = 0.2538728f0, _c9 = 0.0634682f0)
 _math_constants(::Val{:regtpss_c}, ::Type{BigFloat}) = (; _c1 = big"-2.573117475433185689657607229667612859069454464118649826563460048281985820412273e+02", _c2 = big"2.573117475433185689657607229667612859069454464118649826563460048281985820412273e+02", _c3 = big"3.886336358706861879367607964091328658935280278623000933521831708240434953158367e-03", _c4 = big"-3.216396844291482112072009037084516073836818080148312283204325060352482275515341e+01", _c5 = big"3.216396844291482112072009037084516073836818080148312283204325060352482275515341e+01", gamma = big"3.109069086965489503494086371273062927148224222898400746817465366592347962526694e-02", _c7 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c8 = big"2.538728243908148168098465003728648723712817297936336322172105063708803362600503e-01", _c9 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02")
 
-@inline function _math_construct(::Val{:regtpss_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:regtpss_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c7, _c8, _c9, gamma) = _math_constants(Val(:regtpss_c), _R)
     (; b1, b2, beta0) = _q
@@ -20,7 +20,7 @@ _math_constants(::Val{:regtpss_c}, ::Type{BigFloat}) = (; _c1 = big"-2.573117475
     _q4 = _q3^2
     _q5 = _c9 * (beta0 / gamma)
     _q6 = _q5^2
-    return MathGGA{:regtpss_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T))
+    return MathGGA{:regtpss_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:regtpss_c}, _p::MathPoint, _a, _b)

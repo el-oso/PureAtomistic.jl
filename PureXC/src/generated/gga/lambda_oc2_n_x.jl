@@ -20,13 +20,13 @@ _math_constants(::Val{:lambda_oc2_n_x}, ::Type{Float64}) = (; _c1 = -0.930525736
 _math_constants(::Val{:lambda_oc2_n_x}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 1.2599211f0, _c3 = 0.016455308f0)
 _math_constants(::Val{:lambda_oc2_n_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"1.259921049894873164767210607278228350570251464701507980081975112155299676513956e+00", _c3 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02")
 
-@inline function _math_construct(::Val{:lambda_oc2_n_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lambda_oc2_n_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3) = _math_constants(Val(:lambda_oc2_n_x), _R)
     (; electrons, lambda_many, lambda_one, mu) = _q
     _kappa_p = ((1 - 1 / electrons) * lambda_many + lambda_one / electrons) / _c2 - 1
     _q2 = _c3 * mu
-    return MathGGA{:lambda_oc2_n_x, _T, _P}((; _q..., _kappa_p, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:lambda_oc2_n_x, _T, _P}((; _q..., _kappa_p, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:lambda_oc2_n_x}, _s::MathChannel)

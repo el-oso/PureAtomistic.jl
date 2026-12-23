@@ -10,12 +10,12 @@ _math_constants(::Val{:cap_x}, ::Type{Float64}) = (; _c1 = 0.1282782438530422, _
 _math_constants(::Val{:cap_x}, ::Type{Float32}) = (; _c1 = 0.12827824f0, _c2 = -0.9305257f0)
 _math_constants(::Val{:cap_x}, ::Type{BigFloat}) = (; _c1 = big"1.282782438530421943003109254455883701295729654143265303235955781047127363146449e-01", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:cap_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:cap_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:cap_x), _R)
     (; mu) = _q
     _q1 = _c1 * mu
-    return MathGGA{:cap_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathGGA{:cap_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:cap_x}, _s::MathChannel)

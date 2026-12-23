@@ -15,8 +15,8 @@ _math_constants(::Val{:dk87_r1_x}, ::Type{Float64}) = (; bg = 0.0014220636410141
 _math_constants(::Val{:dk87_r1_x}, ::Type{Float32}) = (; bg = 0.0014220637f0, _c2 = -0.9305257f0)
 _math_constants(::Val{:dk87_r1_x}, ::Type{BigFloat}) = (; bg = big"1.422063641014122253699825863887936763846081835456839621806036219801573024785282e-03", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:dk87_r1_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:dk87_r1_x, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:dk87_r1_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:dk87_r1_x, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:dk87_r1_x}, _s::MathChannel)

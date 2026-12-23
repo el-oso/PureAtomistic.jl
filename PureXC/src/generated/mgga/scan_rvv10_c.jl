@@ -7,8 +7,8 @@ _math_defaults(::Val{:scan_rvv10_c}, ::Type{Float64}) = (;)
 _math_defaults(::Val{:scan_rvv10_c}, ::Type{Float32}) = (;)
 _math_defaults(::Val{:scan_rvv10_c}, ::Type{BigFloat}) = (;)
 
-@inline function _math_construct(::Val{:scan_rvv10_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:scan_rvv10_c, _T, _P}(_q, (; scan_c = _math_build(Val(:scan_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:scan_rvv10_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:scan_rvv10_c, _T, _P}(_q, (; scan_c = _math_build(Val(:scan_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:scan_rvv10_c}, _p::MathPoint, _a, _b)

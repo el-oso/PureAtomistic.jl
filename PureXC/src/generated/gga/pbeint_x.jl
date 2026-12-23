@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:pbeint_x}) = Val(:pbeint_x)
+_math_density(::Val{:pbeint_x}) = 1.0e-12
 _math_external(::Val{:pbeint_x}) = ()
 _math_defaults(::Val{:pbeint_x}, ::Type{Float64}) = (; a = 0.197, kappa = 0.804, mu_large = 0.2195149727645171, mu_small = 0.12345679012345678)
 _math_defaults(::Val{:pbeint_x}, ::Type{Float32}) = (; a = 0.197f0, kappa = 0.804f0, mu_large = 0.21951497f0, mu_small = 0.12345679f0)
@@ -10,13 +11,13 @@ _math_constants(::Val{:pbeint_x}, ::Type{Float64}) = (; _c1 = 0.0164553078460205
 _math_constants(::Val{:pbeint_x}, ::Type{Float32}) = (; _c1 = 0.016455308f0, _c2 = -0.9305257f0)
 _math_constants(::Val{:pbeint_x}, ::Type{BigFloat}) = (; _c1 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:pbeint_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pbeint_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:pbeint_x), _R)
     (; a, mu_large, mu_small) = _q
     _q1 = _c1 * ((mu_large - mu_small) * a)
     _q2 = _c1 * a
-    return MathGGA{:pbeint_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:pbeint_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:pbeint_x}, _s::MathChannel)

@@ -20,7 +20,7 @@ _math_constants(::Val{:lda_c_pz}, ::Type{Float64}) = (; _c1 = 0.6203504908994, _
 _math_constants(::Val{:lda_c_pz}, ::Type{Float32}) = (; _c1 = 0.6203505f0, _c2 = 1.923661f0, _c3 = 0.78762335f0)
 _math_constants(::Val{:lda_c_pz}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"1.92366105093153631975945812327526830548087239630068049494513043699025809106909e+00", _c3 = big"7.876233178997432505280115362411661790364128683798459141582596470206836937300677e-01")
 
-@inline function _math_construct(::Val{:lda_c_pz}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lda_c_pz}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c3) = _math_constants(Val(:lda_c_pz), _R)
     (; C0, C1, D0, D1, beta10, beta11, beta20, beta21) = _q
@@ -32,7 +32,7 @@ _math_constants(::Val{:lda_c_pz}, ::Type{BigFloat}) = (; _c1 = big"6.20350490899
     _q6 = _c1 * D1
     _q7 = _c3 * beta11
     _q8 = _c1 * beta21
-    return MathLDA{:lda_c_pz, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8), (;), _math_thresholds(_T))
+    return MathLDA{:lda_c_pz, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:lda_c_pz}, _p::MathPoint, _a, _b)

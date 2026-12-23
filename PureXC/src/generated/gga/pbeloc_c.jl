@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:pbeloc_c}) = Val(:pbeloc_c)
+_math_density(::Val{:pbeloc_c}) = 1.0e-11
 _math_external(::Val{:pbeloc_c}) = ()
 _math_defaults(::Val{:pbeloc_c}, ::Type{Float64}) = (; a = 0.08, b0 = 0.0375, gamma = 0.031090690869654894)
 _math_defaults(::Val{:pbeloc_c}, ::Type{Float32}) = (; a = 0.08f0, b0 = 0.0375f0, gamma = 0.031090692f0)
@@ -10,7 +11,7 @@ _math_constants(::Val{:pbeloc_c}, ::Type{Float64}) = (; _c1 = -0.384834731559126
 _math_constants(::Val{:pbeloc_c}, ::Type{Float32}) = (; _c1 = -0.38483474f0, _c2 = 0.2538728f0, _r1_8 = 0.125f0, _c3 = 0.0634682f0)
 _math_constants(::Val{:pbeloc_c}, ::Type{BigFloat}) = (; _c1 = big"-3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01", _c2 = big"2.538728243908148168098465003728648723712817297936336322172105063708803362600503e-01", _r1_8 = big"1.25e-01", _c3 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02")
 
-@inline function _math_construct(::Val{:pbeloc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pbeloc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3, _r1_8) = _math_constants(Val(:pbeloc_c), _R)
     (; a, gamma) = _q
@@ -25,7 +26,7 @@ _math_constants(::Val{:pbeloc_c}, ::Type{BigFloat}) = (; _c1 = big"-3.8483473155
     _q8 = (-1) / gamma
     _q9 = _c3 * _q11
     _q10 = _q9^2
-    return MathGGA{:pbeloc_c, _T, _P}((; _q..., _q1, _q6, _q2, _q11, _q3, _q5, _q4, _q7, _q8, _q9, _q10), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T))
+    return MathGGA{:pbeloc_c, _T, _P}((; _q..., _q1, _q6, _q2, _q11, _q3, _q5, _q4, _q7, _q8, _q9, _q10), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:pbeloc_c}, _p::MathPoint, _a, _b)

@@ -10,8 +10,8 @@ _math_constants(::Val{:m06_sx_x}, ::Type{Float64}) = (; _c1 = 0.0164553078460205
 _math_constants(::Val{:m06_sx_x}, ::Type{Float32}) = (; _c1 = 0.016455308f0, cf = 4.5578f0, _c3 = -0.9305257f0)
 _math_constants(::Val{:m06_sx_x}, ::Type{BigFloat}) = (; _c1 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", cf = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c3 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:m06_sx_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:m06_sx_x, _T, _P}(_q, (; pbe_x = _math_build(Val(:pbe_x), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:m06_sx_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:m06_sx_x, _T, _P}(_q, (; pbe_x = _math_build(Val(:pbe_x), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:m06_sx_x}, _s::MathChannel)

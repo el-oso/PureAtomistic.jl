@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:gam_c}) = Val(:gam_c)
+_math_density(::Val{:gam_c}) = 1.0e-14
 _math_external(::Val{:gam_c}) = ()
 _math_defaults(::Val{:gam_c}, ::Type{Float64}) = (; g_opp = 0.006, g_par = 0.2, c_opp = (0.860548, -2.94135, 15.4176, -5.99825, -23.4119), c_par = (0.231765, 0.575592, -3.43391, -5.77281, 9.52448))
 _math_defaults(::Val{:gam_c}, ::Type{Float32}) = (; g_opp = 0.006f0, g_par = 0.2f0, c_opp = (0.860548f0, -2.94135f0, 15.4176f0, -5.99825f0, -23.4119f0), c_par = (0.231765f0, 0.575592f0, -3.43391f0, -5.77281f0, 9.52448f0))
@@ -10,12 +11,12 @@ _math_constants(::Val{:gam_c}, ::Type{Float64}) = (; _c1 = 1.5874010519681996, _
 _math_constants(::Val{:gam_c}, ::Type{Float32}) = (; _c1 = 1.587401f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:gam_c}, ::Type{BigFloat}) = (; _c1 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:gam_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:gam_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:gam_c), _R)
     (; g_opp) = _q
     _q1 = _r1_2 * g_opp
-    return MathGGA{:gam_c, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T))
+    return MathGGA{:gam_c, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:gam_c}, _s::MathChannel)

@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:rc04_c}) = Val(:rc04_c)
+_math_density(::Val{:rc04_c}) = 1.0e-14
 _math_external(::Val{:rc04_c}) = ()
 _math_defaults(::Val{:rc04_c}, ::Type{Float64}) = (; A = -0.655868, B = 4.88827, C = 3.177037, D = 0.897889)
 _math_defaults(::Val{:rc04_c}, ::Type{Float32}) = (; A = -0.655868f0, B = 4.88827f0, C = 3.177037f0, D = 0.897889f0)
@@ -10,12 +11,12 @@ _math_constants(::Val{:rc04_c}, ::Type{Float64}) = (; _c1 = 0.2014989942520587, 
 _math_constants(::Val{:rc04_c}, ::Type{Float32}) = (; _c1 = 0.201499f0, _c2 = 1.611992f0, _c3 = 0.6203505f0)
 _math_constants(::Val{:rc04_c}, ::Type{BigFloat}) = (; _c1 = big"2.014989942520587050896208558299106173680767590404826944615365094223688706321424e-01", _c2 = big"1.611991954016469640716966846639284938944614072323861555692292075378950965057139e+00", _c3 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
 
-@inline function _math_construct(::Val{:rc04_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:rc04_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c3) = _math_constants(Val(:rc04_c), _R)
     (; C) = _q
     _q1 = _c3 * C
-    return MathLDA{:rc04_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathLDA{:rc04_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:rc04_c}, _p::MathPoint, _a, _b)

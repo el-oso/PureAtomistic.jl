@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:ccdf_c}) = Val(:ccdf_c)
+_math_density(::Val{:ccdf_c}) = 1.0e-12
 _math_external(::Val{:ccdf_c}) = ()
 _math_defaults(::Val{:ccdf_c}, ::Type{Float64}) = (; c1 = -0.0468, c2 = 0.023, c3 = 0.544, c4 = 23.401, c5 = 0.479)
 _math_defaults(::Val{:ccdf_c}, ::Type{Float32}) = (; c1 = -0.0468f0, c2 = 0.023f0, c3 = 0.544f0, c4 = 23.401f0, c5 = 0.479f0)
@@ -10,10 +11,10 @@ _math_constants(::Val{:ccdf_c}, ::Type{Float64}) = (; _c1 = 0.1616204596739955)
 _math_constants(::Val{:ccdf_c}, ::Type{Float32}) = (; _c1 = 0.16162045f0)
 _math_constants(::Val{:ccdf_c}, ::Type{BigFloat}) = (; _c1 = big"1.61620459673995481331661411019665660640147525173244087323300644679783123895464e-01")
 
-@inline function _math_construct(::Val{:ccdf_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:ccdf_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c4) = _q
     _q1 = -c4
-    return MathGGA{:ccdf_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathGGA{:ccdf_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:ccdf_c}, _p::MathPoint, _a, _b)

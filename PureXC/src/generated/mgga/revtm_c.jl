@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:revtm_c}) = Val(:revtm_c)
+_math_density(::Val{:revtm_c}) = 1.0e-13
 _math_external(::Val{:revtm_c}) = ()
 _math_defaults(::Val{:revtm_c}, ::Type{Float64}) = (; d = 2.8, c = (0.0, 0.1, 0.32, 0.0))
 _math_defaults(::Val{:revtm_c}, ::Type{Float32}) = (; d = 2.8f0, c = (0.0f0, 0.1f0, 0.32f0, 0.0f0))
@@ -10,10 +11,10 @@ _math_constants(::Val{:revtm_c}, ::Type{Float64}) = (; _c1 = 0.0522423459704672,
 _math_constants(::Val{:revtm_c}, ::Type{Float32}) = (; _c1 = 0.052242346f0, _r1_8 = 0.125f0, _r1_16 = 0.0625f0, _c2 = 0.10448469f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:revtm_c}, ::Type{BigFloat}) = (; _c1 = big"5.224234597046719913553601163733997961414712011332225723472019642135741702738118e-02", _r1_8 = big"1.25e-01", _r1_16 = big"6.25e-02", _c2 = big"1.044846919409343982710720232746799592282942402266445144694403928427148340547624e-01", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:revtm_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:revtm_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c) = _q
     _q1 = _math_poly(0, c)
-    return MathMGGA{:revtm_c, _T, _P}((; _q..., _q1), (; regtpss_c = _math_build(Val(:regtpss_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:revtm_c, _T, _P}((; _q..., _q1), (; regtpss_c = _math_build(Val(:regtpss_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:revtm_c}, _s::MathChannel)

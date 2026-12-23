@@ -10,8 +10,8 @@ _math_constants(::Val{:ev93_x}, ::Type{Float64}) = (; _c1 = 0.016455307846020558
 _math_constants(::Val{:ev93_x}, ::Type{Float32}) = (; _c1 = 0.016455308f0, _c2 = -0.9305257f0)
 _math_constants(::Val{:ev93_x}, ::Type{BigFloat}) = (; _c1 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:ev93_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:ev93_x, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:ev93_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:ev93_x, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:ev93_x}, _s::MathChannel)

@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:tpssloc_c}) = Val(:tpssloc_c)
+_math_density(::Val{:tpssloc_c}) = 1.0e-14
 _math_external(::Val{:tpssloc_c}) = ()
 _math_defaults(::Val{:tpssloc_c}, ::Type{Float64}) = (; c0 = 0.35, c1 = 0.87, c2 = 0.5, c3 = 2.26, d = 4.5)
 _math_defaults(::Val{:tpssloc_c}, ::Type{Float32}) = (; c0 = 0.35f0, c1 = 0.87f0, c2 = 0.5f0, c3 = 2.26f0, d = 4.5f0)
@@ -10,8 +11,8 @@ _math_constants(::Val{:tpssloc_c}, ::Type{Float64}) = (; _c1 = 0.013060586492616
 _math_constants(::Val{:tpssloc_c}, ::Type{Float32}) = (; _c1 = 0.0130605865f0, _r1_8 = 0.125f0, _r1_4 = 0.25f0, _r1_2 = 0.5f0, _c2 = 0.026121173f0)
 _math_constants(::Val{:tpssloc_c}, ::Type{BigFloat}) = (; _c1 = big"1.306058649261679978388400290933499490353678002833056430868004910533935425684529e-02", _r1_8 = big"1.25e-01", _r1_4 = big"2.5e-01", _r1_2 = big"5e-01", _c2 = big"2.612117298523359956776800581866998980707356005666112861736009821067870851369059e-02")
 
-@inline function _math_construct(::Val{:tpssloc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:tpssloc_c, _T, _P}(_q, (; pbeloc_c = _math_build(Val(:pbeloc_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:tpssloc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:tpssloc_c, _T, _P}(_q, (; pbeloc_c = _math_build(Val(:pbeloc_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:tpssloc_c}, _s::MathChannel)

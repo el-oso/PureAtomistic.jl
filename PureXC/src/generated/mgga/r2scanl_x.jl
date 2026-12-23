@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:r2scanl_x}) = Val(:r2scanl_x)
+_math_density(::Val{:r2scanl_x}) = 1.0e-11
 _math_external(::Val{:r2scanl_x}) = ()
 _math_defaults(::Val{:r2scanl_x}, ::Type{Float64}) = (;)
 _math_defaults(::Val{:r2scanl_x}, ::Type{Float32}) = (;)
@@ -10,8 +11,8 @@ _math_constants(::Val{:r2scanl_x}, ::Type{Float64}) = (; _r1_4 = 0.25, _r1_2 = 0
 _math_constants(::Val{:r2scanl_x}, ::Type{Float32}) = (; _r1_4 = 0.25f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:r2scanl_x}, ::Type{BigFloat}) = (; _r1_4 = big"2.5e-01", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:r2scanl_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLaplacian{:r2scanl_x, _T, _P}(_q, (; pc07_opt_k = _math_build(Val(:pc07_opt_k), _P, _P), orbital = _math_build(Val(:r2scan_x), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:r2scanl_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLaplacian{:r2scanl_x, _T, _P}(_q, (; pc07_opt_k = _math_build(Val(:pc07_opt_k), _P, _P), orbital = _math_build(Val(:r2scan_x), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:r2scanl_x}, _s::MathChannel)

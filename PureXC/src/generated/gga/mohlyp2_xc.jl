@@ -10,12 +10,12 @@ _math_constants(::Val{:mohlyp2_xc}, ::Type{Float64}) = (; _c1 = -0.9305257363491
 _math_constants(::Val{:mohlyp2_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, cx = 0.9305257f0)
 _math_constants(::Val{:mohlyp2_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", cx = big"9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:mohlyp2_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:mohlyp2_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; cx) = _math_constants(Val(:mohlyp2_xc), _R)
     (; a2, gx) = _q
     _q1 = (a2 / cx) * gx^2
-    return MathGGA{:mohlyp2_xc, _T, _P}((; _q..., _q1), (; lyp_c = lyp_c(_P)), _math_thresholds(_T))
+    return MathGGA{:mohlyp2_xc, _T, _P}((; _q..., _q1), (; lyp_c = lyp_c(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:mohlyp2_xc}, _s::MathChannel)

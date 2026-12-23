@@ -10,8 +10,8 @@ _math_constants(::Val{:teter93_xc}, ::Type{Float64}) = (; _c1 = 0.6203504908994,
 _math_constants(::Val{:teter93_xc}, ::Type{Float32}) = (; _c1 = 0.6203505f0, _c2 = 1.923661f0, _c3 = -1.611992f0)
 _math_constants(::Val{:teter93_xc}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"1.92366105093153631975945812327526830548087239630068049494513043699025809106909e+00", _c3 = big"-1.611991954016469640716966846639284938944614072323861555692292075378950965057139e+00")
 
-@inline function _math_construct(::Val{:teter93_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:teter93_xc, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:teter93_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:teter93_xc, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:teter93_xc}, _p::MathPoint, _a, _b)

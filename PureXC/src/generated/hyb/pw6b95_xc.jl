@@ -15,7 +15,7 @@ _math_constants(::Val{:pw6b95_xc}, ::Type{Float64}) = (; tail = 1.0e-6, _c1 = 1.
 _math_constants(::Val{:pw6b95_xc}, ::Type{Float32}) = (; tail = 1.0f-6, _c1 = 1.0746613f-6, _c2 = 1.0746613f0, b_ge = 0.0018903812f0, _c4 = -0.9305257f0)
 _math_constants(::Val{:pw6b95_xc}, ::Type{BigFloat}) = (; tail = big"1.000000000000000000000000000000000000000000000000000000000000000000000000000004e-06", _c1 = big"1.074661302677646427144644564426189959296409381549241037128194716919300643371423e-06", _c2 = big"1.074661302677646427144644564426189959296409381549241037128194716919300643371426e+00", b_ge = big"1.890381166699926213072127067451501784318011991192567502741574230037974224726592e-03", _c4 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:pw6b95_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pw6b95_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c4, b_ge) = _math_constants(Val(:pw6b95_xc), _R)
     (; a0, b, c, c_os, c_ss) = _q
@@ -23,7 +23,7 @@ _math_constants(::Val{:pw6b95_xc}, ::Type{BigFloat}) = (; tail = big"1.000000000
     _q2 = -c
     _q3 = 6 * b
     _q4 = _c4 * (1 - a0)
-    return MathMGGA{:pw6b95_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (; dyn = _math_build(Val(:bc95_c), _P, _P, (; c_os = c_os, c_ss = c_ss))), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:pw6b95_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (; dyn = _math_build(Val(:bc95_c), _P, _P, (; c_os = c_os, c_ss = c_ss))), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:pw6b95_xc}, _s::MathChannel)

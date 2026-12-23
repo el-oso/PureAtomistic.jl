@@ -10,8 +10,8 @@ _math_constants(::Val{:vsxc_c}, ::Type{Float64}) = (; CF = 9.115599744691194, _r
 _math_constants(::Val{:vsxc_c}, ::Type{Float32}) = (; CF = 9.1156f0, _r1_8 = 0.125f0, _c2 = 1.587401f0)
 _math_constants(::Val{:vsxc_c}, ::Type{BigFloat}) = (; CF = big"9.115599744691194274576327519198610717030962763800148189452065747488365005961193e+00", _r1_8 = big"1.25e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
 
-@inline function _math_construct(::Val{:vsxc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:vsxc_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:vsxc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:vsxc_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:vsxc_c}, _s::MathChannel)

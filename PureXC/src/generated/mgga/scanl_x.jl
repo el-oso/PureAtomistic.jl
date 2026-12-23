@@ -10,8 +10,8 @@ _math_constants(::Val{:scanl_x}, ::Type{Float64}) = (; _r1_4 = 0.25, _r1_2 = 0.5
 _math_constants(::Val{:scanl_x}, ::Type{Float32}) = (; _r1_4 = 0.25f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:scanl_x}, ::Type{BigFloat}) = (; _r1_4 = big"2.5e-01", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:scanl_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLaplacian{:scanl_x, _T, _P}(_q, (; pc07_opt_k = _math_build(Val(:pc07_opt_k), _P, _P), orbital = scan_x(_P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:scanl_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLaplacian{:scanl_x, _T, _P}(_q, (; pc07_opt_k = _math_build(Val(:pc07_opt_k), _P, _P), orbital = scan_x(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:scanl_x}, _s::MathChannel)

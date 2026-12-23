@@ -10,13 +10,13 @@ _math_constants(::Val{:ccalda_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 0.3
 _math_constants(::Val{:ccalda_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.3482823f0, _c2 = 0.04353529f0)
 _math_constants(::Val{:ccalda_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"3.482823064697813275702400775822665307609808007554817148981346428090494468492078e-01", _c2 = big"4.353528830872266594628000969778331634512260009443521436226683035113118085615098e-02")
 
-@inline function _math_construct(::Val{:ccalda_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:ccalda_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2) = _math_constants(Val(:ccalda_c), _R)
     (; c) = _q
     _q1 = _c1 * c
     _q2 = _c2 * (1 + c)
-    return MathMGGA{:ccalda_c, _T, _P}((; _q..., _q1, _q2), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:ccalda_c, _T, _P}((; _q..., _q1, _q2), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:ccalda_c}, _p::MathPoint, _a, _b)

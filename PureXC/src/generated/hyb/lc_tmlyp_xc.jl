@@ -2,14 +2,15 @@
 # run the converter.
 
 _math_file(::Val{:lc_tmlyp_xc}) = Val(:lc_tmlyp_xc)
+_math_density(::Val{:lc_tmlyp_xc}) = 1.0e-14
 _math_external(::Val{:lc_tmlyp_xc}) = (:omega,)
 _math_defaults(::Val{:lc_tmlyp_xc}, ::Type{Float64}) = (; omega = 0.28)
 _math_defaults(::Val{:lc_tmlyp_xc}, ::Type{Float32}) = (; omega = 0.28f0)
 _math_defaults(::Val{:lc_tmlyp_xc}, ::Type{BigFloat}) = (; omega = big"0.28")
 
-@inline function _math_construct(::Val{:lc_tmlyp_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lc_tmlyp_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; omega) = _q
-    return MathMGGA{:lc_tmlyp_xc, _T, _P}(_q, (; lyp_c = lyp_c(_P), sr = _math_build(Val(:pjs18_x), _P, _P, (; omega = omega))), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:lc_tmlyp_xc, _T, _P}(_q, (; lyp_c = lyp_c(_P), sr = _math_build(Val(:pjs18_x), _P, _P, (; omega = omega))), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathMGGA{:lc_tmlyp_xc}, _p::MathPoint, _a, _b)

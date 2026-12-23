@@ -7,8 +7,8 @@ _math_defaults(::Val{:gombas_c}, ::Type{Float64}) = (; a1 = -0.0357, a2 = 0.0562
 _math_defaults(::Val{:gombas_c}, ::Type{Float32}) = (; a1 = -0.0357f0, a2 = 0.0562f0, b1 = -0.0311f0, b2 = 2.39f0)
 _math_defaults(::Val{:gombas_c}, ::Type{BigFloat}) = (; a1 = big"-0.0357", a2 = big"0.0562", b1 = big"-0.0311", b2 = big"2.39")
 
-@inline function _math_construct(::Val{:gombas_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:gombas_c, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:gombas_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:gombas_c, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:gombas_c}, _p::MathPoint, _a, _b)

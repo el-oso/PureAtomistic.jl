@@ -17,8 +17,8 @@ _math_defaults(::Val{:ehwlrg_3_1d_xc}, ::Type{Float64}) = (; a1 = -0.77, a2 = 0.
 _math_defaults(::Val{:ehwlrg_3_1d_xc}, ::Type{Float32}) = (; a1 = -0.77f0, a2 = 0.79f0, a3 = -0.48f0, p = 0.61f0)
 _math_defaults(::Val{:ehwlrg_3_1d_xc}, ::Type{BigFloat}) = (; a1 = big"-0.77", a2 = big"0.79", a3 = big"-0.48", p = big"0.61")
 
-@inline function _math_construct(::Val{:ehwlrg_1_1d_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:ehwlrg_1_1d_xc, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:ehwlrg_1_1d_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:ehwlrg_1_1d_xc, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:ehwlrg_1_1d_xc}, _p::MathPoint, _a, _b)

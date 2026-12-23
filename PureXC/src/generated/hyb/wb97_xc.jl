@@ -2,16 +2,19 @@
 # run the converter.
 
 _math_file(::Val{:wb97_xc}) = Val(:wb97_xc)
+_math_density(::Val{:wb97_xc}) = 1.0e-14
 _math_external(::Val{:wb97_xc}) = ()
 _math_defaults(::Val{:wb97_xc}, ::Type{Float64}) = (; gamma_os = 0.006, gamma_ss = 0.2, gamma_x = 0.004, hf_sr = 0.0, omega = 0.4, copp = (1.0, 3.99051, -17.0066, 1.07292, 8.88211), css = (1.0, -2.55352, 11.8926, -26.9452, 17.0927), cx = (1.0, 1.13116, -2.74915, 12.09, -5.71642))
 _math_defaults(::Val{:wb97_xc}, ::Type{Float32}) = (; gamma_os = 0.006f0, gamma_ss = 0.2f0, gamma_x = 0.004f0, hf_sr = 0.0f0, omega = 0.4f0, copp = (1.0f0, 3.99051f0, -17.0066f0, 1.07292f0, 8.88211f0), css = (1.0f0, -2.55352f0, 11.8926f0, -26.9452f0, 17.0927f0), cx = (1.0f0, 1.13116f0, -2.74915f0, 12.09f0, -5.71642f0))
 _math_defaults(::Val{:wb97_xc}, ::Type{BigFloat}) = (; gamma_os = big"0.006", gamma_ss = big"0.2", gamma_x = big"0.004", hf_sr = big"0.0", omega = big"0.4", copp = (big"1.00000", big"3.99051", big"-17.0066", big"1.07292", big"8.88211"), css = (big"1.00000", big"-2.55352", big"11.8926", big"-26.9452", big"17.0927"), cx = (big"1.00000", big"1.13116", big"-2.74915", big"12.0900", big"-5.71642"))
 _math_file(::Val{:wb97x_d3_xc}) = Val(:wb97_xc)
+_math_density(::Val{:wb97x_d3_xc}) = 1.0e-14
 _math_external(::Val{:wb97x_d3_xc}) = ()
 _math_defaults(::Val{:wb97x_d3_xc}, ::Type{Float64}) = (; gamma_os = 0.006, gamma_ss = 0.2, gamma_x = 0.004, hf_sr = 0.195728, omega = 0.25, copp = (1.0, 2.433266, -15.446008, 17.64439, -8.879494), css = (1.0, -4.868902, 21.295726, -36.020866, 19.177018), cx = (0.804272, 0.6989, 0.50894, -3.744903, 10.06079))
 _math_defaults(::Val{:wb97x_d3_xc}, ::Type{Float32}) = (; gamma_os = 0.006f0, gamma_ss = 0.2f0, gamma_x = 0.004f0, hf_sr = 0.195728f0, omega = 0.25f0, copp = (1.0f0, 2.433266f0, -15.446008f0, 17.64439f0, -8.879494f0), css = (1.0f0, -4.868902f0, 21.295727f0, -36.020866f0, 19.177017f0), cx = (0.804272f0, 0.6989f0, 0.50894f0, -3.744903f0, 10.06079f0))
 _math_defaults(::Val{:wb97x_d3_xc}, ::Type{BigFloat}) = (; gamma_os = big"0.006", gamma_ss = big"0.2", gamma_x = big"0.004", hf_sr = big"0.195728", omega = big"0.25", copp = (big"1.000000", big"2.433266", big"-15.446008", big"17.644390", big"-8.879494"), css = (big"1.000000", big"-4.868902", big"21.295726", big"-36.020866", big"19.177018"), cx = (big"0.804272", big"0.698900", big"0.508940", big"-3.744903", big"10.060790"))
 _math_file(::Val{:wb97x_xc}) = Val(:wb97_xc)
+_math_density(::Val{:wb97x_xc}) = 1.0e-14
 _math_external(::Val{:wb97x_xc}) = ()
 _math_defaults(::Val{:wb97x_xc}, ::Type{Float64}) = (; gamma_os = 0.006, gamma_ss = 0.2, gamma_x = 0.004, hf_sr = 0.157706, omega = 0.3, copp = (1.0, 2.37031, -11.3995, 6.58405, -3.78132), css = (1.0, -4.33879, 18.2308, -31.743, 17.2901), cx = (0.842294, 0.726479, 1.0476, -5.70635, 13.2794))
 _math_defaults(::Val{:wb97x_xc}, ::Type{Float32}) = (; gamma_os = 0.006f0, gamma_ss = 0.2f0, gamma_x = 0.004f0, hf_sr = 0.157706f0, omega = 0.3f0, copp = (1.0f0, 2.37031f0, -11.3995f0, 6.58405f0, -3.78132f0), css = (1.0f0, -4.33879f0, 18.2308f0, -31.743f0, 17.2901f0), cx = (0.842294f0, 0.726479f0, 1.0476f0, -5.70635f0, 13.2794f0))
@@ -20,14 +23,14 @@ _math_constants(::Val{:wb97_xc}, ::Type{Float64}) = (; _c1 = -0.9305257363491001
 _math_constants(::Val{:wb97_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 1.587401f0, _c3 = 7.795554f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:wb97_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _c3 = big"7.795554179441507917926941835599713488031224591678111889624624951577321034719946e+00", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:wb97_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:wb97_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c3, _r1_2) = _math_constants(Val(:wb97_xc), _R)
     (; gamma_os, hf_sr, omega) = _q
     _q1 = omega / _c3
     _q2 = _r1_2 * gamma_os
     _q3 = hf_sr - 1
-    return MathGGA{:wb97_xc, _T, _P}((; _q..., _q1, _q2, _q3), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T))
+    return MathGGA{:wb97_xc, _T, _P}((; _q..., _q1, _q2, _q3), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:wb97_xc}, _s::MathChannel)

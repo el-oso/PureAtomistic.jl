@@ -45,8 +45,8 @@ _math_constants(::Val{:th1_xc}, ::Type{Float64}) = (; _r1_2 = 0.5, _c1 = 0.5, _r
 _math_constants(::Val{:th1_xc}, ::Type{Float32}) = (; _r1_2 = 0.5f0, _c1 = 0.5f0, _r1_4 = 0.25f0)
 _math_constants(::Val{:th1_xc}, ::Type{BigFloat}) = (; _r1_2 = big"5e-01", _c1 = big"5e-01", _r1_4 = big"2.5e-01")
 
-@inline function _math_construct(::Val{:th1_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathGGA{:th1_xc, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:th1_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathGGA{:th1_xc, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:th1_xc}, _p::MathPoint, _a, _b)

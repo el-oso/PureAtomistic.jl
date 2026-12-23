@@ -10,12 +10,12 @@ _math_constants(::Val{:hcth_a_c}, ::Type{Float64}) = (; _c1 = 1.5874010519681996
 _math_constants(::Val{:hcth_a_c}, ::Type{Float32}) = (; _c1 = 1.587401f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:hcth_a_c}, ::Type{BigFloat}) = (; _c1 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:hcth_a_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:hcth_a_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r1_2) = _math_constants(Val(:hcth_a_c), _R)
     (; gamma_os) = _q
     _q1 = _r1_2 * gamma_os
-    return MathGGA{:hcth_a_c, _T, _P}((; _q..., _q1), (; lda_c_vwn = lda_c_vwn(_P)), _math_thresholds(_T))
+    return MathGGA{:hcth_a_c, _T, _P}((; _q..., _q1), (; lda_c_vwn = lda_c_vwn(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:hcth_a_c}, _s::MathChannel)

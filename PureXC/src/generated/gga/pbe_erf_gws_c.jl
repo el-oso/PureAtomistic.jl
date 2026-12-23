@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:pbe_erf_gws_c}) = Val(:pbe_erf_gws_c)
+_math_density(::Val{:pbe_erf_gws_c}) = 1.0e-13
 _math_external(::Val{:pbe_erf_gws_c}) = (:omega,)
 _math_defaults(::Val{:pbe_erf_gws_c}, ::Type{Float64}) = (; alpha_c = 2.78, beta = 0.06672455060314922, gamma = 0.031090690869654894, omega = 0.5)
 _math_defaults(::Val{:pbe_erf_gws_c}, ::Type{Float32}) = (; alpha_c = 2.78f0, beta = 0.06672455f0, gamma = 0.031090692f0, omega = 0.5f0)
@@ -10,7 +11,7 @@ _math_constants(::Val{:pbe_erf_gws_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 
 _math_constants(::Val{:pbe_erf_gws_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.2538728f0, _c2 = 0.0634682f0)
 _math_constants(::Val{:pbe_erf_gws_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"2.538728243908148168098465003728648723712817297936336322172105063708803362600503e-01", _c2 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02")
 
-@inline function _math_construct(::Val{:pbe_erf_gws_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pbe_erf_gws_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2, _r1_8) = _math_constants(Val(:pbe_erf_gws_c), _R)
     (; beta, gamma, omega) = _q
@@ -23,7 +24,7 @@ _math_constants(::Val{:pbe_erf_gws_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-
     _q7 = _c2 * (beta / gamma)
     _q9 = 1 / gamma
     _q8 = _q7^2
-    return MathGGA{:pbe_erf_gws_c, _T, _P}((; _q..., _q5, _q1, _q2, _q4, _q3, _q6, _q7, _q9, _q8), (; lda_c_pw = lda_c_pw(_P), sr = _math_build(Val(:pw_erf_c), _P, _P, (; omega = omega))), _math_thresholds(_T))
+    return MathGGA{:pbe_erf_gws_c, _T, _P}((; _q..., _q5, _q1, _q2, _q4, _q3, _q6, _q7, _q9, _q8), (; lda_c_pw = lda_c_pw(_P), sr = _math_build(Val(:pw_erf_c), _P, _P, (; omega = omega))), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:pbe_erf_gws_c}, _p::MathPoint, _a, _b)

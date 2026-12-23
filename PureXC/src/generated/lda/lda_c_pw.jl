@@ -30,7 +30,7 @@ _math_constants(::Val{:lda_c_pw}, ::Type{Float64}) = (; _c1 = 0.6203504908994, _
 _math_constants(::Val{:lda_c_pw}, ::Type{Float32}) = (; _c1 = 0.6203505f0, _c2 = 1.923661f0, _c3 = 0.78762335f0, _c4 = 0.48860252f0, _c5 = 3.847322f0)
 _math_constants(::Val{:lda_c_pw}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"1.92366105093153631975945812327526830548087239630068049494513043699025809106909e+00", _c3 = big"7.876233178997432505280115362411661790364128683798459141582596470206836937300677e-01", _c4 = big"4.886025119029199215863846228383470045758856081942277021382431574458410003616367e-01", _c5 = big"3.847322101863072639518916246550536610961744792601360989890260873980516182138179e+00")
 
-@inline function _math_construct(::Val{:lda_c_pw}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lda_c_pw}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c3, _c4, _c5) = _math_constants(Val(:lda_c_pw), _R)
     (; A0, A1, Ac, a0, a1, ac, b10, b11, b1c, b20, b21, b2c, b30, b31, b3c, fpp0, p0, p1, pc) = _q
@@ -56,7 +56,7 @@ _math_constants(::Val{:lda_c_pw}, ::Type{BigFloat}) = (; _c1 = big"6.20350490899
     _q18 = p1 + 1
     _q14 = 1 / (2 * A1)
     _q19 = (-2) * A1
-    return MathLDA{:lda_c_pw, _T, _P}((; _q..., _q1, _q3, _q4, _q5, _q6, _q20, _q2, _q21, _q7, _q9, _q10, _q11, _q12, _q8, _q22, _q13, _q15, _q16, _q17, _q18, _q14, _q19), (;), _math_thresholds(_T))
+    return MathLDA{:lda_c_pw, _T, _P}((; _q..., _q1, _q3, _q4, _q5, _q6, _q20, _q2, _q21, _q7, _q9, _q10, _q11, _q12, _q8, _q22, _q13, _q15, _q16, _q17, _q18, _q14, _q19), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:lda_c_pw}, _p::MathPoint, _a, _b)

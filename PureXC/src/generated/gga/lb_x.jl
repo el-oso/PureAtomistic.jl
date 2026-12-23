@@ -15,13 +15,13 @@ _math_constants(::Val{:lb_x}, ::Type{Float64}) = (; _r1_3 = 0.3333333333333333, 
 _math_constants(::Val{:lb_x}, ::Type{Float32}) = (; _r1_3 = 0.33333334f0, _c1 = 1.240701f0)
 _math_constants(::Val{:lb_x}, ::Type{BigFloat}) = (; _r1_3 = big"3.333333333333333333333333333333333333333333333333333333333333333333333333333348e-01", _c1 = big"1.240700981798800033336013624095556334701572400372003240197913779826293812120064e+00")
 
-@inline function _math_construct(::Val{:lb_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lb_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:lb_x), _R)
     (; alpha, beta) = _q
     _q2 = _c1 * alpha
     _q1 = 3 * beta
-    return MathPotential{:lb_x, _T, _P}((; _q..., _q2, _q1), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathPotential{:lb_x, _T, _P}((; _q..., _q2, _q1), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_potential(_f::MathPotential{:lb_x}, _s::MathChannel)

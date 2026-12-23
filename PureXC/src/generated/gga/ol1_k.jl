@@ -10,12 +10,12 @@ _math_constants(::Val{:ol1_k}, ::Type{Float64}) = (; _c1 = 0.21940410461360743, 
 _math_constants(::Val{:ol1_k}, ::Type{Float32}) = (; _c1 = 0.2194041f0, _r1_72 = 0.013888889f0, CF = 4.5578f0, _c3 = 1.2599211f0)
 _math_constants(::Val{:ol1_k}, ::Type{BigFloat}) = (; _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _r1_72 = big"1.388888888888888888888888888888888888888888888888888888888888888888888888888886e-02", CF = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c3 = big"1.259921049894873164767210607278228350570251464701507980081975112155299676513956e+00")
 
-@inline function _math_construct(::Val{:ol1_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:ol1_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c3) = _math_constants(Val(:ol1_k), _R)
     (; D) = _q
     _q1 = _c3 * D
-    return MathGGA{:ol1_k, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathGGA{:ol1_k, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:ol1_k}, _s::MathChannel)

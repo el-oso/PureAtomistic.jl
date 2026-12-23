@@ -10,12 +10,12 @@ _math_constants(::Val{:b86_mgc_2d_x}, ::Type{Float64}) = (; _c1 = -1.50450555612
 _math_constants(::Val{:b86_mgc_2d_x}, ::Type{Float32}) = (; _c1 = -1.5045055f0, Ax = 1.5045055f0)
 _math_constants(::Val{:b86_mgc_2d_x}, ::Type{BigFloat}) = (; _c1 = big"-1.504505556127350098528211870828726895584135011543996951584228591228379915843982e+00", Ax = big"1.504505556127350098528211870828726895584135011543996951584228591228379915843982e+00")
 
-@inline function _math_construct(::Val{:b86_mgc_2d_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:b86_mgc_2d_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; Ax) = _math_constants(Val(:b86_mgc_2d_x), _R)
     (; beta) = _q
     _q1 = beta / Ax
-    return MathGGA{:b86_mgc_2d_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathGGA{:b86_mgc_2d_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:b86_mgc_2d_x}, _s::MathChannel)

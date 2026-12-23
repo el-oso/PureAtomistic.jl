@@ -42,8 +42,11 @@ Otherwise (a meta-GGA beside a GGA, a Laplacian) it is one joint functional.
   expressions, so the closed-shell code has no spin factors.
 - **ζ.** `1 ± zeta` and `1 - zeta^m` (m = 2, 4, 6, 8, 12, 16) are replaced by factors formed from the channels
   (`_zeta_parts`). Non-integer and negative powers and logarithms of `1 ± zeta` use the factor kept at or above ε_ζ.
-- **Thresholds.** n_thr = 1e-15, σ_thr = n_thr^(4/3), ε_ζ = eps(Float64), τ_thr = 1e-20 and σ ≤ 8nτ, the rules of the
-  hand-written functionals. A file with `[thresholds]` is refused.
+- **Thresholds.** σ_thr = n_thr^(4/3), ε_ζ = eps(Float64), τ_thr = 1e-20 and σ ≤ 8nτ, the rules of the hand-written
+  functionals. n_thr is 1e-15 or the value of `gen/density_thresholds.txt`, which are those of Libxc measured from outside. An
+  empty spin channel is raised to n_thr, so that the energy of a fully polarized gas depends on it. A component of a formula
+  is evaluated at the channels raised by the formula; the terms of a weighted sum each have their own n_thr. A file with
+  `[thresholds]` is refused.
 - **The cap σ ≤ 8nτ** applies only where the formula takes τ, in its own expressions or through a component that receives
   the caller's τ. The converter knows it from the inputs met while it lowers the file (`State.needs`); a component whose τ
   is replaced does not count, its replacement does. For a functional of the Laplacian it writes the trait

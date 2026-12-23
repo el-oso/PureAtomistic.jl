@@ -1,6 +1,6 @@
 # Written by gen/convert.jl: the generated functionals, one file per math file, and their table. Not to be edited.
-# Digest of the inputs: 2806472c551d11b8
-# Digest of the other files: 26445072e556ecb2
+# Digest of the inputs: 362e3f58edb2fad4
+# Digest of the other files: 04882cdb0c2f90cb
 
 using PureTaylor: besseli0, besselk0, besselk1, dilog, erf, erfc, erfcx, expint_e1x, fast_asinh, lambertw
 
@@ -531,7 +531,7 @@ const MATH_FUNCTIONALS = NamedTuple{(:name, :libxc, :id, :file, :inputs, :status
     (name = :gr_k, libxc = "gga_k_gr", id = 508, file = :gr_k, inputs = :gga, status = :values_checked),
     (name = :hcth_a_c, libxc = "gga_c_hcth_a", id = 97, file = :hcth_a_c, inputs = :gga, status = :values_checked),
     (name = :hcth_a_x, libxc = "gga_x_hcth_a", id = 34, file = :hcth_a_x, inputs = :gga, status = :values_checked),
-    (name = :hjs_b88_v2_x, libxc = "gga_x_hjs_b88_v2", id = 46, file = :hjs_b88_v2_x, inputs = :gga, status = :values_off),
+    (name = :hjs_b88_v2_x, libxc = "gga_x_hjs_b88_v2", id = 46, file = :hjs_b88_v2_x, inputs = :gga, status = :values_checked),
     (name = :hjs_pbe_x, libxc = "gga_x_hjs_pbe", id = 525, file = :hjs_pbe_x, inputs = :gga, status = :values_checked),
     (name = :hjs_b88_x, libxc = "gga_x_hjs_b88", id = 527, file = :hjs_pbe_x, inputs = :gga, status = :values_checked),
     (name = :hjs_b97x_x, libxc = "gga_x_hjs_b97x", id = 528, file = :hjs_pbe_x, inputs = :gga, status = :values_checked),

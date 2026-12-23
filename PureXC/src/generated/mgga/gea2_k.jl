@@ -10,8 +10,8 @@ _math_constants(::Val{:gea2_k}, ::Type{Float64}) = (; _c1 = 4.557799872345597, _
 _math_constants(::Val{:gea2_k}, ::Type{Float32}) = (; _c1 = 4.5578f0, _c2 = 0.0030472793f0, _c3 = 0.03656735f0)
 _math_constants(::Val{:gea2_k}, ::Type{BigFloat}) = (; _c1 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"3.047279230744547686499626851188435922527318218836084903870077613860513624539875e-03", _c3 = big"3.65673507689345722379955222142612310703278186260330188464409313663261634944785e-02")
 
-@inline function _math_construct(::Val{:gea2_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLaplacian{:gea2_k, _T, _P}(_q, (;), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:gea2_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLaplacian{:gea2_k, _T, _P}(_q, (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:gea2_k}, _s::MathChannel)

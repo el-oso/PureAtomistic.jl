@@ -10,10 +10,10 @@ _math_constants(::Val{:hltapw_c}, ::Type{Float64}) = (; _c1 = 0.2194041046136074
 _math_constants(::Val{:hltapw_c}, ::Type{Float32}) = (; _c1 = 0.2194041f0, _c2 = 0.6203505f0)
 _math_constants(::Val{:hltapw_c}, ::Type{BigFloat}) = (; _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _c2 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
 
-@inline function _math_construct(::Val{:hltapw_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:hltapw_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; nu) = _q
     _q1 = 3 * nu / 5
-    return MathMGGA{:hltapw_c, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:hltapw_c, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:hltapw_c}, _s::MathChannel)

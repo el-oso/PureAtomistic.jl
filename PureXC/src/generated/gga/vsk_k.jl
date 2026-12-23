@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:vsk_k}) = Val(:vsk_k)
+_math_density(::Val{:vsk_k}) = 1.0e-14
 _math_external(::Val{:vsk_k}) = ()
 _math_defaults(::Val{:vsk_k}, ::Type{Float64}) = (; a1 = 0.95, a2 = 0.05, b = 0.396)
 _math_defaults(::Val{:vsk_k}, ::Type{Float32}) = (; a1 = 0.95f0, a2 = 0.05f0, b = 0.396f0)
@@ -10,7 +11,7 @@ _math_constants(::Val{:vsk_k}, ::Type{Float64}) = (; _c1 = 4.557799872345597, _c
 _math_constants(::Val{:vsk_k}, ::Type{Float32}) = (; _c1 = 4.5578f0, _c2 = 0.0030472793f0, _c3 = 2.5467085f-7, _c4 = 9.285911f-6)
 _math_constants(::Val{:vsk_k}, ::Type{BigFloat}) = (; _c1 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"3.047279230744547686499626851188435922527318218836084903870077613860513624539875e-03", _c3 = big"2.546708656096675070659202080296601063831405971572833393210123492506040734794911e-07", _c4 = big"9.285910710127082302184079870225589833888031454302044201610481542564929479629477e-06")
 
-@inline function _math_construct(::Val{:vsk_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:vsk_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3, _c4) = _math_constants(Val(:vsk_k), _R)
     (; a1, a2, b) = _q
@@ -18,7 +19,7 @@ _math_constants(::Val{:vsk_k}, ::Type{BigFloat}) = (; _c1 = big"4.55779987234559
     _q2 = _c3 * b
     _q3 = _c2 * a2
     _q4 = _c4 * b
-    return MathGGA{:vsk_k, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (;), _math_thresholds(_T))
+    return MathGGA{:vsk_k, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:vsk_k}, _s::MathChannel)

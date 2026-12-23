@@ -10,14 +10,14 @@ _math_constants(::Val{:opwlyp_d_xc}, ::Type{Float64}) = (; cx = 0.93052573634910
 _math_constants(::Val{:opwlyp_d_xc}, ::Type{Float32}) = (; cx = 0.9305257f0, _c2 = -0.9305257f0, b0 = 0.0018903812f0, _c4 = 0.0496f0, _c5 = 0.144f0, _c6 = 0.2262f0, _c7 = 0.346f0)
 _math_constants(::Val{:opwlyp_d_xc}, ::Type{BigFloat}) = (; cx = big"9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", b0 = big"1.890381166699926213072127067451501784318011991192567502741574230037974224726592e-03", _c4 = big"0.04960", _c5 = big"0.144", _c6 = big"0.2262", _c7 = big"0.346")
 
-@inline function _math_construct(::Val{:opwlyp_d_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:opwlyp_d_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c4, _c5, _c6, _c7, b0) = _math_constants(Val(:opwlyp_d_xc), _R)
     (; bx, cexp) = _q
     _q1 = bx - b0
     _q2 = -cexp
     _q3 = 6 * bx
-    return MathGGA{:opwlyp_d_xc, _T, _P}((; _q..., _q1, _q2, _q3), (; corr = _math_build(Val(:lyp_c), _P, _P, (; a = _c4, b = _c5, c = _c6, d = _c7))), _math_thresholds(_T))
+    return MathGGA{:opwlyp_d_xc, _T, _P}((; _q..., _q1, _q2, _q3), (; corr = _math_build(Val(:lyp_c), _P, _P, (; a = _c4, b = _c5, c = _c6, d = _c7))), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:opwlyp_d_xc}, _s::MathChannel)

@@ -15,13 +15,13 @@ _math_constants(::Val{:epc17_c}, ::Type{Float64}) = (; _rm1_4 = -0.25, _c1 = 0.5
 _math_constants(::Val{:epc17_c}, ::Type{Float32}) = (; _rm1_4 = -0.25f0, _c1 = 0.5f0, _r1_4 = 0.25f0)
 _math_constants(::Val{:epc17_c}, ::Type{BigFloat}) = (; _rm1_4 = big"-2.5e-01", _c1 = big"5e-01", _r1_4 = big"2.5e-01")
 
-@inline function _math_construct(::Val{:epc17_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:epc17_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _r1_4) = _math_constants(Val(:epc17_c), _R)
     (; b, c) = _q
     _q1 = _c1 * b
     _q2 = _r1_4 * c
-    return MathLDA{:epc17_c, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T))
+    return MathLDA{:epc17_c, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:epc17_c}, _p::MathPoint, _a, _b)

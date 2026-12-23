@@ -17,6 +17,7 @@ _math_defaults(::Val{:cam_qtp_01_xc}, ::Type{Float64}) = (; ac = 0.8, hf_lr = 1.
 _math_defaults(::Val{:cam_qtp_01_xc}, ::Type{Float32}) = (; ac = 0.8f0, hf_lr = 1.0f0, hf_sr_add = -0.77f0, omega = 0.31f0)
 _math_defaults(::Val{:cam_qtp_01_xc}, ::Type{BigFloat}) = (; ac = big"0.8", hf_lr = big"1.00", hf_sr_add = big"-0.77", omega = big"0.31")
 _math_file(::Val{:cam_qtp_02_xc}) = Val(:cam_b3lyp_xc)
+_math_density(::Val{:cam_qtp_02_xc}) = 1.0e-14
 _math_external(::Val{:cam_qtp_02_xc}) = (:ac, :hf_lr, :hf_sr_add, :omega)
 _math_defaults(::Val{:cam_qtp_02_xc}, ::Type{Float64}) = (; ac = 1.0, hf_lr = 1.0, hf_sr_add = -0.72, omega = 0.335)
 _math_defaults(::Val{:cam_qtp_02_xc}, ::Type{Float32}) = (; ac = 1.0f0, hf_lr = 1.0f0, hf_sr_add = -0.72f0, omega = 0.335f0)
@@ -27,6 +28,7 @@ _math_defaults(::Val{:camh_b3lyp_xc}, ::Type{Float64}) = (; ac = 0.81, hf_lr = 0
 _math_defaults(::Val{:camh_b3lyp_xc}, ::Type{Float32}) = (; ac = 0.81f0, hf_lr = 0.5f0, hf_sr_add = -0.31f0, omega = 0.33f0)
 _math_defaults(::Val{:camh_b3lyp_xc}, ::Type{BigFloat}) = (; ac = big"0.81", hf_lr = big"0.50", hf_sr_add = big"-0.31", omega = big"0.33")
 _math_file(::Val{:lc_qtp_xc}) = Val(:cam_b3lyp_xc)
+_math_density(::Val{:lc_qtp_xc}) = 1.0e-14
 _math_external(::Val{:lc_qtp_xc}) = (:ac, :hf_lr, :hf_sr_add, :omega)
 _math_defaults(::Val{:lc_qtp_xc}, ::Type{Float64}) = (; ac = 1.0, hf_lr = 1.0, hf_sr_add = -1.0, omega = 0.475)
 _math_defaults(::Val{:lc_qtp_xc}, ::Type{Float32}) = (; ac = 1.0f0, hf_lr = 1.0f0, hf_sr_add = -1.0f0, omega = 0.475f0)
@@ -42,7 +44,7 @@ _math_defaults(::Val{:tuned_cam_b3lyp_xc}, ::Type{Float64}) = (; ac = 0.81, hf_l
 _math_defaults(::Val{:tuned_cam_b3lyp_xc}, ::Type{Float32}) = (; ac = 0.81f0, hf_lr = 1.0f0, hf_sr_add = -0.9201f0, omega = 0.15f0)
 _math_defaults(::Val{:tuned_cam_b3lyp_xc}, ::Type{BigFloat}) = (; ac = big"0.81", hf_lr = big"1.00", hf_sr_add = big"-0.9201", omega = big"0.15")
 
-@inline function _math_construct(::Val{:cam_b3lyp_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:cam_b3lyp_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; ac, hf_lr, hf_sr_add, omega) = _q
     return MathMix(XC(((1 - hf_lr, _math_semilocal(b88_x(_T))), (1 - ac, _math_semilocal(lda_c_vwn(_T))), (ac, _math_semilocal(lyp_c(_T))), (-hf_sr_add, _math_semilocal(_math_build(Val(:ityh_x), _T, _P, (; omega = omega)))))), (AttenuatedExchange{:erf, _T}(hf_lr, hf_sr_add, omega),), nothing)
 end

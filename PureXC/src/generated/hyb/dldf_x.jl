@@ -10,13 +10,13 @@ _math_constants(::Val{:dldf_x}, ::Type{Float64}) = (; _c1 = 0.21940410461360743,
 _math_constants(::Val{:dldf_x}, ::Type{Float32}) = (; _c1 = 0.2194041f0, _r1_8 = 0.125f0, _c2 = 0.027425513f0, _c3 = 0.016455308f0, _c4 = -0.9305257f0)
 _math_constants(::Val{:dldf_x}, ::Type{BigFloat}) = (; _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _r1_8 = big"1.25e-01", _c2 = big"2.742551307670092917849664166069592330274586396952476413483069852474462262085901e-02", _c3 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c4 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
-@inline function _math_construct(::Val{:dldf_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:dldf_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c3, _c4) = _math_constants(Val(:dldf_x), _R)
     (; ax, mu) = _q
     _q1 = _c3 * mu
     _q2 = _c4 * (1 - ax)
-    return MathMGGA{:dldf_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:dldf_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:dldf_x}, _s::MathChannel)

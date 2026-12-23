@@ -15,7 +15,7 @@ _math_constants(::Val{:chachiyo_lda_c}, ::Type{Float64}) = (; _c1 = 1.9236610509
 _math_constants(::Val{:chachiyo_lda_c}, ::Type{Float32}) = (; _c1 = 1.923661f0, _c2 = 0.6203505f0, _c3 = 0.38483474f0)
 _math_constants(::Val{:chachiyo_lda_c}, ::Type{BigFloat}) = (; _c1 = big"1.92366105093153631975945812327526830548087239630068049494513043699025809106909e+00", _c2 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c3 = big"3.848347315591265829009327763367651103887188962429795909707867343141382089439326e-01")
 
-@inline function _math_construct(::Val{:chachiyo_lda_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:chachiyo_lda_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3) = _math_constants(Val(:chachiyo_lda_c), _R)
     (; b0, b1, c0, c1) = _q
@@ -23,7 +23,7 @@ _math_constants(::Val{:chachiyo_lda_c}, ::Type{BigFloat}) = (; _c1 = big"1.92366
     _q2 = c0 / _c3
     _q3 = b1 / _c2
     _q4 = c1 / _c3
-    return MathLDA{:chachiyo_lda_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (;), _math_thresholds(_T))
+    return MathLDA{:chachiyo_lda_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:chachiyo_lda_c}, _p::MathPoint, _a, _b)

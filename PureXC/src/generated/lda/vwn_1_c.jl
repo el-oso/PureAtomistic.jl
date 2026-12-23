@@ -10,8 +10,8 @@ _math_constants(::Val{:vwn_1_c}, ::Type{Float64}) = (; _c1 = 0.6203504908994, _c
 _math_constants(::Val{:vwn_1_c}, ::Type{Float32}) = (; _c1 = 0.6203505f0, _c2 = 1.923661f0)
 _math_constants(::Val{:vwn_1_c}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"1.92366105093153631975945812327526830548087239630068049494513043699025809106909e+00")
 
-@inline function _math_construct(::Val{:vwn_1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:vwn_1_c, _T, _P}(_q, (; lda_c_vwn = lda_c_vwn(_P)), _math_thresholds(_T))
+@inline function _math_construct(::Val{:vwn_1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:vwn_1_c, _T, _P}(_q, (; lda_c_vwn = lda_c_vwn(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:vwn_1_c}, _p::MathPoint, _a, _b)

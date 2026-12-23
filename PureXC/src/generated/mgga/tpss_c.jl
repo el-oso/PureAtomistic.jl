@@ -15,9 +15,9 @@ _math_constants(::Val{:tpss_c}, ::Type{Float64}) = (; _c1 = 0.0130605864926168, 
 _math_constants(::Val{:tpss_c}, ::Type{Float32}) = (; _c1 = 0.0130605865f0, _r1_8 = 0.125f0, _r1_4 = 0.25f0, _r1_2 = 0.5f0, _c2 = 0.026121173f0)
 _math_constants(::Val{:tpss_c}, ::Type{BigFloat}) = (; _c1 = big"1.306058649261679978388400290933499490353678002833056430868004910533935425684529e-02", _r1_8 = big"1.25e-01", _r1_4 = big"2.5e-01", _r1_2 = big"5e-01", _c2 = big"2.612117298523359956776800581866998980707356005666112861736009821067870851369059e-02")
 
-@inline function _math_construct(::Val{:tpss_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:tpss_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; beta) = _q
-    return MathMGGA{:tpss_c, _T, _P}(_q, (; pbe = _math_build(Val(:pbe_c), _P, _P, (; beta = beta))), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:tpss_c, _T, _P}(_q, (; pbe = _math_build(Val(:pbe_c), _P, _P, (; beta = beta))), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:tpss_c}, _s::MathChannel)

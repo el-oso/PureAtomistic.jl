@@ -10,12 +10,12 @@ _math_constants(::Val{:br78_c}, ::Type{Float64}) = (; rs1 = 0.6203504908994)
 _math_constants(::Val{:br78_c}, ::Type{Float32}) = (; rs1 = 0.6203505f0)
 _math_constants(::Val{:br78_c}, ::Type{BigFloat}) = (; rs1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
 
-@inline function _math_construct(::Val{:br78_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:br78_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; rs1) = _math_constants(Val(:br78_c), _R)
     (; b) = _q
     _q1 = rs1 * b / rs1
-    return MathLDA{:br78_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathLDA{:br78_c, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:br78_c}, _p::MathPoint, _a, _b)

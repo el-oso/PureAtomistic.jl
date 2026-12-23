@@ -10,7 +10,7 @@ _math_constants(::Val{:xalpha_c}, ::Type{Float64}) = (; _r3_2 = 1.5)
 _math_constants(::Val{:xalpha_c}, ::Type{Float32}) = (; _r3_2 = 1.5f0)
 _math_constants(::Val{:xalpha_c}, ::Type{BigFloat}) = (; _r3_2 = big"1.5e+00")
 
-@inline function _math_construct(::Val{:xalpha_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:xalpha_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _r3_2) = _math_constants(Val(:xalpha_c), _R)
     (; alpha) = _q

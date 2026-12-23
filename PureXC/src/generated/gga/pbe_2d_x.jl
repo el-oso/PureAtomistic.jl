@@ -10,12 +10,12 @@ _math_constants(::Val{:pbe_2d_x}, ::Type{Float64}) = (; _c1 = -1.504505556127350
 _math_constants(::Val{:pbe_2d_x}, ::Type{Float32}) = (; _c1 = -1.5045055f0, _c2 = 0.019894367f0)
 _math_constants(::Val{:pbe_2d_x}, ::Type{BigFloat}) = (; _c1 = big"-1.504505556127350098528211870828726895584135011543996951584228591228379915843982e+00", _c2 = big"1.989436788648691697111047042156429525430745571755705609345841800736209970427839e-02")
 
-@inline function _math_construct(::Val{:pbe_2d_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:pbe_2d_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2) = _math_constants(Val(:pbe_2d_x), _R)
     (; mu) = _q
     _q1 = _c2 * mu
-    return MathGGA{:pbe_2d_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T))
+    return MathGGA{:pbe_2d_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:pbe_2d_x}, _s::MathChannel)

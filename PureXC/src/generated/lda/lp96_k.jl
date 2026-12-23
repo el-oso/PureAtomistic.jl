@@ -7,8 +7,8 @@ _math_defaults(::Val{:lp96_k}, ::Type{Float64}) = (; C1 = 0.03777, C2 = -0.01002
 _math_defaults(::Val{:lp96_k}, ::Type{Float32}) = (; C1 = 0.03777f0, C2 = -0.01002f0, C3 = 0.00039f0)
 _math_defaults(::Val{:lp96_k}, ::Type{BigFloat}) = (; C1 = big"0.03777", C2 = big"-0.01002", C3 = big"0.00039")
 
-@inline function _math_construct(::Val{:lp96_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:lp96_k, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:lp96_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:lp96_k, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:lp96_k}, _p::MathPoint, _a, _b)

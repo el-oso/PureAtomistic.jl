@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:ft98_x}) = Val(:ft98_x)
+_math_density(::Val{:ft98_x}) = 1.0e-12
 _math_external(::Val{:ft98_x}) = ()
 _math_defaults(::Val{:ft98_x}, ::Type{Float64}) = (; a = 0.00528014, a1 = 2.816049, a2 = 0.879058, b = 3.904539e-5, b1 = 0.398773, b2 = 66.364138)
 _math_defaults(::Val{:ft98_x}, ::Type{Float32}) = (; a = 0.00528014f0, a1 = 2.816049f0, a2 = 0.879058f0, b = 3.904539f-5, b1 = 0.398773f0, b2 = 66.364136f0)
@@ -10,13 +11,13 @@ _math_constants(::Val{:ft98_x}, ::Type{Float64}) = (; _c1 = 0.2599210498948732, 
 _math_constants(::Val{:ft98_x}, ::Type{Float32}) = (; _c1 = 0.25992104f0, _c2 = -0.9305257f0, _c3 = 31.171614f0)
 _math_constants(::Val{:ft98_x}, ::Type{BigFloat}) = (; _c1 = big"2.599210498948731647672106072782283505702514647015079800819751121552996765139605e-01", _c2 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c3 = big"3.117161325628925321497555488327797394148623059568134686863372547944519492445867e+01")
 
-@inline function _math_construct(::Val{:ft98_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:ft98_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c3) = _math_constants(Val(:ft98_x), _R)
     (; b, b2) = _q
     _q1 = asinh(b2)
     _q2 = _c3 * b
-    return MathLaplacian{:ft98_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:ft98_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:ft98_x}, _s::MathChannel)

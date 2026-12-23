@@ -7,11 +7,11 @@ _math_defaults(::Val{:br3p86_xc}, ::Type{Float64}) = (; a0 = 0.22, ac = 0.85, ax
 _math_defaults(::Val{:br3p86_xc}, ::Type{Float32}) = (; a0 = 0.22f0, ac = 0.85f0, ax = 0.67f0)
 _math_defaults(::Val{:br3p86_xc}, ::Type{BigFloat}) = (; a0 = big"0.22", ac = big"0.85", ax = big"0.67")
 
-@inline function _math_construct(::Val{:br3p86_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:br3p86_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a0, ac, ax) = _q
     _q1 = 1 - a0 - ax
     _q2 = 1 - ac
-    return MathLaplacian{:br3p86_xc, _T, _P}((; _q..., _q1, _q2), (; slater_x = lda_x(_P), br89_1_x = _math_build(Val(:br89_1_x), _P, _P), lda_c_vwn = lda_c_vwn(_P), p86vwn_c = _math_build(Val(:p86vwn_c), _P, _P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathLaplacian{:br3p86_xc, _T, _P}((; _q..., _q1, _q2), (; slater_x = lda_x(_P), br89_1_x = _math_build(Val(:br89_1_x), _P, _P), lda_c_vwn = lda_c_vwn(_P), p86vwn_c = _math_build(Val(:p86vwn_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathLaplacian{:br3p86_xc}, _p::MathPoint, _a, _b)

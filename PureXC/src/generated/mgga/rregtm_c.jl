@@ -7,7 +7,7 @@ _math_defaults(::Val{:rregtm_c}, ::Type{Float64}) = (;)
 _math_defaults(::Val{:rregtm_c}, ::Type{Float32}) = (;)
 _math_defaults(::Val{:rregtm_c}, ::Type{BigFloat}) = (;)
 
-@inline function _math_construct(::Val{:rregtm_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:rregtm_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     return MathMix(XC(((convert(_R, 1), _math_semilocal(scan_c(_T))),)), (), nothing)
 end

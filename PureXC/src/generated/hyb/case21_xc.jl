@@ -10,7 +10,7 @@ _math_constants(::Val{:case21_xc}, ::Type{Float64}) = (; _r1_6 = 0.1666666666666
 _math_constants(::Val{:case21_xc}, ::Type{Float32}) = (; _r1_6 = 0.16666667f0, _c1 = 0.5f0, _c2 = 0.016455308f0, _c3 = 0.11518715f0, _c4 = -0.9305257f0, _c5 = 0.0317341f0, _c6 = 0.22213872f0, _c7 = 0.0634682f0, _c8 = 0.44427744f0)
 _math_constants(::Val{:case21_xc}, ::Type{BigFloat}) = (; _r1_6 = big"1.666666666666666666666666666666666666666666666666666666666666666666666666666674e-01", _c1 = big"5e-01", _c2 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c3 = big"1.151871549221439025496858949749228778715326286720040093662889338039274150076072e-01", _c4 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c5 = big"3.173410304885185210123081254660810904641021622420420402715131329636004203250629e-02", _c6 = big"2.22138721341962964708615687826256763324871513569429428190059193074520294227544e-01", _c7 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02", _c8 = big"4.44277442683925929417231375652513526649743027138858856380118386149040588455088e-01")
 
-@inline function _math_construct(::Val{:case21_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:case21_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3, _c4, _c5, _c6, _c7, _c8) = _math_constants(Val(:case21_xc), _R)
     (; a0, beta, mu) = _q
@@ -21,7 +21,7 @@ _math_constants(::Val{:case21_xc}, ::Type{BigFloat}) = (; _r1_6 = big"1.66666666
     _q5 = _c6 * beta
     _q6 = _c7 * beta
     _q7 = _c8 * beta
-    return MathGGA{:case21_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T))
+    return MathGGA{:case21_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:case21_xc}, _s::MathChannel)

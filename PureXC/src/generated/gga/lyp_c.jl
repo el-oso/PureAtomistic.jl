@@ -2,11 +2,13 @@
 # run the converter.
 
 _math_file(::Val{:lyp_c}) = Val(:lyp_c)
+_math_density(::Val{:lyp_c}) = 1.0e-14
 _math_external(::Val{:lyp_c}) = ()
 _math_defaults(::Val{:lyp_c}, ::Type{Float64}) = (; a = 0.04918, b = 0.132, c = 0.2533, d = 0.349)
 _math_defaults(::Val{:lyp_c}, ::Type{Float32}) = (; a = 0.04918f0, b = 0.132f0, c = 0.2533f0, d = 0.349f0)
 _math_defaults(::Val{:lyp_c}, ::Type{BigFloat}) = (; a = big"0.04918", b = big"0.132", c = big"0.2533", d = big"0.349")
 _math_file(::Val{:tm_lyp_c}) = Val(:lyp_c)
+_math_density(::Val{:tm_lyp_c}) = 1.0e-14
 _math_external(::Val{:tm_lyp_c}) = ()
 _math_defaults(::Val{:tm_lyp_c}, ::Type{Float64}) = (; a = 0.0393, b = 0.21, c = 0.41, d = 0.15)
 _math_defaults(::Val{:tm_lyp_c}, ::Type{Float32}) = (; a = 0.0393f0, b = 0.21f0, c = 0.41f0, d = 0.15f0)
@@ -15,12 +17,12 @@ _math_constants(::Val{:lyp_c}, ::Type{Float64}) = (; _c1 = 36.462398978764774, _
 _math_constants(::Val{:lyp_c}, ::Type{Float32}) = (; _c1 = 36.4624f0, _r1_18 = 0.055555556f0, _r5_2 = 2.5f0, _r1_9 = 0.11111111f0, _r4_3 = 1.3333334f0, _c2 = 0.15749013f0, _r1_4 = 0.25f0, _r1_8 = 0.125f0, _rm1_16 = -0.0625f0, _r1_3 = 0.33333334f0)
 _math_constants(::Val{:lyp_c}, ::Type{BigFloat}) = (; _c1 = big"3.646239897876477709830531007679444286812385105520059275780826298995346002384477e+01", _r1_18 = big"5.555555555555555555555555555555555555555555555555555555555555555555555555555544e-02", _r5_2 = big"2.5e+00", _r1_9 = big"1.111111111111111111111111111111111111111111111111111111111111111111111111111109e-01", _r4_3 = big"1.333333333333333333333333333333333333333333333333333333333333333333333333333339e+00", _c2 = big"1.574901312368591455959013259097785438212814330876884975102468890194124595642445e-01", _r1_4 = big"2.5e-01", _r1_8 = big"1.25e-01", _rm1_16 = big"-6.25e-02", _r1_3 = big"3.333333333333333333333333333333333333333333333333333333333333333333333333333348e-01")
 
-@inline function _math_construct(::Val{:lyp_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:lyp_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a, b, c) = _q
     _q1 = -c
     _q3 = a * b
     _q2 = 4 * a
-    return MathGGA{:lyp_c, _T, _P}((; _q..., _q1, _q3, _q2), (;), _math_thresholds(_T))
+    return MathGGA{:lyp_c, _T, _P}((; _q..., _q1, _q3, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:lyp_c}, _p::MathPoint, _a, _b)

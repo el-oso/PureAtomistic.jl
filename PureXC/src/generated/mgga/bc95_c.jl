@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:bc95_c}) = Val(:bc95_c)
+_math_density(::Val{:bc95_c}) = 1.0e-14
 _math_external(::Val{:bc95_c}) = ()
 _math_defaults(::Val{:bc95_c}, ::Type{Float64}) = (; c_os = 0.0031, c_ss = 0.038)
 _math_defaults(::Val{:bc95_c}, ::Type{Float32}) = (; c_os = 0.0031f0, c_ss = 0.038f0)
@@ -10,8 +11,8 @@ _math_constants(::Val{:bc95_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 0.219
 _math_constants(::Val{:bc95_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.2194041f0, _c2 = 1.587401f0)
 _math_constants(::Val{:bc95_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
 
-@inline function _math_construct(::Val{:bc95_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:bc95_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:bc95_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:bc95_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:bc95_c}, _s::MathChannel)

@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:wb97x_v_xc}) = Val(:wb97x_v_xc)
+_math_density(::Val{:wb97x_v_xc}) = 1.0e-14
 _math_external(::Val{:wb97x_v_xc}) = ()
 _math_defaults(::Val{:wb97x_v_xc}, ::Type{Float64}) = (; gamma_os = 0.006, gamma_ss = 0.2, gamma_x = 0.004, hf_sr = 0.167, omega = 0.3, copp = (1.219, -1.85), css = (0.556, -0.257), cx = (0.833, 0.603, 1.194))
 _math_defaults(::Val{:wb97x_v_xc}, ::Type{Float32}) = (; gamma_os = 0.006f0, gamma_ss = 0.2f0, gamma_x = 0.004f0, hf_sr = 0.167f0, omega = 0.3f0, copp = (1.219f0, -1.85f0), css = (0.556f0, -0.257f0), cx = (0.833f0, 0.603f0, 1.194f0))
@@ -10,14 +11,14 @@ _math_constants(::Val{:wb97x_v_xc}, ::Type{Float64}) = (; _c1 = -0.9305257363491
 _math_constants(::Val{:wb97x_v_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 1.587401f0, _c3 = 0.01f0, _c4 = 7.795554f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:wb97x_v_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _c3 = big"0.01", _c4 = big"7.795554179441507917926941835599713488031224591678111889624624951577321034719946e+00", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:wb97x_v_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:wb97x_v_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c4, _r1_2) = _math_constants(Val(:wb97x_v_xc), _R)
     (; gamma_os, hf_sr, omega) = _q
     _q1 = omega / _c4
     _q2 = _r1_2 * gamma_os
     _q3 = hf_sr - 1
-    return MathGGA{:wb97x_v_xc, _T, _P}((; _q..., _q1, _q2, _q3), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T))
+    return MathGGA{:wb97x_v_xc, _T, _P}((; _q..., _q1, _q2, _q3), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:wb97x_v_xc}, _s::MathChannel)

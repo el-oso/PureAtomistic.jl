@@ -17,7 +17,7 @@ _math_defaults(::Val{:r2scan50_xc}, ::Type{Float64}) = (; a0 = 0.5)
 _math_defaults(::Val{:r2scan50_xc}, ::Type{Float32}) = (; a0 = 0.5f0)
 _math_defaults(::Val{:r2scan50_xc}, ::Type{BigFloat}) = (; a0 = big"0.50")
 
-@inline function _math_construct(::Val{:r2scanh_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:r2scanh_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; a0) = _q
     return MathMix(XC(((1 - a0, _math_semilocal(_math_build(Val(:r2scan_x), _T, _P))), (convert(_R, 1), _math_semilocal(_math_build(Val(:r2scan_c), _T, _P))))), (AttenuatedExchange{:erf, _T}(a0, 0, 0),), nothing)

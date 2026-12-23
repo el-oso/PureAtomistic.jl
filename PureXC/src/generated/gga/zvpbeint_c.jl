@@ -2,11 +2,13 @@
 # run the converter.
 
 _math_file(::Val{:zvpbeint_c}) = Val(:zvpbeint_c)
+_math_density(::Val{:zvpbeint_c}) = 1.0e-10
 _math_external(::Val{:zvpbeint_c}) = ()
 _math_defaults(::Val{:zvpbeint_c}, ::Type{Float64}) = (; a = 1.0, beta = 0.052, gamma = 0.031090690869654894, w = 4.5)
 _math_defaults(::Val{:zvpbeint_c}, ::Type{Float32}) = (; a = 1.0f0, beta = 0.052f0, gamma = 0.031090692f0, w = 4.5f0)
 _math_defaults(::Val{:zvpbeint_c}, ::Type{BigFloat}) = (; a = big"1.0", beta = big"0.052", gamma = big"3.109069086965489503494086371273062927148224222898400746817465366592347962526694e-02", w = big"4.5")
 _math_file(::Val{:zvpbesol_c}) = Val(:zvpbeint_c)
+_math_density(::Val{:zvpbesol_c}) = 1.0e-10
 _math_external(::Val{:zvpbesol_c}) = ()
 _math_defaults(::Val{:zvpbesol_c}, ::Type{Float64}) = (; a = 1.8, beta = 0.046, gamma = 0.031090690869654894, w = 4.5)
 _math_defaults(::Val{:zvpbesol_c}, ::Type{Float32}) = (; a = 1.8f0, beta = 0.046f0, gamma = 0.031090692f0, w = 4.5f0)
@@ -15,7 +17,7 @@ _math_constants(::Val{:zvpbeint_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 0
 _math_constants(::Val{:zvpbeint_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.2538728f0, _c2 = -0.03516223f0, _c3 = 0.0634682f0)
 _math_constants(::Val{:zvpbeint_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"2.538728243908148168098465003728648723712817297936336322172105063708803362600503e-01", _c2 = big"-3.516222893736614677523309161858887015191596567228740310552245268189821960749392e-02", _c3 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02")
 
-@inline function _math_construct(::Val{:zvpbeint_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:zvpbeint_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1, _c2, _c3, _r1_8) = _math_constants(Val(:zvpbeint_c), _R)
     (; a, beta, gamma, w) = _q
@@ -30,7 +32,7 @@ _math_constants(::Val{:zvpbeint_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01"
     _q10 = _q4 * 0^w
     _q8 = 1 / gamma
     _q11 = _q9^2
-    return MathGGA{:zvpbeint_c, _T, _P}((; _q..., _q6, _q1, _q3, _q4, _q2, _q5, _q7, _q9, _q10, _q8, _q11), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T))
+    return MathGGA{:zvpbeint_c, _T, _P}((; _q..., _q6, _q1, _q3, _q4, _q2, _q5, _q7, _q9, _q10, _q8, _q11), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:zvpbeint_c}, _p::MathPoint, _a, _b)

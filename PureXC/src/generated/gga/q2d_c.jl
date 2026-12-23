@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:q2d_c}) = Val(:q2d_c)
+_math_density(::Val{:q2d_c}) = 1.0e-10
 _math_external(::Val{:q2d_c}) = ()
 _math_defaults(::Val{:q2d_c}, ::Type{Float64}) = (; c2 = 1.704, d2 = 1.0e6)
 _math_defaults(::Val{:q2d_c}, ::Type{Float32}) = (; c2 = 1.704f0, d2 = 1.0f6)
@@ -10,12 +11,12 @@ _math_constants(::Val{:q2d_c}, ::Type{Float64}) = (; _c1 = 0.2538728243908148, _
 _math_constants(::Val{:q2d_c}, ::Type{Float32}) = (; _c1 = 0.2538728f0, _c2 = 0.016362462f0, _c3 = 0.06445141f0, _c4 = 0.0634682f0, _c5 = 0.00025566347f0, _c6 = 0.004028213f0, _c7 = 0.22218443f0, _c8 = 0.6203505f0)
 _math_constants(::Val{:q2d_c}, ::Type{BigFloat}) = (; _c1 = big"2.538728243908148168098465003728648723712817297936336322172105063708803362600503e-01", _c2 = big"1.636246173744683978365960095458074418852692395507867615091116975160321044940746e-02", _c3 = big"6.445141096416949856185302515046639495737532562809794455632914902554440894154535e-02", _c4 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02", _c5 = big"2.556634646476068716196812649153241279457331867981043148579870273688001632719916e-04", _c6 = big"4.028213185260593660115814071904149684835957851756121534770571814096525558846584e-03", _c7 = big"2.221844358591791022244767624923743453460675462742076114636888362361184198815519e-01", _c8 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
 
-@inline function _math_construct(::Val{:q2d_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:q2d_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c7, _c8) = _math_constants(Val(:q2d_c), _R)
     (; c2) = _q
     _q1 = _c7 * c2 / _c8
-    return MathGGA{:q2d_c, _T, _P}((; _q..., _q1), (; pbe_c = pbe_c(_P), amgb_2d_c = _math_build(Val(:amgb_2d_c), _P, _P)), _math_thresholds(_T))
+    return MathGGA{:q2d_c, _T, _P}((; _q..., _q1), (; pbe_c = pbe_c(_P), amgb_2d_c = _math_build(Val(:amgb_2d_c), _P, _P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathGGA{:q2d_c}, _p::MathPoint, _a, _b)

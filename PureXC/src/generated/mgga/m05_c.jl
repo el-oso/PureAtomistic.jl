@@ -15,10 +15,10 @@ _math_constants(::Val{:m05_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 1.5874
 _math_constants(::Val{:m05_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 1.587401f0)
 _math_constants(::Val{:m05_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
 
-@inline function _math_construct(::Val{:m05_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:m05_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; y_cut) = _q
     _q1 = (-4) * (1 / y_cut)^2
-    return MathMGGA{:m05_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+    return MathMGGA{:m05_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:m05_c}, _s::MathChannel)

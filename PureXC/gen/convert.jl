@@ -732,6 +732,8 @@ module ConvertMath
         owner::Dict{String, String}
         infos::Dict{String, Info}
         called::Set{String}
+        # The density thresholds of `density_thresholds.txt` by name.
+        densities::Dict{String, String}
     end
 
     # The state of the conversion of one file.

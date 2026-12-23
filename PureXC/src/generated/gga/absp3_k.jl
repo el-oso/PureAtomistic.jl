@@ -10,10 +10,10 @@ _math_constants(::Val{:absp3_k}, ::Type{Float64}) = (; _c1 = 4.557799872345597, 
 _math_constants(::Val{:absp3_k}, ::Type{Float32}) = (; _c1 = 4.5578f0, _c2 = 0.027425513f0)
 _math_constants(::Val{:absp3_k}, ::Type{BigFloat}) = (; _c1 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"2.742551307670092917849664166069592330274586396952476413483069852474462262085901e-02")
 
-@inline function _math_construct(::Val{:absp3_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:absp3_k}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c, electrons, p) = _q
     _gamma_n_p = 1 - c / electrons^p
-    return MathGGA{:absp3_k, _T, _P}((; _q..., _gamma_n_p), (;), _math_thresholds(_T))
+    return MathGGA{:absp3_k, _T, _P}((; _q..., _gamma_n_p), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:absp3_k}, _s::MathChannel)

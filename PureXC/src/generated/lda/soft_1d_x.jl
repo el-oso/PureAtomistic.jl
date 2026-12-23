@@ -2,6 +2,7 @@
 # run the converter.
 
 _math_file(::Val{:soft_1d_x}) = Val(:soft_1d_x)
+_math_density(::Val{:soft_1d_x}) = 1.0e-14
 _math_external(::Val{:soft_1d_x}) = (:b,)
 _math_defaults(::Val{:soft_1d_x}, ::Type{Float64}) = (; b = 1.0)
 _math_defaults(::Val{:soft_1d_x}, ::Type{Float32}) = (; b = 1.0f0)
@@ -10,14 +11,14 @@ _math_constants(::Val{:soft_1d_x}, ::Type{Float64}) = (; _c1 = 1.570796326794896
 _math_constants(::Val{:soft_1d_x}, ::Type{Float32}) = (; _c1 = 1.5707964f0, _c2 = 6.2831855f0, _c3 = 3.1415927f0, _r1_2 = 0.5f0)
 _math_constants(::Val{:soft_1d_x}, ::Type{BigFloat}) = (; _c1 = big"1.570796326794896619231321691639751442098584699687552910487472296153908203143099e+00", _c2 = big"6.283185307179586476925286766559005768394338798750211641949889184615632812572396e+00", _c3 = big"3.141592653589793238462643383279502884197169399375105820974944592307816406286198e+00", _r1_2 = big"5e-01")
 
-@inline function _math_construct(::Val{:soft_1d_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+@inline function _math_construct(::Val{:soft_1d_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2, _c3, _r1_2) = _math_constants(Val(:soft_1d_x), _R)
     (; b) = _q
     _q1 = _c2 * b
     _q2 = 1 / (_c3 * b)
     _q3 = _r1_2 * ((-1) / (_c3 * b))
-    return MathLDA{:soft_1d_x, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T))
+    return MathLDA{:soft_1d_x, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathLDA{:soft_1d_x}, _s::MathChannel)

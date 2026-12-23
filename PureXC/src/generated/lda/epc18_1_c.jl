@@ -15,8 +15,8 @@ _math_constants(::Val{:epc18_1_c}, ::Type{Float64}) = (; _c1 = 0.793700525984099
 _math_constants(::Val{:epc18_1_c}, ::Type{Float32}) = (; _c1 = 0.7937005f0, _rm1_4 = -0.25f0)
 _math_constants(::Val{:epc18_1_c}, ::Type{BigFloat}) = (; _c1 = big"7.937005259840997373758528196361541301957466639499265049041428809126082528121116e-01", _rm1_4 = big"-2.5e-01")
 
-@inline function _math_construct(::Val{:epc18_1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathLDA{:epc18_1_c, _T, _P}(_q, (;), _math_thresholds(_T))
+@inline function _math_construct(::Val{:epc18_1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathLDA{:epc18_1_c, _T, _P}(_q, (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:epc18_1_c}, _p::MathPoint, _a, _b)

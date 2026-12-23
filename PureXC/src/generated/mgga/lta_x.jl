@@ -10,8 +10,8 @@ _math_constants(::Val{:lta_x}, ::Type{Float64}) = (; _c1 = -0.2765184970844998)
 _math_constants(::Val{:lta_x}, ::Type{Float32}) = (; _c1 = -0.2765185f0)
 _math_constants(::Val{:lta_x}, ::Type{BigFloat}) = (; _c1 = big"-2.765184970844998471439313470965969702762663955560267057835321370354423705307471e-01")
 
-@inline function _math_construct(::Val{:lta_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
-    return MathMGGA{:lta_x, _T, _P}(_q, (;), _math_thresholds(_T), _math_tau_default(_T))
+@inline function _math_construct(::Val{:lta_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    return MathMGGA{:lta_x, _T, _P}(_q, (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:lta_x}, _s::MathChannel)
