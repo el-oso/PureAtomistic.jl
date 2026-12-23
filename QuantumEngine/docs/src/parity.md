@@ -216,6 +216,37 @@ molecules with p functions, and the residual grows with their number (water 1.5e
 function; its 1.3e-9 Ha is not attributed. No test pins these residuals; the
 gradient-corrected energies are judged against the independent reference energies.
 
+## A published reference: the frequencies of ethylene
+
+Table I of J. A. Pople, R. Krishnan, H. B. Schlegel and J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225 (1979),
+doi:10.1002/qua.560160825, lists the harmonic frequencies of ethylene in HF/6-31G* at the HF/6-31G* geometry, computed with the
+GAUSSIAN 78 program. It is a check of the whole path, from the optimized geometry to the frequencies, that does not
+involve the oracle (`bench/acceptance/ethylene_frequencies.jl`, 2026-12-23). In ascending order, in cm⁻¹:
+
+| Pople et al. 1979 | QuantumEngine | difference |
+|---|---|---|
+| 897.0 | 896.97 | −0.03 |
+| 1095.0 | 1095.03 | +0.03 |
+| 1099.4 | 1099.36 | −0.04 |
+| 1154.9 | 1154.89 | −0.01 |
+| 1352.5 | 1352.50 | 0.00 |
+| 1496.9 | 1496.86 | −0.04 |
+| 1610.2 | 1610.19 | −0.01 |
+| 1856.2 | 1856.20 | 0.00 |
+| 3320.9 | 3320.86 | −0.04 |
+| 3344.2 | 3344.21 | +0.01 |
+| 3394.6 | 3394.59 | −0.01 |
+| 3420.7 | 3420.63 | −0.07 |
+
+- Geometry: QuantumEngine's own optimum, r_CC 1.316935 Å, r_CH 1.075989 Å, H–C–H 116.3719° (largest gradient component
+  4e-7 Ha/bohr), which rounds to the printed 1.317 Å, 1.076 Å and 116.4°.
+- The tolerance set before the comparison was 2.1 to 10.5 cm⁻¹: half a printed digit, the spread of each frequency over the geometries that
+  round to the printed one, and 1e-5 of the frequency for the physical constants of the time. The item "scf hessian: ethylene of 1979" holds
+  0.1 cm⁻¹, one unit of the printed digit.
+- The paper does not state the form of its d functions or its masses. QuantumEngine has six Cartesian d functions per shell and took the
+  masses of ¹²C and ¹H.
+- The comparison does not use the symmetry labels of the table. Its MP2 column is not compared: there is no MP2 Hessian.
+
 ## The parity harness
 
 The test suite compares QuantumEngine with outputs of the oracle stored in the repository, so

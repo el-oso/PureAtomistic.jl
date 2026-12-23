@@ -173,6 +173,13 @@ first and second derivatives of the grid weights are included. The paper does no
 differences of the analytic gradient on every entry, below, and the Kohn–Sham Hessians do so in the
 items "scf hessian: rks … fd" and "scf hessian: uks … fd" of `test/vibrations_scf_tests.jl`.
 
+### Orientation of the molecule
+
+On the default grid a Kohn–Sham frequency depends slightly on how the molecule is oriented, because the atomic grids do not turn with it: for
+hydrogen peroxide (PBE/6-31G*, one optimized geometry in three orientations) the torsion at 349 cm⁻¹ varies by 1.3 cm⁻¹ and every
+other mode by less than 0.8 cm⁻¹, and on `AtomicGridSpec(99, 770)` no mode varies by more than 0.02 cm⁻¹
+(`bench/acceptance/grid_orientation.jl`, 2026-12-23).
+
 ### Correctness
 
 RHF/STO-3G at the 1e-10 mapping, against central differences of step 06's gradient and of the SCF

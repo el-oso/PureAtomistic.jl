@@ -666,6 +666,30 @@ end
     SCFHessianCheck.check_direction(h3; name = :tpss)
 end
 
+# The frequencies of ethylene in HF/6-31G* at its own minimum against Table I of J. A. Pople, R. Krishnan, H. B. Schlegel and
+# J. S. Binkley, Int. J. Quantum Chem. Symp. 13, 225 (1979), in ascending order: another program, from the geometry to the
+# frequencies. The tolerance is one unit of the printed digit; the largest difference measured is 0.07 cm⁻¹.
+@testitem "scf hessian: ethylene of 1979" tags = [:checks] begin
+    using QuantumEngine.Geometry: optimize, OptimizationOptions
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.SCF: HartreeFock, PackedJK, SCFOptions
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    using QuantumEngine.Vibrations: analyze, hessian
+    table = [897.0, 1095.0, 1099.4, 1154.9, 1352.5, 1496.9, 1610.2, 1856.2, 3320.9, 3344.2, 3394.6, 3420.7]
+    atoms(X) = Molecule([Atom(s, X[:, k]) for (k, s) in enumerate(("C", "C", "H", "H", "H", "H"))])
+    # The printed geometry: C=C 1.317 Å along z, C–H 1.076 Å, H–C–H 116.4°.
+    x, z = 1.076 * sind(58.2), 1.317 / 2 + 1.076 * cosd(58.2)
+    start = atoms(ANGSTROM_TO_BOHR .* [0 0 x -x x -x; 0 0 0 0 0 0; 1.317 / 2 -1.317 / 2 z z -z -z])
+    ev = Evaluator(HartreeFock(PackedJK()), "6-31g*"; scf_options = SCFOptions(; energy_tol = 1.0e-10, max_iterations = 200))
+    res = optimize(ev, start; options = OptimizationOptions{Float64}(; grad_tol = 1.0e-6, rms_grad_tol = 1.0e-6, energy_tol = 1.0e-10))
+    mol = atoms(res.geometry)
+    ν = sort(analyze(hessian(ev, mol; dipole = false), mol).frequencies_cm)
+    println("ethylene 1979: largest difference ", maximum(abs, ν .- table), " cm⁻¹")
+    @test res.converged && length(ν) == 12
+    @test all(abs.(ν .- table) .<= 0.1)
+end
+
 @testitem "scf hessian: word from input, water pbe" tags = [:checks] setup = [OracleHarness, FDHessian] begin
     using QuantumEngine.Vibrations: freq_from_input, analyze
     using QuantumEngine.SCF: SCFOptions, KohnSham, PackedJK
