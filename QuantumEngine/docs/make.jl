@@ -35,6 +35,7 @@ makedocs(;
         "Solvation" => "solvation.md",
         "Embedding" => "embedding.md",
         "Real-space analysis" => "analysis.md",
+        "Command line" => "cli.md",
         "API" => "api.md",
         "Dependencies" => "dependencies.md",
         "Parity with the oracle" => "parity.md",

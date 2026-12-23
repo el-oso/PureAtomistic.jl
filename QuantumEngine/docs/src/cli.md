@@ -1,0 +1,71 @@
+# Command line
+
+`QuantumEngine.CLI` is the command line of the package. Its entry is `main`, which Julia's option `-m` starts:
+
+```
+julia --project=<environment> --threads=4 -m QuantumEngine.CLI run h2.inp
+```
+
+The command line is `[COMMAND] [OPTIONS] FILE`. Without a command the file is run. `--help` lists the commands, and `COMMAND --help` the
+options of one.
+
+The entry is not compiled when the package is installed: the first command of a process, `--version` included, compiles every run mode before it
+does anything (177 s on one Linux host).
+
+| Command | Runs |
+|:--|:--|
+| `run FILE` | the input file by its run mode |
+| `md FILE` | [`md_from_input`](@ref QuantumEngine.Dynamics.md_from_input), whatever the run mode of the file |
+| `aimext FILE` | the report `.ext` of [`analysis_from_input`](@ref QuantumEngine.Analysis.analysis_from_input) |
+| `aimint FILE` | the report `.int` |
+| `aimqb FILE` | the reports `.ext`, `.int`, `.sum` and `.sumviz` |
+| `version` | prints the version |
+
+An option is `--name value`, `--name=value` or `-x value`. The reports take `--resolution` (`-r`), the grid spacing in bohr, and `aimext`
+and `aimint` take `--output` (`-o`), the name of the report. `--memory-limit MB` is the memory of the stored arrays, 512 MB without it.
+A run uses the threads that Julia was started with.
+
+The options that change a setting of the input file (`--method`, `--basis`, `--mode` and the others that `run --help` lists) are read and
+checked, and the run is then refused with exit code 3: the setting has to be in the file.
+
+## Run modes
+
+| Run mode | Function |
+|:--|:--|
+| `sp` | `analysis_from_input` without a report, or `oniom_from_input` for an input with an `oniom` block |
+| `opt` | `optimize_from_input`, or `oniom_optimize_from_input` with an `oniom` block |
+| `ts`, `irc`, `neb` | `ts_from_input`, `irc_from_input`, `neb_from_input` |
+| `freq`, `optfreq` | `freq_from_input` |
+| `md` | `md_from_input` |
+| `qtaim` | `analysis_from_input`, as `aimqb` |
+| `tddft` | `tddft_from_input` |
+| `bsse` | `bsse_from_input` |
+| `spectroscopy` | `spectroscopy_from_input` |
+| `nmr`, `nbo`, `bands`, `dos` | refused, exit code 3 |
+
+Each function writes its files beside the input file, and all but `irc` a log; with `--output` the log is beside the report. An input with
+`export_molden` or `export_wfx` is refused with exit code 3, and `population` has no effect.
+
+## Exit codes
+
+| Code | Meaning |
+|--:|:--|
+| 0 | the run ended |
+| 1 | the command line, the input or a file is wrong |
+| 2 | the calculation failed, or an optimization or a transition-state search did not converge |
+| 3 | the request is not implemented |
+
+An error is one line on standard error. A band that is not converged and a reaction path that ends at its largest number of points give a
+warning there and the code 0. An error of any other type is a defect of the program: Julia prints it with its backtrace, and the code is 1.
+
+The commands `gui` and `plot` and the options `--kgrid`, `--kpath`, `--forward-hessian`, `--no-rcp`, `--no-ccp`, `--no-deloc` and `--lenient` of the
+oracle are refused.
+
+```@docs
+QuantumEngine.CLI
+QuantumEngine.CLI.run_command
+QuantumEngine.CLI.parse_arguments
+QuantumEngine.CLI.Arguments
+QuantumEngine.CLI.usage
+QuantumEngine.CLI.exit_code
+```
