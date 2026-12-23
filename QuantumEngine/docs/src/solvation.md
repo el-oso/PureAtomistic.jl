@@ -136,7 +136,7 @@ The mean signed errors of small classes against those of M (Tables S1 and S2 of 
 | H2, NH3, H2O, nonaqueous (29) | −1.39 | **−1.87** | **−1.71** | −1.01 | **−1.44** | **−1.32** |
 
 Hydrazines miss in B3LYP: the difference is −0.36 kcal/mol (HF: −0.28). The largest error of the three members is that of 1,1-dimethylhydrazine, −0.98 (HF: −1.66). At the HF/MIDI! geometries
-the differences are −0.13 (HF) and −0.26 (B3LYP); which of the two levels the database has for these solutes is not known, and the miss is not explained. The nonaqueous class misses by −0.48 and −0.43 (−0.18 and −0.21 at HF/6-31G* geometries). M gives −0.49 as the
+the differences are −0.13 (HF) and −0.26 (B3LYP); which of the two levels the database has for these solutes is not known. This is an open miss, without an explanation. The nonaqueous class misses by −0.48 and −0.43 (−0.18 and −0.21 at HF/6-31G* geometries). M gives −0.49 as the
 mean difference of C-PCM from IEF-PCM for neutral solutes and ε below 32 (Table 12), so a difference of this size is expected; that it is the cause here is not shown.
 The "bromotoluene" of part I, Table S1 (−2.37 kcal/mol, listed beside p-bromotoluene, −1.39) is taken as benzyl bromide. The manual of the Minnesota Solvation
 Database, version 2009 (`comp.chem.umn.edu/mnsol/MNSol-v2009_Manual.pdf`), counts benzyl bromide and benzyl chloride among the 274 neutral solutes in
