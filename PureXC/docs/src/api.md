@@ -60,6 +60,12 @@ wb97x_d
 exact_exchange
 wb97m_v
 ExactExchange
+exact_exchange_terms
+PureXC.AttenuatedExchange
+PureXC.MathMix
+math_functional
+MATH_FUNCTIONALS
+xc_potential
 b3lyp
 b2plyp
 dsd_pbep86
@@ -99,6 +105,9 @@ PureXC.SCANExchange
 PureXC.SCANCorrelation
 PureXC.M06Exchange
 PureXC.M06Correlation
+PureXC.MathLDA
+PureXC.MathPotential
+PureXC.AbstractLaplacianMGGA
 ```
 
 ## Thresholds
