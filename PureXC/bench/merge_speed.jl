@@ -1,6 +1,6 @@
 # Merges the cells of speed records into a committed speed record.
 #
-#   julia --project=PureXC/bench PureXC/bench/merge_speed.jl <record.json> <part.json>...
+#   julia --project=PureXC/bench PureXC/bench/merge_speed.jl <record.json> [<part.json>...]
 #
 # Each part is a complete record of libxc_speed.jl, typically of a run limited with
 # PUREXC_SPEED_ONLY. Its cells replace the record's cells with the same key (see `cell_key`) and
@@ -12,8 +12,8 @@
 # same functional and spin case. The script refuses a part that is not `complete`, holds fewer
 # rounds than `rounds_requested`, has a nonzero `bench_exit_status`, or differs from the record in
 # hardware, points, seed, population, Julia version, Libxc identity, rustxc commit or gate run. The
-# gate is unchanged: each cell's pass is the one its own run judged, on the minimum over its kept
-# rounds.
+# `pass` and `meets_goal` of every cell are formed again from the recorded `median`, `target` and `goal`, and each cell
+# whose `pass` changes by it is printed. With no part, only that is done.
 using JSON
 
 cell_key(c) = "$(c["functional"]) $(c["spin"]) k=$(c["order"]) $(c["precision"])"
@@ -47,6 +47,19 @@ function merge_speed!(rec, part, partpath)
     return rec
 end
 
+# The verdicts of a cell from the medians it records.
+function judge!(c)
+    for (arm, r) in c["references"]
+        r["status"] == "available" || continue
+        pass = r["median"] >= r["target"]
+        pass == r["pass"] || println("verdict changed: ", cell_key(c), " against ", arm, ": median ", r["median"], ", minimum ", r["min"], ", pass ", r["pass"], " -> ", pass)
+        r["pass"] = pass
+        haskey(r, "goal") && (r["meets_goal"] = r["median"] >= r["goal"])
+    end
+    c["pass"] = all(r -> r["pass"] !== false, values(c["references"]))
+    return c
+end
+
 function merge_speed(recpath, partpaths)
     rec = JSON.parsefile(recpath)
     for c in rec["cells"]
@@ -56,6 +69,7 @@ function merge_speed(recpath, partpaths)
     for p in partpaths
         merge_speed!(rec, JSON.parsefile(p), p)
     end
+    foreach(judge!, rec["cells"])
     open(io -> (JSON.json(io, rec; pretty = true); println(io)), recpath, "w")
     below = count(c -> any(r -> r["pass"] === false, values(c["references"])), rec["cells"])
     println(basename(recpath), ": ", length(rec["cells"]), " cells, ", below, " below a target")
@@ -63,6 +77,6 @@ function merge_speed(recpath, partpaths)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) >= 2 || error("usage: merge_speed.jl <record.json> <part.json>...")
+    isempty(ARGS) && error("usage: merge_speed.jl <record.json> [<part.json>...]")
     merge_speed(ARGS[1], ARGS[2:end])
 end

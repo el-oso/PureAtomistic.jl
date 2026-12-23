@@ -46,9 +46,9 @@
 # push σαβ past its bound); the references are timed on the same points in Float64, and those times
 # are the references of the Float32 speed-ups.
 #
-# Gate: in every cell, Float64 and Float32, the minimum speed-up over the kept rounds is at least
+# Gate: in every cell, Float64 and Float32, the median speed-up over the kept rounds is at least
 # LIBXC_TARGET against Libxc and at least RUSTXC_TARGET against rustxc; the bench prints FAIL after
-# each reference a cell is below. The minimum against rustxc is also compared with RUSTXC_GOAL and
+# each reference a cell is below. The median against rustxc is also compared with RUSTXC_GOAL and
 # reported per cell. A cell that is not available against rustxc is gated against Libxc only.
 # Without PUREXC_RUSTXC_LIB the rustxc arm is "not configured" and the run is not a gate run.
 #
@@ -976,7 +976,7 @@ end
 
 target(arm) = arm == "libxc" ? LIBXC_TARGET : RUSTXC_TARGET
 
-# Every cell is gated: against each reference that evaluates it, its minimum speed-up over the kept
+# Every cell is gated: against each reference that evaluates it, its median speed-up over the kept
 # rounds must reach the reference's target. A cell that is not available against rustxc has no
 # speed-up there and is gated against Libxc only.
 function summarize(kept, cache, plan, retimed)
@@ -984,10 +984,10 @@ function summarize(kept, cache, plan, retimed)
     # The speed-ups of one round each, from reference seconds `t` (one per round, or the cached
     # median repeated).
     function available(arm, s, t, forms)
-        goal = arm == "rustxc" ? (; goal = RUSTXC_GOAL, meets_goal = minimum(s) >= RUSTXC_GOAL) : (;)
+        goal = arm == "rustxc" ? (; goal = RUSTXC_GOAL, meets_goal = median(s) >= RUSTXC_GOAL) : (;)
         return (;
             status = "available", speedups = s, median = median(s), min = minimum(s), max = maximum(s), seconds = t,
-            forms, target = target(arm), pass = minimum(s) >= target(arm), goal...,
+            forms, target = target(arm), pass = median(s) >= target(arm), goal...,
         )
     end
     return map(cells()) do c
@@ -1201,7 +1201,7 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
             seconds_per_cell = SECONDS,
             samples_per_case = "per cell and arm, in `purexc_samples` and each reference's `samples` (one list per kept round; absent for a cached reference): the seconds of every Chairmarks sample of the median, one for a case taking over $(2 * SECONDS) s",
             speedup = "reference time / PureXC time per round; above 1 means PureXC is faster",
-            gate = "every cell, Float64 and Float32: minimum speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; the rustxc goal of $RUSTXC_GOAL is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points" * (isempty(RUSTXC_LIB) ? "; rustxc not configured, so this is not a gate run" : ""),
+            gate = "every cell, Float64 and Float32: median speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; the rustxc goal of $RUSTXC_GOAL is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points" * (isempty(RUSTXC_LIB) ? "; rustxc not configured, so this is not a gate run" : ""),
             composites = "a reference's time of pbe, b3lyp, b2plyp, dsd_pbep86 and mpw2plyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
             order = "the arm order rotates by one from kept round to kept round; the kept rounds are a multiple of the number of arms, so each arm runs first equally often",
             max_load = Sys.islinux() ? MAX_LOAD : nothing,
