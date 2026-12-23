@@ -50,13 +50,13 @@ The work proceeds in steps, in this order.
 | 04b ROHF and ROKS, robust open-shell SCF | restricted open-shell references and a robust open-shell start | planned |
 | 05 DFT | grids, Kohn–Sham, functionals | in progress |
 | 06 gradients and the evaluator | analytic nuclear gradients and an energy-and-force evaluator | in progress |
-| 06b D3 dispersion and ESP/DDAPC charges | dispersion correction and fitted atomic charges | planned |
+| 06b D3 dispersion and ESP/DDAPC charges | dispersion correction and fitted atomic charges | nearly done |
 | 07a geometry optimization and NEB | minima and reaction paths | done |
 | 08 Hessian and vibrations | second derivatives and frequencies | planned |
 | 07b transition states and IRC | saddle points and reaction coordinates | done |
 | 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | done |
 | 10 TDDFT and spectroscopy | excited states, spectra, Raman | planned |
-| 10b double-hybrid gradient | the gradient of double-hybrid functionals | planned |
+| 10b double-hybrid gradient | the gradient of double-hybrid functionals | in progress |
 | 11 solvation | implicit solvent models | planned |
 | 12 dynamics | molecular dynamics | in progress |
 | 13 analysis | wavefunction and density analysis | in progress |
