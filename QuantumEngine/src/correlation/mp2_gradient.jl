@@ -11,7 +11,7 @@ holds for `scf`: `res.components.correlation` receives
     Γ̄ = V^{-1/2} Γ,   γ_PQ = Σ_iaR Γ̄^P_ia V^{-1/2}_QR B^R_ia,
 
 `h = 2` for a restricted result and `h = 1`, summed over the spins, for an unrestricted one. `G^x` holds the exchange with the exact-exchange
-fraction of the run, and the last term, of a Kohn–Sham run only, is the `Gxc` of `ws`. The other components are those of
+fraction of the run, and the last term, of a Kohn–Sham run only, is the `ws.v.Gxc`. The other components are those of
 [`gradient!`](@ref QuantumEngine.Gradients.gradient!) on `gws`. The derivative of `V^{-1}` is that of the full inverse: when the metric drops eigenvalues, the
 derivative of the projector onto the kept ones is left out ([`dropped_metric_eigenvalues`](@ref) counts them). Allocates nothing.
 
@@ -22,11 +22,11 @@ Throws an `ArgumentError` when the context of `ws` was not built with `deriv_ord
 function mp2_gradient!(
         res::GradientResult{T}, ws::MP2GradientWorkspace{T, N}, gws::GradientWorkspace{T}, scf::SCFResult{R, N, T},
     ) where {T, N, R}
-    ws.ctx.eng.pairs.deriv_order == 1 || throw(ArgumentError("correlation: the MP2 gradient needs an RIContext built with deriv_order = 1"))
+    ws.v.ctx.eng.pairs.deriv_order == 1 || throw(ArgumentError("correlation: the MP2 gradient needs an RIContext built with deriv_order = 1"))
     gradient!(res, gws, scf)
     G = gws.G
     fill!(G, zero(T))
-    _correlation_gradient!(G, ws, gws, scf)
+    _correlation_gradient!(G, ws.v, gws, scf)
     c = res.components.correlation
     for A in axes(G, 1), k in 1:3
         c[k, A] = G[A, k]
@@ -35,30 +35,30 @@ function mp2_gradient!(
     return res
 end
 
-# Adds the gradient of the correlation energy of the relaxed density of `ws` to `G` (`natom × 3`).
-function _correlation_gradient!(G::Matrix{T}, ws::MP2GradientWorkspace{T, N}, gws::GradientWorkspace{T}, scf::SCFResult{R, N, T}) where {T, N, R}
-    d, nws = ws.density, ws.nuclear
+# Adds the gradient of the correlation energy of the relaxed density of `v` to `G` (`natom × 3`).
+function _correlation_gradient!(G::Matrix{T}, v::MP2Vectors{T, N}, gws::GradientWorkspace{T}, scf::SCFResult{R, N, T}) where {T, N, R}
+    d, nws = v.density, v.nuclear
     fill!(nws.P, zero(T))
     fill!(nws.W, zero(T))
     for σ in 1:N
         _add_scaled!(nws.P, one(T), d.P[σ])
         _add_scaled!(nws.W, one(T), d.W[σ])
     end
-    one_electron_gradient!(G, gws.one, nws.P, ws.mol)
+    one_electron_gradient!(G, gws.one, nws.P, v.mol)
     pulay_gradient!(G, gws.one, nws.W)
     two_electron_cross_gradient!(G, nws.cross, gws.two, scf, d.P, gws.a_x)
-    isempty(ws.Gxc) || _add_scaled!(G, one(T), ws.Gxc)
-    return _fitted_mp2_terms!(G, nws, ws, scf)
+    isempty(v.Gxc) || _add_scaled!(G, one(T), v.Gxc)
+    return _fitted_mp2_terms!(G, nws, v, scf)
 end
 
 # The three-center and two-center derivatives of the fitted integrals at fixed amplitudes.
-function _fitted_mp2_terms!(G::Matrix{T}, nws::_MP2NuclearBuffers{T}, ws::MP2GradientWorkspace{T, N}, scf::SCFResult) where {T, N}
-    ctx = ws.ctx
+function _fitted_mp2_terms!(G::Matrix{T}, nws::_MP2NuclearBuffers{T}, v::MP2Vectors{T, N}, scf::SCFResult) where {T, N}
+    ctx = v.ctx
     h = N == 1 ? T(2) : one(T)
     fill!(nws.γ2, zero(T))
     for σ in 1:N
         mul!(nws.Γbarm[σ], nws.Γm[σ], ctx.Vinvhalf)
-        mul!(nws.Bbarm[σ], ws.ovm[σ], ctx.Vinvhalf)
+        mul!(nws.Bbarm[σ], v.ovm[σ], ctx.Vinvhalf)
         mul!(nws.γ2, transpose(nws.Γbarm[σ]), nws.Bbarm[σ], -h, one(T))
     end
     ri_two_center_gradient!(G, ctx, nws.γ2)
@@ -236,7 +236,7 @@ function Gradients.mp2_energy_gradient(
     gws = GradientWorkspace(mol, bs, builder; nworkers, memory_limit_bytes, pt2_elsewhere = true)
     try
         res = mp2_gradient!(GradientResult{T}(length(mol.atoms)), ws, gws, scf)
-        E = ws.density.E
+        E = ws.v.density.E
         return (; energy = scf.energy + E, gradient = res, correlation_energy = E, dropped, path = _path_label(builder, gws))
     finally
         close(gws)

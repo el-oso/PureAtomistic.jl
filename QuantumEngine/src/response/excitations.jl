@@ -193,8 +193,8 @@ end
 
 # The vector `x` as one `n_v × n_o` matrix per spin.
 function _amplitudes(rws::ResponseWorkspace{T, N}, x::AbstractVector{T}) where {T, N}
-    n = map(length, rws.Δε)
-    return ntuple(σ -> reshape(x[(σ == 1 ? 1 : n[1] + 1):(σ == 1 ? n[1] : n[1] + n[σ])], size(rws.Δε[σ])), Val(N))
+    n = map(length, rws.v.Δε)
+    return ntuple(σ -> reshape(x[(σ == 1 ? 1 : n[1] + 1):(σ == 1 ? n[1] : n[1] + n[σ])], size(rws.v.Δε[σ])), Val(N))
 end
 
 # The virtual–occupied blocks of the dipole `⟨a|r|i⟩` and of `⟨i|r × ∇|a⟩` (row `a`, column `i`), origin zero.

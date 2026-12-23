@@ -224,31 +224,15 @@ mutable struct MP2Density{T, N}
     residual::T
 end
 
-"""
-    MP2GradientWorkspace(scf::SCFResult, builder, ctx::RIContext, mol::Molecule; frozen = frozen_core(mol), nworkers = 1,
-                         response_workers = 1, memory_limit_bytes = 512_000_000, xc = nothing)
-
-The workspace of [`mp2_relaxed_density!`](@ref) and [`mp2_gradient!`](@ref) for the converged Hartree–Fock or Kohn–Sham result `scf` of `mol`, restricted
-or unrestricted: the density-fitted integrals `oo`, `ov` and `vv` over all orbitals of each spin on `ctx`, the three-index density `Γ`
-with the unrelaxed blocks, a [`ResponseWorkspace`](@ref QuantumEngine.SCF.ResponseWorkspace) for one perturbation on the J/K path of
-`builder`, the Fock builder of the run (or one of the same method and basis), and the [`MP2Density`](@ref) in `ws.density`. The gradient needs a
-`ctx` built with `deriv_order = 1`. `nworkers` is the number of chunks of the amplitudes, whose workers call BLAS on one thread each when the
-caller sets it so, and `response_workers` that of the exact J and K of the response; both hold their threads until `close`. `close` stops the workers; `ctx`, `builder` and `xc` stay open.
-`xc` is the exchange-correlation kernel of the response of a Kohn–Sham result: an [`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace) of the functional, the grid and the
-basis of the run. With it and `deriv_order = 1` the workspace also holds `Gxc`, `Σ_σ tr(P²_σ ∂V_xc,σ/∂X)` (`natom × 3`), which `mp2_relaxed_density!` leaves for the gradient,
-so that the workers of `xc` can stop before those of the gradient start.
-
-Throws an `ArgumentError` when the arrays need more than `memory_limit_bytes`, naming both numbers, for a frozen count at or above an occupied one, for a
-restricted open-shell result and for occupied orbitals that are not the first ones; and the errors of `ResponseWorkspace`.
-"""
-struct MP2GradientWorkspace{T, N, C <: RIContext{T}, B, R, M <: Molecule}
+# The arrays of an `MP2GradientWorkspace`. The algebra of the densities and of the gradient takes this struct alone, so that it is not compiled again
+# for every Fock builder; the response `rws` beside it holds the builder.
+struct MP2Vectors{T, N, C <: RIContext{T}, B, M <: Molecule}
     mol::M
     ctx::C
     frozen::FrozenCore
     mo::NTuple{2, MOIntegrals{T, Array{T, 3}}}
     ovm::NTuple{2, Matrix{T}}
     blocks::B
-    rws::R
     density::MP2Density{T, N}
     Pmo::NTuple{N, Matrix{T}}
     Wmo::NTuple{N, Matrix{T}}
@@ -265,6 +249,28 @@ struct MP2GradientWorkspace{T, N, C <: RIContext{T}, B, R, M <: Molecule}
     Gxc::Matrix{T}
 end
 
+"""
+    MP2GradientWorkspace(scf::SCFResult, builder, ctx::RIContext, mol::Molecule; frozen = frozen_core(mol), nworkers = 1,
+                         response_workers = 1, memory_limit_bytes = 512_000_000, xc = nothing)
+
+The workspace of [`mp2_relaxed_density!`](@ref) and [`mp2_gradient!`](@ref) for the converged Hartree–Fock or Kohn–Sham result `scf` of `mol`, restricted
+or unrestricted: the density-fitted integrals `oo`, `ov` and `vv` over all orbitals of each spin on `ctx`, the three-index density `Γ`
+with the unrelaxed blocks, a [`ResponseWorkspace`](@ref QuantumEngine.SCF.ResponseWorkspace) for one perturbation on the J/K path of
+`builder`, the Fock builder of the run (or one of the same method and basis), and the [`MP2Density`](@ref) in `ws.v.density`. The gradient needs a
+`ctx` built with `deriv_order = 1`. `nworkers` is the number of chunks of the amplitudes, whose workers call BLAS on one thread each when the
+caller sets it so, and `response_workers` that of the exact J and K of the response; both hold their threads until `close`. `close` stops the workers; `ctx`, `builder` and `xc` stay open.
+`xc` is the exchange-correlation kernel of the response of a Kohn–Sham result: an [`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace) of the functional, the grid and the
+basis of the run. With it and `deriv_order = 1` the workspace also holds `ws.v.Gxc`, `Σ_σ tr(P²_σ ∂V_xc,σ/∂X)` (`natom × 3`), which `mp2_relaxed_density!` leaves for the gradient,
+so that the workers of `xc` can stop before those of the gradient start.
+
+Throws an `ArgumentError` when the arrays need more than `memory_limit_bytes`, naming both numbers, for a frozen count at or above an occupied one, for a
+restricted open-shell result and for occupied orbitals that are not the first ones; and the errors of `ResponseWorkspace`.
+"""
+struct MP2GradientWorkspace{T, N, V <: MP2Vectors{T, N}, R}
+    v::V
+    rws::R
+end
+
 MP2GradientWorkspace(::SCFResult{RestrictedOpenReference}, builder, ctx::RIContext, mol::Molecule; kwargs...) =
     _no_restricted_open("the MP2 density")
 
@@ -272,23 +278,11 @@ function MP2GradientWorkspace(
         scf::SCFResult{R, N, T}, builder, ctx::RIContext{T}, mol::Molecule; frozen::FrozenCore = frozen_core(mol), nworkers::Int = 1,
         response_workers::Int = 1, memory_limit_bytes::Int = 512_000_000, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing,
     ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
-    n, nmo = size(scf.mo_coefficients[1])
-    no = ntuple(σ -> σ == 1 ? scf.n_alpha : scf.n_beta, Val(N))
-    nv = map(k -> nmo - k, no)
-    for σ in 1:N
-        _check_frozen(frozen.n_frozen, no[σ])
-        occ = scf.occupations[σ]
-        all(i -> (occ[i] > 0) == (i <= no[σ]), eachindex(occ)) ||
-            throw(ArgumentError("correlation: the MP2 density needs the occupied orbitals first"))
-    end
-    naux = ctx.aux.nao
+    no, nv = _mp2_orbitals(scf, frozen)
+    n = ctx.eng.basis.nao
     need = _mp2_workspace_bytes(ctx, builder, n, no, nv, nworkers)
     _check_bytes("the MP2 density", need, memory_limit_bytes)
-    ints(σ) = ri_mo_integrals(ctx, scf.mo_coefficients[σ], no[σ], nv[σ]; blocks = (:ov, :oo, :vv))
-    a = ints(1)
-    mo = (a, N == 1 ? a : ints(N))
-    flat(m) = reshape(m.ov, size(m.ov, 1) * size(m.ov, 2), naux)
-    blocks = N == 1 ? MP2BlocksWorkspace{T}(a, frozen; nworkers) : MP2BlocksWorkspace{T}(mo, frozen; nworkers)
+    mo, blocks = _mp2_integrals(scf, ctx, frozen, no, nv, nworkers)
     rest = Int((memory_limit_bytes - need) ÷ 2)
     # The response comes last: an error of the buffers then leaves no worker pool of it open.
     nuclear, rws = try
@@ -298,15 +292,45 @@ function MP2GradientWorkspace(
         close(blocks)
         rethrow()
     end
+    v = _mp2_vectors(mol, ctx, frozen, mo, blocks, nuclear, no, nv, !isnothing(xc) && ctx.eng.pairs.deriv_order == 1)
+    return MP2GradientWorkspace{T, N, typeof(v), typeof(rws)}(v, rws)
+end
+
+# The occupied and virtual orbitals of each spin, with the checks of the frozen count and of the order.
+function _mp2_orbitals(scf::SCFResult{R, N}, frozen::FrozenCore) where {R, N}
+    nmo = size(scf.mo_coefficients[1], 2)
+    no = ntuple(σ -> σ == 1 ? scf.n_alpha : scf.n_beta, Val(N))
+    for σ in 1:N
+        _check_frozen(frozen.n_frozen, no[σ])
+        occ = scf.occupations[σ]
+        all(i -> (occ[i] > 0) == (i <= no[σ]), eachindex(occ)) ||
+            throw(ArgumentError("correlation: the MP2 density needs the occupied orbitals first"))
+    end
+    return no, map(k -> nmo - k, no)
+end
+
+# The fitted integrals of each spin and the workspace of the blocks on them.
+function _mp2_integrals(scf::SCFResult{R, N, T}, ctx::RIContext{T}, frozen::FrozenCore, no::NTuple{N, Int}, nv::NTuple{N, Int}, nworkers::Int) where {R, N, T}
+    ints(σ) = ri_mo_integrals(ctx, scf.mo_coefficients[σ], no[σ], nv[σ]; blocks = (:ov, :oo, :vv))
+    a = ints(1)
+    mo = (a, N == 1 ? a : ints(N))
+    return mo, N == 1 ? MP2BlocksWorkspace{T}(a, frozen; nworkers) : MP2BlocksWorkspace{T}(mo, frozen; nworkers)
+end
+
+function _mp2_vectors(
+        mol::Molecule, ctx::RIContext{T}, frozen::FrozenCore, mo::NTuple{2, MOIntegrals{T, Array{T, 3}}}, blocks, nuclear::_MP2NuclearBuffers{T},
+        no::NTuple{N, Int}, nv::NTuple{N, Int}, kernel::Bool,
+    ) where {T, N}
+    n, nmo = ctx.eng.basis.nao, no[1] + nv[1]
+    flat(m) = reshape(m.ov, size(m.ov, 1) * size(m.ov, 2), ctx.aux.nao)
     square(k) = ntuple(_ -> zeros(T, k, k), Val(N))
     ao3() = ntuple(_ -> zeros(T, n, n, 1), Val(N))
     vo3() = map((v, o) -> zeros(T, v, o, 1), nv, no)
     vo() = map((v, o) -> zeros(T, v, o), nv, no)
-    return MP2GradientWorkspace{T, N, typeof(ctx), typeof(blocks), typeof(rws), typeof(mol)}(
-        mol, ctx, frozen, mo, map(flat, mo), blocks, rws, MP2Density{T, N}(square(n), square(n), zero(T), 0, zero(T)), square(nmo), square(nmo),
+    return MP2Vectors{T, N, typeof(ctx), typeof(blocks), typeof(mol)}(
+        mol, ctx, frozen, mo, map(flat, mo), blocks, MP2Density{T, N}(square(n), square(n), zero(T), 0, zero(T)), square(nmo), square(nmo),
         map(k -> zeros(T, k, k), no), map(k -> zeros(T, k, k), nv), vo(), vo(), ao3(), ao3(), vo3(), vo3(), ntuple(_ -> zeros(T, n, nmo), Val(N)),
-        nuclear,
-        isnothing(xc) || ctx.eng.pairs.deriv_order == 0 ? zeros(T, 0, 0) : zeros(T, length(mol.atoms), 3),
+        nuclear, kernel ? zeros(T, length(mol.atoms), 3) : zeros(T, 0, 0),
     )
 end
 
@@ -335,13 +359,13 @@ end
 Stops the workers of the workspace; the context, the builder and the kernel workspace it was built on stay open.
 """
 function Base.close(ws::MP2GradientWorkspace)
-    close(ws.blocks)
+    close(ws.v.blocks)
     close(ws.rws)
     return nothing
 end
 
 """
-    mp2_relaxed_density!(ws::MP2GradientWorkspace, scf::SCFResult; c = (1, 1), response_tol = 1e-8) -> ws.density
+    mp2_relaxed_density!(ws::MP2GradientWorkspace, scf::SCFResult; c = (1, 1), response_tol = 1e-8) -> ws.v.density
 
 The relaxed density `P²` and the energy-weighted density `W²` of RI-MP2, whose opposite-spin and same-spin parts are scaled by
 `c = (c_os, c_ss)`, on the orbitals of `scf`: for a perturbation `x` at fixed basis functions the correlation energy changes by
@@ -359,7 +383,7 @@ exact-exchange fraction and the kernel of a functional; a restricted result has 
 - `W_ij = ½P_ij(ε_i + ε_j) + ½h Σ_aP (Γ^P_ia B^P_ja + Γ^P_ja B^P_ia) + h G[P²]_ij`,
   `W_ab = ½P_ab(ε_a + ε_b) + ½h Σ_iP (Γ^P_ia B^P_ib + Γ^P_ib B^P_ia)`, `W_ai = ε_i P_ai + h L^o_ai`.
 
-Both densities are symmetric. The gradient takes `−tr(W² S^x)`; its exchange-correlation term `Σ_σ tr(P²_σ ∂V_xc,σ/∂X)` ([`xc_potential_gradient!`](@ref QuantumEngine.DFT.xc_potential_gradient!)) is left in `ws.Gxc`. The only denominators are the frozen–active gaps, the occupied–virtual gaps
+Both densities are symmetric. The gradient takes `−tr(W² S^x)`; its exchange-correlation term `Σ_σ tr(P²_σ ∂V_xc,σ/∂X)` ([`xc_potential_gradient!`](@ref QuantumEngine.DFT.xc_potential_gradient!)) is left in `ws.v.Gxc`. The only denominators are the frozen–active gaps, the occupied–virtual gaps
 and those of the amplitudes, so degenerate orbitals need no care. Allocates nothing.
 
 Throws a `DimensionMismatch` for a result of another size, an `ArgumentError` when the virtual orbitals do not lie above the occupied ones, and the
@@ -368,51 +392,78 @@ errors of `solve_response!` (`response_tol` is its relative residual).
 function mp2_relaxed_density!(
         ws::MP2GradientWorkspace{T, N}, scf::SCFResult{R, N, T}; c::NTuple{2, Real} = (1, 1), response_tol::Real = 1.0e-8,
     ) where {T, N, R}
+    v, rws = ws.v, ws.rws
+    _unrelaxed_step!(v, scf, (T(c[1]), T(c[2])))
+    response_apply!(v.V, rws, v.D)
+    _response_side!(v, scf)
+    it, res = solve_response!(v.U, rws, v.rhs; tol = response_tol)
+    _relaxed_step!(v, scf, it, T(res))
+    response_apply!(v.V, rws, v.D)
+    _weighted_step!(v, scf)
+    d = v.density
+    isempty(v.Gxc) || _xc_potential_term!(fill!(v.Gxc, zero(T)), rws.xc, scf.density, d.P)
+    return d
+end
+
+# The energy, `Γ` and the products of `Γ` with the integrals; the unrelaxed density in the orbitals and, in `v.D`, in the basis functions.
+function _unrelaxed_step!(v::MP2Vectors{T, N}, scf::SCFResult{R, N, T}, c::NTuple{2, T}) where {T, N, R}
     for σ in 1:N
-        size(scf.mo_coefficients[σ]) == size(ws.X[σ]) || throw(DimensionMismatch("correlation: the workspace was built for a result of another size"))
+        size(scf.mo_coefficients[σ]) == size(v.X[σ]) || throw(DimensionMismatch("correlation: the workspace was built for a result of another size"))
     end
-    d = ws.density
-    ct = (T(c[1]), T(c[2]))
-    d.E = N == 1 ? _mp2_blocks!(ws.blocks, ws.ovm, ws.mo[1], scf.mo_energies[1], ct) :
-        _mp2_blocks!(ws.blocks, ws.ovm, ws.mo, (scf.mo_energies[1], scf.mo_energies[N]), ct)
+    v.density.E = N == 1 ? _mp2_blocks!(v.blocks, v.ovm, v.mo[1], scf.mo_energies[1], c) :
+        _mp2_blocks!(v.blocks, v.ovm, v.mo, (scf.mo_energies[1], scf.mo_energies[N]), c)
     h = N == 1 ? T(2) : one(T)
     for σ in 1:N
-        _lagrangian_products!(ws, σ)
-        _unrelaxed_density!(ws.Pmo[σ], ws.blocks.oo[σ], ws.blocks.vv[σ], ws.Loo[σ], scf.mo_energies[σ], ws.frozen.n_frozen, h)
-        _to_basis!(view(ws.D[σ], :, :, 1), ws.X[σ], scf.mo_coefficients[σ], ws.Pmo[σ])
+        _lagrangian_products!(v, σ)
+        _unrelaxed_density!(v.Pmo[σ], v.blocks.oo[σ], v.blocks.vv[σ], v.Loo[σ], scf.mo_energies[σ], v.frozen.n_frozen, h)
+        _to_basis!(view(v.D[σ], :, :, 1), v.X[σ], scf.mo_coefficients[σ], v.Pmo[σ])
     end
-    response_apply!(ws.V, ws.rws, ws.D)
+    return nothing
+end
+
+# The right-hand side `−½X` of the orbital response, with `G` of the unrelaxed density in `v.V`.
+function _response_side!(v::MP2Vectors{T, N}, scf::SCFResult{R, N, T}) where {T, N, R}
+    h = N == 1 ? T(2) : one(T)
     for σ in 1:N
-        C, no = scf.mo_coefficients[σ], size(ws.Lo[σ], 2)
+        C, no = scf.mo_coefficients[σ], size(v.Lo[σ], 2)
         nmo = size(C, 2)
-        rhs = view(ws.rhs[σ], :, :, 1)
-        _operator_block!(rhs, view(ws.X[σ], :, 1:no), view(ws.V[σ], :, :, 1), view(C, :, (no + 1):nmo), view(C, :, 1:no))
-        for q in eachindex(rhs, ws.Lv[σ], ws.Lo[σ])
-            rhs[q] = -h * (ws.Lv[σ][q] - ws.Lo[σ][q] + rhs[q])
+        rhs = view(v.rhs[σ], :, :, 1)
+        _operator_block!(rhs, view(v.X[σ], :, 1:no), view(v.V[σ], :, :, 1), view(C, :, (no + 1):nmo), view(C, :, 1:no))
+        for q in eachindex(rhs, v.Lv[σ], v.Lo[σ])
+            rhs[q] = -h * (v.Lv[σ][q] - v.Lo[σ][q] + rhs[q])
         end
     end
-    it, res = solve_response!(ws.U, ws.rws, ws.rhs; tol = response_tol)
-    d.iterations, d.residual = it, T(res)
+    return nothing
+end
+
+# The occupied–virtual block `v.U` into the density, in the orbitals and in the basis functions.
+function _relaxed_step!(v::MP2Vectors{T, N}, scf::SCFResult{R, N, T}, iterations::Int, residual::T) where {T, N, R}
+    d = v.density
+    d.iterations, d.residual = iterations, residual
     for σ in 1:N
-        P, U = ws.Pmo[σ], ws.U[σ]
+        P, U = v.Pmo[σ], v.U[σ]
         no = size(U, 2)
         for i in axes(U, 2), a in axes(U, 1)
             P[no + a, i] = P[i, no + a] = U[a, i, 1]
         end
-        _to_basis!(view(ws.D[σ], :, :, 1), ws.X[σ], scf.mo_coefficients[σ], P)
-        _copy!(d.P[σ], view(ws.D[σ], :, :, 1))
+        _to_basis!(view(v.D[σ], :, :, 1), v.X[σ], scf.mo_coefficients[σ], P)
+        _copy!(d.P[σ], view(v.D[σ], :, :, 1))
     end
-    response_apply!(ws.V, ws.rws, ws.D)
+    return nothing
+end
+
+# The energy-weighted density, with `G` of the relaxed density in `v.V`.
+function _weighted_step!(v::MP2Vectors{T, N}, scf::SCFResult{R, N, T}) where {T, N, R}
+    h = N == 1 ? T(2) : one(T)
     for σ in 1:N
-        C, no = scf.mo_coefficients[σ], size(ws.Lo[σ], 2)
+        C, no = scf.mo_coefficients[σ], size(v.Lo[σ], 2)
         # `Loo` keeps the products `Σ_aP Γ_ia B_ja`; `blocks.oo` is free from here on and takes `G_ij`.
-        Goo = ws.blocks.oo[σ]
-        _operator_block!(Goo, view(ws.X[σ], :, 1:no), view(ws.V[σ], :, :, 1), view(C, :, 1:no), view(C, :, 1:no))
-        _weighted_density!(ws.Wmo[σ], ws.Pmo[σ], ws.Loo[σ], ws.Lvv[σ], ws.Lo[σ], Goo, scf.mo_energies[σ], h)
-        _to_basis!(d.W[σ], ws.X[σ], C, ws.Wmo[σ])
+        Goo = v.blocks.oo[σ]
+        _operator_block!(Goo, view(v.X[σ], :, 1:no), view(v.V[σ], :, :, 1), view(C, :, 1:no), view(C, :, 1:no))
+        _weighted_density!(v.Wmo[σ], v.Pmo[σ], v.Loo[σ], v.Lvv[σ], v.Lo[σ], Goo, scf.mo_energies[σ], h)
+        _to_basis!(v.density.W[σ], v.X[σ], C, v.Wmo[σ])
     end
-    isempty(ws.Gxc) || _xc_potential_term!(fill!(ws.Gxc, zero(T)), ws.rws.xc, scf.density, d.P)
-    return d
+    return nothing
 end
 
 # `Σ_σ tr(P²_σ ∂V_xc,σ[P]/∂X)` at the densities `P` of the run, added to `G`; nothing for Hartree–Fock.
@@ -424,9 +475,9 @@ _xc_potential_term!(G::Matrix{T}, xc::XCSecondWorkspace{T}, P::NTuple{2, Matrix{
 
 # The products of `Γ` with the integrals of spin `σ`: `Loo[i, j] = Σ_aP Γ_ia B_ja`, `Lvv[a, b] = Σ_iP Γ_ia B_ib`,
 # `Lv[a, i] = Σ_bP B_ab Γ_ib` and `Lo[a, i] = Σ_jP Γ_ja B_ij`.
-function _lagrangian_products!(ws::MP2GradientWorkspace{T}, σ::Int) where {T}
-    Γ, mo = ws.blocks.Γ[σ], ws.mo[σ]
-    Loo, Lvv, Lv, Lo = ws.Loo[σ], ws.Lvv[σ], ws.Lv[σ], ws.Lo[σ]
+function _lagrangian_products!(v::MP2Vectors{T}, σ::Int) where {T}
+    Γ, mo = v.blocks.Γ[σ], v.mo[σ]
+    Loo, Lvv, Lv, Lo = v.Loo[σ], v.Lvv[σ], v.Lv[σ], v.Lo[σ]
     for L in (Loo, Lvv, Lv, Lo)
         fill!(L, zero(T))
     end

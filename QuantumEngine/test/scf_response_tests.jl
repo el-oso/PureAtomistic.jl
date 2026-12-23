@@ -140,7 +140,7 @@ end
         # One perturbation per block, one density or one pair of spins, takes the loop of `jk!` itself, on a second set of matrices, two of each kind.
         nov = sum(((Co, Cv),) -> size(Co, 2) * size(Cv, 2), RespRef.occ_virt(r))
         rws1 = ResponseWorkspace(r, st.builder; nrhs = 3, memory_limit_bytes = sizeof(Float64) * (5 * 3 * nov + 6 * N * n^2 + 6 * n^2))
-        @test rws1.nblock == 1
+        @test rws1.v.nblock == 1
         V1 = ntuple(_ -> zeros(n, n, 3), N)
         response_apply!(V1, rws1, D)
         @test all(isapprox.(V1[σ][:, :, k], Gs[k][σ]; rtol = 8eps()) == trues(n, n) for σ in 1:N, k in 1:3)
@@ -183,7 +183,7 @@ end
     for path in (:PackedJK, :RIJ, :RIK, :RIJK)
         r, st, _ = RespRef.shared_state(:water, RestrictedReference(), water, path)
         rws = ResponseWorkspace(r, st.builder; nrhs = 1, memory_limit_bytes = 2^30)
-        X = rand(Xoshiro(3), size(rws.Cv[1], 2), size(rws.Co[1], 2), 1) .- 0.5
+        X = rand(Xoshiro(3), size(rws.v.Cv[1], 2), size(rws.v.Co[1], 2), 1) .- 0.5
         Y, Z = zero(X), zero(X)
         orbital_sum_product!((Y,), rws, (X,))
         for ε in (path in (:RIJ, :RIK) ? (1.0e-6,) : (1.0e-6, 1.0e-12))

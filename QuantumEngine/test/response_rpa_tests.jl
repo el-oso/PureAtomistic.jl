@@ -126,9 +126,9 @@ end
     ApB, AmB = products!(zeros(1, 1), zeros(1, 1), op, ones(1, 1))
     Δε = r.mo_energies[1][2] - r.mo_energies[1][1]
     @test only(AmB) == Δε
-    fill!(op.rws.K, NaN)
+    fill!(op.rws.v.K, NaN)
     @test only(orbital_difference_product!((zeros(1, 1, 1),), op.rws, (ones(1, 1, 1),))[1]) == Δε
-    @test all(isnan, op.rws.K)
+    @test all(isnan, op.rws.v.K)
     X = ones(1, 1, 1)
     @test_throws "scf: the block products need Y and X that share no memory" orbital_difference_product!((X,), op.rws, (X,))
     close(op)

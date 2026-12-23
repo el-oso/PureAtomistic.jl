@@ -152,7 +152,7 @@ end
     # The operator of a Kohn–Sham result holds the kernel of its functional, which a limit too small for the response closes.
     ks = converged(h2; xc = :lda)
     op = ResponseOperator(ks...; nmax = 1)
-    @test op.rws.xc isa QuantumEngine.DFT.XCSecondWorkspace && iszero(op.rws.cx)
+    @test op.rws.xc isa QuantumEngine.DFT.XCSecondWorkspace && iszero(op.rws.v.cx)
     close(op)
     @test_throws "above memory_limit_bytes = 100" ResponseOperator(ks...; nmax = 1, memory_limit_bytes = 100)
     # The kernel is kept at the grid points where the limit has room for it, and formed for each product where it has not.

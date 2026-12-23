@@ -50,6 +50,38 @@ function _on_slot(f::F, slots::Tuple, which::Int, k::Int) where {F}
     return _on_slot(f, Base.tail(slots), which, k + 1)
 end
 
+# The arrays of a `ResponseWorkspace` and the numbers its algebra needs. Everything but the J and K products and the kernel takes this struct
+# alone, so that it is compiled once per element type and number of spins, not once per J/K path and method.
+struct ResponseVectors{T <: AbstractFloat, N}
+    triplet::Bool
+    P::NTuple{N, Matrix{T}}
+    cx::T
+    nrhs::Int
+    nblock::Int
+    Co::NTuple{N, Matrix{T}}
+    Cv::NTuple{N, Matrix{T}}
+    εo::NTuple{N, Vector{T}}
+    Δε::NTuple{N, Matrix{T}}
+    FCo::NTuple{N, Matrix{T}}
+    D::Array{T, 3}
+    J::Array{T, 3}
+    K::Array{T, 3}
+    M::Matrix{T}
+    Y::NTuple{N, Matrix{T}}
+    Z::NTuple{N, Matrix{T}}
+    Soo::NTuple{N, Matrix{T}}
+    Avo::NTuple{N, Matrix{T}}
+    Svo::NTuple{N, Matrix{T}}
+    x::NTuple{N, Array{T, 3}}
+    r::NTuple{N, Array{T, 3}}
+    z::NTuple{N, Array{T, 3}}
+    p::NTuple{N, Array{T, 3}}
+    Ap::NTuple{N, Array{T, 3}}
+    bnorm::Vector{T}
+    rz::Vector{T}
+    active::Vector{Int}
+end
+
 """
     ResponseWorkspace{T,N,B,S,W,X}
     ResponseWorkspace(scf::SCFResult{R, N, T}, builder; nrhs::Int, memory_limit_bytes::Int,
@@ -101,35 +133,8 @@ struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, 
     src::S
     jkr::W
     xc::X
-    triplet::Bool
-    P::NTuple{N, Matrix{T}}
-    cx::T
-    nrhs::Int
-    nblock::Int
-    Co::NTuple{N, Matrix{T}}
-    Cv::NTuple{N, Matrix{T}}
-    εo::NTuple{N, Vector{T}}
-    Δε::NTuple{N, Matrix{T}}
-    FCo::NTuple{N, Matrix{T}}
-    D::Array{T, 3}
-    J::Array{T, 3}
-    K::Array{T, 3}
-    M::Matrix{T}
-    Y::NTuple{N, Matrix{T}}
-    Z::NTuple{N, Matrix{T}}
-    Soo::NTuple{N, Matrix{T}}
-    Avo::NTuple{N, Matrix{T}}
-    Svo::NTuple{N, Matrix{T}}
-    x::NTuple{N, Array{T, 3}}
-    r::NTuple{N, Array{T, 3}}
-    z::NTuple{N, Array{T, 3}}
-    p::NTuple{N, Array{T, 3}}
-    Ap::NTuple{N, Array{T, 3}}
-    bnorm::Vector{T}
-    rz::Vector{T}
-    active::Vector{Int}
-    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active) where {T, N, B, S, W, X} =
-        new{T, N, B, S, W, X}(builder, src, jkr, xc, triplet, P, cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, D, J, K, M, Y, Z, Soo, Avo, Svo, x, r, z, p, Ap, bnorm, rz, active)
+    v::ResponseVectors{T, N}
+    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, v) where {T, N, B, S, W, X} = new{T, N, B, S, W, X}(builder, src, jkr, xc, v)
 end
 
 ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; kw...) =
@@ -148,28 +153,40 @@ function _response_workspace(
         builder::AbstractFockBuilder{T}, xc, triplet::Bool, P::NTuple{N, Matrix{T}}, F::NTuple{N, Matrix{T}}, C::NTuple{N, Matrix{T}},
         ε::NTuple{N, Vector{T}}, occ::NTuple{N, Vector{T}}, nrhs::Int, memory_limit_bytes::Int, nworkers::Int,
     ) where {T, N}
+    w = _response_has_jk(builder) ? 2nworkers + 1 : 0
+    v = _response_vectors(
+        triplet, P, F, C, ε, occ, exact_exchange(builder), nrhs, memory_limit_bytes, nworkers, _response_nao(builder), w, _response_packed(builder)
+    )
+    _check_response_context(builder)
+    src = _response_source(builder)
+    jkr = _response_jk_workspace(builder, src, size(v.D, 1), size(v.D, 3), nworkers)
+    return ResponseWorkspace{T, N, typeof(builder), typeof(src), typeof(jkr), typeof(xc)}(builder, src, jkr, xc, v)
+end
+
+# The arrays of that workspace, for a builder of `nao` basis functions and exact-exchange fraction `cx` whose J and K path holds `w` matrices per
+# density beside the three of the block, with a second set for one or two densities on a `packed` store.
+function _response_vectors(
+        triplet::Bool, P::NTuple{N, Matrix{T}}, F::NTuple{N, Matrix{T}}, C::NTuple{N, Matrix{T}}, ε::NTuple{N, Vector{T}}, occ::NTuple{N, Vector{T}},
+        cx::T, nrhs::Int, memory_limit_bytes::Int, nworkers::Int, nao::Int, w::Int, packed::Bool,
+    ) where {T, N}
     triplet && N == 2 && throw(ArgumentError("scf: the triplet response takes a restricted result; an unrestricted one holds both spins"))
     nrhs >= 1 || throw(ArgumentError(@msg("scf: the response needs nrhs ≥ 1, got $(nrhs)")))
     nworkers >= 1 || throw(ArgumentError(@msg("scf: the response needs nworkers ≥ 1, got $(nworkers)")))
     n = size(C[1], 1)
-    _response_nao(builder) == n ||
-        throw(DimensionMismatch(@msg("scf: ResponseWorkspace needs a builder of $(n) basis functions, got $(_response_nao(builder))")))
+    nao == n || throw(DimensionMismatch(@msg("scf: ResponseWorkspace needs a builder of $(n) basis functions, got $(nao)")))
     g = N == 1 ? 2 : 1
     for o in occ
         all(x -> iszero(x) || x == g, o) ||
             throw(ArgumentError(@msg("scf: the response needs occupations of 0 or $(g) (no smearing)")))
     end
-    _check_response_context(builder)
     io = ntuple(σ -> findall(x -> x == g, occ[σ]), Val(N))
     iv = ntuple(σ -> findall(iszero, occ[σ]), Val(N))
     no = map(length, io)
     nv = map(length, iv)
     nov = sum(map(*, no, nv))
-    w = _response_has_jk(builder) ? 2nworkers + 1 : 0
     s = sizeof(T)
     per = (3 + w) * N * n * n * s
-    # A packed store has a second set of matrices for one or two densities.
-    fixed = (5 * nrhs * nov + (_response_packed(builder) ? min(N * nrhs, 2) * w * n * n : 0)) * s
+    fixed = (5 * nrhs * nov + (packed ? min(N * nrhs, 2) * w * n * n : 0)) * s
     nblock = min(nrhs, (memory_limit_bytes - fixed) ÷ per)
     nblock >= 1 || throw(
         ArgumentError(@msg("scf: the response needs $(fixed + per) bytes for one perturbation, above memory_limit_bytes = $(memory_limit_bytes)"))
@@ -181,11 +198,8 @@ function _response_workspace(
     FCo = ntuple(σ -> F[σ] * Co[σ], Val(N))
     vo3() = ntuple(σ -> zeros(T, nv[σ], no[σ], nrhs), Val(N))
     m = N * nblock
-    src = _response_source(builder)
-    jkr = _response_jk_workspace(builder, src, n, m, nworkers)
-    return ResponseWorkspace{T, N, typeof(builder), typeof(src), typeof(jkr), typeof(xc)}(
-        builder, src, jkr, xc, triplet, map(copy, P), exact_exchange(builder), nrhs, nblock, Co, Cv, εo, Δε, FCo,
-        zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n),
+    return ResponseVectors{T, N}(
+        triplet, map(copy, P), cx, nrhs, nblock, Co, Cv, εo, Δε, FCo, zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n, m), zeros(T, n, n),
         map(k -> zeros(T, n, k), no), map(k -> zeros(T, n, k), no), map(k -> zeros(T, k, k), no),
         map((a, b) -> zeros(T, a, b), nv, no), map((a, b) -> zeros(T, a, b), nv, no),
         vo3(), vo3(), vo3(), vo3(), vo3(), zeros(T, nrhs), zeros(T, nrhs), zeros(Int, nrhs),
@@ -297,16 +311,16 @@ end
 # one spin are contiguous, so the block's densities are the leading `N nd` slices.
 @inline _slot(σ::Int, k::Int, nd::Int) = (σ - 1) * nd + k
 
-# J and K of the leading `m` densities of `rws.D` into `rws.J` and `rws.K`, by the builder's path.
-# With `want_K = false` `rws.K` stays as it is.
-_response_jk!(rws::ResponseWorkspace, b::KSBuilder, m::Int, want_K::Bool) = _response_jk!(rws, b.hf, m, want_K)
+# J and K of the leading `m` densities of `v.D` into `v.J` and `v.K`, by the path of the builder `b` with its exact source `src` and
+# workspace `jkr`. With `want_K = false` `v.K` stays as it is.
+_response_jk!(v::ResponseVectors, jkr, src, b::KSBuilder, m::Int, want_K::Bool) = _response_jk!(v, jkr, src, b.hf, m, want_K)
 # The solvent responds to the density summed over the spins, so its response is added to the J of one spin: the
 # operator takes the sum of both.
-function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::Int, want_K::Bool) where {T, N}
-    _response_jk!(rws, b.inner, m, want_K)
+function _response_jk!(v::ResponseVectors{T, N}, jkr, src, b::SolvationBuilder{T}, m::Int, want_K::Bool) where {T, N}
+    _response_jk!(v, jkr, src, b.inner, m, want_K)
     isempty(b.pcm) && return nothing
     nd = m ÷ N
-    P, D = b.stack, rws.D
+    P, D = b.stack, v.D
     for start in 0:size(P, 3):(nd - 1)
         block = 1:min(size(P, 3), nd - start)
         for k in block, j in axes(P, 2), i in axes(P, 1)
@@ -315,86 +329,96 @@ function _response_jk!(rws::ResponseWorkspace{T, N}, b::SolvationBuilder{T}, m::
                 P[i, j, k] += D[i, j, _slot(σ, start + k, nd)]
             end
         end
-        J = view(rws.J, :, :, start .+ block)
+        J = view(v.J, :, :, start .+ block)
         solvation_response!(J, b.pcm[1], b.bs, view(P, :, :, block), b.ws[1], view(b.charges, :, block))
     end
     return nothing
 end
-# Without exact exchange (`cx = 0`) the paths leave `rws.K` as it was, and `_apply_block!` does not read it.
-function _response_jk!(rws::ResponseWorkspace, ::HFBuilder, m::Int, want_K::Bool)
-    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    jk_response!(J, K, rws.jkr, rws.src, D; want_K)
+# Without exact exchange (`cx = 0`) the paths leave `v.K` as it was, and `_combine_block!` does not read it.
+function _response_jk!(v::ResponseVectors, jkr, src, ::HFBuilder, m::Int, want_K::Bool)
+    D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
+    jk_response!(J, K, jkr, src, D; want_K)
     return nothing
 end
-function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJ}, m::Int, want_K::Bool) where {T}
-    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    want_K && jk_response!(J, K, rws.jkr, rws.src, D)
+function _response_jk!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:RIJ}, m::Int, want_K::Bool) where {T}
+    D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
+    want_K && jk_response!(J, K, jkr, src, D)
     for k in 1:m
-        ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
+        ri_coulomb!(view(v.J, :, :, k), b.ctx, view(v.D, :, :, k))
     end
     return nothing
 end
-function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIK}, m::Int, want_K::Bool) where {T}
-    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    jk_response!(J, K, rws.jkr, rws.src, D; want_K = false)
+function _response_jk!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:RIK}, m::Int, want_K::Bool) where {T}
+    D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
+    jk_response!(J, K, jkr, src, D; want_K = false)
     want_K && ri_exchange_density!(K, b.ctx, D)
     return nothing
 end
-function _response_jk!(rws::ResponseWorkspace, b::RIBuilder{T, <:RIJK}, m::Int, want_K::Bool) where {T}
-    D, K = view(rws.D, :, :, 1:m), view(rws.K, :, :, 1:m)
+function _response_jk!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:RIJK}, m::Int, want_K::Bool) where {T}
+    D, K = view(v.D, :, :, 1:m), view(v.K, :, :, 1:m)
     for k in 1:m
-        ri_coulomb!(view(rws.J, :, :, k), b.ctx, view(rws.D, :, :, k))
+        ri_coulomb!(view(v.J, :, :, k), b.ctx, view(v.D, :, :, k))
     end
     want_K && ri_exchange_density!(K, b.ctx, D)
     return nothing
 end
 
-# K alone of the leading `m` densities of `rws.D` into `rws.K`; with `antisymmetric`, of antisymmetric densities.
-_response_k!(rws::ResponseWorkspace, b::KSBuilder, m::Int, antisymmetric::Bool) = _response_k!(rws, b.hf, m, antisymmetric)
-_response_k!(rws::ResponseWorkspace, b::SolvationBuilder, m::Int, antisymmetric::Bool) = _response_k!(rws, b.inner, m, antisymmetric)
-function _response_k!(rws::ResponseWorkspace, ::Union{HFBuilder{T}, RIBuilder{T, <:RIJ}}, m::Int, antisymmetric::Bool) where {T}
-    D, J, K = view(rws.D, :, :, 1:m), view(rws.J, :, :, 1:m), view(rws.K, :, :, 1:m)
-    jk_response!(J, K, rws.jkr, rws.src, D; antisymmetric)
+# K alone of the leading `m` densities of `v.D` into `v.K`; with `antisymmetric`, of antisymmetric densities.
+_response_k!(v::ResponseVectors, jkr, src, b::KSBuilder, m::Int, antisymmetric::Bool) = _response_k!(v, jkr, src, b.hf, m, antisymmetric)
+_response_k!(v::ResponseVectors, jkr, src, b::SolvationBuilder, m::Int, antisymmetric::Bool) = _response_k!(v, jkr, src, b.inner, m, antisymmetric)
+function _response_k!(v::ResponseVectors, jkr, src, ::Union{HFBuilder{T}, RIBuilder{T, <:RIJ}}, m::Int, antisymmetric::Bool) where {T}
+    D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
+    jk_response!(J, K, jkr, src, D; antisymmetric)
     return nothing
 end
-function _response_k!(rws::ResponseWorkspace, b::RIBuilder{T, <:Union{RIJK, RIK}}, m::Int, ::Bool) where {T}
-    ri_exchange_density!(view(rws.K, :, :, 1:m), b.ctx, view(rws.D, :, :, 1:m))
+function _response_k!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:Union{RIJK, RIK}}, m::Int, ::Bool) where {T}
+    ri_exchange_density!(view(v.K, :, :, 1:m), b.ctx, view(v.D, :, :, 1:m))
     return nothing
 end
 
-# The exchange-correlation kernel of the block's `nd` perturbations added to `rws.J`, through
-# `rws.K`: of the total densities (restricted) or of the spin pairs (unrestricted).
-_response_xc!(::ResponseWorkspace, ::Nothing, nd::Int) = nothing
-_response_xc!(rws::ResponseWorkspace, xc::XCSecondSum, nd::Int) = _on_slot(w -> _response_xc!(rws, w, nd), xc)
-function _response_xc!(rws::ResponseWorkspace{T, N}, xc::XCSecondWorkspace, nd::Int) where {T, N}
+# The exchange-correlation kernel of the block's `nd` perturbations added to `v.J`, through
+# `v.K`: of the total densities (restricted) or of the spin pairs (unrestricted).
+_response_xc!(::ResponseVectors, ::Nothing, nd::Int) = nothing
+_response_xc!(v::ResponseVectors, xc::XCSecondSum, nd::Int) = _on_slot(w -> _response_xc!(v, w, nd), xc)
+function _response_xc!(v::ResponseVectors{T, N}, xc::XCSecondWorkspace, nd::Int) where {T, N}
     if N == 1
-        xc_kernel_contract!(view(rws.K, :, :, 1:nd), xc, rws.P[1], view(rws.D, :, :, 1:nd); triplet = rws.triplet)
+        xc_kernel_contract!(view(v.K, :, :, 1:nd), xc, v.P[1], view(v.D, :, :, 1:nd); triplet = v.triplet)
     else
         a, b = 1:nd, (nd + 1):(2nd)
         xc_kernel_contract!(
-            view(rws.K, :, :, a), view(rws.K, :, :, b), xc, rws.P[1], rws.P[N],
-            view(rws.D, :, :, a), view(rws.D, :, :, b),
+            view(v.K, :, :, a), view(v.K, :, :, b), xc, v.P[1], v.P[N],
+            view(v.D, :, :, a), view(v.D, :, :, b),
         )
     end
-    J, K = rws.J, rws.K
+    J, K = v.J, v.K
     for k in 1:(N * nd), j in axes(J, 2), i in axes(J, 1)
         J[i, j, k] += K[i, j, k]
     end
     return nothing
 end
 
-# G of the block's `nd` perturbations (densities in `rws.D`) into `rws.J`.
+# G of the block's `nd` perturbations (densities in `rws.v.D`) into `rws.v.J`.
 function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int, has_K::Bool = false) where {T, N}
-    J, K, c = rws.J, rws.K, rws.cx
-    want_K = !iszero(c) && !has_K
+    v = rws.v
+    want_K = !iszero(v.cx) && !has_K
+    if v.triplet
+        want_K && _response_k!(v, rws.jkr, rws.src, rws.builder, nd, false)
+    else
+        _response_jk!(v, rws.jkr, rws.src, rws.builder, N * nd, want_K)
+    end
+    _combine_block!(v, nd)
+    _response_xc!(v, rws.xc, nd)
+    return nothing
+end
+
+# `J[D_α + D_β] − c_x K[D_σ]` (half of `c_x` for the total density of a restricted result) of the block into `v.J`; without J for the triplet.
+function _combine_block!(v::ResponseVectors{T, N}, nd::Int) where {T, N}
+    J, K, c = v.J, v.K, v.cx
     n = size(J, 1)
-    if rws.triplet
-        want_K && _response_k!(rws, rws.builder, nd, false)
+    if v.triplet
         for k in 1:nd, j in 1:n, i in 1:n
             J[i, j, k] = zero(T)
         end
-    else
-        _response_jk!(rws, rws.builder, N * nd, want_K)
     end
     if N == 2
         for k in 1:nd
@@ -410,7 +434,6 @@ function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int, has_K::Bool = fals
             J[i, j, k] -= h * K[i, j, k]
         end
     end
-    _response_xc!(rws, rws.xc, nd)
     return nothing
 end
 
@@ -457,52 +480,69 @@ with different numbers of densities, and the errors of `jk_response!`, `ri_coulo
 function response_apply!(
         V::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, D::NTuple{N, AbstractArray{<:Any, 3}},
     ) where {T, N}
-    n = size(rws.M, 1)
+    v = rws.v
+    nx = _check_apply(V, v, D)
+    for k0 in 1:v.nblock:nx
+        nd = min(v.nblock, nx - k0 + 1)
+        _load_block!(v, D, k0, nd)
+        _apply_block!(rws, nd)
+        _store_block!(V, v, k0, nd)
+    end
+    return V
+end
+
+function _check_apply(V::NTuple{N, AbstractArray{<:Any, 3}}, v::ResponseVectors{T, N}, D::NTuple{N, AbstractArray{<:Any, 3}}) where {T, N}
+    n = size(v.M, 1)
     nx = size(D[1], 3)
     _check_stack(D, "D", ntuple(_ -> n, Val(N)), ntuple(_ -> n, Val(N)), nx)
     for σ in 1:N
         axes(V[σ]) == axes(D[σ]) ||
             throw(DimensionMismatch(@msg("scf: V[$(σ)] has axes $(string(axes(V[σ]))), D[$(σ)] has $(string(axes(D[σ])))")))
     end
-    for k0 in 1:rws.nblock:nx
-        nd = min(rws.nblock, nx - k0 + 1)
-        for σ in 1:N, k in 1:nd
-            _copy_slice!(view(rws.D, :, :, _slot(σ, k, nd)), D[σ], _third(D[σ], k0 + k - 1))
-        end
-        _apply_block!(rws, nd)
-        for σ in 1:N, k in 1:nd
-            Vs, x, s = V[σ], _third(V[σ], k0 + k - 1), _slot(σ, k, nd)
-            for (j, jj) in zip(1:n, axes(Vs, 2)), (i, ii) in zip(1:n, axes(Vs, 1))
-                Vs[ii, jj, x] = rws.J[i, j, s]
-            end
+    return nx
+end
+
+# The densities `k0:k0+nd-1` of `D` into the block's slots, and the block's matrices `v.J` into the same slices of `V`.
+function _load_block!(v::ResponseVectors{T, N}, D::NTuple{N, AbstractArray{<:Any, 3}}, k0::Int, nd::Int) where {T, N}
+    for σ in 1:N, k in 1:nd
+        _copy_slice!(view(v.D, :, :, _slot(σ, k, nd)), D[σ], _third(D[σ], k0 + k - 1))
+    end
+    return nothing
+end
+function _store_block!(V::NTuple{N, AbstractArray{<:Any, 3}}, v::ResponseVectors{T, N}, k0::Int, nd::Int) where {T, N}
+    n = size(v.M, 1)
+    for σ in 1:N, k in 1:nd
+        Vs, x, s = V[σ], _third(V[σ], k0 + k - 1), _slot(σ, k, nd)
+        for (j, jj) in zip(1:n, axes(Vs, 2)), (i, ii) in zip(1:n, axes(Vs, 1))
+            Vs[ii, jj, x] = v.J[i, j, s]
         end
     end
-    return V
+    return nothing
 end
 
 # The densities `g (C_v U C_oᵀ ± C_o Uᵀ C_vᵀ)` of the slices `cols[j0:j0+nd-1]` of `p` into the block's slots.
-function _rotation_densities!(rws::ResponseWorkspace{T, N}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T, sym::Bool) where {T, N}
-    M = rws.M
+function _rotation_densities!(v::ResponseVectors{T, N}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T, sym::Bool) where {T, N}
+    M = v.M
     n = size(M, 1)
     for σ in 1:N, k in 1:nd
         c = cols[j0 + k - 1]
-        mul!(rws.Y[σ], rws.Cv[σ], view(p[σ], :, :, c))
-        mul!(M, rws.Y[σ], transpose(rws.Co[σ]))
+        mul!(v.Y[σ], v.Cv[σ], view(p[σ], :, :, c))
+        mul!(M, v.Y[σ], transpose(v.Co[σ]))
         s = _slot(σ, k, nd)
         for j in 1:n, i in 1:n
-            rws.D[i, j, s] = g * (sym ? M[i, j] + M[j, i] : M[i, j] - M[j, i])
+            v.D[i, j, s] = g * (sym ? M[i, j] + M[j, i] : M[i, j] - M[j, i])
         end
     end
     return nothing
 end
 
 # `Ap = Δε p + f C_vᵀ V C_o` of the slices `cols[j0:j0+nd-1]`, `V` the block's matrices in `A`.
-function _project_block!(Ap::NTuple{N}, rws::ResponseWorkspace{T, N}, A::Array{T, 3}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, f::T) where {T, N}
+function _project_block!(Ap::NTuple{N}, v::ResponseVectors{T, N}, A::Array{T, 3}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, f::T) where {T, N}
     for σ in 1:N, k in 1:nd
         c = cols[j0 + k - 1]
-        mul!(rws.Z[σ], view(A, :, :, _slot(σ, k, nd)), rws.Co[σ])
-        y, x, Δ = view(Ap[σ], :, :, c), view(p[σ], :, :, c), rws.Δε[σ]
-        mul!(y, transpose(rws.Cv[σ]), rws.Z[σ], f, zero(T))
+        mul!(v.Z[σ], view(A, :, :, _slot(σ, k, nd)), v.Co[σ])
+        y, x, Δ = view(Ap[σ], :, :, c), view(p[σ], :, :, c), v.Δε[σ]
+        mul!(y, transpose(v.Cv[σ]), v.Z[σ], f, zero(T))
         for i in eachindex(y, x, Δ)
             y[i] += Δ[i] * x[i]
         end
@@ -514,22 +554,22 @@ end
 # def2-universal-jkfit a density costs 38 ms so, against 63 ms for one density and 98, 230 for two and seven by `ri_exchange_density!`.
 const _ORBITAL_EXCHANGE = 2
 
-# The fitted K of the block's densities `g (C_v p C_oᵀ + h.c.)` into `rws.K` when the path forms K from orbitals and the block is small;
+# The fitted K of the block's densities `g (C_v p C_oᵀ + h.c.)` into `rws.v.K` when the path forms K from orbitals and the block is small;
 # returns whether it did. With `A = C_o`, `B = C_v p`: `2 s (A Bᵀ + B Aᵀ) = U Uᵀ − W Wᵀ` for `U = A + s B` and `W = A − s B`. The factor
 # `s = ‖A‖ / ‖B‖` keeps the difference as accurate for a small `p` as for a large one.
-_orbital_exchange!(rws::ResponseWorkspace, ::HFBuilder, p, cols, j0::Int, nd::Int, g) = false
-_orbital_exchange!(rws::ResponseWorkspace, ::RIBuilder{T, <:RIJ}, p, cols, j0::Int, nd::Int, g) where {T} = false
-_orbital_exchange!(rws::ResponseWorkspace, b::KSBuilder, p, cols, j0::Int, nd::Int, g) = !iszero(rws.cx) && _orbital_exchange!(rws, b.hf, p, cols, j0, nd, g)
-_orbital_exchange!(rws::ResponseWorkspace, b::SolvationBuilder, p, cols, j0::Int, nd::Int, g) = _orbital_exchange!(rws, b.inner, p, cols, j0, nd, g)
+_orbital_exchange!(v::ResponseVectors, ::HFBuilder, p, cols, j0::Int, nd::Int, g) = false
+_orbital_exchange!(v::ResponseVectors, ::RIBuilder{T, <:RIJ}, p, cols, j0::Int, nd::Int, g) where {T} = false
+_orbital_exchange!(v::ResponseVectors, b::KSBuilder, p, cols, j0::Int, nd::Int, g) = !iszero(v.cx) && _orbital_exchange!(v, b.hf, p, cols, j0, nd, g)
+_orbital_exchange!(v::ResponseVectors, b::SolvationBuilder, p, cols, j0::Int, nd::Int, g) = _orbital_exchange!(v, b.inner, p, cols, j0, nd, g)
 function _orbital_exchange!(
-        rws::ResponseWorkspace{T, N}, b::RIBuilder{T, <:Union{RIJK, RIK}}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T,
+        v::ResponseVectors{T, N}, b::RIBuilder{T, <:Union{RIJK, RIK}}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T,
     ) where {T, N}
-    (N * nd <= _ORBITAL_EXCHANGE && maximum(C -> size(C, 2), rws.Co) <= b.ctx.max_occupied) || return false
-    n = size(rws.M, 1)
+    (N * nd <= _ORBITAL_EXCHANGE && maximum(C -> size(C, 2), v.Co) <= b.ctx.max_occupied) || return false
+    n = size(v.M, 1)
     for σ in 1:N, k in 1:nd
-        A, B, U = rws.Co[σ], rws.Y[σ], rws.Z[σ]
-        mul!(B, rws.Cv[σ], view(p[σ], :, :, cols[j0 + k - 1]))
-        K, K2 = view(rws.K, :, :, _slot(σ, k, nd)), rws.M
+        A, B, U = v.Co[σ], v.Y[σ], v.Z[σ]
+        mul!(B, v.Cv[σ], view(p[σ], :, :, cols[j0 + k - 1]))
+        K, K2 = view(v.K, :, :, _slot(σ, k, nd)), v.M
         a, w = norm(A), norm(B)
         s = iszero(w) || iszero(a) ? one(T) : a / w
         for i in eachindex(U, A, B)
@@ -550,19 +590,19 @@ end
 
 # `Ap = (A + B) p` for the slices `cols[1:na]` of `p`, in blocks.
 function _orbital_product!(Ap::NTuple{N}, rws::ResponseWorkspace{T, N}, p::NTuple{N}, cols::AbstractVector{Int}, na::Int) where {T, N}
-    for j0 in 1:rws.nblock:na
-        nd = min(rws.nblock, na - j0 + 1)
+    for j0 in 1:rws.v.nblock:na
+        nd = min(rws.v.nblock, na - j0 + 1)
         g = N == 1 ? T(2) : one(T)
-        _rotation_densities!(rws, p, cols, j0, nd, g, true)
-        _apply_block!(rws, nd, _orbital_exchange!(rws, rws.builder, p, cols, j0, nd, g))
-        _project_block!(Ap, rws, rws.J, p, cols, j0, nd, one(T))
+        _rotation_densities!(rws.v, p, cols, j0, nd, g, true)
+        _apply_block!(rws, nd, _orbital_exchange!(rws.v, rws.builder, p, cols, j0, nd, g))
+        _project_block!(Ap, rws.v, rws.v.J, p, cols, j0, nd, one(T))
     end
     return nothing
 end
-_orbital_product!(rws::ResponseWorkspace, na::Int) = _orbital_product!(rws.Ap, rws, rws.p, rws.active, na)
+_orbital_product!(rws::ResponseWorkspace, na::Int) = _orbital_product!(rws.v.Ap, rws, rws.v.p, rws.v.active, na)
 
 function _check_product(Y::NTuple{N, AbstractArray{T, 3}}, rws::ResponseWorkspace{T, N}, X::NTuple{N, AbstractArray{T, 3}}) where {T, N}
-    nv, no, nx = map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co), size(X[1], 3)
+    nv, no, nx = map(A -> size(A, 2), rws.v.Cv), map(A -> size(A, 2), rws.v.Co), size(X[1], 3)
     _check_stack(X, "X", nv, no, nx)
     _check_stack(Y, "Y", nv, no, nx)
     foreach(Base.require_one_based_indexing, X)
@@ -601,20 +641,20 @@ perturbations, and without exact exchange it is `(ε_a − ε_i) X_σ`. Allocate
 """
 function orbital_difference_product!(Y::NTuple{N, AbstractArray{T, 3}}, rws::ResponseWorkspace{T, N}, X::NTuple{N, AbstractArray{T, 3}}) where {T, N}
     nx = _check_product(Y, rws, X)
-    if iszero(rws.cx)
+    if iszero(rws.v.cx)
         for σ in 1:N
-            y, x, Δ = Y[σ], X[σ], rws.Δε[σ]
+            y, x, Δ = Y[σ], X[σ], rws.v.Δε[σ]
             for k in 1:nx, i in axes(Δ, 2), a in axes(Δ, 1)
                 y[a, i, k] = Δ[a, i] * x[a, i, k]
             end
         end
         return Y
     end
-    for j0 in 1:rws.nblock:nx
-        nd = min(rws.nblock, nx - j0 + 1)
-        _rotation_densities!(rws, X, 1:nx, j0, nd, one(T), false)
-        _response_k!(rws, rws.builder, N * nd, true)
-        _project_block!(Y, rws, rws.K, X, 1:nx, j0, nd, -rws.cx)
+    for j0 in 1:rws.v.nblock:nx
+        nd = min(rws.v.nblock, nx - j0 + 1)
+        _rotation_densities!(rws.v, X, 1:nx, j0, nd, one(T), false)
+        _response_k!(rws.v, rws.jkr, rws.src, rws.builder, N * nd, true)
+        _project_block!(Y, rws.v, rws.v.K, X, 1:nx, j0, nd, -rws.v.cx)
     end
     return Y
 end
@@ -641,7 +681,7 @@ end
 Solve `(A + B) U = rhs` for real symmetric perturbations: per spin and right-hand side `x`,
 `(ε_a − ε_i) U_ai + (C_vᵀ G_σ[P^(1)] C_o)_ai = rhs_ai` with the response density
 `P^(1)_σ = C_v U_σ C_oᵀ + C_o U_σᵀ C_vᵀ` (twice that, the total density, for a restricted result)
-and `G` of [`response_apply!`](@ref). `U[σ]` and `rhs[σ]` are `n_v,σ × n_o,σ × nx`, `nx ≤ rws.nrhs`,
+and `G` of [`response_apply!`](@ref). `U[σ]` and `rhs[σ]` are `n_v,σ × n_o,σ × nx`, `nx ≤ rws.v.nrhs`,
 indexed through their own axes; for the nuclear perturbations `rhs = −Q` of [`response_rhs!`](@ref).
 
 Preconditioned conjugate gradients with the preconditioner `ε_a − ε_i`, each right-hand side its own
@@ -657,64 +697,88 @@ the size of the vector. Vectors scaled to norm one would lift that limit, at 6 t
 Throws `SCFNotConverged` naming the response when a right-hand side is not converged after
 `maxiter` iterations; a `NumericalError` when `pᵀ (A + B) p ≤ 0` (the result is not a minimum); an
 `ArgumentError` for `tol ≤ 0` or `maxiter < 0`; and a `DimensionMismatch` for `U` or `rhs` of
-another shape, more than `rws.nrhs` right-hand sides, or `U` and `rhs` with different axes.
+another shape, more than `rws.v.nrhs` right-hand sides, or `U` and `rhs` with different axes.
 """
 function solve_response!(
         U::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, rhs::NTuple{N, AbstractArray{<:Any, 3}};
         tol::Real = 1.0e-8, maxiter::Int = 50,
     ) where {T, N}
+    v = rws.v
+    nx, na = _start_response!(v, U, rhs, tol, maxiter)
+    _orbital_product!(rws, na)
+    _first_residual!(v, na)
+    it = 0
+    while true
+        na = _active!(v, nx, tol)
+        (iszero(na) || it >= maxiter) && break
+        it += 1
+        _orbital_product!(rws, na)
+        _conjugate_step!(v, na)
+    end
+    return (it, _finish_response!(U, v, nx, tol, maxiter))
+end
+
+# The checks of `solve_response!`, the right-hand sides into `v.r`, those at the level of rounding set to zero, and `x = p = rhs / Δε`; returns the number of right-hand sides and
+# that of the nonzero ones, whose columns are in `v.active`.
+function _start_response!(
+        v::ResponseVectors{T, N}, U::NTuple{N, AbstractArray{<:Any, 3}}, rhs::NTuple{N, AbstractArray{<:Any, 3}}, tol::Real, maxiter::Int,
+    ) where {T, N}
     tol > 0 || throw(ArgumentError(@msg("scf: the response needs tol > 0, got $(Float64(tol))")))
     maxiter >= 0 || throw(ArgumentError(@msg("scf: the response needs maxiter ≥ 0, got $(maxiter)")))
-    nv, no = map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co)
+    nv, no = map(A -> size(A, 2), v.Cv), map(A -> size(A, 2), v.Co)
     nx = size(rhs[1], 3)
-    nx <= rws.nrhs || throw(DimensionMismatch(@msg("scf: $(nx) right-hand sides, above nrhs = $(rws.nrhs) of the ResponseWorkspace")))
+    nx <= v.nrhs || throw(DimensionMismatch(@msg("scf: $(nx) right-hand sides, above nrhs = $(v.nrhs) of the ResponseWorkspace")))
     _check_stack(rhs, "rhs", nv, no, nx)
     for σ in 1:N
         axes(U[σ]) == axes(rhs[σ]) ||
             throw(DimensionMismatch(@msg("scf: U[$(σ)] has axes $(string(axes(U[σ]))), rhs[$(σ)] has $(string(axes(rhs[σ])))")))
     end
-    x, r, z, p = rws.x, rws.r, rws.z, rws.p
+    x, r, p = v.x, v.r, v.p
     for σ in 1:N, c in 1:nx
         _copy_slice!(view(r[σ], :, :, c), rhs[σ], _third(rhs[σ], c))
     end
     largest = zero(T)
     for c in 1:nx
-        rws.bnorm[c] = sqrt(_coldot(r, r, c))
-        largest = max(largest, rws.bnorm[c])
+        v.bnorm[c] = sqrt(_coldot(r, r, c))
+        largest = max(largest, v.bnorm[c])
     end
-    cut = min(16 * size(rws.M, 1) * eps(T), T(tol))
+    cut = min(16 * size(v.M, 1) * eps(T), T(tol))
     for c in 1:nx
-        rws.bnorm[c] > cut * largest && continue
-        rws.bnorm[c] = zero(T)
+        v.bnorm[c] > cut * largest && continue
+        v.bnorm[c] = zero(T)
         for σ in 1:N
             fill!(view(r[σ], :, :, c), zero(T))
         end
     end
-    # x = rhs / Δε, then r = rhs − (A + B) x for the nonzero right-hand sides.
     na = 0
     for c in 1:nx
         for σ in 1:N
-            pc, xc, rc, Δ = view(p[σ], :, :, c), view(x[σ], :, :, c), view(r[σ], :, :, c), rws.Δε[σ]
+            pc, xc, rc, Δ = view(p[σ], :, :, c), view(x[σ], :, :, c), view(r[σ], :, :, c), v.Δε[σ]
             for i in eachindex(pc, xc, rc, Δ)
                 pc[i] = rc[i] / Δ[i]
                 xc[i] = pc[i]
             end
         end
-        iszero(rws.bnorm[c]) && continue
+        iszero(v.bnorm[c]) && continue
         na += 1
-        rws.active[na] = c
+        v.active[na] = c
     end
-    _orbital_product!(rws, na)
+    return (nx, na)
+end
+
+# `r = rhs − (A + B) x`, `z = r / Δε` and `p = z` for the first `na` active columns.
+function _first_residual!(v::ResponseVectors{T, N}, na::Int) where {T, N}
+    r, z, p = v.r, v.z, v.p
     for j in 1:na
-        c = rws.active[j]
+        c = v.active[j]
         for σ in 1:N
-            rc, Ap = view(r[σ], :, :, c), view(rws.Ap[σ], :, :, c)
+            rc, Ap = view(r[σ], :, :, c), view(v.Ap[σ], :, :, c)
             for i in eachindex(rc, Ap)
                 rc[i] -= Ap[i]
             end
         end
-        _precondition!(rws, c)
-        rws.rz[c] = _coldot(r, z, c)
+        _precondition!(v, c)
+        v.rz[c] = _coldot(r, z, c)
         for σ in 1:N
             pc, zc = view(p[σ], :, :, c), view(z[σ], :, :, c)
             for i in eachindex(pc, zc)
@@ -722,56 +786,59 @@ function solve_response!(
             end
         end
     end
-    it = 0
-    while true
-        na = _active!(rws, nx, tol)
-        (iszero(na) || it >= maxiter) && break
-        it += 1
-        _orbital_product!(rws, na)
-        for j in 1:na
-            c = rws.active[j]
-            pAp = _coldot(p, rws.Ap, c)
-            pAp > 0 || throw(
-                NumericalError(@msg("scf: the response operator is not positive definite (pᵀ(A + B)p = $(Float64(pAp))): the SCF result is not a minimum"))
-            )
-            α = rws.rz[c] / pAp
-            for σ in 1:N
-                xc, rc, pc, Ap = view(x[σ], :, :, c), view(r[σ], :, :, c), view(p[σ], :, :, c), view(rws.Ap[σ], :, :, c)
-                for i in eachindex(xc, rc, pc, Ap)
-                    xc[i] += α * pc[i]
-                    rc[i] -= α * Ap[i]
-                end
+    return nothing
+end
+
+# One step of the conjugate gradients for the first `na` active columns, with `(A + B) p` in `v.Ap`.
+function _conjugate_step!(v::ResponseVectors{T, N}, na::Int) where {T, N}
+    x, r, z, p = v.x, v.r, v.z, v.p
+    for j in 1:na
+        c = v.active[j]
+        pAp = _coldot(p, v.Ap, c)
+        pAp > 0 || throw(
+            NumericalError(@msg("scf: the response operator is not positive definite (pᵀ(A + B)p = $(Float64(pAp))): the SCF result is not a minimum"))
+        )
+        α = v.rz[c] / pAp
+        for σ in 1:N
+            xc, rc, pc, Ap = view(x[σ], :, :, c), view(r[σ], :, :, c), view(p[σ], :, :, c), view(v.Ap[σ], :, :, c)
+            for i in eachindex(xc, rc, pc, Ap)
+                xc[i] += α * pc[i]
+                rc[i] -= α * Ap[i]
             end
-            _precondition!(rws, c)
-            rz = _coldot(r, z, c)
-            β = rz / rws.rz[c]
-            rws.rz[c] = rz
-            for σ in 1:N
-                pc, zc = view(p[σ], :, :, c), view(z[σ], :, :, c)
-                for i in eachindex(pc, zc)
-                    pc[i] = zc[i] + β * pc[i]
-                end
+        end
+        _precondition!(v, c)
+        rz = _coldot(r, z, c)
+        β = rz / v.rz[c]
+        v.rz[c] = rz
+        for σ in 1:N
+            pc, zc = view(p[σ], :, :, c), view(z[σ], :, :, c)
+            for i in eachindex(pc, zc)
+                pc[i] = zc[i] + β * pc[i]
             end
         end
     end
-    res = _max_residual(rws, nx)
-    na = _active!(rws, nx, tol)
-    iszero(na) || throw(
+    return nothing
+end
+
+# The solutions into `U`; returns the largest relative residual and throws when a column is above `tol`.
+function _finish_response!(U::NTuple{N, AbstractArray{<:Any, 3}}, v::ResponseVectors{T, N}, nx::Int, tol::Real, maxiter::Int) where {T, N}
+    res = _max_residual(v, nx)
+    iszero(_active!(v, nx, tol)) || throw(
         SCFNotConverged(@msg("response: not converged after $(maxiter) iterations, relative residual $(Float64(res)) above tol = $(Float64(tol))"))
     )
     for σ in 1:N
         Us = U[σ]
         for c in 1:nx
-            _copy_out!(Us, x[σ], c)
+            _copy_out!(Us, v.x[σ], c)
         end
     end
-    return (it, res)
+    return res
 end
 
 # z = r / Δε for column `c`.
-function _precondition!(rws::ResponseWorkspace{T, N}, c::Int) where {T, N}
+function _precondition!(v::ResponseVectors{T, N}, c::Int) where {T, N}
     for σ in 1:N
-        zc, rc, Δ = view(rws.z[σ], :, :, c), view(rws.r[σ], :, :, c), rws.Δε[σ]
+        zc, rc, Δ = view(v.z[σ], :, :, c), view(v.r[σ], :, :, c), v.Δε[σ]
         for i in eachindex(zc, rc, Δ)
             zc[i] = rc[i] / Δ[i]
         end
@@ -779,24 +846,24 @@ function _precondition!(rws::ResponseWorkspace{T, N}, c::Int) where {T, N}
     return nothing
 end
 
-# The columns of `1:nx` not converged at `tol` into `rws.active`; returns their count.
-function _active!(rws::ResponseWorkspace, nx::Int, tol::Real)
+# The columns of `1:nx` not converged at `tol` into `rws.v.active`; returns their count.
+function _active!(v::ResponseVectors, nx::Int, tol::Real)
     na = 0
     for c in 1:nx
-        sqrt(_coldot(rws.r, rws.r, c)) <= tol * rws.bnorm[c] && continue
+        sqrt(_coldot(v.r, v.r, c)) <= tol * v.bnorm[c] && continue
         na += 1
-        rws.active[na] = c
+        v.active[na] = c
     end
     return na
 end
 
 # The largest relative residual `‖r‖ / ‖rhs‖` over the nonzero right-hand sides.
-function _max_residual(rws::ResponseWorkspace{T}, nx::Int) where {T}
+function _max_residual(v::ResponseVectors{T}, nx::Int) where {T}
     res = zero(T)
     for c in 1:nx
-        b = rws.bnorm[c]
+        b = v.bnorm[c]
         iszero(b) && continue
-        res = max(res, sqrt(_coldot(rws.r, rws.r, c)) / b)
+        res = max(res, sqrt(_coldot(v.r, v.r, c)) / b)
     end
     return res
 end
@@ -829,29 +896,29 @@ function response_rhs!(
         Q::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, Fx::NTuple{N, AbstractArray{<:Any, 3}},
         Sx::AbstractArray{<:Any, 3},
     ) where {T, N}
-    n = size(rws.M, 1)
+    n = size(rws.v.M, 1)
     nx = size(Sx, 3)
     nn = ntuple(_ -> n, Val(N))
     _check_stack((Sx,), "Sx", (n,), (n,), nx)
     _check_stack(Fx, "Fx", nn, nn, nx)
-    _check_stack(Q, "Q", map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co), nx)
+    _check_stack(Q, "Q", map(A -> size(A, 2), rws.v.Cv), map(A -> size(A, 2), rws.v.Co), nx)
     g = N == 1 ? T(2) : one(T)
-    M = rws.M
-    for k0 in 1:rws.nblock:nx
-        nd = min(rws.nblock, nx - k0 + 1)
+    M = rws.v.M
+    for k0 in 1:rws.v.nblock:nx
+        nd = min(rws.v.nblock, nx - k0 + 1)
         for σ in 1:N, k in 1:nd
-            Co, Cv, Z, Svo = rws.Co[σ], rws.Cv[σ], rws.Z[σ], rws.Svo[σ]
+            Co, Cv, Z, Svo = rws.v.Co[σ], rws.v.Cv[σ], rws.v.Z[σ], rws.v.Svo[σ]
             _copy_slice!(M, Sx, _third(Sx, k0 + k - 1))
             mul!(Z, M, Co)
-            mul!(rws.Soo[σ], transpose(Co), Z)
+            mul!(rws.v.Soo[σ], transpose(Co), Z)
             mul!(Svo, transpose(Cv), Z)
-            mul!(rws.Y[σ], Co, rws.Soo[σ])
-            mul!(view(rws.D, :, :, _slot(σ, k, nd)), rws.Y[σ], transpose(Co), -g, zero(T))
+            mul!(rws.v.Y[σ], Co, rws.v.Soo[σ])
+            mul!(view(rws.v.D, :, :, _slot(σ, k, nd)), rws.v.Y[σ], transpose(Co), -g, zero(T))
             _copy_slice!(M, Fx[σ], _third(Fx[σ], k0 + k - 1))
             mul!(Z, M, Co)
-            A = rws.Avo[σ]
+            A = rws.v.Avo[σ]
             mul!(A, transpose(Cv), Z)
-            εo = rws.εo[σ]
+            εo = rws.v.εo[σ]
             Qs, x = Q[σ], _third(Q[σ], k0 + k - 1)
             for (i, ii) in zip(axes(εo, 1), axes(Qs, 2)), (a, aa) in zip(axes(A, 1), axes(Qs, 1))
                 Qs[aa, ii, x] = A[a, i] - Svo[a, i] * εo[i]
@@ -859,9 +926,9 @@ function response_rhs!(
         end
         _apply_block!(rws, nd)
         for σ in 1:N, k in 1:nd
-            Z, A = rws.Z[σ], rws.Avo[σ]
-            mul!(Z, view(rws.J, :, :, _slot(σ, k, nd)), rws.Co[σ])
-            mul!(A, transpose(rws.Cv[σ]), Z)
+            Z, A = rws.v.Z[σ], rws.v.Avo[σ]
+            mul!(Z, view(rws.v.J, :, :, _slot(σ, k, nd)), rws.v.Co[σ])
+            mul!(A, transpose(rws.v.Cv[σ]), Z)
             Qs, x = Q[σ], _third(Q[σ], k0 + k - 1)
             for (i, ii) in zip(axes(A, 2), axes(Qs, 2)), (a, aa) in zip(axes(A, 1), axes(Qs, 1))
                 Qs[aa, ii, x] += A[a, i]
@@ -886,23 +953,23 @@ function perturbed_density!(
         Px::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, U::NTuple{N, AbstractArray{<:Any, 3}},
         Sx::AbstractArray{<:Any, 3},
     ) where {T, N}
-    n = size(rws.M, 1)
+    n = size(rws.v.M, 1)
     nx = size(Sx, 3)
     nn = ntuple(_ -> n, Val(N))
     _check_stack((Sx,), "Sx", (n,), (n,), nx)
     _check_stack(Px, "Px", nn, nn, nx)
-    _check_stack(U, "U", map(A -> size(A, 2), rws.Cv), map(A -> size(A, 2), rws.Co), nx)
+    _check_stack(U, "U", map(A -> size(A, 2), rws.v.Cv), map(A -> size(A, 2), rws.v.Co), nx)
     g = N == 1 ? T(2) : one(T)
-    M = rws.M
+    M = rws.v.M
     for σ in 1:N, k in 1:nx
-        Co, Cv, Z, Y, A = rws.Co[σ], rws.Cv[σ], rws.Z[σ], rws.Y[σ], rws.Avo[σ]
+        Co, Cv, Z, Y, A = rws.v.Co[σ], rws.v.Cv[σ], rws.v.Z[σ], rws.v.Y[σ], rws.v.Avo[σ]
         _copy_slice!(M, Sx, _third(Sx, k))
         mul!(Z, M, Co)
-        mul!(rws.Soo[σ], transpose(Co), Z)
+        mul!(rws.v.Soo[σ], transpose(Co), Z)
         _copy_slice!(A, U[σ], _third(U[σ], k))
         # Y = C_v U − ½ C_o S^x_oo, so that P^x = Y C_oᵀ + C_o Yᵀ.
         mul!(Y, Cv, A)
-        mul!(Y, Co, rws.Soo[σ], -T(0.5), one(T))
+        mul!(Y, Co, rws.v.Soo[σ], -T(0.5), one(T))
         mul!(M, Y, transpose(Co))
         Ps, x = Px[σ], _third(Px[σ], k)
         for (j, jj) in zip(1:n, axes(Ps, 2)), (i, ii) in zip(1:n, axes(Ps, 1))
@@ -929,39 +996,39 @@ function energy_weighted_derivative!(
         Wx::NTuple{N, AbstractArray{<:Any, 3}}, rws::ResponseWorkspace{T, N}, Px::NTuple{N, AbstractArray{<:Any, 3}},
         Fx::NTuple{N, AbstractArray{<:Any, 3}},
     ) where {T, N}
-    n = size(rws.M, 1)
+    n = size(rws.v.M, 1)
     nx = size(Px[1], 3)
     nn = ntuple(_ -> n, Val(N))
     _check_stack(Px, "Px", nn, nn, nx)
     _check_stack(Fx, "Fx", nn, nn, nx)
     _check_stack(Wx, "Wx", nn, nn, nx)
     g = N == 1 ? T(2) : one(T)
-    M = rws.M
-    for k0 in 1:rws.nblock:nx
-        nd = min(rws.nblock, nx - k0 + 1)
+    M = rws.v.M
+    for k0 in 1:rws.v.nblock:nx
+        nd = min(rws.v.nblock, nx - k0 + 1)
         for σ in 1:N, k in 1:nd
-            _copy_slice!(view(rws.D, :, :, _slot(σ, k, nd)), Px[σ], _third(Px[σ], k0 + k - 1))
+            _copy_slice!(view(rws.v.D, :, :, _slot(σ, k, nd)), Px[σ], _third(Px[σ], k0 + k - 1))
         end
         _apply_block!(rws, nd)
         for σ in 1:N, k in 1:nd
             s = _slot(σ, k, nd)
-            Co, Z, Y = rws.Co[σ], rws.Z[σ], rws.Y[σ]
+            Co, Z, Y = rws.v.Co[σ], rws.v.Z[σ], rws.v.Y[σ]
             Fs, Ps, Ws = Fx[σ], Px[σ], Wx[σ]
             x = k0 + k - 1
             # M = F^x + G[P^x], then g C_o (C_oᵀ M C_o) C_oᵀ into the K slot.
             _copy_slice!(M, Fs, _third(Fs, x))
-            G = view(rws.J, :, :, s)
+            G = view(rws.v.J, :, :, s)
             for i in eachindex(M, G)
                 M[i] += G[i]
             end
             mul!(Z, M, Co)
-            mul!(rws.Soo[σ], transpose(Co), Z)
-            mul!(Y, Co, rws.Soo[σ])
-            W = view(rws.K, :, :, s)
+            mul!(rws.v.Soo[σ], transpose(Co), Z)
+            mul!(Y, Co, rws.v.Soo[σ])
+            W = view(rws.v.K, :, :, s)
             mul!(W, Y, transpose(Co), g, zero(T))
             # X = P^x F C_o C_oᵀ, added with its transpose.
             _copy_slice!(M, Ps, _third(Ps, x))
-            mul!(Z, M, rws.FCo[σ])
+            mul!(Z, M, rws.v.FCo[σ])
             mul!(M, Z, transpose(Co))
             xx = _third(Ws, x)
             for (j, jj) in zip(1:n, axes(Ws, 2)), (i, ii) in zip(1:n, axes(Ws, 1))

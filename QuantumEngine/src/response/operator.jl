@@ -50,7 +50,7 @@ function ResponseOperator(
         isnothing(xc) || close(xc)
         rethrow()
     end
-    return ResponseOperator{T, N, typeof(rws)}(rws, reduce(vcat, map(vec, rws.Δε)))
+    return ResponseOperator{T, N, typeof(rws)}(rws, reduce(vcat, map(vec, rws.v.Δε)))
 end
 
 """
@@ -150,13 +150,13 @@ every column of `V`. All matrices are one-based, `m × k`, and share no memory. 
 function SCF.products!(AV::AbstractMatrix, op::ResponseOperator{T}, V::AbstractMatrix) where {T}
     _check_products(op, V, AV)
     rws = op.rws
-    for c0 in 0:rws.nrhs:(size(V, 2) - 1)
-        nd = min(rws.nrhs, size(V, 2) - c0)
-        x, y = _leading(_unpack!(rws.p, V, c0, nd), nd), _leading(rws.Ap, nd)
+    for c0 in 0:rws.v.nrhs:(size(V, 2) - 1)
+        nd = min(rws.v.nrhs, size(V, 2) - c0)
+        x, y = _leading(_unpack!(rws.v.p, V, c0, nd), nd), _leading(rws.v.Ap, nd)
         orbital_sum_product!(y, rws, x)
-        _pack!(AV, rws.Ap, c0, nd, zero(T), T(0.5))
+        _pack!(AV, rws.v.Ap, c0, nd, zero(T), T(0.5))
         orbital_difference_product!(y, rws, x)
-        _pack!(AV, rws.Ap, c0, nd, one(T), T(0.5))
+        _pack!(AV, rws.v.Ap, c0, nd, one(T), T(0.5))
     end
     return AV
 end
@@ -164,13 +164,13 @@ function SCF.products!(ApB::AbstractMatrix, AmB::AbstractMatrix, op::ResponseOpe
     _check_products(op, V, ApB)
     _check_products(op, V, AmB)
     rws = op.rws
-    for c0 in 0:rws.nrhs:(size(V, 2) - 1)
-        nd = min(rws.nrhs, size(V, 2) - c0)
-        x, y = _leading(_unpack!(rws.p, V, c0, nd), nd), _leading(rws.Ap, nd)
+    for c0 in 0:rws.v.nrhs:(size(V, 2) - 1)
+        nd = min(rws.v.nrhs, size(V, 2) - c0)
+        x, y = _leading(_unpack!(rws.v.p, V, c0, nd), nd), _leading(rws.v.Ap, nd)
         orbital_sum_product!(y, rws, x)
-        _pack!(ApB, rws.Ap, c0, nd, zero(T), one(T))
+        _pack!(ApB, rws.v.Ap, c0, nd, zero(T), one(T))
         orbital_difference_product!(y, rws, x)
-        _pack!(AmB, rws.Ap, c0, nd, zero(T), one(T))
+        _pack!(AmB, rws.v.Ap, c0, nd, zero(T), one(T))
     end
     return ApB, AmB
 end

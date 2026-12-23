@@ -50,8 +50,8 @@ function field_second_order(
     n = size(scf.fock[1], 1)
     g = N == 1 ? T(2) : one(T)
     # The orbitals of each spin, occupied before virtual, and the first-order Fock matrices between them.
-    C = ntuple(σ -> [rws.Co[σ] rws.Cv[σ]], Val(N))
-    no = ntuple(σ -> size(rws.Co[σ], 2), Val(N))
+    C = ntuple(σ -> [rws.v.Co[σ] rws.v.Cv[σ]], Val(N))
+    no = ntuple(σ -> size(rws.v.Co[σ], 2), Val(N))
     F1 = ntuple(σ -> ntuple(i -> transpose(C[σ]) * fr.F[σ][:, :, i] * C[σ], Val(3)), Val(N))
     stack() = ntuple(_ -> zeros(T, n, n, 6), Val(N))
     P2, G, W2 = stack(), stack(), stack()
@@ -65,7 +65,7 @@ function field_second_order(
     Q = ntuple(σ -> zeros(T, size(fr.U[σ], 1), no[σ], 6), Val(N))
     for σ in 1:N, k in 1:6
         i, j = FIELD_PAIRS[k]
-        Q[σ][:, :, k] = -(transpose(rws.Cv[σ]) * G[σ][:, :, k] * rws.Co[σ])
+        Q[σ][:, :, k] = -(transpose(rws.v.Cv[σ]) * G[σ][:, :, k] * rws.v.Co[σ])
         _subtract_commutator!(view(Q[σ], :, :, k), F1[σ][i], fr.U[σ][:, :, j], no[σ])
         _subtract_commutator!(view(Q[σ], :, :, k), F1[σ][j], fr.U[σ][:, :, i], no[σ])
     end

@@ -507,7 +507,7 @@ function response_run(::Type{T}, water) where {T}
             for limit in (2^30, 0)
                 lim = iszero(limit) ? 5 * nx * n * n * sizeof(T) + 6 * N * n * n * sizeof(T) : limit
                 rws = SCFm.ResponseWorkspace(r, st.builder; nrhs = nx, memory_limit_bytes = lim, xc)
-                vo = ntuple(σ -> zeros(T, size(rws.Cv[σ], 2), size(rws.Co[σ], 2), nx), N)
+                vo = ntuple(σ -> zeros(T, size(rws.v.Cv[σ], 2), size(rws.v.Co[σ], 2), nx), N)
                 Sx = sym(nx)
                 Fx = ntuple(_ -> sym(nx), N)
                 Q, Uo = map(copy, vo), map(copy, vo)

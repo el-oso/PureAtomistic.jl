@@ -3070,8 +3070,8 @@ expect = "response: against the formulas"
 [[mutation]]
 name = "response-rhs-occupied-density-dropped"
 file = "src/scf/response.jl"
-find = "mul!(view(rws.D, :, :, _slot(σ, k, nd)), rws.Y[σ], transpose(Co), -g, zero(T))"
-replace = "mul!(view(rws.D, :, :, _slot(σ, k, nd)), rws.Y[σ], transpose(Co), zero(T), zero(T))"
+find = "mul!(view(rws.v.D, :, :, _slot(σ, k, nd)), rws.v.Y[σ], transpose(Co), -g, zero(T))"
+replace = "mul!(view(rws.v.D, :, :, _slot(σ, k, nd)), rws.v.Y[σ], transpose(Co), zero(T), zero(T))"
 expect = "response: against the formulas"
 
 [[mutation]]
@@ -3084,8 +3084,8 @@ expect = "response: against the formulas"
 [[mutation]]
 name = "response-density-occupied-block-doubled"
 file = "src/scf/response.jl"
-find = "mul!(Y, Co, rws.Soo[σ], -T(0.5), one(T))"
-replace = "mul!(Y, Co, rws.Soo[σ], -one(T), one(T))"
+find = "mul!(Y, Co, rws.v.Soo[σ], -T(0.5), one(T))"
+replace = "mul!(Y, Co, rws.v.Soo[σ], -one(T), one(T))"
 expect = "response: against the formulas"
 
 [[mutation]]
@@ -3105,15 +3105,15 @@ expect = "response: against the formulas"
 [[mutation]]
 name = "response-xc-kernel-dropped"
 file = "src/scf/response.jl"
-find = "    _response_xc!(rws, rws.xc, nd)\n"
+find = "    _response_xc!(v, rws.xc, nd)\n"
 replace = "\n"
 expect = "response: rks lda"
 
 [[mutation]]
 name = "response-xc-spin-densities-swapped"
 file = "src/scf/response.jl"
-find = "xc, rws.P[1], rws.P[N],"
-replace = "xc, rws.P[N], rws.P[1],"
+find = "xc, v.P[1], v.P[N],"
+replace = "xc, v.P[N], v.P[1],"
 expect = "response: rks lda"
 
 [[mutation]]
@@ -3859,15 +3859,15 @@ expect = "xc kernel contract: triplet and kept kernel"
 [[mutation]]
 name = "dh-gradient-potential-term-dropped"
 file = "src/correlation/mp2_gradient.jl"
-find = "isempty(ws.Gxc) || _add_scaled!(G, one(T), ws.Gxc)"
-replace = "isempty(ws.Gxc) || _add_scaled!(G, zero(T), ws.Gxc)"
+find = "isempty(v.Gxc) || _add_scaled!(G, one(T), v.Gxc)"
+replace = "isempty(v.Gxc) || _add_scaled!(G, zero(T), v.Gxc)"
 expect = "dh gradient: no symmetry"
 
 [[mutation]]
 name = "dh-density-spin-factors-exchanged"
 file = "src/correlation/mp2_density.jl"
-find = "ct = (T(c[1]), T(c[2]))"
-replace = "ct = (T(c[2]), T(c[1]))"
+find = "_unrelaxed_step!(v, scf, (T(c[1]), T(c[2])))"
+replace = "_unrelaxed_step!(v, scf, (T(c[2]), T(c[1])))"
 expect = "dh gradient: dsd"
 
 [[mutation]]
@@ -4048,6 +4048,6 @@ expect = "raman: errors"
 [[mutation]]
 name = "response-small-right-hand-side-above-tolerance"
 file = "src/scf/response.jl"
-find = "cut = min(16 * size(rws.M, 1) * eps(T), T(tol))"
-replace = "cut = 16 * size(rws.M, 1) * eps(T)"
+find = "cut = min(16 * size(v.M, 1) * eps(T), T(tol))"
+replace = "cut = 16 * size(v.M, 1) * eps(T)"
 expect = "response: small right-hand sides"

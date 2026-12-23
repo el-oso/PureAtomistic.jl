@@ -110,11 +110,11 @@
             Wvo = Cv * (ΔU .* r.mo_energies[1][1:no]') * Co'
             d.P[1] .+= ΔP
             d.W[1] .+= 2 .* Co * (Co' * V[1][:, :, 1] * Co) * Co' .+ Wvo .+ Wvo'
-            xc_potential_gradient!(fill!(ws.Gxc, 0), xc, r.density[1], d.P[1])
+            xc_potential_gradient!(fill!(ws.v.Gxc, 0), xc, r.density[1], d.P[1])
             return nothing
         end
         if what === :rhs
-            P = copy(ws.Pmo[1])
+            P = copy(ws.v.Pmo[1])
             P[1:no, (no + 1):end] .= 0
             P[(no + 1):end, 1:no] .= 0
             rhs = (reshape(2 .* Cv' * kernel(C * P * C') * Co, :, no, 1),)
@@ -122,15 +122,15 @@
             solve_response!(U, ws.rws, rhs; tol = 1.0e-11)
             respond!(U[1][:, :, 1])
         elseif what === :response
-            weights, rhs, U = copy(grid.weights), map(copy, ws.rhs), map(zero, ws.U)
+            weights, rhs, U = copy(grid.weights), map(copy, ws.v.rhs), map(zero, ws.v.U)
             fill!(grid.weights, 0)
             solve_response!(U, ws.rws, rhs; tol = 1.0e-11)
             copyto!(grid.weights, weights)
-            respond!(U[1][:, :, 1] - ws.U[1][:, :, 1])
+            respond!(U[1][:, :, 1] - ws.v.U[1][:, :, 1])
         elseif what === :weighted
             d.W[1] .-= 2 .* Co * (Co' * kernel(d.P[1]) * Co) * Co'
         elseif what === :potential
-            fill!(ws.Gxc, 0)
+            fill!(ws.v.Gxc, 0)
         end
         gws = GradientWorkspace(mol, bs, st.builder; pt2_elsewhere = true)
         res = mp2_gradient!(GradientResult{Float64}(length(mol.atoms)), ws, gws, r)
@@ -162,7 +162,7 @@ end
     for (mol, spec) in ((Fixtures.water(), resolve_functional(Val(:b2plyp))), (oh, DHFD.continuous_dsd())), f in 0:1
         _, ws = DHFD.relaxed(mol, "sto-3g", spec, f)
         D = dipole(build_basis(mol, "sto-3g"))[3]
-        d = sum(P -> dot(P, D), ws.density.P)
+        d = sum(P -> dot(P, D), ws.v.density.P)
         h = 2.0e-3
         E(s) = DHFD.field_energy(mol, "sto-3g", spec, f, (0.0, 0.0, s))
         diff(s) = (E(s) - E(-s)) / 2s
@@ -181,7 +181,7 @@ end
     for mol in (Fixtures.h3o_plus(), Fixtures.nh3_cation())
         r, ws = DHFD.relaxed(mol, "sto-3g", spec, 1)
         r0, ws0 = MP2FD.relaxed(mol, "sto-3g", 1)
-        d, d0 = ws.density, ws0.density
+        d, d0 = ws.v.density, ws0.v.density
         dP = maximum(maximum(abs, a - b) for (a, b) in zip(d.P, d0.P))
         dW = maximum(maximum(abs, a - b) for (a, b) in zip(d.W, d0.W))
         println("dh density, Hartree–Fock limit: ΔE $(d.E - d0.E), max |ΔP| $(dP), max |ΔW| $(dW)")

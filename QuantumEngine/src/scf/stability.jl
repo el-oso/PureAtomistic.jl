@@ -288,20 +288,20 @@ function _store_product!(Hκ::AbstractVector, ws::StabilityWorkspace{T, N}, κ::
 end
 
 # A `ResponseWorkspace` takes the rotations as `n_v × n_o` slices of `p` and gives the responses in `Ap`.
-_response_slots(rws::ResponseWorkspace) = rws.nrhs
+_response_slots(rws::ResponseWorkspace) = rws.v.nrhs
 function _load_response!(rws::ResponseWorkspace{T, N}, κ::NTuple{N, Matrix{T}}, k::Int) where {T, N}
     for σ in 1:N
-        p, K = rws.p[σ], κ[σ]
+        p, K = rws.v.p[σ], κ[σ]
         for i in axes(K, 1), a in axes(K, 2)
             p[a, i, k] = K[i, a]
         end
     end
     return nothing
 end
-_response_products!(rws::ResponseWorkspace, ::StabilityWorkspace, nd::Int) = _orbital_product!(rws.Ap, rws, rws.p, 1:nd, nd)
+_response_products!(rws::ResponseWorkspace, ::StabilityWorkspace, nd::Int) = _orbital_product!(rws.v.Ap, rws, rws.v.p, 1:nd, nd)
 function _read_response!(H::NTuple{N, Matrix{T}}, rws::ResponseWorkspace{T, N}, s::T, k::Int) where {T, N}
     for σ in 1:N
-        A, h = rws.Ap[σ], H[σ]
+        A, h = rws.v.Ap[σ], H[σ]
         for a in axes(h, 2), i in axes(h, 1)
             h[i, a] = s * A[a, i, k]
         end

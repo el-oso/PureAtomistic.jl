@@ -197,7 +197,7 @@ end
         close(st)
         change(ws, scf)
         gws = GradientWorkspace(mol, bs, st.builder; memory_limit_bytes = limits[2])
-        blocked && (length(ws.nuclear.blocks) > 1 && length(gws.two.ri.blocks) > 1 || error("the workspaces hold every auxiliary function at once"))
+        blocked && (length(ws.v.nuclear.blocks) > 1 && length(gws.two.ri.blocks) > 1 || error("the workspaces hold every auxiliary function at once"))
         res = mp2_gradient!(GradientResult{Float64}(length(mol.atoms)), ws, gws, scf)
         close(gws)
         return scf.energy + d.E, res.total
@@ -243,7 +243,7 @@ end
         )
         _, ws = relaxed(mol, basis, f)
         D = dipole(build_basis(mol, basis))[k]
-        d = sum(P -> dot(P, D), ws.density.P)
+        d = sum(P -> dot(P, D), ws.v.density.P)
         h = 2.0e-3
         E(s) = field_energy(mol, basis, f, s .* (1:3 .== k))
         diff(s) = (E(s) - E(-s)) / 2s
@@ -259,13 +259,13 @@ end
     using LinearAlgebra: tr
     for (mol, h) in ((Fixtures.water(), 2), (Fixtures.oh_radical(), 1), (Fixtures.h3o_plus(), 2), (Fixtures.nh3_cation(), 1))
         scf, ws = relaxed(mol, "sto-3g", 1)
-        d = ws.density
+        d = ws.v.density
         for σ in eachindex(d.P)
             C, ε = scf.mo_coefficients[σ], scf.mo_energies[σ]
-            no = size(ws.Lo[σ], 2)
-            Gvo = C[:, (no + 1):end]' * ws.V[σ][:, :, 1] * C[:, 1:no]
-            P, W = ws.Pmo[σ][(no + 1):end, 1:no], ws.Wmo[σ][(no + 1):end, 1:no]
-            other = P .* (ε[(no + 1):end] .+ ε[1:no]') ./ 2 .+ h .* (ws.Lv[σ] .+ ws.Lo[σ] .+ Gvo) ./ 2
+            no = size(ws.v.Lo[σ], 2)
+            Gvo = C[:, (no + 1):end]' * ws.v.V[σ][:, :, 1] * C[:, 1:no]
+            P, W = ws.v.Pmo[σ][(no + 1):end, 1:no], ws.v.Wmo[σ][(no + 1):end, 1:no]
+            other = P .* (ε[(no + 1):end] .+ ε[1:no]') ./ 2 .+ h .* (ws.v.Lv[σ] .+ ws.v.Lo[σ] .+ Gvo) ./ 2
             # Class (c): the response is solved to 1e-11 relative; measured 2.7e-14.
             @test maximum(abs, other - W) < 1.0e-12
             @test iszero(maximum(abs, d.P[σ] - d.P[σ]')) && iszero(maximum(abs, d.W[σ] - d.W[σ]'))
@@ -285,9 +285,9 @@ end
         u = MP2GradientWorkspace(scf, st.builder, RIContext(bs, build_basis(mol, "def2-universal-jkfit")), mol; frozen = FrozenCore(1))
         mp2_relaxed_density!(u, scf; c = (1.2, 1 / 3), response_tol = 1.0e-11)
         # Class (c): two SCF runs with the commutator at 1e-10; measured 1.4e-13, 1.4e-12 and 7.9e-13.
-        @test abs(r.density.E - u.density.E) < 1.0e-11
-        @test maximum(abs, r.density.P[1] - sum(u.density.P)) < 1.0e-10
-        @test maximum(abs, r.density.W[1] - sum(u.density.W)) < 1.0e-10
+        @test abs(r.v.density.E - u.v.density.E) < 1.0e-11
+        @test maximum(abs, r.v.density.P[1] - sum(u.v.density.P)) < 1.0e-10
+        @test maximum(abs, r.v.density.W[1] - sum(u.v.density.W)) < 1.0e-10
     end
 end
 
@@ -323,11 +323,11 @@ end
     R, bound = fd_gradient(FDHessian.fd_reference, energy, mol, [3])
     @test abs(G[3] - R[1]) < bound[1]
     function without_block(ws, scf)
-        Pmo = zero(ws.Pmo[1])
-        Pmo[1:1, 2:5] = ws.Pmo[1][1:1, 2:5]
-        Pmo[2:5, 1:1] = ws.Pmo[1][2:5, 1:1]
+        Pmo = zero(ws.v.Pmo[1])
+        Pmo[1:1, 2:5] = ws.v.Pmo[1][1:1, 2:5]
+        Pmo[2:5, 1:1] = ws.v.Pmo[1][2:5, 1:1]
         C = scf.mo_coefficients[1]
-        ws.density.P[1] .-= C * Pmo * C'
+        ws.v.density.P[1] .-= C * Pmo * C'
         return nothing
     end
     _, G0 = scaled(mol, "sto-3g", 1; change = without_block)

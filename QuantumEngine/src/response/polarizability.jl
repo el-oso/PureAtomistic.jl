@@ -51,9 +51,9 @@ end
 # The response to the field on the workspace `rws` with room for three right-hand sides.
 function _field_response(rws::ResponseWorkspace{T, N}, D::NTuple{3, Matrix{T}}, tol::Real, maxiter::Int) where {T, N}
     n = size(D[1], 1)
-    Q = ntuple(σ -> zeros(T, size(rws.Cv[σ], 2), size(rws.Co[σ], 2), 3), Val(N))
+    Q = ntuple(σ -> zeros(T, size(rws.v.Cv[σ], 2), size(rws.v.Co[σ], 2), 3), Val(N))
     for σ in 1:N, i in 1:3
-        Q[σ][:, :, i] = .-(transpose(rws.Cv[σ]) * D[i] * rws.Co[σ])
+        Q[σ][:, :, i] = .-(transpose(rws.v.Cv[σ]) * D[i] * rws.v.Co[σ])
     end
     U, P, F = map(zero, Q), ntuple(_ -> zeros(T, n, n, 3), Val(N)), ntuple(_ -> zeros(T, n, n, 3), Val(N))
     iterations, residual = solve_response!(U, rws, Q; tol, maxiter)
