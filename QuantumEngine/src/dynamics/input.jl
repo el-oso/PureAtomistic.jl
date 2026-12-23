@@ -19,7 +19,7 @@ input's `max_iterations`, but at least 100. The inputs the gradient does not dif
 `NotImplemented` before any SCF, as for [`gradient_from_input`](@ref
 QuantumEngine.Gradients.gradient_from_input). The run mode of the input is not read.
 
-The log, one line per step, goes to the file named by the input's `output` setting or `output`
+The log, one line per step and then the potential energy of the last frame, goes to the file named by the input's `output` setting or `output`
 (`<input>.log` by default). The extended XYZ frames go to the input's `trajectory_file`, or to the log's name
 with the extension `.xyz`, and the table to the name of that file with the extension `.csv`.
 
@@ -37,18 +37,20 @@ function md_from_input(
         inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
-    options, logfile, spectrum = _run_settings(path, inp, output)
+    options, logfile, files = _run_settings(path, inp, output)
     mol = Input.molecule(inp)
-    result = _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0, MD_MIN_ITERATIONS) do make
+    return _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0, MD_MIN_ITERATIONS) do make
         with_run_log(logfile; echo) do log
-            run_md(make(), mol; options, logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)))
+            logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+            result = run_md(make(), mol; options, logger)
+            _write_spectrum(last(files), result.frames, masses(mol))
+            log_final_results(logger, last(result.frames).energy / HARTREE_TO_EV, files, Int(nworkers))
+            return result
         end
     end
-    _write_spectrum(spectrum, result.frames, masses(mol))
-    return result
 end
 
-# The options of the run of `inp`, read from `path`, and the names of its log and its spectrum.
+# The options of the run of `inp`, read from `path`, the name of its log and those of its other files: the frames, their table and the spectrum.
 function _run_settings(path::AbstractString, inp::Input.InputFile, output::Union{Nothing, AbstractString})
     md = inp.md
     logfile = log_path(path, isnothing(output) ? inp.output : String(output))
@@ -58,9 +60,9 @@ function _run_settings(path::AbstractString, inp::Input.InputFile, output::Union
         dt_fs = md.time_step, nsteps = md.max_steps, temperature_K = inp.temperature, md.thermostat, tau_fs = md.thermostat_tau,
         nhc_length = md.thermostat_chain_length, md.remove_drift, seed = md.md_seed, trajectory_path = trajectory,
     )
-    spectrum = base * ".vdos.csv"
-    check_outputs(path, (logfile, trajectory, output_base(trajectory) * ".csv", spectrum))
-    return options, logfile, spectrum
+    files = [trajectory, output_base(trajectory) * ".csv", base * ".vdos.csv"]
+    check_outputs(path, (logfile, files[1], files[2], files[3]))
+    return options, logfile, files
 end
 
 # The spectrum of the velocities of `frames` in `file`, without rows for fewer than 3 frames or atoms at rest.

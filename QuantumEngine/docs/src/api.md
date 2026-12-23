@@ -311,6 +311,8 @@ QuantumEngine.IO.log_warning
 QuantumEngine.IO.log_error
 QuantumEngine.IO.print_atom_table
 QuantumEngine.IO.print_total_energy
+QuantumEngine.IO.log_final_results
+QuantumEngine.IO.log_run_end
 QuantumEngine.IO.report_optimization_step
 QuantumEngine.IO.log_path
 QuantumEngine.IO.output_base

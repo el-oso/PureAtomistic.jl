@@ -13,11 +13,12 @@
 "src/analysis/hirshfeld.jl" = ["analysis_hirshfeld_tests.jl"]
 "src/analysis/igmh.jl" = ["analysis_igmh_tests.jl"]
 "src/analysis/export.jl" = ["analysis_export_tests.jl"]
-"src/analysis/input.jl" = ["analysis_input_tests.jl"]
+"src/analysis/input.jl" = ["analysis_input_tests.jl", "analysis_export_tests.jl"]
 "src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
 "src/analysis/report.jl" = ["analysis_report_tests.jl"]
 "src/analysis/topology.jl" = ["analysis_topology_tests.jl"]
+"src/cli/run.jl" = ["cli_tests.jl"]
 "src/basis/build.jl" = ["basis_build_tests.jl"]
 "src/basis/geometry.jl" = ["basis_geometry_tests.jl"]
 "src/basis/types.jl" = ["basis_geometry_tests.jl"]
@@ -2918,9 +2919,23 @@ expect = "analysis input: errors"
 [[mutation]]
 name = "analysis-input-correlated"
 file = "src/analysis/input.jl"
-find = "SCF._is_correlated(inp) &&"
-replace = "inp.use_f12 &&"
+find = "SCF._is_correlated(inp) &&\n            throw("
+replace = "inp.use_f12 &&\n            throw("
 expect = "analysis input: errors"
+
+[[mutation]]
+name = "analysis-input-reference-line"
+file = "src/analysis/input.jl"
+find = "SCF._is_correlated(inp) &&\n            log_print("
+replace = "!SCF._is_correlated(inp) &&\n            log_print("
+expect = "single point: final tables"
+
+[[mutation]]
+name = "cli-export-start-geometry"
+file = "src/cli/run.jl"
+find = "(d.atoms = atoms; nothing)"
+replace = "nothing"
+expect = "cli: run modes"
 
 [[mutation]]
 name = "cube-double-line-break"

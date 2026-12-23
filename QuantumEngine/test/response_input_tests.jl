@@ -83,6 +83,8 @@ end
         log = read(joinpath(dir, "h2.log"), String)
         @test occursin("Molecular Orbitals: 1 Occ, 3 Virt (3 Canonical Pairs) | 2 Excited States", log)
         @test count("Ground State Energy:", log) == 1 && count("ELECTRONIC EXCITATION & CIRCULAR DICHROISM", log) == 2 && occursin("Triplet states:", log)
+        @test abs(parse(Float64, match(r"^  Total Energy: +(\S+) Hartree$"m, log)[1]) - r.energy) <= 1.0e-10
+        @test endswith(log, "  Worker threads: 1\n" * join("✓ Wrote $(joinpath(dir, "h2.$name.csv"))\n" for name in ("uv_peaks", "uv_curve", "ecd_peaks", "ecd_curve")))
         peaks = readlines(joinpath(dir, "h2.uv_peaks.csv"))
         @test length(peaks) == 3
         @test parse(Float64, split(peaks[2], ',')[2]) ≈ r.oscillator_strengths[1] atol = 5.0e-9
@@ -144,6 +146,7 @@ end
         rows = split.(readlines(joinpath(dir, "x.sf_states.csv"))[2:end], ',')
         @test length(rows) == length(r.spin_squares) == 4
         @test parse(Float64, rows[1][2]) ≈ r.excitation_energies[1] * HARTREE_TO_EV atol = 5.0e-7
+        @test endswith(read(joinpath(dir, "x.log"), String), "✓ Wrote $(joinpath(dir, "x.sf_states.csv"))\n")
         # The four determinants of one α and one β electron give three singlets and a triplet.
         @test sort([parse(Float64, row[4]) for row in rows]) ≈ [0, 0, 0, 2] atol = 1.0e-4
         # Stretched H2 has singlets by the full response and, at its triplet instability, no triplets.
@@ -234,6 +237,8 @@ end
         log = read(joinpath(dir, "h2.log"), String)
         @test all(t -> occursin(t, log), ("VIBRATIONAL FREQUENCIES", "INFRARED (IR)", "RAMAN SCATTERING", "STATIC POLARIZABILITY", "Photoelectron Spectrum", "ELECTRONIC EXCITATION"))
         @test occursin("Vibrational circular dichroism and Raman optical activity are not computed (roadmap step 24).", log)
+        @test abs(parse(Float64, match(r"^  Total Energy: +(\S+) Hartree$"m, log)[1]) - s.energy) <= 1.0e-10
+        @test occursin("\n  Worker threads: 1\n✓ Wrote ", log) && sort(filter(startswith("✓ Wrote "), split(log, '\n'))) == ["✓ Wrote $(joinpath(dir, name))" for name in files]
         foreach(n -> rm(joinpath(dir, n)), [files; "h2.log"])
         for (from, to, err) in (
                 ("run_mode spectroscopy", "run_mode spectroscopy\ncompute_soc true", "spin-orbit couplings of compute_soc are not built"),

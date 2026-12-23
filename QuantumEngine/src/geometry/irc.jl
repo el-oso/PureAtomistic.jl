@@ -110,7 +110,7 @@ end
 """
     irc(evaluator, hessian_evaluator, ts::Molecule; rule = :quadratic, step = 0.10, max_points = 30,
         direction = :both, hessian = :exact, hessian_every = 10, grad_tol = 5.0e-4,
-        branch_evaluator = nothing, energy_tol = 1.0e-6) -> IRCResult
+        branch_evaluator = nothing, energy_tol = 1.0e-6, logger = Logger(devnull, devnull)) -> IRCResult
 
 The intrinsic reaction coordinate from the transition state `ts`: the steepest-descent path in
 mass-weighted Cartesian coordinates (masses `atom.mass`, amu), driven by `evaluator(mol) -> (E, G)` with `G`
@@ -163,7 +163,8 @@ decide the index reliably; `eigenvalues` of the result lets the caller see them.
 The path stores `3 × natom` positions, an energy, a gradient norm and a coordinate per point: `8 (3 natom + 3)`
 bytes in `Float64`, at most `2 max_points + 1` points; the quadratic rule holds two more `3 natom × 3 natom`
 Hessians and a second reduction workspace. An error raised by an evaluator stops the run
-as an [`OptimizationStepError`](@ref) naming the point.
+as an [`OptimizationStepError`](@ref) naming the point. `logger` gets one line per point of the path but the transition state: its branch, its
+number on the branch, the coordinate `s` and the energy (Ha).
 
 Throws an `ArgumentError` for a `rule`, `direction` or `hessian` that is not one of the above, for `step`, `grad_tol`, `energy_tol` that are
 not positive and finite, for `max_points < 1`, for a `hessian_every < 0`, for a mass that is not positive, and for a start that fails the index test.
@@ -171,7 +172,7 @@ not positive and finite, for `max_points < 1`, for a `hessian_every < 0`, for a 
 function irc(
         evaluator::E, hessian_evaluator::HE, ts::Molecule{T}; rule::Symbol = :quadratic, step::Real = 0.1,
         max_points::Integer = 30, direction::Symbol = :both, hessian::Symbol = :exact, hessian_every::Integer = 10, grad_tol::Real = 5.0e-4,
-        branch_evaluator::BE = nothing, energy_tol::Real = 1.0e-6,
+        branch_evaluator::BE = nothing, energy_tol::Real = 1.0e-6, logger::Logger = Logger(devnull, devnull),
     ) where {T <: AbstractFloat, E, HE, BE}
     rule in (:quadratic, :euler) ||
         throw(ArgumentError(@msg("geometry: rule must be :quadratic or :euler, got :$(rule)")))
@@ -290,6 +291,7 @@ function irc(
             push!(Es, Ek)
             push!(gnorms[branch], nq)
             push!(geometries[branch], copy(Xb))
+            log_print(logger, Normal, "IRC " * fmt_str(name, 8) * " " * fmt_int(k, 3) * ": s = " * fmt_fixed(ss[branch][k], 8, 4) * " E = " * fmt_fixed(Ek, 17, 10))
             if nq < tol
                 reasons[branch] = :gradient
                 break

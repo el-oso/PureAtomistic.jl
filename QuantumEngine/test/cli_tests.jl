@@ -1,12 +1,15 @@
 @testmodule CommandLine begin
     using QuantumEngine.CLI: run_command
+    # The line before the log of a run on standard output.
+    banner(file) = "quantum_engine $(pkgversion(parentmodule(run_command))): $file, $(Threads.nthreads()) threads\n"
     # The exit code of a command line with what it writes to standard output and standard error.
-    function command(args::String...)
+    command(args::String...) = captured(() -> run_command(collect(String, args)))
+    function captured(run)
         return mktempdir() do dir
             out, err = joinpath(dir, "out"), joinpath(dir, "err")
             code = open(out, "w") do o
                 open(err, "w") do e
-                    redirect_stdio(() -> run_command(collect(String, args)); stdout = o, stderr = e)
+                    redirect_stdio(run; stdout = o, stderr = e)
                 end
             end
             (code, read(out, String), read(err, String))
@@ -129,8 +132,9 @@ end
     @test startswith(usage(:version), "usage: quantum_engine version\n")
 end
 
-@testitem "cli: exit codes" tags = [:checks] begin
+@testitem "cli: exit codes" tags = [:checks] setup = [CommandLine] begin
     using QuantumEngine
+    using .CommandLine: captured
     using QuantumEngine.CLI: CLI, exit_code
     using QuantumEngine.Dynamics: MDStepError
     using QuantumEngine.Errors: JSONSyntaxError
@@ -155,10 +159,19 @@ end
         @test exit_code(e) == 1
         @test all(isempty, map(CLI._error_text, (e, MDStepError(5, e), OptimizationStepError(failure, e))))
     end
+    # A reaction path that ends at its largest number of points gives a warning and the code 0. Linear water is a saddle of its bend.
+    cd(mktempdir()) do
+        write("path.inp", "run irc\nirc_points 1\nirc_direction forward\nbasis sto-3g\nmethod hf\ngeometry angstrom\nO 0 0 0\nH 0 0 0.94\nH 0 0 -0.94\nend\n")
+        code, out, err = captured(() -> CLI._run_irc(parse_input("path.inp").input, "path.inp", 1, 512_000_000))
+        @test code == 0 && err == "warning: a branch of the path ends at its last point, not at a minimum\n"
+        @test out == read("path.log", String) && occursin(r"\nIRC forward    1: s =   0\.1000 E = +-7\d\.\d{10}\n", out)
+        @test endswith(out, "✓ Wrote path_irc_path.xyz\n✓ Wrote path_irc_profile.csv\n") && isfile("path_irc_path.xyz")
+    end
 end
 
 @testitem "cli: refusals" tags = [:checks] setup = [CommandLine] begin
-    using .CommandLine: command
+    using .CommandLine: banner, command
+    using QuantumEngine.CLI: usage
     cd(mktempdir()) do
         h2 = "basis sto-3g\nmethod hf\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
         foreach(m -> write("$m.inp", "run $m\n" * h2), ("nmr", "nbo", "bands", "dos"))
@@ -167,19 +180,21 @@ end
         write("bad.inp", "foo 1\n" * h2)
         write("wfx.inp", "export_wfx true\n" * h2)
         write("opt.inp", "run opt\nexport_molden true\n" * h2)
+        write("neb.inp", "run neb\nexport_molden true\n" * h2 * "product_geometry angstrom\nH 0 0 0\nH 0 0 0.8\nend\n")
         write("a.yaml", "")
         files = readdir()
         for (words, code, message) in [
                 (["gui"], 3, "not implemented (17-cli-build): the command `gui`"), (["plot"], 3, "not implemented"), (["h2.inp", "--kgrid", "2 2 2"], 3, "not implemented (15-planewaves): --kgrid"),
                 (["h2.inp", "--forward-hessian"], 3, "not implemented"), (["none.inp"], 1, "io: opening file \"none.inp\""), (["a.yaml"], 1, "input: a.yaml: YAML input"),
-                (["bad.inp"], 1, "input: bad.inp:1: "), (["run", "nmr.inp"], 3, "not implemented (24"), (["wfx.inp"], 3, "not implemented (17-cli-build): export_wfx"), (["md", "wfx.inp"], 3, "not implemented (17-cli-build): export_wfx"), (["opt.inp"], 3, "not implemented (17-cli-build): export_molden"), (["nbo.inp"], 3, "not implemented (13"), (["bands.inp"], 3, "not implemented (15"),
-                (["dos.inp"], 3, "not implemented (15"), (["spectroscopy.inp"], 1, "response: run_mode spectroscopy gives the singlets"), (["h2.inp", "--foo"], 1, "cli: unknown option --foo"), (String[], 1, "cli: no input file"),
+                (["bad.inp"], 1, "input: bad.inp:1: "), (["run", "nmr.inp"], 3, "not implemented (24"), (["wfx.inp"], 3, "not implemented (17-cli-build): export_wfx"), (["md", "wfx.inp"], 3, "not implemented (17-cli-build): export_wfx"), (["nbo.inp"], 3, "not implemented (13"), (["bands.inp"], 3, "not implemented (15"),
+                (["dos.inp"], 3, "not implemented (15"), (["spectroscopy.inp"], 1, "response: run_mode spectroscopy gives the singlets"), (["h2.inp", "--foo"], 1, "cli: unknown option --foo"),
+                (["neb.inp"], 3, "not implemented (17-cli-build): export_molden"), (["opt.inp", "-b", "none"], 1, "basis: "),
                 (["aimext", "h2.inp", "-o", "h2.txt"], 1, "cli: the report of `aimext`"), (["aimint", "h2.inp", "-o", ".int"], 1, "cli: the report of `aimint`"),
                 (["h2.inp", "--gpu"], 3, "not implemented (16-gpu)"), (["h2.inp", "-m", "ccsd-f12"], 3, "not implemented (22"), (["h2.inp", "-M", "nmr"], 3, "not implemented (24"),
             ]
             c, out, err = command(words...)
             @test c === Cint(code)
-            @test isempty(out) && startswith(err, message) && count('\n', err) == 1
+            @test (isempty(out) || out == banner(only(filter(endswith(".inp"), words)))) && startswith(err, message) && count('\n', err) == 1
         end
         # Nothing is written before a refusal.
         @test readdir() == files
@@ -188,33 +203,69 @@ end
     cd(mktempdir()) do
         write("bad.inp", "foo 1\nrun nmr\nbasis sto-3g\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n")
         c, out, err = command("bad.inp", "--lenient")
-        @test c == 3 && isempty(out) && occursin(r"^warning: input: bad.inp:1: .*foo.*\nnot implemented \(24"s, err)
+        @test c == 3 && out == banner("bad.inp") && occursin(r"^warning: input: bad.inp:1: .*foo.*\nnot implemented \(24"s, err)
         # An override checks the input again: the warning of the file for the atom index is written once, that for the new method is added.
         write("index.inp", "run nmr\nmultiplicity 3\nfragments 0;9\nbasis sto-3g\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n")
         c, out, err = command("index.inp", "--lenient", "-m", "rhf")
         @test c == 3 && count("`fragments`", err) == 1 && count("requests a restricted reference", err) == 1 && count("warning: ", err) == 2
     end
+    @test command() == (1, "", usage(:none))
     c, out, err = command("--version")
     @test (c, out, err) == (0, "quantum_engine $(pkgversion(QuantumEngine))\n", "")
     c, out, err = command("run", "-h")
     @test c == 0 && startswith(out, "usage: quantum_engine run") && isempty(err)
 end
 
-# Whole runs in this process: the function of the run mode is called, with its files beside the input and its log on standard output, and the exit codes 0 and 2.
+# Whole runs in this process: the function of the run mode is called, with its files beside the input and its log on standard output after one line, and the exit
+# codes 0 and 2.
 @testitem "cli: runs" tags = [:checks] setup = [CommandLine] begin
-    using .CommandLine: command
+    using .CommandLine: banner, command
+    using QuantumEngine.IO: read_molden
     h2(mode, settings = "") = "run $mode\nbasis sto-3g\nmethod hf\n$(settings)geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
     cd(mktempdir()) do
         write("sp.inp", h2("sp"))
         write("hard.inp", h2("sp", "max_iterations 1\n"))
-        @test command("run", "sp.inp", "--memory-limit", "100") == (0, read("sp.log", String), "")
+        @test command("run", "sp.inp", "--memory-limit", "100") == (0, banner("sp.inp") * read("sp.log", String), "")
         @test occursin("Total Energy", read("sp.log", String))
         c, out, err = command("hard.inp")
-        @test c == 2 && out == read("hard.log", String) && startswith(err, "scf: ")
-        @test command("sp.inp", "-M", "opt") == (0, read("sp.log", String), "")
+        @test c == 2 && out == banner("hard.inp") * read("hard.log", String) && startswith(err, "scf: ") && count('\n', err) == 1
+        c, out, err = command("hard.inp", "-v", "3")
+        @test c == 2 && occursin(r"^scf: .*\nbacktrace:\n\S+ at .*:\d+", err) && occursin("\nrun_command at ", err)
+        # No line but those of the level Low without verbosity.
+        @test command("sp.inp", "-v", "0") == (0, read("sp.log", String), "") && !occursin("Total Energy", read("sp.log", String))
+        last_lines(file, n) = last(readlines(file), n)
+        threads = "  Worker threads: $(Threads.nthreads())"
+        @test command("sp.inp", "-M", "opt") == (0, banner("sp.inp") * read("sp.log", String), "")
         @test startswith(read("sp.log", String), "[OPT] Step") && isfile("sp.xyz")
-        @test command("aimext", "sp.inp", "-r", "0.3", "-o", "report.ext") == (0, read("report.log", String), "")
+        @test startswith(last_lines("sp.log", 3)[1], "  Total Energy: ") && last_lines("sp.log", 2) == [threads, "✓ Wrote sp.xyz"]
+        @test command("sp.inp", "-M", "freq") == (0, banner("sp.inp") * read("sp.log", String), "")
+        @test occursin("THERMOCHEMI", read("sp.log", String)) && last_lines("sp.log", 1) == [threads]
+        @test command("aimext", "sp.inp", "-r", "0.3", "-o", "report.ext") == (0, banner("sp.inp") * read("report.log", String), "")
         @test isfile("report.ext") && !isfile("report.int")
+        # The exports of an optimization are those of its final geometry, and the single point that writes them continues the log.
+        write("opt.inp", h2("opt", "export_molden true\nexport_cube true\n"))
+        @test command("opt.inp") == (0, banner("opt.inp") * read("opt.log", String), "")
+        log = read("opt.log", String)
+        @test startswith(log, "[OPT] Step") && occursin("SINGLE POINT AT THE FINAL GEOMETRY", log)
+        @test last_lines("opt.log", 2) == ["✓ Wrote opt.cube", "✓ Wrote opt.molden"]
+        distance(atoms) = abs(atoms[1].position[3] - atoms[2].position[3])
+        frame = [parse(Float64, split(l)[4]) for l in last_lines("opt.xyz", 2)]
+        @test distance(open(read_molden, "opt.molden").atoms) / QuantumEngine.Units.ANGSTROM_TO_BOHR ≈ abs(frame[1] - frame[2]) atol = 1.0e-6
+        energies = [parse(Float64, m[1]) for m in eachmatch(r"  Total Energy:\s+(\S+) Hartree", log)]
+        @test length(energies) == 2
+        @test energies[1] ≈ energies[2] atol = 1.0e-8
+    end
+end
+
+# The oracle's example gives its stored energy, read from standard output by the extractor of the oracle's outputs.
+@testitem "cli: energy line" tags = [:checks] setup = [CommandLine, OracleHarness] begin
+    using .CommandLine: command
+    cd(mktempdir()) do
+        cp(joinpath(OracleHarness.ORACLE_DIR, "inputs", "examples", "h2.inp"), "h2.inp")
+        c, out, err = command("run", "h2.inp")
+        case = "h2_rhf_sto3g_1e10"
+        @test c == 0 && isempty(err)
+        @test OracleHarness.total_energy(out) ≈ OracleHarness.reference(case, "total_energy") atol = OracleHarness.tolerance(case, "total_energy")
     end
 end
 
@@ -224,10 +275,22 @@ end
     script = raw"""
     using QuantumEngine.CLI: CLI
     const CALLS = String[]
-    for f in (:oniom, :oniom_optimize, :optimize, :ts, :neb, :irc, :freq, :md, :tddft, :spectroscopy, :bsse)
+    for f in (:oniom, :oniom_optimize, :neb, :irc, :md, :bsse)
         @eval CLI $(Symbol(:_run_, f))(inp::InputFile, path::String, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string($(string(f)), " ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
     end
-    @eval CLI _run_point(inp::InputFile, path::String, lenient::Bool, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string(lenient ? "lenient " : "", "point ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
+    # The runs with a final geometry move the first atom, take no exports, and fail for a basis set of the name 3-21g.
+    for f in (:optimize, :ts, :freq, :tddft, :spectroscopy)
+        @eval CLI function $(Symbol(:_run_, f))(inp::InputFile, path::String, nworkers::Int, memory_limit_bytes::Int)
+            push!($CALLS, string($(string(f)), inp.export_molden || inp.export_cube ? " exports " : " ", inp.basis, " ", nworkers, " ", memory_limit_bytes))
+            X = [a.position[k] for k in 1:3, a in inp.atoms]
+            X[1, 1] = 7
+            return (inp.basis == "3-21g" ? 2 : 0, _moved_atoms(Input.molecule(inp), X))
+        end
+    end
+    @eval CLI function _run_point(inp::InputFile, path::String, append::Bool, lenient::Bool, nworkers::Int, memory_limit_bytes::Int)
+        push!($CALLS, string(append ? "final " : "", lenient ? "lenient " : "", "point ", inp.basis, " ", nworkers, " ", memory_limit_bytes, append ? " at $(inp.atoms[1].position[1]) molden $(inp.export_molden) cube $(inp.export_cube)" : ""))
+        return 0
+    end
     @eval CLI _run_reports(a::Arguments, inp::InputFile, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string(a.command, " ", _report_log(a, inp), " ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
     body(mode, more = "") = "run $mode\nbasis sto-3g\nmethod hf\n$(more)geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
     cd(mktempdir()) do
@@ -240,7 +303,13 @@ end
             write("$mode.inp", body(mode))
             calls("$mode.inp")
         end
-        foreach(w -> calls(w...), (("sp.inp", "--lenient"), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "-M", "opt", "-b", "3-21G"), ("none.inp",), ("--version",), ("--help",)))
+        for mode in ("opt", "ts", "freq", "optfreq", "tddft", "spectroscopy")
+            write("$mode-molden.inp", body(mode, "export_molden true\n"))
+            calls("$mode-molden.inp")
+        end
+        write("opt-cube.inp", body("opt", "export_cube true\n"))
+        foreach(w -> calls(w...), (("opt-cube.inp",), ("opt-molden.inp", "-b", "3-21g"), ("opt-molden.inp", "-b", "none")))
+        foreach(w -> calls(w...), (("sp.inp", "--lenient"), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "-M", "opt", "-b", "3-21G"), ("none.inp",), ("nmr.inp", "-v", "3"), ("--version",), ("--help",), ()))
     end
     """
     cmd = `$(Base.julia_cmd()) --threads=1 --startup-file=no --project=$(Base.active_project()) -e $script`
@@ -248,15 +317,22 @@ end
     out = withenv(() -> read(pipeline(cmd; stderr = err), String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     lines = split(out, '\n')
     run(f, limit = 512_000_000; basis = "sto-3g") = "$f $basis 1 $limit"
+    final(f, molden, cube) = run(f) * "," * run("final point") * " at 7.0 molden $molden cube $cube"
     for (words, call, code) in (
+            ("opt-molden.inp", final("optimize", true, false), 0), ("ts-molden.inp", final("ts", true, false), 0), ("freq-molden.inp", final("freq", true, false), 0),
+            ("optfreq-molden.inp", final("freq", true, false), 0), ("tddft-molden.inp", final("tddft", true, false), 0), ("spectroscopy-molden.inp", final("spectroscopy", true, false), 0),
+            ("opt-cube.inp", final("optimize", false, true), 0), ("opt-molden.inp -b 3-21g", run("optimize"; basis = "3-21g"), 2), ("opt-molden.inp -b none", "", 1), ("", "", 1),
             ("sp.inp", run("point"), 0), ("opt.inp", run("optimize"), 0), ("ts.inp", run("ts"), 0), ("neb.inp", run("neb"), 0), ("irc.inp", run("irc"), 0),
             ("freq.inp", run("freq"), 0), ("optfreq.inp", run("freq"), 0), ("md.inp", run("md"), 0), ("tddft.inp", run("tddft"), 0),
             ("spectroscopy.inp", run("spectroscopy"), 0), ("bsse.inp", run("bsse"), 0), ("qtaim.inp", run("aimqb qtaim.log"), 0), ("nmr.inp", "", 3), ("nbo.inp", "", 3),
             ("bands.inp", "", 3), ("dos.inp", "", 3), ("sp.inp --lenient", run("lenient point"), 0), ("md sp.inp", run("md"), 0), ("aimext sp.inp", run("aimext sp.log"), 0), ("aimint sp.inp -o r.int", run("aimint r.log"), 0), ("aimext sp.inp -o r.int", "", 1),
-            ("sp.inp --memory-limit 7", run("point", 7_000_000), 0), ("sp.inp -M opt -b 3-21G", run("optimize"; basis = "3-21g"), 0), ("none.inp", "", 1), ("--version", "", 0), ("--help", "", 0),
+            ("sp.inp --memory-limit 7", run("point", 7_000_000), 0), ("sp.inp -M opt -b 3-21G", run("optimize"; basis = "3-21g"), 2), ("none.inp", "", 1), ("--version", "", 0), ("--help", "", 0),
         )
         @test "$words => $call => $code" in lines
     end
+    @test "quantum_engine $(pkgversion(QuantumEngine)): sp.inp, 1 threads" in lines
     message = String(take!(err))
+    @test occursin("usage: quantum_engine [COMMAND]", message)
+    @test occursin(r"the run mode `nmr`\nbacktrace:\n_run_file at .*:\d+", message) && count("backtrace:", message) == 1
     @test occursin("not implemented (24 magnetic properties): the run mode `nmr`", message) && occursin("io: opening file \"none.inp\"", message)
 end

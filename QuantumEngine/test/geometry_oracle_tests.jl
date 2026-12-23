@@ -223,6 +223,14 @@ end
         @test occursin(r"^NEB Image E=-1\.\d{8}$", readlines(file)[2])
         @test Ef ≈ round.(res.energies; digits = 8) atol = 1.0e-12
         @test Xf ≈ res.images atol = 1.0e-12
+        # The log: the heading, one line for each step, the energy of the highest image and the name of the band file.
+        log = readlines(joinpath(dir, "h3_neb_sto3g.log"))
+        steps = [m for m in match.(r"^NEB step +(\d+): E_max = +(\S+) \|F\|_max = (\S+)$", log) if !isnothing(m)]
+        @test occursin("NUDGED ELASTIC BAND (NEB)", log[3]) && [parse(Int, m[1]) for m in steps] == 1:30
+        # The highest energy of the start band, which the oracle prints for its first step.
+        @test parse(Float64, steps[1][2]) ≈ -1.4562511569943606 atol = 1.0e-6
+        @test OracleHarness.total_energy(join(log, '\n')) ≈ maximum(res.energies) atol = 1.0e-12
+        @test last(log, 2) == ["  Worker threads: 1", "✓ Wrote $file"]
     end
 end
 

@@ -2,7 +2,7 @@
 
 """
     analysis_from_input(path; output = nothing, resolution = 0.15, margin = 4.5, what = (:qtaim,), partition = nothing,
-                        echo = false, lenient = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> (; summary, analysis, files)
+                        echo = false, append = false, lenient = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> (; summary, analysis, files)
 
 Run the self-consistent field calculation of the input file `path` ([`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input)) and
 analyze its density ([`analyze_density`](@ref) with `resolution` and `margin` in bohr). The run mode of the input is not read.
@@ -14,7 +14,7 @@ An input with `export_cube true` also gets the total density on 40³ points at a
 orbitals as a Molden file ([`molden_data`](@ref)), and one that names a `checkpoint` the converged result in that file
 ([`write_checkpoint`](@ref QuantumEngine.SCF.write_checkpoint)). With `load_checkpoint` the calculation starts from that file; `lenient` lets one that does not
 fit fall back to the input's guess, with a warning. For a method with a correlation energy the density, the orbitals and the tables of the final results are
-those of its reference, without the correlation.
+those of its reference, without the correlation, and the log says so.
 
 `partition` is `:near_grid` or `:grid_bader` ([`basins`](@ref)); by default it is that of the input's keyword `bader_method`, `near_grid`
 or `grid`, which is `near_grid` when the input does not give it.
@@ -34,13 +34,13 @@ too small for the free atom) and a `smearing`, since the localization index need
 correlation energy, whose density is not that of its orbitals.
 
 An input that is parsed already is given before its path, `analysis_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
-With `echo` the log also goes to standard output.
+With `echo` the log also goes to standard output, and with `append` it continues the log file, for a single point after another run.
 """
 analysis_from_input(path::AbstractString; kw...) = analysis_from_input(Input.parse_input(path).input, path; kw...)
 function analysis_from_input(
         inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, resolution::Real = 0.15, margin::Real = 4.5,
-        what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, echo::Bool = false, lenient::Bool = false, nworkers::Integer = 1,
-        memory_limit_bytes::Integer = 512_000_000,
+        what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, echo::Bool = false, append::Bool = false, lenient::Bool = false,
+        nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
     )
     nw, mem = Int(nworkers), Int(memory_limit_bytes)
     # A vector, so that the type of the callback below, which every stage of the calculation is compiled for, does not depend on `what`.
@@ -50,8 +50,9 @@ function analysis_from_input(
     name = String(SubString(base, something(findlast(is_path_separator, codeunits(base)), 0) + 1))
     analysis, files = DensityAnalysis{Float64, Float64, typeof(mol)}[], String[]
     tables = IOBuffer()
-    summary = with_run_log(logfile; echo) do log
+    summary = with_run_log(logfile; echo, append) do log
         logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+        append && log_heading(logger, "Single Point at the Final Geometry")
         s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem, lenient) do scf
             if !isempty(reports)
                 dispersion_energy = _dispersion_energy(_input_dispersion(inp, Float64), mol)
@@ -79,11 +80,11 @@ function analysis_from_input(
         end
         log_heading(logger, "Final Results")
         print_total_energy(logger, s.energy)
+        SCF._is_correlated(inp) &&
+            log_print(logger, Normal, "  The tables below, the Molden file and the checkpoint hold the orbitals of the reference, without the correlation.")
         log_print(logger, Normal, "")
         write(log, take!(tables))
-        for file in files
-            log_success(logger, "Wrote " * file)
-        end
+        log_run_end(logger, files, nw)
         return s
     end
     return (; summary, analysis, files)

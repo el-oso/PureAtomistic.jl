@@ -124,14 +124,15 @@ Every function that runs an input refuses, before it computes, the settings that
 - `ts_target_mode` and `ts_trust_radius` with a value other than their default;
 - `kpoints`, `kpath`, `dos_k_grid`, `dos_sigma`, `pw_cutoff` and `pbc` with a value other than their default in an input without a `cell`. An input with a `cell` is refused as a whole.
 
-`export_molden` and `export_cube` are refused by every function but `Analysis.analysis_from_input`. These settings are accepted and do nothing:
+`export_molden` and `export_cube` are refused by every function but `Analysis.analysis_from_input`, which the command line calls for them after some runs. These settings are accepted and do nothing:
 
 - `title`, which no output holds;
 - the settings of another run mode: those of `neb`, `irc`, `md` and `tddft`, `temperature` outside `freq`, `optfreq` and `md`, `pressure` and `symmetry_number` outside `freq` and `optfreq`,
-  `freeze_*` outside `opt`, `ts` and `optfreq` (`irc` refuses them), `product_geometry` outside `neb`, `fragments` outside `bsse`, `population` outside a single point and `qtaim`, `bader_method` outside `qtaim`;
+  `freeze_*` outside `opt`, `ts` and `optfreq` (`irc` refuses them), `product_geometry` outside `neb`, `fragments` outside `bsse`, `population` outside a single point and `qtaim` (the single point that the [command line](cli.md#Run-modes) adds to a run with exports reads it), `bader_method` outside `qtaim`;
 - `dmft_*`, `admm_basis` without the setting that switches the method on, and `aux_basis` without density fitting and in a method without a correlation energy;
-- `verbosity` in `opt`, `ts`, `neb`, `irc`, `freq` and `optfreq`;
-- `checkpoint` without `load_checkpoint` outside a single point and `qtaim`: no file is written.
+- `verbosity` in `opt`, `ts`, `freq` and `optfreq` for the lines of the steps and the tables; 0 leaves out the final energy and the names of the files;
+- `checkpoint` without `load_checkpoint` outside a single point and `qtaim`: no file is written. The [command line](cli.md#Run-modes) writes it with the exports of
+  an optimization, a transition-state search, frequencies and excited states.
 
 ## Deviations from the oracle
 

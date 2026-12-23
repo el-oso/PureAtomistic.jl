@@ -192,7 +192,7 @@ function _frequency_geometry(ev, inp::Input.InputFile, mol::Molecule{Float64}, l
     return _moved(mol, res.geometry)
 end
 
-function _frequency_run(ev, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool)
+function _frequency_run(ev, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool, nworkers::Int)
     _check_scf_hessian(ev, mol)
     optfreq = inp.run_mode === Input.OptFreq
     at = optfreq ? with_run_log(log -> _frequency_geometry(ev, inp, mol, log), logfile; echo) : mol
@@ -206,13 +206,14 @@ function _frequency_run(ev, inp::Input.InputFile, mol::Molecule{Float64}, logfil
         _write_thermo_conditions(io, th, inp.symmetry_number, at.multiplicity)
         write_thermo_report(io, th)
         write_ir_table(io, va, ir)
+        log_final_results(Logger(devnull, io; verbosity = verbosity_from_input(inp.verbosity)), hr.energy, String[], nworkers)
     end
-    return (; hessian = hr, analysis = va, thermo = th, ir)
+    return (; hessian = hr, analysis = va, thermo = th, ir, atoms = at.atoms)
 end
 
 """
     freq_from_input(path; output = nothing, echo = false, nworkers = 1, memory_limit_bytes = 512_000_000)
-        -> (; hessian, analysis, thermo, ir)
+        -> (; hessian, analysis, thermo, ir, atoms)
 
 The vibrational frequencies of the input file `path`, for the run modes `freq` and `optfreq`: the Hessian
 ([`hessian`](@ref)) of the method, basis set and SCF settings the input names, at the input geometry or,
@@ -223,7 +224,7 @@ standard atomic weights; the thermochemistry ([`thermochemistry`](@ref)) at the 
 `temperature`, `pressure` and `symmetry_number`; and the infrared intensities ([`ir_intensities`](@ref)).
 The SCF of the Hessian converges to `1e-10` of the energy, as the oracle's displaced SCFs do, whatever
 the input's `scf_convergence`. The result is a named tuple of the [`HessianResult`](@ref),
-[`VibrationalAnalysis`](@ref), [`Thermochemistry`](@ref) and the intensities in km/mol.
+[`VibrationalAnalysis`](@ref), [`Thermochemistry`](@ref), the intensities in km/mol and the `atoms` at the geometry of the Hessian.
 Hartree–Fock and Kohn–Sham methods run, with and without density fitting; an input of a double hybrid or MP2
 throws `NotImplemented`. The rigid motions of the molecule are projected out also when the input holds point charges, which fix it
 in place; `analyze(r.hessian, mol; project = false)` keeps them.
@@ -231,7 +232,7 @@ in place; `analyze(r.hessian, mol; project = false)` keeps them.
 The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): for
 `optfreq` the oracle's `[OPT]` line of each optimization step, then, for both modes, the tables of
 [`write_frequency_table`](@ref), the thermochemistry section of the oracle, [`write_thermo_report`](@ref)
-and [`write_ir_table`](@ref). A run whose log would overwrite the input file throws an `ArgumentError`
+and [`write_ir_table`](@ref), and last the energy at that geometry. A run whose log would overwrite the input file throws an `ArgumentError`
 before it starts.
 
 Throws an `ArgumentError` for another run mode, an `OptimizationFailed` when the optimization of `optfreq`
@@ -252,6 +253,6 @@ function freq_from_input(
     check_outputs(path, (logfile,))
     mol = Input.molecule(inp)
     return Geometry._with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0) do make
-        _frequency_run(make(), inp, mol, logfile, echo)
+        _frequency_run(make(), inp, mol, logfile, echo, Int(nworkers))
     end
 end

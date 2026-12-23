@@ -47,6 +47,7 @@ function bsse_from_input(
         _energy_line(logger, "  Raw Binding Energy:       ", res.raw, "Hartree")
         _energy_line(logger, "  Total BSSE Correction:    ", res.correction, "Hartree (" * fmt_fixed(res.correction * HARTREE_TO_KCAL, 1, 2) * " kcal/mol)")
         _energy_line(logger, "  Corrected Binding Energy: ", res.corrected, "Hartree")
+        log_run_end(logger, String[], Int(nworkers))
         return res
     end
 end
@@ -160,7 +161,9 @@ function oniom_from_input(
     return with_run_log(s.logfile; echo) do io
         logger = Logger(devnull, io; verbosity = verbosity_from_input(inp.verbosity))
         _log_partition(logger, s.spec, s.p, s.notes)
-        return _oniom_point(s.high, s.real, s.low, logger, Int(nworkers), Int(memory_limit_bytes))
+        res = _oniom_point(s.high, s.real, s.low, logger, Int(nworkers), Int(memory_limit_bytes))
+        log_run_end(logger, String[], Int(nworkers))
+        return res
     end
 end
 
@@ -191,12 +194,14 @@ function oniom_optimize_from_input(
     return with_run_log(s.logfile; echo) do io
         logger = Logger(devnull, io; verbosity = verbosity_from_input(inp.verbosity))
         _log_partition(logger, s.spec, s.p, s.notes)
-        return open(trajectory, "w") do traj
+        final = open(trajectory, "w") do traj
             res = optimize(ev, s.mol; optimizer, constraints, options, log = io, trajectory = traj, memory_limit_bytes = mem)
             # The last evaluation can be a step the optimizer refused, so the components are those of the evaluation with the final energy.
             _log_energies(logger, ev.energies[findlast(e -> isequal(_total(e), res.energy), ev.energies)::Int])
             return res
         end
+        log_run_end(logger, [trajectory], nw)
+        return final
     end
 end
 

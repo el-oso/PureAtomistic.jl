@@ -29,7 +29,7 @@ Newton-CG switch is on (`newton_below = 1e-2`).
 
 The log, one [`write_opt_line`](@ref QuantumEngine.Geometry.write_opt_line) per step, goes to the file named by the
 input's `output` setting or `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with
-the extension `.xyz`; the oracle writes no trajectory.
+the extension `.xyz`; the oracle writes no trajectory. The final energy and the name of the trajectory end the log.
 
 Throws an `ArgumentError` before the run for another run mode, for another `hessian` and when an output is the input file.
 
@@ -56,15 +56,17 @@ function ts_from_input(
         ev = make()
         hessian === :exact && _check_scf_hessian(ev, mol)
         with_run_log(logfile; echo) do log
-            open(trajectory, "w") do traj
+            res = open(trajectory, "w") do traj
                 saddle_point(ev, _exact_hessian_of(ev), mol; hessian, constraints, options = opts, log, trajectory = traj, memory_limit_bytes = mem)
             end
+            log_final_results(Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)), res.energy, [trajectory], Int(nworkers))
+            return res
         end
     end
 end
 
 """
-    irc_from_input(path; output = nothing, rule = :quadratic, hessian = :exact, nworkers = 1, memory_limit_bytes = 512_000_000)
+    irc_from_input(path; output = nothing, rule = :quadratic, hessian = :exact, echo = false, nworkers = 1, memory_limit_bytes = 512_000_000)
         -> IRCResult
 
 The intrinsic reaction coordinate ([`irc`](@ref QuantumEngine.Geometry.irc)) of the input file `path`, whose run mode is
@@ -72,37 +74,45 @@ The intrinsic reaction coordinate ([`irc`](@ref QuantumEngine.Geometry.irc)) of 
 `irc_direction` and its method, basis set and SCF settings. `rule` is the step rule of `irc`, `:euler` the oracle's. `hessian` is as for [`ts_from_input`](@ref). Each branch has
 its own evaluator, so no SCF state is shared between branches.
 
-The path goes to `<name>_irc_path.xyz` and its profile to `<name>_irc_profile.csv`, `<name>` the log's name (the input's
-`output` setting or `output`, `<input>.log` by default) without its extension, in the oracle's formats. No log is written.
+The log, one line per point and then the energy of the transition state, goes to the file named by the input's `output` setting or `output`
+(`<input>.log` by default). The path goes to `<name>_irc_path.xyz` and its profile to `<name>_irc_profile.csv`, `<name>` the log's name
+without its extension, in the oracle's formats.
 
 Throws an `ArgumentError` before the run for another run mode, for another `hessian`, for an input with constraints, which `irc` does not
 take, and when an output is the input file.
 
 An input that is parsed already is given before its path, `irc_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
 irc_from_input(path::AbstractString; kw...) = irc_from_input(Input.parse_input(path).input, path; kw...)
 function irc_from_input(
         inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, rule::Symbol = :quadratic,
-        hessian::Symbol = :exact, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
+        hessian::Symbol = :exact, echo::Bool = false, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
     )
     _check_start_hessian(hessian)
-    base = output_base(log_path(path, isnothing(output) ? inp.output : String(output)))
+    logfile = log_path(path, isnothing(output) ? inp.output : String(output))
+    base = output_base(logfile)
     xyz, csv = base * "_irc_path.xyz", base * "_irc_profile.csv"
-    check_outputs(path, (xyz, csv))
+    check_outputs(path, (logfile, xyz, csv))
     inp.run_mode === Input.IRC ||
         throw(ArgumentError(@msg("vibrations: irc_from_input needs an input with `run irc`, got $(path)")))
     isempty(inp.constraints) ||
         throw(ArgumentError(@msg("vibrations: irc_from_input takes no constraints, got $(length(inp.constraints)) in $(path)")))
     mol = Input.molecule(inp)
-    res = _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), _ts_newton_below(inp)) do make
+    return _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), _ts_newton_below(inp)) do make
         ev = make()
         hessian === :exact && _check_scf_hessian(ev, mol)
-        irc(
-            ev, _exact_hessian_of(ev), mol; rule, hessian, step = inp.irc_step_size, max_points = inp.irc_max_points,
-            direction = _irc_direction(inp.irc_direction), branch_evaluator = make,
-        )
+        with_run_log(logfile; echo) do log
+            logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+            log_heading(logger, "Intrinsic Reaction Coordinate (IRC)")
+            res = irc(
+                ev, _exact_hessian_of(ev), mol; rule, hessian, step = inp.irc_step_size, max_points = inp.irc_max_points,
+                direction = _irc_direction(inp.irc_direction), branch_evaluator = make, logger,
+            )
+            open(io -> write_irc_xyz(io, res, mol), xyz, "w")
+            open(io -> write_irc_csv(io, res), csv, "w")
+            log_final_results(logger, res.energies[res.ts_index], [xyz, csv], Int(nworkers))
+            return res
+        end
     end
-    open(io -> write_irc_xyz(io, res, mol), xyz, "w")
-    open(io -> write_irc_csv(io, res), csv, "w")
-    return res
 end

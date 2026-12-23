@@ -30,7 +30,7 @@ using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, AU_TO_DEBY
 using LinearAlgebra: Symmetric, dot, eigen, eigvals, mul!, norm
 using Printf: Printf
 using ..System: Atom, Molecule, nelectrons
-using ..IO: Logger, Normal, MoldenData, MoldenOrbitals, MoldenShell, log_heading, log_print, log_section, log_success, log_warning, print_atom_table, print_total_energy, verbosity_from_input, log_path, output_base, check_outputs, is_path_separator, with_run_log, write_molden
+using ..IO: Logger, Normal, MoldenData, MoldenOrbitals, MoldenShell, log_heading, log_print, log_run_end, log_section, log_warning, print_atom_table, print_total_energy, verbosity_from_input, log_path, output_base, check_outputs, is_path_separator, with_run_log, write_molden
 using ..IO: fmt_exp, fmt_fixed, fmt_int, fmt_str, input_line, is_decimal_int, parse_coordinate
 using ..IO: JSONValue, JSONNull, JSONBool, JSONInt, JSONFloat, JSONString, JSONArray, JSONObject, write_json
 import ..Input
@@ -66,6 +66,8 @@ export FreeAtoms, hirshfeld_weights!, hirshfeld_charges
 export igmh, IGMHResult, write_igmh_files
 export DensityAnalysis, analyze_density, write_ext, write_int, write_sum, write_sumviz, write_reports, report
 export analysis_from_input, molden_data, write_results
+# The checks of a single point, which the command line also makes before a run that ends with one.
+public _checked_input
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

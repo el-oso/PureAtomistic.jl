@@ -110,7 +110,8 @@ end
 end
 
 @testitem "neb: morse h3" setup = [NEBBands, GeometryModels] begin
-    using QuantumEngine.Geometry: Geometry, neb, NEBOptions
+    using QuantumEngine.Geometry: Geometry, interpolate_images, neb, NEBOptions
+    using QuantumEngine.IO: Logger
     for T in (Float64, Float32)
         R, P = NEBBands.h3_reactant(T), NEBBands.h3_product(T)
         model = GeometryModels.MorsePairs{T}(0.17, 1.0, 1.4)
@@ -134,6 +135,12 @@ end
         b = neb(model, R, P; climbing = false, options = NEBOptions{T}(; max_steps = 1))
         @test a.images == b.images
         @test a.steps == 1
+        # The line of a step holds the highest energy and the largest force component of the band before the step: an image moves by `step` times its force.
+        log, start = IOBuffer(), interpolate_images(R, P, 7)
+        c = neb(model, R, P; options = NEBOptions{T}(; max_steps = 1, step = 0.1, max_displacement = 100), logger = Logger(devnull, log))
+        m = match(r"^NEB step   1: E_max = +(\S+) \|F\|_max = (\S+)\n$", String(take!(log)))
+        @test parse(Float64, m[1]) ≈ maximum(X -> model(Geometry._with_positions(R, X))[1], start) atol = 1.0e-10
+        @test parse(Float64, m[2]) ≈ maximum(k -> maximum(abs, c.images[k] .- start[k]), 1:7) / 0.1 rtol = 1.0e-3
     end
 end
 

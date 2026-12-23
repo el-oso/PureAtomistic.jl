@@ -30,7 +30,8 @@ On an Apple M6 the installation takes 88 s and the image 431 MB.
 
 An option is `--name value`, `--name=value` or `-x value`. The reports take `--resolution` (`-r`), the grid spacing in bohr, and `aimext`
 and `aimint` take `--output` (`-o`), the name of the report. `--memory-limit MB` is the memory of the stored arrays, 512 MB without it.
-A run uses the threads that Julia was started with.
+A run uses the threads that Julia was started with. Its standard output begins with a line that is not in the log: the version, the file and the number of threads;
+`--verbosity 0` leaves it out. The log ends with the energy, the number of worker threads and the names of the files written.
 
 The options that change a setting of the input file (`--method`, `--basis`, `--mode` and the others that `run --help` lists) replace the value in the
 file; a setting without an option keeps it. `--hubbard` replaces the U of the elements it names and leaves the others, and `--aux-basis` also
@@ -53,9 +54,10 @@ fit the input is one in the log of a single point, which then starts from the gu
 | `spectroscopy` | `spectroscopy_from_input` |
 | `nmr`, `nbo`, `bands`, `dos` | refused, exit code 3 |
 
-Each function writes its files beside the input file, and all but `irc` and `neb` a log, which is also written to standard output; with `--output` the log
-is beside the report. A single point and the reports also write the [Molden and cube files and the checkpoint](analysis.md) that the input asks for. Every other run mode refuses
-`export_molden` and `export_cube` with exit code 3, and every run mode refuses the [settings that no run acts on](input.md#Settings-without-effect).
+Each function writes its files beside the input file and a log, which is also written to standard output; with `--output` the log
+is beside the report. A single point and the reports also write the [Molden and cube files and the checkpoint](analysis.md) that the input asks for. When the input of `opt`, `ts`,
+`freq`, `optfreq`, `tddft` or `spectroscopy` has `export_molden` or `export_cube`, a single point at the final geometry follows a converged run, writes these files and continues the log. `neb`, `irc`,
+`md`, `bsse` and an input with an `oniom` block refuse both with exit code 3, and every run mode refuses the [settings that no run acts on](input.md#Settings-without-effect).
 
 ## Exit codes
 
@@ -66,7 +68,8 @@ is beside the report. A single point and the reports also write the [Molden and 
 | 2 | the calculation failed, or an optimization or a transition-state search did not converge |
 | 3 | the request is not implemented |
 
-An error is one line on standard error. A band that is not converged and a reaction path that ends at its largest number of points give a
+An error is one line on standard error; at verbosity 3 and above, given by `--verbosity` or by the input file, its backtrace follows. A command line without a word
+prints the usage there, with the code 1. A band that is not converged and a reaction path that ends at its largest number of points give a
 warning there and the code 0. An error of any other type is a defect of the program: Julia prints it with its backtrace, and the code is 1.
 
 The commands `gui` and `plot` and the options `--kgrid`, `--kpath`, `--forward-hessian`, `--no-rcp`, `--no-ccp` and `--no-deloc` of the

@@ -66,11 +66,11 @@ function _spectroscopy_run(m::Union{HartreeFock, KohnShamWord}, ev::Evaluator{Fl
     method = _method_for(m, mol, ev.aux, Float64)
     limited = _with_workers(ev, run_workers(method, bs, ev.nworkers))
     # One branch per reference, so that each call below is concretely typed.
-    _runs_unrestricted(ev, mol) && return _spectroscopy_run(UnrestrictedReference(), limited, method, inp, mol, bs, logfile, echo)
-    return _spectroscopy_run(RestrictedReference(), limited, method, inp, mol, bs, logfile, echo)
+    _runs_unrestricted(ev, mol) && return _spectroscopy_run(UnrestrictedReference(), limited, method, inp, mol, bs, logfile, echo, ev.nworkers)
+    return _spectroscopy_run(RestrictedReference(), limited, method, inp, mol, bs, logfile, echo, ev.nworkers)
 end
 
-function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference}, ev::Evaluator{Float64}, method, inp::Input.InputFile, mol::Molecule{Float64}, bs::BasisSet{Float64}, logfile::String, echo::Bool)
+function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference}, ev::Evaluator{Float64}, method, inp::Input.InputFile, mol::Molecule{Float64}, bs::BasisSet{Float64}, logfile::String, echo::Bool, nworkers::Int)
     _check_raman_memory(ref, ev, bs)
     # The Hessian reads fitted integrals from memory, on every path.
     scf, builder = _converged_run(ref, ev, method, mol, bs, _check_in_core)
@@ -95,13 +95,15 @@ function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference
     log_print(logger, Normal, "\nVibrational circular dichroism and Raman optical activity are not computed (roadmap step 24).")
     write_polarizability_table(text, (α + transpose(α)) / 2)
     write_uv_table(text, states)
-    _write_text(logfile, text, echo)
     shown = [m for m in eachindex(va.frequencies_cm) if va.frequencies_cm[m] >= MODE_TR_CM1]
     ν, wavenumbers = va.frequencies_cm[shown], collect(400.0:2.0:4000.0)
     _write_lines(base, "ir", "Frequency_cm-1", "Intensity_km_mol", "Absorbance_a_u", ν, ir[shown], wavenumbers, :lorentzian, 8.0)
     _write_lines(base, "raman", "Frequency_cm-1", "Activity_A4_amu", "Intensity_a_u", ν, raman[shown], wavenumbers, :lorentzian, 8.0)
     _write_lines(base, "pes", "Binding_Energy_eV", "Intensity", "Photoelectron_Current_a_u", map(first, lines), map(last, lines), collect(5.0:0.05:35.0), :gaussian, 0.2)
     _write_spectra(base, states)
+    files = String[base * "." * kind * part for kind in _SPECTRA for part in ("_peaks.csv", "_curve.csv")]
+    log_final_results(logger, E, files, nworkers)
+    _write_text(logfile, text, echo)
     return (;
         energy = E, hessian = hr, analysis = va, ir_intensities = ir, raman_activities = raman, polarizability = (α + transpose(α)) / 2,
         photoelectron_lines = lines, excitation_energies = Float64[e.energy for e in states],
@@ -118,7 +120,7 @@ All spectra of the input file `path` (`run_mode spectroscopy`) from one self-con
 activities (Å⁴/amu, [`raman_activities`](@ref)), the static polarizability (a₀³), the photoelectron lines ([`koopmans_pes`](@ref)), and
 `num_tddft_states` excited singlets (or states of an open shell) of the input's own method in the Tamm–Dancoff approximation ([`tddft`](@ref)), energies in Ha.
 
-The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default), with a table of each. Beside it, with the log's name in place
+The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default), with a table of each, the energy and the names of the files. Beside it, with the log's name in place
 of `<base>`, `<base>.<kind>_peaks.csv` holds the lines and `<base>.<kind>_curve.csv` their curve, for the kinds `ir`, `raman`, `pes`, `uv` and `ecd`, in the
 oracle's layout, grids and line widths. Vibrational circular dichroism and Raman optical activity are not computed, and the log says so.
 

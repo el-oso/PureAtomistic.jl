@@ -234,7 +234,7 @@ end
 
 _neb_bytes(::Type{T}, nimages::Int, natom::Int) where {T} = sizeof(T) * (3 * nimages * 3natom + nimages)
 
-function _neb(evaluator, reactant::Molecule{T}, product::Molecule{T}, nimages::Int, k, climbing::Bool, options::NEBOptions{T}, memory_limit_bytes::Int) where {T}
+function _neb(evaluator, reactant::Molecule{T}, product::Molecule{T}, nimages::Int, k, climbing::Bool, options::NEBOptions{T}, memory_limit_bytes::Int, logger::Logger) where {T}
     k >= 0 || throw(ArgumentError(@msg("geometry: the spring constant must not be negative, got $(Float64(k))")))
     images = interpolate_images(reactant, product, nimages)
     natom = size(images[1], 2)
@@ -253,7 +253,10 @@ function _neb(evaluator, reactant::Molecule{T}, product::Molecule{T}, nimages::I
         for i in 2:(nimages - 1)
             neb_force!(forces[i], i, images, E, Gs, T(k), climbing && i == ci)
         end
-        done = _advance_images!(images, forces, options) < options.force_tol
+        E_max = E[_highest_index(E)]
+        f_max = _advance_images!(images, forces, options)
+        log_print(logger, Normal, "NEB step " * fmt_int(steps, 3) * ": E_max = " * fmt_fixed(E_max, 17, 10) * " |F|_max = " * fmt_exp(f_max, 3))
+        done = f_max < options.force_tol
     end
     _evaluate_images(E, Gs, evaluator, reactant, images, 1:nimages, iseven(steps))
     return NEBResult{T}(images, E, _highest_index(E), done, steps)
@@ -261,7 +264,7 @@ end
 
 """
     neb(evaluator, reactant::Molecule, product::Molecule; nimages = 7, k = 0.1, climbing = true,
-        options = NEBOptions{T}(), memory_limit_bytes = 2^31) -> NEBResult
+        options = NEBOptions{T}(), memory_limit_bytes = 2^31, logger = Logger(devnull, devnull)) -> NEBResult
     neb(evaluators::AbstractVector, reactant, product; ...) -> NEBResult
 
 The nudged elastic band between `reactant` and `product`, an initial band of `nimages` images
@@ -269,7 +272,8 @@ The nudged elastic band between `reactant` and `product`, an initial band of `ni
 evaluates the interior images (the first step also the endpoints), takes their forces by
 [`neb_force!`](@ref) with spring constant `k` (the image of highest energy is the climbing image
 when `climbing`), and moves them by steepest descent as `options` says. The energies of the
-returned band are evaluated at its final geometry.
+returned band are evaluated at its final geometry. `logger` gets one line per step: the highest energy of the band the forces belong
+to (Ha) and the largest force component of an interior image (Ha/bohr).
 
 `evaluator(mol) -> (E, G)` is called on the images in ascending order in the first step, in descending
 order in the next, and so on, so that an evaluator that starts from its last density
@@ -282,16 +286,16 @@ for invalid endpoints, and when the band would exceed `memory_limit_bytes`.
 """
 function neb(
         evaluator, reactant::Molecule{T}, product::Molecule{T}; nimages::Int = 7, k = T(0.1), climbing::Bool = true,
-        options::NEBOptions{T} = NEBOptions{T}(), memory_limit_bytes::Int = 2^31,
+        options::NEBOptions{T} = NEBOptions{T}(), memory_limit_bytes::Int = 2^31, logger::Logger = Logger(devnull, devnull),
     ) where {T}
-    return _neb(evaluator, reactant, product, nimages, k, climbing, options, memory_limit_bytes)
+    return _neb(evaluator, reactant, product, nimages, k, climbing, options, memory_limit_bytes, logger)
 end
 
 function neb(
         evaluators::AbstractVector, reactant::Molecule{T}, product::Molecule{T}; nimages::Int = 7, k = T(0.1),
-        climbing::Bool = true, options::NEBOptions{T} = NEBOptions{T}(), memory_limit_bytes::Int = 2^31,
+        climbing::Bool = true, options::NEBOptions{T} = NEBOptions{T}(), memory_limit_bytes::Int = 2^31, logger::Logger = Logger(devnull, devnull),
     ) where {T}
     length(evaluators) == nimages - 2 ||
         throw(ArgumentError(@msg("geometry: neb needs one evaluator per interior image, $(nimages - 2), got $(length(evaluators))")))
-    return _neb(evaluators, reactant, product, nimages, k, climbing, options, memory_limit_bytes)
+    return _neb(evaluators, reactant, product, nimages, k, climbing, options, memory_limit_bytes, logger)
 end

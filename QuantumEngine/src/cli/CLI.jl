@@ -15,8 +15,8 @@ using ..IO: is_decimal_int, log_path, output_base, parse_coordinate
 import ..Input
 using ..Input: ComputeMode, HubbardU, InputFile, MethodSpec, RunMode, VdwKernel
 using ..Units: element
-using ..Analysis: analysis_from_input
-using ..Geometry: OptimizationStepError, neb_from_input, optimize_from_input
+using ..Analysis: _checked_input, analysis_from_input
+using ..Geometry: OptimizationStepError, _moved_atoms, neb_from_input, optimize_from_input
 using ..Vibrations: freq_from_input, irc_from_input, ts_from_input
 using ..Response: spectroscopy_from_input, tddft_from_input
 using ..Dynamics: MDStepError, md_from_input

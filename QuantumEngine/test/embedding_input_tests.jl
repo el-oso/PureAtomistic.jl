@@ -125,6 +125,7 @@ end
         value(label) = parse(Float64, match(Regex("^  " * label * ":\\s+(\\S+) Hartree\$", "m"), log)[1])
         @test abs(value("Raw Binding Energy") - res.raw) <= 5.0e-13
         @test abs(value("Corrected Binding Energy") - res.corrected) <= 5.0e-13
+        @test endswith(log, "\n  Worker threads: 1\n")
         @test read(path, String) == text
         @test sort(readdir(dirname(path))) == ["run.inp", "run.log"]
         # The D3 energy has no basis set and ghosts take no part in it, so it leaves the counterpoise correction as it is and adds the D3 energy of
@@ -158,7 +159,7 @@ end
         @test abs(res.energy - E) <= 4.0e-9
         log = read(logfile(path), String)
         @test occursin("Model Atoms: [1, 2]", log)
-        @test occursin("--- ONIOM Energy Components ---", log)
+        @test occursin("--- ONIOM Energy Components ---", log) && endswith(log, "\n  Worker threads: 1\n")
         @test abs(parse(Float64, match(r"^Final ONIOM Energy:\s+(\S+) Ha$"m, log)[1]) - res.energy) <= 5.0e-13
         @test sort(readdir(dirname(path))) == ["run.inp", "run.log"]
         # With dispersion every layer has the D3 energy of its own atoms, so that of the molecule remains.
@@ -217,7 +218,9 @@ end
         @test abs(gap) <= 6.0e-9
         @test res.energy < point.energy + added(mol)
         # The log ends with the components at the final geometry.
-        total = parse(Float64, match(r"^Final ONIOM Energy:\s+(\S+) Ha$"m, read(logfile(path), String))[1])
+        log = read(logfile(path), String)
+        total = parse(Float64, match(r"^Final ONIOM Energy:\s+(\S+) Ha$"m, log)[1])
+        @test endswith(log, "\n  Worker threads: 1\n✓ Wrote $(joinpath(dirname(path), "run.xyz"))\n")
         @test abs(total - res.energy) <= 5.0e-13
         @test sort(readdir(dirname(path))) == ["run.inp", "run.log", "run.xyz"]
     end

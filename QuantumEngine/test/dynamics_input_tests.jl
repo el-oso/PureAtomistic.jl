@@ -103,6 +103,10 @@ end
         @test sort(readdir(dir)) == ["h2.csv", "h2.inp", "h2.log", "h2.vdos.csv", "h2.xyz"]
         @test count(startswith("MD step"), eachline(joinpath(dir, "h2.log"))) == 6
         @test length(read_extxyz(joinpath(dir, "h2.xyz"))) == 6
+        # The final results: the energy of the last frame in hartree and the files.
+        log = read(joinpath(dir, "h2.log"), String)
+        @test abs(parse(Float64, match(r"^  Total Energy: +(\S+) Hartree$"m, log)[1]) - last(r.frames).energy / QuantumEngine.Units.HARTREE_TO_EV) <= 1.0e-10
+        @test endswith(log, "  Worker threads: 1\n" * join("✓ Wrote $(joinpath(dir, name))\n" for name in ("h2.xyz", "h2.csv", "h2.vdos.csv")))
         rows = readlines(joinpath(dir, "h2.vdos.csv"))
         @test rows[1] == "wavenumber,intensity" && length(rows) == 802
         @test startswith(rows[2], "0.0,") && startswith(rows[end], "4000.0,")

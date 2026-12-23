@@ -124,9 +124,9 @@ function check_unused(inp::Input.InputFile)
 end
 const _UNSET = Input.InputFile()
 
-# Refuses the exports in a run that writes none: `Analysis.analysis_from_input` does, for one geometry.
+# Refuses the exports in a run that writes none; `Analysis.analysis_from_input` writes them.
 _check_no_export(inp::Input.InputFile) = inp.export_molden || inp.export_cube ?
-    throw(NotImplemented("17-cli-build", "export_molden and export_cube are requested; only a single point writes them (Analysis.analysis_from_input)")) : nothing
+    throw(NotImplemented("17-cli-build", "export_molden and export_cube are requested; this run writes neither, a single point does (Analysis.analysis_from_input)")) : nothing
 
 # The conversions of the input file that no code of this build implements throw `NotImplemented`.
 function _check_input_built(inp::Input.InputFile)

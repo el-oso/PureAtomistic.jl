@@ -89,7 +89,7 @@ QuantumEngine.Gradients.gradient_from_input).
 
 The log, one [`write_opt_line`](@ref) per step, goes to the file named by the input's `output` setting or
 `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with the extension
-`.xyz`; the oracle writes the same log and no trajectory. A run
+`.xyz`; the oracle writes the same log and no trajectory. The final energy and the name of the trajectory end the log. A run
 whose log or trajectory would overwrite the input file throws an `ArgumentError` before it starts.
 
 An input that is parsed already is given before its path, `optimize_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
@@ -110,16 +110,18 @@ function optimize_from_input(
     check_outputs(path, (logfile, trajectory))
     mem = Int(memory_limit_bytes)
     return with_run_log(logfile; echo) do log
-        open(trajectory, "w") do traj
+        res = open(trajectory, "w") do traj
             run(make) = optimize(make(), mol; optimizer, constraints, options, log, trajectory = traj, memory_limit_bytes = mem)
             Gradients._has_mp2(inp) && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
             return _with_input_evaluator(run, inp, Int(nworkers), mem, 0.0)
         end
+        log_final_results(Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)), res.energy, [trajectory], Int(nworkers))
+        return res
     end
 end
 
 """
-    neb_from_input(path; output = nothing, nworkers = 1, memory_limit_bytes = 512_000_000) -> NEBResult
+    neb_from_input(path; output = nothing, echo = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> NEBResult
 
 The nudged elastic band between the `geometry` and the `product_geometry` of the input file `path`, with the
 input's `neb_images`, `neb_k` and `climbing_image`, the oracle's 30 steps of 0.1 ([`NEBOptions`](@ref)) and
@@ -128,15 +130,17 @@ the method, basis set and SCF settings of the input. Each interior image has its
 starts from the density of its image's previous step; an open-shell band turns the SCF's Newton-CG switch on
 (`newton_below = 1e-2`). Throws an `ArgumentError` when the input has no `product_geometry` block.
 
-The final band is written to the log file's base name with the extension `.neb.xyz`, one frame per image
-with the comment `NEB Image E=<energy>`, as the oracle writes it. A band file that would overwrite the input
+The log, one line per step ([`neb`](@ref)) and then the energy of the highest image, goes to the file named by the input's `output` setting or `output`
+(`<input>.log` by default), and the final band to the same name with the extension `.neb.xyz`, one frame per image
+with the comment `NEB Image E=<energy>`, as the oracle writes it. A log or a band file that would overwrite the input
 file throws an `ArgumentError` before the run.
 
 An input that is parsed already is given before its path, `neb_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
 neb_from_input(path::AbstractString; kw...) = neb_from_input(Input.parse_input(path).input, path; kw...)
 function neb_from_input(
-        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
     isempty(inp.product_atoms) && throw(ArgumentError(@msg("geometry: neb_from_input needs a product_geometry block in $(path)")))
@@ -144,14 +148,20 @@ function neb_from_input(
     product = Molecule(inp.product_atoms; charge = inp.charge, multiplicity = inp.multiplicity)
     nimages = inp.neb_images
     nimages >= 3 || throw(ArgumentError(@msg("geometry: a band needs at least 3 images, got $(nimages)")))
-    band = output_base(_log_file(path, inp, output)) * ".neb.xyz"
-    check_outputs(path, (band,))
+    logfile = _log_file(path, inp, output)
+    band = output_base(logfile) * ".neb.xyz"
+    check_outputs(path, (logfile, band))
     newton = inp.multiplicity > 1 ? NEB_NEWTON_BELOW : 0.0
     mem = Int(memory_limit_bytes)
-    res = _with_input_evaluator(inp, Int(nworkers), mem, newton) do make
+    return _with_input_evaluator(inp, Int(nworkers), mem, newton) do make
         evaluators = [make() for _ in 1:(nimages - 2)]
-        neb(evaluators, reactant, product; nimages, k = inp.neb_k, climbing = inp.climbing_image, memory_limit_bytes = mem)
+        with_run_log(logfile; echo) do log
+            logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+            log_heading(logger, "Nudged Elastic Band (NEB)")
+            res = neb(evaluators, reactant, product; nimages, k = inp.neb_k, climbing = inp.climbing_image, memory_limit_bytes = mem, logger)
+            _write_band(band, reactant, res)
+            log_final_results(logger, res.energies[res.climbing], [band], Int(nworkers))
+            return res
+        end
     end
-    _write_band(band, reactant, res)
-    return res
 end

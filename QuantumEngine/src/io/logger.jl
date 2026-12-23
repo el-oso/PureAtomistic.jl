@@ -145,6 +145,32 @@ print_total_energy(lg::Logger, e::Real) =
     log_print(lg, Normal, "  Total Energy:  " * fmt_fixed(e, 20, 12) * " Hartree")
 
 """
+    log_run_end(lg::Logger, files::Vector{String}, nworkers::Int) -> nothing
+
+Writes the last lines of a run at level `Normal`: the number of worker threads it was given and the `files` it wrote beside the log.
+"""
+function log_run_end(lg::Logger, files::Vector{String}, nworkers::Int)
+    log_print(lg, Normal, "  Worker threads: " * fmt_int(nworkers, 0))
+    for file in files
+        log_success(lg, "Wrote " * file)
+    end
+    return nothing
+end
+
+"""
+    log_final_results(lg::Logger, e::Real, files::Vector{String}, nworkers::Int) -> nothing
+
+Writes the heading of the final results, the total energy `e` in Hartree ([`print_total_energy`](@ref)) and the last lines of the run
+([`log_run_end`](@ref)).
+"""
+function log_final_results(lg::Logger, e::Real, files::Vector{String}, nworkers::Int)
+    log_heading(lg, "Final Results")
+    print_total_energy(lg, e)
+    log_run_end(lg, files, nworkers)
+    return nothing
+end
+
+"""
     report_optimization_step(lg::Logger, step::Integer, e::Real, gnorm::Real) -> nothing
 
 Writes the oracle's geometry-optimization line `"[OPT] Step {:3}: E = {:17.10} |grad| = {:.3e}"`

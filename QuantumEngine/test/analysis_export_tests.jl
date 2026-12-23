@@ -29,7 +29,7 @@ end
         refused(ArgumentError, "ts_target_mode and ts_trust_radius have no effect", "ts_trust_radius 0.3")
         refused(ArgumentError, "ts_target_mode and ts_trust_radius have no effect", "ts_target_mode 1", optimize_from_input)
         for run in (optimize_from_input, bsse_from_input), line in ("export_molden true", "export_cube true")
-            refused(NotImplemented, "only a single point writes them", "run_mode " * (run === bsse_from_input ? "bsse\nfragments 0;1\nfragment_multiplicities 2 2" : "opt") * "\n" * line, run)
+            refused(NotImplemented, "this run writes neither, a single point does", "run_mode " * (run === bsse_from_input ? "bsse\nfragments 0;1\nfragment_multiplicities 2 2" : "opt") * "\n" * line, run)
         end
     end
 end
@@ -112,13 +112,17 @@ end
     mktempdir() do dir
         SinglePoint.point(dir, "method rhf\nbasis 6-31g\nscf_convergence 1e-12\nmax_iterations 100\n" * SinglePoint.WATER)
         log = readlines(joinpath(dir, "x.log"))
-        compare(log[findfirst(contains("FINAL RESULTS"), log):end], theirs)
+        @test last(log) == "  Worker threads: 1" && !any(contains("orbitals of the reference"), log)
+        compare(log[findfirst(contains("FINAL RESULTS"), log):(end - 1)], theirs)
         # `population` selects the charges, and two spin densities have tables of their own.
         SinglePoint.point(dir, "population lowdin\nmethod uhf\nmultiplicity 3\nbasis sto-3g\ngeometry angstrom\nO 0 0 0\nO 1.208 0 0\nend\n")
         log = read(joinpath(dir, "x.log"), String)
         @test !occursin("Mulliken Charge", log) && occursin("Löwdin Charge", log)
         @test occursin("\nBETA ORBITAL ENERGIES\n", log) && count("(HOMO)", log) == 2
         @test occursin(r"Spin Density\n.*\n   1 O +1\.000000\n   2 O +1\.000000\n", log)
+        # The tables of a method with a correlation energy are those of the reference, and the log says so.
+        SinglePoint.point(dir, "method mp2\nbasis sto-3g\n" * SinglePoint.H2)
+        @test count("  The tables below, the Molden file and the checkpoint hold the orbitals of the reference, without the correlation.\n", read(joinpath(dir, "x.log"), String)) == 1
         # A log of verbosity 0 holds no table.
         SinglePoint.point(dir, "verbosity 0\nmethod rhf\nbasis sto-3g\n" * SinglePoint.H2)
         @test !occursin("ORBITAL", read(joinpath(dir, "x.log"), String))

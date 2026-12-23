@@ -47,6 +47,13 @@
         rref = irc(H3Band.evaluator(inp), exact, mol; step = 0.05, max_points = 3, direction = :forward, branch_evaluator = () -> H3Band.evaluator(inp))
         @test length(r.s) == 4 && r.ts_index == 1 && r.reasons == (:none, :max_points)
         @test same(r.s, rref.s) && same(r.energies, rref.energies) && all(k -> same(r.geometries[k], rref.geometries[k]), eachindex(r.geometries, rref.geometries))
+        # The log: the heading, one line for each point, the energy of the transition state and the names of the files.
+        log = readlines(joinpath(dir, "path.log"))
+        points = [m for m in match.(r"^IRC forward  +(\d+): s = +(\S+) E = +(\S+)$", log) if !isnothing(m)]
+        @test occursin("INTRINSIC REACTION COORDINATE (IRC)", log[3]) && [parse(Int, m[1]) for m in points] == 1:3
+        @test all(k -> abs(parse(Float64, points[k][2]) - r.s[k + 1]) <= 1.0e-4 && abs(parse(Float64, points[k][3]) - r.energies[k + 1]) <= 1.0e-10, 1:3)
+        @test OracleHarness.total_energy(join(log, '\n')) ≈ r.energies[1] atol = 1.0e-12
+        @test last(log, 2) == "✓ Wrote " .* [joinpath(dir, "path_irc_path.xyz"), joinpath(dir, "path_irc_profile.csv")]
         @test read(joinpath(dir, "path_irc_path.xyz"), String) == sprint(write_irc_xyz, r, mol)
         @test read(joinpath(dir, "path_irc_profile.csv"), String) == sprint(write_irc_csv, r)
     end

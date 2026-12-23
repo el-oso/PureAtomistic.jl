@@ -138,14 +138,16 @@ end
 
 # The peaks and the curve (15 nm Gaussians, 200 to 800 nm at 601 points) of the absorption and the circular-dichroism spectrum.
 function _write_spectra(base::String, states::AbstractVector{<:Excitation})
+    files = String[]
     x = Float64[_state_nm(e) for e in states]
     grid = collect(200.0:1.0:800.0)
     f, R = Float64[Float64(e.oscillator_strength) for e in states], Float64[_rotatory_cgs(e) for e in states]
     for (kind, y, peak, curve) in (("uv", f, "Oscillator_Strength_f", "Absorbance_a_u"), ("ecd", R, "Rotatory_Strength_R_10m40cgs", "Delta_Epsilon_a_u"))
         open(io -> write_spectrum_csv(io, "Wavelength_nm", peak, x, y), base * "." * kind * "_peaks.csv", "w")
         open(io -> write_spectrum_csv(io, "Wavelength_nm", curve, grid, broaden(x, y, grid; width = 15.0)), base * "." * kind * "_curve.csv", "w")
+        push!(files, base * "." * kind * "_peaks.csv", base * "." * kind * "_curve.csv")
     end
-    return nothing
+    return files
 end
 
 function _input_options(inp::Input.InputFile, triplets::Bool, exchange::Union{Nothing, Float64})
@@ -206,8 +208,10 @@ function _spin_flip_states(text::IOBuffer, logger::Logger, scf::SCFResult, build
     states = tddft(scf, builder, mol, bs; options, logger, nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
     s2 = _spin_squares(states, scf, bs)
     write_spin_flip_table(text, states, s2)
+    csv = output_base(logfile) * ".sf_states.csv"
+    open(f -> _write_spin_flip_csv(f, states, s2), csv, "w")
+    log_final_results(logger, scf.energy, [csv], ev.nworkers)
     _write_text(logfile, text, echo)
-    open(f -> _write_spin_flip_csv(f, states, s2), output_base(logfile) * ".sf_states.csv", "w")
     return _input_result(scf, states, empty(states), s2)
 end
 
@@ -239,8 +243,9 @@ function _input_states(text::IOBuffer, logger::Logger, scf::SCFResult, builder, 
         write(text, "\nTriplet states:\n")
         write_uv_table(text, triplets)
     end
+    files = _write_spectra(output_base(logfile), states)
+    log_final_results(logger, scf.energy, files, ev.nworkers)
     _write_text(logfile, text, echo)
-    _write_spectra(output_base(logfile), states)
     return _input_result(scf, states, triplets, Float64[])
 end
 
@@ -258,7 +263,7 @@ rotatory strengths (atomic units) of the states, the energies of the triplets an
 
 The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): the summary of the natural transition orbitals of the states
 ([`write_nto_table`](@ref)) and the table of the states ([`write_uv_table`](@ref)), or for spin flip the table of
-[`write_spin_flip_table`](@ref). Beside it, with the log's name in place of `<base>`, `<base>.uv_peaks.csv`, `<base>.uv_curve.csv`, `<base>.ecd_peaks.csv` and
+[`write_spin_flip_table`](@ref), and last the energy of the self-consistent field and the names of the files. Beside it, with the log's name in place of `<base>`, `<base>.uv_peaks.csv`, `<base>.uv_curve.csv`, `<base>.ecd_peaks.csv` and
 `<base>.ecd_curve.csv`, or for spin flip `<base>.sf_states.csv`, in the oracle's layout ([`write_spectrum_csv`](@ref)). Rotatory strengths are written in the 10⁻⁴⁰ cgs units
 that the files' heading names; the oracle writes atomic units there and the opposite sign. The files are written when every result is there, over those of an earlier run. Spin flip with a functional without exact exchange takes the fraction 0.5, with a warning in the log.
 

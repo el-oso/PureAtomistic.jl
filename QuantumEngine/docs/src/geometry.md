@@ -436,7 +436,8 @@ criteria).
 
 The oracle names its files from the log: `<name>.log` holds the `[OPT] Step` lines (`optimize_from_input` writes the same lines to
 the input's `output` or `<input>.log`) and the band is `<name>.neb.xyz`, one frame per image with the comment
-`NEB Image E=<energy>`. The oracle's optimization writes no trajectory; `optimize_from_input` writes its frames to
+`NEB Image E=<energy>`. The log of `neb_from_input` holds one line per step, `NEB step`, with the highest energy of the band and the largest force
+component. The logs of these runs end, at verbosity 1 and above, with the total energy (of the highest image, of the transition state), the number of worker threads and the names of the other files. The oracle's optimization writes no trajectory; `optimize_from_input` writes its frames to
 `<name>.xyz` as `write_trajectory_frame` does.
 
 [`ts_from_input`](@ref QuantumEngine.Vibrations.ts_from_input) and
@@ -445,7 +446,7 @@ the input's `output` or `<input>.log`) and the band is `<name>.neb.xyz`, one fra
 method throws `NotImplemented` before any SCF unless `hessian = :model` is asked for. `ts_from_input` takes the input's
 `max_iterations` as the number of steps, as the oracle does, and writes the log and the frames `optimize_from_input` writes.
 `irc_from_input` takes `irc_step_size`, `irc_max_points` and `irc_direction` and writes the oracle's `<name>_irc_path.xyz` and
-`<name>_irc_profile.csv`; it refuses an input with constraints. Both turn the SCF's Newton-CG switch on for an open-shell molecule,
+`<name>_irc_profile.csv`, and a log with one line per point: the branch, the coordinate `s` and the energy; it refuses an input with constraints. Both turn the SCF's Newton-CG switch on for an open-shell molecule,
 as the band does.
 
 The oracle captures `h2_opt` and `water_pbe_631g_opt_1e10` are optimizations by Cartesian BFGS at the oracle's criteria, and

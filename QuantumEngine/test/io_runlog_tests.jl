@@ -36,8 +36,9 @@ end
         write(path, "basis sto-3g\nmethod hf\ngeometry angstrom\nH 0 0 0\nH 0 0 0.8\nend\n")
         by_path = optimize_from_input(path)
         log = read(joinpath(dir, "h2.log"))
-        by_input = optimize_from_input(parse_input(path).input, path; output = joinpath(dir, "b.log"))
-        @test !isempty(log) && read(joinpath(dir, "b.log")) == log
+        rm(joinpath(dir, "h2.log"))
+        by_input = optimize_from_input(parse_input(path).input, path)
+        @test !isempty(log) && read(joinpath(dir, "h2.log")) == log
         @test by_input.energy == by_path.energy
     end
 end
