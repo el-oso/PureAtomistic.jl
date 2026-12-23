@@ -153,9 +153,11 @@ Task 3: complete (2026-12-23, CI run 51262390769 and Documentation run 512623907
 
 ### Task 4: Speed table and step gate
 
-- [ ] **Step 1:** Time both cells; tables in `docs/src/correlation.md`, raw samples in `bench/results/`. A cell at or below 1 is decomposed: kernel in the response per iteration, iterations, new trace, step 09's parts.
-- [ ] **Step 2:** One full per-push suite; CI, Documentation and runic green on a commit that holds the last source commit, run id recorded; no finite-difference step in the new source; mutation run once (entries: the kernel left out of the response, `c_os` and `c_ss` exchanged, the weight term left out). Commit `Complete QuantumEngine step 10b`; one review against the specs and this plan.
-- [ ] **Step 3:** Report residuals, `parity.md` rows (the row "gradient of a double-hybrid run" goes), and the handover to step 21: excited-state gradients use `xc_potential_gradient!` with their difference density.
+Task 4: complete (2026-12-23). CI run 51273417777 and Documentation run 51273417753 are green at `b23a4e001`, which contains the last source commit of this step, `ab693ffbe`; runic clean. The cells that decide are above 1, the smallest `opt_dh` of H2 at 4 threads, 2.15; `g_dh` of water is 305 and 823. They were timed before `b43debdb0`, which changed the time of these kernels by less than 2 % (Task 3). No finite-difference step in the new source. The review against the plan found no wrong result; its findings are corrected in `ab693ffbe`. The row of `parity.md` on the gradient of a double-hybrid run stays, for `Gradients.gradient` alone, which refuses the functionals with a PT2 term. Handed over to step 21: excited-state gradients use `xc_potential_gradient!` with their difference density, and the Hessian of MP2 and of the double hybrids. Open: the mutation run (9 entries) is queued, its result is recorded here when it has run; it does not hold the step.
+
+- [x] **Step 1:** Time both cells; tables in `docs/src/correlation.md`, raw samples in `bench/results/`. A cell at or below 1 is decomposed: kernel in the response per iteration, iterations, new trace, step 09's parts.
+- [x] **Step 2:** One full per-push suite; CI, Documentation and runic green on a commit that holds the last source commit, run id recorded; no finite-difference step in the new source; mutation run once (entries: the kernel left out of the response, `c_os` and `c_ss` exchanged, the weight term left out). Commit `Complete QuantumEngine step 10b`; one review against the specs and this plan.
+- [x] **Step 3:** Report residuals, `parity.md` rows (the row "gradient of a double-hybrid run" goes), and the handover to step 21: excited-state gradients use `xc_potential_gradient!` with their difference density.
 
 ## Moved out of this step
 

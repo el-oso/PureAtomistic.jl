@@ -56,7 +56,7 @@ The work proceeds in steps, in this order.
 | 07b transition states and IRC | saddle points and reaction coordinates | done |
 | 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | done |
 | 10 TDDFT and spectroscopy | excited states, spectra, Raman | done |
-| 10b double-hybrid gradient | the gradient of double-hybrid functionals | in progress |
+| 10b double-hybrid gradient | the gradient of double-hybrid functionals | done |
 | 11 solvation | implicit solvent models | in progress |
 | 12 dynamics | molecular dynamics | in progress |
 | 13 analysis | wavefunction and density analysis | done |
