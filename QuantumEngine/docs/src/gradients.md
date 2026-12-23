@@ -119,8 +119,8 @@ rejected with an `ArgumentError`, so no Float32 gradient exists for that set. Th
 
 [`gradient!`](@ref QuantumEngine.Gradients.gradient!) fills a `GradientResult` for a converged
 `SCFResult` on a [`GradientWorkspace`](@ref QuantumEngine.Gradients.GradientWorkspace) built from the
-molecule, the basis set and the Fock builder of the run (`HFBuilder` for the exact paths, `RIBuilder`
-for `RIJ`, `RIJK` and `RIK`); `gradient` builds and closes the workspace for one call. The terms are
+molecule, the basis set and the Fock builder of the run (an
+`HFBuilder` for every J/K path of Hartree–Fock); `gradient` builds and closes the workspace for one call. The terms are
 
 - the nuclear repulsion;
 - the one-electron term with the total density `P = Σ_σ P_σ`;

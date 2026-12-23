@@ -18,6 +18,7 @@ struct KohnSham{S <: XCSpec, J <: AbstractJKPath, G <: Union{AtomicGridSpec, Abs
 end
 
 KohnSham(spec::XCSpec, jk::AbstractJKPath; grid = grid_level_spec(1)) = KohnSham{typeof(spec), typeof(jk), typeof(grid)}(spec, jk, grid)
+_with_path(f::F, m::KohnSham) where {F} = KohnSham(m.spec, f(m.jk); m.grid)
 
 # The exchange-correlation term of a builder: the workspace of the grid and the potential of each
 # of up to two densities.
@@ -89,6 +90,10 @@ _word_method(word, jk, grid::AtomicGridSpec) = KohnShamWord{typeof(jk)}(word, jk
 function _word_method(word, jk, grids::AbstractDict)
     isempty(grids) && throw(ArgumentError("scf: KohnShamWord needs a grid dictionary with an entry for every element, got an empty one"))
     return KohnShamWord{typeof(jk)}(word, jk, grid_level_spec(1), Dict{Int, AtomicGridSpec}(grids))
+end
+function _with_path(f::F, m::KohnShamWord) where {F}
+    jk = f(m.jk)
+    return KohnShamWord{typeof(jk)}(m.word, jk, m.grid, m.grids)
 end
 
 # The exchange-correlation term of a `KohnShamWord`: one slot per word, each a vector of zero
@@ -169,11 +174,11 @@ _word_name(words::Tuple, which::Int, k::Int) = which == k ? _val_symbol(first(wo
 """
     KSBuilder{T<:AbstractFloat,B,X} <: AbstractFockBuilder{T}
 
-The Kohn–Sham builder: the Hartree–Fock builder `hf` (an [`HFBuilder`](@ref) or [`RIBuilder`](@ref)),
+The Kohn–Sham builder: the Hartree–Fock builder `hf` (an [`HFBuilder`](@ref)),
 the exchange-correlation term `xc` (an `XCTerm`, or `nothing` for Hartree–Fock) and the exact-exchange
 fraction `ax`. [`fock_builder`](@ref) makes one and `close` stops its pools.
 """
-struct KSBuilder{T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}}, X} <: AbstractFockBuilder{T}
+struct KSBuilder{T <: AbstractFloat, B <: HFBuilder{T}, X} <: AbstractFockBuilder{T}
     hf::B
     xc::X
     ax::T
@@ -181,14 +186,14 @@ struct KSBuilder{T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}}, X} 
 end
 
 # The worker counts of the exchange-correlation pool and the pool of J and K: the two pools keep
-# `nworkers - 1` threads together, as the pools of an RI builder do.
+# `nworkers - 1` threads together, as the pools of a density-fitted builder with a direct context do.
 function _ks_workers(nworkers::Int)
     w_xc = cld(nworkers + 1, 2)
     return w_xc, nworkers + 1 - w_xc
 end
 
 # The checks of a Kohn–Sham configuration that need neither the grid nor `S` and `H`.
-function _check_builder(m::KohnSham, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
+function _check_builder(m::Union{KohnSham, KohnShamWord}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
     _check_nworkers(nworkers)
     w_xc, w_jk = _ks_workers(nworkers)
     _check_builder(HartreeFock(m.jk), bs, w_jk, memory_limit_bytes, max_occupied)
@@ -218,17 +223,9 @@ function fock_builder(
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     w_xc, w_jk = _ks_workers(nworkers)
     grid = _ks_grid(m.spec, m.grid, mol, bs, T, nworkers)
-    hf = _hf_inner(m.jk, ref, bs, mol, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
+    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
     xc = _ks_xc(m.spec, hf, grid, bs, w_xc)
     return _ks_builder(hf, xc, _ks_exchange(T, m.spec))
-end
-
-function _check_builder(m::KohnShamWord, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
-    _check_nworkers(nworkers)
-    w_xc, w_jk = _ks_workers(nworkers)
-    _check_builder(HartreeFock(m.jk), bs, w_jk, memory_limit_bytes, max_occupied)
-    w_xc > 1 && _check_threads(w_xc - 1; extra = w_jk - 1)
-    return nothing
 end
 
 """
@@ -245,13 +242,13 @@ function fock_builder(
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     w_xc, w_jk = _ks_workers(nworkers)
     grid = isempty(m.grids) ? build_grid(mol, bs, m.grid, T; nworkers) : build_grid(mol, bs, m.grids, T; nworkers)
-    hf = _hf_inner(m.jk, ref, bs, mol, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
+    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
     ax = _word_exchange(T, KOHN_SHAM_WORDS, m.word, 1)
     xc = _ks_sum_term(hf, grid, bs, m.word, w_xc)
     return _ks_builder(hf, xc, ax)
 end
 
-function _ks_sum_term(hf::Union{HFBuilder{T}, RIBuilder{T}}, grid::MolecularGrid{T}, bs::BasisSet{T}, which::Int, w::Int) where {T}
+function _ks_sum_term(hf::HFBuilder{T}, grid::MolecularGrid{T}, bs::BasisSet{T}, which::Int, w::Int) where {T}
     try
         n = bs.nao
         slots = _word_slots(KOHN_SHAM_WORDS, which, 1, grid, bs, w, T)
@@ -264,7 +261,7 @@ end
 
 # The builder from its parts. The parts are arguments so that a part of a union type (a workspace with and
 # without a pool) selects a concrete method, and the type parameters are never computed at run time.
-_ks_builder(hf::B, xc::X, ax::T) where {T, B <: Union{HFBuilder{T}, RIBuilder{T}}, X} = KSBuilder{T, B, X}(hf, xc, ax)
+_ks_builder(hf::B, xc::X, ax::T) where {T, B <: HFBuilder{T}, X} = KSBuilder{T, B, X}(hf, xc, ax)
 
 # The grid of a functional, none for Hartree–Fock.
 _ks_grid(::XCSpec{Nothing}, spec, mol::Molecule, bs::BasisSet, ::Type{T}, nworkers::Int) where {T} = nothing
@@ -276,7 +273,7 @@ _ks_exchange(::Type{T}, spec::XCSpec) where {T} = T(exx(spec))
 # The exchange-correlation term, built last: it may open a pool, so the builder of J and K is
 # closed when it throws.
 _ks_xc(::XCSpec{Nothing}, hf, ::Nothing, bs::BasisSet, w::Int) = nothing
-function _ks_xc(spec::XCSpec, hf::Union{HFBuilder{T}, RIBuilder{T}}, grid::MolecularGrid{T}, bs::BasisSet{T}, w::Int) where {T}
+function _ks_xc(spec::XCSpec, hf::HFBuilder{T}, grid::MolecularGrid{T}, bs::BasisSet{T}, w::Int) where {T}
     try
         n = bs.nao
         return XCTerm(XCWorkspace{T}(spec, grid, bs; nworkers = w), (zeros(T, n, n), zeros(T, n, n)))
@@ -284,20 +281,6 @@ function _ks_xc(spec::XCSpec, hf::Union{HFBuilder{T}, RIBuilder{T}}, grid::Molec
         _close_after(hf, err)
         rethrow()
     end
-end
-
-_hf_inner(jk::Union{PackedJK, DirectJK, RIJ}, ref, bs, mol, S, H, nworkers, memory_limit_bytes, max_occupied, boys, boys_eri) =
-    fock_builder(HartreeFock(jk), ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys, boys_eri)
-_hf_inner(jk::Union{RIJK, RIK}, ref, bs, mol, S, H, nworkers, memory_limit_bytes, max_occupied, boys, boys_eri) =
-    fock_builder(HartreeFock(jk), ref, bs, mol, S, H; nworkers, memory_limit_bytes, max_occupied, boys, boys_eri)
-
-function _state_builder(
-        m::KohnSham, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
-    ) where {F, G}
-    return fock_builder(
-        m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
-        max_occupied = _max_occupied(bs, mol, o), boys, boys_eri,
-    )
 end
 
 """

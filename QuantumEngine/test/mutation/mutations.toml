@@ -1265,22 +1265,22 @@ expect = "input: reference"
 [[mutation]]
 name = "input-ri-k-path"
 file = "src/scf/input.jl"
-find = "elseif inp.use_ri_k\n"
-replace = "elseif false\n"
+find = "inp.use_ri_k && return JKPath{T}(RIK("
+replace = "false && return JKPath{T}(RIK("
 expect = "input: ri_k only"
 
 [[mutation]]
 name = "input-ri-j-path"
 file = "src/scf/input.jl"
-find = "elseif inp.use_ri_j\n"
-replace = "elseif false\n"
+find = "inp.use_ri_j && return JKPath{T}(RIJ("
+replace = "false && return JKPath{T}(RIJ("
 expect = "input: ri_j and ri_j with ri_k"
 
 [[mutation]]
 name = "input-ri-jk-path"
 file = "src/scf/input.jl"
-find = "if inp.use_ri_j && inp.use_ri_k\n"
-replace = "if false\n"
+find = "inp.use_ri_j && inp.use_ri_k && return"
+replace = "false && return"
 expect = "input: ri_j and ri_j with ri_k"
 
 [[mutation]]
@@ -2172,8 +2172,8 @@ expect = "pulay gradient: taylor"
 [[mutation]]
 name = "two-electron-gradient-rij-exact-k-coulomb-kept"
 file = "src/gradients/two_electron.jl"
-find = "exx = a_x, coulomb = zero(T))"
-replace = "exx = a_x, coulomb = one(T))"
+find = "scf.density; exx, coulomb)"
+replace = "scf.density; exx, coulomb = one(T))"
 expect = "two-electron gradient: fd"
 
 [[mutation]]

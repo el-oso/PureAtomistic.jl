@@ -1,7 +1,7 @@
 # The conversion of a parsed input file into a self-consistent field run. A choice that fixes a type
-# of a hot loop (the reference, the J/K path, Hartree–Fock or Kohn–Sham) is an `if` whose branches
+# of a hot loop (the reference, Hartree–Fock or Kohn–Sham) is an `if` whose branches
 # call the next stage, so every stage is a generic function with a concrete return type. Everything
-# else the input fixes (the Hubbard U, the field, the Kohn–Sham word, the grid, the starting guess
+# else the input fixes (the J/K path, the Hubbard U, the field, the Kohn–Sham word, the grid, the starting guess
 # and the auxiliary basis) is a value of one type, computed once.
 
 const AUX_BASIS_DEFAULT = "def2-universal-jkfit"
@@ -405,32 +405,21 @@ end
 _packed_fits(::Type{T}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int) where {T} =
     _packed_jk_bytes(T, bs.nao, nworkers) <= memory_limit_bytes
 
-function _log_path(logger::Logger, name::String)
-    log_print(logger, Normal, @msg("scf: J/K path $(name)"))
-    return nothing
+# The J/K path of the input: density-fitted where it asks for that, else the packed store when it fits the memory limit.
+function _input_path(plan::_InputPlan{T}, inp::Input.InputFile, bs::BasisSet{T}, nworkers::Int, memory_limit_bytes::Int) where {T}
+    inp.use_ri_j && inp.use_ri_k && return JKPath{T}(RIJK(plan.aux[1]))
+    inp.use_ri_j && return JKPath{T}(RIJ(plan.aux[1]))
+    inp.use_ri_k && return JKPath{T}(RIK(plan.aux[1]))
+    return _packed_fits(T, bs, nworkers, memory_limit_bytes) ? JKPath{T}(PackedJK()) : JKPath{T}(DirectJK())
 end
 
-# The J/K path of the input and the options it runs with.
 function _stage_path(
         f::F, ref::AbstractReference, start::StartGuess, plan::_InputPlan{T}, inp::Input.InputFile, mol::Molecule,
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
-    if inp.use_ri_j && inp.use_ri_k
-        _log_path(logger, "RIJK")
-        return _stage_leaf(f, ref, RIJK(plan.aux[1]), start, plan, mol, bs, logger, options, cancel)
-    elseif inp.use_ri_j
-        _log_path(logger, "RIJ")
-        return _stage_leaf(f, ref, RIJ(plan.aux[1]), start, plan, mol, bs, logger, options, cancel)
-    elseif inp.use_ri_k
-        _log_path(logger, "RIK")
-        return _stage_leaf(f, ref, RIK(plan.aux[1]), start, plan, mol, bs, logger, options, cancel)
-    elseif _packed_fits(T, bs, options.nworkers, options.memory_limit_bytes)
-        _log_path(logger, "PackedJK")
-        return _stage_leaf(f, ref, PackedJK(), start, plan, mol, bs, logger, options, cancel)
-    else
-        _log_path(logger, "DirectJK")
-        return _stage_leaf(f, ref, DirectJK(), start, plan, mol, bs, logger, options, cancel)
-    end
+    path = _input_path(plan, inp, bs, options.nworkers, options.memory_limit_bytes)
+    log_print(logger, Normal, @msg("scf: J/K path $(_path_name(path))"))
+    return _stage_leaf(f, ref, path, start, plan, mol, bs, logger, options, cancel)
 end
 
 # The starting guess of the input's checkpoint as a vector of one element, or an empty one when
@@ -453,7 +442,7 @@ end
 # The one place the method's type is chosen: Hartree–Fock, or Kohn–Sham with the plan's word and
 # grid, each decorated with the plan's Hubbard U, field and solvation.
 function _stage_leaf(
-        f::F, ref::AbstractReference, path::AbstractJKPath, start::StartGuess, plan::_InputPlan{T}, mol::Molecule,
+        f::F, ref::AbstractReference, path::JKPath{T}, start::StartGuess, plan::_InputPlan{T}, mol::Molecule,
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     if iszero(plan.word)

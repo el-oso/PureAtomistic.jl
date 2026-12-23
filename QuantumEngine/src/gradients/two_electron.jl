@@ -118,8 +118,7 @@ function Base.close(ws::RIGradientWorkspace)
 end
 
 """
-    TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}; nworkers = 1)
-    TwoElectronGradientWorkspace(b::RIBuilder{T}, bs::BasisSet{T}; a_x = 1, nworkers = 1, memory_limit_bytes = 512_000_000)
+    TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}; a_x = 1, nworkers = 1, memory_limit_bytes = 512_000_000)
 
 The workspace of [`two_electron_gradient!`](@ref) for the J/K path of the Fock builder `b` of the
 SCF run on `bs`: an engine with first derivatives and its `ERIGradientWorkspace` for the exact part
@@ -129,40 +128,41 @@ auxiliary basis set and its `max_occupied`. One part runs on `nworkers` workers 
 else the three-center derivative. An in-core context builds its integrals on `nworkers` workers as well, before that part's workers start.
 `close` stops the workers and closes the context.
 """
-struct TwoElectronGradientWorkspace{T <: AbstractFloat, P <: AbstractJKPath, X, R}
-    path::P
-    exact::X
-    ri::R
-end
-
-function TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}; nworkers::Integer = 1) where {T <: AbstractFloat}
-    path = b.jk isa PackedJKWorkspace ? PackedJK() : DirectJK()
-    exact = ERIGradientWorkspace(MDEngine(bs; deriv_order = 1); nworkers = min(Int(nworkers), _GRAD_CHUNKS))
-    return TwoElectronGradientWorkspace{T, typeof(path), typeof(exact), Nothing}(path, exact, nothing)
+struct TwoElectronGradientWorkspace{T <: AbstractFloat, X <: ERIGradientWorkspace{T}, R <: RIGradientWorkspace{T}}
+    path::JKPath{T}
+    exact::Vector{X}        # one element for a path with an exact part, else none
+    ri::Vector{R}           # one element for a density-fitted path, else none
 end
 
 function TwoElectronGradientWorkspace(
-        b::RIBuilder{T}, bs::BasisSet{T}; a_x::Real = 1, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
+        b::HFBuilder{T}, bs::BasisSet{T}; a_x::Real = 1, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
     ) where {T <: AbstractFloat}
+    path = b.path
+    w = min(Int(nworkers), _GRAD_CHUNKS)
+    exact_part = !all(iszero, _exact_share(path, T(a_x)))
+    ri = [_fitted_workspace(path, aux, bs, size(b.Cs[1], 2), w, exact_part ? 1 : w, memory_limit_bytes) for aux in path.aux]
+    exact = [
+        ERIGradientWorkspace(isempty(ri) ? MDEngine(bs; deriv_order = 1) : ri[1].ctx.eng; nworkers = exact_part ? w : 1) for _ in 1:!(_fits_j(path) && _fits_k(path))
+    ]
+    return _two_electron_parts(path, exact, ri)
+end
+_two_electron_parts(path::JKPath{T}, exact::Vector{X}, ri::Vector{R}) where {T, X, R} = TwoElectronGradientWorkspace{T, X, R}(path, exact, ri)
+
+# The workspace of the density-fitted part for `nocc` occupied orbitals: `nworkers` build the integrals of an in-core context, `share` form the derivative.
+function _fitted_workspace(path::JKPath{T}, aux::BasisSet{T}, bs::BasisSet{T}, nocc::Int, nworkers::Int, share::Int, memory_limit_bytes::Integer) where {T}
     # The tensor is held in core only when it fits together with the gradient buffers; otherwise the
     # context recomputes its integrals per block.
-    nocc = size(b.Cs[1], 2)
-    naux = b.path.aux.nao
     np = bs.nao * (bs.nao + 1) ÷ 2
-    need = _ri_fixed_bytes(T, bs.nao, naux, nocc, true) + widemul(np, sizeof(T)) * widest_shell(b.path.aux)
+    need = _ri_fixed_bytes(T, bs.nao, aux.nao, nocc, true) + widemul(np, sizeof(T)) * widest_shell(aux)
     limit = need <= memory_limit_bytes ? Int(memory_limit_bytes) : 0
     # An in-core context builds its tensor on workers that it stops; a direct one would keep them.
-    w = min(Int(nworkers), _GRAD_CHUNKS)
-    ctx = RIContext(bs, b.path.aux; nworkers = limit > 0 ? w : 1, relative_cutoff = b.path.relative_cutoff, deriv_order = 1, max_occupied = 0, memory_limit_bytes = limit)
-    exact_part = b.path isa RIK || (b.path isa RIJ && !iszero(a_x))
-    ri = RIGradientWorkspace(ctx, nocc; nworkers = exact_part ? 1 : w, memory_limit_bytes)
-    exact = b.path isa Union{RIJ, RIK} ? ERIGradientWorkspace(ctx.eng; nworkers = exact_part ? w : 1) : nothing
-    return TwoElectronGradientWorkspace{T, typeof(b.path), typeof(exact), typeof(ri)}(b.path, exact, ri)
+    ctx = RIContext(bs, aux; nworkers = limit > 0 ? nworkers : 1, path.relative_cutoff, deriv_order = 1, max_occupied = 0, memory_limit_bytes = limit)
+    return RIGradientWorkspace(ctx, nocc; nworkers = share, memory_limit_bytes)
 end
 
 function Base.close(ws::TwoElectronGradientWorkspace)
-    isnothing(ws.exact) || close(ws.exact)
-    isnothing(ws.ri) || close(ws.ri)
+    foreach(close, ws.exact)
+    foreach(close, ws.ri)
     return nothing
 end
 
@@ -197,29 +197,17 @@ Throws an `ArgumentError` when `scf` has more occupied orbitals in a channel tha
 `nocc_max`, and a `DimensionMismatch` for a `G` or an `scf` of another size.
 """
 function two_electron_gradient!(
-        G::AbstractMatrix{T}, ws::TwoElectronGradientWorkspace{T, P}, scf::SCFResult, a_x::Real
-    ) where {T <: AbstractFloat, P}
-    return _two_electron_gradient!(G, ws, ws.path, scf, T(a_x))
-end
-
-function _two_electron_gradient!(G, ws, ::Union{PackedJK, DirectJK}, scf::SCFResult, a_x::T) where {T}
-    eri_gradient_contract!(G, ws.exact, ws.exact.eng, scf.density; exx = a_x)
-    return G
-end
-
-function _two_electron_gradient!(G, ws, ::RIJ, scf::SCFResult, a_x::T) where {T}
-    iszero(a_x) || eri_gradient_contract!(G, ws.exact, ws.exact.eng, scf.density; exx = a_x, coulomb = zero(T))
-    return _ri_gradient!(G, ws.ri, scf, a_x, true, false)
-end
-
-function _two_electron_gradient!(G, ws, ::RIJK, scf::SCFResult, a_x::T) where {T}
-    return _ri_gradient!(G, ws.ri, scf, a_x, true, !iszero(a_x))
-end
-
-function _two_electron_gradient!(G, ws, ::RIK, scf::SCFResult, a_x::T) where {T}
-    eri_gradient_contract!(G, ws.exact, ws.exact.eng, scf.density; exx = zero(T))
-    iszero(a_x) && return G
-    return _ri_gradient!(G, ws.ri, scf, a_x, false, true)
+        G::AbstractMatrix{T}, ws::TwoElectronGradientWorkspace{T}, scf::SCFResult, a_x::Real
+    ) where {T <: AbstractFloat}
+    ax = T(a_x)
+    coulomb, exx = _exact_share(ws.path, ax)
+    if !(iszero(coulomb) && iszero(exx))
+        exact = ws.exact[1]
+        eri_gradient_contract!(G, exact, exact.eng, scf.density; exx, coulomb)
+    end
+    do_j, do_k = _fits_j(ws.path), _fits_k(ws.path) && !iszero(ax)
+    do_j || do_k || return G
+    return _ri_gradient!(G, ws.ri[1], scf, ax, do_j, do_k)
 end
 
 # The electron count of a full orbital and the weight `f` of one channel's exchange.

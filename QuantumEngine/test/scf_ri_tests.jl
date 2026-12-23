@@ -204,21 +204,29 @@ end
     end
     # RI-J reads no orbitals: its context and buffers hold none.
     bj = fock_builder(HartreeFock(RIJ(aux)), RestrictedReference(), bs, mol, S, H; kw...)
-    @test size(bj.Cs[1], 2) == 0 && bj.ctx.max_occupied == 0
+    @test size(bj.Cs[1], 2) == 0 && bj.ctx[1].max_occupied == 0
     close(bj)
 end
 
 # Smearing occupies orbitals beyond the electron count, so the state's RI-K builder holds every
 # orbital.
 @testitem "ri: max_occupied with smearing" setup = [Fixtures, RISCF] begin
-    using QuantumEngine.SCF: SCFState, HartreeFock, RIJK, RestrictedReference, SCFOptions
+    using QuantumEngine.SCF: SCFState, HartreeFock, KohnSham, RIJK, RestrictedReference, SCFOptions, scf_step!
+    using QuantumEngine.DFT: resolve_functional
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     options = SCFOptions(smearing = :fermi_dirac, smearing_width = 0.01)
     st = SCFState(RestrictedReference(), mol, bs, HartreeFock(RIJK(aux_set(mol, "universal"))); options)
     @test size(st.builder.Cs[1], 2) == bs.nao
-    @test st.builder.ctx.max_occupied == bs.nao
+    @test st.builder.ctx[1].max_occupied == bs.nao
     close(st)
+    # A Fock build of Kohn–Sham takes the same orbitals, with and without exact exchange.
+    for spec in (resolve_functional(Val(:pbe), Float64), resolve_functional(Val(:pbe0), Float64))
+        ks = SCFState(RestrictedReference(), mol, bs, KohnSham(spec, RIJK(aux_set(mol, "universal"))); options)
+        @test size(ks.builder.hf.Cs[1], 2) == bs.nao
+        @test isfinite(scf_step!(ks).energy)
+        close(ks)
+    end
 end
 
 # The exchange scratch of an RI-K context, `(nao naux m + nao naux + nao m + nao²) · 8` bytes with
@@ -249,7 +257,7 @@ end
         )
     end
     b = fock_builder(HartreeFock(RIJ(aux)), RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = lim)
-    @test !b.ctx.in_core
+    @test !b.ctx[1].in_core
     close(b)
 end
 
@@ -317,7 +325,7 @@ end
 end
 
 @testitem "ri: errors" setup = [Fixtures, RISCF, FockRef, Throws] begin
-    using QuantumEngine.SCF: HartreeFock, RIJK, RIK, RIJ, RestrictedReference, UnrestrictedReference, fock_builder, fock!
+    using QuantumEngine.SCF: HartreeFock, JKPath, FIT_JK, RIJK, RIK, RIJ, RestrictedReference, UnrestrictedReference, fock_builder, fock!
     using QuantumEngine: NumericalError
     using LinearAlgebra: Symmetric, eigen
     bs, mol, S, H = water_setup(Fixtures.water())
@@ -328,6 +336,7 @@ end
     occ = [k <= 5 ? 2.0 : 0.0 for k in 1:n]
     P = 2 .* C[:, 1:5] * C[:, 1:5]'
     F = zeros(n, n)
+    @test_throws "scf: the path RIJK needs an auxiliary basis set" fock_builder(HartreeFock(JKPath{Float64}(FIT_JK, typeof(aux)[], 0.0)), RestrictedReference(), bs, mol, S, H; kw...)
     for path in (RIJ(aux), RIJK(aux), RIK(aux))
         m = HartreeFock(path)
         @test_throws "scf: fock_builder needs nworkers ≥ 1, got 0" fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 0, memory_limit_bytes = 10^8)

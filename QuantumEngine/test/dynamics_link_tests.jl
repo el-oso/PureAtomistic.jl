@@ -169,9 +169,9 @@ end
             include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             using QuantumEngine, PureAtomistic, Random
             using QuantumEngine.Dynamics, QuantumEngine.Gradients
-            using QuantumEngine.SCF: HartreeFock, PackedJK
+            using QuantumEngine.SCF: HartreeFock, JKPath
             const Mol = Molecule{Float64, Vector{Atom{Float64}}}
-            const Ev = Evaluator{Float64, HartreeFock{PackedJK}}
+            const Ev = Evaluator{Float64, HartreeFock{JKPath{Float64}}}
             const Pot = EvaluatorPotential{Float64, Ev}
             const M = Matrix{Float64}
             const Sys = PureAtomistic.Systems.System{Float64, M, M, Vector{Float64}, Vector{Int}, M}

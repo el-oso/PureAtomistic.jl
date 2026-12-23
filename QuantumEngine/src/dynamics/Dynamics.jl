@@ -25,7 +25,7 @@ using ..Input: Input
 using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, fmt_int, log_path, log_print, output_base, verbosity_from_input
 using ..System: Atom, Molecule
 using ..Units: ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM, HARTREE_TO_EV
-using ..SCF: HartreeFock, PackedJK
+using ..SCF: HartreeFock, JKPath
 using ..Gradients: Evaluator
 using ..Geometry: _with_input_evaluator
 using ..Vibrations: masses
@@ -37,7 +37,7 @@ include("input.jl")
 # Checked at precompile time: every method of PureAtomistic's potential contract exists and infers
 # its declared return type.
 for T in (Float64, Float32)
-    @verify EvaluatorPotential{T, Evaluator{T, HartreeFock{PackedJK}}}
+    @verify EvaluatorPotential{T, Evaluator{T, HartreeFock{JKPath{T}}}}
 end
 
 export EvaluatorPotential, molecule_system, MDOptions, MDStepError, run_md, md_from_input

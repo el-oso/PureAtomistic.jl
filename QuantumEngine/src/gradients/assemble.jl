@@ -14,8 +14,8 @@ end
     GradientWorkspace(mol, bs, builder; nworkers = 1, memory_limit_bytes = 512_000_000, pt2_elsewhere = false)
 
 The workspace of [`gradient!`](@ref) for the converged SCF of the Fock builder `builder` (an
-`HFBuilder`, an `RIBuilder`, a `KSBuilder`, or a `SolvationBuilder` around one of them) of the molecule `mol` in the basis set `bs`: the
-one-electron workspace, the two-electron workspace of the J/K path of `builder` (an `RIBuilder` takes
+`HFBuilder`, a `KSBuilder`, or a `SolvationBuilder` around one of them) of the molecule `mol` in the basis set `bs`: the
+one-electron workspace, the two-electron workspace of the J/K path of `builder` (a density-fitted one takes
 `memory_limit_bytes`), the exchange fraction of the builder, the buffers of the energy-weighted
 density and, for a Kohn–Sham builder with a functional, an
 [`XCGradientWorkspace`](@ref QuantumEngine.DFT.XCGradientWorkspace) on the grid and functional of the
@@ -48,13 +48,13 @@ struct GradientWorkspace{T <: AbstractFloat, O, W, M <: Molecule, K}
 end
 
 GradientWorkspace(
-    mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nworkers::Integer = 1,
+    mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, KSBuilder{T}}; nworkers::Integer = 1,
     memory_limit_bytes::Integer = 512_000_000, pt2_elsewhere::Bool = false
 ) where {T <: AbstractFloat} = _gradient_workspace(mol, bs, builder, CPCM{T}[], SMDSurface[], nworkers, memory_limit_bytes, pt2_elsewhere)
 
 GradientWorkspace(
     mol::Molecule, bs::BasisSet{T}, builder::SolvationBuilder{T, B}; nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000
-) where {T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}} =
+) where {T <: AbstractFloat, B <: Union{HFBuilder{T}, KSBuilder{T}}} =
     _gradient_workspace(mol, bs, builder.inner, builder.pcm, builder.surface, nworkers, memory_limit_bytes, false)
 
 function _gradient_workspace(
@@ -82,7 +82,7 @@ end
 
 # A functional with a PT2 term (a double hybrid) has an energy whose second-order term this gradient does
 # not differentiate; returning the gradient of its SCF part alone would be the gradient of a different energy.
-_refuse_pt2(::Union{HFBuilder, RIBuilder}) = nothing
+_refuse_pt2(::HFBuilder) = nothing
 _refuse_pt2(b::KSBuilder) = _refuse_pt2(b.xc)
 _refuse_pt2(::Nothing) = nothing
 # The functional is read from the workspace's concretely typed job.
@@ -100,21 +100,20 @@ function _refuse_pt2(c::Tuple, name::Symbol)
     return nothing
 end
 
-_two_electron_workspace(b::HFBuilder, bs, a_x, nworkers, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs; nworkers)
-_two_electron_workspace(b::RIBuilder, bs, a_x, nworkers, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs; a_x, nworkers, memory_limit_bytes)
+_two_electron_workspace(b::HFBuilder, bs, a_x, nworkers, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs; a_x, nworkers, memory_limit_bytes)
 _two_electron_workspace(b::KSBuilder, bs, a_x, nworkers, memory_limit_bytes) = _two_electron_workspace(b.hf, bs, a_x, nworkers, memory_limit_bytes)
 
 # The worker counts of the exchange-correlation term and of the one other term that has workers. With a functional the two
 # pools keep `nworkers - 1` threads together (the split of the Kohn-Sham builder's own pools), so both
 # fit in the threads a run of `nworkers` has; without one the other term takes them all.
-_split_workers(::Union{HFBuilder, RIBuilder}, n::Int) = (n, n)
+_split_workers(::HFBuilder, n::Int) = (n, n)
 _split_workers(b::KSBuilder, n::Int) = _split_workers(b.xc, n)
 _split_workers(::Nothing, n::Int) = (n, n)
 _split_workers(::Union{XCTerm, XCSumTerm}, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
 
 # The exchange-correlation workspace of a builder: the grid and functional of its XC term, none for a
 # builder without one.
-_xc_workspace(::Union{HFBuilder, RIBuilder}, bs, mol, nworkers) = nothing
+_xc_workspace(::HFBuilder, bs, mol, nworkers) = nothing
 _xc_workspace(b::KSBuilder, bs, mol, nworkers) = _xc_workspace(b.xc, bs, mol, nworkers)
 _xc_workspace(::Nothing, bs, mol, nworkers) = nothing
 
@@ -145,7 +144,7 @@ end
 GradientWorkspace(mol::Molecule, bs::BasisSet, builder::SolvationBuilder; kw...) = GradientWorkspace(mol, bs, builder.inner; kw...)
 
 function GradientWorkspace(::Molecule, ::BasisSet, builder::AbstractFockBuilder; kw...)
-    throw(ArgumentError(@msg("gradients: the gradient supports the HFBuilder, RIBuilder and KSBuilder, not a $(nameof(typeof(builder)))")))
+    throw(ArgumentError(@msg("gradients: the gradient supports the HFBuilder and KSBuilder, not a $(nameof(typeof(builder)))")))
 end
 
 function Base.close(ws::GradientWorkspace)
@@ -318,7 +317,7 @@ _dispersion_choice(::Type{T}, m, choice::Bool) where {T} = choice ? Dispersion.D
 _dispersion_choice(::Type{T}, m, d3::Dispersion.D3BJ) where {T} = Dispersion.D3BJ{T}[Dispersion.D3BJ{T}(d3.s6, d3.s8, d3.a1, d3.a2)]
 
 # The name under which `Dispersion.d3_parameters` lists the method of a builder or of an evaluator.
-_dispersion_word(::Union{HFBuilder, RIBuilder, HartreeFock, Nothing}) = :hf
+_dispersion_word(::Union{HFBuilder, HartreeFock, Nothing}) = :hf
 _dispersion_word(b::KSBuilder) = _dispersion_word(b.xc)
 _dispersion_word(b::SolvationBuilder) = _dispersion_word(b.inner)
 _dispersion_word(t::XCTerm) = t.ws.name

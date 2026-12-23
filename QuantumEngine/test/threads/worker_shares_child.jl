@@ -25,7 +25,7 @@ using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, RestrictedReference, 
         end
         G = map((1, 4)) do nworkers
             ws = GradientWorkspace(mol, bs, hf ? st.builder.hf : st.builder; nworkers)
-            nworkers == 4 && @test (isnothing(ws.two.exact) ? 0 : ws.two.exact.nworkers, isnothing(ws.two.ri) ? 0 : ws.two.ri.three.nworkers) == shares
+            nworkers == 4 && @test (sum(x -> x.nworkers, ws.two.exact; init = 0), sum(x -> x.three.nworkers, ws.two.ri; init = 0)) == shares
             res = gradient!(GradientResult{Float64}(3), ws, scf)
             close(ws)
             res

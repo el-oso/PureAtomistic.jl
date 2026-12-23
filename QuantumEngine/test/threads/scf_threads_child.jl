@@ -174,7 +174,7 @@ function rij_split()
     buf = IOBuffer()
     st = SCFState(R, mol, bs, HartreeFock(RIJ(aux)); options = SCFOptions(nworkers = 4, memory_limit_bytes = m), logger = Logger(buf, devnull; verbosity = Normal))
     r = try
-        check(s, !st.builder.ctx.in_core, "the context is direct")
+        check(s, !st.builder.ctx[1].in_core, "the context is direct")
         check(s, _HELD_THREADS[] == 3, "the two pools hold three threads")
         QuantumEngine.SCF.resume_scf(st)
     finally
@@ -292,7 +292,7 @@ function packed_workers()
     check(s, iszero(_HELD_THREADS[]), "no pool holds a thread after the runs")
     st = SCFState(R, mol, bs, m; options = o)
     try
-        check(s, st.builder.jk isa QuantumEngine.Integrals.PackedJKWorkspace && st.builder.jk.nworkers == 4, "a threaded packed workspace")
+        check(s, length(st.builder.packed) == 1 && st.builder.packed[1].nworkers == 4, "a threaded packed workspace")
         check(s, _HELD_THREADS[] == 3, "the builder holds three threads")
     finally
         close(st)

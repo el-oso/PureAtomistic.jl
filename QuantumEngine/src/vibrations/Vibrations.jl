@@ -23,9 +23,9 @@ using ..Errors: NotImplemented, SCFNotConverged
 using ..Basis: BasisSet, build_basis
 using ..Integrals: Integrals, MDEngine, HessianWorkspace, ERIHessianWorkspace, eri_hessian_contract!, one_electron_hessian_contract!,
     RIHessianWorkspace, ri_hessian_contract!, nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!
-using ..SCF: AbstractMethod, WithSolvation, HartreeFock, RIJ, RIK, RIJK, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
+using ..SCF: AbstractMethod, WithSolvation, HartreeFock, _exact_path, _exact_share, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
     resume_scf, ResponseWorkspace, response_rhs!, solve_response!, perturbed_density!, energy_weighted_derivative!
-using ..SCF: SCF, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, HFBuilder, RIBuilder, KSBuilder, SolvationBuilder, XCTerm, XCSumTerm, XCSecondSum, exact_exchange
+using ..SCF: SCF, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, HFBuilder, KSBuilder, SolvationBuilder, XCTerm, XCSumTerm, XCSecondSum, exact_exchange
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
 using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _first_guess, _method_for, _runs_unrestricted, _with_dispersion, _with_workers

@@ -135,8 +135,8 @@ end
     for path in (PackedJK(), DirectJK(), RIJ(aux), RIJK(aux), RIK(aux)), (ref, mol) in ((RestrictedReference(), water), (UnrestrictedReference(), cation))
         r, b, _, bs = converged(mol; path, ref)
         N = length(r.occupations)
-        J(D) = path isa Union{RIJ, RIJK} ? (X = zeros(n, n); ri_coulomb!(X, b.ctx, D); X) : exact_j(D)
-        K(D) = path isa Union{RIJK, RIK} ? ri_exchange_density!(zeros(n, n, 1), b.ctx, reshape(D, n, n, 1))[:, :, 1] : exact_k(D)
+        J(D) = path isa Union{RIJ, RIJK} ? (X = zeros(n, n); ri_coulomb!(X, b.ctx[1], D); X) : exact_j(D)
+        K(D) = path isa Union{RIJK, RIK} ? ri_exchange_density!(zeros(n, n, 1), b.ctx[1], reshape(D, n, n, 1))[:, :, 1] : exact_k(D)
         o = [findall(!iszero, r.occupations[σ]) for σ in 1:N]
         v = [findall(iszero, r.occupations[σ]) for σ in 1:N]
         Co, Cv = [r.mo_coefficients[σ][:, o[σ]] for σ in 1:N], [r.mo_coefficients[σ][:, v[σ]] for σ in 1:N]

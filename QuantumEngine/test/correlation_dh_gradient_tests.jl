@@ -355,7 +355,7 @@ end
     field = SCFState(RestrictedReference(), mol, bs, WithField(HartreeFock(PackedJK()), SVector(0.0, 0.0, 1.0e-3)))
     rf = resume_scf(field)
     close(field)
-    @test_throws "correlation: the MP2 gradient takes an HFBuilder, an RIBuilder or a KSBuilder, not a FieldBuilder" mp2_energy_gradient(mol, bs, rf, field.builder, aux)
+    @test_throws "correlation: the MP2 gradient takes an HFBuilder or a KSBuilder, not a FieldBuilder" mp2_energy_gradient(mol, bs, rf, field.builder, aux)
     @test_throws "correlation: the fitted integrals of the MP2 gradient do not fit" mp2_energy_gradient(mol, bs, r, st.builder, aux; memory_limit_bytes = 500)
 end
 

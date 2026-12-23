@@ -44,7 +44,7 @@
         n = size(D[1], 1)
         J = ntuple(_ -> zeros(n, n), N)
         K = ntuple(_ -> zeros(n, n), N)
-        jk!(J, K, b.jk, D)
+        jk!(J, K, b.packed[1], D)
         J, K = map(A -> Matrix(Symmetric(A, :L)), J), map(A -> Matrix(Symmetric(A, :L)), K)
         N == 1 && return (J[1] - K[1] / 2,)
         return (J[1] + J[2] - K[1], J[1] + J[2] - K[2])
@@ -154,7 +154,7 @@ end
     P = 2 * C * C'
     for path in (:RIJ, :RIK, :RIJK)
         r, st, _ = RespRef.shared_state(:water, RestrictedReference(), water, path)
-        ctx = st.builder.ctx
+        ctx = st.builder.ctx[1]
         Jri, Kri = zeros(n, n), zeros(n, n)
         ri_coulomb!(Jri, ctx, P)
         path === :RIJ || ri_exchange!(Kri, ctx, C)
@@ -163,7 +163,7 @@ end
         response_apply!(V, rws, (reshape(P, n, n, 1),))
         # The exact J and K of the density through `jk!`, as a reference for the exact half.
         J0, K0 = zeros(n, n), zeros(n, n)
-        QuantumEngine.Integrals.jk!((J0,), (K0,), stp.builder.jk, (P,))
+        QuantumEngine.Integrals.jk!((J0,), (K0,), stp.builder.packed[1], (P,))
         J0, K0 = Matrix(Symmetric(J0, :L)), Matrix(Symmetric(K0, :L))
         Jw = path === :RIK ? J0 : Jri
         Kw = path === :RIJ ? K0 / 2 : Kri

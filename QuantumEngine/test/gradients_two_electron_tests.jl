@@ -99,7 +99,7 @@
 
     """The gradient of `scf` on path `name` with the exchange fraction `a_x` (`natom × 3`)."""
     function gradient_of(scf, b, bs, mol, a_x; kw...)
-        ws = b isa QuantumEngine.SCF.HFBuilder ? TwoElectronGradientWorkspace(b, bs) : TwoElectronGradientWorkspace(b, bs; kw...)
+        ws = TwoElectronGradientWorkspace(b, bs; kw...)
         try
             G = zeros(length(mol.atoms), 3)
             two_electron_gradient!(G, ws, scf, a_x)
@@ -327,7 +327,7 @@ end
     for (mol, ref, coords) in cells, name in (:rij, :rijk, :rik)
         scf, b, bs = TwoElectron.converged(mol, name; ref, basis = "6-31g*")
         # Vinvhalf = U diag(λ^{-1/2} or 0) Uᵀ: its zero eigenvalues are the discarded ones.
-        name === :rij || @test count(<(1.0e-6), eigvals(Symmetric(b.ctx.Vinvhalf))) >= (length(mol.atoms) == 3 ? 2 : 1)
+        name === :rij || @test count(<(1.0e-6), eigvals(Symmetric(b.ctx[1].Vinvhalf))) >= (length(mol.atoms) == 3 ? 2 : 1)
         G = TwoElectron.gradient_of(scf, b, bs, mol, 1.0)
         E(a, k, s) = TwoElectron.fixed_energy(TwoElectron.moved(mol, a, k, s), name, ref, scf; basis = "6-31g*")
         worst, ratio, noise = TwoElectron.fd_check(E, G, coords)
@@ -373,8 +373,8 @@ end
         kw = mk === RIJ ? (; nworkers = 1, memory_limit_bytes = 512_000_000) : (; nworkers = 1, memory_limit_bytes = 512_000_000, max_occupied = n)
         b = @inferred fock_builder(HartreeFock(path), RestrictedReference(), bs, mol, z, z; kw...)
         ws = TwoElectronGradientWorkspace(b, bs)
-        @test ws.ri.ctx.Vinvhalf == b.ctx.Vinvhalf
-        @test ws.ri.ctx.Vinvhalf == RIContext(bs, aux; relative_cutoff = rc).Vinvhalf
+        @test ws.ri[1].ctx.Vinvhalf == b.ctx[1].Vinvhalf
+        @test ws.ri[1].ctx.Vinvhalf == RIContext(bs, aux; relative_cutoff = rc).Vinvhalf
         close(ws)
         close(b)
     end
@@ -410,30 +410,30 @@ end
     mol = Fixtures.water()
     for name in (:rijk, :rij, :rik)
         scf, b, bs = TwoElectron.converged(mol, name)
-        aux = b.path.aux
+        aux = b.path.aux[1]
         nocc = size(b.Cs[1], 2)
         n, naux = bs.nao, aux.nao
         run(ws) = (G = zeros(3, 3); two_electron_gradient!(G, ws, scf, 1.0); G)
         ws1 = TwoElectronGradientWorkspace(b, bs)
-        @test length(ws1.ri.blocks) == 1
+        @test length(ws1.ri[1].blocks) == 1
         G1 = run(ws1)
         # A budget of the fixed buffers plus a third of the weight columns: at least three blocks.
         fixed = Gradients._ri_fixed_bytes(Float64, n, naux, nocc, true)
         limit = Int(fixed + (n * (n + 1) ÷ 2) * 8 * cld(naux, 3))
         ws3 = TwoElectronGradientWorkspace(b, bs; memory_limit_bytes = limit)
-        @test ws3.ri.ctx.in_core
-        @test length(ws3.ri.blocks) >= 3
-        @test sum(length, ws3.ri.cols) == naux
+        @test ws3.ri[1].ctx.in_core
+        @test length(ws3.ri[1].blocks) >= 3
+        @test sum(length, ws3.ri[1].cols) == naux
         G3 = run(ws3)
         # A direct context under the same budget.
         ctxd = RIContext(bs, aux; deriv_order = 1, max_occupied = 0, memory_limit_bytes = 0)
         rwd = RIGradientWorkspace(ctxd, nocc; memory_limit_bytes = 10^9)
         @test !ctxd.in_core
-        wsd = TwoElectronGradientWorkspace{Float64, typeof(b.path), typeof(ws1.exact), typeof(rwd)}(b.path, ws1.exact, rwd)
+        wsd = Gradients._two_electron_parts(b.path, ws1.exact, [rwd])
         Gd = run(wsd)
         rwd3 = RIGradientWorkspace(ctxd, nocc; memory_limit_bytes = Int(Gradients._ri_fixed_bytes(Float64, n, naux, nocc, false) + 2 * (n * (n + 1) ÷ 2) * 8 * cld(naux, 3)))
         @test length(rwd3.blocks) >= 3
-        Gd3 = run(TwoElectronGradientWorkspace{Float64, typeof(b.path), typeof(ws1.exact), typeof(rwd3)}(b.path, ws1.exact, rwd3))
+        Gd3 = run(Gradients._two_electron_parts(b.path, ws1.exact, [rwd3]))
         # Class (c): the same terms summed in different orders; measured largest difference 3.2e-15, pinned at 1e-12.
         @test all(G -> maximum(abs.(G .- G1)) <= 1.0e-12, (G3, Gd, Gd3))
         close(ws3); close(rwd); close(rwd3)
@@ -496,11 +496,11 @@ end
 end
 
 @testitem "two-electron gradient: errors" setup = [Fixtures, TwoElectron] begin
-    using QuantumEngine.Gradients: RIGradientWorkspace, TwoElectronGradientWorkspace, two_electron_gradient!
+    using QuantumEngine.Gradients: Gradients, RIGradientWorkspace, TwoElectronGradientWorkspace, two_electron_gradient!
     using QuantumEngine.Integrals: RIContext
     mol = Fixtures.water()
     scf, b, bs = TwoElectron.converged(mol, :rijk)
-    aux = b.path.aux
+    aux = b.path.aux[1]
     ctx0 = RIContext(bs, aux; max_occupied = 0)
     @test_throws "gradients: the RI gradient needs an RIContext built with deriv_order = 1" RIGradientWorkspace(ctx0, 5)
     ctx1 = RIContext(bs, aux; deriv_order = 1, max_occupied = 0)
@@ -508,7 +508,7 @@ end
     @test_throws "gradients: the RI gradient needs at least" RIGradientWorkspace(ctx1, 5; memory_limit_bytes = 1000)
     small = TwoElectronGradientWorkspace(b, bs)
     ws1 = RIGradientWorkspace(ctx1, 1)
-    wsx = TwoElectronGradientWorkspace{Float64, typeof(b.path), typeof(small.exact), typeof(ws1)}(b.path, small.exact, ws1)
+    wsx = Gradients._two_electron_parts(b.path, small.exact, [ws1])
     @test_throws "gradients: the SCF result has more than the 1 occupied orbitals the workspace holds" two_electron_gradient!(zeros(3, 3), wsx, scf, 1.0)
     ws = TwoElectronGradientWorkspace(b, bs)
     bad = QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedReference, 1, Float64}(

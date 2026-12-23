@@ -3,7 +3,7 @@
 """
     TwoElectronCrossWorkspace(builder, bs::BasisSet{T}, natom::Integer, nspin::Integer)
 
-The buffers of [`two_electron_cross_gradient!`](@ref) for the J/K path of the Fock builder `builder` (an `HFBuilder`, an `RIBuilder` or a
+The buffers of [`two_electron_cross_gradient!`](@ref) for the J/K path of the Fock builder `builder` (an `HFBuilder` or a
 `KSBuilder`) and results of `nspin` spin channels, beside those of its [`TwoElectronGradientWorkspace`](@ref): two densities per spin channel, one `natom × 3` matrix and, on a density-fitted path, the packed second density with its fit
 vectors and, for a fitted exchange, two `nao × nocc × naux` arrays per spin channel.
 """
@@ -36,9 +36,10 @@ end
 
 # The auxiliary functions, the function pairs of a fitted Coulomb term and the occupied orbitals of a fitted exchange.
 _cross_sizes(b::KSBuilder, n::Int) = _cross_sizes(b.hf, n)
-_cross_sizes(::HFBuilder, n::Int) = (0, 0, 0)
-_cross_sizes(b::RIBuilder, n::Int) =
-    (b.path.aux.nao, b.path isa RIK ? 0 : n * (n + 1) ÷ 2, b.path isa RIJ ? 0 : size(b.Cs[1], 2))
+function _cross_sizes(b::HFBuilder, n::Int)
+    _exact_path(b.path) && return (0, 0, 0)
+    return (b.path.aux[1].nao, _fits_j(b.path) ? n * (n + 1) ÷ 2 : 0, _fits_k(b.path) ? size(b.Cs[1], 2) : 0)
+end
 
 """
     cross_workspace_bytes(builder, bs::BasisSet, nspin::Integer) -> Int128
@@ -80,23 +81,15 @@ function two_electron_cross_gradient!(
             throw(DimensionMismatch(@msg("gradients: the densities must be $(n) × $(n)")))
     end
     size(G) == size(ws.G) || throw(DimensionMismatch(@msg("gradients: G must be $(size(ws.G, 1)) × 3")))
-    return _cross_gradient!(G, ws, two, two.path, scf, D, T(a_x))
-end
-
-function _cross_gradient!(G, ws, two, ::Union{PackedJK, DirectJK}, scf, D, a_x::T) where {T}
-    return _exact_cross!(G, ws, two, scf, D, a_x, one(T))
-end
-function _cross_gradient!(G, ws, two, ::RIJ, scf, D, a_x::T) where {T}
-    iszero(a_x) || _exact_cross!(G, ws, two, scf, D, a_x, zero(T))
-    return _fitted_cross!(G, ws, two, scf, D, a_x, true, false)
-end
-_cross_gradient!(G, ws, two, ::RIJK, scf, D, a_x) = _fitted_cross!(G, ws, two, scf, D, a_x, true, !iszero(a_x))
-function _cross_gradient!(G, ws, two, ::RIK, scf, D, a_x::T) where {T}
-    _exact_cross!(G, ws, two, scf, D, zero(T), one(T))
-    return iszero(a_x) ? G : _fitted_cross!(G, ws, two, scf, D, a_x, false, true)
+    ax = T(a_x)
+    coulomb, exx = _exact_share(two.path, ax)
+    iszero(coulomb) && iszero(exx) || _exact_cross!(G, ws, two, scf, D, exx, coulomb)
+    do_j, do_k = _fits_j(two.path), _fits_k(two.path) && !iszero(ax)
+    return do_j || do_k ? _fitted_cross!(G, ws, two, scf, D, ax, do_j, do_k) : G
 end
 
 function _exact_cross!(G::AbstractMatrix{T}, ws::TwoElectronCrossWorkspace{T}, two::TwoElectronGradientWorkspace{T}, scf::SCFResult{R, N}, D::NTuple{N, Matrix{T}}, exx::T, coulomb::T) where {T, R, N}
+    exact = two.exact[1]
     for s in (one(T), -one(T))
         for σ in 1:N
             S, P, d = ws.D[σ], scf.density[σ], D[σ]
@@ -105,7 +98,7 @@ function _exact_cross!(G::AbstractMatrix{T}, ws::TwoElectronCrossWorkspace{T}, t
             end
         end
         fill!(ws.G, zero(T))
-        eri_gradient_contract!(ws.G, two.exact, two.exact.eng, _channels(ws.D, scf.density); exx, coulomb)
+        eri_gradient_contract!(ws.G, exact, exact.eng, _channels(ws.D, scf.density); exx, coulomb)
         for (g, x) in zip(eachindex(G), ws.G)
             G[g] += s / 2 * x
         end
@@ -120,7 +113,7 @@ _channels(D::NTuple{2, Matrix{T}}, ::NTuple{2, Any}) where {T} = D
 function _fitted_cross!(
         G::AbstractMatrix{T}, ws::TwoElectronCrossWorkspace{T}, two::TwoElectronGradientWorkspace{T}, scf::SCFResult{R, N}, D::NTuple{N, Matrix{T}}, a_x::T, do_j::Bool, do_k::Bool,
     ) where {T, R, N}
-    ri = two.ri
+    ri = two.ri[1]
     ctx = ri.ctx
     # `Cs Csᵀ` is the density of one spin channel, for a restricted result half the total.
     g = _channel_weight(scf.reference, T)[1]

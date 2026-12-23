@@ -34,7 +34,7 @@
         for j in 1:na, d in 1:nv
             q = d + (j - 1) * nv
             if isnothing(G)
-                K = ri_exchange_density!(zeros(n, n, 1), bp.ctx, reshape(Cv[:, d] * Co[:, j]', n, n, 1))
+                K = ri_exchange_density!(zeros(n, n, 1), bp.ctx[1], reshape(Cv[:, d] * Co[:, j]', n, n, 1))
                 A[:, q] = -vec(Cv' * K[:, :, 1] * Co)
             else
                 A[:, q] = [-G[i, j, a, d] for i in 1:na for a in 1:nv]

@@ -133,7 +133,7 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
     ax = exact_exchange(builder)
     eng = MDEngine(bs)
     jk = _jk_builder(builder)
-    cj, cx = _exact_share(jk, ax)
+    cj, cx = _exact_share(jk.path, ax)
     if !(iszero(cj) && iszero(cx))
         hws = ERIHessianWorkspace(eng; nworkers = min(ev.nworkers, Integrals._HESS_CHUNKS))
         try
@@ -152,57 +152,49 @@ function _scf_hessian(ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, builder,
 end
 
 # The builder of the J and K matrices inside a Fock builder.
-_jk_builder(b::Union{HFBuilder, RIBuilder}) = b
+_jk_builder(b::HFBuilder) = b
 _jk_builder(b::KSBuilder) = b.hf
 _jk_builder(b::SolvationBuilder) = _jk_builder(b.inner)
 
-# The factors `(c_J, c_K)` of the four-center Coulomb and exchange terms of a J/K path with the exact-exchange
-# fraction `ax`; the density-fitted terms take the rest, `(1 − c_J, ax − c_K)`.
-_exact_share(::HFBuilder, ax::T) where {T} = (one(T), ax)
-_exact_share(::RIBuilder{<:Any, <:RIJ}, ax::T) where {T} = (zero(T), ax)
-_exact_share(::RIBuilder{<:Any, <:RIK}, ax::T) where {T} = (one(T), zero(T))
-_exact_share(::RIBuilder{<:Any, <:RIJK}, ax::T) where {T} = (zero(T), zero(T))
-
 # The derivatives of the fitted integrals read the packed three-center integrals.
 _check_in_core(b) = _check_fitted(_jk_builder(b))
-_check_fitted(::HFBuilder) = nothing
-_check_fitted(b::RIBuilder) = b.ctx.in_core ? nothing : throw(
+_check_fitted(b::HFBuilder) = all(c -> c.in_core, b.ctx) ? nothing : throw(
         ArgumentError("vibrations: the Hessian with density fitting needs the three-center integrals in memory; raise memory_limit_bytes")
     )
 
-# The occupied orbitals and the workspace of the density-fitted part of the two-electron term at fixed densities, `nothing`
-# for a path without fitting.
-_fitted_buffers(::HFBuilder, scf, memory_limit_bytes::Int) = nothing
-function _fitted_buffers(jk::RIBuilder, scf::SCFResult, memory_limit_bytes::Int)
+# The occupied orbitals of each spin channel and the workspace of the density-fitted part of the two-electron term at fixed densities, one pair
+# for a path with fitting, else none.
+_fitted_buffers(jk::HFBuilder, scf::SCFResult, memory_limit_bytes::Int) = [_fitted_buffer(ctx, scf, memory_limit_bytes) for ctx in jk.ctx]
+function _fitted_buffer(ctx, scf::SCFResult, memory_limit_bytes::Int)
     Co = map((C, occ) -> C[:, findall(>(0), occ)], scf.mo_coefficients, scf.occupations)
-    return Co, RIHessianWorkspace(jk.ctx, maximum(C -> size(C, 2), Co); memory_limit_bytes)
+    return Co, RIHessianWorkspace(ctx, maximum(C -> size(C, 2), Co); memory_limit_bytes)
 end
 
 # That part, `(1 − c_J, ax − c_K)` of the fitted Coulomb and exchange terms.
-_add_fitted_hessian!(H, ::HFBuilder, ::Nothing, ax) = H
-function _add_fitted_hessian!(H::Matrix{T}, jk::RIBuilder{T}, (Co, ws)::Tuple, ax::T) where {T}
-    cj, cx = _exact_share(jk, ax)
+function _add_fitted_hessian!(H::Matrix{T}, jk::HFBuilder{T}, buffers::Vector, ax::T) where {T}
+    cj, cx = _exact_share(jk.path, ax)
     fj, fx = one(T) - cj, ax - cx
     (iszero(fj) && iszero(fx)) && return H
-    return ri_hessian_contract!(H, jk.ctx, ws, Co; coulomb = fj, exx = fx)
+    for (Co, ws) in buffers
+        ri_hessian_contract!(H, jk.ctx[1], ws, Co; coulomb = fj, exx = fx)
+    end
+    return H
 end
 
 # `F_σ^x = G_σ^x` at fixed densities, the four-center and the density-fitted parts; `V` is scratch for a path with both.
-function _two_electron_derivative!(F, V, pws, eng, ::HFBuilder, densities, xs, ax)
-    fock_derivative!(F, pws, eng, densities; exx = ax, coords = xs)
-    return F
-end
-function _two_electron_derivative!(F, V, pws, eng, jk::RIBuilder{T}, densities, xs, ax::T) where {T}
-    cj, cx = _exact_share(jk, ax)
-    fock_derivative!(F, pws, jk.ctx, densities; coulomb = one(T) - cj, exx = ax - cx, coords = xs)
+function _two_electron_derivative!(F, V, pws, eng, jk::HFBuilder{T}, densities, xs, ax::T) where {T}
+    if _exact_path(jk.path)
+        fock_derivative!(F, pws, eng, densities; exx = ax, coords = xs)
+        return F
+    end
+    cj, cx = _exact_share(jk.path, ax)
+    fock_derivative!(F, pws, jk.ctx[1], densities; coulomb = one(T) - cj, exx = ax - cx, coords = xs)
     (iszero(cj) && iszero(cx)) && return F
     Vx = _leading(V, length(xs))
     fock_derivative!(Vx, pws, eng, densities; coulomb = cj, exx = cx, coords = xs)
     _add_slices!(F, Vx)
     return F
 end
-_ri_context(::HFBuilder) = nothing
-_ri_context(b::RIBuilder) = b.ctx
 
 # The Hessian: `fixed`, its other terms at fixed densities, and those of the solvent, of the exchange-correlation
 # functional and of the response. The pools it holds open together keep `nworkers − 1` threads.
@@ -230,7 +222,7 @@ function _response_hessian(
     xc = _xc_second(src, bs, mol, wx)
     return try
         _add_xc_fixed!(H, xc, scf.density)
-        pws = PerturbedWorkspace(bs, mol; nworkers = wp, memory_limit_bytes = ev.memory_limit_bytes, ri = _ri_context(jk))
+        pws = PerturbedWorkspace(bs, mol; nworkers = wp, memory_limit_bytes = ev.memory_limit_bytes, ri = jk.ctx)
         b = pws.block
         rws = try
             ResponseWorkspace(scf, builder; nrhs = b, memory_limit_bytes = ev.memory_limit_bytes, nworkers = wr, xc)
@@ -241,7 +233,7 @@ function _response_hessian(
         try
             apt = dipole ? zeros(T, 3, n3) : zeros(T, 0, 0)
             Dk = dipole ? Integrals.dipole(bs) : ntuple(_ -> zeros(T, 0, 0), 3)
-            nv = isnothing(xc) && jk isa HFBuilder ? 0 : nao
+            nv = isnothing(xc) && _exact_path(jk.path) ? 0 : nao
             By, Bx = _PerturbedBlock{T, N}(nao, b, nv), _PerturbedBlock{T, N}(nao, b, nv)
             Py = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
             Wy = ntuple(_ -> zeros(T, nao, nao, b), Val(N))
@@ -326,7 +318,7 @@ function _perturbed!(B::_PerturbedBlock{T, N}, pws, eng, jk, bs, mol, densities:
 end
 
 # The exchange-correlation term of the builder, none for Hartree–Fock.
-_xc_second_source(::Union{HFBuilder, RIBuilder}) = nothing
+_xc_second_source(::HFBuilder) = nothing
 _xc_second_source(b::KSBuilder) = b.xc
 _xc_second_source(b::SolvationBuilder) = _xc_second_source(b.inner)
 # The exchange-correlation workspace of the second derivatives on the grid and functional of that term.

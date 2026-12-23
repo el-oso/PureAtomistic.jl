@@ -320,7 +320,7 @@ Both spins of an unrestricted reference feel the field. The oracle adds the elec
 field; here `H` is the field-free core Hamiltonian and the field enters `F` only, which changes the path of the
 iterations and not the converged state.
 
-The density-fitted paths build an [`RIBuilder`](@ref QuantumEngine.SCF.RIBuilder) on an `RIContext` of
+The density-fitted paths build the [`HFBuilder`](@ref QuantumEngine.SCF.HFBuilder) on an `RIContext` of
 the auxiliary basis set: [`RIJ`](@ref QuantumEngine.SCF.RIJ) forms J by `ri_coulomb!` and K by the
 exact `exchange!` on the context's engine, [`RIJK`](@ref QuantumEngine.SCF.RIJK) J by `ri_coulomb!` and
 K by `ri_exchange!`, and [`RIK`](@ref QuantumEngine.SCF.RIK) J by the exact `coulomb!` and K by
@@ -2029,11 +2029,11 @@ QuantumEngine.SCF.DirectJK
 QuantumEngine.SCF.RIJ
 QuantumEngine.SCF.RIJK
 QuantumEngine.SCF.RIK
+QuantumEngine.SCF.JKPath
 QuantumEngine.SCF.AbstractMethod
 QuantumEngine.SCF.HartreeFock
 QuantumEngine.SCF.AbstractFockBuilder
 QuantumEngine.SCF.HFBuilder
-QuantumEngine.SCF.RIBuilder
 QuantumEngine.SCF.WithField
 QuantumEngine.SCF.FieldBuilder
 QuantumEngine.SCF.WithHubbard
@@ -2049,7 +2049,6 @@ QuantumEngine.SCF.fock!
 QuantumEngine.SCF.exact_exchange
 QuantumEngine.SCF.on_iteration!
 Base.close(::QuantumEngine.SCF.HFBuilder)
-Base.close(::QuantumEngine.SCF.RIBuilder)
 Base.close(::QuantumEngine.SCF.KSBuilder)
 QuantumEngine.SCF.Stabilizer
 QuantumEngine.SCF.stabilize!

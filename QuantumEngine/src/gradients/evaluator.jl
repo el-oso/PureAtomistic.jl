@@ -57,8 +57,7 @@ _check_method(m::AbstractMethod) =
     throw(NotImplemented("06-gradients §decorators", @msg("the gradient of a $(nameof(typeof(m))) method is not built")))
 
 # The auxiliary basis file of a method on a density-fitted path, none for an exact one.
-_aux_files(::Union{PackedJK, DirectJK}, ::AbstractString) = BasisFile[]
-_aux_files(::Union{RIJ, RIJK, RIK}, name::AbstractString) = BasisFile[BasisFile(name)]
+_aux_files(jk::AbstractJKPath, name::AbstractString) = _exact_path(jk) ? BasisFile[] : BasisFile[BasisFile(name)]
 _aux_files(m::Union{HartreeFock, KohnSham, KohnShamWord}, name::AbstractString) = _aux_files(m.jk, name)
 _aux_files(m::WithSolvation, name::AbstractString) = _aux_files(m.method, name)
 
@@ -71,8 +70,9 @@ function Evaluator(
     _check_method(method)
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be ≥ 1, got $(nworkers)")))
     options = _with_resources(scf_options, Int(nworkers), Int(memory_limit_bytes))
-    return Evaluator{T, typeof(method)}(
-        method, BasisFile(basis_name), _aux_files(method, aux_basis), _dispersion_choice(T, method, dispersion), options, Int(nworkers), Int(memory_limit_bytes),
+    placed = _method_for(method, BasisSet{T}[])
+    return Evaluator{T, typeof(placed)}(
+        placed, BasisFile(basis_name), _aux_files(method, aux_basis), _dispersion_choice(T, method, dispersion), options, Int(nworkers), Int(memory_limit_bytes),
         String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0, unrestricted, SCF._start_guess(guess, RestrictedReference(), T), dispersion === true,
     )
 end
@@ -93,18 +93,9 @@ _runs_unrestricted(ev::Evaluator, mol::Molecule) = ev.unrestricted || mol.multip
 _first_guess(ev::Evaluator{T}, ref::AbstractReference) where {T} =
     StartGuess{nspin(ref), T}(ev.start.kind, ev.start.charges, ev.start.spins, DensityGuess{nspin(ref), T}[])
 
-# The method of the evaluator on `mol`: the density-fitted paths on an auxiliary basis set built there.
-_jk_for(jk::Union{PackedJK, DirectJK}, ::Molecule, ::Vector{BasisFile}, ::Type) = jk
-_jk_for(jk::RIJ, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = RIJ(build_basis(mol, first(aux), T); relative_cutoff = jk.relative_cutoff)
-_jk_for(jk::RIJK, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = RIJK(build_basis(mol, first(aux), T); relative_cutoff = jk.relative_cutoff)
-_jk_for(jk::RIK, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = RIK(build_basis(mol, first(aux), T); relative_cutoff = jk.relative_cutoff)
-_method_for(m::HartreeFock, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = HartreeFock(_jk_for(m.jk, mol, aux, T))
-_method_for(m::KohnSham, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} =
-    KohnSham(m.spec, _jk_for(m.jk, mol, aux, T); grid = m.grid)
-_method_for(m::KohnShamWord, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = _word_on(m, _jk_for(m.jk, mol, aux, T))
-_method_for(m::WithSolvation, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = WithSolvation(_method_for(m.method, mol, aux, T), m.options)
-# The method of `m` on the path `jk`, with its one grid or its grid per element.
-_word_on(m::KohnShamWord, jk) = isempty(m.grids) ? KohnShamWord(m.word, jk; grid = m.grid) : KohnShamWord(m.word, jk; grid = m.grids)
+# The method `m` with its J/K path as a value on the auxiliary basis sets `aux`: none in an evaluator, whose calls place them on their molecule.
+_method_for(m::AbstractMethod, aux::Vector{BasisSet{T}}) where {T} = SCF._with_path(jk -> JKPath{T}(_path_kind(jk), aux, _path_cutoff(jk)), m)
+_method_for(m::AbstractMethod, mol::Molecule, aux::Vector{BasisFile}, ::Type{T}) where {T} = _method_for(m, BasisSet{T}[build_basis(mol, file, T) for file in aux])
 
 function _same_atoms(ev::Evaluator, mol::Molecule)
     length(ev.symbols) == length(mol.atoms) && ev.charge == mol.charge && ev.multiplicity == mol.multiplicity || return false
@@ -179,11 +170,11 @@ end
 
 _path_label(b::KSBuilder, gws::GradientWorkspace) = _path_label(b.hf, gws)
 _path_label(b::SolvationBuilder, gws::GradientWorkspace) = _path_label(b.inner, gws)
-_path_label(b::HFBuilder, ::GradientWorkspace) = b.jk isa PackedJKWorkspace ? "PackedJK" : "DirectJK"
-function _path_label(b::RIBuilder, gws::GradientWorkspace)
-    scf_core = b.ctx.in_core ? "in core" : "blocked"
-    grad_core = gws.two.ri.ctx.in_core ? "in core" : "blocked"
-    return ((((String(nameof(typeof(b.path))) * ": SCF ") * scf_core) * ", gradient ") * grad_core)
+function _path_label(b::HFBuilder, gws::GradientWorkspace)
+    _exact_path(b.path) && return SCF._path_name(b.path)
+    scf_core = b.ctx[1].in_core ? "in core" : "blocked"
+    grad_core = gws.two.ri[1].ctx.in_core ? "in core" : "blocked"
+    return ((((SCF._path_name(b.path) * ": SCF ") * scf_core) * ", gradient ") * grad_core)
 end
 
 # Whether the input's method has a density-fitted MP2 energy, scaled in a double hybrid.
@@ -286,20 +277,10 @@ function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, 
     # has been closed: a builder of the same path is built on zero one-electron matrices. The exact paths take
     # `DirectJK`, whose two-electron gradient is that of `PackedJK`.
     nocc = inp.smearing != 0 ? bs.nao : nalpha(mol)
-    # Each path is its own call: a local holding one of four path types would not be inferred. The plan is the
-    # SCF's: the Kohn–Sham word and grid, and the auxiliary basis of a density-fitted path.
-    if inp.use_ri_j && inp.use_ri_k
-        return _input_method(ref, RIJK(plan.aux[1]), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
-    elseif inp.use_ri_j
-        return _input_method(ref, RIJ(plan.aux[1]), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
-    elseif inp.use_ri_k
-        return _input_method(ref, RIK(plan.aux[1]), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
-    elseif mp2 && SCF._packed_fits(T, bs, nworkers, memory_limit_bytes)
-        # The orbital response of MP2 contracts the integrals many times.
-        return _input_method(ref, PackedJK(), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
-    else
-        return _input_method(ref, DirectJK(), plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
-    end
+    # The orbital response of MP2 contracts the integrals many times. Without fitting any other gradient takes the direct path.
+    limit = mp2 ? memory_limit_bytes : 0
+    jk = SCF._input_path(plan, inp, bs, nworkers, limit)
+    return _input_method(ref, jk, plan, inp, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
 end
 
 # Hartree–Fock, MP2, a double hybrid, or Kohn–Sham with the plan's word and grid, on the path `jk`: each its own call, as a method of
@@ -340,12 +321,8 @@ function _write_gradient(ref, method, plan, mol, bs::BasisSet{T}, scf, output, l
     end
 end
 
-_gradient_builder(m::HartreeFock{<:Union{PackedJK, DirectJK}}, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
-    fock_builder(m, ref, bs, mol, Z, Z; nworkers = 1, memory_limit_bytes)
-_gradient_builder(m::HartreeFock{<:RIJ}, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
-    fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes)
 _gradient_builder(m::HartreeFock, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
-    fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes, max_occupied = nocc)
+    fock_builder(m, ref, bs, mol, Z, Z; nworkers = _exact_path(m.jk) ? 1 : nworkers, memory_limit_bytes, max_occupied = nocc)
 _gradient_builder(m::KohnShamWord, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
     fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes, max_occupied = nocc)
 # The solvated builder wraps the one of its method; the gradient reads its continuum and not its integrals.

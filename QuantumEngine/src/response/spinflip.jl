@@ -4,9 +4,8 @@
 
 # The spin-flip matrix as an operator on trial vectors, the `n_v^β × n_o^α` amplitudes in column-major order. The
 # exchange of the general density `C_v^β X C_o^αᵀ` is that of its symmetric and its antisymmetric part.
-struct _SpinFlipOperator{T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}}, S, W}
+struct _SpinFlipOperator{T <: AbstractFloat, B <: HFBuilder{T}, W}
     builder::B
-    src::S
     jkr::W
     cx::T
     Co::Matrix{T}
@@ -21,42 +20,41 @@ struct _SpinFlipOperator{T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{
 end
 
 # The Hartree–Fock part of a builder, which holds its J and K.
-_exchange_builder(b::Union{HFBuilder, RIBuilder}) = b
+_exchange_builder(b::HFBuilder) = b
 _exchange_builder(b::KSBuilder) = _exchange_builder(b.hf)
 _exchange_builder(b::SolvationBuilder) = _exchange_builder(b.inner)
 
-function _spin_flip_operator(scf::SCFResult{UnrestrictedReference, 2, T}, b::B, cx::T, nmax::Int, nworkers::Int, memory_limit_bytes::Int) where {T, B <: Union{HFBuilder{T}, RIBuilder{T}}}
+function _spin_flip_operator(scf::SCFResult{UnrestrictedReference, 2, T}, b::B, cx::T, nmax::Int, nworkers::Int, memory_limit_bytes::Int) where {T, B <: HFBuilder{T}}
     _check_response_context(b)
     Co, Cv = _occupied(scf, 1), _virtual(scf, 2)
     n, no, nv = size(Co, 1), size(Co, 2), size(Cv, 2)
     εo, εv = scf.mo_energies[1][findall(!iszero, scf.occupations[1])], scf.mo_energies[2][findall(iszero, scf.occupations[2])]
-    src = _response_source(b)
-    per = (4 + (isnothing(src) ? 0 : 2nworkers + 1)) * n * n * sizeof(T)
+    per = (4 + (_response_has_jk(b) ? 2nworkers + 1 : 0)) * n * n * sizeof(T)
     block = min(nmax, memory_limit_bytes ÷ per)
     block >= 1 || throw(ArgumentError(@msg("response: spin flip needs $(per) bytes for one vector, above memory_limit_bytes = $(memory_limit_bytes)")))
-    jkr = _response_jk_workspace(b, src, n, block, nworkers)
+    jkr = _response_jk_workspace(b, n, block, nworkers)
     A() = zeros(T, n, n, block)
-    return _SpinFlipOperator{T, B, typeof(src), typeof(jkr)}(
-        b, src, jkr, cx, Co, Cv, vec(T[a - i for a in εv, i in εo]), A(), A(), A(), A(), zeros(T, nv, no), zeros(T, n, no),
+    return _SpinFlipOperator{T, B, typeof(jkr)}(
+        b, jkr, cx, Co, Cv, vec(T[a - i for a in εv, i in εo]), A(), A(), A(), A(), zeros(T, nv, no), zeros(T, n, no),
     )
 end
 
-Base.close(op::_SpinFlipOperator) = (isnothing(op.jkr) || close(op.jkr); nothing)
+Base.close(op::_SpinFlipOperator) = close(op.jkr)
 
 # K of the general densities `op.D[:, :, 1:nd]` into `op.K`, by the builder's path.
-function _flip_exchange!(op::_SpinFlipOperator, b::RIBuilder{T, <:Union{RIJK, RIK}}, nd::Int) where {T}
-    ri_exchange_density!(view(op.K, :, :, 1:nd), b.ctx, view(op.D, :, :, 1:nd))
-    return nothing
-end
-function _flip_exchange!(op::_SpinFlipOperator, ::Union{HFBuilder{T}, RIBuilder{T, <:RIJ}}, nd::Int) where {T}
+function _flip_exchange!(op::_SpinFlipOperator, b::HFBuilder, nd::Int)
+    if _fits_k(b.path)
+        ri_exchange_density!(view(op.K, :, :, 1:nd), b.ctx[1], view(op.D, :, :, 1:nd))
+        return nothing
+    end
     D, H, J, K = op.D, op.H, op.J, op.K
     for k in 1:nd, j in axes(D, 2), i in axes(D, 1)
         H[i, j, k] = (D[i, j, k] + D[j, i, k]) / 2
     end
     Hv, Jv = view(H, :, :, 1:nd), view(J, :, :, 1:nd)
-    jk_response!(Jv, view(K, :, :, 1:nd), op.jkr, op.src, Hv)
+    _exact_response!(Jv, view(K, :, :, 1:nd), op.jkr, Hv, true, false)
     # The symmetric densities are read no more; their array takes the antisymmetric part of K.
-    jk_response!(Jv, Hv, op.jkr, op.src, view(D, :, :, 1:nd); antisymmetric = true)
+    _exact_response!(Jv, Hv, op.jkr, view(D, :, :, 1:nd), true, true)
     for k in 1:nd, j in axes(K, 2), i in axes(K, 1)
         K[i, j, k] += H[i, j, k]
     end

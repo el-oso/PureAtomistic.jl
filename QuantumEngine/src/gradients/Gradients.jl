@@ -22,13 +22,13 @@ using ..IO: Logger, Silent, check_outputs
 using ..System: Molecule, nalpha
 using ..Basis: BasisFile, BasisSet, ncart, build_basis
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!
-using ..Integrals: PotentialWorkspace, ERIGradientWorkspace, _GRAD_CHUNKS, ERIWorkspace, MDEngine, PackedJKWorkspace, RIContext, eri_gradient_contract!,
+using ..Integrals: PotentialWorkspace, ERIGradientWorkspace, _GRAD_CHUNKS, ERIWorkspace, MDEngine, RIContext, eri_gradient_contract!,
     ThreeCenterGradientWorkspace, ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
 using PureXC: pt2_fractions
 using ..Dispersion: Dispersion
 using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
 using ..Solvation: CPCM, SMDSurface, smd_surface_gradient!, solvation_gradient!
-using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
+using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, HFBuilder, JKPath, KSBuilder, XCTerm, _exact_path, _exact_share, _fits_j, _fits_k, _path_cutoff, _path_kind, RestrictedReference,
     SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, AbstractReference, DefaultGuess, GWHGuess, CoreGuess, SADGuess, StartGuess, DensityGuess, HartreeFock, KohnSham,
     SCFOptions, SCFState, SolvationBuilder, WithSolvation, _with_continuum, _with_resources, fock_builder, run_workers, nspin, resume_scf, scf_from_input
 import ..SCF

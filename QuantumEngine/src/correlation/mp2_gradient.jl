@@ -190,10 +190,10 @@ function _mp2_run(mev::MP2Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess
 end
 
 # The exchange-correlation term of a run, none for Hartree–Fock.
-_kernel_term(::Union{HFBuilder, RIBuilder}) = nothing
+_kernel_term(::HFBuilder) = nothing
 _kernel_term(b::KSBuilder) = b.xc
 _kernel_term(b::AbstractFockBuilder) =
-    throw(ArgumentError(@msg("correlation: the MP2 gradient takes an HFBuilder, an RIBuilder or a KSBuilder, not a $(string(nameof(typeof(b))))")))
+    throw(ArgumentError(@msg("correlation: the MP2 gradient takes an HFBuilder or a KSBuilder, not a $(string(nameof(typeof(b))))")))
 
 # The workers of the kernel and of the exact J and K of the response, which hold `n - 1` threads together.
 _response_workers(::Nothing, n::Int) = (1, n)

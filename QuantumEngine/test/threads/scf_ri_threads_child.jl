@@ -43,7 +43,7 @@ let section = "ri threads: direct context split"
     for path in (RIJ(aux), RIK(aux))
         name = nameof(typeof(path))
         b = fock_builder(HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = lim)
-        check(section, !b.ctx.in_core && b.ctx.nworkers == 2 && b.jk.nworkers == 1, "$(name): the context takes both workers")
+        check(section, !b.ctx[1].in_core && b.ctx[1].nworkers == 2 && b.half[1].nworkers == 1, "$(name): the context takes both workers")
         check(section, _HELD_THREADS[] == 1, "$(name): the context holds one thread")
         close(b)
         check(section, _HELD_THREADS[] == 0, "$(name): close releases it")
@@ -71,7 +71,7 @@ let section = "ri threads: in-core context"
     for path in (RIJ(aux), RIK(aux))
         held = _HELD_THREADS[]
         b = fock_builder(HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = 10^8)
-        check(section, b.ctx.in_core, "the context is in core")
+        check(section, b.ctx[1].in_core, "the context is in core")
         check(section, _HELD_THREADS[] == held + 1, "the workspace's worker holds one thread")
         close(b)
         check(section, _HELD_THREADS[] == held, "close releases it")

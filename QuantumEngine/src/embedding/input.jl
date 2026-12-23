@@ -58,11 +58,9 @@ struct ONIOMResult{T <: AbstractFloat}
     energies::@NamedTuple{high_model::T, low_real::T, low_model::T}
 end
 
-const _PATHS = (PackedJK, DirectJK, RIJ{BasisSet{Float64}}, RIJK{BasisSet{Float64}}, RIK{BasisSet{Float64}})
-const _HF_LAYERS = map(P -> Evaluator{Float64, WithSolvation{HartreeFock{P}}}, _PATHS)
-const _KS_LAYERS = map(P -> Evaluator{Float64, WithSolvation{KohnShamWord{P}}}, _PATHS)
-const _MP2_LAYERS = map(P -> MP2Evaluator{Float64, Evaluator{Float64, WithSolvation{HartreeFock{P}}}}, _PATHS)
-const _LayerSlots = Tuple{map(E -> Vector{E}, (_HF_LAYERS..., _KS_LAYERS..., _MP2_LAYERS...))...}
+const _HF_LAYER = Evaluator{Float64, WithSolvation{HartreeFock{JKPath{Float64}}}}
+const _KS_LAYER = Evaluator{Float64, WithSolvation{KohnShamWord{JKPath{Float64}}}}
+const _LayerSlots = Tuple{Vector{_HF_LAYER}, Vector{_KS_LAYER}, Vector{MP2Evaluator{Float64, _HF_LAYER}}}
 
 # The evaluator of one layer of an input: a slot for every type of evaluator that an input can ask for, with one of them filled.
 # The type does not depend on the input, so an ONIOM run compiles once for all combinations of layers, and the slots have the

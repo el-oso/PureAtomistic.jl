@@ -120,7 +120,7 @@ end
 """
     PerturbedWorkspace{T<:AbstractFloat}
     PerturbedWorkspace(bs::BasisSet{T}, mol::Molecule; nworkers::Int = 1, memory_limit_bytes::Int = 2^31,
-                       ri::Union{Nothing,RIContext{T}} = nothing) -> PerturbedWorkspace{T}
+                       ri::Union{Nothing,RIContext{T},Vector{<:RIContext{T}}} = nothing) -> PerturbedWorkspace{T}
 
 Scratch for [`perturbed_one_electron!`](@ref), [`dipole_derivative!`](@ref) and
 [`fock_derivative!`](@ref) on the basis set `bs` (shells with `l ≤ lmax`, the largest `l` of `bs`)
@@ -133,7 +133,7 @@ memory_limit_bytes`, the bytes of the matrices of `b` coordinates that these fun
 `3N` perturbed matrices within `memory_limit_bytes` passes the coordinates in blocks of `block`,
 each a `coords` range of these functions.
 
-With `ri = ctx` it also holds the scratch of the density-fitted `fock_derivative!` on `ctx`, which
+With `ri = ctx` (or a vector of that one context; an empty one is `nothing`) it also holds the scratch of the density-fitted `fock_derivative!` on `ctx`, which
 is checked against `memory_limit_bytes` on its own. With `nworkers = w > 1` the engine form of
 `fock_derivative!` runs on `w` chunks, chunks `1` to `w − 1` on worker tasks the constructor starts,
 which keep their threads until `close(pws)`; a workspace serves one call at a time.
@@ -143,7 +143,7 @@ Throws an `ArgumentError` for a shell with `l > 5`, a shell whose atom is not an
 bytes of one coordinate or of the density-fitted scratch, and a context that is not in core, and a
 `DimensionMismatch` for a context of another basis size.
 """
-mutable struct PerturbedWorkspace{T <: AbstractFloat, R <: Union{Nothing, _RIFockScratch{T}}}
+mutable struct PerturbedWorkspace{T <: AbstractFloat, R <: _RIFockScratch{T}}
     const natom::Int
     const nao::Int
     const nworkers::Int
@@ -155,14 +155,15 @@ mutable struct PerturbedWorkspace{T <: AbstractFloat, R <: Union{Nothing, _RIFoc
     const dens::Array{T, 3}
     const fscratch::Vector{_FockScratch{T}}
     const workers::Union{Nothing, ChunkWorkers{_FockJob{T}}}
-    const ri::R
+    const ri::Vector{R}         # one element with a fitting context, else none
     @atomic busy::Bool
     PerturbedWorkspace{T, R}(natom, nao, nworkers, block, ws1, dblocks, scale, pmax, dens, fscratch, workers, ri, busy) where {T, R} =
         new{T, R}(natom, nao, nworkers, block, ws1, dblocks, scale, pmax, dens, fscratch, workers, ri, busy)
 end
 
 function PerturbedWorkspace(
-        bs::BasisSet{T}, mol::Molecule; nworkers::Int = 1, memory_limit_bytes::Int = 2^31, ri::Union{Nothing, RIContext{T}} = nothing,
+        bs::BasisSet{T}, mol::Molecule; nworkers::Int = 1, memory_limit_bytes::Int = 2^31,
+        ri::Union{Nothing, RIContext{T}, Vector{<:RIContext{T}}} = nothing,
     ) where {T <: AbstractFloat}
     lmax = _check_lmax(bs)
     natom = length(mol.atoms)
@@ -189,8 +190,8 @@ function PerturbedWorkspace(
     nsh = length(bs.shells)
     fscratch = [_FockScratch{T}(bs, block) for _ in 1:nworkers]
     workers = nworkers > 1 ? ChunkWorkers{_FockJob{T}}(nworkers) : nothing
-    rs = _ri_fock_scratch(ri, bs, memory_limit_bytes)
-    return PerturbedWorkspace{T, typeof(rs)}(
+    rs = [_ri_fock_scratch(ctx, bs, memory_limit_bytes) for ctx in _fitting_contexts(T, ri)]
+    return PerturbedWorkspace{T, eltype(rs)}(
         natom, nao, nworkers, block, ws1, dblocks, scale, zeros(T, nsh, nsh), zeros(T, nao, nao, 3), fscratch, workers, rs, false
     )
 end
@@ -685,7 +686,9 @@ end
     return nothing
 end
 
-_ri_fock_scratch(::Nothing, bs::BasisSet, memory_limit_bytes::Int) = nothing
+_fitting_contexts(::Type{T}, ::Nothing) where {T} = RIContext{T, MDEngine{T, typeof(boys!)}}[]
+_fitting_contexts(::Type, ctx::RIContext) = [ctx]
+_fitting_contexts(::Type, ctxs::Vector) = ctxs
 function _ri_fock_scratch(ctx::RIContext{T}, bs::BasisSet{T}, memory_limit_bytes::Int) where {T}
     ctx.eng.basis.nao == bs.nao ||
         throw(DimensionMismatch(@msg("integrals: the RIContext has $(ctx.eng.basis.nao) functions, the basis has $(bs.nao)")))
@@ -726,8 +729,8 @@ function fock_derivative!(
         exx::Real, coulomb::Real = 1, coords::UnitRange{Int} = 1:(3pws.natom),
     ) where {T <: AbstractFloat, N}
     1 <= N <= 2 || throw(ArgumentError(@msg("integrals: fock_derivative! takes one or two densities, got $(N)")))
-    r = pws.ri
-    (!isnothing(r) && r.ctx === ctx) || throw(ArgumentError("integrals: the PerturbedWorkspace was not built for this RIContext"))
+    !isempty(pws.ri) && pws.ri[1].ctx === ctx || throw(ArgumentError("integrals: the PerturbedWorkspace was not built for this RIContext"))
+    r = pws.ri[1]
     bs = ctx.eng.basis
     _check_perturbed(pws, bs, nothing, coords)
     _check_sizes(densities, "density", bs.nao, 1)

@@ -141,7 +141,7 @@ function SCFState(
         logger::Logger = Logger(devnull, devnull; verbosity = Silent), boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
     start = _start_guess(guess, ref, T)
-    return _checked_state(ref, mol, bs, method, options, start, S, H, logger, boys, boys_eri)
+    return _checked_state(ref, mol, bs, _by_value(T, method), options, start, S, H, logger, boys, boys_eri)
 end
 
 # `SCFState` after the guess has become a `StartGuess`: the checks, then the state.
@@ -250,17 +250,10 @@ function _assemble_state(
     )
 end
 
-# The Fock builder of a state. An RI-K builder holds `maxocc` occupied orbitals per channel
-# (`_max_occupied`). An RIJ or RIK builder, once built, logs the split of its workers.
+# The Fock builder of a state. With a fitted K it holds `maxocc` occupied orbitals per channel
+# (`_max_occupied`). With one fitted and one exact matrix it logs, once built, the split of its workers.
 function _state_builder(
-        m::HartreeFock{<:RIJ}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
-    ) where {F, G}
-    b = fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
-    _log_worker_split(logger, b, o)
-    return b
-end
-function _state_builder(
-        m::HartreeFock{<:RIK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
+        m::HartreeFock, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     b = fock_builder(
         m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
@@ -269,16 +262,8 @@ function _state_builder(
     _log_worker_split(logger, b, o)
     return b
 end
-function _state_builder(
-        m::HartreeFock{<:RIJK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
-    ) where {F, G}
-    return fock_builder(
-        m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
-        max_occupied = maxocc, boys, boys_eri,
-    )
-end
 _state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger) where {F, G} =
-    fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
+    fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, max_occupied = maxocc, boys, boys_eri)
 
 # The occupied orbitals an RI-K builder holds per channel: `nalpha(mol)`, or the guess's occupied
 # count when larger, or every orbital (`nao`) when smearing occupies more than the electron count.
@@ -287,10 +272,10 @@ _max_occupied(bs::BasisSet, mol::Molecule, o::SCFOptions, guess) =
 
 # The split of the workers of a built RIJ or RIK builder with a direct context, read from its pools
 # and logged at `Normal`. When the log throws, the builder is closed before the error propagates.
-function _log_worker_split(logger::Logger, b::RIBuilder, o::SCFOptions)
-    (o.nworkers > 1 && !b.ctx.in_core) || return nothing
+function _log_worker_split(logger::Logger, b::HFBuilder, o::SCFOptions)
+    (o.nworkers > 1 && !isempty(b.half) && !b.ctx[1].in_core) || return nothing
     try
-        log_print(logger, Normal, @msg("scf: worker split: RI $(b.ctx.nworkers), J/K $(b.jk.nworkers)"))
+        log_print(logger, Normal, @msg("scf: worker split: RI $(b.ctx[1].nworkers), J/K $(b.half[1].nworkers)"))
     catch err
         _close_after(b, err)
         rethrow()
@@ -975,7 +960,7 @@ function run_scf(
         boys_eri::G = boys, stability::Symbol = :none, max_follow::Int = 3, stability_max_products::Int = 200,
     ) where {T <: AbstractFloat, F, G}
     start = _start_guess(guess, ref, T)
-    return _run_scf(ref, mol, bs, method, options, start, logger, cancel, S, H, boys, boys_eri, stability, max_follow, stability_max_products)
+    return _run_scf(ref, mol, bs, _by_value(T, method), options, start, logger, cancel, S, H, boys, boys_eri, stability, max_follow, stability_max_products)
 end
 
 # `run_scf` after the guess has become a `StartGuess`.

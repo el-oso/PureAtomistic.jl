@@ -1,5 +1,5 @@
 # The Fock builders: the J/K paths and methods, the contract of a builder, and the Hartree–Fock
-# builder on exact J and K.
+# builder.
 
 """
     AbstractJKPath
@@ -59,6 +59,58 @@ struct RIK{B <: BasisSet} <: AbstractJKPath
 end
 RIK(aux::BasisSet; relative_cutoff = RI_RELATIVE_CUTOFF) = RIK(aux, Float64(relative_cutoff))
 
+# The J/K paths: a packed or a direct exact J and K, a fitted J with an exact K, both fitted, an exact J with a fitted K.
+@enum JKKind::UInt8 PACKED_JK DIRECT_JK FIT_J FIT_JK FIT_K
+
+"""
+    JKPath{T}(jk::AbstractJKPath)
+
+The path `jk` as a value: its `kind`, the auxiliary basis set `aux` of a density-fitted path as a vector of one element (none for an
+exact path) and its `relative_cutoff`. Every path in the element type `T` is this one type, so that a run compiles once for all of them;
+the Fock build branches on `kind`.
+"""
+struct JKPath{T <: AbstractFloat} <: AbstractJKPath
+    kind::JKKind
+    aux::Vector{BasisSet{T}}
+    relative_cutoff::Float64
+    JKPath{T}(kind::JKKind, aux, relative_cutoff) where {T} = new{T}(kind, aux, relative_cutoff)
+end
+JKPath{T}(jk::AbstractJKPath) where {T} = JKPath{T}(_path_kind(jk), _aux_sets(T, jk), _path_cutoff(jk))
+JKPath{T}(jk::JKPath{T}) where {T} = jk
+
+_path_kind(::PackedJK) = PACKED_JK
+_path_kind(::DirectJK) = DIRECT_JK
+_path_kind(::RIJ) = FIT_J
+_path_kind(::RIJK) = FIT_JK
+_path_kind(::RIK) = FIT_K
+_path_kind(p::JKPath) = p.kind
+_aux_sets(::Type{T}, ::Union{PackedJK, DirectJK}) where {T} = BasisSet{T}[]
+_aux_sets(::Type{T}, jk::Union{RIJ, RIJK, RIK}) where {T} = BasisSet{T}[jk.aux]
+_aux_sets(::Type{T}, jk::JKPath) where {T} = BasisSet{T}[aux for aux in jk.aux]
+_path_cutoff(::Union{PackedJK, DirectJK}) = 0.0
+_path_cutoff(jk::Union{RIJ, RIJK, RIK, JKPath}) = jk.relative_cutoff
+
+# Whether the path fits J, whether it fits K, and whether it fits either.
+_fits_j(p::JKPath) = p.kind === FIT_J || p.kind === FIT_JK
+_fits_k(p::JKPath) = p.kind === FIT_JK || p.kind === FIT_K
+_fits(p::JKPath) = !_exact_path(p)
+
+# The factors `(c_J, c_K)` of the exact Coulomb and exchange terms of the path with the exact-exchange fraction `ax`; the fitted
+# terms take the rest, `(1 − c_J, ax − c_K)`.
+_exact_share(p::JKPath, ax::T) where {T} = (_fits_j(p) ? zero(T) : one(T), _fits_k(p) ? zero(T) : ax)
+
+# Whether neither J nor K is fitted.
+_exact_path(jk::AbstractJKPath) = (k = _path_kind(jk); k === PACKED_JK || k === DIRECT_JK)
+
+# The name of the path, that of its public type.
+function _path_name(p::JKPath)
+    p.kind === PACKED_JK && return "PackedJK"
+    p.kind === DIRECT_JK && return "DirectJK"
+    p.kind === FIT_J && return "RIJ"
+    p.kind === FIT_JK && return "RIJK"
+    return "RIK"
+end
+
 """
     AbstractMethod
 
@@ -75,6 +127,11 @@ struct HartreeFock{J <: AbstractJKPath} <: AbstractMethod
     jk::J
 end
 
+# The method `m` with its J/K path `jk` replaced by `f(jk)`, and with it as a `JKPath{T}`.
+_with_path(f::F, m::HartreeFock) where {F} = HartreeFock(f(m.jk))
+_with_path(::F, m::AbstractMethod) where {F} = m
+_by_value(::Type{T}, m::AbstractMethod) where {T} = _with_path(jk -> JKPath{T}(jk), m)
+
 """
     AbstractFockBuilder{T}
 
@@ -86,74 +143,123 @@ takes two densities (an unrestricted reference) through the same `fock!` method.
 abstract type AbstractFockBuilder{T} end
 
 """
-    HFBuilder{T<:AbstractFloat,S} <: AbstractFockBuilder{T}
+    HFBuilder{T<:AbstractFloat,E,R} <: AbstractFockBuilder{T}
 
-The Hartree–Fock builder on exact J and K: the J/K store `jk` (a `JKWorkspace` or a `PackedJKWorkspace`
-on the builder's `MDEngine`), the core Hamiltonian `H` and, for each of up to two densities, the
-buffers of the density `P`, its J and K and its Fock matrix `F`, all `Matrix{T}` of size
-`nao × nao`. [`fock_builder`](@ref) makes one and `close` stops the pool of its `JKWorkspace`.
+The Hartree–Fock builder of the J/K path `path` (a [`JKPath`](@ref)). Its workspaces are vectors of one element, or of none where the path has no
+use for them:
+
+- `packed`: the `PackedJKWorkspace` of `PackedJK`;
+- `direct`: the `JKWorkspace` of `DirectJK`, on an engine of type `E`;
+- `ctx`: the `RIContext` of the density-fitted paths, on an engine of type `R`;
+- `half`: the `JKWorkspace` on the engine of `ctx` for the exact K of `RIJ` or the exact J of `RIK`.
+
+It also holds the core Hamiltonian `H` and, for each of up to two densities, the buffers of the density `P`, its J and K and its Fock
+matrix `F`, all `Matrix{T}` of size `nao × nao`; the summed density `Ptot` of two densities on a density-fitted path (`0 × 0` on an exact one); and per density the
+occupied-orbital buffer `Cs` (`nao × max_occupied` for a fitted K, `nao × 0` otherwise) passed to `ri_exchange!`.
+[`fock_builder`](@ref) makes one and `close` stops the pools it owns.
 """
-struct HFBuilder{T <: AbstractFloat, S} <: AbstractFockBuilder{T}
-    jk::S
+struct HFBuilder{T <: AbstractFloat, E <: MDEngine{T}, R <: MDEngine{T}} <: AbstractFockBuilder{T}
+    path::JKPath{T}
+    packed::Vector{PackedJKWorkspace{T}}
+    direct::Vector{JKWorkspace{T, E}}
+    ctx::Vector{RIContext{T, R}}
+    half::Vector{JKWorkspace{T, R}}
     H::Matrix{T}
     P::NTuple{2, Matrix{T}}
     J::NTuple{2, Matrix{T}}
     K::NTuple{2, Matrix{T}}
     F::NTuple{2, Matrix{T}}
-    HFBuilder{T, S}(jk, H, P, J, K, F) where {T, S} = new{T, S}(jk, H, P, J, K, F)
+    Ptot::Matrix{T}
+    Cs::NTuple{2, Matrix{T}}
+    HFBuilder{T, E, R}(path, packed, direct, ctx, half, H, P, J, K, F, Ptot, Cs) where {T, E, R} =
+        new{T, E, R}(path, packed, direct, ctx, half, H, P, J, K, F, Ptot, Cs)
 end
 
 """
-    fock_builder(m::HartreeFock{PackedJK}, ref::AbstractReference, bs::BasisSet{T}, mol, S, H;
-                 nworkers::Int, memory_limit_bytes::Int, boys = boys!, boys_eri = boys) -> HFBuilder{T}
-    fock_builder(m::HartreeFock{DirectJK}, ref, bs, mol, S, H; nworkers, memory_limit_bytes, …) -> HFBuilder{T}
+    fock_builder(m::HartreeFock, ref::AbstractReference, bs::BasisSet{T}, mol, S, H; nworkers::Int, memory_limit_bytes::Int,
+                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> HFBuilder{T}
 
-The Hartree–Fock builder of `bs` with the core Hamiltonian `H` (copied into a `Matrix{T}` through
-its axes). It builds `MDEngine(bs; boys = boys_eri)` and on it, for `PackedJK`, the `PackedERI`
+The Hartree–Fock builder of `bs` on the J/K path of `m`, with the core Hamiltonian `H` (copied into a `Matrix{T}` through
+its axes). `mol` is read for the default of `max_occupied` only, `ref` is not read and `S` only
+for its size; the builder holds scratch for two densities whatever `ref`.
+
+An exact path builds `MDEngine(bs; boys = boys_eri)` and on it, for `PackedJK`, the `PackedERI`
 store, built on `nworkers` chunks, and a `PackedJKWorkspace` of `nworkers` workers, with the store
 and the workspace's buffers within `memory_limit_bytes`, or, for `DirectJK`, a `JKWorkspace` with
-`nworkers` workers and `memory_limit_bytes`. `boys` is the Boys function of the one-electron and density-fitting
-integrals, which the exact-J/K builders do not compute. `mol` and `ref` are not read and `S` only
-for its size; the builder holds scratch for two densities whatever `ref`.
+`nworkers` workers and `memory_limit_bytes`. These paths read neither `max_occupied` nor `boys`, the Boys function of the
+one-electron and density-fitting integrals.
+
+A density-fitted path builds `RIContext(bs, aux; relative_cutoff, memory_limit_bytes, max_occupied, nworkers, boys)`, with
+`aux` and `relative_cutoff` those of the path, and with `max_occupied = 0` for
+`RIJ`, which never forms RI-K; `RIJ` and `RIK` then build a `JKWorkspace` with `memory_limit_bytes`
+on the context's engine, for the exact K (`exchange!`) and the exact J (`coulomb!`). An in-core
+context keeps no thread after its constructor, and the context and the workspace each take
+`nworkers` workers. A direct context (the packed three-center tensor above `memory_limit_bytes`)
+keeps its workers' threads, so with `w = nworkers` the context takes `w_ri = cld(w + 1, 2)` workers
+and the workspace `w + 1 − w_ri`, which keep `w − 1` threads together (`w = 4`: 3 and 2). `boys`
+is the Boys function of the context's engine, so of the three-center, two-center and exact
+four-center integrals alike; `boys_eri` is not read. `Cs` is `nao × max_occupied` per density, `nao × 0` on `RIJ`.
 
 Before anything is built it runs the checks that need neither `S` nor `H` (`_check_builder`, which
 `SCFState` also runs before it computes `S` or `H`): an `ArgumentError` when `nworkers < 1`; for
 `PackedJK` a `PackedERI` store above `memory_limit_bytes`, with the store's message, and, with
 `nworkers > 1`, the store with the workspace's buffers above it or the workers above the threads
-the default pool has free, with the workspace's messages; for `DirectJK`
+the default pool has free, with the workspace's messages; for `DirectJK`, `RIJ` and `RIK`
 the `JKWorkspace`'s checks of its buffers against `memory_limit_bytes` and of its workers against
-the default pool's threads and the threads other pools keep, with the workspace's messages. It
-then throws a `DimensionMismatch` when `S` or `H` is not `nao × nao`, a `NumericalError` when `H`
-has an entry that is not finite in `T`, and the other errors of `PackedERI`, `PackedJKWorkspace` and `JKWorkspace`. The workspace is
-built last, after every check and every other allocation, so no throw can follow the opening of its
-pool.
+the default pool's threads and the threads other pools keep, counting those of a direct context, with the workspace's messages; for every
+density-fitted path the context's checks of the auxiliary set's angular momenta (`l ≤ 5`) and of the threads its
+pool needs, with the context's messages. For `RIJK` and `RIK` it computes the exchange scratch of the `RIContext`,
+`b = (nao · naux · max_occupied + nao · naux + nao · max_occupied + nao²) · sizeof(T)` bytes, plus
+`nao² · sizeof(T)` when the context will be in core (`npairs · naux · sizeof(T) ≤ memory_limit_bytes`,
+`npairs = nao(nao + 1)/2`), and throws an `ArgumentError`
+(`"scf: RI exchange scratch needs b bytes, above memory_limit_bytes = m"`) when `b` is above
+`memory_limit_bytes`, or when `max_occupied < 0`.
+
+It then throws a `DimensionMismatch` when `S` or `H` is not `nao × nao`, a `NumericalError` when `H`
+has an entry that is not finite in `T`, and the other errors of `PackedERI`, `PackedJKWorkspace`, `JKWorkspace` and `RIContext`. The workspaces are
+built last, after every check and every other allocation, so no check fails after a pool opens; when the workers of the `JKWorkspace` of a density-fitted path do not
+start within their time limit (`ErrorException`), the builder closes the context, and with it the context's pool, before the
+error propagates.
 """
 function fock_builder(
-        m::HartreeFock{PackedJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
-        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
+        m::HartreeFock, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix;
+        nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
-    _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
-    Hm = _builder_H(T, bs.nao, S, H)
-    P, J, K, Fb = _hf_buffers(Hm)
-    store = PackedERI(MDEngine(bs; boys = boys_eri); memory_limit_bytes, nworkers)
-    # The workspace opens a worker pool when `nworkers > 1`: it is built last, so nothing after it
-    # can throw and leave the pool open.
-    ws = PackedJKWorkspace(store; nworkers, memory_limit_bytes)
-    return HFBuilder{T, typeof(ws)}(ws, Hm, P, J, K, Fb)
+    return _hf_builder(JKPath{T}(m.jk), bs, S, H, nworkers, memory_limit_bytes, max_occupied, boys, boys_eri)
 end
 
-function fock_builder(
-        m::HartreeFock{DirectJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
-        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
+function _hf_builder(
+        path::JKPath{T}, bs::BasisSet{T}, S::AbstractMatrix, H::AbstractMatrix, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int,
+        boys::F, boys_eri::G,
     ) where {T <: AbstractFloat, F, G}
-    _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
-    Hm = _builder_H(T, bs.nao, S, H)
+    _check_builder(HartreeFock(path), bs, nworkers, memory_limit_bytes, max_occupied)
+    n = bs.nao
+    Hm = _builder_H(T, n, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
-    eng = MDEngine(bs; boys = boys_eri)
-    # The workspace opens a worker pool when `nworkers > 1`: it is built last, so nothing after it
-    # can throw and leave the pool open.
-    ws = JKWorkspace(eng; nworkers, memory_limit_bytes)
-    return HFBuilder{T, typeof(ws)}(ws, Hm, P, J, K, Fb)
+    nocc = _fits_k(path) ? max_occupied : 0
+    ntot = _fits(path) ? n : 0
+    Ptot, Cs = zeros(T, ntot, ntot), (zeros(T, n, nocc), zeros(T, n, nocc))
+    w_ri, w_half = _path_workers(path, bs, nworkers, memory_limit_bytes)
+    # A workspace with several workers opens a pool: they are built last, so nothing after them can throw and leave a pool open.
+    packed = [_packed_workspace(bs, nworkers, memory_limit_bytes, boys_eri) for _ in 1:(path.kind === PACKED_JK)]
+    direct = [JKWorkspace(MDEngine(bs; boys = boys_eri); nworkers, memory_limit_bytes) for _ in 1:(path.kind === DIRECT_JK)]
+    ctx = [
+        RIContext(bs, aux; path.relative_cutoff, memory_limit_bytes, max_occupied = nocc, nworkers = w_ri, boys) for aux in path.aux
+    ]
+    half = [_context_workspace(ctx[1], w_half, memory_limit_bytes) for _ in 1:(path.kind === FIT_J || path.kind === FIT_K)]
+    return _hf_assemble(path, packed, direct, ctx, half, Hm, P, J, K, Fb, Ptot, Cs)
+end
+
+_hf_assemble(path::JKPath{T}, packed, direct::Vector{JKWorkspace{T, E}}, ctx::Vector{RIContext{T, R}}, half, H, P, J, K, F, Ptot, Cs) where {T, E, R} =
+    HFBuilder{T, E, R}(path, packed, direct, ctx, half, H, P, J, K, F, Ptot, Cs)
+
+_packed_workspace(bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, boys::G) where {G} =
+    PackedJKWorkspace(PackedERI(MDEngine(bs; boys); memory_limit_bytes, nworkers); nworkers, memory_limit_bytes)
+
+# The workers of the `RIContext` and of the `JKWorkspace` on its engine: all for the context of `RIJK`, which has no such workspace.
+function _path_workers(path::JKPath, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int)
+    (path.kind === FIT_J || path.kind === FIT_K) || return nworkers, nworkers
+    return _ri_workers(bs, path.aux[1], nworkers, memory_limit_bytes)
 end
 
 function _check_nworkers(nworkers::Int)
@@ -197,187 +303,61 @@ end
 """
     close(b::HFBuilder) -> nothing
 
-Stops the worker pool of the builder's `JKWorkspace` or `PackedJKWorkspace` (nothing to stop for a
-serial workspace). Throws as `close(::JKWorkspace)` does.
+Stops the worker pools of the builder's workspaces (nothing to stop for serial
+or in-core ones). Throws as `close(::JKWorkspace)` and `close(::RIContext)` do.
 """
 function Base.close(b::HFBuilder)
-    close(b.jk)
+    foreach(close, b.packed)
+    foreach(close, b.direct)
+    foreach(close, b.half)
+    foreach(close, b.ctx)
     return nothing
 end
 
 """
     park!(b::HFBuilder) -> nothing
 
-Idles the builder's `JKWorkspace` pool; a Fock build throws until `unpark!(b)` releases it.
+Idles the pools of the builder's workspaces; a Fock build throws until `unpark!(b)` releases them.
 """
 function park!(b::HFBuilder)
-    park!(b.jk)
+    foreach(park!, b.packed)
+    foreach(park!, b.direct)
+    foreach(park!, b.half)
+    foreach(park!, b.ctx)
     return nothing
 end
 
 """
     unpark!(b::HFBuilder) -> nothing
 
-Releases the pool that `park!(b)` idled.
+Releases the pools that `park!(b)` idled.
 """
 function unpark!(b::HFBuilder)
-    unpark!(b.jk)
+    foreach(unpark!, b.packed)
+    foreach(unpark!, b.direct)
+    foreach(unpark!, b.half)
+    foreach(unpark!, b.ctx)
     return nothing
-end
-
-"""
-    RIBuilder{T<:AbstractFloat,R,C,W} <: AbstractFockBuilder{T}
-
-The Hartree–Fock builder on density-fitted J and K: the path `path` (an [`RIJ`](@ref),
-[`RIJK`](@ref) or [`RIK`](@ref)), its `RIContext` `ctx`, the `JKWorkspace` `jk` on `ctx.eng` of the
-exact half (exact K for `RIJ`, exact J for `RIK`; `nothing` for `RIJK`), the core Hamiltonian `H`
-and, for each of up to two densities, the buffers of the density `P`, its J and K and its Fock
-matrix `F`, all `Matrix{T}` of size `nao × nao`; the summed density `Ptot` of two densities; and
-per density the occupied-orbital buffer `Cs` (`nao × max_occupied`, `nao × 0` for `RIJ`) passed to
-`ri_exchange!`. [`fock_builder`](@ref) makes one and `close` stops the pools it owns.
-"""
-struct RIBuilder{T <: AbstractFloat, R <: AbstractJKPath, C <: RIContext{T}, W} <: AbstractFockBuilder{T}
-    path::R
-    ctx::C
-    jk::W
-    H::Matrix{T}
-    P::NTuple{2, Matrix{T}}
-    J::NTuple{2, Matrix{T}}
-    K::NTuple{2, Matrix{T}}
-    F::NTuple{2, Matrix{T}}
-    Ptot::Matrix{T}
-    Cs::NTuple{2, Matrix{T}}
-    RIBuilder{T, R, C, W}(path, ctx, jk, H, P, J, K, F, Ptot, Cs) where {T, R, C, W} =
-        new{T, R, C, W}(path, ctx, jk, H, P, J, K, F, Ptot, Cs)
-end
-
-"""
-    fock_builder(m::HartreeFock{<:RIJ}, ref, bs::BasisSet{T}, mol, S, H; nworkers::Int,
-                 memory_limit_bytes::Int, boys = boys!, boys_eri = boys) -> RIBuilder{T}
-    fock_builder(m::HartreeFock{<:RIJK}, ref, bs, mol, S, H; nworkers, memory_limit_bytes,
-                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> RIBuilder{T}
-    fock_builder(m::HartreeFock{<:RIK}, ref, bs, mol, S, H; nworkers, memory_limit_bytes,
-                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> RIBuilder{T}
-
-The density-fitted Hartree–Fock builder of `bs` with the core Hamiltonian `H` (copied into a
-`Matrix{T}` through its axes) on the auxiliary basis set of the path. It builds
-`RIContext(bs, aux; relative_cutoff, memory_limit_bytes, max_occupied, nworkers, boys)`, with
-`relative_cutoff` the field of the path, and with `max_occupied = 0` for
-`RIJ`, which never forms RI-K; `RIJ` and `RIK` then build a `JKWorkspace` with `memory_limit_bytes`
-on the context's engine, for the exact K (`exchange!`) and the exact J (`coulomb!`). An in-core
-context keeps no thread after its constructor, and the context and the workspace each take
-`nworkers` workers. A direct context (the packed three-center tensor above `memory_limit_bytes`)
-keeps its workers' threads, so with `w = nworkers` the context takes `w_ri = cld(w + 1, 2)` workers
-and the workspace `w + 1 − w_ri`, which keep `w − 1` threads together (`w = 4`: 3 and 2). `boys`
-is the Boys function of the context's engine, so of the three-center, two-center and exact
-four-center integrals alike; `boys_eri` is not read. The builder holds scratch for two
-densities whatever `ref`, and `Cs` of `nao × max_occupied` per density.
-
-Before building the `RIJK` or `RIK` context it computes the exchange scratch of the `RIContext`,
-`b = (nao · naux · max_occupied + nao · naux + nao · max_occupied + nao²) · sizeof(T)` bytes, plus
-`nao² · sizeof(T)` when the context will be in core (`npairs · naux · sizeof(T) ≤ memory_limit_bytes`,
-`npairs = nao(nao + 1)/2`), and throws an `ArgumentError`
-(`"scf: RI exchange scratch needs b bytes, above memory_limit_bytes = m"`) when `b` is above
-`memory_limit_bytes`.
-
-For `RIJ` and `RIK` it then runs the checks the `JKWorkspace` would fail (its buffers against
-`memory_limit_bytes`, its workers against the default pool's threads, and the threads its workers
-need, counting those that a direct context keeps), with the workspace's messages; and for every RI
-path the context's checks of the auxiliary set's angular momenta (`l ≤ 5`) and of the threads its
-pool needs, with the context's messages. All of these run before anything is built
-(`_check_builder`, which `SCFState` also runs before it computes `S` or `H`), so no check fails
-after a pool opens; when the workers of the `JKWorkspace` do not start within their time limit
-(`ErrorException`), the builder closes the context, and with it the context's pool, before the
-error propagates.
-
-Throws an `ArgumentError` when `nworkers < 1` or `max_occupied < 0`, the scratch error and the
-workspace's and context's errors above, all before anything is built; then a `DimensionMismatch`
-when `S` or `H` is not `nao × nao`, a `NumericalError` when `H` has an entry that is not finite in
-`T`, and the other errors of `RIContext`.
-"""
-function fock_builder(
-        m::HartreeFock{<:RIJ}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
-        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
-    _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
-    n = bs.nao
-    Hm = _builder_H(T, n, S, H)
-    P, J, K, Fb = _hf_buffers(Hm)
-    Ptot, Cs = zeros(T, n, n), (zeros(T, n, 0), zeros(T, n, 0))
-    w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    ctx = RIContext(bs, m.jk.aux; relative_cutoff = m.jk.relative_cutoff, memory_limit_bytes, max_occupied = 0, nworkers = w_ri, boys)
-    ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
-    return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
-end
-
-function fock_builder(
-        m::HartreeFock{<:RIJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
-        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!,
-        boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
-    _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
-    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, S, H, max_occupied)
-    # The context keeps a worker pool when it is direct with `nworkers > 1`; it is built last.
-    ctx = RIContext(bs, m.jk.aux; relative_cutoff = m.jk.relative_cutoff, memory_limit_bytes, max_occupied, nworkers, boys)
-    return RIBuilder{T, typeof(m.jk), typeof(ctx), Nothing}(m.jk, ctx, nothing, Hm, P, J, K, Fb, Ptot, Cs)
-end
-
-function fock_builder(
-        m::HartreeFock{<:RIK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
-        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!,
-        boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
-    _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
-    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, S, H, max_occupied)
-    w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    ctx = RIContext(bs, m.jk.aux; relative_cutoff = m.jk.relative_cutoff, memory_limit_bytes, max_occupied, nworkers = w_ri, boys)
-    ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
-    return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
-end
-
-# The buffers of an RI-K builder, before its context, after the size and finiteness checks of `S`
-# and `H`.
-function _ri_k_buffers(::Type{T}, bs::BasisSet{T}, S::AbstractMatrix, H::AbstractMatrix, max_occupied::Int) where {T}
-    n = bs.nao
-    Hm = _builder_H(T, n, S, H)
-    P, J, K, Fb = _hf_buffers(Hm)
-    Cs = (zeros(T, n, max_occupied), zeros(T, n, max_occupied))
-    return Hm, P, J, K, Fb, zeros(T, n, n), Cs
 end
 
 # The checks of a builder that need neither `S` nor `H`, in the order `fock_builder` runs them before
 # it builds anything; `SCFState` runs them before it computes `S` or `H`, so a refused configuration
-# does no integral work. `max_occupied` is read by the RI-K builders only.
-function _check_builder(::HartreeFock{PackedJK}, bs::BasisSet{T}, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int) where {T}
+# does no integral work. `max_occupied` is read for a fitted K only.
+function _check_builder(m::HartreeFock, bs::BasisSet{T}, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int) where {T}
+    path = JKPath{T}(m.jk)
     _check_nworkers(nworkers)
-    _check_packed_eri(T, bs.nao, memory_limit_bytes)
-    nworkers > 1 && _check_packed_workspace(T, bs.nao, nworkers, memory_limit_bytes)
-    _check_pool_threads(nworkers)
-    return nothing
-end
-
-function _check_builder(::HartreeFock{DirectJK}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
-    _check_nworkers(nworkers)
-    _check_jk_workspace(bs, nworkers, memory_limit_bytes)
-    _check_pool_threads(nworkers)
-    return nothing
-end
-
-function _check_builder(m::HartreeFock{<:RIJ}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
-    _check_nworkers(nworkers)
-    return _check_ri_pools(bs, m.jk.aux, nworkers, memory_limit_bytes, true)
-end
-
-function _check_builder(m::HartreeFock{<:RIK}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
-    _check_nworkers(nworkers)
-    _check_ri_scratch(bs, m.jk.aux, memory_limit_bytes, max_occupied)
-    return _check_ri_pools(bs, m.jk.aux, nworkers, memory_limit_bytes, true)
-end
-
-function _check_builder(m::HartreeFock{<:RIJK}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
-    _check_nworkers(nworkers)
-    _check_ri_scratch(bs, m.jk.aux, memory_limit_bytes, max_occupied)
-    return _check_ri_pools(bs, m.jk.aux, nworkers, memory_limit_bytes, false)
+    if path.kind === PACKED_JK
+        _check_packed_eri(T, bs.nao, memory_limit_bytes)
+        nworkers > 1 && _check_packed_workspace(T, bs.nao, nworkers, memory_limit_bytes)
+        return _check_pool_threads(nworkers)
+    elseif path.kind === DIRECT_JK
+        _check_jk_workspace(bs, nworkers, memory_limit_bytes)
+        return _check_pool_threads(nworkers)
+    end
+    isempty(path.aux) && throw(ArgumentError(@msg("scf: the path $(_path_name(path)) needs an auxiliary basis set; the method of an Evaluator holds none")))
+    aux = path.aux[1]
+    _fits_k(path) && _check_ri_scratch(bs, aux, memory_limit_bytes, max_occupied)
+    return _check_ri_pools(bs, aux, nworkers, memory_limit_bytes, path.kind !== FIT_JK)
 end
 
 # `max_occupied` and the exchange scratch of an RI-K context against `memory_limit_bytes`.
@@ -453,41 +433,6 @@ function _close_after(x, @nospecialize(err))
 end
 
 """
-    close(b::RIBuilder) -> nothing
-
-Stops the worker pools of the builder's `JKWorkspace` and `RIContext` (nothing to stop for serial
-or in-core ones). Throws as `close(::JKWorkspace)` and `close(::RIContext)` do.
-"""
-function Base.close(b::RIBuilder)
-    b.jk isa JKWorkspace && close(b.jk)
-    close(b.ctx)
-    return nothing
-end
-
-"""
-    park!(b::RIBuilder) -> nothing
-
-Idles the pools of the builder's `JKWorkspace` and `RIContext`; a Fock build throws until
-`unpark!(b)` releases them.
-"""
-function park!(b::RIBuilder)
-    b.jk isa JKWorkspace && park!(b.jk)
-    park!(b.ctx)
-    return nothing
-end
-
-"""
-    unpark!(b::RIBuilder) -> nothing
-
-Releases the pools that `park!(b)` idled.
-"""
-function unpark!(b::RIBuilder)
-    b.jk isa JKWorkspace && unpark!(b.jk)
-    unpark!(b.ctx)
-    return nothing
-end
-
-"""
     park!(b::AbstractFockBuilder) -> nothing
     unpark!(b::AbstractFockBuilder) -> nothing
 
@@ -502,26 +447,26 @@ unpark!(::AbstractFockBuilder) = nothing
 
 The fraction `a_x` of exact exchange in the builder's Fock matrix: `one(T)` for Hartree–Fock.
 """
-exact_exchange(::Union{HFBuilder{T}, RIBuilder{T}}) where {T} = one(T)
+exact_exchange(::HFBuilder{T}) where {T} = one(T)
 
 """
-    on_iteration!(b::Union{HFBuilder,RIBuilder}, F, S, iter::Int) -> nothing
+    on_iteration!(b::HFBuilder, F, S, iter::Int) -> nothing
 
-The builder's hook after each iteration; the Hartree–Fock builders do nothing.
+The builder's hook after each iteration; the Hartree–Fock builder does nothing.
 """
-on_iteration!(::Union{HFBuilder, RIBuilder}, F, S, iter::Int) = nothing
+on_iteration!(::HFBuilder, F, S, iter::Int) = nothing
 
 """
-    fock!(F::NTuple{N,AbstractMatrix}, b::Union{HFBuilder{T},RIBuilder{T}}, P::NTuple{N,AbstractMatrix},
+    fock!(F::NTuple{N,AbstractMatrix}, b::HFBuilder{T}, P::NTuple{N,AbstractMatrix},
           C::NTuple{N,AbstractMatrix}, occ::NTuple{N,AbstractVector}) -> EnergyComponents{T}
 
 The Fock matrices of the densities `P` into `F` and the two-electron energy terms, for `N = 1`
 (a restricted reference, `P` the total density) or `N = 2` (unrestricted, `P = (P_α, P_β)`). The
 densities are copied into the builder's buffers through their axes and converted to `T`. J and K:
 
-- `HFBuilder`: one `jk!` call on the builder's store, which reads the lower triangles; for `N = 2`
+- `PackedJK`, `DirectJK`: one `jk!` call on the builder's store, which reads the lower triangles; for `N = 2`
   `J[i, j] = J_α[i, j] + J_β[i, j]`.
-- `RIBuilder`: J by `ri_coulomb!` (`RIJ`, `RIJK`) or `coulomb!` (`RIK`) of the density, for `N = 2`
+- `RIJ`, `RIJK`, `RIK`: J by `ri_coulomb!` (`RIJ`, `RIJK`) or `coulomb!` (`RIK`) of the density, for `N = 2`
   of `P_α + P_β`; K by `exchange!` of each density (`RIJ`) or by `ri_exchange!` (`RIJK`, `RIK`) of
   the orbital buffer `Cs[σ]`, whose column `i` is the `i`-th orbital `C_k` of positive occupation,
   scaled by `√(occ_k / g)` (`g = 2` for `N = 1`, 1 for `N = 2`), and whose other columns are zero.
@@ -553,7 +498,7 @@ occupation is outside `[0, g]`, or when more orbitals are occupied than `Cs` has
 before any J or K is formed. Nothing is written to `F` when it throws.
 """
 function fock!(
-        F::NTuple{N, AbstractMatrix}, b::Union{HFBuilder{T}, RIBuilder{T}}, P::NTuple{N, AbstractMatrix},
+        F::NTuple{N, AbstractMatrix}, b::HFBuilder{T}, P::NTuple{N, AbstractMatrix},
         C::NTuple{N, AbstractMatrix}, occ::NTuple{N, AbstractVector},
     ) where {N, T}
     return _fock!(F, b, P, C, occ, exact_exchange(b), nothing)
@@ -563,7 +508,7 @@ end
 # (`nothing`, or an `XCTerm` whose energy goes into the `xc` field and whose potential is added to
 # the Fock matrices). K is not formed when `ax` is zero.
 function _fock!(
-        F::NTuple{N, AbstractMatrix}, b::Union{HFBuilder{T}, RIBuilder{T}}, P::NTuple{N, AbstractMatrix},
+        F::NTuple{N, AbstractMatrix}, b::HFBuilder{T}, P::NTuple{N, AbstractMatrix},
         C::NTuple{N, AbstractMatrix}, occ::NTuple{N, AbstractVector}, ax::T, xc,
     ) where {N, T}
     1 <= N <= 2 || throw(ArgumentError(@msg("scf: fock! takes one or two densities, got $(N)")))
@@ -626,9 +571,10 @@ function _fock!(
     return EnergyComponents{T}(z, coulomb, exchange, exc, z, z, z, z, z, z)
 end
 
-# J of the densities in `b.J[1]` and each density's K in `b.K[σ]`, from the densities in `b.P`.
+# J of the densities in `b.J[1]` and each density's K in `b.K[σ]`, from the densities in `b.P`: the one branch on the J/K path of a Fock build.
 function _two_electron!(b::HFBuilder, ::Val{N}, C::Tuple, occ::Tuple, want_K::Bool) where {N}
-    _jk!(_leading(b.J, Val(N)), _leading(b.K, Val(N)), b.jk, _leading(b.P, Val(N)), want_K)
+    _fits(b.path) && return _fitted_two_electron!(b, Val(N), C, occ, want_K)
+    _exact_jk!(b, _leading(b.J, Val(N)), _leading(b.K, Val(N)), _leading(b.P, Val(N)), want_K)
     if N == 2
         J1, J2 = b.J[1], b.J[2]
         n = size(J1, 1)
@@ -639,23 +585,37 @@ function _two_electron!(b::HFBuilder, ::Val{N}, C::Tuple, occ::Tuple, want_K::Bo
     return nothing
 end
 
-function _two_electron!(b::RIBuilder, ::Val{N}, C::Tuple, occ::Tuple, want_K::Bool) where {N}
+function _fitted_two_electron!(b::HFBuilder, ::Val{N}, C::Tuple, occ::Tuple, want_K::Bool) where {N}
     _coulomb!(b.J[1], b, _density_sum!(b, Val(N)))
     want_K || return nothing
     g = N == 1 ? 2 : 1
     for σ in 1:N
         _exchange!(b.K[σ], b, b.P[σ], b.Cs[σ], C[σ], occ[σ], g)
     end
-    if N == 1
+    if N == 1 && _fits_k(b.path)
         # `ri_exchange!` gives the exchange of `Cs Csᵀ = P/2`.
-        _scale_ri_exchange!(b.path, b.K[1])
+        K = b.K[1]
+        for k in eachindex(K)
+            K[k] = 2 * K[k]
+        end
+    end
+    return nothing
+end
+
+# J and K of the densities `Ps` on an exact path.
+function _exact_jk!(b::HFBuilder, Js::Tuple, Ks::Tuple, Ps::Tuple, want_K::Bool)
+    if b.path.kind === PACKED_JK
+        jk!(Js, Ks, b.packed[1], Ps; want_K)
+    else
+        ws = b.direct[1]
+        jk!(Js, Ks, ws, ws.eng, Ps; want_K)
     end
     return nothing
 end
 
 # The density J is formed from: `b.P[1]`, or `P_α + P_β` in `b.Ptot`.
-_density_sum!(b::RIBuilder, ::Val{1}) = b.P[1]
-function _density_sum!(b::RIBuilder, ::Val{2})
+_density_sum!(b::HFBuilder, ::Val{1}) = b.P[1]
+function _density_sum!(b::HFBuilder, ::Val{2})
     Pt, Pα, Pβ = b.Ptot, b.P[1], b.P[2]
     for k in eachindex(Pt, Pα, Pβ)
         Pt[k] = Pα[k] + Pβ[k]
@@ -663,23 +623,26 @@ function _density_sum!(b::RIBuilder, ::Val{2})
     return Pt
 end
 
-_coulomb!(J::Matrix, b::RIBuilder{T, <:Union{RIJ, RIJK}}, P::Matrix) where {T} = ri_coulomb!(J, b.ctx, P)
-_coulomb!(J::Matrix, b::RIBuilder{T, <:RIK}, P::Matrix) where {T} = coulomb!(J, b.jk, b.jk.eng, P)
-
-_exchange!(K::Matrix, b::RIBuilder{T, <:RIJ}, P::Matrix, Cs::Matrix, C, occ, g::Int) where {T} =
-    exchange!(K, b.jk, b.jk.eng, P)
-function _exchange!(K::Matrix, b::RIBuilder{T, <:Union{RIJK, RIK}}, P::Matrix, Cs::Matrix, C, occ, g::Int) where {T}
-    nocc = _occupied_columns!(Cs, C, occ, g)
-    # Only the occupied columns go to `ri_exchange!`, so its products are the same BLAS calls for every
-    # buffer width: a BLAS column of a product can differ in the last bits with the width of the call.
-    ri_exchange!(K, b.ctx, view(Cs, :, 1:nocc))
+# J and K of one density on a density-fitted path.
+function _coulomb!(J::Matrix, b::HFBuilder, P::Matrix)
+    if _fits_j(b.path)
+        ri_coulomb!(J, b.ctx[1], P)
+    else
+        ws = b.half[1]
+        coulomb!(J, ws, ws.eng, P)
+    end
     return nothing
 end
 
-_scale_ri_exchange!(::RIJ, K::Matrix) = nothing
-function _scale_ri_exchange!(::Union{RIJK, RIK}, K::Matrix)
-    for k in eachindex(K)
-        K[k] = 2 * K[k]
+function _exchange!(K::Matrix, b::HFBuilder, P::Matrix, Cs::Matrix, C, occ, g::Int)
+    if _fits_k(b.path)
+        nocc = _occupied_columns!(Cs, C, occ, g)
+        # Only the occupied columns go to `ri_exchange!`, so its products are the same BLAS calls for every
+        # buffer width: a BLAS column of a product can differ in the last bits with the width of the call.
+        ri_exchange!(K, b.ctx[1], view(Cs, :, 1:nocc))
+    else
+        ws = b.half[1]
+        exchange!(K, ws, ws.eng, P)
     end
     return nothing
 end
@@ -702,11 +665,10 @@ function _occupied_columns!(Cs::Matrix{T}, C::AbstractMatrix, occ::AbstractVecto
     return col
 end
 
-# The orbitals and occupations an RI-K builder reads; the other builders read none.
+# The orbitals and occupations a builder with a fitted K reads; the others read none.
 # `g` is the electron count of a full orbital.
-_check_orbitals(::HFBuilder, C::AbstractMatrix, occ::AbstractVector, g::Int) = nothing
-_check_orbitals(b::RIBuilder{T, <:RIJ}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T} = nothing
-function _check_orbitals(b::RIBuilder{T, <:Union{RIJK, RIK}}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T}
+function _check_orbitals(b::HFBuilder{T}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T}
+    _fits_k(b.path) || return nothing
     n, m = size(b.Cs[1])
     (size(C, 1) == n && size(C, 2) == length(occ)) || throw(
         ArgumentError(
@@ -731,24 +693,18 @@ function _check_orbitals(b::RIBuilder{T, <:Union{RIJK, RIK}}, C::AbstractMatrix,
 end
 
 # Whether `A` may share memory with a matrix of the builder.
-function _shares_memory(A::AbstractMatrix, b::Union{HFBuilder, RIBuilder})
+function _shares_memory(A::AbstractMatrix, b::HFBuilder)
     Base.mightalias(A, b.H) && return true
     for k in 1:2
         (Base.mightalias(A, b.P[k]) || Base.mightalias(A, b.J[k]) || Base.mightalias(A, b.K[k]) || Base.mightalias(A, b.F[k])) &&
             return true
     end
-    b isa RIBuilder || return false
     return Base.mightalias(A, b.Ptot) || Base.mightalias(A, b.Cs[1]) || Base.mightalias(A, b.Cs[2])
 end
 
 # The first `N` of the builder's two buffers.
 _leading(t::NTuple{2}, ::Val{1}) = (t[1],)
 _leading(t::NTuple{2}, ::Val{2}) = t
-
-_jk!(Js::Tuple, Ks::Tuple, ws::JKWorkspace, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, ws, ws.eng, Ps; want_K)
-_jk!(Js::Tuple, Ks::Tuple, ws::PackedJKWorkspace, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, ws, Ps; want_K)
-# The Hartree–Fock builders and the stability analysis build K as well.
-_jk!(Js::Tuple, Ks::Tuple, store, Ps::Tuple) = _jk!(Js, Ks, store, Ps, true)
 
 # The exchange-correlation term of a Fock build: none for Hartree-Fock.
 _xc!(::Nothing, P::NTuple{2, Matrix{T}}, ::Val) where {T} = zero(T)

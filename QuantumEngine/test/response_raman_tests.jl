@@ -20,7 +20,7 @@
         Evaluator(KohnSham(resolve_functional(Val(xc), Float64), path; grid = grid_level_spec(1)), basis; scf_options = options, aux_basis)
 
     "The residual of the reference: 1e-11, but 1e-10 with RIJ and RIK, whose exact half drops products below 1e-12 and reaches no less (`solve_response!`)."
-    residual(m) = m.jk isa Union{RIJ, RIK} ? 1.0e-10 : 1.0e-11
+    residual(m) = QuantumEngine.SCF._path_kind(m.jk) in (QuantumEngine.SCF.FIT_J, QuantumEngine.SCF.FIT_K) ? 1.0e-10 : 1.0e-11
 
     """
         fd_gradient(fd, ev, loose, mol; h = 5e-3, coords = all) -> (R, bound)

@@ -94,7 +94,7 @@ end
     C, occ = (zeros(n, n),), (zeros(n),)
     fock!((Fd,), bd, (P,), C, occ)
     fock!((Fp,), bp, (P,), C, occ)
-    @test bd.jk.ndensity == 0
+    @test bd.direct[1].ndensity == 0
     G, Nq = eri_tensor(MDEngine(bs))
     bJ, bK = rounding_bounds(G, Nq, P)
     J, K = explicit_jk(G, P)

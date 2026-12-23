@@ -9,7 +9,7 @@ const NEB_NEWTON_BELOW = 1.0e-2
 _reference_and_guess(inp::Input.InputFile) = (; unrestricted = inp.method.reference === Input.Unrestricted, guess = SCF._word_guess(inp, StartGuess{1, Float64}))
 
 # `stage(make)` with `make()` building a fresh evaluator of the input's method on the J/K path
-# `jk`. Each method and path is its own call, so no local holds one of several types.
+# `jk`. Hartree–Fock and Kohn–Sham are each their own call, so no local holds one of two types.
 function _input_evaluator(stage::F, jk, plan, inp::Input.InputFile, options, nworkers::Int, memory_limit_bytes::Int) where {F}
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
     kw = _reference_and_guess(inp)
@@ -18,22 +18,6 @@ function _input_evaluator(stage::F, jk, plan, inp::Input.InputFile, options, nwo
     end
     method = WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation)
     return stage(() -> Evaluator(method, inp.basis; aux_basis = aux, dispersion = !isempty(plan.dispersion), scf_options = options, nworkers, memory_limit_bytes, kw...))
-end
-
-# `f(jk)` on the J/K path the input asks for: density fitting where it says so, else the packed exact path when its
-# integral storage fits the memory limit, else the direct one.
-function _input_path(f::F, plan, inp::Input.InputFile, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int) where {F}
-    if inp.use_ri_j && inp.use_ri_k
-        return f(RIJK(plan.aux[1]))
-    elseif inp.use_ri_j
-        return f(RIJ(plan.aux[1]))
-    elseif inp.use_ri_k
-        return f(RIK(plan.aux[1]))
-    elseif SCF._packed_fits(Float64, bs, nworkers, memory_limit_bytes)
-        return f(PackedJK())
-    else
-        return f(DirectJK())
-    end
 end
 
 # The basis set, the SCF options and the plan of the input, after the refusals of `gradient_from_input`.
@@ -64,18 +48,17 @@ function _with_input_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, me
         )
     )
     bs, options, plan = _input_setup(inp, nworkers, memory_limit_bytes, newton_below, min_iterations)
-    return _input_path(jk -> _input_evaluator(stage, jk, plan, inp, options, nworkers, memory_limit_bytes), plan, inp, bs, nworkers, memory_limit_bytes)
+    return _input_evaluator(stage, SCF._input_path(plan, inp, bs, nworkers, memory_limit_bytes), plan, inp, options, nworkers, memory_limit_bytes)
 end
 
 # As `_with_input_evaluator` for an MP2 or a double-hybrid input. The SCF runs in the `WithSolvation` of the other inputs, whose model is `:none` here, so that both have one type.
 function _with_mp2_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int) where {F}
     bs, options, plan = _input_setup(inp, nworkers, memory_limit_bytes, 0.0, 0)
     aux = something(inp.aux_basis, SCF.AUX_BASIS_DEFAULT)
-    return _input_path(plan, inp, bs, nworkers, memory_limit_bytes) do jk
-        guess = SCF._word_guess(inp, StartGuess{1, Float64})
-        run(method) = stage(() -> Gradients.mp2_evaluator(Evaluator(method, inp.basis; aux_basis = aux, dispersion = !isempty(plan.dispersion), scf_options = options, nworkers, memory_limit_bytes, guess), aux))
-        return iszero(plan.word) ? run(WithSolvation(HartreeFock(jk), plan.solvation)) : run(WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation))
-    end
+    jk = SCF._input_path(plan, inp, bs, nworkers, memory_limit_bytes)
+    guess = SCF._word_guess(inp, StartGuess{1, Float64})
+    run(method) = stage(() -> Gradients.mp2_evaluator(Evaluator(method, inp.basis; aux_basis = aux, dispersion = !isempty(plan.dispersion), scf_options = options, nworkers, memory_limit_bytes, guess), aux))
+    return iszero(plan.word) ? run(WithSolvation(HartreeFock(jk), plan.solvation)) : run(WithSolvation(KohnShamWord(plan.word, jk; grid = plan.grid), plan.solvation))
 end
 
 # The log file of the run, as the oracle names it: the input's `output` setting or `<input>.log`.

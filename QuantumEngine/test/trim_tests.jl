@@ -128,9 +128,8 @@
             new_diis(::Type{T}, n, m) where {T} = DIIS{T}(n, m)
             using QuantumEngine.SCF: HFBuilder, HartreeFock, PackedJK, DirectJK, fock_builder
             hf_builder(m, ref, bs, mol, S, H, w, mem) = fock_builder(m, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes = mem)
-            const HFD64 = HFBuilder{Float64, JKW}
-            const HFP64 = HFBuilder{Float64, QuantumEngine.Integrals.PackedJKWorkspace{Float64}}
-            const HFD32 = HFBuilder{Float32, JKWorkspace{Float32, Eng32}}
+            const HFD64 = HFBuilder{Float64, Eng, Eng}
+            const HFD32 = HFBuilder{Float32, Eng32, Eng32}
             using QuantumEngine.SCF: SCFState, CoreGuess, DensityGuess
             using QuantumEngine.IO: Logger
             new_state(ref, mol, bs, m, o) = SCFState(ref, mol, bs, m; options = o)
@@ -140,10 +139,8 @@
             const LogN = Logger{Base.DevNull, Base.DevNull}
             const LogB = Logger{IOBuffer, Base.DevNull}
             const StD64 = SCFState{Float64, RestrictedReference, 1, HFD64}
-            const StP64 = SCFState{Float64, RestrictedReference, 1, HFP64}
             const StD32 = SCFState{Float32, RestrictedReference, 1, HFD32}
             const UtD64 = SCFState{Float64, UnrestrictedReference, 2, HFD64}
-            const UtP64 = SCFState{Float64, UnrestrictedReference, 2, HFP64}
             const UtD32 = SCFState{Float32, UnrestrictedReference, 2, HFD32}
             using QuantumEngine.SCF: WithField, FieldBuilder
             const WFD = WithField{HartreeFock{DirectJK}}
@@ -160,13 +157,8 @@
             new_cpcm(cavity, epsilon, nworkers) = CPCM(cavity, epsilon; nworkers)
             areas_kw(mol, radii, order, switching) = surface_areas(mol, radii, order; switching)
             const PWS{T} = QuantumEngine.Integrals.PotentialWorkspace{T}
-            using QuantumEngine.SCF: RIBuilder, RIJ, RIJK, RIK
+            using QuantumEngine.SCF: RIJ, RIJK, RIK, JKPath
             ri_k_builder(m, ref, bs, mol, S, H, w, mem, mo) = fock_builder(m, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes = mem, max_occupied = mo)
-            const RIJ64 = RIBuilder{Float64, RIJ{BasisSet{Float64}}, Ctx64, JKW}
-            const RIJK64 = RIBuilder{Float64, RIJK{BasisSet{Float64}}, Ctx64, Nothing}
-            const RIK64 = RIBuilder{Float64, RIK{BasisSet{Float64}}, Ctx64, JKW}
-            const StRIJK64 = SCFState{Float64, RestrictedReference, 1, RIJK64}
-            const UtRIK64 = SCFState{Float64, UnrestrictedReference, 2, RIK64}
             using QuantumEngine.DFT: resolve_functional, available_functionals, exx, pt2, mura_knowles_radial!, mura_knowles_radial,
                 grid_level_spec, lebedev_rule, lebedev_orders, orbit_points!, orbit_points, BeckeWorkspace, becke_weights!,
                 becke_weight_gradient!, becke_weight_gradient_contract!, shell_extents, build_grid, AtomicGridSpec, AOBatch, evaluate_aos!, density!, kinetic_energy_density!, XCWorkspace, xc_energy_potential!
@@ -209,9 +201,8 @@
             exact_kw(eri, C, no, nv, f, limit) = QuantumEngine.Correlation.exact_mo_integrals(eri, C, no, nv; frozen = f, memory_limit_bytes = limit)
             mp2_eval(ev, mol) = ev(mol)
             moi_kw(r, bs, aux, i, f, limit) = QuantumEngine.Correlation.mo_integrals(r, bs, aux; integrals = i, frozen = f, memory_limit_bytes = limit)
-            const MEV64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, HartreeFock{PackedJK}}}
-            const MEVRI64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, HartreeFock{RIJK{BasisSet{Float64}}}}}
-            const DHM64 = typeof(QuantumEngine.SCF.KohnSham(resolve_functional(Val(:b2plyp), Float64), PackedJK()))
+            const MEV64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, HartreeFock{JKPath{Float64}}}}
+            const DHM64 = typeof(QuantumEngine.SCF.KohnSham(resolve_functional(Val(:b2plyp), Float64), JKPath{Float64}(PackedJK())))
             const MEVDH64 = QuantumEngine.Correlation.MP2Evaluator{Float64, QuantumEngine.Gradients.Evaluator{Float64, DHM64}}
             using QuantumEngine.Gradients: GradientResult, nuclear_repulsion_gradient!, energy_weighted_density!,
                 OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
@@ -220,12 +211,9 @@
             const OEG32 = OneElectronGradientWorkspace{Float32, typeof(boys!), BasisSet{Float32}}
             using QuantumEngine.Gradients: TwoElectronGradientWorkspace, RIGradientWorkspace, two_electron_gradient!
             const RIGW64 = RIGradientWorkspace{Float64, Ctx64, QuantumEngine.Integrals.ThreeCenterGradientWorkspace{Float64, Eng}}
-            const TEW_D64 = TwoElectronGradientWorkspace{Float64, DirectJK, GWS64, Nothing}
-            const TEW_P64 = TwoElectronGradientWorkspace{Float64, PackedJK, GWS64, Nothing}
-            const TEW_D32 = TwoElectronGradientWorkspace{Float32, DirectJK, GWS32, Nothing}
-            const TEW_RIJ64 = TwoElectronGradientWorkspace{Float64, RIJ{BasisSet{Float64}}, GWS64, RIGW64}
-            const TEW_RIJK64 = TwoElectronGradientWorkspace{Float64, RIJK{BasisSet{Float64}}, Nothing, RIGW64}
-            const TEW_RIK64 = TwoElectronGradientWorkspace{Float64, RIK{BasisSet{Float64}}, GWS64, RIGW64}
+            const TEW_D64 = TwoElectronGradientWorkspace{Float64, GWS64, RIGW64}
+            const RIGW32 = RIGradientWorkspace{Float32, RIContext{Float32, Eng32}, QuantumEngine.Integrals.ThreeCenterGradientWorkspace{Float32, Eng32}}
+            const TEW_D32 = TwoElectronGradientWorkspace{Float32, GWS32, RIGW32}
             dh_kw(r, spec, mo, f, w) = QuantumEngine.Correlation.double_hybrid_energy(r, spec, mo; frozen = f, nworkers = w)
             new_gresult(::Type{T}, n) where {T} = GradientResult{T}(n)
             const Mol32 = Molecule{Float32, Vector{Atom{Float32}}}
@@ -234,12 +222,11 @@
             const GR64 = typeof(GradientResult{Float64}(1))
             const GR32 = typeof(GradientResult{Float32}(1))
             const HFGW_D64 = GradientWorkspace{Float64, OEG64, TEW_D64, Mol, Nothing}
-            const HFGW_P64 = GradientWorkspace{Float64, OEG64, TEW_P64, Mol, Nothing}
             const HFGW_D32 = GradientWorkspace{Float32, OEG32, TEW_D32, Mol32, Nothing}
-            const KSGW_PBE64 = GradientWorkspace{Float64, OEG64, TEW_P64, Mol, XGW_PBE}
+            const KSGW_PBE64 = GradientWorkspace{Float64, OEG64, TEW_D64, Mol, XGW_PBE}
             using QuantumEngine.SCF: KSBuilder
-            const KSB_PBE = KSBuilder{Float64, HFP64, QuantumEngine.SCF.XCTerm{Float64, XCWS_PBE}}
-            const KSB_HF = KSBuilder{Float64, HFP64, Nothing}
+            const KSB_PBE = KSBuilder{Float64, HFD64, QuantumEngine.SCF.XCTerm{Float64, XCWS_PBE}}
+            const KSB_HF = KSBuilder{Float64, HFD64, Nothing}
             using QuantumEngine.Geometry: OptimizationOptions, OptimizationState, converged, write_opt_line, write_trajectory_frame
             new_opts(::Type{T}) where {T} = OptimizationOptions{T}()
             new_state(X, E, G) = OptimizationState(X, E, G)
@@ -745,8 +732,6 @@
         hf_builder(HartreeFock{DirectJK}, RestrictedReference, BasisSet{Float32}, Mol, Matrix{Float32}, Matrix{Float32}, Int, Int),
         QuantumEngine.SCF.fock!(M1, HFD64, M1, M1, Tuple{Vector{Float64}}),
         QuantumEngine.SCF.fock!(M2, HFD64, M2, M2, NTuple{2, Vector{Float64}}),
-        QuantumEngine.SCF.fock!(M1, HFP64, M1, M1, Tuple{Vector{Float64}}),
-        QuantumEngine.SCF.fock!(M2, HFP64, M2, M2, NTuple{2, Vector{Float64}}),
         QuantumEngine.SCF.fock!(NTuple{2, SubM{Float64}}, HFD64, NTuple{2, SubM{Float64}}, M2, NTuple{2, Vector{Float64}}),
         QuantumEngine.SCF.fock!(Tuple{Matrix{Float32}}, HFD32, Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, Tuple{Vector{Float32}}),
         # The Kohn–Sham builders of `SCF` on their concrete types, serial: `fock!` with one and two densities,
@@ -759,30 +744,19 @@
         Base.close(KSB_PBE),
         Base.close(KSB_HF),
         QuantumEngine.SCF.exact_exchange(HFD64),
-        QuantumEngine.SCF.exact_exchange(HFP64),
         QuantumEngine.SCF.on_iteration!(HFD64, Matrix{Float64}, Matrix{Float64}, Int),
         Base.close(HFD64),
-        Base.close(HFP64),
         # The density-fitted Fock builders of `SCF`: the builders, `fock!` with one and two densities
         # on matrices and on views, `exact_exchange`, `close`, and a state's iteration and loop.
         hf_builder(HartreeFock{RIJ{BasisSet{Float64}}}, RestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
         hf_builder(HartreeFock{RIJK{BasisSet{Float64}}}, RestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
         ri_k_builder(HartreeFock{RIK{BasisSet{Float64}}}, UnrestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int, Int),
-        QuantumEngine.SCF.fock!(M1, RIJ64, M1, M1, Tuple{Vector{Float64}}),
-        QuantumEngine.SCF.fock!(M2, RIJ64, M2, M2, NTuple{2, Vector{Float64}}),
-        QuantumEngine.SCF.fock!(M1, RIJK64, M1, M1, Tuple{Vector{Float64}}),
-        QuantumEngine.SCF.fock!(M2, RIJK64, M2, M2, NTuple{2, Vector{Float64}}),
-        QuantumEngine.SCF.fock!(M1, RIK64, M1, M1, Tuple{Vector{Float64}}),
-        QuantumEngine.SCF.fock!(NTuple{2, SubM{Float64}}, RIK64, NTuple{2, SubM{Float64}}, NTuple{2, SubM{Float64}}, NTuple{2, Vector{Float64}}),
-        QuantumEngine.SCF.exact_exchange(RIJK64),
-        Base.close(RIJ64),
-        Base.close(RIJK64),
-        Base.close(RIK64),
+        QuantumEngine.SCF.fock!(NTuple{2, SubM{Float64}}, HFD64, NTuple{2, SubM{Float64}}, NTuple{2, SubM{Float64}}, NTuple{2, Vector{Float64}}),
         new_state(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{RIJK{BasisSet{Float64}}}, SCFOptions{Float64}),
         new_state(UnrestrictedReference, Mol, BasisSet{Float64}, HartreeFock{RIK{BasisSet{Float64}}}, SCFOptions{Float64}),
-        QuantumEngine.SCF.scf_step!(StRIJK64),
-        QuantumEngine.SCF.scf_step!(UtRIK64),
-        resume(StRIJK64, LogN, Threads.Atomic{Bool}),
+        QuantumEngine.SCF.scf_step!(StD64),
+        QuantumEngine.SCF.scf_step!(UtD64),
+        resume(StD64, LogN, Threads.Atomic{Bool}),
         # The restricted run of `SCF`: the state with the default and the given guesses, S, H and
         # logger, one iteration, the mixing, the loop, the whole run and `close`, in Float64 and
         # Float32.
@@ -827,8 +801,6 @@
         new_state(UnrestrictedReference, Mol, BasisSet{Float64}, WHD, SCFOptions{Float64}),
         QuantumEngine.SCF.scf_step!(StHub64),
         QuantumEngine.SCF.scf_step!(UtHub64),
-        QuantumEngine.SCF.scf_step!(StD64),
-        QuantumEngine.SCF.scf_step!(StP64),
         QuantumEngine.SCF.scf_step!(StD32),
         QuantumEngine.SCF.mix!(Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, Int, Bool, Bool),
         QuantumEngine.SCF.mix!(Matrix{Float32}, Matrix{Float32}, Matrix{Float32}, Int, Bool, Bool),
@@ -848,8 +820,6 @@
         new_state(UnrestrictedReference, Mol, BasisSet{Float64}, HartreeFock{DirectJK}, SCFOptions{Float64}),
         new_state(UnrestrictedReference, Mol, BasisSet{Float64}, HartreeFock{PackedJK}, SCFOptions{Float64}),
         new_state(UnrestrictedReference, Mol, BasisSet{Float32}, HartreeFock{DirectJK}, SCFOptions{Float32}),
-        QuantumEngine.SCF.scf_step!(UtD64),
-        QuantumEngine.SCF.scf_step!(UtP64),
         QuantumEngine.SCF.scf_step!(UtD32),
         resume(UtD64, LogB, Threads.Atomic{Bool}),
         resume(UtD32, LogN, Threads.Atomic{Bool}),
@@ -974,7 +944,6 @@
         mp2_eval(MEV64, Mol),
         moi_kw(R64, BasisSet{Float64}, BasisSet{Float64}, Symbol, FrozenCore, Int),
         moi_kw(U64, BasisSet{Float64}, BasisSet{Float64}, Symbol, FrozenCore, Int),
-        mp2_eval(MEVRI64, Mol),
         mp2_eval(MEVDH64, Mol),
         exact_kw(QuantumEngine.Integrals.PackedERI{Float64}, Matrix{Float64}, Int, Int, FrozenCore, Int),
         # The gradient result, the nuclear-repulsion gradient and the energy-weighted density.
@@ -992,16 +961,13 @@
         pulay_gradient!(Matrix{Float32}, OEG32, Matrix{Float32}),
         # The two-electron gradient on every J/K path.
         two_electron_gradient!(Matrix{Float64}, TEW_D64, R64, Float64),
-        two_electron_gradient!(Matrix{Float64}, TEW_P64, U64, Float64),
+        two_electron_gradient!(Matrix{Float64}, TEW_D64, U64, Float64),
         two_electron_gradient!(Matrix{Float32}, TEW_D32, R32, Float64),
-        two_electron_gradient!(Matrix{Float64}, TEW_RIJ64, R64, Float64),
-        two_electron_gradient!(Matrix{Float64}, TEW_RIJK64, U64, Float64),
-        two_electron_gradient!(Matrix{Float64}, TEW_RIK64, R64, Float64),
         # The Hartree-Fock gradient.
         new_gws(Mol, BasisSet{Float64}, HFD64),
         new_gws(Mol32, BasisSet{Float32}, HFD32),
         gradient!(GR64, HFGW_D64, R64),
-        gradient!(GR64, HFGW_P64, U64),
+        gradient!(GR64, HFGW_D64, U64),
         gradient!(GR32, HFGW_D32, R32),
         # The Kohn-Sham gradient.
         new_gws(Mol, BasisSet{Float64}, KSB_PBE),

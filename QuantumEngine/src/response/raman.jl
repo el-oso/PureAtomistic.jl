@@ -293,20 +293,14 @@ end
 # the builder.
 _two_electron_field(b::KSBuilder, scf::SCFResult, fr::FieldResponse, second::FieldSecondOrder, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, cx::T) where {T} =
     _two_electron_field(b.hf, scf, fr, second, ev, mol, bs, cx)
-_two_electron_field(::HFBuilder, scf::SCFResult, fr::FieldResponse, second::FieldSecondOrder, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, cx::T) where {T} =
-    _exact_field(scf, fr, second, ev, mol, bs, cx, one(T))
-function _two_electron_field(b::RIBuilder{T, <:RIJ}, scf::SCFResult, fr::FieldResponse, second::FieldSecondOrder, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, cx::T) where {T}
-    G = _fitted_field(b, scf, fr, second, ev, mol, bs, cx, true, false)
-    iszero(cx) || (G .+= _exact_field(scf, fr, second, ev, mol, bs, cx, zero(T)))
-    return G
+function _two_electron_field(b::HFBuilder, scf::SCFResult, fr::FieldResponse, second::FieldSecondOrder, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, cx::T) where {T}
+    fits_j, fits_k = _fits_j(b.path), _fits_k(b.path) && !iszero(cx)
+    coulomb, exx = _exact_share(b.path, cx)
+    fits_j || fits_k || return _exact_field(scf, fr, second, ev, mol, bs, exx, coulomb)
+    G = _fitted_field(b, scf, fr, second, ev, mol, bs, cx, fits_j, fits_k)
+    iszero(coulomb) && iszero(exx) && return G
+    return G .+ _exact_field(scf, fr, second, ev, mol, bs, exx, coulomb)
 end
-function _two_electron_field(b::RIBuilder{T, <:RIK}, scf::SCFResult, fr::FieldResponse, second::FieldSecondOrder, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, cx::T) where {T}
-    G = _exact_field(scf, fr, second, ev, mol, bs, zero(T), one(T))
-    iszero(cx) || (G .+= _fitted_field(b, scf, fr, second, ev, mol, bs, cx, false, true))
-    return G
-end
-_two_electron_field(b::RIBuilder{T, <:RIJK}, scf::SCFResult, fr::FieldResponse, second::FieldSecondOrder, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, cx::T) where {T} =
-    _fitted_field(b, scf, fr, second, ev, mol, bs, cx, true, !iszero(cx))
 
 function _exact_field(scf::SCFResult, fr::FieldResponse, second::FieldSecondOrder, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T}, exx::T, coulomb::T) where {T}
     G = zeros(T, length(mol.atoms), 3, 6)
@@ -323,7 +317,7 @@ end
 # The fitted Coulomb (`do_j`) and exchange (`do_k`) parts, by the derivative of a density in the field of a density made of orbitals. That is `P⁰` itself; and
 # `P^i = (P[A + B] − P[A − B])/2` with `A = C_o`, `B = C_v U^i` and `P[C]` the density of the occupied orbitals `C`.
 function _fitted_field(
-        b::RIBuilder{T}, scf::SCFResult{R, N, T}, fr::FieldResponse{T, N}, second::FieldSecondOrder{T, N}, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T},
+        b::HFBuilder{T}, scf::SCFResult{R, N, T}, fr::FieldResponse{T, N}, second::FieldSecondOrder{T, N}, ev::Evaluator{T}, mol::Molecule, bs::BasisSet{T},
         cx::T, do_j::Bool, do_k::Bool,
     ) where {T, R, N}
     natom = length(mol.atoms)

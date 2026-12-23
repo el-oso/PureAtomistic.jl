@@ -62,6 +62,8 @@ struct WithSolvation{M <: AbstractMethod} <: AbstractMethod
     end
 end
 
+_with_path(f::F, m::WithSolvation) where {F} = WithSolvation(_with_path(f, m.method), m.options)
+
 _is_solvated(::AbstractMethod) = false
 _is_solvated(m::Union{WithField, WithHubbard}) = _is_solvated(m.method)
 _is_solvated(::WithSolvation) = true

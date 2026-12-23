@@ -82,14 +82,37 @@ struct ResponseVectors{T <: AbstractFloat, N}
     active::Vector{Int}
 end
 
+# The workspaces of the exact J and K of a response on the packed store, on the engine of `DirectJK` and on that of the fitted integrals: one of them, on the
+# source of the builder's path, or none where both J and K are fitted.
+struct ExactResponse{T <: AbstractFloat, E <: MDEngine{T}, R <: MDEngine{T}}
+    packed::Vector{JKResponseWorkspace{T, PackedERI{T}}}
+    direct::Vector{JKResponseWorkspace{T, E}}
+    half::Vector{JKResponseWorkspace{T, R}}
+end
+
+function Base.close(jkr::ExactResponse)
+    foreach(close, jkr.packed)
+    foreach(close, jkr.direct)
+    foreach(close, jkr.half)
+    return nothing
+end
+
+# J and K of the densities `D` by the one workspace of `jkr`.
+function _exact_response!(J, K, jkr::ExactResponse, D, want_K::Bool, antisymmetric::Bool)
+    foreach(ws -> jk_response!(J, K, ws, ws.src, D; want_K, antisymmetric), jkr.packed)
+    foreach(ws -> jk_response!(J, K, ws, ws.src, D; want_K, antisymmetric), jkr.direct)
+    foreach(ws -> jk_response!(J, K, ws, ws.src, D; want_K, antisymmetric), jkr.half)
+    return nothing
+end
+
 """
-    ResponseWorkspace{T,N,B,S,W,X}
+    ResponseWorkspace{T,N,B,W,X}
     ResponseWorkspace(scf::SCFResult{R, N, T}, builder; nrhs::Int, memory_limit_bytes::Int,
                       nworkers::Int = 1, xc = nothing, triplet::Bool = false) -> ResponseWorkspace{T, N}
 
 The buffers of the coupled-perturbed response of the converged restricted or unrestricted
 Hartree–Fock or Kohn–Sham result `scf` with the Fock builder `builder` of its run (an
-[`HFBuilder`](@ref), an [`RIBuilder`](@ref), a [`KSBuilder`](@ref) or a [`SolvationBuilder`](@ref) of one of them, or one of the same method and
+[`HFBuilder`](@ref), a [`KSBuilder`](@ref) or a [`SolvationBuilder`](@ref) of one of them, or one of the same method and
 basis), and for a functional the kernel workspace `xc`, an
 [`XCSecondWorkspace`](@ref QuantumEngine.DFT.XCSecondWorkspace) of the functional, the grid and the
 basis of the run (for a `KohnShamWord`, its `XCSecondSum`, which holds that workspace for the
@@ -106,7 +129,7 @@ exact J and K a `JKResponseWorkspace` of
 and the exact K; on `RIK` the exact J and the fitted K of `ri_exchange_density!`; on `RIJK` both
 fitted. The exact-exchange fraction `c_x` is `exact_exchange(builder)`. A Kohn–Sham builder adds
 [`xc_kernel_contract!`](@ref QuantumEngine.DFT.xc_kernel_contract!) at the density of `scf`; its J and K
-are those of the builder's inner Hartree–Fock or RI builder. A [`SolvationBuilder`](@ref) adds the reaction field of the
+are those of the builder's Hartree–Fock builder. A [`SolvationBuilder`](@ref) adds the reaction field of the
 surface charges that the first-order density induces,
 [`solvation_response!`](@ref QuantumEngine.Solvation.solvation_response!), to J.
 
@@ -128,20 +151,19 @@ builder, an occupation other than 0 or a full orbital (smearing),
 perturbation does not fit in `memory_limit_bytes`; a `DimensionMismatch` when the builder is not of
 the result's basis size or `xc` not of the builder's; and the errors of `JKResponseWorkspace`.
 """
-struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, S, W, X}
+struct ResponseWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}, W <: ExactResponse{T}, X}
     builder::B
-    src::S
     jkr::W
     xc::X
     v::ResponseVectors{T, N}
-    ResponseWorkspace{T, N, B, S, W, X}(builder, src, jkr, xc, v) where {T, N, B, S, W, X} = new{T, N, B, S, W, X}(builder, src, jkr, xc, v)
+    ResponseWorkspace{T, N, B, W, X}(builder, jkr, xc, v) where {T, N, B, W, X} = new{T, N, B, W, X}(builder, jkr, xc, v)
 end
 
 ResponseWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; kw...) =
     throw(ArgumentError("scf: the response takes a restricted or unrestricted result, not a restricted open-shell one"))
 
 function ResponseWorkspace(
-        scf::SCFResult{R, N, T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}, SolvationBuilder{T}}; nrhs::Int, memory_limit_bytes::Int,
+        scf::SCFResult{R, N, T}, builder::Union{HFBuilder{T}, KSBuilder{T}, SolvationBuilder{T}}; nrhs::Int, memory_limit_bytes::Int,
         nworkers::Int = 1, xc::Union{Nothing, XCSecondWorkspace{T}, XCSecondSum{T}} = nothing, triplet::Bool = false,
     ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
     _check_response_xc(builder, xc, scf)
@@ -158,9 +180,8 @@ function _response_workspace(
         triplet, P, F, C, ε, occ, exact_exchange(builder), nrhs, memory_limit_bytes, nworkers, _response_nao(builder), w, _response_packed(builder)
     )
     _check_response_context(builder)
-    src = _response_source(builder)
-    jkr = _response_jk_workspace(builder, src, size(v.D, 1), size(v.D, 3), nworkers)
-    return ResponseWorkspace{T, N, typeof(builder), typeof(src), typeof(jkr), typeof(xc)}(builder, src, jkr, xc, v)
+    jkr = _response_jk_workspace(builder, size(v.D, 1), size(v.D, 3), nworkers)
+    return ResponseWorkspace{T, N, typeof(builder), typeof(jkr), typeof(xc)}(builder, jkr, xc, v)
 end
 
 # The arrays of that workspace, for a builder of `nao` basis functions and exact-exchange fraction `cx` whose J and K path holds `w` matrices per
@@ -207,39 +228,33 @@ function _response_vectors(
 end
 
 # Whether the path forms an exact J or K, through a `JKResponseWorkspace`.
-_response_has_jk(::HFBuilder) = true
-_response_has_jk(::RIBuilder{T, <:Union{RIJ, RIK}}) where {T} = true
-_response_has_jk(::RIBuilder{T, <:RIJK}) where {T} = false
+_response_has_jk(b::HFBuilder) = b.path.kind !== FIT_JK
 _response_has_jk(b::KSBuilder) = _response_has_jk(b.hf)
 _response_has_jk(b::SolvationBuilder) = _response_has_jk(b.inner)
 
 # Whether the exact J and K come from a packed store.
-_response_packed(b::HFBuilder) = b.jk isa PackedJKWorkspace
-_response_packed(::RIBuilder) = false
+_response_packed(b::HFBuilder) = b.path.kind === PACKED_JK
 _response_packed(b::KSBuilder) = _response_packed(b.hf)
 _response_packed(b::SolvationBuilder) = _response_packed(b.inner)
 
-# The integral source of the exact J and K.
-_response_source(b::HFBuilder{T, <:JKWorkspace}) where {T} = b.jk.eng
-_response_source(b::HFBuilder{T, <:PackedJKWorkspace}) where {T} = b.jk.store
-_response_source(b::RIBuilder{T, <:Union{RIJ, RIK}}) where {T} = b.ctx.eng
-_response_source(::RIBuilder{T, <:RIJK}) where {T} = nothing
-_response_source(b::KSBuilder) = _response_source(b.hf)
-_response_source(b::SolvationBuilder) = _response_source(b.inner)
-
 # The number of basis functions of the builder.
-_response_nao(b::Union{HFBuilder, RIBuilder}) = size(b.H, 1)
+_response_nao(b::HFBuilder) = size(b.H, 1)
 _response_nao(b::KSBuilder) = _response_nao(b.hf)
 _response_nao(b::SolvationBuilder) = _response_nao(b.inner)
 
-_response_jk_workspace(::AbstractFockBuilder, ::Nothing, n::Int, m::Int, nworkers::Int) = nothing
-_response_jk_workspace(::AbstractFockBuilder, src, n::Int, m::Int, nworkers::Int) =
-    JKResponseWorkspace(src, n; nmax = m, nworkers)
+# The workspace of the exact J and K of a builder for `m` densities of `n` functions.
+function _response_jk_workspace(b::HFBuilder{T, E, R}, n::Int, m::Int, nworkers::Int) where {T, E, R}
+    return ExactResponse{T, E, R}(
+        [JKResponseWorkspace(ws.store, n; nmax = m, nworkers) for ws in b.packed],
+        [JKResponseWorkspace(ws.eng, n; nmax = m, nworkers) for ws in b.direct],
+        [JKResponseWorkspace(ws.eng, n; nmax = m, nworkers) for ws in b.half],
+    )
+end
+_response_jk_workspace(b::KSBuilder, n::Int, m::Int, nworkers::Int) = _response_jk_workspace(b.hf, n, m, nworkers)
+_response_jk_workspace(b::SolvationBuilder, n::Int, m::Int, nworkers::Int) = _response_jk_workspace(b.inner, n, m, nworkers)
 
-_check_response_context(::HFBuilder) = nothing
-_check_response_context(::RIBuilder{<:AbstractFloat, <:RIJ}) = nothing
-function _check_response_context(b::RIBuilder{<:AbstractFloat, <:Union{RIJK, RIK}})
-    b.ctx.in_core || throw(ArgumentError("scf: the fitted exchange of the response needs an in-core RIContext"))
+function _check_response_context(b::HFBuilder)
+    !_fits_k(b.path) || b.ctx[1].in_core || throw(ArgumentError("scf: the fitted exchange of the response needs an in-core RIContext"))
     return nothing
 end
 # A functional without exact exchange reads no fitted exchange.
@@ -247,7 +262,7 @@ _check_response_context(b::KSBuilder) = iszero(b.ax) ? nothing : _check_response
 _check_response_context(b::SolvationBuilder) = _check_response_context(b.inner)
 
 # The exchange-correlation term of a builder, `nothing` for Hartree–Fock.
-_xc_term(::Union{HFBuilder, RIBuilder}) = nothing
+_xc_term(::HFBuilder) = nothing
 _xc_term(b::KSBuilder) = b.xc
 _xc_term(b::SolvationBuilder) = _xc_term(b.inner)
 
@@ -275,7 +290,7 @@ _kernel_workers(::Union{XCTerm, XCSumTerm}, nworkers::Int) = (cld(nworkers + 1, 
 
 # The kernel workspace `xc` is given exactly when the builder has an exchange-correlation term; a
 # Kohn–Sham result is answered only by such a builder.
-function _check_response_xc(b::Union{HFBuilder, RIBuilder}, xc, scf::SCFResult)
+function _check_response_xc(::HFBuilder, xc, scf::SCFResult)
     iszero(scf.energy_components.xc) ||
         throw(ArgumentError("scf: a Kohn–Sham result needs the response of its exchange-correlation kernel, which a Hartree–Fock builder does not hold"))
     isnothing(xc) || throw(ArgumentError("scf: a Hartree–Fock builder takes no exchange-correlation kernel workspace"))
@@ -303,7 +318,7 @@ Stop the workers of the workspace's `JKResponseWorkspace`; the builder and the k
 stay open.
 """
 function Base.close(rws::ResponseWorkspace)
-    isnothing(rws.jkr) || close(rws.jkr)
+    close(rws.jkr)
     return nothing
 end
 
@@ -311,13 +326,13 @@ end
 # one spin are contiguous, so the block's densities are the leading `N nd` slices.
 @inline _slot(σ::Int, k::Int, nd::Int) = (σ - 1) * nd + k
 
-# J and K of the leading `m` densities of `v.D` into `v.J` and `v.K`, by the path of the builder `b` with its exact source `src` and
-# workspace `jkr`. With `want_K = false` `v.K` stays as it is.
-_response_jk!(v::ResponseVectors, jkr, src, b::KSBuilder, m::Int, want_K::Bool) = _response_jk!(v, jkr, src, b.hf, m, want_K)
+# J and K of the leading `m` densities of `v.D` into `v.J` and `v.K`, by the path of the builder `b` with the workspace
+# `jkr` of its exact part. With `want_K = false` `v.K` stays as it is.
+_response_jk!(v::ResponseVectors, jkr, b::KSBuilder, m::Int, want_K::Bool) = _response_jk!(v, jkr, b.hf, m, want_K)
 # The solvent responds to the density summed over the spins, so its response is added to the J of one spin: the
 # operator takes the sum of both.
-function _response_jk!(v::ResponseVectors{T, N}, jkr, src, b::SolvationBuilder{T}, m::Int, want_K::Bool) where {T, N}
-    _response_jk!(v, jkr, src, b.inner, m, want_K)
+function _response_jk!(v::ResponseVectors{T, N}, jkr, b::SolvationBuilder{T}, m::Int, want_K::Bool) where {T, N}
+    _response_jk!(v, jkr, b.inner, m, want_K)
     isempty(b.pcm) && return nothing
     nd = m ÷ N
     P, D = b.stack, v.D
@@ -335,44 +350,31 @@ function _response_jk!(v::ResponseVectors{T, N}, jkr, src, b::SolvationBuilder{T
     return nothing
 end
 # Without exact exchange (`cx = 0`) the paths leave `v.K` as it was, and `_combine_block!` does not read it.
-function _response_jk!(v::ResponseVectors, jkr, src, ::HFBuilder, m::Int, want_K::Bool)
+function _response_jk!(v::ResponseVectors, jkr, b::HFBuilder, m::Int, want_K::Bool)
     D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
-    jk_response!(J, K, jkr, src, D; want_K)
-    return nothing
-end
-function _response_jk!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:RIJ}, m::Int, want_K::Bool) where {T}
-    D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
-    want_K && jk_response!(J, K, jkr, src, D)
-    for k in 1:m
-        ri_coulomb!(view(v.J, :, :, k), b.ctx, view(v.D, :, :, k))
+    fits_j, fits_k = _fits_j(b.path), _fits_k(b.path)
+    exact_K = want_K && !fits_k
+    # The exact J of the pass is overwritten where the path fits J.
+    (!fits_j || exact_K) && _exact_response!(J, K, jkr, D, exact_K, false)
+    if fits_j
+        for k in 1:m
+            ri_coulomb!(view(v.J, :, :, k), b.ctx[1], view(v.D, :, :, k))
+        end
     end
-    return nothing
-end
-function _response_jk!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:RIK}, m::Int, want_K::Bool) where {T}
-    D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
-    jk_response!(J, K, jkr, src, D; want_K = false)
-    want_K && ri_exchange_density!(K, b.ctx, D)
-    return nothing
-end
-function _response_jk!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:RIJK}, m::Int, want_K::Bool) where {T}
-    D, K = view(v.D, :, :, 1:m), view(v.K, :, :, 1:m)
-    for k in 1:m
-        ri_coulomb!(view(v.J, :, :, k), b.ctx, view(v.D, :, :, k))
-    end
-    want_K && ri_exchange_density!(K, b.ctx, D)
+    want_K && fits_k && ri_exchange_density!(K, b.ctx[1], D)
     return nothing
 end
 
 # K alone of the leading `m` densities of `v.D` into `v.K`; with `antisymmetric`, of antisymmetric densities.
-_response_k!(v::ResponseVectors, jkr, src, b::KSBuilder, m::Int, antisymmetric::Bool) = _response_k!(v, jkr, src, b.hf, m, antisymmetric)
-_response_k!(v::ResponseVectors, jkr, src, b::SolvationBuilder, m::Int, antisymmetric::Bool) = _response_k!(v, jkr, src, b.inner, m, antisymmetric)
-function _response_k!(v::ResponseVectors, jkr, src, ::Union{HFBuilder{T}, RIBuilder{T, <:RIJ}}, m::Int, antisymmetric::Bool) where {T}
+_response_k!(v::ResponseVectors, jkr, b::KSBuilder, m::Int, antisymmetric::Bool) = _response_k!(v, jkr, b.hf, m, antisymmetric)
+_response_k!(v::ResponseVectors, jkr, b::SolvationBuilder, m::Int, antisymmetric::Bool) = _response_k!(v, jkr, b.inner, m, antisymmetric)
+function _response_k!(v::ResponseVectors, jkr, b::HFBuilder, m::Int, antisymmetric::Bool)
     D, J, K = view(v.D, :, :, 1:m), view(v.J, :, :, 1:m), view(v.K, :, :, 1:m)
-    jk_response!(J, K, jkr, src, D; antisymmetric)
-    return nothing
-end
-function _response_k!(v::ResponseVectors, jkr, src, b::RIBuilder{T, <:Union{RIJK, RIK}}, m::Int, ::Bool) where {T}
-    ri_exchange_density!(view(v.K, :, :, 1:m), b.ctx, view(v.D, :, :, 1:m))
+    if _fits_k(b.path)
+        ri_exchange_density!(K, b.ctx[1], D)
+    else
+        _exact_response!(J, K, jkr, D, true, antisymmetric)
+    end
     return nothing
 end
 
@@ -402,9 +404,9 @@ function _apply_block!(rws::ResponseWorkspace{T, N}, nd::Int, has_K::Bool = fals
     v = rws.v
     want_K = !iszero(v.cx) && !has_K
     if v.triplet
-        want_K && _response_k!(v, rws.jkr, rws.src, rws.builder, nd, false)
+        want_K && _response_k!(v, rws.jkr, rws.builder, nd, false)
     else
-        _response_jk!(v, rws.jkr, rws.src, rws.builder, N * nd, want_K)
+        _response_jk!(v, rws.jkr, rws.builder, N * nd, want_K)
     end
     _combine_block!(v, nd)
     _response_xc!(v, rws.xc, nd)
@@ -557,14 +559,14 @@ const _ORBITAL_EXCHANGE = 2
 # The fitted K of the block's densities `g (C_v p C_oᵀ + h.c.)` into `rws.v.K` when the path forms K from orbitals and the block is small;
 # returns whether it did. With `A = C_o`, `B = C_v p`: `2 s (A Bᵀ + B Aᵀ) = U Uᵀ − W Wᵀ` for `U = A + s B` and `W = A − s B`. The factor
 # `s = ‖A‖ / ‖B‖` keeps the difference as accurate for a small `p` as for a large one.
-_orbital_exchange!(v::ResponseVectors, ::HFBuilder, p, cols, j0::Int, nd::Int, g) = false
-_orbital_exchange!(v::ResponseVectors, ::RIBuilder{T, <:RIJ}, p, cols, j0::Int, nd::Int, g) where {T} = false
 _orbital_exchange!(v::ResponseVectors, b::KSBuilder, p, cols, j0::Int, nd::Int, g) = !iszero(v.cx) && _orbital_exchange!(v, b.hf, p, cols, j0, nd, g)
 _orbital_exchange!(v::ResponseVectors, b::SolvationBuilder, p, cols, j0::Int, nd::Int, g) = _orbital_exchange!(v, b.inner, p, cols, j0, nd, g)
 function _orbital_exchange!(
-        v::ResponseVectors{T, N}, b::RIBuilder{T, <:Union{RIJK, RIK}}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T,
+        v::ResponseVectors{T, N}, b::HFBuilder{T}, p::NTuple{N}, cols::AbstractVector{Int}, j0::Int, nd::Int, g::T,
     ) where {T, N}
-    (N * nd <= _ORBITAL_EXCHANGE && maximum(C -> size(C, 2), v.Co) <= b.ctx.max_occupied) || return false
+    _fits_k(b.path) || return false
+    ctx = b.ctx[1]
+    (N * nd <= _ORBITAL_EXCHANGE && maximum(C -> size(C, 2), v.Co) <= ctx.max_occupied) || return false
     n = size(v.M, 1)
     for σ in 1:N, k in 1:nd
         A, B, U = v.Co[σ], v.Y[σ], v.Z[σ]
@@ -575,11 +577,11 @@ function _orbital_exchange!(
         for i in eachindex(U, A, B)
             U[i] = A[i] + s * B[i]
         end
-        ri_exchange!(K, b.ctx, U)
+        ri_exchange!(K, ctx, U)
         for i in eachindex(U, A, B)
             U[i] = A[i] - s * B[i]
         end
-        ri_exchange!(K2, b.ctx, U)
+        ri_exchange!(K2, ctx, U)
         f = g / (2 * s)
         for j in 1:n, i in 1:n
             K[i, j] = f * (K[i, j] - K2[i, j])
@@ -653,7 +655,7 @@ function orbital_difference_product!(Y::NTuple{N, AbstractArray{T, 3}}, rws::Res
     for j0 in 1:rws.v.nblock:nx
         nd = min(rws.v.nblock, nx - j0 + 1)
         _rotation_densities!(rws.v, X, 1:nx, j0, nd, one(T), false)
-        _response_k!(rws.v, rws.jkr, rws.src, rws.builder, N * nd, true)
+        _response_k!(rws.v, rws.jkr, rws.builder, N * nd, true)
         _project_block!(Y, rws.v, rws.v.K, X, 1:nx, j0, nd, -rws.v.cx)
     end
     return Y

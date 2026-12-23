@@ -229,7 +229,7 @@ end
     @test_throws "gradients: the SCF result is for 7 basis functions" gradient!(GradientResult{Float64}(3), ws, small)
     close(ws)
     # A builder of another type (a method decorator, say) is refused.
-    @test_throws "gradients: the gradient supports the HFBuilder, RIBuilder and KSBuilder, not a NoBuilder" GradientWorkspace(mol, bs, NoBuilder())
+    @test_throws "gradients: the gradient supports the HFBuilder and KSBuilder, not a NoBuilder" GradientWorkspace(mol, bs, NoBuilder())
     # Functions on an atom the molecule lacks.
     @test_throws "gradients: the basis set has functions on atom 3, above the 1 atoms of the molecule" GradientWorkspace(
         QuantumEngine.System.Molecule(mol.atoms[1:1]), bs, b

@@ -197,7 +197,7 @@ end
         close(st)
         change(ws, scf)
         gws = GradientWorkspace(mol, bs, st.builder; memory_limit_bytes = limits[2])
-        blocked && (length(ws.v.nuclear.blocks) > 1 && length(gws.two.ri.blocks) > 1 || error("the workspaces hold every auxiliary function at once"))
+        blocked && (length(ws.v.nuclear.blocks) > 1 && length(gws.two.ri[1].blocks) > 1 || error("the workspaces hold every auxiliary function at once"))
         res = mp2_gradient!(GradientResult{Float64}(length(mol.atoms)), ws, gws, scf)
         close(gws)
         return scf.energy + d.E, res.total

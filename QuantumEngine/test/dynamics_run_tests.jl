@@ -313,9 +313,9 @@ end
             using QuantumEngine
             include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
             using QuantumEngine.Dynamics, QuantumEngine.Gradients
-            using QuantumEngine.SCF: HartreeFock, PackedJK
+            using QuantumEngine.SCF: HartreeFock, JKPath
             const Mol = Molecule{Float64, Vector{Atom{Float64}}}
-            const Ev = Evaluator{Float64, HartreeFock{PackedJK}}
+            const Ev = Evaluator{Float64, HartreeFock{JKPath{Float64}}}
             options(dt, n, T, th, path) = MDOptions(; dt_fs = dt, nsteps = n, temperature_K = T, thermostat = th, trajectory_path = path)
             run_it(ev, mol, o) = run_md(ev, mol; options = o)
             run_from(ev, mol, o, v) = run_md(ev, mol; options = o, velocities = v)

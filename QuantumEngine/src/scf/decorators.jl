@@ -22,6 +22,7 @@ struct WithField{M <: AbstractMethod} <: AbstractMethod
     end
 end
 WithField(method::AbstractMethod, field::SVector{3}) = WithField{typeof(method)}(method, SVector{3, Float64}(field))
+_with_path(f::F, m::WithField) where {F} = WithField(_with_path(f, m.method), m.field)
 
 """
     FieldBuilder{T,B} <: AbstractFockBuilder{T}
@@ -87,7 +88,7 @@ function _axes_text(A::AbstractMatrix)
 end
 
 # The builder's converted densities, which the field term is traced against.
-_densities(b::Union{HFBuilder, RIBuilder}) = b.P
+_densities(b::HFBuilder) = b.P
 _densities(b::FieldBuilder) = _densities(b.inner)
 
 Base.close(b::FieldBuilder) = close(b.inner)
@@ -183,6 +184,10 @@ struct WithHubbard{M <: AbstractMethod} <: AbstractMethod
 end
 WithHubbard(method::AbstractMethod, U; projection::Symbol = :spherical) =
     WithHubbard{typeof(method)}(method, String[String(first(p)) for p in U], Float64[Float64(last(p)) for p in U], projection)
+function _with_path(f::F, m::WithHubbard) where {F}
+    inner = _with_path(f, m.method)
+    return WithHubbard{typeof(inner)}(inner, m.symbols, m.U, m.projection)
+end
 
 """
     HubbardBuilder{T,B} <: AbstractFockBuilder{T}

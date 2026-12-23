@@ -290,7 +290,7 @@ end
     r32, st32 = converged(UnrestrictedReference(), h, build_basis(h, "6-31g", Float32), RIJK(aux32), SCFOptions{Float32}())
     @test (st32.n_alpha, st32.n_beta) == (1, 0)
     @test r64.occupations[1][1] == 1
-    ctx32, ctx64 = st32.builder.ctx, st64.builder.ctx
+    ctx32, ctx64 = st32.builder.ctx[1], st64.builder.ctx[1]
     c = max(cond_kept(ctx32, RI_J_METRIC_CUTOFF), cond_kept(ctx32, RI_INVSQRT_CUTOFF))
     naux = aux32.nao
     P = r64.density[1]

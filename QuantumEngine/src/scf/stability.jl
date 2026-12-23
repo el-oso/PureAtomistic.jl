@@ -68,7 +68,7 @@ struct _RunResponse{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}}
 end
 
 """
-    ROHFStabilityWorkspace(r::SCFResult{RestrictedOpenReference, 2, T}, b::Union{HFBuilder{T}, RIBuilder{T}}; nmax = 1, nworkers = 1, memory_limit_bytes = 2^31)
+    ROHFStabilityWorkspace(r::SCFResult{RestrictedOpenReference, 2, T}, b::HFBuilder{T}; nmax = 1, nworkers = 1, memory_limit_bytes = 2^31)
         -> ROHFStabilityWorkspace{T}
 
 The buffers of [`orbital_hessian_product!`](@ref) on the restricted open-shell result `r` with the Fock
@@ -137,7 +137,7 @@ end
 
 StabilityWorkspace(::SCFResult{RestrictedOpenReference}, ::AbstractFockBuilder; kw...) = _rohf_workspace_error()
 function StabilityWorkspace(
-        r::SCFResult{R, N, T}, b::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; kind::Symbol = _default_kind(r), nmax::Int = 1, nworkers::Int = 1,
+        r::SCFResult{R, N, T}, b::Union{HFBuilder{T}, KSBuilder{T}}; kind::Symbol = _default_kind(r), nmax::Int = 1, nworkers::Int = 1,
         memory_limit_bytes::Int = 2^31, xc::Union{Nothing, XCSecondWorkspace{T}} = nothing,
     ) where {R <: Union{RestrictedReference, UnrestrictedReference}, N, T}
     _check_kind(r, kind)
@@ -350,11 +350,8 @@ end
 # Hartree–Fock has terms whose response the product does not include.
 _response_jk!(::_RunResponse, ::StabilityWorkspace, b::AbstractFockBuilder) =
     throw(ArgumentError(@msg("scf: the Newton iteration is built for Hartree–Fock builders, got $(nameof(typeof(b)))")))
-function _response_jk!(r::_RunResponse, ::StabilityWorkspace, b::HFBuilder)
-    _jk!(r.J, r.K, b.jk, r.D)
-    return nothing
-end
-function _response_jk!(r::_RunResponse, ws::StabilityWorkspace, b::RIBuilder)
+function _response_jk!(r::_RunResponse, ws::StabilityWorkspace, b::HFBuilder)
+    _fits(b.path) || return _exact_jk!(b, r.J, r.K, r.D, true)
     for σ in eachindex(r.D)
         _coulomb!(r.J[σ], b, r.D[σ])
         _response_exchange!(r, ws, b, σ)
@@ -362,13 +359,14 @@ function _response_jk!(r::_RunResponse, ws::StabilityWorkspace, b::RIBuilder)
     return nothing
 end
 
-function _response_exchange!(r::_RunResponse{T}, ::StabilityWorkspace, b::RIBuilder{T, <:RIJ}, σ::Int) where {T}
-    exchange!(r.K[σ], b.jk, b.jk.eng, r.D[σ])
-    return nothing
-end
-# K(D) of D = A Bᵀ + B Aᵀ (A = C_o, B = C_v κᵀ) from orbitals: U Uᵀ − W Wᵀ = 2D for U = A + B and
-# W = A − B, and the fitted exchange is linear in the density.
-function _response_exchange!(r::_RunResponse{T}, ws::StabilityWorkspace, b::RIBuilder{T, <:Union{RIJK, RIK}}, σ::Int) where {T}
+# `K[D]` of a density-fitted path: exact where the path does not fit K, else from orbitals. With D = A Bᵀ + B Aᵀ (A = C_o, B = C_v κᵀ),
+# U Uᵀ − W Wᵀ = 2D for U = A + B and W = A − B, and the fitted exchange is linear in the density.
+function _response_exchange!(r::_RunResponse{T}, ws::StabilityWorkspace, b::HFBuilder{T}, σ::Int) where {T}
+    if !_fits_k(b.path)
+        exact = b.half[1]
+        exchange!(r.K[σ], exact, exact.eng, r.D[σ])
+        return nothing
+    end
     K, K2, U, W, A, B = r.K[σ], r.K2, r.U[σ], r.W[σ], ws.Co[σ], r.Bκ[σ]
     if iszero(size(A, 2))
         fill!(K, zero(T))
@@ -378,8 +376,8 @@ function _response_exchange!(r::_RunResponse{T}, ws::StabilityWorkspace, b::RIBu
         U[k] = A[k] + B[k]
         W[k] = A[k] - B[k]
     end
-    ri_exchange!(K, b.ctx, U)
-    ri_exchange!(K2, b.ctx, W)
+    ri_exchange!(K, b.ctx[1], U)
+    ri_exchange!(K2, b.ctx[1], W)
     half = T(0.5)
     for k in eachindex(K, K2)
         K[k] = half * (K[k] - K2[k])
@@ -411,7 +409,7 @@ function _response_potential!(r::_RunResponse{T, 2}, ::Bool) where {T}
 end
 
 function ROHFStabilityWorkspace(
-        r::SCFResult{RestrictedOpenReference, 2, T}, b::Union{HFBuilder{T}, RIBuilder{T}}; nmax::Int = 1, nworkers::Int = 1, memory_limit_bytes::Int = 2^31,
+        r::SCFResult{RestrictedOpenReference, 2, T}, b::HFBuilder{T}; nmax::Int = 1, nworkers::Int = 1, memory_limit_bytes::Int = 2^31,
     ) where {T}
     _check_not_roks(r)
     return _rohf_buffers(r, b, _result_fock(r, b), nmax, nworkers, memory_limit_bytes)
@@ -627,8 +625,7 @@ function _check_same_method(r::SCFResult, b::AbstractFockBuilder)
 end
 
 # Whether the products of an analysis form fitted integrals anew, on the workers of `b`: an out-of-core `RIContext` does.
-_reads_integrals_only(::HFBuilder) = true
-_reads_integrals_only(b::RIBuilder) = b.ctx.in_core
+_reads_integrals_only(b::HFBuilder) = all(c -> c.in_core, b.ctx)
 _reads_integrals_only(b::KSBuilder) = _reads_integrals_only(b.hf)
 _reads_integrals_only(b::SolvationBuilder) = _reads_integrals_only(b.inner)
 
@@ -644,7 +641,7 @@ end
 _release_workers(b::AbstractFockBuilder) = _reads_integrals_only(b) ? close(b) : nothing
 
 # The kernel is formed by a block response, which takes the fitted exchange from an in-core `RIContext`.
-_check_analysis_context(b::Union{HFBuilder, RIBuilder}) = nothing
+_check_analysis_context(::HFBuilder) = nothing
 _check_analysis_context(b::KSBuilder) = _check_response_context(b)
 
 function stability(::SCFResult{R, N, T}, ::Molecule, ::BasisSet{T}, method::AbstractMethod; kw...) where {R, N, T}

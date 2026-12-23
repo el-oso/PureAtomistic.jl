@@ -16,7 +16,7 @@ energy-weighted density `energy_weighted_density!`; and the starting guesses `De
 `DIIS`, with `push!`, `extrapolate!` and `reset!`; and the Fock builders:
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
-`HFBuilder` on exact J and K, an `RIBuilder` on density-fitted ones) with
+`HFBuilder` on every J/K path) with
 `fock!`, `exact_exchange` and `on_iteration!`; the Kohn–Sham method `KohnSham`, whose builder is a `KSBuilder`; the method decorators `WithField`, whose builder is a
 `FieldBuilder`, `WithHubbard`, whose builder is a `HubbardBuilder`, and `WithSolvation`, whose builder is a `SolvationBuilder`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
@@ -104,9 +104,12 @@ public _with_resources, run_workers, StartGuess, _start_guess, _word_guess
 # The subspace of the paired iteration of the full linear response in `Response`.
 public _seed_subspace, _append!, _max_subspace
 
-# What the operators of `Response` take from a builder: the kernel workspace of its functional, its integral source and
-# the exchange workspace on it.
-public XCTerm, _idle_builder, _check_response_context, _kernel_workers, _kernel_workspace, _response_jk_workspace, _response_source, _xc_term
+# What the operators of `Response` take from a builder: the kernel workspace of its functional and the workspace of its exact
+# J and K.
+public XCTerm, _idle_builder, _check_response_context, _kernel_workers, _kernel_workspace, _response_jk_workspace, _response_has_jk, _exact_response!, _xc_term
+
+# The J/K path of a run as a value, which the gradient, the Hessian and the response branch on.
+public JKPath, _exact_path, _exact_share, _fits_j, _fits_k, _path_kind, _path_cutoff, _path_name, _with_path, _input_path
 
 # The builder that carries the solvent of a converged run to its gradient.
 public _with_continuum
@@ -127,7 +130,7 @@ export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
 export WithField, FieldBuilder, WithHubbard, HubbardBuilder, WithSolvation, SolvationOptions, SolvationBuilder
 export KohnSham, KohnShamWord, KSBuilder
-export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
+export AbstractFockBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export davidson, products!
 export StabilityReport, StabilityWorkspace, ROHFStabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
