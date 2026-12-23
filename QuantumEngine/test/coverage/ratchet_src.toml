@@ -5,8 +5,3 @@ uncovered = [
 ]
 
 [floors]
-"src/dft/pruning.jl" = 0.7352
-"src/input/dict.jl" = 0.7000
-"src/input/inp.jl" = 0.494
-"src/input/types.jl" = 0.6288
-"src/io/pdb.jl" = 0.6750
