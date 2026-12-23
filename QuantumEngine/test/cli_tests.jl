@@ -181,3 +181,46 @@ end
         @test isfile("report.ext") && !isfile("report.int")
     end
 end
+
+# The function that each command and run mode calls, in a child process in which the functions of the modes record their call instead of
+# running: `run_command` compiles in seconds there, without the code below them.
+@testitem "cli: run modes" tags = [:checks] begin
+    script = raw"""
+    using QuantumEngine.CLI: CLI
+    const CALLS = String[]
+    for f in (:point, :oniom, :oniom_optimize, :optimize, :ts, :neb, :irc, :freq, :md, :tddft, :spectroscopy, :bsse)
+        @eval CLI $(Symbol(:_run_, f))(path::String, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string($(string(f)), " ", nworkers, " ", memory_limit_bytes)); 0)
+    end
+    @eval CLI _run_reports(a::Arguments, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string(a.command, " ", _report_log(a), " ", nworkers, " ", memory_limit_bytes)); 0)
+    body(mode, more = "") = "run $mode\nbasis sto-3g\nmethod hf\n$(more)geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
+    cd(mktempdir()) do
+        function calls(words...)
+            empty!(CALLS)
+            code = CLI.main(collect(String, words))
+            println(join(words, ' '), " => ", join(CALLS, ','), " => ", code)
+        end
+        for mode in ("sp", "opt", "ts", "neb", "irc", "freq", "optfreq", "md", "tddft", "spectroscopy", "bsse", "qtaim", "nmr", "nbo", "bands", "dos")
+            write("$mode.inp", body(mode))
+            calls("$mode.inp")
+        end
+        write("wfx.inp", body("sp", "export_wfx true\n"))
+        foreach(w -> calls(w...), (("wfx.inp",), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "--gpu"), ("none.inp",), ("--version",), ("--help",)))
+    end
+    """
+    cmd = `$(Base.julia_cmd()) --threads=1 --startup-file=no --project=$(Base.active_project()) -e $script`
+    err = IOBuffer()
+    out = withenv(() -> read(pipeline(cmd; stderr = err), String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
+    lines = split(out, '\n')
+    run(f, limit = 512_000_000) = "$f 1 $limit"
+    for (words, call, code) in (
+            ("sp.inp", run("point"), 0), ("opt.inp", run("optimize"), 0), ("ts.inp", run("ts"), 0), ("neb.inp", run("neb"), 0), ("irc.inp", run("irc"), 0),
+            ("freq.inp", run("freq"), 0), ("optfreq.inp", run("freq"), 0), ("md.inp", run("md"), 0), ("tddft.inp", run("tddft"), 0),
+            ("spectroscopy.inp", run("spectroscopy"), 0), ("bsse.inp", run("bsse"), 0), ("qtaim.inp", run("aimqb qtaim.log"), 0), ("nmr.inp", "", 3), ("nbo.inp", "", 3),
+            ("bands.inp", "", 3), ("dos.inp", "", 3), ("wfx.inp", "", 3), ("md sp.inp", run("md"), 0), ("aimext sp.inp", run("aimext sp.log"), 0), ("aimint sp.inp -o r.int", run("aimint r.log"), 0), ("aimext sp.inp -o r.int", "", 1),
+            ("sp.inp --memory-limit 7", run("point", 7_000_000), 0), ("sp.inp --gpu", "", 3), ("none.inp", "", 1), ("--version", "", 0), ("--help", "", 0),
+        )
+        @test "$words => $call => $code" in lines
+    end
+    message = String(take!(err))
+    @test occursin("not implemented (24 magnetic properties): the run mode `nmr`", message) && occursin("io: opening file \"none.inp\"", message)
+end
