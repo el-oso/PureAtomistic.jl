@@ -362,7 +362,8 @@ component_weights(xc) = map(t -> Float64(t[1]), xc.terms)
 function reference_run(LX, L, id, nspin, k, x, o)
     fam = xclib_family(id)
     rho = x[1]
-    sigma = fam === :lda ? nothing : x[2]
+    # A functional without a gradient that the library has as a GGA (`op_xalpha_c`) is called with σ = 0.
+    sigma = fam === :lda ? nothing : length(x) > 1 ? x[2] : zeros(eltype(rho), nspin == 1 ? size(rho) : (3, size(rho, 2)))
     tau = fam === :mgga ? last(x) : nothing
     lapl = fam === :mgga ? (length(x) == 4 ? x[3] : zero(tau)) : nothing
     if isnothing(L)
