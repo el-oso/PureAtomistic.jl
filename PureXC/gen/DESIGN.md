@@ -148,6 +148,12 @@ with the variable held at the switch, so that the branch not taken stays finite.
 the series at large a. The converter tests compare the hinted with the plain result of every hint file in 512 bits
 (`result_value`), at points on both sides of the switches.
 
+Hints also keep the derivatives finite and accurate in the uniform gas. An even function of s formed from exponentials (`lkt_k`)
+has a slope at s = 0 that is a difference of two equal terms, and the derivative with respect to σ divides it by s; the hint is
+a series in s². In `bpccac_x` and `pbetrans_x` a weight has a slope at s = 0 that multiplies a factor of order s² or s⁴ known
+only to a rounding error; below s = 1e-5 the weight is held at its value for s = 0. In `mvsb_x` β is infinite in the uniform
+gas, and the hint multiplies the denominator of β out.
+
 ## Not generated
 
 The converter names the file and goes on with the others. These cases stop a file:

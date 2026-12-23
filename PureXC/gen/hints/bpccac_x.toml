@@ -1,0 +1,4 @@
+[limit.w]
+variable = "x_s"
+switch = "1e-5"
+series = "1 / (1 + exp(a * x0))"
