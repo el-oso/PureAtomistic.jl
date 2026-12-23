@@ -314,7 +314,7 @@ Amendments (2026-12-23, found by the review of the step):
 
 - [x] One full per-push suite; CI, Documentation and runic green on `main`; mutation entries once (not blocking; run 2026-12-23, all 31 killed); one review against spec 11 and this plan; commit `Complete QuantumEngine step 11`; report parity residuals, speed table, amendments, shared files changed. If Task 7 still waits for the paper, the step stays open with that task named.
 
-Task 10: complete (2026-12-23). CI run 51244239275 and Documentation run 51244239249 are green at `2f2691412`, which contains the last source commit of the step. Largest residuals against the oracle: 1.3e-7 Ha in the solvation energy (OH), 1.3e-8 and 1.6e-7 Ha/bohr in the solvation part of the gradient (water, OH). The speed and memory tables are in `docs/src/solvation.md`, the defects of the oracle in `docs/src/parity.md`.
+Task 10: complete (2026-12-23). Step gate: CI run 51294437474 and Documentation run 51294437492 are green at `97540992a`. The last source commit of the step, `3bcc7a826`, was green before in CI run 51244239275 at `2f2691412`. Largest residuals against the oracle: 1.3e-7 Ha in the solvation energy (OH), 1.3e-8 and 1.6e-7 Ha/bohr in the solvation part of the gradient (water, OH). The speed and memory tables are in `docs/src/solvation.md`, the defects of the oracle in `docs/src/parity.md`.
 
 ## Questions for the user
 
