@@ -89,50 +89,77 @@ concentration of 1 mol/L in both phases; from 1 atm in the gas phase add 1.89 kc
 
 M prints no table of single solutes, but part II of its supporting information gives the mean signed error of each class of solutes
 (Tables S1 and S2), and five classes have one member. For these the reference value of part I (Table S1) plus the signed error is the free
-energy M computed. The table compares them with this package in HF/6-31G*, in kcal/mol. The geometries are gas-phase ones of this package; those in
-B3LYP/6-31G* and the tolerance of 0.3 kcal/mol were chosen before the comparison. M does not state the level of its geometries.
-The bromoalkanes are in the form with the anti chain.
-The columns for the geometries in HF/6-31G* were computed after the result with the others was known.
+energy M computed. The tolerance of 0.3 kcal/mol was chosen before the first comparison, which had geometries in B3LYP/6-31G*. The columns for HF/6-31G* geometries were
+computed after that result was known; the levels named below were taken from their sources before their results were.
 
-| Solute | Solvent | M | `½ q·V` and distortion | `G_CDS` | Sum | Sum − M | Sum − M, HF geometry |
+*Geometries.* M does not state the level of its gas-phase geometries. The source it names for its training set is the Minnesota Solvation Database (refs 42 and 89).
+The manual of its version 2012 (`comp.chem.umn.edu/mnsol`, "Version History") says that the geometries of version 2009 "were optimized using mPW1PW/MIDI! and HF/MIDI!".
+Kelly, Cramer and Truhlar, J. Chem. Theory Comput. 1, 1133 (2005), called K here, the first source that manual names for the 274 aqueous data, used mPW1PW/MIDI! (written MPW25/MIDI!) for every unclustered solute and
+B97-1/MG3S for the clusters with a water molecule (p. 22 of the authors' manuscript, `comp.chem.umn.edu/Truhlar/docs/final725.pdf`). The geometries here are
+ones of this package at these levels, not the coordinates of the database. MIDI! has 5 d functions per shell (the authors' GAMESSPLUS manual); this package has Cartesian shells only and used 6. For H and O, MG3S was taken as
+6-311+G(2df,2p), without a source for that. MIDI! (from the Basis Set Exchange), mPW1PW, B97-1 and M05-2X are not among the basis files and method words of this package: these runs used functionals of PureXC
+in a script outside the repository, and the test holds the resulting geometries.
+
+| Solute | Solvent | M | `½ q·V` and distortion | `G_CDS` | Sum | Sum − M | in B3LYP |
 |---|---|---|---|---|---|---|---|
-| fluorobenzene | water | −1.24 | −4.79 | 3.41 | −1.38 | −0.14 | 0.05 |
-| thiophene | water | −1.64 | −4.56 | 2.83 | −1.72 | −0.08 | 0.02 |
-| tetramethylsilane | water | 3.79 | −1.69 | 5.54 | 3.85 | 0.06 | 0.12 |
-| 3-bromopropene | water | −1.83 | −4.39 | 2.19 | −2.20 | **−0.37** | −0.09 |
-| dimethyl sulfoxide, n = 1.4783 | dimethyl sulfoxide | −8.55 | −8.74 | −0.14 | −8.88 | **−0.33** | −0.09 |
-| dimethyl sulfoxide, n = 1.4170 | dimethyl sulfoxide | −8.55 | −8.74 | −0.03 | −8.78 | −0.23 | |
+| fluorobenzene | water | −1.24 | −4.69 | 3.39 | −1.30 | −0.06 | −0.04 |
+| thiophene | water | −1.64 | −4.56 | 2.83 | −1.73 | −0.09 | −0.07 |
+| tetramethylsilane | water | 3.79 | −1.80 | 5.58 | 3.78 | −0.01 | −0.04 |
+| 3-bromopropene | water | −1.83 | −4.17 | 2.19 | −1.98 | −0.15 | −0.22 |
+| dimethyl sulfoxide, n = 1.4170 | dimethyl sulfoxide | −8.55 | −8.90 | 0.07 | −8.83 | −0.28 | −0.23 |
+| dimethyl sulfoxide, n = 1.4783 | dimethyl sulfoxide | −8.55 | −8.90 | −0.04 | −8.93 | **−0.38** | **−0.33** |
 
-In bold are the values that miss the tolerance. Four of the five agree within it, dimethyl sulfoxide with the refractive index the database had
-before 2021. The Minnesota Solvent Descriptor Database gave n = 1.4170 in its version of July 9, 1999 (copies archived in 2000 and 2001) and gives
-1.4783 since May 22, 2021, a correction its title page announces "for DMSO only". That M used 1.4170 is inferred from these versions;
-it is not printed in M. The solvent table of this package has the current value. The rows of its other solvents are the same in both versions.
-3-bromopropene misses by 0.07 kcal/mol. It is in its gauche form, the lowest; the cis form, 2.1 kcal/mol higher in B3LYP/6-31G*, gives −1.67.
+All columns but the last are HF/6-31G*, in kcal/mol; values in bold miss the tolerance. 3-bromopropene is in its gauche form, the lowest in B3LYP/6-31G*.
+M cites the Minnesota Solvent Descriptor Database "Version 1999" (ref 89), whose table of July 9, 1999
+(copy archived on June 3, 2001) prints n = 1.4170 for dimethyl sulfoxide, beside 1.4773 at 298 K. That M computed with 1.4170 is inferred from this citation; M does not print the value. The database gives 1.4783 since May 22, 2021, a correction its title page
+announces "for DMSO only", and so does the solvent table of this package. The other solvents of this package have the same rows in both versions.
 
-The mean signed errors of small classes in water against those of M (Table S1 of part II), same tolerance:
+The difference from M depends on the geometry, in HF/6-31G*:
 
-| Class (members) | HF: M | here | here, HF geometry | B3LYP: M | here | here, HF geometry |
+| Solute | mPW1PW/MIDI! | HF/MIDI! | B3LYP/6-31G* | HF/6-31G* |
+|---|---|---|---|---|
+| fluorobenzene | −0.06 | 0.03 | −0.14 | 0.05 |
+| thiophene | −0.09 | −0.06 | −0.08 | 0.02 |
+| tetramethylsilane | −0.01 | 0.08 | 0.06 | 0.12 |
+| 3-bromopropene | −0.15 | −0.09 | **−0.37** | −0.09 |
+| dimethyl sulfoxide, n = 1.4170 | −0.28 | −0.24 | −0.23 | |
+| dimethyl sulfoxide, n = 1.4783 | **−0.38** | **−0.35** | **−0.33** | −0.09 |
+
+The mean signed errors of small classes against those of M (Tables S1 and S2 of part II), at the mPW1PW/MIDI! geometries, same tolerance:
+
+| Class (members) | HF: M | here | here, B3LYP/6-31G* geometry | B3LYP: M | here | here, B3LYP/6-31G* geometry |
 |---|---|---|---|---|---|---|
-| fluoroarenes (1) | −0.46 | −0.60 | −0.41 | 0.67 | 0.57 | 0.70 |
-| sulfur heterocycles (1) | −0.22 | −0.30 | −0.20 | 0.66 | 0.60 | 0.66 |
-| silicon compounds (1) | 0.75 | 0.81 | 0.87 | 1.04 | 1.04 | 1.09 |
-| bromoalkenes (1) | −0.97 | **−1.34** | −1.06 | −0.26 | **−0.64** | −0.44 |
-| bromoalkanes (9) | −0.66 | −0.92 | | −0.23 | −0.52 | |
-| bromoarenes (4) | −0.68 | −0.96 | | 0.27 | −0.02 | |
-| hydrazines (3) | −0.76 | −0.82 | −0.63 | 0.06 | −0.12 | 0.02 |
-| nitriles (4) | −0.25 | −0.36 | −0.11 | 0.95 | 0.87 | 1.05 |
-| H2, NH3, H2O, (H2O)2 | −1.38 | **−2.09** | **−1.82** | −0.58 | **−1.26** | **−1.10** |
+| bromoalkanes (9), water | −0.66 | −0.79 | −0.92 | −0.23 | −0.43 | −0.52 |
+| bromoarenes (4), water | −0.68 | −0.77 | −0.96 | 0.27 | 0.14 | −0.02 |
+| nitriles (4), water | −0.25 | −0.31 | −0.36 | 0.95 | 0.90 | 0.87 |
+| hydrazines (3), water | −0.76 | −1.04 | −0.82 | 0.06 | **−0.30** | −0.12 |
+| H2, NH3, H2O, nonaqueous (29) | −1.39 | **−1.87** | **−1.71** | −1.01 | **−1.44** | **−1.32** |
 
-The "bromotoluene" of part I, Table S1 (−2.37 kcal/mol, listed beside p-bromotoluene, −1.39) is benzyl bromide. The manual of the Minnesota Solvation
+Hydrazines miss in B3LYP: the difference is −0.36 kcal/mol (HF: −0.28). The largest error of the three members is that of 1,1-dimethylhydrazine, −0.98 (HF: −1.66). At the HF/MIDI! geometries
+the differences are −0.13 (HF) and −0.26 (B3LYP); which of the two levels the database has for these solutes is not known, and the miss is not explained. The nonaqueous class misses by −0.48 and −0.43 (−0.18 and −0.21 at HF/6-31G* geometries). M gives −0.49 as the
+mean difference of C-PCM from IEF-PCM for neutral solutes and ε below 32 (Table 12), so a difference of this size is expected; that it is the cause here is not shown.
+The "bromotoluene" of part I, Table S1 (−2.37 kcal/mol, listed beside p-bromotoluene, −1.39) is taken as benzyl bromide. The manual of the Minnesota Solvation
 Database, version 2009 (`comp.chem.umn.edu/mnsol/MNSol-v2009_Manual.pdf`), counts benzyl bromide and benzyl chloride among the 274 neutral solutes in
 water. The 274 rows for water of that table name neither, but hold a "bromotoluene" and a "chlorotoluene" beside p-bromotoluene and o-chlorotoluene.
 
-The last class misses. Its errors here are −0.58, −0.03, −3.32 and −4.42 kcal/mol in HF. Two observations, neither a proof: without the dimer the
-three sum to −3.93, and the printed mean then leaves −1.59 for the dimer; and M adds 2.38 kcal/mol to the reference values of water clusters
-(eq 15 and the text below it), without which the dimer's error here would be −2.04 and the class mean −1.49 (B3LYP: −0.66).
+*The class H2, NH3, H2O, (H2O)2 in water* misses with the reference values that M prints. Its mean signed error (MSE) and mean unsigned error (MUE, M Table 6), with the monomers in mPW1PW/MIDI! and the
+dimer in B97-1/MG3S, for two reference values of the dimer that the authors have printed:
+
+| Method | MSE: M | −11.68 (M, part I) | −14.06 (K, Table 3) | MUE: M | −11.68 | −14.06 |
+|---|---|---|---|---|---|---|
+| M05-2X/MIDI!6D | 0.24 | **−0.50** | 0.09 | 1.05 | 0.97 | 1.00 |
+| M05-2X/6-31G* | −1.13 | **−1.90** | −1.31 | 1.13 | **1.90** | 1.31 |
+| M05-2X/6-31+G** | −1.46 | **−2.24** | −1.65 | 1.46 | **2.24** | 1.65 |
+| B3LYP/6-31G* | −0.58 | **−1.34** | −0.75 | 0.76 | **1.43** | 0.84 |
+| HF/6-31G* | −1.38 | **−2.16** | −1.57 | 1.38 | **2.16** | 1.57 |
+
+With −11.68 the difference of the MSE is the same in the five methods, −0.74 to −0.78 (at the B3LYP/6-31G* geometries, where the MSE is −2.09 in HF and −1.26 in B3LYP, −0.71 and −0.68), as that of a reference value would be. With −14.06 it is −0.15 to −0.19, and the mean
+unsigned errors agree with M Table 6 within 0.19. The value −14.06 lacks the term for the concentration of liquid water.
+M (p. 6383) says that the clustered ions were corrected for it by RT ln 55.34 = 2.38 kcal/mol, and −11.68 is −14.06 + 2.38; the manual of 2009 (eq 14) corrects the dimer by
+RT ln(2 · 55.34) = 2.79 instead, to −11.27. That M's statistics used −14.06 is inferred: no opened source says so.
 
 The cavity grid is not the cause of a difference: from 110 to 590 points per sphere, hard or smooth, the electrostatic part of the five solutes changes
-by at most 0.1 kcal/mol. The item "smd: published free energies" holds the four solutes that agree. No published value tests the C-PCM of
+by at most 0.1 kcal/mol. The item "smd: published free energies" holds the five solutes, dimethyl sulfoxide with n = 1.4170. No single published value tests the C-PCM of
 this package in a solvent of low permittivity, where M finds its difference to IEF-PCM largest.
 
 ## Correlation energies

@@ -334,14 +334,14 @@ end
 # The free energies of solvation M computed for single solutes, in kcal/mol, in HF/6-31G*: the reference value of the
 # solute (supporting information, part I, Table S1) plus the mean signed error of its class (part II, Tables S1 and
 # S2), for the classes of one member. M uses IEF-PCM, this package C-PCM. The geometries are gas-phase ones of this package in
-# B3LYP/6-31G*. A fifth class, 3-bromopropene in water, misses the tolerance (docs/src/solvation.md).
+# mPW1PW/MIDI!, a level of the solutes in the authors' database (docs/src/solvation.md).
 @testitem "smd: published free energies" tags = [:checks] setup = [SMDReference] begin
     using .SMDReference: SOLVENTS
     using QuantumEngine.Input: Solvent
     using QuantumEngine.IO: read_xyz
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, PackedJK, SCFOptions, WithSolvation, SolvationOptions, DensityGuess
     using QuantumEngine.Units: HARTREE_TO_KCAL
-    # The refractive index of the Minnesota Solvent Descriptor Database of July 9, 1999
+    # The refractive index of the Minnesota Solvent Descriptor Database of July 9, 1999, the version M cites (ref 89)
     # (web.archive.org/web/20010603053812/http://comp.chem.umn.edu/solvation/mnsddb.pdf); the database corrected it to 1.4783 in 2021.
     # The other descriptors did not change.
     s = SOLVENTS["dmso"]
@@ -350,7 +350,8 @@ end
     frames = Dict(f.comment => Molecule(f.atoms) for f in open(read_xyz, joinpath(@__DIR__, "data", "smd_solutes.xyz")))
     for (name, solvent, reference, error) in (
             ("fluorobenzene", SOLVENTS["water"], -0.78, -0.46), ("thiophene", SOLVENTS["water"], -1.42, -0.22),
-            ("tetramethylsilane", SOLVENTS["water"], 3.04, 0.75), ("dimethyl sulfoxide", dmso, -7.63, -0.92),
+            ("tetramethylsilane", SOLVENTS["water"], 3.04, 0.75), ("3-bromopropene", SOLVENTS["water"], -0.86, -0.97),
+            ("dimethyl sulfoxide", dmso, -7.63, -0.92),
         )
         mol = frames[name]
         bs = build_basis(mol, "6-31g*")
