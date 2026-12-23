@@ -89,7 +89,9 @@ end
 end
 
 @testitem "hessian: errors" setup = [VibrationsModels] begin
-    using QuantumEngine.Vibrations: hessian
+    using StaticArrays: SVector
+    using QuantumEngine.Vibrations: hessian, _check_scf_hessian
+    using QuantumEngine.SCF: HartreeFock, PackedJK, WithField
     using QuantumEngine.System: Atom, Molecule
     using .VibrationsModels: MorsePairsAD
     ghost = Molecule([Atom("H", [0.0, 0, 0]), Atom("BqH", [0.0, 0, 1.4])])
@@ -107,6 +109,8 @@ end
     # An evaluator that takes Float64 positions only raises its own MethodError.
     float_only(mol::Molecule{Float64}) = MorsePairsAD{Float64}(0.17, 1.1, 1.8)(mol)
     @test_throws MethodError hessian(float_only, pair)
+    # A method of the self-consistent field whose Hessian is not built.
+    @test_throws "vibrations: the SCF Hessian of this method is not built" _check_scf_hessian(WithField(HartreeFock(PackedJK()), SVector(0.0, 0.0, 1.0e-3)))
 end
 
 @testitem "hessian: signatures" tags = [:checks] setup = [VibrationsModels] begin
