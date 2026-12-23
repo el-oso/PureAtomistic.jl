@@ -45,6 +45,7 @@ include("xc.jl")
 include("xc_gradient.jl")
 include("xc_second.jl")
 include("xc_field.jl")
+include("device.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
@@ -66,6 +67,9 @@ public _shell_list!
 
 # The memory of an `XCSecondWorkspace`, of the kernel it keeps per grid point and of an `XCFieldWorkspace`, checked against a limit before one is made.
 public xc_second_bytes, _kernel_rows, xc_field_bytes
+
+# `QuantumEngineGPUExt` adds the method for a KernelAbstractions backend.
+public xc_device
 
 # The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
 # from this tuple.

@@ -1,0 +1,8 @@
+# :gpu test items that run on every push on the CPU backend; any other item runs only with
+# QUANTUMENGINE_ALL_TESTS=1 or by name.
+# Names must match `@testitem` names exactly; a name no :gpu item carries fails the run.
+items = [
+    "gpu: extension loads",
+    "gpu: public names only",
+    "gpu: precision",
+]

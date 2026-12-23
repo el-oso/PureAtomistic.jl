@@ -1,0 +1,11 @@
+# Deliberate bugs for the extension files (see run.jl, MUTATION_SUITE=gpu). The format is that of
+# mutations.toml. A file that only declares its module needs no entry.
+[tests]
+"ext/QuantumEngineGPUExt/arrays.jl" = ["gpu/extension_tests.jl"]
+
+[[mutation]]
+name = "gpu-precision-check-wrong-type"
+file = "ext/QuantumEngineGPUExt/arrays.jl"
+find = "T === Float64 && "
+replace = "T === Float32 && "
+expect = "gpu: precision"

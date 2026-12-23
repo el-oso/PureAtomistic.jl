@@ -43,6 +43,7 @@ end
     @test occursin(r"^PKG PureXC$"m, out)
     @test occursin(r"^PKG PureAtomistic$"m, out)
     @test occursin(r"^PKG PureMLIP$"m, out)
+    @test !occursin(r"^PKG KernelAbstractions$"m, out)
     @test !occursin(r"^(JLL|ARTIFACTS) "m, out)
 end
 

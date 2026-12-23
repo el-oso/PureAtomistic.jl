@@ -19,6 +19,13 @@ package.
 | PureAtomistic | `0.1` (workspace member) | PureAtomistic 0.1.0, PureMLIP 0.1.0, PureDAQP 0.1.12, PureQPBase 0.1.10, ModifiableFactorizations 0.1.2, FillArrays 1.19.0, Inflate 0.1.5, Reexport 1.2.2, PrecompileTools 1.4.0, Preferences 1.6.1, StrictMode 0.5.28, TypeContracts 0.14.7 | Artifacts, Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Libdl, LinearAlgebra, Markdown, Printf, Random, SHA, Serialization, StyledStrings, TOML, Unicode; the standard-library `_jll` packages CompilerSupportLibraries_jll, OpenBLAS_jll and libblastrampoline_jll (through LinearAlgebra) | none outside the standard libraries |
 | Random | `1.11` | none: a standard library, already in the closure through StaticArrays | SHA | none |
 
+KernelAbstractions (`0.10`) is a weak dependency, the trigger of the extension `QuantumEngineGPUExt`. It is not in
+the closure of an installation that does not add it: the item "core closure is binary-free" checks that it is absent.
+Resolved alone in a fresh environment, KernelAbstractions 0.10.10 brings 16 `_jll` packages outside the standard
+libraries, each with an `Artifacts.toml`: Hwloc, LLVMExtra, LLVMOpenMP, LMDB, LibTracyClient, Libiconv, SLEEF,
+SPIRV_LLVM_Backend, SPIRV_Tools, XML2, Xorg_libpciaccess, pocl_standalone, tree_sitter_gcn, tree_sitter_llvm,
+tree_sitter_ptx and tree_sitter_spirv. Metal, CUDA and AMDGPU are only in the environments of `test/gpu/`.
+
 Parsers 3.0.6 comes from the General registry. It reads the exact-exchange fraction of a Libxc
 hybrid method. Its exact decimal path, the one that places a value the 64-bit paths cannot,
 allocates a digit buffer, so `method_word` and `_fraction` allocate on that path; their names

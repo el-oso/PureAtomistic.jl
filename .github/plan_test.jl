@@ -27,6 +27,8 @@ same(base) = Dict(n => base for n in ALL)
         @test "PureXC exhaustive items (Julia 1.13)" ∉ run
         @test "Coverage (QuantumEngine)" in run
         @test all(k -> "Coverage (QuantumEngine shard $k)" in run, QE_SHARDS)
+        @test QE_GPU_JOB in run
+        @test "quantumengine_gpu=true" in outputs(run)
         @test "Coverage (PureTaylor)" ∉ run
         @test "Coverage (PureMLIP)" ∉ run
         @test TAYLOR_JOB ∉ run

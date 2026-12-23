@@ -62,7 +62,7 @@ The work proceeds in steps, in this order.
 | 13 analysis | wavefunction and density analysis | done |
 | 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | done |
 | 15 plane waves | periodic calculations | deferred |
-| 16 GPU | GPU backends | planned |
+| 16 GPU | GPU backends ([Graphics processors](@ref)) | in progress |
 | 17 command line | a command-line program | planned |
 | 18–25 further methods | range-separated and nonlocal DFT; EDIIS, ADIIS and ADMM; ECP, ZORA and SOC; TDDFT gradients; coupled cluster; CASSCF and DLPNO; NMR, VCD and ROA; DMFT and IQA | planned |
 

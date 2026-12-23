@@ -39,6 +39,7 @@ jobs:
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
       purexc_generated: ${{ steps.plan.outputs.purexc_generated }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
+      quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
       quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
       quantumengine_scan: ${{ steps.plan.outputs.quantumengine_scan }}
@@ -474,6 +475,34 @@ jobs:
         run: julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
         run: julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl
+  # The items of QuantumEngine/test/gpu/enabled.toml on the CPU backend of KernelAbstractions, with the coverage gate of the
+  # extension files. A job of its own, so that KernelAbstractions and its binaries stay out of the environments of the test job.
+  quantumengine-gpu:
+    name: QuantumEngine GPU kernels (CPU backend)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_gpu == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - name: Install the test environment
+        run: julia --project=QuantumEngine/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
+      - name: Run the :gpu items on the CPU backend
+        env:
+          QUANTUMENGINE_GPU_BACKEND: CPU
+          JULIA_NUM_THREADS: '2'
+        run: julia --code-coverage=user --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/gpu/runtests.jl
+      - name: Check the coverage gate of the extension
+        run: julia --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/coverage/check.jl --root ext/QuantumEngineGPUExt
   # Compiles everything the QuantumEngine test job and its gate job load, with the flags of the test step, and saves the compiled files
   # under the cache name that both of them restore: the shards then compile nothing. The one item it runs only loads the package
   # and the test environment.

@@ -22,6 +22,7 @@
 #   purexc_exhaustive     `true` when the PureXC exhaustive job runs
 #   purexc_generated      `true` when the jobs of the generated PureXC functionals run (a scheduled run only)
 #   taylor_exhaustive     `true` when the PureTaylor exhaustive job runs
+#   quantumengine_gpu     `true` when the job of the QuantumEngine extension runs
 #   quantumengine_nightly `true` when the QuantumEngine nightly job runs (a scheduled run only)
 #   quantumengine_full    `true` when the QuantumEngine full-suite coverage job runs (a scheduled run only)
 #   quantumengine_scan    `true` when the QuantumEngine whole-package StrictMode scan job runs (a scheduled run only)
@@ -39,6 +40,7 @@ const MERGES = (("PureXC", PUREXC_SHARDS), ("QuantumEngine", QE_SHARDS))
 
 shard_job(pkg, k) = "Coverage ($pkg shard $k)"
 merge_job(pkg) = "Coverage ($pkg)"
+const QE_GPU_JOB = "QuantumEngine GPU kernels (CPU backend)"
 const QE_NIGHTLY_JOB = "QuantumEngine nightly items (Julia 1.13)"
 const QE_FULL_JOB = "QuantumEngine full-suite coverage (nightly)"
 const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
@@ -64,6 +66,7 @@ function job_table()
         end
         push!(t, merge_job(pkg) => pkg)
     end
+    push!(t, QE_GPU_JOB => "QuantumEngine")
     push!(t, TAYLOR_JOB => :nightly)
     return t
 end
@@ -139,6 +142,7 @@ function outputs(run)
         "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
         "purexc_generated=" * string(PUREXC_GENERATED_JOBS ⊆ run),
         "taylor_exhaustive=" * string(TAYLOR_JOB in run),
+        "quantumengine_gpu=" * string(QE_GPU_JOB in run),
         "quantumengine_nightly=" * string(QE_NIGHTLY_JOB in run),
         "quantumengine_full=" * string(QE_FULL_JOB in run),
         "quantumengine_scan=" * string(QE_SCAN_JOB in run),

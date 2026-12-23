@@ -10,12 +10,14 @@ end
     using QuantumEngine, TOML
     using .MutationRunner: expected_items, test_files
     root = pkgdir(QuantumEngine)
-    table = TOML.parsefile(joinpath(root, "test", "mutation", "mutations.toml"))
-    entries = table["mutation"]
-    @test all(m -> all(k -> haskey(m, k), ("name", "file", "find", "replace", "expect")), entries)
-    @test allunique(m["name"] for m in entries)
-    bad = [m["name"] for m in entries if count(m["find"], read(joinpath(root, m["file"]), String)) != 1]
-    @test isempty(bad)
-    unmapped = [m["name"] for m in entries if !haskey(table["tests"], m["file"]) || isempty(expected_items(m, test_files(table["tests"], m)))]
-    @test isempty(unmapped)
+    for (file, gpu) in (("mutations.toml", false), ("mutations_gpu.toml", true))
+        table = TOML.parsefile(joinpath(root, "test", "mutation", file))
+        entries = table["mutation"]
+        @test all(m -> all(k -> haskey(m, k), ("name", "file", "find", "replace", "expect")), entries)
+        @test allunique(m["name"] for m in entries)
+        bad = [m["name"] for m in entries if count(m["find"], read(joinpath(root, m["file"]), String)) != 1]
+        @test isempty(bad)
+        unmapped = [m["name"] for m in entries if !haskey(table["tests"], m["file"]) || isempty(expected_items(m, test_files(table["tests"], m); gpu))]
+        @test isempty(unmapped)
+    end
 end

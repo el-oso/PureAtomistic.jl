@@ -29,6 +29,10 @@
 # must have a row, and its `expect` must name such an item, so that an entry whose expected item
 # would not run fails at once.
 #
+# MUTATION_SUITE=gpu judges the extension files instead: the entries come from mutations_gpu.toml, only
+# items tagged `:gpu` count, and each run executes test/gpu/runtests.jl on the KernelAbstractions CPU
+# backend, in the environment test/gpu/cpu.
+#
 # Usage: julia run.jl [filter ...]
 # A filter is a regular expression matched against mutation names; with none, all run.
 # Set MUTATION_LOG_DIR to keep each run's log as <name>.log. Set MUTATION_TIMEOUT_S to the time
@@ -41,6 +45,9 @@ using TOML
 
 const PKG_DIR = dirname(dirname(@__DIR__))
 const DEFAULT_TIMEOUT_S = 1800.0
+const GPU_SUITE = get(ENV, "MUTATION_SUITE", "") == "gpu"
+# hwloc's Darwin component is skipped on macOS; see the KernelAbstractions rule in AGENTS.md.
+GPU_SUITE && Sys.isapple() && get!(ENV, "HWLOC_COMPONENTS", "-darwin")
 
 # Copy a package tree, leaving out coverage files and the juliac build.
 function copy_package(src, dst)
@@ -136,14 +143,15 @@ function test_files(tests, m)
 end
 
 # The `@testitem`s of the file `path` that a mutation run can select (not tagged `:juliac`,
-# `:oracle`, `:oracle_src`, `:slow`, `:blocked_on_purexc` or `:gpu`), each as its name and
+# `:oracle`, `:oracle_src`, `:slow`, `:blocked_on_purexc`; tagged `:gpu` exactly when `gpu` is set), each as its name and
 # the names of the `@testset`s it holds: those between its own line and the next `@testitem`.
-function test_items(path)
+function test_items(path; gpu = GPU_SUITE)
     src = read(path, String)
     heads = collect(eachmatch(r"^@testitem \"([^\"]*)\"([^\n]*)"m, src))
     out = Tuple{String, Vector{String}}[]
     for (i, h) in enumerate(heads)
-        occursin(r":(juliac|oracle|oracle_src|slow|blocked_on_purexc|gpu)\b", h.captures[2]) && continue
+        occursin(r":(juliac|oracle|oracle_src|slow|blocked_on_purexc)\b", h.captures[2]) && continue
+        occursin(r":gpu\b", h.captures[2]) == gpu || continue
         stop = i < length(heads) ? prevind(src, heads[i + 1].offset) : lastindex(src)
         sets = [String(c.captures[1]) for c in eachmatch(r"@testset \"([^\"]*)\"", SubString(src, h.offset, stop))]
         push!(out, (String(h.captures[1]), sets))
@@ -152,10 +160,10 @@ function test_items(path)
 end
 
 # The names of the test items of `files` that the `expect` of `m` names (`test_items`).
-function expected_items(m, files)
+function expected_items(m, files; gpu = GPU_SUITE)
     r = Regex(m["expect"])
     testdir = joinpath(PKG_DIR, "test")
-    return [name for f in files for (name, sets) in test_items(joinpath(testdir, f)) if occursin(r, name) || any(t -> occursin(r, t), sets)]
+    return [name for f in files for (name, sets) in test_items(joinpath(testdir, f); gpu) if occursin(r, name) || any(t -> occursin(r, t), sets)]
 end
 
 # Run the test items `items` of the test files `files` on a copy of QuantumEngine, after applying `m`
@@ -172,7 +180,16 @@ function run_suite(m, logdir, name, files, items)
             "QUANTUMENGINE_TEST_FILES" => join(files, ","), "QUANTUMENGINE_TEST_ITEMS" => join(items, '\n'),
             "QUANTUMENGINE_CHECKS" => "1",
         )
-        cmd = addenv(`$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`, env...)
+        cmd = if GPU_SUITE
+            project = joinpath(dst, "test", "gpu", "cpu")
+            suite = joinpath(dst, "test", "gpu", "runtests.jl")
+            addenv(
+                `$(Base.julia_cmd()) --project=$project -e "using Pkg; Pkg.instantiate(); include(ARGS[1])" $suite`,
+                env..., "QUANTUMENGINE_GPU_BACKEND" => "CPU",
+            )
+        else
+            addenv(`$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`, env...)
+        end
         limit = isnothing(m) ? Inf : timeout_s()
         ok, timed_out = open(io -> run_limited(cmd, io, limit), logfile, "w")
         log = read(logfile, String)
@@ -195,7 +212,7 @@ function shard(selected, spec)
 end
 
 function main(args)
-    table = TOML.parsefile(joinpath(@__DIR__, "mutations.toml"))
+    table = TOML.parsefile(joinpath(@__DIR__, GPU_SUITE ? "mutations_gpu.toml" : "mutations.toml"))
     muts = get(table, "mutation", Dict{String, Any}[])
     tests = get(table, "tests", Dict{String, Any}())
     names = [m["name"] for m in muts]

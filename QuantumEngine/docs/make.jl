@@ -36,6 +36,7 @@ makedocs(;
         "Embedding" => "embedding.md",
         "Real-space analysis" => "analysis.md",
         "Command line" => "cli.md",
+        "Graphics processors" => "gpu.md",
         "API" => "api.md",
         "Dependencies" => "dependencies.md",
         "Parity with the oracle" => "parity.md",
