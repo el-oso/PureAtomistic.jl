@@ -45,7 +45,7 @@ using StaticArrays: SVector
 using StrictMode: @strict_function, @strict_policy
 using TypeContracts: @contract, @verify, Self
 using ..Basis: BasisSet, Shell, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
-using ..Errors: @msg, NotImplemented
+using ..Errors: @msg
 using ..System: Atom, Molecule
 using PureTaylor: Taylor, coefficient, value, variable
 
@@ -98,7 +98,10 @@ export PotentialWorkspace, compute_integrals!, potential!, potential_fock!, fiel
 export PotentialDerivativeWorkspace, potential_derivative!, potential_fock_derivative!, potential_hessian!
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
-public DeviceTask, run_device!, device_work
+public DeviceTask, run_device!, device_work, ri_device
+
+# What the extension's device for the fitted J and K takes from its context.
+public _RI_COULOMB, _ri_orbitals, _ri_device_host, _coulomb_fit!, _unpack_column!
 
 # The most workers of `ERIHessianWorkspace` and of the second derivatives of the electrostatic potential.
 public _HESS_CHUNKS, _FIELD_PAIRS
@@ -167,10 +170,14 @@ public _HESS_CHUNKS, _FIELD_PAIRS
 @strict_function signatures = [
     (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
     (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+    (Matrix{Float64}, DeviceTask{Float64}, Matrix{Float64}),
+    (Matrix{Float32}, DeviceTask{Float32}, Matrix{Float32}),
 ] ri_coulomb!
 @strict_function signatures = [
     (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
     (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+    (Matrix{Float64}, DeviceTask{Float64}, Matrix{Float64}),
+    (Matrix{Float32}, DeviceTask{Float32}, Matrix{Float32}),
 ] ri_exchange!
 
 @strict_function signatures = [

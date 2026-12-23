@@ -228,7 +228,7 @@ end
 """
     RIContext{T<:AbstractFloat,E} <: AbstractRIContext{T}
     RIContext(bs::BasisSet{T}, aux::BasisSet{T}; memory_limit_bytes::Int = 512_000_000,
-              max_occupied::Int = bs.nao, array_type = Array, boys = boys!, deriv_order::Int = 0,
+              max_occupied::Int = bs.nao, boys = boys!, deriv_order::Int = 0,
               nworkers::Int = 1, relative_cutoff::Real = RI_RELATIVE_CUTOFF) -> RIContext{T}
 
 The density-fitting context of the basis set `bs` and the auxiliary basis set `aux`: the metric
@@ -270,8 +270,7 @@ order `1:w`, `w · npairs · sizeof(T)` bytes, so it is repeatable for a given `
 the serial J by summation order only. The contractions with the metric and the in-core products
 run on the calling task through BLAS, with BLAS's own threads. A context serves one call at a time.
 
-Throws an `ArgumentError` for an auxiliary shell with `l > 5` (checked first), a `NotImplemented`
-for a type `array_type` other than `Array`, and an `ArgumentError` for `nworkers < 1`,
+Throws an `ArgumentError` for an auxiliary shell with `l > 5` (checked first), for `nworkers < 1`,
 `max_occupied < 0`, a `relative_cutoff` that is negative or not finite, `nworkers` above `Threads.nthreads(:default)` or the threads that open
 threaded workspaces keep, and the condition above.
 """
@@ -307,11 +306,10 @@ end
 
 function RIContext(
         bs::BasisSet{T}, aux::BasisSet{T}; memory_limit_bytes::Int = 512_000_000, max_occupied::Int = bs.nao,
-        array_type::Type{A} = Array, boys::F = boys!, deriv_order::Int = 0, nworkers::Int = 1,
+        boys::F = boys!, deriv_order::Int = 0, nworkers::Int = 1,
         relative_cutoff::Real = RI_RELATIVE_CUTOFF,
-    ) where {T <: AbstractFloat, F, A}
+    ) where {T <: AbstractFloat, F}
     _check_aux_l(aux)
-    array_type === Array || throw(NotImplemented("16-gpu", "RIContext: only array_type = Array is implemented"))
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     max_occupied >= 0 || throw(ArgumentError(@msg("integrals: max_occupied must be ≥ 0, got $(max_occupied)")))
     nworkers > 1 && _check_nworkers(nworkers)
@@ -506,12 +504,7 @@ function ri_coulomb!(J::AbstractMatrix, ctx::RIContext{T}, P::AbstractMatrix) wh
         else
             _ri_direct!(ctx, 2, 0)
         end
-        # d = U (1/λ ⊙ (Uᵀ γ)).
-        mul!(ctx.t, transpose(ctx.metric_vectors), ctx.gamma)
-        for k in eachindex(ctx.t, ctx.inv_metric)
-            ctx.t[k] *= ctx.inv_metric[k]
-        end
-        mul!(ctx.d, ctx.metric_vectors, ctx.t)
+        _coulomb_fit!(ctx.d, ctx.t, ctx, ctx.gamma)
         Jp = ctx.Jacc[1]
         if ctx.in_core
             mul!(Jp, ctx.B, ctx.d)
@@ -531,6 +524,16 @@ function ri_coulomb!(J::AbstractMatrix, ctx::RIContext{T}, P::AbstractMatrix) wh
     return J
 end
 
+# d = V⁺ γ = U (1/λ ⊙ (Uᵀ γ)) with `t` as scratch; reads the metric of `ctx` alone.
+function _coulomb_fit!(d::Vector{T}, t::Vector{T}, ctx::RIContext{T}, γ::Vector{T}) where {T}
+    mul!(t, transpose(ctx.metric_vectors), γ)
+    for k in eachindex(t, ctx.inv_metric)
+        t[k] *= ctx.inv_metric[k]
+    end
+    mul!(d, ctx.metric_vectors, t)
+    return d
+end
+
 """
     ri_exchange!(K::AbstractMatrix, ctx::RIContext, Cocc::AbstractMatrix) -> K
 
@@ -544,11 +547,7 @@ while another call runs on `ctx`, or when `ctx` is threaded and closed.
 function ri_exchange!(K::AbstractMatrix, ctx::RIContext{T}, Cocc::AbstractMatrix) where {T}
     nao = ctx.eng.basis.nao
     _check_sizes((K,), "K", nao, 1)
-    m, nocc = size(Cocc)
-    m == nao || throw(DimensionMismatch(@msg("integrals: Cocc is $(m)×$(nocc), the basis has $(nao) functions")))
-    nocc <= ctx.max_occupied || throw(
-        ArgumentError(@msg("integrals: Cocc has $(nocc) orbitals, above max_occupied = $(ctx.max_occupied) of the RIContext"))
-    )
+    nocc = _check_occupied(Cocc, nao, ctx.max_occupied)
     _acquire_ri!(ctx)
     try
         C, X = ctx.C, ctx.X
@@ -579,6 +578,101 @@ function ri_exchange!(K::AbstractMatrix, ctx::RIContext{T}, Cocc::AbstractMatrix
         _release_ri!(ctx)
     end
     return K
+end
+
+# The phases of the device of a fitting context. `DeviceTask` hands its work a phase and host matrices and has no other place for
+# an integer, so the exchange of `n ≥ 1` orbitals is phase `_RI_COULOMB + n`; `_ri_orbitals` gives `n` back.
+const _RI_COULOMB = 1
+_ri_orbitals(phase::Int) = phase - _RI_COULOMB
+
+# The host matrices of such a device: the density, the matrix that comes back (J or K) and the occupied orbitals.
+_ri_device_host(::Type{T}, nao::Int, max_occupied::Int) where {T} = [zeros(T, nao, nao), zeros(T, nao, nao), zeros(T, nao, max_occupied)]
+
+"""
+    ri_device(backend, ctx::RIContext{T}; device_memory_limit_bytes::Int = 2^31) -> Vector{DeviceTask{T}}
+
+The device that forms the J and K of the in-core context `ctx`: a vector of one [`DeviceTask`](@ref), which `ri_coulomb!` and
+`ri_exchange!` take in place of the context and `close` ends, and an empty vector for `backend = nothing`. The package extension
+`QuantumEngineGPUExt`, loaded with KernelAbstractions, holds the method for a KernelAbstractions `Backend`; any other `backend`
+is an `ArgumentError`. The device reads `ctx` during a call, so `ctx` must stay as it is. A direct context, or arrays that need more
+than `device_memory_limit_bytes` on the device, are `ArgumentError`s that name the bytes.
+"""
+ri_device(::Nothing, ::RIContext{T}; kw...) where {T <: AbstractFloat} = DeviceTask{T}[]
+function ri_device(backend, ::RIContext; kw...)
+    throw(
+        ArgumentError(
+            @msg("integrals: a device needs a KernelAbstractions backend (load KernelAbstractions and Metal, CUDA or AMDGPU), got a value of type $(nameof(typeof(backend)))")
+        )
+    )
+end
+
+"""
+    ri_coulomb!(J::AbstractMatrix, d::DeviceTask, P::AbstractMatrix) -> J
+    ri_exchange!(K::AbstractMatrix, d::DeviceTask, Cocc::AbstractMatrix) -> K
+
+The J and K of the context that `d` was made from ([`ri_device`](@ref)), with the products over the three-center tensor formed on the
+device. The arguments and their errors are those of the methods for an [`RIContext`](@ref); a call allocates nothing on the
+calling thread, and a device serves one call at a time.
+"""
+function ri_coulomb!(J::AbstractMatrix, d::DeviceTask{T}, P::AbstractMatrix) where {T}
+    Pd, Jd = d.channel.host[1], d.channel.host[2]
+    nao = size(Pd, 1)
+    _check_sizes((P,), "density", nao, 1)
+    _check_sizes((J,), "J", nao, 1)
+    # Claimed from the first number written into the host matrices to the last one read.
+    _claim!(d)
+    try
+        for ν in 1:nao, μ in ν:nao
+            v = T(_lower(P, μ, ν))
+            Pd[μ, ν] = v
+            Pd[ν, μ] = v
+        end
+        _run_claimed!(d, _RI_COULOMB)
+        j1, j2 = firstindex(J, 1) - 1, firstindex(J, 2) - 1
+        for ν in 1:nao, μ in ν:nao
+            J[j1 + μ, j2 + ν] = Jd[μ, ν]
+            J[j1 + ν, j2 + μ] = Jd[μ, ν]
+        end
+    finally
+        _release!(d)
+    end
+    return J
+end
+
+function ri_exchange!(K::AbstractMatrix, d::DeviceTask, Cocc::AbstractMatrix)
+    Kd, Cd = d.channel.host[2], d.channel.host[3]
+    nao = size(Kd, 1)
+    _check_sizes((K,), "K", nao, 1)
+    nocc = _check_occupied(Cocc, nao, size(Cd, 2))
+    _claim!(d)
+    try
+        if nocc == 0
+            fill!(K, zero(eltype(K)))
+            return K
+        end
+        o1, o2 = firstindex(Cocc, 1) - 1, firstindex(Cocc, 2) - 1
+        for i in 1:nocc, μ in 1:nao
+            Cd[μ, i] = Cocc[o1 + μ, o2 + i]
+        end
+        _run_claimed!(d, _RI_COULOMB + nocc)
+        k1, k2 = firstindex(K, 1) - 1, firstindex(K, 2) - 1
+        for ν in 1:nao, μ in 1:nao
+            K[k1 + μ, k2 + ν] = Kd[μ, ν]
+        end
+    finally
+        _release!(d)
+    end
+    return K
+end
+
+# The number of orbitals in `Cocc`, which must have `nao` rows and at most `max_occupied` columns.
+function _check_occupied(Cocc::AbstractMatrix, nao::Int, max_occupied::Int)
+    m, nocc = size(Cocc)
+    m == nao || throw(DimensionMismatch(@msg("integrals: Cocc is $(m)×$(nocc), the basis has $(nao) functions")))
+    nocc <= max_occupied || throw(
+        ArgumentError(@msg("integrals: Cocc has $(nocc) orbitals, above max_occupied = $(max_occupied) of the RIContext"))
+    )
+    return nocc
 end
 
 # Runs phase `phase` of the three-center loops of a direct context, on its workers when threaded.

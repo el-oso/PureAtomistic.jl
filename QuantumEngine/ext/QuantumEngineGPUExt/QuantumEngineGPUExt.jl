@@ -4,9 +4,11 @@ using KernelAbstractions: Backend, CPU
 using QuantumEngine.Basis: BasisSet, cartesian_component, ncart
 using QuantumEngine.DFT: AO_LMAX, DFT, MolecularGrid, _component_norm
 using QuantumEngine.Errors: @msg, NotImplemented
+using QuantumEngine.Integrals: Integrals, DeviceTask, MDEngine, RIContext, boys!
 using StrictMode: @strict_function, @strict_policy
 
 include("aos.jl")
+include("ri.jl")
 include("launch.jl")
 include("arrays.jl")
 include("xc.jl")
@@ -26,6 +28,13 @@ const _ShellPoint{T} = Tuple{
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [
     Tuple(_ShellPoint{Float64}.parameters), Tuple(_ShellPoint{Float32}.parameters),
 ] _shell_point!
+
+@strict_function guarantees = (:typestable, :noboxing) signatures = [
+    (CPU, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}), (CPU, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}),
+] Integrals.ri_device
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [
+    (Array{Float64, 3}, Array{Float64, 3}, Int, Int, Int), (Array{Float32, 3}, Array{Float32, 3}, Int, Int, Int),
+] _reorder_item!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

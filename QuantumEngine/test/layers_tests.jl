@@ -51,3 +51,47 @@ end
 
 # The sweeps of the compiled specializations (`test_calls`, `test_exemptions`) run in
 # `test/strict/check.jl`, whose items are in `strict_tests.jl`.
+
+# A policy line and a TrimCheck entry check only concrete types, and a type parameter added to one of these types would turn
+# every spelled-out signature into one that is skipped in silence.
+@testitem "policy signatures are concrete" tags = [:checks] begin
+    using QuantumEngine.Integrals: Integrals
+    mentions(names, x) = x isa Symbol ? x in names : x isa QuoteNode ? mentions(names, x.value) : x isa Expr && any(a -> mentions(names, a), x.args)
+    # The expressions of the macro calls `@name` below `x`.
+    function found!(out, name, x)
+        x isa Expr || return out
+        x.head === :macrocall && x.args[1] === Symbol("@", name) && push!(out, x)
+        foreach(a -> found!(out, name, a), x.args)
+        return out
+    end
+    source(path...) = Meta.parseall(read(joinpath(pkgdir(QuantumEngine), path...), String))
+
+    signatures = Any[]
+    for call in found!(Any[], "strict_function", source("src", "integrals", "Integrals.jl")), arg in call.args
+        arg isa Expr && arg.head === :(=) && arg.args[1] === :signatures && append!(signatures, arg.args[2].args)
+    end
+    signatures = filter(s -> mentions((:RIContext,), s), signatures)
+    @test length(signatures) >= 8
+    @test all(s -> all(isconcretetype, Core.eval(Integrals, s)), signatures)
+
+    # The aliases of the TrimCheck blocks, evaluated as those blocks do, with the names built from other aliases.
+    judged = Symbol[]
+    for call in found!(Any[], "validate", source("test", "trim_tests.jl")), arg in call.args
+        arg isa Expr && arg.head === :(=) && arg.args[1] === :init || continue
+        # An alias built from one that names the types is judged as well.
+        names = Set([:RIContext, :HFBuilder, :_XCJob])
+        sandbox = Module()
+        for line in arg.args[2].args
+            # The only calls are the `include`s of the patches of TrimCheck.
+            line isa Expr && line.head !== :call || continue
+            Core.eval(sandbox, line)
+            line.head === :const || continue
+            alias = line.args[1]
+            alias.args[1] isa Symbol && mentions(names, alias.args[2]) || continue
+            push!(names, alias.args[1])
+            push!(judged, alias.args[1])
+            @test isconcretetype(Core.eval(sandbox, alias.args[1]))
+        end
+    end
+    @test [:Ctx64, :Ctx32, :HFD64, :HFD32, :XCJOB_PBE, :XCJOB_TPSS] ⊆ judged
+end

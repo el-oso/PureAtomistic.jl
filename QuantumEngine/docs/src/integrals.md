@@ -213,12 +213,13 @@ energy `E_J = ½ tr(P J)` is 67.993919332961 exact and 67.993911275017 fitted. T
 ## A device behind a task
 
 A GPU is reached through a task of its own. The caller posts a phase and waits; the device task launches the kernels,
-multiplies matrices and copies the results into host arrays. No GPU term is built yet ([Graphics processors](@ref)).
+multiplies matrices and copies the results into host arrays. The fitted J and K use one ([Graphics processors](@ref)).
 
 ```@docs
 QuantumEngine.Integrals.DeviceTask
 QuantumEngine.Integrals.run_device!
 QuantumEngine.Integrals.device_work
+QuantumEngine.Integrals.ri_device
 ```
 
 ## First-order perturbed matrices

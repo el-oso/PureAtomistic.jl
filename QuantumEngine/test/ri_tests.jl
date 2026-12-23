@@ -5,10 +5,10 @@
 # Explicit sums and class (b) bounds of density fitting.
 @testmodule RIRef begin
     using QuantumEngine
-    using QuantumEngine.Integrals: RIContext, three_center!, ERIWorkspace, eri_shell_quartet!
+    using QuantumEngine.Integrals: Integrals, RIContext, three_center!, ERIWorkspace, eri_shell_quartet!, ri_coulomb!, ri_exchange!
     using QuantumEngine.Basis: ncart, ao_range
 
-    export orc_paths, eri_tensor, three_center_tensor, vplus, cond_kept, bound_J, bound_K, explicit_K, symmetric_random
+    export orc_paths, eri_tensor, three_center_tensor, vplus, cond_kept, bound_J, bound_K, explicit_K, symmetric_random, host_device, HostDevice, HostBackend, Watched
 
     """The search path of the vendored placeholder of the oracle's def2-SVP-JKFIT."""
     orc_paths() = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
@@ -107,6 +107,40 @@
     bound_K(Kabs, naux, T, c) = 8 * eps(T) * naux * c .* Kabs
 
     symmetric_random(rng, n) = (A = 2 .* rand(rng, n, n) .- 1; (A .+ A') ./ 2)
+
+    # The work of a device with the context itself in place of the products on a device. It reads the upper triangle of the
+    # density, since the device needs both.
+    struct HostDevice{C}
+        ctx::C
+    end
+    function Integrals.device_work(job::HostDevice, host::Vector{<:Matrix}, phase::Int)
+        P, M, C = host
+        if phase == Integrals._RI_COULOMB
+            ri_coulomb!(M, job.ctx, transpose(P))
+        else
+            ri_exchange!(M, job.ctx, view(C, :, 1:Integrals._ri_orbitals(phase)))
+        end
+        return nothing
+    end
+    host_device(ctx) = Integrals.DeviceTask{Float64}(HostDevice(ctx), Integrals._ri_device_host(Float64, ctx.eng.basis.nao, ctx.max_occupied))
+
+    # A backend whose device is `host_device`; the memory limit 1 is refused.
+    struct HostBackend end
+    function Integrals.ri_device(::HostBackend, ctx::RIContext{Float64}; device_memory_limit_bytes::Int = 2)
+        device_memory_limit_bytes == 1 && throw(ArgumentError("no room on the device"))
+        return [host_device(ctx)]
+    end
+
+    # Zeros that count the reads and writes made while the device `d` was not claimed.
+    struct Watched{D} <: AbstractMatrix{Float64}
+        d::D
+        n::Int
+        unclaimed::Base.RefValue{Int}
+    end
+    Base.size(w::Watched) = (w.n, w.n)
+    note(w::Watched) = (w.unclaimed[] += !(@atomic w.d.busy); nothing)
+    Base.getindex(w::Watched, ::Int, ::Int) = (note(w); 0.0)
+    Base.setindex!(w::Watched, v, ::Int, ::Int) = (note(w); v)
 end
 
 @testitem "ri: metric" setup = [Fixtures, RIRef, Throws] begin
@@ -220,7 +254,8 @@ end
 end
 
 @testitem "ri: exchange against its formula" setup = [Fixtures, RIRef] begin
-    using QuantumEngine.Integrals: RIContext, ri_exchange!, RI_INVSQRT_CUTOFF
+    using QuantumEngine.Integrals: Integrals, RIContext, ri_coulomb!, ri_device, ri_exchange!, RI_INVSQRT_CUTOFF
+    using OffsetArrays: OffsetArray
     using Random: MersenneTwister
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
@@ -234,6 +269,37 @@ end
         ri_exchange!(K, ctx, C)
         @test all(abs.(K .- K0) .<= b)
     end
+    # What a device is handed and what comes back: the lower triangle of the density, every number of orbitals, and arrays with
+    # other axes.
+    ctx = RIContext(bs, build_basis(mol, "oracle-def2-svp-jkfit"; paths = orc_paths()); max_occupied = 5)
+    n = bs.nao
+    P = symmetric_random(MersenneTwister(5), n)
+    C = 2 .* rand(MersenneTwister(4), n, 5) .- 1
+    noisy = [i < j ? 1.0e3 : P[i, j] for i in 1:n, j in 1:n]
+    d = host_device(ctx)
+    J = OffsetArray(zeros(n, n), 0:(n - 1), 2:(n + 1))
+    same(x, y) = all(isapprox.(x, y; rtol = 8 * eps()))
+    @test same(parent(ri_coulomb!(J, d, OffsetArray(noisy, -1:(n - 2), 0:(n - 1)))), ri_coulomb!(zeros(n, n), ctx, P))
+    for nocc in (5, 1, 0)
+        K = OffsetArray(fill(NaN, n, n), 0:(n - 1), 2:(n + 1))
+        @test same(parent(ri_exchange!(K, d, OffsetArray(C[:, 1:nocc], 3:(n + 2), 0:(nocc - 1)))), ri_exchange!(zeros(n, n), ctx, C[:, 1:nocc]))
+    end
+    @test_throws "integrals: Cocc has 6 orbitals, above max_occupied = 5 of the RIContext" ri_exchange!(zeros(n, n), d, zeros(n, 6))
+    # The device is claimed from the first number handed over to the last one read, so a second call in between is refused.
+    w = Watched(d, n, Ref(0))
+    ri_coulomb!(w, d, w)
+    ri_exchange!(w, d, view(w, :, 1:5))
+    @test iszero(w.unclaimed[])
+    Integrals._acquire!(d)
+    before = deepcopy(d.channel.host)
+    @test_throws "integrals: the device is in use" ri_coulomb!(zeros(n, n), d, P)
+    @test_throws "integrals: the device is in use" ri_exchange!(zeros(n, n), d, C)
+    @test d.channel.host == before
+    Integrals._release!(d)
+    close(d)
+    @test_throws "integrals: this DeviceTask is closed" ri_exchange!(zeros(n, n), d, C[:, 1:0])
+    @test isempty(ri_device(nothing, ctx))
+    @test_throws "integrals: a device needs a KernelAbstractions backend (load KernelAbstractions and Metal, CUDA or AMDGPU), got a value of type String" ri_device("x", ctx)
 end
 
 @testitem "ri: close to exact Coulomb" setup = [Fixtures, RIRef] begin
@@ -362,8 +428,6 @@ end
             @atomic ctx.busy = false
             close(ctx)
         end
-        @test_throws NotImplemented RIContext(bs, aux; array_type = BitArray)
-        @test_throws "not implemented (16-gpu): RIContext: only array_type = Array is implemented" RIContext(bs, aux; array_type = BitArray)
         @test_throws "integrals: nworkers must be ≥ 1, got 0" RIContext(bs, aux; nworkers = 0)
         @test_throws "integrals: max_occupied must be ≥ 0, got -1" RIContext(bs, aux; max_occupied = -1)
         nt = Threads.nthreads(:default)
@@ -384,7 +448,7 @@ end
         # An auxiliary shell with l = 6, rejected first.
         z = SVector{3, T}(0, 0, 0)
         a6 = BasisSet([Shell(z, 1, 0, T[1], T[1], 0), Shell(z, 1, 6, T[1], T[1], 1)], 29, "t")
-        for f in (() -> RIContext(bs, a6), () -> RIContext(bs, a6; array_type = BitArray), () -> two_center(a6), () -> ERIWorkspace(eng, a6))
+        for f in (() -> RIContext(bs, a6), () -> two_center(a6), () -> ERIWorkspace(eng, a6))
             @test_throws "integrals: l = 6 is above the supported l ≤ 5" f()
         end
     end

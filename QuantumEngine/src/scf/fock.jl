@@ -150,7 +150,8 @@ use for them:
 - `packed`: the `PackedJKWorkspace` of `PackedJK`;
 - `direct`: the `JKWorkspace` of `DirectJK`, on an engine of type `E`;
 - `ctx`: the `RIContext` of the density-fitted paths, on an engine of type `R`;
-- `half`: the `JKWorkspace` on the engine of `ctx` for the exact K of `RIJ` or the exact J of `RIK`.
+- `half`: the `JKWorkspace` on the engine of `ctx` for the exact K of `RIJ` or the exact J of `RIK`;
+- `device`: the `DeviceTask` that forms the fitted matrices of `ctx`, when the builder was given a `backend`.
 
 It also holds the core Hamiltonian `H` and, for each of up to two densities, the buffers of the density `P`, its J and K and its Fock
 matrix `F`, all `Matrix{T}` of size `nao × nao`; the summed density `Ptot` of two densities on a density-fitted path (`0 × 0` on an exact one); and per density the
@@ -163,6 +164,7 @@ struct HFBuilder{T <: AbstractFloat, E <: MDEngine{T}, R <: MDEngine{T}} <: Abst
     direct::Vector{JKWorkspace{T, E}}
     ctx::Vector{RIContext{T, R}}
     half::Vector{JKWorkspace{T, R}}
+    device::Vector{DeviceTask{T}}
     H::Matrix{T}
     P::NTuple{2, Matrix{T}}
     J::NTuple{2, Matrix{T}}
@@ -170,13 +172,14 @@ struct HFBuilder{T <: AbstractFloat, E <: MDEngine{T}, R <: MDEngine{T}} <: Abst
     F::NTuple{2, Matrix{T}}
     Ptot::Matrix{T}
     Cs::NTuple{2, Matrix{T}}
-    HFBuilder{T, E, R}(path, packed, direct, ctx, half, H, P, J, K, F, Ptot, Cs) where {T, E, R} =
-        new{T, E, R}(path, packed, direct, ctx, half, H, P, J, K, F, Ptot, Cs)
+    HFBuilder{T, E, R}(path, packed, direct, ctx, half, device, H, P, J, K, F, Ptot, Cs) where {T, E, R} =
+        new{T, E, R}(path, packed, direct, ctx, half, device, H, P, J, K, F, Ptot, Cs)
 end
 
 """
     fock_builder(m::HartreeFock, ref::AbstractReference, bs::BasisSet{T}, mol, S, H; nworkers::Int, memory_limit_bytes::Int,
-                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> HFBuilder{T}
+                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys, backend = nothing,
+                 device_memory_limit_bytes::Int = 2^31) -> HFBuilder{T}
 
 The Hartree–Fock builder of `bs` on the J/K path of `m`, with the core Hamiltonian `H` (copied into a `Matrix{T}` through
 its axes). `mol` is read for the default of `max_occupied` only, `ref` is not read and `S` only
@@ -199,6 +202,10 @@ and the workspace `w + 1 − w_ri`, which keep `w − 1` threads together (`w = 
 is the Boys function of the context's engine, so of the three-center, two-center and exact
 four-center integrals alike; `boys_eri` is not read. `Cs` is `nao × max_occupied` per density, `nao × 0` on `RIJ`.
 
+With a KernelAbstractions `backend` a density-fitted path forms its fitted matrices on that device
+([`ri_device`](@ref QuantumEngine.Integrals.ri_device), with `device_memory_limit_bytes`), which keeps one more thread until `close`; an exact matrix stays on the
+CPU, and an exact path does not read `backend`. The gradients and the response use the context on the CPU.
+
 Before anything is built it runs the checks that need neither `S` nor `H` (`_check_builder`, which
 `SCFState` also runs before it computes `S` or `H`): an `ArgumentError` when `nworkers < 1`; for
 `PackedJK` a `PackedERI` store above `memory_limit_bytes`, with the store's message, and, with
@@ -218,19 +225,23 @@ It then throws a `DimensionMismatch` when `S` or `H` is not `nao × nao`, a `Num
 has an entry that is not finite in `T`, and the other errors of `PackedERI`, `PackedJKWorkspace`, `JKWorkspace` and `RIContext`. The workspaces are
 built last, after every check and every other allocation, so no check fails after a pool opens; when the workers of the `JKWorkspace` of a density-fitted path do not
 start within their time limit (`ErrorException`), the builder closes the context, and with it the context's pool, before the
-error propagates.
+error propagates. The device is made last, so its errors (the precision of the backend, `device_memory_limit_bytes`, no free thread) come after
+the integrals of the context are computed; the builder then closes both pools.
 """
 function fock_builder(
         m::HartreeFock, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix;
         nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!, boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
-    return _hf_builder(JKPath{T}(m.jk), bs, S, H, nworkers, memory_limit_bytes, max_occupied, boys, boys_eri)
+        backend::D = nothing, device_memory_limit_bytes::Int = 2^31,
+    ) where {T <: AbstractFloat, F, G, D}
+    return _hf_builder(
+        JKPath{T}(m.jk), bs, S, H, nworkers, memory_limit_bytes, max_occupied, boys, boys_eri; backend, device_memory_limit_bytes,
+    )
 end
 
 function _hf_builder(
         path::JKPath{T}, bs::BasisSet{T}, S::AbstractMatrix, H::AbstractMatrix, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int,
-        boys::F, boys_eri::G,
-    ) where {T <: AbstractFloat, F, G}
+        boys::F, boys_eri::G; backend::D = nothing, device_memory_limit_bytes::Int = 2^31,
+    ) where {T <: AbstractFloat, F, G, D}
     _check_builder(HartreeFock(path), bs, nworkers, memory_limit_bytes, max_occupied)
     n = bs.nao
     Hm = _builder_H(T, n, S, H)
@@ -246,11 +257,28 @@ function _hf_builder(
         RIContext(bs, aux; path.relative_cutoff, memory_limit_bytes, max_occupied = nocc, nworkers = w_ri, boys) for aux in path.aux
     ]
     half = [_context_workspace(ctx[1], w_half, memory_limit_bytes) for _ in 1:(path.kind === FIT_J || path.kind === FIT_K)]
-    return _hf_assemble(path, packed, direct, ctx, half, Hm, P, J, K, Fb, Ptot, Cs)
+    device = _fitted_device(backend, ctx, half, device_memory_limit_bytes)
+    return _hf_assemble(path, packed, direct, ctx, half, device, Hm, P, J, K, Fb, Ptot, Cs)
 end
 
-_hf_assemble(path::JKPath{T}, packed, direct::Vector{JKWorkspace{T, E}}, ctx::Vector{RIContext{T, R}}, half, H, P, J, K, F, Ptot, Cs) where {T, E, R} =
-    HFBuilder{T, E, R}(path, packed, direct, ctx, half, H, P, J, K, F, Ptot, Cs)
+_hf_assemble(path::JKPath{T}, packed, direct::Vector{JKWorkspace{T, E}}, ctx::Vector{RIContext{T, R}}, half, device, H, P, J, K, F, Ptot, Cs) where {T, E, R} =
+    HFBuilder{T, E, R}(path, packed, direct, ctx, half, device, H, P, J, K, F, Ptot, Cs)
+
+# The device of the fitted matrices of `ctx`: none without a backend or on an exact path. It is built last; when it throws, the pools
+# of `half` and `ctx` are closed before the error propagates.
+_fitted_device(::Nothing, ::Vector{RIContext{T, R}}, half, limit::Int) where {T, R} = DeviceTask{T}[]
+function _fitted_device(backend, ctx::Vector{RIContext{T, R}}, half, limit::Int) where {T, R}
+    isempty(ctx) && return DeviceTask{T}[]
+    try
+        return ri_device(backend, ctx[1]; device_memory_limit_bytes = limit)
+    catch err
+        for w in half
+            _close_after(w, err)
+        end
+        _close_after(ctx[1], err)
+        rethrow()
+    end
+end
 
 _packed_workspace(bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, boys::G) where {G} =
     PackedJKWorkspace(PackedERI(MDEngine(bs; boys); memory_limit_bytes, nworkers); nworkers, memory_limit_bytes)
@@ -309,6 +337,7 @@ function Base.close(b::HFBuilder)
     foreach(close, b.packed)
     foreach(close, b.direct)
     foreach(close, b.half)
+    foreach(close, b.device)
     foreach(close, b.ctx)
     return nothing
 end
@@ -322,6 +351,7 @@ function park!(b::HFBuilder)
     foreach(park!, b.packed)
     foreach(park!, b.direct)
     foreach(park!, b.half)
+    foreach(park!, b.device)
     foreach(park!, b.ctx)
     return nothing
 end
@@ -335,6 +365,7 @@ function unpark!(b::HFBuilder)
     foreach(unpark!, b.packed)
     foreach(unpark!, b.direct)
     foreach(unpark!, b.half)
+    foreach(unpark!, b.device)
     foreach(unpark!, b.ctx)
     return nothing
 end
@@ -625,7 +656,7 @@ end
 # J and K of one density on a density-fitted path.
 function _coulomb!(J::Matrix, b::HFBuilder, P::Matrix)
     if _fits_j(b.path)
-        ri_coulomb!(J, b.ctx[1], P)
+        isempty(b.device) ? ri_coulomb!(J, b.ctx[1], P) : ri_coulomb!(J, b.device[1], P)
     else
         ws = b.half[1]
         coulomb!(J, ws, ws.eng, P)
@@ -638,7 +669,8 @@ function _exchange!(K::Matrix, b::HFBuilder, P::Matrix, Cs::Matrix, C, occ, g::I
         nocc = _occupied_columns!(Cs, C, occ, g)
         # Only the occupied columns go to `ri_exchange!`, so its products are the same BLAS calls for every
         # buffer width: a BLAS column of a product can differ in the last bits with the width of the call.
-        ri_exchange!(K, b.ctx[1], view(Cs, :, 1:nocc))
+        occupied = view(Cs, :, 1:nocc)
+        isempty(b.device) ? ri_exchange!(K, b.ctx[1], occupied) : ri_exchange!(K, b.device[1], occupied)
     else
         ws = b.half[1]
         exchange!(K, ws, ws.eng, P)

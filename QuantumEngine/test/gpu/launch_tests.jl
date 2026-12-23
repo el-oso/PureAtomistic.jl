@@ -62,13 +62,13 @@ end
     end
 end
 
-@testitem "gpu: strict scan" tags = [:gpu] setup = [GPUBackend, LaunchProbe, Fixtures] begin
+@testitem "gpu: strict scan" tags = [:gpu] setup = [GPUBackend, LaunchProbe, Fixtures, FittedDevice] begin
     using KernelAbstractions: synchronize
     using QuantumEngine: build_basis
     using QuantumEngine.Basis: BasisSet
     using QuantumEngine.DFT: MolecularGrid, build_grid, grid_level_spec, xc_device
     using QuantumEngine.Errors: NotImplemented
-    using QuantumEngine.Integrals: DeviceTask, run_device!
+    using QuantumEngine.Integrals: DeviceTask, ri_device, run_device!
     using .LaunchProbe: LaunchProbe, Job, scale_item!, ALL
     using StrictMode, StrictModeTest
     ext = Base.get_extension(QuantumEngine, :QuantumEngineGPUExt)
@@ -88,21 +88,29 @@ end
         ext.Launch.device_aos(db, Φ, blocks, 1, points, 0)
         synchronize(backend)
     end
+    for S in precisions
+        fitted = only(ri_device(backend, context(hydrogen(), S; max_occupied = 1)))
+        coulomb(fitted, ones(S, 2, 2))
+        exchange(fitted, ones(S, 2, 1))
+        close(fitted)
+    end
     # Nothing fails, and each of the named functions was judged and passed.
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
     # What touches a device is judged for `:typestable` in its own module, the rest of the extension for both guarantees.
-    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos])
+    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
     @test passes(audit(LaunchProbe; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:device_work])
     host_side = audit(ext; sweep = true, guarantees = (:typestable, :noboxing), dispatch_suggest = false)
-    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!])
+    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!, :ri_device, :_ri_device_bytes, :_start_device])
     # The work per item is proven with host arrays.
     sigs = Any[(scale_item!, (Matrix{S}, Matrix{S}, S, Int, Int)) for S in (Float32, Float64)]
     append!(sigs, [(ext._shell_point!, Tuple(ext._ShellPoint{S}.parameters)) for S in (Float32, Float64)])
+    append!(sigs, [(ext._reorder_item!, (Array{S, 3}, Array{S, 3}, Int, Int, Int)) for S in (Float32, Float64)])
     @test iszero(StrictMode.nfailures(test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))))
     # The host arrays are built once per device, so they may allocate.
     host = Any[]
     for S in (Float32, Float64)
         push!(host, (ext._host_basis, (BasisSet{S},)), (ext._host_blocks, (MolecularGrid{S}, BasisSet{S}, Int)), (ext._powers, (S, Int32)))
+        push!(host, (ext._ri_device_bytes, (Type{S}, Int, Int, Int)))
     end
     @test iszero(StrictMode.nfailures(test_signatures(host; guarantees = (:typestable, :noboxing))))
     @test isempty(StrictMode.conversion_report(ext; from = Float32, to = Float64))

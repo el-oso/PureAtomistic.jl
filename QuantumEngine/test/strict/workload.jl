@@ -1791,7 +1791,7 @@ function workload_part_5(B, atom, d, gdir, io)
         # Density fitting: the metric with its default and an explicit Boys function, the
         # three-center integrals, the in-core and the direct context through the default and the
         # keyword calls with their J, K and `close`; the threaded direct and in-core contexts on two
-        # workers, when the process has two default threads; and the errors: the array type, the
+        # workers, when the process has two default threads; and the errors: the
         # worker and orbital counts, an orbital matrix too wide, a density of the wrong size, a
         # three-center workspace too small, and (Float32) a metric too ill-conditioned.
         orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
@@ -1803,7 +1803,7 @@ function workload_part_5(B, atom, d, gdir, io)
         Cocc = P[:, 1:3]
         ric = Integrals.RIContext(bs, aux)
         rid = Integrals.RIContext(
-            bs, aux; memory_limit_bytes = 0, max_occupied = 4, array_type = Array, boys = Integrals.boys!,
+            bs, aux; memory_limit_bytes = 0, max_occupied = 4, boys = Integrals.boys!,
             deriv_order = 0, nworkers = 1,
         )
         for ctx in (ric, rid)
@@ -1818,7 +1818,7 @@ function workload_part_5(B, atom, d, gdir, io)
             close(Integrals.RIContext(bs, aux; nworkers = 2))
         end
         for f in (
-                () -> Integrals.RIContext(bs, aux; array_type = BitArray), () -> Integrals.RIContext(bs, aux; nworkers = 0),
+                () -> Integrals.RIContext(bs, aux; nworkers = 0),
                 () -> Integrals.RIContext(bs, aux; max_occupied = -1), () -> Integrals.ri_exchange!(K, rid, P),
                 () -> Integrals.ri_coulomb!(J, ric, K2[1:2, 1:2]), () -> Integrals.ri_exchange!(K, ric, K2[1:2, 1:2]),
                 () -> Integrals.three_center!(zeros(T, np, aux.nao), Integrals.ERIWorkspace(1, T), eng, aux),

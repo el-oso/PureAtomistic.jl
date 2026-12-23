@@ -17,7 +17,7 @@ const SHARDS = [
             "gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_mgga_tests.jl", "gradients_nuclear_tests.jl",
             "gradients_one_electron_tests.jl", "gradients_result_tests.jl", "gradients_two_electron_tests.jl", "harness_tests.jl", "hermite_tests.jl", "integrals_field_contract_tests.jl", "integrals_jk_response_tests.jl", "integrals_potential_tests.jl", "integrals_perturbed_tests.jl", "integrals_second_contract_tests.jl",
             "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl", "inputs_tests.jl", "io_container_tests.jl", "io_runlog_tests.jl", "jk_tests.jl",
-            "jk_threads_tests.jl", "launch_tests.jl", "array_tests.jl", "aos_tests.jl", "json_scanner_tests.jl", "json_tests.jl", "juliac_tests.jl", "layers_tests.jl", "lenient_tests.jl", "live_tests.jl",
+            "jk_threads_tests.jl", "launch_tests.jl", "array_tests.jl", "fitted_tests.jl", "aos_tests.jl", "json_scanner_tests.jl", "json_tests.jl", "juliac_tests.jl", "layers_tests.jl", "lenient_tests.jl", "live_tests.jl",
             "logger_tests.jl", "mo_tests.jl", "molden_tests.jl", "mutation_finds_tests.jl", "one_electron_tests.jl", "oracle_boys_tests.jl", "oracle_lebedev_tests.jl",
             "packed_tests.jl", "pdb_tests.jl", "properties_tests.jl", "quality_tests.jl", "references_tests.jl", "response_input_tests.jl", "response_nto_tests.jl", "response_polarizability_tests.jl", "response_raman_tests.jl", "response_references.jl", "response_rpa_tests.jl", "response_spectra_tests.jl", "response_spinflip_tests.jl", "response_tda_tests.jl", "ri_tests.jl",
             "scf_checkpoint_tests.jl", "scf_davidson_tests.jl", "scf_diis_tests.jl", "scf_eigen_tests.jl", "scf_fallback_tests.jl", "scf_float32_tests.jl", "scf_fock_tests.jl",
@@ -56,7 +56,8 @@ const NIGHT_SHARDS = [
             "scf_float32_tests.jl", "scf_input_tests.jl", "scf_newton_tests.jl", "scf_options_tests.jl", "scf_response_tests.jl", "scf_roks_tests.jl", "scf_stabilize_tests.jl", "scf_threads_tests.jl",
             "second_derivatives_tests.jl", "solvation_cavity_tests.jl", "solvation_fock_tests.jl", "solvation_hessian_tests.jl", "solvation_oracle_tests.jl", "solvation_smd_tests.jl",
             "solvents_tests.jl", "special_tests.jl", "trim_tests.jl", "units_tests.jl", "vibrations_hessian_tests.jl", "vibrations_ir_tests.jl", "vibrations_probe_tests.jl", "vibrations_scf_tests.jl",
-            "vibrations_ts_input_tests.jl", "xyz_tests.jl"        ],
+            "vibrations_ts_input_tests.jl", "xyz_tests.jl",
+        ],
     ),
     (
         files = [
@@ -65,7 +66,7 @@ const NIGHT_SHARDS = [
             "correlation_factors_tests.jl", "correlation_input_tests.jl", "coverage_filter_tests.jl", "derivatives_tests.jl", "device_task_tests.jl", "dft_angular_tests.jl", "dft_aos_tests.jl",
             "dft_de2_tests.jl", "dft_density_tests.jl", "dft_ks_oracle_tests.jl", "dft_pruning_tests.jl", "dft_radial_tests.jl", "dft_uks_tests.jl", "dft_xc_potential_gradient_tests.jl",
             "dft_xc_second_tests.jl", "dict_tests.jl", "dispersion_data_tests.jl", "dynamics_link_tests.jl", "dynamics_oracle_tests.jl", "embedding_counterpoise_tests.jl", "eri_tests.jl",
-            "extension_tests.jl", "format_tests.jl", "geometry_constraints_tests.jl", "geometry_irc_tests.jl", "geometry_model_hessian_tests.jl", "geometry_oracle_tests.jl", "geometry_prfo_tests.jl",
+            "extension_tests.jl", "fitted_tests.jl", "format_tests.jl", "geometry_constraints_tests.jl", "geometry_irc_tests.jl", "geometry_model_hessian_tests.jl", "geometry_oracle_tests.jl", "geometry_prfo_tests.jl",
             "geometry_saddle_tests.jl", "gradients_evaluator_strict_tests.jl", "gradients_evaluator_strict_xc_tests.jl", "gradients_evaluator_tests.jl", "gradients_fd_tests.jl",
             "gradients_mgga_tests.jl", "gradients_nuclear_tests.jl", "gradients_one_electron_tests.jl", "harness_tests.jl", "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl",
             "inputs_tests.jl", "integrals_jk_response_tests.jl", "integrals_potential_tests.jl", "integrals_second_contract_tests.jl", "io_container_tests.jl", "jk_tests.jl", "json_tests.jl",
@@ -75,7 +76,8 @@ const NIGHT_SHARDS = [
             "scf_fock_tests.jl", "scf_orthogonal_tests.jl", "scf_population_tests.jl", "scf_restart_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl", "scf_rohf_tests.jl", "scf_sad_tests.jl",
             "scf_smearing_tests.jl", "scf_stability_tests.jl", "scf_uhf_tests.jl", "shards_tests.jl", "solvation_cpcm_tests.jl", "solvation_gradient_tests.jl", "solvation_input_tests.jl",
             "strict_tests.jl", "system_tests.jl", "vendored_tests.jl", "vibrations_analysis_tests.jl", "vibrations_input_tests.jl", "vibrations_thermo_tests.jl", "vibrations_types_tests.jl",
-            "yaml_tests.jl"        ],
+            "yaml_tests.jl",
+        ],
     ),
 ]
 

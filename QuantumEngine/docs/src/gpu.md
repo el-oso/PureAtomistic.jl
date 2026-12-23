@@ -1,9 +1,22 @@
 # Graphics processors
 
-`QuantumEngineGPUExt` is a package extension that Julia loads together with KernelAbstractions. It is meant to
-run the exchange-correlation term, the density-fitted Coulomb and exchange matrices and the density on point
-grids on a GPU. None of these is built: the extension checks the precision of the basis set and then throws
-`NotImplemented`.
+`QuantumEngineGPUExt` is a package extension that Julia loads together with KernelAbstractions. It
+forms the density-fitted Coulomb and exchange matrices on a GPU: `fock_builder(HartreeFock(RIJK(aux)), …; backend)` with a
+KernelAbstractions backend such as `ROCBackend()`, or [`Integrals.ri_device`](@ref QuantumEngine.Integrals.ri_device) for a
+fitting context. The exchange-correlation term and the density on point grids are not built: `xc_device` checks the
+precision of the basis set and then throws `NotImplemented`.
+
+## The fitted J and K
+
+The device holds the three-center tensor with every pair of functions, `nao² · naux` numbers, and for the exchange of `nocc`
+orbitals `2 nocc · nao · naux + naux²` more, besides a few matrices of the size of J. `device_memory_limit_bytes` (2 GiB unless given)
+bounds all of it, and the error names the bytes
+needed. The fitting context must be in core. The metric of the Coulomb fit is applied on the host. Exact matrices, the gradients
+and the response stay on the CPU.
+
+On the AMD GPU that the speed gate uses, in Float64 with 6-31G and `def2-universal-jkfit`, K takes 3.3 ms for benzene and 136 ms for
+tetraglycine, 4.7 and 4.2 times faster than four CPU threads. J takes 2.2 ms for tetraglycine, 6.2 times faster. For benzene the device
+is slower: J takes 0.32 ms against 0.19 ms on four CPU threads, a ratio of 0.58 and a loss of 0.14 ms per build.
 
 KernelAbstractions is a weak dependency. An installation of QuantumEngine without it holds no binary package
 ([Dependencies](@ref)), and nothing below concerns it.

@@ -12,11 +12,13 @@ extension, which are proven with host arrays.
 module Launch
 
 using KernelAbstractions: Backend, CPU, @Const, @index, @kernel, allocate, get_backend, supports_float64, synchronize
+using LinearAlgebra: mul!
 using QuantumEngine.Basis: BasisSet
 using QuantumEngine.DFT: MolecularGrid
+using QuantumEngine.Integrals: Integrals, DeviceTask, MDEngine, RIContext, _RI_COULOMB, _coulomb_fit!, _ri_device_host, _ri_orbitals, _unpack_column!, boys!
 using StrictMode: @strict_function, @strict_policy
 import ..QuantumEngineGPUExt: DeviceBasis, DeviceBlocks
-using ..QuantumEngineGPUExt: _HostBasis, _HostBlocks, _host_basis, _host_blocks, _shell_point!
+using ..QuantumEngineGPUExt: _HostBasis, _HostBlocks, _host_basis, _host_blocks, _reorder_item!, _shell_point!
 
 has_float64(backend::Backend) = supports_float64(backend)::Bool
 
@@ -49,6 +51,7 @@ function launch(kernel::K, backend::Backend, ndrange::Dims, args::Vararg{Any, N}
 end
 
 include("launch_aos.jl")
+include("launch_ri.jl")
 
 @strict_function guarantees = (:typestable,) signatures = [(CPU,)] has_float64
 @strict_function guarantees = (:typestable,) signatures = [(CPU, Matrix{Float64}), (CPU, Matrix{Float32}), (CPU, Vector{Int32})] upload

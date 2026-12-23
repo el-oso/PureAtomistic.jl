@@ -33,6 +33,8 @@ end
     Float64 in precisions || @test_throws "has no Float64; build the basis set in Float32" xc_device(backend, grid, bs)
     @test !ext._has_float64(SingleBackend())
     @test ext._has_float64(backend) == (Float64 in precisions)
+    # An error while a device is made keeps its type.
+    @test_throws DomainError ext._start_device(() -> throw(DomainError(1)), Float32)
     @test isnothing(ext._check_precision(SingleBackend(), false, Float32))
     @test isnothing(ext._check_precision(backend, true, Float64))
     sigs = [(ext._check_precision, (typeof(backend), Bool, Type{T})) for T in (Float32, Float64)]

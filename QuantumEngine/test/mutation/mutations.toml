@@ -441,9 +441,44 @@ expect = "ri: metric"
 [[mutation]]
 name = "ri-coulomb-invsqrt-metric"
 file = "src/integrals/ri.jl"
-find = 'ctx.t[k] *= ctx.inv_metric[k]'
-replace = 'ctx.t[k] *= sqrt(ctx.inv_metric[k])'
+find = 't[k] *= ctx.inv_metric[k]'
+replace = 't[k] *= sqrt(ctx.inv_metric[k])'
 expect = "ri: close to exact Coulomb"
+
+[[mutation]]
+name = "ri-coulomb-transposed-metric"
+file = "src/integrals/ri.jl"
+find = "mul!(t, transpose(ctx.metric_vectors), γ)"
+replace = "mul!(t, ctx.metric_vectors, γ)"
+expect = "ri: close to exact Coulomb"
+
+[[mutation]]
+name = "ri-device-one-triangle"
+file = "src/integrals/ri.jl"
+find = "Pd[ν, μ] = v"
+replace = "Pd[ν, μ] = zero(v)"
+expect = "ri: exchange against its formula"
+
+[[mutation]]
+name = "ri-device-orbital-count"
+file = "src/integrals/ri.jl"
+find = "_run_claimed!(d, _RI_COULOMB + nocc)"
+replace = "_run_claimed!(d, max(_RI_COULOMB + 1, _RI_COULOMB + nocc - 1))"
+expect = "ri: exchange against its formula"
+
+[[mutation]]
+name = "ri-device-filled-before-the-claim"
+file = "src/integrals/ri.jl"
+find = "    _claim!(d)\n    try\n        for ν in 1:nao, μ in ν:nao\n            v = T(_lower(P, μ, ν))\n            Pd[μ, ν] = v\n            Pd[ν, μ] = v\n        end\n"
+replace = "    for ν in 1:nao, μ in ν:nao\n        v = T(_lower(P, μ, ν))\n        Pd[μ, ν] = v\n        Pd[ν, μ] = v\n    end\n    _claim!(d)\n    try\n"
+expect = "ri: exchange against its formula"
+
+[[mutation]]
+name = "hf-builder-keeps-its-device"
+file = "src/scf/fock.jl"
+find = "    foreach(close, b.device)\n"
+replace = ""
+expect = "ri: errors"
 
 # The MO transforms.
 

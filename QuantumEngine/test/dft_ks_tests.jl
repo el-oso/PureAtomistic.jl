@@ -282,28 +282,88 @@ end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
-@testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck] begin
+@testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck, RIRef] begin
     using QuantumEngine: build_basis
-    using QuantumEngine.SCF: KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RestrictedReference, fock_builder, fock!, exact_exchange
-    using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using QuantumEngine.SCF: SCF, HartreeFock, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, DirectJK, RIJ, RIJK, RIK, RestrictedReference, fock_builder, fock!
+    using QuantumEngine.Integrals: Integrals, MDEngine, JKWorkspace, RIContext, boys!, overlap, core_hamiltonian, coulomb!, exchange!, ri_coulomb!, ri_exchange!
+    using LinearAlgebra: Symmetric, eigen
     using StrictMode, StrictModeTest
     StrictMode.assert_enabled()
-    SCFm = QuantumEngine.SCF
     mol = Fixtures.water()
-    bs = build_basis(mol, "sto-3g")
+    bs, aux = build_basis(mol, "sto-3g"), build_basis(mol, "def2-universal-jkfit")
     S, H = overlap(bs), core_hamiltonian(bs, mol)
-    M = Matrix{Float64}
+    M, V = Matrix{Float64}, Vector{Float64}
     T1, T2 = Tuple{M}, NTuple{2, M}
     m = KohnShamWord(2, PackedJK())
-    b = fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-    B = typeof(b)
-    sigs = Any[
-        (fock!, (T1, B, T1, T1, Tuple{Vector{Float64}})), (fock!, (T2, B, T2, T2, NTuple{2, Vector{Float64}})),
-        (Core.kwcall, (NamedTuple{(:nworkers, :memory_limit_bytes), Tuple{Int, Int}}, typeof(fock_builder), typeof(m), RestrictedReference, typeof(bs), typeof(mol), M, M)),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    @test all(f -> f.status === :pass, test_signatures(sigs[1:2]; guarantees = (:noalloc,)))
+    builder(method; nworkers = 1, kw...) = fock_builder(method, RestrictedReference(), bs, mol, S, H; nworkers, memory_limit_bytes = 10^8, kw...)
+    b, h = builder(m), builder(HartreeFock(PackedJK()))
+    KS, HF, X = typeof(b), typeof(h), typeof(b.xc)
+    @test typeof(b.hf) === HF
+    whole = Any[(fock!, (T, B, T, T, NTuple{N, V})) for B in (KS, HF) for (N, T) in ((1, T1), (2, T2))]
+    built = (Core.kwcall, (NamedTuple{(:nworkers, :memory_limit_bytes), Tuple{Int, Int}}, typeof(fock_builder), typeof(m), RestrictedReference, typeof(bs), typeof(mol), M, M))
+    @test all(f -> f.status === :pass, test_signatures([whole; built]; guarantees = (:typestable, :noboxing)))
     close(b)
+    close(h)
+
+    # `:noalloc` in three parts. A builder may hold a device, and the wait for one runs Julia's event loop, whose callbacks may
+    # allocate, so AllocCheck cannot prove a function that has the branch to it. It proves every other `!` function that these call,
+    # and the scan and the counted bytes below judge the functions with the branch.
+    branch = (:fock!, :_fock!, :_two_electron!, :_fitted_two_electron!, :_coulomb!, :_exchange!)
+    E = MDEngine{Float64, typeof(boys!)}
+    proven = Any[
+        (SCF._xc!, (X, T2, Val{1})), (SCF._xc!, (X, T2, Val{2})), (SCF._xc!, (Nothing, T2, Val{1})), (SCF._xc!, (Nothing, T2, Val{2})),
+        (SCF._add_xc!, (M, X, Int)), (SCF._add_xc!, (M, Nothing, Int)), (SCF._mirror_lower!, (M,)),
+        (SCF._exact_jk!, (HF, T1, T1, T1, Bool)), (SCF._exact_jk!, (HF, T2, T2, T2, Bool)),
+        (SCF._density_sum!, (HF, Val{1})), (SCF._density_sum!, (HF, Val{2})), (SCF._occupied_columns!, (M, M, V, Int)),
+        (ri_coulomb!, (M, RIContext{Float64, E}, M)), (ri_exchange!, (M, RIContext{Float64, E}, typeof(view(zeros(1, 1), :, 1:1)))),
+        (coulomb!, (M, JKWorkspace{Float64, E}, E, M)), (exchange!, (M, JKWorkspace{Float64, E}, E, M)),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(proven; guarantees = (:noalloc,)))
+    # The two lists are the `!` functions that the source of those with the branch calls.
+    named(ex) = ex isa Expr && ex.head === :call && ex.args[1] isa Symbol ? ex.args[1] : nothing
+    function calls!(found, ex)
+        ex isa Expr || return found
+        name = named(ex)
+        name in (nothing, :!) || endswith(string(name), "!") && push!(found, name)
+        foreach(a -> calls!(found, a), ex.args)
+        return found
+    end
+    signature(ex) = ex isa Expr && ex.head in (:where, :(::)) ? signature(ex.args[1]) : ex
+    called = Set{Symbol}()
+    for file in ("fock.jl", "kohn_sham.jl"), ex in Meta.parseall(read(joinpath(pkgdir(QuantumEngine), "src", "scf", file), String)).args
+        ex isa Expr && ex.head === :macrocall && (ex = last(ex.args))
+        ex isa Expr && ex.head === :function && named(signature(ex.args[1])) in branch && calls!(called, ex.args[2])
+    end
+    @test setdiff(called, branch) == Set(nameof(first(s)) for s in proven)
+
+    C = eigen(Symmetric(H), Symmetric(S)).vectors
+    P = 2 .* C[:, 1:5] * C[:, 1:5]'
+    full = [k <= 5 ? 2.0 : 0.0 for k in axes(C, 2)]
+    one = ((zero(P),), (P,), (C,), (full,))
+    two = ((zero(P), zero(P)), (P ./ 2, P ./ 2), (C, C), (full ./ 2, full ./ 2))
+    bytes(f!::G, F, b, P, C, occ) where {G} = minimum(_ -> (@allocated f!(F, b, P, C, occ)), 1:5)
+    counted(f!, b) = (f!(one[1], b, one[2:4]...); [bytes(f!, x[1], b, x[2:4]...) for x in (one, two)])
+    for method in (HartreeFock.((PackedJK(), DirectJK(), RIJ(aux), RIJK(aux), RIK(aux)))..., m, KohnShamWord(2, RIJK(aux))), nworkers in (1, 2)
+        b = builder(method; nworkers)
+        @test counted(fock!, b) == [0, 0]
+        close(b)
+    end
+    # With a device task on the host, the bytes are those of its work.
+    d = builder(HartreeFock(RIJK(aux)); backend = HostBackend())
+    counted(fock!, d)
+    job, host = HostDevice(d.ctx[1]), only(d.device).channel.host
+    work(phase) = (Integrals.device_work(job, host, phase); minimum(_ -> (@allocated Integrals.device_work(job, host, phase)), 1:5))
+    J, K = work(Integrals._RI_COULOMB), work(Integrals._RI_COULOMB + 5)
+    @test counted(fock!, d) == [J + K, J + 2 * K]
+
+    # One allocation in the caller's own body is seen.
+    leaky_fock!(F, b, P, C, occ) = fock!(F, b, map(copy, P), C, occ)
+    @test all(>(0), counted(leaky_fock!, d) .- [J + K, J + 2 * K])
+    close(d)
+
+    findings = audit(SCF; sweep = true, guarantees = (:typestable, :noboxing, :noalloc), only = Regex("^(" * join(branch, "|") * ")\$"), dispatch_suggest = false)
+    @test all(f -> f.status === :pass, findings)
+    @test Set(branch) ⊆ Set(Symbol(f.func) for f in findings if f.guarantee === :noalloc)
 end
 
 # A word number past the end of the registry is refused with the same message by every lookup.

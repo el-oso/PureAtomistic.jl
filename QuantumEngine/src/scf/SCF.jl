@@ -56,7 +56,7 @@ using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, Packed
     dipole, hermite_E!, hermite_index, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
-using ..Integrals: JKResponseWorkspace, jk_response!, ri_exchange_density!
+using ..Integrals: JKResponseWorkspace, jk_response!, ri_exchange_density!, DeviceTask, ri_device
 
 include("options.jl")
 include("results.jl")

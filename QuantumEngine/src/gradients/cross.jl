@@ -176,16 +176,6 @@ function _fitted_cross!(
     return G
 end
 
-# d = V⁺ γ with `t` as scratch.
-function _coulomb_fit!(d::Vector{T}, t::Vector{T}, ctx::RIContext{T}, γ::Vector{T}) where {T}
-    mul!(t, transpose(ctx.metric_vectors), γ)
-    for k in eachindex(t, ctx.inv_metric)
-        t[k] *= ctx.inv_metric[k]
-    end
-    mul!(d, ctx.metric_vectors, t)
-    return d
-end
-
 """
     _add_packed_weight!(Γ, M, w) -> Γ
 

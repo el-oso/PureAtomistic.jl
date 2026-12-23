@@ -65,13 +65,24 @@ end
     @test_throws "integrals: the device is in use" run_device!(e, 1)
     @test_throws "integrals: the device is in use" close(e)
     Integrals._release!(e)
+    # A parked device refuses work until it is released, and closes from that state.
+    Integrals.park!(e)
+    @test_throws "integrals: this DeviceTask is parked; call unpark! on it first" run_device!(e, 1)
+    Integrals.unpark!(e)
+    run_device!(e, 8)
+    @test only(e.channel.host[1]) == 8
+    Integrals.park!(e)
     close(e)
     close(e)
+    Integrals.unpark!(e)
+    @test_throws "integrals: this DeviceTask is closed" run_device!(e, 1)
     @test Integrals._HELD_THREADS[] == held && Integrals._LIVE_GATES[] == gates
 end
 
 @testitem "device task: StrictMode" tags = [:checks] setup = [DeviceProbe] begin
-    using QuantumEngine.Integrals: Integrals, DeviceTask, device_work, run_device!
+    using QuantumEngine.Integrals: Integrals, DeviceTask, JKWorkspace, MDEngine, RIContext, boys!, device_work, park!, ri_coulomb!, ri_device, ri_exchange!,
+        run_device!, unpark!
+    using QuantumEngine.SCF: HFBuilder, _coulomb!, _exchange!, _fitted_device
     using .DeviceProbe: DeviceProbe, Scale, Slow, direct!, posted!, posted_bytes
     using StrictMode, StrictModeTest
     host = [ones(8, 8), zeros(8, 8)]
@@ -82,12 +93,26 @@ end
     status(f) = unique(x.status for x in findings if Symbol(x.func) === f)
     @test status(:direct!) == [:fail]
     @test status(:posted!) == [:pass]
-    sigs = [
+    sigs = Any[
         (posted!, (DeviceTask{Float64}, Int)), (run_device!, (DeviceTask{Float64}, Int)), (run_device!, (DeviceTask{Float32}, Int)),
         (device_work, (Scale, Vector{Matrix{Float64}}, Int)),
         (DeviceTask{Float64}, (Scale, Vector{Matrix{Float64}})), (DeviceTask{Float32}, (Scale, Vector{Matrix{Float32}})),
-        (close, (DeviceTask{Float64},)), (Integrals._device_loop, (Integrals._DeviceChannel{Float64}, Scale)),
+        (Integrals._device_loop, (Integrals._DeviceChannel{Float64}, Scale)),
     ]
+    for T in (Float64, Float32)
+        D, M, V = DeviceTask{T}, Matrix{T}, Vector{T}
+        E = MDEngine{T, typeof(boys!)}
+        R, B = RIContext{T, E}, HFBuilder{T, E, E}
+        occupied = typeof(view(zeros(T, 1, 1), :, 1:1))
+        append!(
+            sigs, [
+                (close, (D,)), (park!, (D,)), (unpark!, (D,)), (ri_coulomb!, (M, D, M)), (ri_exchange!, (M, D, occupied)),
+                (ri_coulomb!, (M, R, M)), (ri_exchange!, (M, R, occupied)), (Integrals._coulomb_fit!, (V, V, R, V)),
+                (ri_device, (Nothing, R)), (Integrals._ri_device_host, (Type{T}, Int, Int)), (_fitted_device, (Nothing, Vector{R}, Vector{JKWorkspace{T, E}}, Int)),
+                (close, (B,)), (park!, (B,)), (unpark!, (B,)), (_coulomb!, (M, B, M)), (_exchange!, (M, B, M, M, M, V, Int)),
+            ]
+        )
+    end
     @test iszero(StrictMode.nfailures(test_signatures(sigs; guarantees = (:typestable, :noboxing))))
     # AllocCheck does not prove `run_device!`: the callbacks of the event loop may allocate. The bytes are counted
     # instead, over every thread, so those of the work are the whole count.

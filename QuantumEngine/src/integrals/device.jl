@@ -78,16 +78,24 @@ end
 
 Let the task of `d` run [`device_work`](@ref) for `phase`, which is positive, and wait until it returns. An error of the
 work is thrown here with its own type; it ends the task, and every later call is an `ArgumentError`. A second call while
-one runs is an `ArgumentError` too. The call itself allocates nothing; events of Julia's event loop that become due
+one runs is an `ArgumentError` too, and so is a call between `park!(d)` and `unpark!(d)`. The call itself allocates nothing; events of Julia's event loop that become due
 while it waits may run on the calling thread, and their callbacks may allocate. No gate is locked while they run, and
 `run_chunks!` runs a chunk with none locked either, so a callback cannot wait for a lock that the caller holds here; a
 caller with a lock of its own must release it first.
 """
 function run_device!(d::DeviceTask, phase::Int)
     phase > 0 || throw(ArgumentError(@msg("integrals: a device phase must be positive, got $phase")))
-    _acquire!(d)
-    state = @atomic d.state
-    state == _POOL_OPEN || (_release!(d); _throw_device_not_open(state))
+    _claim!(d)
+    try
+        _run_claimed!(d, phase)
+    finally
+        _release!(d)
+    end
+    return nothing
+end
+
+# The work of `phase`. The caller has claimed `d` with `_claim!` and releases it, so that it may fill `host` before and read it after.
+function _run_claimed!(d::DeviceTask, phase::Int)
     channel = d.channel
     channel.phase[] = phase
     n = (@atomic channel.request.value) + 1
@@ -101,11 +109,9 @@ function run_device!(d::DeviceTask, phase::Int)
     catch
         # An interrupt or an error of a callback: the work still uses `host`, so the call ends only after it.
         _os_await_count(channel.done, n)
-        _release!(d)
         rethrow()
     end
     (@atomic channel.done.value) == n || _throw_device_failure(d)
-    _release!(d)
     return nothing
 end
 
@@ -115,18 +121,26 @@ function _acquire!(d::DeviceTask)
     return nothing
 end
 
+# Acquires `d` for work, which a closed, parked or failed device refuses.
+function _claim!(d::DeviceTask)
+    _acquire!(d)
+    state = @atomic d.state
+    state == _POOL_OPEN || (_release!(d); _throw_device_not_open(state))
+    return nothing
+end
+
 _release!(d::DeviceTask) = (@atomic d.busy = false; nothing)
 
 @noinline function _throw_device_not_open(state::Int)
     state == _POOL_CLOSED && throw(ArgumentError("integrals: this DeviceTask is closed; construct a new one"))
+    state == _POOL_PARKED && throw(ArgumentError("integrals: this DeviceTask is parked; call unpark! on it first"))
     throw(ArgumentError("integrals: this DeviceTask failed and its task stopped; construct a new one"))
 end
 
-# Ends the task of `d`, which is acquired and whose work threw, and throws that error.
+# Ends the task of `d`, which is claimed and whose work threw, and throws that error.
 @noinline function _throw_device_failure(d::DeviceTask)
     @atomic d.state = _POOL_FAILED
     _stop_device(d.channel, d.task)
-    _release!(d)
     throw(last(current_exceptions(d.task)).exception)
 end
 
@@ -145,14 +159,41 @@ end
 
 # A finalizer must not wait for another task, which stopping does, so it hands the stop to a new task.
 function _stop_when_unreachable(d::DeviceTask)
-    (@atomic d.state) == _POOL_OPEN && Threads.@spawn _stopping_pool() _stop_device(d.channel, d.task)
+    _pool_is_live(@atomic d.state) && Threads.@spawn _stopping_pool() _stop_device(d.channel, d.task)
+    return nothing
+end
+
+"""
+    park!(d::DeviceTask) -> nothing
+    unpark!(d::DeviceTask) -> nothing
+
+Refuse and allow [`run_device!`](@ref) on `d`, as `park!` and `unpark!` of `ChunkWorkers` do for a loop. The task waits in
+the OS between two requests in either state, and keeps its thread and the arrays on the device until `close(d)`.
+"""
+function park!(d::DeviceTask)
+    _acquire!(d)
+    try
+        (@atomic d.state) == _POOL_OPEN && (@atomic d.state = _POOL_PARKED)
+    finally
+        _release!(d)
+    end
+    return nothing
+end
+
+function unpark!(d::DeviceTask)
+    _acquire!(d)
+    try
+        (@atomic d.state) == _POOL_PARKED && (@atomic d.state = _POOL_OPEN)
+    finally
+        _release!(d)
+    end
     return nothing
 end
 
 function Base.close(d::DeviceTask)
     _acquire!(d)
     try
-        (@atomic d.state) == _POOL_OPEN && _stop_device(d.channel, d.task)
+        _pool_is_live(@atomic d.state) && _stop_device(d.channel, d.task)
         @atomic d.state = _POOL_CLOSED
     finally
         _release!(d)

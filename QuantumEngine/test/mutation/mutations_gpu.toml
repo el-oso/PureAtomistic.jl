@@ -4,6 +4,8 @@
 "ext/QuantumEngineGPUExt/arrays.jl" = ["gpu/extension_tests.jl"]
 "ext/QuantumEngineGPUExt/aos.jl" = ["gpu/aos_tests.jl"]
 "ext/QuantumEngineGPUExt/launch_aos.jl" = ["gpu/aos_tests.jl"]
+"ext/QuantumEngineGPUExt/ri.jl" = ["gpu/fitted_tests.jl"]
+"ext/QuantumEngineGPUExt/launch_ri.jl" = ["gpu/fitted_tests.jl"]
 
 [[mutation]]
 name = "gpu-precision-check-wrong-type"
@@ -53,3 +55,31 @@ file = "ext/QuantumEngineGPUExt/launch_aos.jl"
 find = "s = shell[s0 + is]"
 replace = "s = shell[is]"
 expect = "gpu: orbitals"
+
+[[mutation]]
+name = "gpu-ri-permutation-order"
+file = "ext/QuantumEngineGPUExt/ri.jl"
+find = "W[i, A, μ] = Z[i, μ, A]"
+replace = "W[i, A, μ] = Z[i + (A - 1) * size(Z, 1) + (μ - 1) * size(Z, 1) * size(Z, 3)]"
+expect = "gpu: fitted J and K"
+
+[[mutation]]
+name = "gpu-ri-coulomb-without-metric"
+file = "ext/QuantumEngineGPUExt/launch_ri.jl"
+find = "copyto!(dev.d, dev.d_host)"
+replace = "copyto!(dev.d, dev.γ_host)"
+expect = "gpu: fitted J and K"
+
+[[mutation]]
+name = "gpu-ri-exchange-without-metric"
+file = "ext/QuantumEngineGPUExt/launch_ri.jl"
+find = "mul!(front(dev.Z, (nocc * nao, naux)), front(dev.X, (nocc * nao, naux)), dev.Vinvhalf)"
+replace = "copyto!(front(dev.Z, (nocc * nao, naux)), front(dev.X, (nocc * nao, naux)))"
+expect = "gpu: fitted J and K"
+
+[[mutation]]
+name = "gpu-ri-bytes-one-half-tensor"
+file = "ext/QuantumEngineGPUExt/ri.jl"
+find = "2 * nao * nocc * naux"
+replace = "nao * nocc * naux"
+expect = "gpu: fitted refusals"

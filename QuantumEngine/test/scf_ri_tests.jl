@@ -324,7 +324,8 @@ end
     @test abs(c - 0.0334621631) <= 1.0e-6
 end
 
-@testitem "ri: errors" setup = [Fixtures, RISCF, FockRef, Throws] begin
+@testitem "ri: errors" setup = [Fixtures, RISCF, FockRef, Throws, RIRef] begin
+    using QuantumEngine.Integrals: Integrals, park!, unpark!
     using QuantumEngine.SCF: HartreeFock, JKPath, FIT_JK, RIJK, RIK, RIJ, RestrictedReference, UnrestrictedReference, fock_builder, fock!
     using QuantumEngine: NumericalError
     using LinearAlgebra: Symmetric, eigen
@@ -346,6 +347,26 @@ end
         @test isempty(bad_shared)
         @test_throws "scf: fock! needs F and P of size 13 × 13" fock!((F[:, 1:12],), b, (P,), (C,), (occ,))
         close(b)
+    end
+    # With a backend the fitted matrices come from its device, whose claims and thread the builder ends with its own.
+    held = Integrals._HELD_THREADS[]
+    for path in (RIJ(aux), RIJK(aux), RIK(aux))
+        m = HartreeFock(path)
+        b, d = fock_builder(m, RestrictedReference(), bs, mol, S, H; kw...), fock_builder(m, RestrictedReference(), bs, mol, S, H; backend = HostBackend(), kw...)
+        G = zeros(n, n)
+        fock!((F,), b, (P,), (C,), (occ,))
+        fock!((G,), d, (P,), (C,), (occ,))
+        @test isapprox(F, G; rtol = 1.0e-13)
+        @test only(d.device).channel.phase[] > 0
+        park!(d)
+        @test_throws "integrals: this DeviceTask is parked" fock!((G,), d, (P,), (C,), (occ,))
+        unpark!(d)
+        fock!((G,), d, (P,), (C,), (occ,))
+        @test isapprox(F, G; rtol = 1.0e-13)
+        close(b)
+        close(d)
+        @test_throws "no room on the device" fock_builder(m, RestrictedReference(), bs, mol, S, H; backend = HostBackend(), device_memory_limit_bytes = 1, nworkers = 2, memory_limit_bytes = 10^8)
+        @test Integrals._HELD_THREADS[] == held
     end
     for path in (RIJK(aux), RIK(aux))
         m = HartreeFock(path)
