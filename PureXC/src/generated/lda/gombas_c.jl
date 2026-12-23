@@ -18,7 +18,7 @@ end
         @inline(
             function (_u1)
                 local y = fast_invcbrt(_u1)
-                local _v2 = _u1 * (a1 / (1 + a2 * y) + b1 * fast_log1p(b2 * fast_cbrt(_u1)))
+                local _v2 = _u1 * (fast_div(a1, 1 + a2 * y) + b1 * fast_log1p(b2 * fast_cbrt(_u1)))
                 return _v2
             end
         ), _n
@@ -33,7 +33,7 @@ end
         @inline(
             function (_u1)
                 local y = fast_invcbrt(_u1)
-                local _v2 = _u1 * (a1 / (1 + a2 * y) + b1 * fast_log1p(b2 * fast_cbrt(_u1)))
+                local _v2 = _u1 * (fast_div(a1, 1 + a2 * y) + b1 * fast_log1p(b2 * fast_cbrt(_u1)))
                 return _v2
             end
         ), _n

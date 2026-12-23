@@ -37,10 +37,10 @@ end
     _v3 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = _u1 / _math_rpow(1 + _q1 * _u1, Val(4), Val(5))
+                local _v2 = fast_div(_u1, _math_rpow(1 + _q1 * _u1, Val(4), Val(5)))
                 local u1 = _c1 * _u1
                 local u0 = c + u1
-                local F0 = 1 + u0 / _math_rpow(1 + _q2 * u0, Val(4), Val(5))
+                local F0 = 1 + fast_div(u0, _math_rpow(1 + _q2 * u0, Val(4), Val(5)))
                 local F1 = 1 + _c1 * _v2
                 return (_v2, F0 - F1)
             end
@@ -49,11 +49,11 @@ end
     _v4 = _v3[1]
     _v5 = _v3[2]
     F1 = 1 + _c1 * _v4
-    _ar_ = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)) / (1 + _q3 * _u1_)
+    _ar_ = fast_div((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)), 1 + _q3 * _u1_)
     f = _math_through(
         @inline(
             function (_u6)
-                local f = (1 - _c2 * _u6^2)^3 / (1 + _c3 * _u6^3 + _q4 * _u6^6)
+                local f = fast_div((1 - _c2 * _u6^2)^3, 1 + _c3 * _u6^3 + _q4 * _u6^6)
                 return f
             end
         ), _ar_

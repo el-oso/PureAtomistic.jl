@@ -26,13 +26,13 @@ end
                 local y = _c1 * _y_
                 local um = _math_min(_c2 * _u1, _r1_9)
                 local _v2 = _math_max(y, _r1_3)
-                local _v3 = (1 - _v2^2) * (fast_log((1 + _v2) / _math_max(_math_abs(1 - _v2), tiny)) / _v2)
+                local _v3 = (1 - _v2^2) * fast_div(fast_log(fast_div(1 + _v2, _math_max(_math_abs(1 - _v2), tiny))), _v2)
                 local e = _math_select(_math_lt(y, _r1_3), um * _math_poly(um, (_r1_3, _r1_15, _r1_35, _r1_63, _r1_99, _r1_143, _r1_195, _r1_255, _r1_323, _r1_399, _r1_483, _r1_575, _r1_675, _r1_783, _r1_899, _r1_1023, _r1_1155, _r1_1295, _r1_1443, _r1_1599, _r1_1763, _r1_1935)), _r1_2 * (1 - _r1_2 * _v3))
-                local up = _math_min(_c4 / _u1, _r1_9)
+                local up = _math_min(fast_div(_c4, _u1), _r1_9)
                 local _v4 = _math_min(y, 3)
-                local _v5 = (1 - _v4^2) * (fast_log((1 + _v4) / _math_max(_math_abs(1 - _v4), tiny)) / _v4)
+                local _v5 = (1 - _v4^2) * fast_div(fast_log(fast_div(1 + _v4, _math_max(_math_abs(1 - _v4), tiny))), _v4)
                 local f = _math_select(_math_lt(3, y), up * _math_poly(up, (_r1_3, _r1_15, _r1_35, _r1_63, _r1_99, _r1_143, _r1_195, _r1_255, _r1_323, _r1_399, _r1_483, _r1_575, _r1_675, _r1_783, _r1_899, _r1_1023, _r1_1155, _r1_1295, _r1_1443, _r1_1599, _r1_1763, _r1_1935)), _r1_2 * (1 + _r1_2 * _v5))
-                return e / f
+                return fast_div(e, f)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

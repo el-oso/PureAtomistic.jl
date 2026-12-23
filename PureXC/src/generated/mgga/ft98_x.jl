@@ -31,7 +31,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local f1_s = fast_sqrt(1 + a1 * _u1) / _math_rpow(1 + b1 * _u1, Val(3), Val(4))
+                local f1_s = fast_div(fast_sqrt(1 + a1 * _u1), _math_rpow(1 + b1 * _u1, Val(3), Val(4)))
                 return (f1_s * _u1, _u1^2)
             end
         ), xi_s
@@ -40,7 +40,7 @@ end
     _v4 = _v2[2]
     _v5 = lapl_s * _math_rpow(n_s, Val(-5), Val(3))
     _v6 = xi_s - _v5
-    q1_s = (_v6 / (1 + xi_s))^2
+    q1_s = fast_div(_v6, 1 + xi_s)^2
     _v8 = _math_through(
         @inline(
             function (_u7)
@@ -51,8 +51,8 @@ end
     )
     q2_s = _v8[1]
     _v9 = _v8[2]
-    f2_s = (1 + a2 * q1_s) * (1 + q2_s) / _v9
-    F_s = fast_sqrt((1 + a * _v3 + b * (f2_s * _v6^2)) / (1 + _q2 * xi_s))
+    f2_s = fast_div((1 + a2 * q1_s) * (1 + q2_s), _v9)
+    F_s = fast_sqrt(fast_div(1 + a * _v3 + b * (f2_s * _v6^2), 1 + _q2 * xi_s))
     return (; energy = _c2 * (_math_rpow(n_s, Val(4), Val(3)) * F_s))
 end
 

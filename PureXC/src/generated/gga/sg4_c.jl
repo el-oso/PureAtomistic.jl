@@ -47,19 +47,19 @@ end
     _v7 = _v6[1]
     _v8 = _v6[2]
     _v9 = _v6[3]
-    _v10 = _sigma * _v3 / _v7
+    _v10 = fast_div(_sigma * _v3, _v7)
     beta = _q1 - _q2 * (fast_sqrt(_v10) * _v4)
     _v11 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _v12 = _v11 / _v8
-    _A_ = beta / _math_expm1(_c2 * _v12)
+    _v12 = fast_div(_v11, _v8)
+    _A_ = fast_div(beta, _math_expm1(_c2 * _v12))
     _w_ = _A_ * _v10
     w = _c3 * _w_
     _lp_ = _math_rpow(_v10, Val(3), Val(2)) * _v9
     lp = _q3 * _lp_
     _v13 = _math_exp(lp)
     _v14 = 1 + w + _c4 * _w_^2
-    _whole_ = _v8 * _math_log1p(_math_expm1(_c5 * _v12) / _v14)
-    _H_ = _v8 * _math_log1p(_c3 * ((beta * _v10) * (1 + w) / _v14))
+    _whole_ = _v8 * _math_log1p(fast_div(_math_expm1(_c5 * _v12), _v14))
+    _H_ = _v8 * _math_log1p(_c3 * fast_div((beta * _v10) * (1 + w), _v14))
     _v15 = _math_select(_math_lt(1, w), _c6 * (_v13 * _whole_) - _math_expm1(lp) * _v11, _v11 + _c6 * (_v13 * _H_))
     return _n * _v15
 end
@@ -77,13 +77,13 @@ end
     _v5 = _sigma * _v3
     beta = _q1 - _q4 * (fast_sqrt(_v5) * _v4)
     _v6 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _A_ = beta / _math_expm1(_c7 * _v6)
+    _A_ = fast_div(beta, _math_expm1(_c7 * _v6))
     _w_ = _A_ * _v5
     w = _c8 * _w_
     _v7 = 1 + w + _c9 * _w_^2
-    _whole_ = _math_log1p(_math_expm1(_c10 * _v6) / _v7)
+    _whole_ = _math_log1p(fast_div(_math_expm1(_c10 * _v6), _v7))
     whole = gamma * _whole_
-    _H_ = _math_log1p(_c8 * ((beta * _v5) * (1 + w) / _v7))
+    _H_ = _math_log1p(_c8 * fast_div((beta * _v5) * (1 + w), _v7))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, w), whole, _v6 + H)
 end

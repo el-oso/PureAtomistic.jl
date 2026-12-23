@@ -26,7 +26,7 @@ end
         @inline(
             function (_u1)
                 local v = _c1 * _u1
-                local F = _math_poly(v, num) / _math_poly(v, den)
+                local F = fast_div(_math_poly(v, num), _math_poly(v, den))
                 return F
             end
         ), _v_

@@ -31,11 +31,11 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local _v2 = 1 + _c1 * _u1 - _q1 * (_u1 * _math_exp(_q2 * _u1) / (1 + _q1 * _u1))
+                local _v2 = 1 + _c1 * _u1 - _q1 * fast_div(_u1 * _math_exp(_q2 * _u1), 1 + _q1 * _u1)
                 local _v_ = _u1^2
                 local v = _q3 * _v_
                 local _v3 = _math_expm1(_q4 * _v_)
-                local ratio = _math_select(_math_lt(v, vc), _math_poly(v, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800)), -_v3 / _math_max(v, vc))
+                local ratio = _math_select(_math_lt(v, vc), _math_poly(v, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800)), -fast_div(_v3, _math_max(v, vc)))
                 local F = _v2 + _q5 * (_u1 * ratio) + _v3
                 return F
             end

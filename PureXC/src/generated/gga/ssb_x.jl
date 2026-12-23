@@ -48,13 +48,13 @@ end
     _v4 = _math_through(
         @inline(
             function (_u3)
-                local pbe_part_s = A + _q1 * (_u3 / (1 + _q2 * _u3))
-                local _switch_part_s_ = _u3 / (1 + _q3 * _u3^2)
+                local pbe_part_s = A + _q1 * fast_div(_u3, 1 + _q2 * _u3)
+                local _switch_part_s_ = fast_div(_u3, 1 + _q3 * _u3^2)
                 return pbe_part_s - _q4 * _switch_part_s_
             end
         ), _v2
     )
-    _kt_part_s_ = _v2 * _v1 / (delta + _v1)
+    _kt_part_s_ = fast_div(_v2 * _v1, delta + _v1)
     return (; energy = _c1 * (_v1 * (_v4 - _q5 * _kt_part_s_)))
 end
 

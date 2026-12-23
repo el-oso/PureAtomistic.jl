@@ -27,7 +27,7 @@ end
     n_s = _s.n
     sigma_s = _s.sigma
     _v2 = _math_through(@inline((_u1) -> _component_value(_c.pbe_x, _c1 * _u1)), sigma_s * _math_rpow(n_s, Val(-8), Val(3)))
-    _inv_s_ = n_s / (_math_rpow(n_s, Val(4), Val(3)) * _v2)
+    _inv_s_ = fast_div(n_s, _math_rpow(n_s, Val(4), Val(3)) * _v2)
     inv_s = _c2 * _inv_s_
     return (; energy = nothing, inv = inv_s)
 end
@@ -41,14 +41,14 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _bab_ = inv(_u1)
-                return (_bab_, _q1 * inv(_u1^4) + _q2 * inv(_u1^3) + _q3 * inv(_u1^2))
+                local _bab_ = fast_inv(_u1)
+                return (_bab_, _q1 * fast_inv(_u1^4) + _q2 * fast_inv(_u1^3) + _q3 * fast_inv(_u1^2))
             end
         ), inv_a + inv_b
     )
     _bab_ = _v2[1]
     _v3 = _v2[2]
-    return -(n_a * n_b) * (a2 + _q4 * _bab_) / _v3
+    return -fast_div((n_a * n_b) * (a2 + _q4 * _bab_), _v3)
 end
 
 @inline function _math_total(_f::MathGGA{:op_pbe_c}, _p::_MathRestricted, _a, _b)
@@ -61,14 +61,14 @@ end
         @inline(
             function (_u1)
                 local _v2 = _u1 + _u1
-                local _bab_ = inv(_v2)
-                return (_bab_, _q1 * inv(_v2^4) + _q2 * inv(_v2^3) + _q3 * inv(_v2^2))
+                local _bab_ = fast_inv(_v2)
+                return (_bab_, _q1 * fast_inv(_v2^4) + _q2 * fast_inv(_v2^3) + _q3 * fast_inv(_v2^2))
             end
         ), inv_a
     )
     _bab_ = _v3[1]
     _v4 = _v3[2]
-    return _rm1_4 * (n^2 * (a2 + _q4 * _bab_) / _v4)
+    return _rm1_4 * fast_div(n^2 * (a2 + _q4 * _bab_), _v4)
 end
 
 _math_shape(::MathGGA{:op_pbe_c}) = _ChannelsAndTotal()

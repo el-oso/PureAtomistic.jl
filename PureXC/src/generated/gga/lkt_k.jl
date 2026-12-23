@@ -32,7 +32,7 @@ end
             function (_u1)
                 local as2 = _q1 * _u1
                 local _v2 = fast_sqrt(_u1)
-                local sech = _math_select(_math_lt(as2, _r1_4), inv(_math_poly(as2, (1, _r1_2, _r1_24, _r1_720, _r1_40320, _r1_3628800, _r1_479001600, _c1))), 2 * (_math_exp(_q2 * _v2) / (1 + _math_exp(_q3 * _v2))))
+                local sech = _math_select(_math_lt(as2, _r1_4), fast_inv(_math_poly(as2, (1, _r1_2, _r1_24, _r1_720, _r1_40320, _r1_3628800, _r1_479001600, _c1))), 2 * fast_div(_math_exp(_q2 * _v2), 1 + _math_exp(_q3 * _v2)))
                 local F = sech + _c2 * _u1
                 return F
             end

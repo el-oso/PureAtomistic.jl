@@ -35,7 +35,7 @@ end
         @inline(
             function (_u1)
                 local y = _q1 * _u1
-                return _math_poly(_q1 * (_u1 / (1 + y)), ca) + _math_poly(-_math_expm1(_q2 * _u1), cb)
+                return _math_poly(_q1 * fast_div(_u1, 1 + y), ca) + _math_poly(-_math_expm1(_q2 * _u1), cb)
             end
         ), _y_
     )

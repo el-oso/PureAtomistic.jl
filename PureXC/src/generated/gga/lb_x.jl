@@ -34,10 +34,10 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
-                local _near_s_ = _u1 / (1 + _q1 * (_u1 * _b88_h(_u1)))
+                local _near_s_ = fast_div(_u1, 1 + _q1 * (_u1 * _b88_h(_u1)))
                 local near_s = beta * _near_s_
                 local _v3 = _math_max(_v2, x_far)
-                local _far_s_ = _v3 / fast_log(2 * _v3)
+                local _far_s_ = fast_div(_v3, fast_log(2 * _v3))
                 local far_s = _r1_3 * _far_s_
                 local corr_s = _math_select(_math_lt(_v2, x_far), near_s, far_s)
                 return corr_s

@@ -28,7 +28,7 @@ end
             function (_u1)
                 local v2 = _c1 * _u1
                 local root2 = fast_sqrt(_math_max(v2, 1))
-                local sinc = _math_select(_math_lt(v2, 1), _math_poly(_math_min(v2, 1), (1, _rm1_6, _r1_120, _rm1_5040, _r1_362880, _rm1_39916800, _c2, _c3, _c4, _c5, _c6)), sin(root2) / root2)
+                local sinc = _math_select(_math_lt(v2, 1), _math_poly(_math_min(v2, 1), (1, _rm1_6, _r1_120, _rm1_5040, _r1_362880, _rm1_39916800, _c2, _c3, _c4, _c5, _c6)), fast_div(sin(root2), root2))
                 return sinc^2
             end
         ), _v2_

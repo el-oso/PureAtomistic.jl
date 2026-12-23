@@ -38,10 +38,10 @@ end
     tau = _p.tau
     tau_a = _p.a.tau
     tau_b = _p.b.tau
-    _v1 = sigma_a / n_a
-    _v2 = sigma_b / n_b
-    zt = (_r1_8 * _v1 + _r1_8 * _v2) / tau
-    _v3 = _q1 * (_r1_64 * ((_v1 / tau_a)^2 * pbe_c_a) + _r1_64 * ((_v2 / tau_b)^2 * pbe_c_b))
+    _v1 = fast_div(sigma_a, n_a)
+    _v2 = fast_div(sigma_b, n_b)
+    zt = fast_div(_r1_8 * _v1 + _r1_8 * _v2, tau)
+    _v3 = _q1 * (_r1_64 * (fast_div(_v1, tau_a)^2 * pbe_c_a) + _r1_64 * (fast_div(_v2, tau_b)^2 * pbe_c_b))
     return (n * _component_per_particle(_c.pbe_c, _p)) * (1 + c * zt^2) + _v3
 end
 
@@ -54,10 +54,10 @@ end
     pbe_c_a = _a.pbe_c
     sigma = _p.sigma
     tau = _p.tau
-    _v1 = sigma / n
+    _v1 = fast_div(sigma, n)
     _v2 = _r1_16 * _v1
-    zt = (_v2 + _v2) / tau
-    _v3 = _r1_64 * ((_v1 / tau)^2 * pbe_c_a)
+    zt = fast_div(_v2 + _v2, tau)
+    _v3 = _r1_64 * (fast_div(_v1, tau)^2 * pbe_c_a)
     return (n * _component_per_particle(_c.pbe_c, _p)) * (1 + c * zt^2) - _q2 * (_v3 + _v3)
 end
 

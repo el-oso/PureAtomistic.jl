@@ -28,7 +28,7 @@ end
             function (_u1)
                 local _R = _math_type(_u1)
                 local u = _q1 * _u1
-                local _v2 = _math_integral(@inline((v) -> (1 - _q2 * (v / _u1)) * expint_e1x(v^2)), convert(_R, 0), u)
+                local _v2 = _math_integral(@inline((v) -> (1 - _q2 * fast_div(v, _u1)) * expint_e1x(v^2)), convert(_R, 0), u)
                 return _u1 * _v2
             end
         ), _n_s

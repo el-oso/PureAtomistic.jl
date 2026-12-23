@@ -28,10 +28,10 @@ end
     sigma = _p.sigma
     tau = _p.tau
     zeta = _p.z.zeta
-    _v1 = sigma / n
+    _v1 = fast_div(sigma, n)
     _iso_ = (tau - _r1_8 * _v1) * _math_rpow(n, Val(-5), Val(3))
-    _fiso_ = _iso_ / (1 + _q1 * _iso_)
-    return n * (_component_per_particle(_c.lda_c_pw_mod, _p) * (1 - _q2 * ((_fiso_ * _v1 / tau) * zeta^2)))
+    _fiso_ = fast_div(_iso_, 1 + _q1 * _iso_)
+    return n * (_component_per_particle(_c.lda_c_pw_mod, _p) * (1 - _q2 * (fast_div(_fiso_ * _v1, tau) * zeta^2)))
 end
 
 @inline function _math_total(_f::MathMGGA{:ccalda_c}, _p::_MathRestricted, _a, _b)

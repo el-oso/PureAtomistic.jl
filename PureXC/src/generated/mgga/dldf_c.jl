@@ -32,14 +32,14 @@ end
     _v7 = _math_through(
         @inline(
             function (_u6)
-                local _wss_s_ = _u6 / (1 + gamma_ss * _u6)
+                local _wss_s_ = fast_div(_u6, 1 + gamma_ss * _u6)
                 local wss_s = gamma_ss * _wss_s_
                 return _math_poly(wss_s, css)
             end
         ), sigma_s * _v4
     )
     _v9 = _math_through(@inline((_u8) -> _math_expm1(_q1 * _u8^2)), tau_s * _v5)
-    _hole_s_ = (1 - _r1_8 * (sigma_s / n_s / tau_s)) * _v9
+    _hole_s_ = (1 - _r1_8 * fast_div(fast_div(sigma_s, n_s), tau_s)) * _v9
     _Epar_s_ = (_component_channel_of(_s, _v3) * _v7) * _hole_s_
     Epar_s = -_Epar_s_
     return (; energy = nothing, Epar = Epar_s, _same_lda_c_pw_mod = _v3)
@@ -60,7 +60,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _wos_ = _u1 / (1 + gamma_os * _u1)
+                local _wos_ = fast_div(_u1, 1 + gamma_os * _u1)
                 local wos = gamma_os * _wos_
                 return _math_poly(wos, copp)
             end
@@ -84,7 +84,7 @@ end
             function (_u1)
                 local _v2 = _c1 * _u1
                 local x2 = _v2 + _v2
-                local _wos_ = x2 / (1 + gamma_os * x2)
+                local _wos_ = fast_div(x2, 1 + gamma_os * x2)
                 local wos = gamma_os * _wos_
                 return _math_poly(wos, copp)
             end

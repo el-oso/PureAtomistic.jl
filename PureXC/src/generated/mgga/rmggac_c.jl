@@ -18,7 +18,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _e0lda_ = inv(1 + _c1 * _math_rpow(_u1, Val(-1), Val(6)) + _c2 * fast_invcbrt(_u1))
+                local _e0lda_ = fast_inv(1 + _c1 * _math_rpow(_u1, Val(-1), Val(6)) + _c2 * fast_invcbrt(_u1))
                 local w0 = _math_expm1(_e0lda_)
                 return (_math_rpow(_u1, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0, _math_rpow(_u1, Val(-5), Val(3)), _math_rpow(_u1, Val(-7), Val(3)))
             end
@@ -64,14 +64,14 @@ end
     _v14 = _v13[2]
     _v15 = _v13[3]
     e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v4), e0lda + H0) * Gc
-    _al_ = (tau - _r1_8 * (sigma / n)) * _v5
+    _al_ = (tau - _r1_8 * fast_div(sigma, n)) * _v5
     al = _c7 * _al_
-    _g_ = _al_ / (gamma1 + al + _c9 * _v7)
+    _g_ = fast_div(_al_, gamma1 + al + _c9 * _v7)
     _f2_ = _math_through(
         @inline(
             function (_u16)
                 local _v17 = _u16^3
-                local _f2_ = _v17 / (1 + _c10 * _v17 + _c11 * _u16^6)
+                local _f2_ = fast_div(_v17, 1 + _c10 * _v17 + _c11 * _u16^6)
                 return _f2_
             end
         ), _g_
@@ -83,11 +83,11 @@ end
     _v20 = _math_through(
         @inline(
             function (_u19)
-                local _A_ = inv(_math_expm1(_c12 * _u19))
+                local _A_ = fast_inv(_math_expm1(_c12 * _u19))
                 local w1 = _math_expm1(_c13 * _u19)
                 return (_A_, _math_expm1(_c14 * _u19), w1)
             end
-        ), _v18 / _v14
+        ), fast_div(_v18, _v14)
     )
     _A_ = _v20[1]
     _v21 = _v20[2]
@@ -100,7 +100,7 @@ end
                 local _omt_ = _math_expm1(_v23)
                 return (gt, _omt_)
             end
-        ), _A_ * (sigma * _v6 / _v15)
+        ), _A_ * fast_div(sigma * _v6, _v15)
     )
     gt = _v24[1]
     _omt_ = _v24[2]
@@ -126,7 +126,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _e0lda_ = inv(1 + _c1 * _math_rpow(_u1, Val(-1), Val(6)) + _c2 * fast_invcbrt(_u1))
+                local _e0lda_ = fast_inv(1 + _c1 * _math_rpow(_u1, Val(-1), Val(6)) + _c2 * fast_invcbrt(_u1))
                 local w0 = _math_expm1(_e0lda_)
                 return (_math_rpow(_u1, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0, _math_rpow(_u1, Val(-5), Val(3)), _math_rpow(_u1, Val(-7), Val(3)))
             end
@@ -155,14 +155,14 @@ end
     _H0_ = fast_log1p(-w0 * _om0_)
     H0 = b1c * _H0_
     e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v4), e0lda + H0)
-    _al_ = (tau - _r1_8 * (sigma / n)) * _v5
+    _al_ = (tau - _r1_8 * fast_div(sigma, n)) * _v5
     al = _c7 * _al_
-    _g_ = _al_ / (gamma1 + al + _c9 * _v7)
+    _g_ = fast_div(_al_, gamma1 + al + _c9 * _v7)
     _f2_ = _math_through(
         @inline(
             function (_u11)
                 local _v12 = _u11^3
-                local _f2_ = _v12 / (1 + _c10 * _v12 + _c11 * _u11^6)
+                local _f2_ = fast_div(_v12, 1 + _c10 * _v12 + _c11 * _u11^6)
                 return _f2_
             end
         ), _g_
@@ -171,7 +171,7 @@ end
     _v15 = _math_through(
         @inline(
             function (_u14)
-                local _A_ = inv(_math_expm1(_c18 * _u14))
+                local _A_ = fast_inv(_math_expm1(_c18 * _u14))
                 local w1 = _math_expm1(_c19 * _u14)
                 return (_A_, _math_expm1(_c20 * _u14), w1)
             end

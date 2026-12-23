@@ -29,12 +29,12 @@ end
             function (_u1)
                 local _v2 = _c1 * _u1
                 local lo = _math_min(_v2, 1)
-                local Flo = r0 - _c3 * (lo * (c0 + c1 * lo) / (1 + _q1 * lo))
+                local Flo = r0 - _c3 * fast_div(lo * (c0 + c1 * lo), 1 + _q1 * lo)
                 local hi = _math_max(_v2, 1)
-                local Fhi = 1 + _q2 * ((1 - hi) / (1 + hi))
+                local Fhi = 1 + _q2 * fast_div(1 - hi, 1 + hi)
                 return _math_select(_math_lt(_v2, 1), Flo, Fhi)
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
     return (; energy = _c4 * (_math_rpow(_n_s, Val(4), Val(3)) * _v3))
 end
@@ -47,9 +47,9 @@ end
         @inline(
             function (_u1)
                 local lo = _math_min(_u1, 1)
-                local Flo = r0 - _c3 * (lo * (c0 + c1 * lo) / (1 + _q1 * lo))
+                local Flo = r0 - _c3 * fast_div(lo * (c0 + c1 * lo), 1 + _q1 * lo)
                 local hi = _math_max(_u1, 1)
-                local Fhi = 1 + _q2 * ((1 - hi) / (1 + hi))
+                local Fhi = 1 + _q2 * fast_div(1 - hi, 1 + hi)
                 return _math_select(_math_lt(_u1, 1), Flo, Fhi)
             end
         ), alpha

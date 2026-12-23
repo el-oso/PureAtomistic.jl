@@ -27,7 +27,7 @@ end
     _v2 = _math_through(@inline((_u1) -> (_component_same(_c.lda_c_pw, _u1), _math_rpow(_u1, Val(-8), Val(3)))), n_s)
     _v3 = _v2[1]
     _v4 = _v2[2]
-    _v6 = _math_through(@inline((_u5) -> _math_poly(g_par * (_u5 / (1 + g_par * _u5)), c_par)), sigma_s * _v4)
+    _v6 = _math_through(@inline((_u5) -> _math_poly(g_par * fast_div(_u5, 1 + g_par * _u5), c_par)), sigma_s * _v4)
     epar_s = _component_channel_of(_s, _v3) * _v6
     return (; energy = nothing, epar = epar_s, _same_lda_c_pw = _v3)
 end
@@ -45,7 +45,7 @@ end
     sigma_b = _p.b.sigma
     eopp = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_b)
     _xav2_ = sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))
-    _v2 = _math_through(@inline((_u1) -> _math_poly(_q1 * (_u1 / (1 + _q1 * _u1)), c_opp)), _xav2_)
+    _v2 = _math_through(@inline((_u1) -> _math_poly(_q1 * fast_div(_u1, 1 + _q1 * _u1), c_opp)), _xav2_)
     return epar_a + epar_b + eopp * _v2
 end
 
@@ -64,7 +64,7 @@ end
             function (_u1)
                 local _v2 = _c1 * _u1
                 local _xav2_ = _v2 + _v2
-                return _math_poly(_q1 * (_xav2_ / (1 + _q1 * _xav2_)), c_opp)
+                return _math_poly(_q1 * fast_div(_xav2_, 1 + _q1 * _xav2_), c_opp)
             end
         ), sigma * _math_rpow(n, Val(-8), Val(3))
     )

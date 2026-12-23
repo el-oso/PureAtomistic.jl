@@ -25,7 +25,7 @@ end
     (; _q1, _q2) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    _v2 = _math_through(@inline((_u1) -> _u1 / (1 + _q1 * (_u1 * _b88_h(_u1)))), _sigma_s * _math_rpow(_n_s, Val(-3), Val(1)))
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1, 1 + _q1 * (_u1 * _b88_h(_u1)))), _sigma_s * _math_rpow(_n_s, Val(-3), Val(1)))
     F = 1 + _q2 * _v2
     return (; energy = _c1 * (_math_rpow(_n_s, Val(3), Val(2)) * F))
 end

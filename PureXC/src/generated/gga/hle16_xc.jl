@@ -33,8 +33,8 @@ end
     _v7 = _math_through(
         @inline(
             function (_u6)
-                local Fx_s = _math_poly(gx * (_u6 / (1 + gx * _u6)), cx)
-                return (Fx_s, _math_poly(gss * (_u6 / (1 + gss * _u6)), css))
+                local Fx_s = _math_poly(gx * fast_div(_u6, 1 + gx * _u6), cx)
+                return (Fx_s, _math_poly(gss * fast_div(_u6, 1 + gss * _u6), css))
             end
         ), sigma_s * _v4
     )
@@ -57,7 +57,7 @@ end
     sigma_b = _p.b.sigma
     eos = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_b)
     _xav2_ = sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))
-    _v2 = _math_through(@inline((_u1) -> _math_poly(_q1 * (_u1 / (1 + _q1 * _u1)), cop)), _xav2_)
+    _v2 = _math_through(@inline((_u1) -> _math_poly(_q1 * fast_div(_u1, 1 + _q1 * _u1), cop)), _xav2_)
     return ess_a + ess_b + eos * _v2
 end
 
@@ -76,7 +76,7 @@ end
             function (_u1)
                 local _v2 = _c2 * _u1
                 local _xav2_ = _v2 + _v2
-                return _math_poly(_q1 * (_xav2_ / (1 + _q1 * _xav2_)), cop)
+                return _math_poly(_q1 * fast_div(_xav2_, 1 + _q1 * _xav2_), cop)
             end
         ), sigma * _math_rpow(n, Val(-8), Val(3))
     )

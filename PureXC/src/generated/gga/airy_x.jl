@@ -25,9 +25,9 @@ end
             function (_u1)
                 local _v2 = _c1 * fast_sqrt(_u1)
                 local _v3 = _math_pow(_v2, a2)
-                local _Fgrad_ = _v3 / _math_pow(1 + a3 * _v3, a4)
+                local _Fgrad_ = fast_div(_v3, _math_pow(1 + a3 * _v3, a4))
                 local Fgrad = a1 * _Fgrad_
-                local Fslow = (1 - a5 * _math_pow(_v2, a6) + a7 * _math_pow(_v2, a8)) / (1 + a9 * _math_pow(_v2, a10))
+                local Fslow = fast_div(1 - a5 * _math_pow(_v2, a6) + a7 * _math_pow(_v2, a8), 1 + a9 * _math_pow(_v2, a10))
                 return Fgrad + Fslow
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

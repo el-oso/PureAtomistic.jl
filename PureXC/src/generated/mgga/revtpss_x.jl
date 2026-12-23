@@ -38,14 +38,14 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _p_ = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    _v1 = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+    _v1 = (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     dz = _c1 * _p_ + _c2 * _v1
-    _z_ = _p_ / dz
+    _z_ = fast_div(_p_, dz)
     _v4 = _math_through(
         @inline(
             function (_u2)
                 local _v3 = _u2^2
-                return (_u2^3 / (1 + _c3 * _v3)^2, _v3)
+                return (fast_div(_u2^3, (1 + _c3 * _v3)^2), _v3)
             end
         ), _z_
     )
@@ -55,7 +55,7 @@ end
         @inline(
             function (_u7)
                 local _v8 = -1 + _c4 * _u7
-                return _v8 / fast_sqrt(1 + _q1 * (_u7 * _v8))
+                return fast_div(_v8, fast_sqrt(1 + _q1 * (_u7 * _v8)))
             end
         ), _v1
     )
@@ -64,8 +64,8 @@ end
     _rt_ = _z_ * _v11
     x2 = _c6 * ((_r10_81 + _q2 * _v5) * _p_) + _r146_2025 * q^2 - _c7 * (q * _rt_)
     x4 = _q3 * _p_^2 + _q4 * _v6 + _q5 * _p_^3
-    x = (x2 + x4) / (1 + _q6 * _p_)^2
-    return (; energy = _c8 * (_math_rpow(_n_s, Val(4), Val(3)) * (_q7 - kappa / (1 + _q8 * x))))
+    x = fast_div(x2 + x4, (1 + _q6 * _p_)^2)
+    return (; energy = _c8 * (_math_rpow(_n_s, Val(4), Val(3)) * (_q7 - fast_div(kappa, 1 + _q8 * x))))
 end
 
 @inline function _math_value(_f::MathMGGA{:revtpss_x}, _s2, alpha)
@@ -73,12 +73,12 @@ end
     (; _c9, _r10_81, _r146_2025, _r2_3, _r9_20) = _math_constants(Val(:revtpss_x), _R)
     (; _q10, _q11, _q12, _q13, _q7, _q8, _q9, b, kappa) = _f.params
     dz = 5 * _s2 + 3 * alpha
-    _z_ = _s2 / dz
+    _z_ = fast_div(_s2, dz)
     _v3 = _math_through(
         @inline(
             function (_u1)
                 local _v2 = _u1^2
-                return (_u1^3 / (1 + 25 * _v2)^2, _v2)
+                return (fast_div(_u1^3, (1 + 25 * _v2)^2), _v2)
             end
         ), _z_
     )
@@ -88,7 +88,7 @@ end
         @inline(
             function (_u6)
                 local _v7 = -1 + _u6
-                return _v7 / fast_sqrt(1 + b * (_u6 * _v7))
+                return fast_div(_v7, fast_sqrt(1 + b * (_u6 * _v7)))
             end
         ), alpha
     )
@@ -97,8 +97,8 @@ end
     _rt_ = _z_ * _v10
     x2 = (_r10_81 + _q9 * _v4) * _s2 + _r146_2025 * q^2 - _c9 * (q * _rt_)
     x4 = _q10 * _s2^2 + _q11 * _v5 + _q12 * _s2^3
-    x = (x2 + x4) / (1 + _q13 * _s2)^2
-    return _q7 - kappa / (1 + _q8 * x)
+    x = fast_div(x2 + x4, (1 + _q13 * _s2)^2)
+    return _q7 - fast_div(kappa, 1 + _q8 * x)
 end
 
 _math_shape(::MathMGGA{:revtpss_x}) = _ChannelSum()

@@ -38,7 +38,7 @@ end
                     @inline(
                         function (v)
                             local _v2 = _u1 * v^2
-                            return -fast_log(v) / (1 + _q1 * (_v2 * _b88_h(_v2)))
+                            return -fast_div(fast_log(v), 1 + _q1 * (_v2 * _b88_h(_v2)))
                         end
                     ), convert(_R, 0), convert(_R, 1)
                 )

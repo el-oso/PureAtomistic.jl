@@ -29,7 +29,7 @@ end
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
                 local _v3 = fast_log1p(_c1 * _v2)
-                return _v2 * _v3 / (1 + c * _v3)
+                return fast_div(_v2 * _v3, 1 + c * _v3)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

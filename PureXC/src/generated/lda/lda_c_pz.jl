@@ -49,8 +49,8 @@ end
                 local _v4 = fast_log(_v3)
                 local _v5 = _v2 * _v4
                 local _v6 = _math_rpow(_u1, Val(-1), Val(6))
-                local e0 = _math_select(_math_lt(_v3, 1), B0 + A0 * _v4 + _q1 * _v5 + _q2 * _v2, gamma0 / (1 + _q3 * _v6 + _q4 * _v2))
-                local e1 = _math_select(_math_lt(_v3, 1), B1 + A1 * _v4 + _q5 * _v5 + _q6 * _v2, gamma1 / (1 + _q7 * _v6 + _q8 * _v2))
+                local e0 = _math_select(_math_lt(_v3, 1), B0 + A0 * _v4 + _q1 * _v5 + _q2 * _v2, fast_div(gamma0, 1 + _q3 * _v6 + _q4 * _v2))
+                local e1 = _math_select(_math_lt(_v3, 1), B1 + A1 * _v4 + _q5 * _v5 + _q6 * _v2, fast_div(gamma1, 1 + _q7 * _v6 + _q8 * _v2))
                 return (e0, e1 - e0)
             end
         ), _n
@@ -81,7 +81,7 @@ end
                 local _v2 = fast_invcbrt(_u1)
                 local _v3 = _c1 * _v2
                 local _v4 = fast_log(_v3)
-                local e0 = _math_select(_math_lt(_v3, 1), B0 + A0 * _v4 + _q1 * (_v2 * _v4) + _q2 * _v2, gamma0 / (1 + _q3 * _math_rpow(_u1, Val(-1), Val(6)) + _q4 * _v2))
+                local e0 = _math_select(_math_lt(_v3, 1), B0 + A0 * _v4 + _q1 * (_v2 * _v4) + _q2 * _v2, fast_div(gamma0, 1 + _q3 * _math_rpow(_u1, Val(-1), Val(6)) + _q4 * _v2))
                 return _u1 * e0
             end
         ), _n

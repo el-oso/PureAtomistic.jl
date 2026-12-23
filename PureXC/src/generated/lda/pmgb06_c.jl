@@ -67,9 +67,9 @@ end
     _v18 = _v10[12]
     _v19 = _v10[13]
     _v20 = _v10[14]
-    _v21 = _b0_ / _ph2_^2
-    _y_ = _v11 / _ph2_
-    _Q_ = _math_log1p(_q2 * (_v21 * (_c13 + _q3 * _y_) / (1 + _q4 * _y_ + _q5 * _v21)))
+    _v21 = fast_div(_b0_, _ph2_^2)
+    _y_ = fast_div(_v11, _ph2_)
+    _Q_ = _math_log1p(_q2 * fast_div(_v21 * (_c13 + _q3 * _y_), 1 + _q4 * _y_ + _q5 * _v21))
     _v22 = _up * _um
     _C3_ = (_v22 * _gap_) * _n
     _wu_ = fast_cbrt(_upf)
@@ -83,7 +83,7 @@ end
     _wd_ = fast_cbrt(_umf)
     wd = _c14 * _wd_
     _v26 = _c17 * _v2 + _c18 * (_b0_ * _wd_) + _v24
-    _v27 = _c19 * (_upf^3 * (wu + _v23) / _v25) + _c19 * (_umf^3 * (wd + _v23) / _v26)
+    _v27 = _c19 * fast_div(_upf^3 * (wu + _v23), _v25) + _c19 * fast_div(_umf^3 * (wd + _v23), _v26)
     _curv_ = _v14 * _v27
     curv = _c20 * _curv_
     _C5_ = (curv + _v22 * D3) * _n
@@ -91,9 +91,9 @@ end
     _hole0_ = _v16 + _c1 * _v17 + zeta^2
     _C2_ = (_v22 * _hole0_) * _n
     _v28 = _c23 * _b0_
-    _dropu_ = _math_rpow(_upf, Val(8), Val(3)) * (_c24 * _wu_ + _v28) / _v25
+    _dropu_ = fast_div(_math_rpow(_upf, Val(8), Val(3)) * (_c24 * _wu_ + _v28), _v25)
     dropu = _c25 * _dropu_
-    _dropd_ = _math_rpow(_umf, Val(8), Val(3)) * (_c24 * _wd_ + _v28) / _v26
+    _dropd_ = fast_div(_math_rpow(_umf, Val(8), Val(3)) * (_c24 * _wd_ + _v28), _v26)
     dropd = _c25 * _dropd_
     _C4_ = (_v22 * D2 - _c26 * ((dropu + dropd) * _v18)) * _n
     _v29 = _component_per_particle(_c.lda_c_pw_mod, _p)
@@ -104,7 +104,7 @@ end
 end
 @inline function _pmgb06_c_polarized_part3(_v13, _v29, _c32, _ph2_, _Q_, _q6, A1, _q7, A2, _q8, _A3_, _q9, A4, _q10, _v20)
     _A5_ = _v13 * _v29
-    _v30 = (-_c32 * (_ph2_^3 * _Q_) + _q6 * A1 + _q7 * A2 - _q8 * _A3_ + _q9 * A4 + _q10 * _A5_) / _v20
+    _v30 = fast_div(-_c32 * (_ph2_^3 * _Q_) + _q6 * A1 + _q7 * A2 - _q8 * _A3_ + _q9 * A4 + _q10 * _A5_, _v20)
     return _v30
 end
 @inline function _math_total(_f::MathLDA{:pmgb06_c}, _p::MathPoint, _a, _b)
@@ -135,7 +135,7 @@ end
             function (_u1)
                 local _b0_ = fast_invcbrt(_u1)
                 local _y_ = _math_rpow(_u1, Val(-1), Val(6))
-                local _Q_ = _math_log1p(_q11 * (_b0_ * (_c13 + _q12 * _y_) / (1 + _q13 * _y_ + _q14 * _b0_)))
+                local _Q_ = _math_log1p(_q11 * fast_div(_b0_ * (_c13 + _q12 * _y_), 1 + _q13 * _y_ + _q14 * _b0_))
                 local _v2 = _math_rpow(_u1, Val(-2), Val(1))
                 local _v3 = _c1 * _b0_
                 local _v4 = _math_poly(_v3, (1, _c2, g2, g3, g4))
@@ -146,7 +146,7 @@ end
                 local _v7 = _math_rpow(_u1, Val(2), Val(3))
                 local _v8 = _math_rpow(_u1, Val(-2), Val(3))
                 local _v9 = _c17 + _c18 * _b0_ + _c16 * _v8
-                local _v10 = _c19 * ((_c14 - _c33 * _b0_) / _v9)
+                local _v10 = _c19 * fast_div(_c14 - _c33 * _b0_, _v9)
                 local _curv_ = _v7 * (_v10 + _v10)
                 local curv = _c20 * _curv_
                 local _v11 = fast_cbrt(_u1)
@@ -156,7 +156,7 @@ end
                 local _hole0_ = _v4 * _math_expm1(_v5) + _c1 * (_b0_ * _math_poly(_v3, (_c2, g2, g3, g4)))
                 local _C2_ = _hole0_ * _u1
                 local D2 = (u2 - _c11 * _v11) * _math_exp(_c12 * _b0_)
-                local _dropu_ = (_c24 + _c23 * _b0_) / _v9
+                local _dropu_ = fast_div(_c24 + _c23 * _b0_, _v9)
                 local dropu = _c25 * _dropu_
                 local _C4_ = (D2 - _c26 * ((dropu + dropu) * _v11)) * _u1
                 local _A3_ = _v6 * _C3_
@@ -179,7 +179,7 @@ end
     A2 = -_c27 * _v13 - _c28 * _v14 + _c29 * (_v15 * _v20)
     A4 = -_c30 * _v16 + _c31 * (_v17 * _v20)
     _A5_ = _v18 * _v20
-    return _n * ((Q + _q6 * A1 + _q7 * A2 - _q8 * _A3_ + _q9 * A4 + _q10 * _A5_) / _v19)
+    return _n * fast_div(Q + _q6 * A1 + _q7 * A2 - _q8 * _A3_ + _q9 * A4 + _q10 * _A5_, _v19)
 end
 
 _math_shape(::MathLDA{:pmgb06_c}) = _JointTotal()

@@ -41,9 +41,9 @@ end
         @inline(
             function (_u3)
                 local _v4 = fast_sqrt(_u3)
-                return _u3 * ((m_t + _c1 * _v4) / (m_t + _q1 * _v4))
+                return _u3 * fast_div(m_t + _c1 * _v4, m_t + _q1 * _v4)
             end
-        ), _sigma * _math_rpow(_n, Val(-7), Val(3)) / _v2
+        ), fast_div(_sigma * _math_rpow(_n, Val(-7), Val(3)), _v2)
     )
     return _n * _component_value(_c.pbe_c, _c2 * fast_invcbrt(_n), _z, _c3 * _v5)
 end
@@ -60,7 +60,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
-                return _u1 * ((m_t + _c4 * _v2) / (m_t + _q2 * _v2))
+                return _u1 * fast_div(m_t + _c4 * _v2, m_t + _q2 * _v2)
             end
         ), _sigma * _math_rpow(_n, Val(-7), Val(3))
     )

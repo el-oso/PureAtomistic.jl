@@ -47,12 +47,12 @@ end
     )
     _v4 = _v3[1]
     _v5 = _v3[2]
-    _y_ = _v4 * (_sigma * _math_rpow(_n, Val(-7), Val(3)) / _v5) / _v1
+    _y_ = fast_div(_v4 * fast_div(_sigma * _math_rpow(_n, Val(-7), Val(3)), _v5), _v1)
     _v7 = _math_through(
         @inline(
             function (_u6)
                 local y = _q1 * _u6
-                return _math_poly(_q1 * (_u6 / (1 + y)), ca) + _math_poly(-_math_expm1(_q2 * _u6), cb)
+                return _math_poly(_q1 * fast_div(_u6, 1 + y), ca) + _math_poly(-_math_expm1(_q2 * _u6), cb)
             end
         ), _y_
     )
@@ -65,12 +65,12 @@ end
     _n = _p.n
     _sigma = _p.sigma
     _v1 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _y_ = _sigma * _math_rpow(_n, Val(-7), Val(3)) / _v1
+    _y_ = fast_div(_sigma * _math_rpow(_n, Val(-7), Val(3)), _v1)
     _v3 = _math_through(
         @inline(
             function (_u2)
                 local y = _q3 * _u2
-                return _math_poly(_q3 * (_u2 / (1 + y)), ca) + _math_poly(-_math_expm1(_q4 * _u2), cb)
+                return _math_poly(_q3 * fast_div(_u2, 1 + y), ca) + _math_poly(-_math_expm1(_q4 * _u2), cb)
             end
         ), _y_
     )

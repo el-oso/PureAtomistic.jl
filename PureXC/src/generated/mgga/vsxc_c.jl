@@ -29,8 +29,8 @@ end
     _v6 = sigma_s * _v4
     w_s = -CF + 2 * (tau_s * _v5)
     g_s = 1 + alpha_par * (_v6 + w_s)
-    h_s = p0 / g_s + (p1 * _v6 + p2 * w_s) / g_s^2 + (p3 * _v6^2 + p4 * (_v6 * w_s) + p5 * w_s^2) / g_s^3
-    parallel_s = (_component_channel_of(_s, _v3) * h_s) * (1 - _r1_8 * (sigma_s / n_s / tau_s))
+    h_s = fast_div(p0, g_s) + fast_div(p1 * _v6 + p2 * w_s, g_s^2) + fast_div(p3 * _v6^2 + p4 * (_v6 * w_s) + p5 * w_s^2, g_s^3)
+    parallel_s = (_component_channel_of(_s, _v3) * h_s) * (1 - _r1_8 * fast_div(fast_div(sigma_s, n_s), tau_s))
     return (; energy = nothing, parallel = parallel_s, _same_lda_c_pw_mod = _v3, w = w_s)
 end
 
@@ -50,7 +50,7 @@ end
     xo2 = sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))
     wo = w_a + w_b
     g = 1 + alpha_opp * (xo2 + wo)
-    h = o0 / g + (o1 * xo2 + o2 * wo) / g^2 + (o3 * xo2^2 + o4 * (xo2 * wo) + o5 * wo^2) / g^3
+    h = fast_div(o0, g) + fast_div(o1 * xo2 + o2 * wo, g^2) + fast_div(o3 * xo2^2 + o4 * (xo2 * wo) + o5 * wo^2, g^3)
     opposite = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_b) * h
     return parallel_a + parallel_b + opposite
 end
@@ -69,7 +69,7 @@ end
     xo2 = _v1 + _v1
     wo = w_a + w_a
     g = 1 + alpha_opp * (xo2 + wo)
-    h = o0 / g + (o1 * xo2 + o2 * wo) / g^2 + (o3 * xo2^2 + o4 * (xo2 * wo) + o5 * wo^2) / g^3
+    h = fast_div(o0, g) + fast_div(o1 * xo2 + o2 * wo, g^2) + fast_div(o3 * xo2^2 + o4 * (xo2 * wo) + o5 * wo^2, g^3)
     opposite = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) * h
     return parallel_a + parallel_a + opposite
 end

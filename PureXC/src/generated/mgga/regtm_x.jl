@@ -32,9 +32,9 @@ end
     _tau_s = _s.tau
     _p_ = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     p = _c1 * _p_
-    _v1 = _sigma_s / _n_s
+    _v1 = fast_div(_sigma_s, _n_s)
     _v2 = (_tau_s - _r1_8 * _v1) * _math_rpow(_n_s, Val(-5), Val(3))
-    _v4 = _math_through(@inline((_u3) -> (1 - _c2 * _u3)^3 / _math_rpow(1 + _q1 * _u3^2, Val(3), Val(2))), _v2)
+    _v4 = _math_through(@inline((_u3) -> fast_div((1 - _c2 * _u3)^3, _math_rpow(1 + _q1 * _u3^2, Val(3), Val(2)))), _v2)
     _v7 = _math_through(
         @inline(
             function (_u5)
@@ -48,12 +48,12 @@ end
     _v10 = _v7[3]
     _v11 = _v7[4]
     g = _v4 * _v8
-    zr = (p + g) / (p + g + _c4 * _v2)
+    zr = fast_div(p + g, p + g + _c4 * _v2)
     w = _math_through(
         @inline(
             function (_u12)
                 local _v13 = _u12^3
-                local w = (_u12^2 + 3 * _v13) / (1 + _v13)^2
+                local w = fast_div(_u12^2 + 3 * _v13, (1 + _v13)^2)
                 return w
             end
         ), zr
@@ -61,9 +61,9 @@ end
     _v14 = _c2 * _v2
     r = _v14 + _c5 * _p_
     R = 1 + _q5 * _p_ - (r - _q6 * (-1 + r - _c6 * _p_))
-    Fdme = _v9 + _r7_9 * (R / _v10)
+    Fdme = _v9 + _r7_9 * fast_div(R, _v10)
     qt = _r9_20 * (-1 + _v14) + _c7 * _p_
-    zw = _math_min(_r1_8 * (_v1 / _tau_s), 1)
+    zw = _math_min(_r1_8 * fast_div(_v1, _tau_s), 1)
     _v15 = _c1 * _v11 + _r146_2025 * qt^2 - _r73_675 * ((qt * zw) * (1 - zw))
     Fsc = _math_rpow0(1 + 10 * _v15, Val(1), Val(10))
     return (; energy = _c8 * (_math_rpow(_n_s, Val(4), Val(3)) * (w * Fdme + (1 - w) * Fsc)))

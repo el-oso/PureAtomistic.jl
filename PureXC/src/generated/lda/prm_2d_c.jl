@@ -34,10 +34,10 @@ end
                 local _b_ = fast_sqrt(_u1)
                 local b = q0 * _b_
                 local _v2 = _c1 + b
-                local _d_ = inv(_v2)
+                local _d_ = fast_inv(_v2)
                 local _v3 = _b_ * _d_
-                local _f_ = _b_ / _v2
-                local g = _q1 * _v3 + _q2 * (_f_ * _d_) + _q3 * ((_u1 / _v2^2) * _math_rpow(_u1, Val(-1), Val(2))) + _q4 * _v3 + _q5 * _f_
+                local _f_ = fast_div(_b_, _v2)
+                local g = _q1 * _v3 + _q2 * (_f_ * _d_) + _q3 * (fast_div(_u1, _v2^2) * _math_rpow(_u1, Val(-1), Val(2))) + _q4 * _v3 + _q5 * _f_
                 return _u1 * g
             end
         ), _n
@@ -56,10 +56,10 @@ end
                 local _b_ = fast_sqrt(_u1)
                 local b = q0 * _b_
                 local _v2 = _c1 + b
-                local _d_ = inv(_v2)
+                local _d_ = fast_inv(_v2)
                 local _v3 = _b_ * _d_
-                local _f_ = _b_ / _v2
-                local g = _q1 * _v3 + _q2 * (_f_ * _d_) + _q3 * ((_u1 / _v2^2) * _math_rpow(_u1, Val(-1), Val(2))) + _q4 * _v3 + _q5 * _f_
+                local _f_ = fast_div(_b_, _v2)
+                local g = _q1 * _v3 + _q2 * (_f_ * _d_) + _q3 * (fast_div(_u1, _v2^2) * _math_rpow(_u1, Val(-1), Val(2))) + _q4 * _v3 + _q5 * _f_
                 return _u1 * g
             end
         ), _n

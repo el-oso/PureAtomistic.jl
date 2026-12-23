@@ -41,9 +41,9 @@ end
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
                 local _v3 = _math_rpow(_u1, Val(-2), Val(3))
-                local _v4 = (Cc + _q1 * _v2 + _q2 * _v3) / (1 + _q3 * _v2 + _q4 * _v3 + _q5 / _u1)
+                local _v4 = fast_div(Cc + _q1 * _v2 + _q2 * _v3, 1 + _q3 * _v2 + _q4 * _v3 + fast_div(_q5, _u1))
                 local C = Cx + _v4
-                return (inv(C), _math_rpow(_u1, Val(-7), Val(3)), _v4)
+                return (fast_inv(C), _math_rpow(_u1, Val(-7), Val(3)), _v4)
             end
         ), n
     )
@@ -63,7 +63,7 @@ end
             end
         ), _z
     )
-    return n * (_component_per_particle(_c.lda_c_vwn, _p) + _c1 * ((_math_exp(_q6 * _Phi_) * C) * g2 / _d_))
+    return n * (_component_per_particle(_c.lda_c_vwn, _p) + _c1 * fast_div((_math_exp(_q6 * _Phi_) * C) * g2, _d_))
 end
 
 @inline function _math_total(_f::MathGGA{:p86vwn_c}, _p::_MathRestricted, _a, _b)
@@ -76,9 +76,9 @@ end
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
                 local _v3 = _math_rpow(_u1, Val(-2), Val(3))
-                local _v4 = (Cc + _q1 * _v2 + _q2 * _v3) / (1 + _q3 * _v2 + _q4 * _v3 + _q5 / _u1)
+                local _v4 = fast_div(Cc + _q1 * _v2 + _q2 * _v3, 1 + _q3 * _v2 + _q4 * _v3 + fast_div(_q5, _u1))
                 local C = Cx + _v4
-                return (inv(C), _math_rpow(_u1, Val(-7), Val(3)), _v4)
+                return (fast_inv(C), _math_rpow(_u1, Val(-7), Val(3)), _v4)
             end
         ), n
     )

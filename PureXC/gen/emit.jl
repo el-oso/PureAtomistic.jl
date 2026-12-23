@@ -133,7 +133,8 @@ function sum_text(e::Emitter, args::Vector{Int})::Text
 end
 
 product_text(a::Text, b::Text)::Text = Text(concat(parens(a, 3), " * ", parens(b, 3)), 2)
-quotient_text(a::Text, b::Text)::Text = Text(concat(parens(a, 2), " / ", parens(b, 3)), 2)
+# a over the node j: by `fast_div` where the node holds a series.
+quotient_text(e::Emitter, a::Text, j::Int)::Text = e.low || is_low(e.st.g, j) ? Text(concat(parens(a, 2), " / ", parens(ref(e, j), 3)), 2) : call_text("fast_div", [a.s, ref(e, j).s])
 # The layout of a call, a closure and a tuple is that of Runic.
 function call_text(f::String, args::Vector{String})::Text
     s = joined(args, ", ")
@@ -157,9 +158,9 @@ function power_text(e::Emitter, i::Int)::Text
         p == 1 && q == 3 && return call_text("cbrt", [x.s])
         return call_text("_math_low_power", [x.s, concat(p), concat(q)])
     elseif isone(q)
-        p == -1 && return call_text("inv", [x.s])
+        p == -1 && return call_text("fast_inv", [x.s])
         p > 0 && return Text(concat(parens(x, 4), '^', p), 3)
-        return positive ? call_text("_math_rpow", [x.s, concat("Val(", p, ")"), "Val(1)"]) : call_text("inv", [concat(parens(x, 4), '^', -p)])
+        return positive ? call_text("_math_rpow", [x.s, concat("Val(", p, ")"), "Val(1)"]) : call_text("fast_inv", [concat(parens(x, 4), '^', -p)])
     elseif q == 2 && p == 1
         return call_text("fast_sqrt", [x.s])
     elseif q == 3 && p == 1
@@ -194,7 +195,7 @@ function node_text(e::Emitter, i::Int)::Text
         is_exact(g, n.args[1], -1) && return Text(concat('-', parens(ref(e, n.args[2]), 2)), 1)
         c = ref(e, n.args[1])
         if x.op === :pow && x.p == -1 && isone(x.q) && !haskey(e.names, n.args[2])
-            return quotient_text(c, ref(e, x.args[1]))
+            return quotient_text(e, c, x.args[1])
         end
         return product_text(c, ref(e, n.args[2]))
     elseif op === :add
@@ -209,7 +210,7 @@ function node_text(e::Emitter, i::Int)::Text
         if d.op === :channel && isempty(d.args) && !haskey(e.names, n.args[2])
             return component_text(e, d, a)
         end
-        return quotient_text(a, ref(e, n.args[2]))
+        return quotient_text(e, a, n.args[2])
     elseif op === :pow
         return power_text(e, i)
     elseif op === :gpow

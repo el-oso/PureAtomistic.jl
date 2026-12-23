@@ -42,9 +42,9 @@ end
                 local gap = _component_value(_c.lda_c_vwn, _v3, _v5) - e0
                 local _y_ = _math_rpow(_u1, Val(-1), Val(6))
                 local X = c + _v3 + _q1 * _y_
-                local angle = fast_atan(_Q_p / (b + _c2 * _y_))
+                local angle = fast_atan(fast_div(_Q_p, b + _c2 * _y_))
                 local y = _c3 * _y_
-                local _stiffness_ = fast_log(_c1 * (_v2 / X)) + _q3 * angle - _q4 * (fast_log((-x0 + y)^2 / X) + _q5 * angle)
+                local _stiffness_ = fast_log(_c1 * fast_div(_v2, X)) + _q3 * angle - _q4 * (fast_log(fast_div((-x0 + y)^2, X)) + _q5 * angle)
                 local gap_rpa = _component_value(_c.lda_c_vwn_rpa, _v3, _v5) - _component_value(_c.lda_c_vwn_rpa, _v3, _v4)
                 return (e0, gap, _stiffness_, gap_rpa)
             end
@@ -70,7 +70,7 @@ end
     _v10 = _v8[2]
     _v11 = _v8[3]
     _f_ = -2 + _v9
-    return _n * (e0 + _c4 * ((_f_ * gap) * (-_c5 * (_v10 * _stiffness_ / gap_rpa) + _v11)))
+    return _n * (e0 + _c4 * ((_f_ * gap) * (-_c5 * fast_div(_v10 * _stiffness_, gap_rpa) + _v11)))
 end
 
 @inline function _math_total(_f::MathLDA{:vwn_3_c}, _p::_MathRestricted, _a, _b)

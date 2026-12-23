@@ -38,10 +38,10 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local Fvmt = 1 + _q1 * (_u1 * _math_exp(_q2 * _u1) / (1 + _q1 * _u1))
+                local Fvmt = 1 + _q1 * fast_div(_u1 * _math_exp(_q2 * _u1), 1 + _q1 * _u1)
                 local _v2 = _c1 * fast_sqrt(_u1)
                 local _v3 = _math_max(_v2, _r1_100)
-                local g = _math_select(_math_lt(_v2, _r1_100), _q3 * _u1 - _q4 * _u1^3 + _q5 * _u1^5, -_math_expm1(_q6 * _v3^4) / _v3^2)
+                local g = _math_select(_math_lt(_v2, _r1_100), _q3 * _u1 - _q4 * _u1^3 + _q5 * _u1^5, -fast_div(_math_expm1(_q6 * _v3^4), _v3^2))
                 local _h_ = _math_expm1(_q7 * _u1^2)
                 local F = Fvmt + g + _h_
                 return F

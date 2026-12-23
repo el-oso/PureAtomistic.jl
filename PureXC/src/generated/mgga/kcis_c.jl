@@ -43,16 +43,16 @@ end
                 local e1_s = _component_value(_c.lda_c_pw, r_s, _math_zeta(convert(_R, 1), _eps))
                 local _gp_s_ = _math_rpow(_u1, Val(2), Val(3))
                 local e0_s = _component_value(_c.lda_c_pw, r_s, _math_zeta(convert(_R, 0), _eps))
-                local _v2 = inv(_u1)
+                local _v2 = fast_inv(_u1)
                 local _v3 = _math_poly(r_s, gseries)
                 local _d2_s_ = _v2 * _v3
                 local _v4 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v5 = 1 + _c2 * (_v4 * (g2 + _q1 * _v4 + _q2 * _r_s_))
-                local _d1_s_ = _math_rpow(_u1, Val(-1), Val(2)) / _v5
+                local _d1_s_ = fast_div(_math_rpow(_u1, Val(-1), Val(2)), _v5)
                 local _den_s_ = _q3 * (_gp_s_ * _d1_s_) - e0_s^2
-                local _c3_s_ = (_c3 * (e0_s * _d2_s_) - _q4 * (_v2 / _v5^2)) / _den_s_
+                local _c3_s_ = fast_div(_c3 * (e0_s * _d2_s_) - _q4 * fast_div(_v2, _v5^2), _den_s_)
                 local _c1_s_ = _gp_s_ * _c3_s_
-                local _c2_s_ = (_q5 * (e0_s * _d1_s_) - _c4 * (_r_s_ * _v3)) / _den_s_
+                local _c2_s_ = fast_div(_q5 * (e0_s * _d1_s_) - _c4 * (_r_s_ * _v3), _den_s_)
                 return (e1_s, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), _math_abs(e1_s), _c1_s_, _c2_s_, _c3_s_)
             end
         ), n_s
@@ -65,9 +65,9 @@ end
     _c2_s_ = _v6[6]
     _c3_s_ = _v6[7]
     _tsq_s_ = (sigma_s * _v7) * _v8
-    h1_s = e1_s / (1 + beta * fast_log1p(_c5 * (_tsq_s_ / _v9)))
-    _g_s_ = sigma_s / n_s / n_s
-    pol_s = (h1_s - _q6 * (_c1_s_ * _g_s_)) / (1 + _q7 * (_c2_s_ * _g_s_) + _q8 * (_c3_s_ * _g_s_^2))
+    h1_s = fast_div(e1_s, 1 + beta * fast_log1p(_c5 * fast_div(_tsq_s_, _v9)))
+    _g_s_ = fast_div(fast_div(sigma_s, n_s), n_s)
+    pol_s = fast_div(h1_s - _q6 * (_c1_s_ * _g_s_), 1 + _q7 * (_c2_s_ * _g_s_) + _q8 * (_c3_s_ * _g_s_^2))
     return (; energy = nothing, pol = pol_s)
 end
 
@@ -96,16 +96,16 @@ end
                 local _v3 = _c1 * _v2
                 local e0 = _component_value(_c.lda_c_pw, _v3, _math_zeta(convert(_R, 0), _eps))
                 local _gp_ = _math_rpow(_u1, Val(2), Val(3))
-                local _v4 = inv(_u1)
+                local _v4 = fast_inv(_u1)
                 local _v5 = _math_poly(_v3, gseries)
                 local _d2_ = _v4 * _v5
                 local _v6 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v7 = 1 + _c2 * (_v6 * (g2 + _q1 * _v6 + _q2 * _v2))
-                local _d1_ = _math_rpow(_u1, Val(-1), Val(2)) / _v7
+                local _d1_ = fast_div(_math_rpow(_u1, Val(-1), Val(2)), _v7)
                 local _den_ = _q3 * (_gp_ * _d1_) - e0^2
-                local _c3_ = (_c3 * (e0 * _d2_) - _q4 * (_v4 / _v7^2)) / _den_
+                local _c3_ = fast_div(_c3 * (e0 * _d2_) - _q4 * fast_div(_v4, _v7^2), _den_)
                 local _c1_ = _gp_ * _c3_
-                local _c2_ = (_q5 * (e0 * _d1_) - _c4 * (_v2 * _v5)) / _den_
+                local _c2_ = fast_div(_q5 * (e0 * _d1_) - _c4 * (_v2 * _v5), _den_)
                 local e1 = _component_value(_c.lda_c_pw, _v3, _math_zeta(convert(_R, 1), _eps))
                 return (e0, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), _math_abs(e0), _c1_, _c2_, _c3_, e1, _math_abs(e1))
             end
@@ -121,12 +121,12 @@ end
     e1 = _v8[8]
     _v12 = _v8[9]
     _tsq_ = (sigma * _v9) * _v10
-    h0 = e0 / (1 + beta * fast_log1p(_c6 * (_tsq_ / _v11)))
-    _g_ = sigma / n / n
+    h0 = fast_div(e0, 1 + beta * fast_log1p(_c6 * fast_div(_tsq_, _v11)))
+    _g_ = fast_div(fast_div(sigma, n), n)
     _v13 = _c1_ * _g_
     _v14 = _c2_ * _g_
     _v15 = _c3_ * _g_^2
-    unp = (h0 - _c7 * _v13) / (1 + _r1_16 * _v14 + _r1_128 * _v15)
+    unp = fast_div(h0 - _c7 * _v13, 1 + _r1_16 * _v14 + _r1_128 * _v15)
     _v17 = _math_through(
         @inline(
             function (_u16)
@@ -137,10 +137,10 @@ end
         ), _z
     )
     _fz_ = -2 + _v17
-    h1 = e1 / (1 + beta * fast_log1p(_c5 * (_tsq_ / _v12)))
-    pol = (h1 - _q6 * _v13) / (1 + _q7 * _v14 + _q8 * _v15)
-    _v18 = n * (unp + _c8 * (_fz_ * (pol - unp))) - _r1_8 * (((sigma_a / n_a / tau_a) * n_a) * pol_a)
-    return _v18 - _r1_8 * (((sigma_b / n_b / tau_b) * n_b) * pol_b)
+    h1 = fast_div(e1, 1 + beta * fast_log1p(_c5 * fast_div(_tsq_, _v12)))
+    pol = fast_div(h1 - _q6 * _v13, 1 + _q7 * _v14 + _q8 * _v15)
+    _v18 = n * (unp + _c8 * (_fz_ * (pol - unp))) - _r1_8 * ((fast_div(fast_div(sigma_a, n_a), tau_a) * n_a) * pol_a)
+    return _v18 - _r1_8 * ((fast_div(fast_div(sigma_b, n_b), tau_b) * n_b) * pol_b)
 end
 
 @inline function _math_total(_f::MathMGGA{:kcis_c}, _p::_MathRestricted, _a, _b)
@@ -160,16 +160,16 @@ end
                 local _v3 = _c1 * _v2
                 local e0 = _component_value(_c.lda_c_pw, _v3, _z)
                 local _gp_ = _math_rpow(_u1, Val(2), Val(3))
-                local _v4 = inv(_u1)
+                local _v4 = fast_inv(_u1)
                 local _v5 = _math_poly(_v3, gseries)
                 local _d2_ = _v4 * _v5
                 local _v6 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v7 = 1 + _c2 * (_v6 * (g2 + _q1 * _v6 + _q2 * _v2))
-                local _d1_ = _math_rpow(_u1, Val(-1), Val(2)) / _v7
+                local _d1_ = fast_div(_math_rpow(_u1, Val(-1), Val(2)), _v7)
                 local _den_ = _q3 * (_gp_ * _d1_) - e0^2
-                local _c3_ = (_c3 * (e0 * _d2_) - _q4 * (_v4 / _v7^2)) / _den_
+                local _c3_ = fast_div(_c3 * (e0 * _d2_) - _q4 * fast_div(_v4, _v7^2), _den_)
                 local _c1_ = _gp_ * _c3_
-                local _c2_ = (_q5 * (e0 * _d1_) - _c4 * (_v2 * _v5)) / _den_
+                local _c2_ = fast_div(_q5 * (e0 * _d1_) - _c4 * (_v2 * _v5), _den_)
                 return (e0, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), _math_abs(e0), _c1_, _c2_, _c3_)
             end
         ), n
@@ -182,11 +182,11 @@ end
     _c2_ = _v8[6]
     _c3_ = _v8[7]
     _tsq_ = (sigma * _v9) * _v10
-    h0 = e0 / (1 + beta * fast_log1p(_c6 * (_tsq_ / _v11)))
-    _v12 = sigma / n
-    _g_ = _v12 / n
-    unp = (h0 - _c7 * (_c1_ * _g_)) / (1 + _r1_16 * (_c2_ * _g_) + _r1_128 * (_c3_ * _g_^2))
-    _v13 = _rm1_16 * (((_v12 / tau) * n) * pol_a)
+    h0 = fast_div(e0, 1 + beta * fast_log1p(_c6 * fast_div(_tsq_, _v11)))
+    _v12 = fast_div(sigma, n)
+    _g_ = fast_div(_v12, n)
+    unp = fast_div(h0 - _c7 * (_c1_ * _g_), 1 + _r1_16 * (_c2_ * _g_) + _r1_128 * (_c3_ * _g_^2))
+    _v13 = _rm1_16 * ((fast_div(_v12, tau) * n) * pol_a)
     return n * unp + _v13 + _v13
 end
 

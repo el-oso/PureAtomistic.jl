@@ -24,12 +24,12 @@ end
         @inline(
             function (_u1)
                 local _v2 = _c1 * _math_rpow(_u1, Val(-1), Val(4))
-                local _vk_ = inv(_u1 * (1 + _c2 * _u1))
+                local _vk_ = fast_inv(_u1 * (1 + _c2 * _u1))
                 local _v3 = _c3 * _vk_
                 local dg = _math_exp(_v2)
                 local hge = 1 - _c4 * _u1 - _c5 * _u1^2 + h0 * dg
                 local h1 = ax * _math_exp(_v3) - hge * _math_expm1(_v3)
-                local _gd_ = _math_expm1(_c8 / _u1)
+                local _gd_ = _math_expm1(fast_div(_c8, _u1))
                 return (_math_expm1(_v2), h1, _gd_)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
@@ -45,11 +45,11 @@ end
                 local _v8 = -1 + lo
                 local hi = _math_max(_v7, _r1_2)
                 local _v9 = -1 + hi
-                local _fhi_ = fast_atan(_c10 * (-_c11 * (_v9 / hi) - _c12 * _v9^2))
-                local om = _math_select(_math_lt(_v7, _r1_2), _c13 * fast_atan(_c13 * (lo / (_v8 * (-_c11 - _c12 * (lo * _v8))))), 1 - _c13 * _fhi_)
+                local _fhi_ = fast_atan(_c10 * (-_c11 * fast_div(_v9, hi) - _c12 * _v9^2))
+                local om = _math_select(_math_lt(_v7, _r1_2), _c13 * fast_atan(_c13 * fast_div(lo, _v8 * (-_c11 - _c12 * (lo * _v8)))), 1 - _c13 * _fhi_)
                 return om
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
     F = -h0 * _v5 - (om * (-h0 + h1)) * _gd_
     return (; energy = _c14 * (_math_rpow(_n_s, Val(4), Val(3)) * F))

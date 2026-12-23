@@ -27,7 +27,7 @@ end
     _v3 = _v2[1]
     _v4 = _v2[2]
     _v5 = _v2[3]
-    _epar_s_ = _component_channel_of(_s, _v3) * ((tau_s - _r1_8 * (sigma_s / n_s)) * _v4) / (1 + c_ss * (sigma_s * _v5))^2
+    _epar_s_ = fast_div(_component_channel_of(_s, _v3) * ((tau_s - _r1_8 * fast_div(sigma_s, n_s)) * _v4), (1 + c_ss * (sigma_s * _v5))^2)
     epar_s = _c1 * _epar_s_
     return (; energy = nothing, epar = epar_s, _same_lda_c_pw_mod = _v3)
 end
@@ -43,7 +43,7 @@ end
     n_b = _p.b.n
     sigma_a = _p.a.sigma
     sigma_b = _p.b.sigma
-    eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_b) / (1 + c_os * (sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))))
+    eopp = fast_div(_component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_b), 1 + c_os * (sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))))
     return epar_a + epar_b + eopp
 end
 
@@ -57,7 +57,7 @@ end
     n = _p.n
     sigma = _p.sigma
     _v1 = _c2 * (sigma * _math_rpow(n, Val(-8), Val(3)))
-    eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) / (1 + c_os * (_v1 + _v1))
+    eopp = fast_div(_component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a), 1 + c_os * (_v1 + _v1))
     return epar_a + epar_a + eopp
 end
 

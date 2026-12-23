@@ -35,7 +35,7 @@ end
                         function ()
                             local _R = _math_type(_u1)
                             local near = _math_min(u, 2)
-                            local I_near = _math_integral(@inline((v) -> (1 - v / near) * besselk0(v)), convert(_R, 0), near)
+                            local I_near = _math_integral(@inline((v) -> (1 - fast_div(v, near)) * besselk0(v)), convert(_R, 0), near)
                             return 2 * (_u1 * I_near)
                         end
                     ), @inline(

@@ -31,7 +31,7 @@ end
             function (_u1)
                 local _v2 = _u1^3
                 local _v3 = _q1 * _v2
-                local _v4 = (1 + _q2 * _u1) / (1 + _v3) + _q1 * (_v2 * _component_value(_c.rpw86_x, _c1 * _u1) / (b + _v3))
+                local _v4 = fast_div(1 + _q2 * _u1, 1 + _v3) + _q1 * fast_div(_v2 * _component_value(_c.rpw86_x, _c1 * _u1), b + _v3)
                 return _v4
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

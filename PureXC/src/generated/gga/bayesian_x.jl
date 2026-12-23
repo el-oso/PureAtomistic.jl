@@ -23,7 +23,7 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local F = _math_poly(_c1 * (_u1 / (1 + _c2 * fast_sqrt(_u1))^2), theta)
+                local F = _math_poly(_c1 * fast_div(_u1, (1 + _c2 * fast_sqrt(_u1))^2), theta)
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

@@ -41,7 +41,7 @@ end
                 local _v2 = _u1^2
                 local num = _c1 * ((c + d * _math_exp(_q1 * _u1)) * _u1) - _q2 * _v2
                 local den = 1 + _q3 * (_u1 * _b88_h(_q4 * _u1)) + _q2 * _v2
-                return num / den
+                return fast_div(num, den)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )
@@ -57,7 +57,7 @@ end
                 local _v2 = _u1^2
                 local num = (c + d * _math_exp(_q5 * _u1)) * _u1 - f * _v2
                 local den = 1 + _q6 * (_u1 * _b88_h(_q7 * _u1)) + f * _v2
-                return num / den
+                return fast_div(num, den)
             end
         ), _s2
     )

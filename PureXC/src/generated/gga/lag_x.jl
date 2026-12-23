@@ -24,7 +24,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = _math_pow(_c1 * fast_sqrt(_u1), a2)
-                return _v2 / _math_pow(1 + a3 * _v2, a4)
+                return fast_div(_v2, _math_pow(1 + a3 * _v2, a4))
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

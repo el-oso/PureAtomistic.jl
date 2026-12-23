@@ -45,13 +45,13 @@ end
                 local i_s = _c1 * _u2
                 local ineg_s = _math_min(i_s, _r1_100)
                 local inear_s = _math_max(ineg_s, -1)
-                local angle_s = _math_select(_math_lt(-1, ineg_s), _q3 + fast_atan(inear_s / (a1 + a2 * inear_s)), a3 - fast_atan(a2 + a1 / _math_min(ineg_s, -1)))
-                local bneg_s = angle_s * _math_poly(ineg_s, (nc5, nc4, nc3, nc2, nc1, nc0)) / _math_poly(ineg_s, (nb5, nb4, nb3, nb2, nb1, nb0))
+                local angle_s = _math_select(_math_lt(-1, ineg_s), _q3 + fast_atan(fast_div(inear_s, a1 + a2 * inear_s)), a3 - fast_atan(a2 + fast_div(a1, _math_min(ineg_s, -1))))
+                local bneg_s = fast_div(angle_s * _math_poly(ineg_s, (nc5, nc4, nc3, nc2, nc1, nc0)), _math_poly(ineg_s, (nb5, nb4, nb3, nb2, nb1, nb0)))
                 local ipos_s = _math_max(i_s, _rm1_100)
-                local bpos_s = (2 + fast_asinh(_q4 * ipos_s)) * _math_poly(ipos_s, (nd5, nd4, nd3, nd2, nd1, nd0)) / _math_poly(ipos_s, (ne5, ne4, ne3, ne2, ne1, ne0))
+                local bpos_s = fast_div((2 + fast_asinh(_q4 * ipos_s)) * _math_poly(ipos_s, (nd5, nd4, nd3, nd2, nd1, nd0)), _math_poly(ipos_s, (ne5, ne4, ne3, ne2, ne1, ne0)))
                 local b_s = _math_select(_math_le(curv_s, 0), bneg_s, bpos_s)
                 local _v3 = _math_max(b_s, _r1_2)
-                local avg_s = _math_select(_math_lt(b_s, _r1_2), _math_poly(b_s, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800, _r1_39916800, _rm1_479001600, _c26, _c27, _c28, _c29, _c30, _c31)), -_math_expm1(-_v3) / _v3)
+                local avg_s = _math_select(_math_lt(b_s, _r1_2), _math_poly(b_s, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800, _r1_39916800, _rm1_479001600, _c26, _c27, _c28, _c29, _c30, _c31)), -fast_div(_math_expm1(-_v3), _v3))
                 return (_math_exp(_r1_3 * b_s), avg_s - _r1_2 * _math_exp(-b_s))
             end
         ), _curv_s_

@@ -23,7 +23,7 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local ts = -1 + _c1 * (_u1 / (4 + _c2 * _u1))
+                local ts = -1 + _c1 * fast_div(_u1, 4 + _c2 * _u1)
                 local F = _math_legendre(ts, cx)
                 return F
             end

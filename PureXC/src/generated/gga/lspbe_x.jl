@@ -29,7 +29,7 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local F = 1 + kappa * (1 - kappa / (kappa + _q1 * _u1)) + _q2 * _math_expm1(_q3 * _u1)
+                local F = 1 + kappa * (1 - fast_div(kappa, kappa + _q1 * _u1)) + _q2 * _math_expm1(_q3 * _u1)
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

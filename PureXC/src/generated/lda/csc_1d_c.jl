@@ -34,12 +34,12 @@ end
     _v6 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = inv(_u1)
+                local _v2 = fast_inv(_u1)
                 local _v3 = _r1_2 * _v2
                 local _v4 = _math_rpow(_u1, Val(-2), Val(1))
                 local _v5 = _math_rpow(_u1, Val(-3), Val(1))
-                local _eps0_ = (_v3 + _q1 * _v4) * fast_log1p(_q2 * _v2 + be0 * _math_pow(_v3, m0)) / (A0 + _q3 * _v4 + _q4 * _v5)
-                local _eps1_ = (_v3 + _q5 * _v4) * fast_log1p(_q6 * _v2 + be1 * _math_pow(_v3, m1)) / (A1 + _q7 * _v4 + _q8 * _v5)
+                local _eps0_ = fast_div((_v3 + _q1 * _v4) * fast_log1p(_q2 * _v2 + be0 * _math_pow(_v3, m0)), A0 + _q3 * _v4 + _q4 * _v5)
+                local _eps1_ = fast_div((_v3 + _q5 * _v4) * fast_log1p(_q6 * _v2 + be1 * _math_pow(_v3, m1)), A1 + _q7 * _v4 + _q8 * _v5)
                 local eps1 = _rm1_2 * _eps1_
                 return (_eps0_, eps1 + _r1_2 * _eps0_)
             end
@@ -59,10 +59,10 @@ end
     _v5 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = inv(_u1)
+                local _v2 = fast_inv(_u1)
                 local _v3 = _r1_2 * _v2
                 local _v4 = _math_rpow(_u1, Val(-2), Val(1))
-                local _eps0_ = (_v3 + _q1 * _v4) * fast_log1p(_q2 * _v2 + be0 * _math_pow(_v3, m0)) / (A0 + _q3 * _v4 + _q4 * _math_rpow(_u1, Val(-3), Val(1)))
+                local _eps0_ = fast_div((_v3 + _q1 * _v4) * fast_log1p(_q2 * _v2 + be0 * _math_pow(_v3, m0)), A0 + _q3 * _v4 + _q4 * _math_rpow(_u1, Val(-3), Val(1)))
                 return _u1 * _eps0_
             end
         ), _n

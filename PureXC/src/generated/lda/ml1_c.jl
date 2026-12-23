@@ -47,7 +47,7 @@ end
                 local _u1_umf = _u1.umf
                 local _v2 = _u1_up * _u1_um
                 local _az_ = _math_pow(_u1_upf, q0) + _math_pow(_u1_umf, q0)
-                local bz = _math_cbrt(_v2) / (fast_cbrt(_u1_upf) + fast_cbrt(_u1_umf))
+                local bz = fast_div(_math_cbrt(_v2), fast_cbrt(_u1_upf) + fast_cbrt(_u1_umf))
                 return (_v2, _az_, bz)
             end
         ), _z
@@ -59,9 +59,9 @@ end
     Q = _math_through(
         @inline(
             function (_u5)
-                local _v6 = inv(_u5)
-                local _v7 = -b1 / (1 + _q1 * _u5) + _q2 * (fast_log1p(_q3 * _v6) / _u5) + _q4 * _v6
-                local Q = _v7 - _q5 * inv(_u5^2)
+                local _v6 = fast_inv(_u5)
+                local _v7 = -fast_div(b1, 1 + _q1 * _u5) + _q2 * fast_div(fast_log1p(_q3 * _v6), _u5) + _q4 * _v6
+                local Q = _v7 - _q5 * fast_inv(_u5^2)
                 return Q
             end
         ), _k_
@@ -79,7 +79,7 @@ end
             function (_u1)
                 local _k_ = fast_cbrt(_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _v3 = -b1 / (1 + _q6 * _k_) + _q7 * (fast_log1p(_q8 * _v2) * _v2) + _q9 * _v2
+                local _v3 = -fast_div(b1, 1 + _q6 * _k_) + _q7 * (fast_log1p(_q8 * _v2) * _v2) + _q9 * _v2
                 local Q = _v3 - _q10 * _math_rpow(_u1, Val(-2), Val(3))
                 return _u1^2 * Q
             end

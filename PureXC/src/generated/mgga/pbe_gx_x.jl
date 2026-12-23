@@ -23,7 +23,7 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _v1 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    _v2 = _component_value(_c.gx_x, _c1 * _v1, _c2 * ((_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)))) / (1 + mx * _v1)
+    _v2 = fast_div(_component_value(_c.gx_x, _c1 * _v1, _c2 * ((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)))), 1 + mx * _v1)
     return (; energy = _c3 * (_math_rpow(_n_s, Val(4), Val(3)) * _v2))
 end
 

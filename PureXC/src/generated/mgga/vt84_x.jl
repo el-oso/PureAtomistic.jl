@@ -35,13 +35,13 @@ end
     _n_s = _s.n
     _sigma_s = _s.sigma
     _tau_s = _s.tau
-    _v1 = _sigma_s / _n_s
-    _v2 = _v1 / _tau_s
+    _v1 = fast_div(_sigma_s, _n_s)
+    _v2 = fast_div(_v1, _tau_s)
     _v5 = _math_through(
         @inline(
             function (_u3)
                 local _v4 = _u3^2
-                return (_u3^3 / (1 + _r1_64 * _v4)^2, _v4)
+                return (fast_div(_u3^3, (1 + _r1_64 * _v4)^2), _v4)
             end
         ), _v2
     )
@@ -53,7 +53,7 @@ end
         @inline(
             function (_u9)
                 local _v10 = -1 + _c1 * _u9
-                return _v10 / fast_sqrt(1 + _q1 * (_u9 * _v10))
+                return fast_div(_v10, fast_sqrt(1 + _q1 * (_u9 * _v10)))
             end
         ), _v8
     )
@@ -63,15 +63,15 @@ end
     _rt_ = _v2 * _v13
     _v14 = _c5 * ((mu + _q2 * _v6) * _p_) + _r146_2025 * qt^2 - _c6 * (qt * _rt_)
     num = _v14 + _q3 * _p_^2 + _q4 * _v7 + _q5 * _p_^3
-    X = num / (1 + _q6 * _p_)^2
+    X = fast_div(num, (1 + _q6 * _p_)^2)
     F = _math_through(
         @inline(
             function (_u15)
                 local _v_ = _u15^2
                 local v = _q7 * _v_
                 local _v16 = _math_expm1(_q8 * _v_)
-                local ratio = _math_select(_math_lt(v, vc), _math_poly(v, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800)), -_v16 / _math_max(v, vc))
-                local F = 1 + _u15 * _math_exp(_q9 * _u15) / (1 + _u15) + _q10 * (_u15 * ratio) + _v16
+                local ratio = _math_select(_math_lt(v, vc), _math_poly(v, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800)), -fast_div(_v16, _math_max(v, vc)))
+                local F = 1 + fast_div(_u15 * _math_exp(_q9 * _u15), 1 + _u15) + _q10 * (_u15 * ratio) + _v16
                 return F
             end
         ), X

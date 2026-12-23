@@ -34,19 +34,19 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _u1_ = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    F1 = 1 + _c1 * (_u1_ / (1 + _q1 * _u1_))
-    _ar_ = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)) / (1 + _q2 * _u1_)
+    F1 = 1 + _c1 * fast_div(_u1_, 1 + _q1 * _u1_)
+    _ar_ = fast_div((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)), 1 + _q2 * _u1_)
     f = _math_through(
         @inline(
             function (_u1)
-                local f = (1 - _c2 * _u1^2)^3 / (1 + _c3 * _u1^3 + _q3 * _u1^6)
+                local f = fast_div((1 - _c2 * _u1^2)^3, 1 + _c3 * _u1^3 + _q3 * _u1^6)
                 return f
             end
         ), _ar_
     )
     u1 = _c1 * _u1_
     u0 = c + u1
-    F0 = 1 + u0 / (1 + _q4 * u0)
+    F0 = 1 + fast_div(u0, 1 + _q4 * u0)
     F = F1 + f * (F0 - F1)
     return (; energy = _c4 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end

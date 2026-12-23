@@ -41,15 +41,15 @@ end
             function (_u8)
                 local curv_s = 1 - _c1 * _u8
                 local _v9 = curv_s^2
-                local gex_s = _math_poly(g_ex * (curv_s / fast_sqrt(1 + _q1 * _v9)), c_ex)
-                local gpar_s = _math_poly(g_par * (curv_s / fast_sqrt(1 + _q2 * _v9)), c_par)
+                local gex_s = _math_poly(g_ex * fast_div(curv_s, fast_sqrt(1 + _q1 * _v9)), c_ex)
+                local gpar_s = _math_poly(g_par * fast_div(curv_s, fast_sqrt(1 + _q2 * _v9)), c_par)
                 return (gex_s, gpar_s)
             end
         ), _v7
     )
     gex_s = _v10[1]
     gpar_s = _v10[2]
-    epar_s = (_component_channel_of(_s, _v6) * gpar_s) * (1 - _r1_8 * (sigma_s / n_s / tau_s))
+    epar_s = (_component_channel_of(_s, _v6) * gpar_s) * (1 - _r1_8 * fast_div(fast_div(sigma_s, n_s), tau_s))
     curv_s = 1 - _c1 * _v7
     return (; energy = _c2 * (_v3 * gex_s), epar = epar_s, _same_lda_c_pw = _v6, curv = curv_s)
 end
@@ -65,7 +65,7 @@ end
     epar_b = _b.epar
     eopp = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_b)
     _qav_ = curv_a + curv_b
-    _v2 = _math_through(@inline((_u1) -> _math_poly(_q3 * (_u1 / fast_sqrt(1 + _q4 * _u1^2)), c_opp)), _qav_)
+    _v2 = _math_through(@inline((_u1) -> _math_poly(_q3 * fast_div(_u1, fast_sqrt(1 + _q4 * _u1^2)), c_opp)), _qav_)
     return epar_a + epar_b + eopp * _v2
 end
 
@@ -80,7 +80,7 @@ end
         @inline(
             function (_u1)
                 local _qav_ = _u1 + _u1
-                return _math_poly(_q3 * (_qav_ / fast_sqrt(1 + _q4 * _qav_^2)), c_opp)
+                return _math_poly(_q3 * fast_div(_qav_, fast_sqrt(1 + _q4 * _qav_^2)), c_opp)
             end
         ), curv_a
     )

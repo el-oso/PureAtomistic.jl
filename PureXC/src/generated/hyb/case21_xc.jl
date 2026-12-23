@@ -33,7 +33,7 @@ end
     Fx_s = _math_through(
         @inline(
             function (_u1)
-                local _v_s_ = _u1 / (kappa + _q1 * _u1)
+                local _v_s_ = fast_div(_u1, kappa + _q1 * _u1)
                 local _v2 = 1 + _q2 * _v_s_
                 local Fx_s = _math_sum(
                     @inline(
@@ -72,10 +72,10 @@ end
     )
     _v4 = _v3[1]
     _v5 = _v3[2]
-    _h_ = _v4 * ((fast_sqrt(sigma_a) + fast_sqrt(sigma_b))^2 / (_v5 * _math_rpow(n, Val(7), Val(3))))
+    _h_ = _v4 * fast_div((fast_sqrt(sigma_a) + fast_sqrt(sigma_b))^2, _v5 * _math_rpow(n, Val(7), Val(3)))
     h = _q4 * _h_
     _v6 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _w_ = _h_ / (h - _v6)
+    _w_ = fast_div(_h_, h - _v6)
     Fc = _math_through(
         @inline(
             function (_u7)
@@ -114,7 +114,7 @@ end
     _h_ = _v3 * _math_rpow(n, Val(-7), Val(3))
     h = _q6 * _h_
     _v4 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _w_ = _h_ / (h - _v4)
+    _w_ = fast_div(_h_, h - _v4)
     Fc = _math_through(
         @inline(
             function (_u5)

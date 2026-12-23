@@ -47,7 +47,7 @@ end
     _v4 = _v3[2]
     _v5 = _v3[3]
     _local_part_ = (sigma_a * _math_rpow(n_a, Val(-8), Val(3))) * _v4 + (sigma_b * _math_rpow(n_b, Val(-8), Val(3))) * _v5
-    _v6 = J * (fast_cbrt(n) * (_c2 * (_math_exp(_q1 * _F_) * _v1 / _d_) - _c3 * _local_part_))
+    _v6 = J * (fast_cbrt(n) * (_c2 * fast_div(_math_exp(_q1 * _F_) * _v1, _d_) - _c3 * _local_part_))
     return n * (_component_per_particle(_c.vbh_c, _p) + _v6)
 end
 

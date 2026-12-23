@@ -24,8 +24,8 @@ end
     (; _q1, _q2, alpha) = _f.params
     lapl = _p.lapl
     n = _p.n
-    _L_ = _math_rpow(n, Val(-2), Val(3)) * lapl / n
-    _v1 = (_component_per_particle(_c.slater_x, _p) + _component_per_particle(_c.lda_c_pw, _p)) * (1 + (alpha + _q1 * _L_) / (1 + _q2 * _L_))
+    _L_ = fast_div(_math_rpow(n, Val(-2), Val(3)) * lapl, n)
+    _v1 = (_component_per_particle(_c.slater_x, _p) + _component_per_particle(_c.lda_c_pw, _p)) * (1 + fast_div(alpha + _q1 * _L_, 1 + _q2 * _L_))
     return n * _v1
 end
 
@@ -34,8 +34,8 @@ end
     (; _q1, _q2, alpha) = _f.params
     lapl = _p.lapl
     n = _p.n
-    _L_ = _math_rpow(n, Val(-2), Val(3)) * lapl / n
-    _v1 = (_component_per_particle(_c.slater_x, _p) + _component_per_particle(_c.lda_c_pw, _p)) * (1 + (alpha + _q1 * _L_) / (1 + _q2 * _L_))
+    _L_ = fast_div(_math_rpow(n, Val(-2), Val(3)) * lapl, n)
+    _v1 = (_component_per_particle(_c.slater_x, _p) + _component_per_particle(_c.lda_c_pw, _p)) * (1 + fast_div(alpha + _q1 * _L_, 1 + _q2 * _L_))
     return n * _v1
 end
 

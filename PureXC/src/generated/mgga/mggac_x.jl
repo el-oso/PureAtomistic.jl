@@ -34,22 +34,22 @@ end
             function (_u1)
                 local _R = _math_type(_u1)
                 local _v2 = _u1^2
-                local P = (1 + _q1 * _u1 - _q2 * _v2) / (b1 + _q3 * _u1 + _q4 * _v2)
+                local P = fast_div(1 + _q1 * _u1 - _q2 * _v2, b1 + _q3 * _u1 + _q4 * _v2)
                 local _v3 = 4 + 2 * _math_max(P, 0)
                 local w = _math_root(@inline((v, P) -> (_math_rpow0(1 + v, Val(5), Val(3)) * _math_exp(_rm2_3 * v)) * P - (-3 + v)), convert(_R, -1), _v3, P)
                 local avg = _math_branch(
                     _math_lt(w, _r1_2), @inline(() -> _math_poly(w, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800, _r1_39916800, _rm1_479001600, _c1, _c2, _c3, _c4, _c5, _c6))), @inline(
                         function ()
                             local _v4 = _math_max(w, _r1_2)
-                            return -_math_expm1(-_v4) / _v4
+                            return -fast_div(_math_expm1(-_v4), _v4)
                         end
                     ), zero(_u1)
                 )
                 local hole = 8 * avg - (5 + w) * _math_exp(-w)
-                local _F_ = _math_exp(_r1_3 * w) * hole / _math_cbrt(1 + w)
+                local _F_ = fast_div(_math_exp(_r1_3 * w) * hole, _math_cbrt(1 + w))
                 return _F_
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
     return (; energy = _c7 * (_math_rpow(_n_s, Val(4), Val(3)) * _F_))
 end

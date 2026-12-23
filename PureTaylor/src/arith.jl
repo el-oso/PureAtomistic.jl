@@ -394,8 +394,9 @@ end
 # The error for a coefficient type whose quotient has another type, as for integer coefficients.
 _div_type_error(T, Q) = :(throw(ArgumentError($("PureTaylor: the series of a Taylor with coefficient type $T needs coefficients of type $Q; seed the variables with floating-point or Rational values"))))
 
-# The unrolled body of `_div`.
-function _div_unrolled_body(N, K, M1, M2)
+# The unrolled body of `_div`; with `reciprocal`, of `_fast_div`: every coefficient is multiplied by
+# 1/b₀ in place of a division by b₀.
+function _div_unrolled_body(N, K, M1, M2; reciprocal = false)
     M = M1 | M2
     pos1 = Dict(α => j for (j, α) in enumerate(stored_indices(Val(N), Val(K), Val(M1))))
     idx2 = stored_indices(Val(N), Val(K), Val(M2))
@@ -403,6 +404,7 @@ function _div_unrolled_body(N, K, M1, M2)
     posc = Dict(α => j for (j, α) in enumerate(idx))
     c = [Symbol(:c_, j) for j in eachindex(idx)]
     body = Expr(:block, Expr(:meta, :inline))
+    reciprocal && push!(body.args, :(r = inv(b.c[1])))
     for (j, α) in enumerate(idx)
         acc = nothing
         for (i, β) in enumerate(idx2)
@@ -414,7 +416,8 @@ function _div_unrolled_body(N, K, M1, M2)
             acc = acc === nothing ? :($x * $y) : :(_fma($x, $y, $acc))
         end
         num = haskey(pos1, α) ? :(a.c[$(pos1[α])]) : :(zero(T))
-        push!(body.args, :($(c[j]) = $(acc === nothing ? num : :($num - $acc)) / b.c[1]))
+        num = acc === nothing ? num : :($num - $acc)
+        push!(body.args, reciprocal ? :($(c[j]) = $num * r) : :($(c[j]) = $num / b.c[1]))
     end
     push!(body.args, :(Taylor{N, K, $M, T, $(length(idx))}($(Expr(:tuple, c...)))))
     return body
@@ -427,6 +430,12 @@ end
     isconcretetype(T) && Q !== T && return _div_type_error(T, Q)
     _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2))), T) && return :(_div_loop(a, b))
     return _div_unrolled_body(N, K, M1, M2)
+end
+
+# a/b with one division: for 1/b₀, or for the value where that is the only coefficient.
+@generated function _fast_div(a::Taylor{N, K, M1, T, L1}, b::Taylor{N, K, M2, T, L2}) where {N, K, M1, M2, T <: AbstractFloat, L1, L2}
+    _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2))), T) && return :(_div_loop(a, b))
+    return _div_unrolled_body(N, K, M1, M2; reciprocal = length(stored_indices(Val(N), Val(K), Val(M1 | M2))) > 1)
 end
 
 # The unrolled form at any size; the tests compare it with the loop form.
@@ -477,6 +486,23 @@ _inv_operation(::Val{false}, a) = _div(one(a), a)
 _div_operation(::Val{false}, a, b) = _div(a, b)
 /(a::Taylor{N, K, M, T}, r::Real) where {N, K, M, T} = a * inv(convert(T, r))
 @inline /(r::Real, a::Taylor) = r * inv(a)
+
+"""
+    fast_div(a, b), fast_inv(b)
+
+`a / b` and `inv(b)`, for series with one division: each coefficient is multiplied by the reciprocal of `value(b)`, so the
+value has a second rounding where the series has more coefficients than its value. Domain: `value(b)` and its reciprocal
+normal numbers, unchecked. `public`, not exported.
+"""
+@inline fast_div(a::Taylor{N, K, M, T, L}, b::Taylor) where {N, K, M, T <: AbstractFloat, L} =
+    _fast_div_operation(Val(max(L, length(b.c)) <= _INLINE_MAX), a, b)
+@inline _fast_div_operation(::Val{true}, a, b) = _fast_div(a, b)
+_fast_div_operation(::Val{false}, a, b) = _fast_div(a, b)
+@inline fast_div(a::Taylor, b::Taylor) = a / b
+@inline fast_div(a::Real, b::Taylor) = a * fast_inv(b)
+@inline fast_div(a, b) = a / b
+@inline fast_inv(b::Taylor) = fast_div(one(b), b)
+@inline fast_inv(b) = inv(b)
 
 # Product of `|n|` copies of `a` by repeated squaring; `isodd` and `÷ 2` act on the magnitude, so a
 # negative `n` (including `typemin`) is handled without negating it.

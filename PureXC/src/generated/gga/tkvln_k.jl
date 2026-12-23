@@ -30,7 +30,7 @@ end
     )
     _v3 = _v2[1]
     _v4 = _v2[2]
-    return (; energy = _c1 * _v3 + _r1_8 * (sigma_s / n_s) + _v4)
+    return (; energy = _c1 * _v3 + _r1_8 * fast_div(sigma_s, n_s) + _v4)
 end
 
 _math_shape(::MathGGA{:tkvln_k}) = _ChannelSum()

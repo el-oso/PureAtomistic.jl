@@ -45,7 +45,7 @@ end
     _v5 = _math_through(
         @inline(
             function (_u4)
-                local _e0lda_ = inv(1 + _c2 * _math_rpow(_u4, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u4))
+                local _e0lda_ = fast_inv(1 + _c2 * _math_rpow(_u4, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u4))
                 local w0 = _math_expm1(_e0lda_)
                 return (_math_rpow(_u4, Val(5), Val(3)), _math_rpow(_u4, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0)
             end
@@ -56,13 +56,13 @@ end
     _v8 = _v5[3]
     _e0lda_ = _v5[4]
     w0 = _v5[5]
-    _al_ = (tau - _r1_8 * (sigma / n)) / (_ds_ * (taur + _c4 * _v6))
+    _al_ = fast_div(tau - _r1_8 * fast_div(sigma, n), _ds_ * (taur + _c4 * _v6))
     f = _math_through(
         @inline(
             function (_u9)
-                local _ar_ = _u9^3 / (alphar + 4 * _u9^2)
+                local _ar_ = fast_div(_u9^3, alphar + 4 * _u9^2)
                 local ar = 8 * _ar_
-                local f = _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q1 * _math_exp(c2c / (1 - _math_max(ar, _r5_2))))
+                local f = _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q1 * _math_exp(fast_div(c2c, 1 - _math_max(ar, _r5_2))))
                 return f
             end
         ), _al_
@@ -98,7 +98,7 @@ end
     _v3 = _math_through(
         @inline(
             function (_u2)
-                local _e0lda_ = inv(1 + _c2 * _math_rpow(_u2, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u2))
+                local _e0lda_ = fast_inv(1 + _c2 * _math_rpow(_u2, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u2))
                 local w0 = _math_expm1(_e0lda_)
                 return (_math_rpow(_u2, Val(5), Val(3)), _math_rpow(_u2, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0)
             end
@@ -109,12 +109,12 @@ end
     _v6 = _v3[3]
     _e0lda_ = _v3[4]
     w0 = _v3[5]
-    al = (tau - _r1_8 * (sigma / n)) / (taur + _c4 * _v4)
+    al = fast_div(tau - _r1_8 * fast_div(sigma, n), taur + _c4 * _v4)
     f = _math_through(
         @inline(
             function (_u7)
-                local ar = _u7^3 / (alphar + _u7^2)
-                local f = _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q1 * _math_exp(c2c / (1 - _math_max(ar, _r5_2))))
+                local ar = fast_div(_u7^3, alphar + _u7^2)
+                local f = _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q1 * _math_exp(fast_div(c2c, 1 - _math_max(ar, _r5_2))))
                 return f
             end
         ), al

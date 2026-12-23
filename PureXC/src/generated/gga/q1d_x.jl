@@ -27,7 +27,7 @@ end
                 local _v2 = _c1 * _u1
                 local F0 = _component_value(_c.pbe_sol_x, _v2)
                 local _v3 = _c2 * _u1^2
-                local F = F0 + (_v2 + _v3) * (a - _c1 * (_u1 * F0)) / (1 + _v3 + _c3 * _u1^3)
+                local F = F0 + fast_div((_v2 + _v3) * (a - _c1 * (_u1 * F0)), 1 + _v3 + _c3 * _u1^3)
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

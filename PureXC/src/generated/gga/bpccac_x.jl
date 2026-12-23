@@ -28,7 +28,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
-                local w = _math_select(_math_lt(_v2, _c1), _q1, inv(1 + _math_exp(_q2 * (-x0 + _math_max(_v2, _c1)))))
+                local w = _math_select(_math_lt(_v2, _c1), _q1, fast_inv(1 + _math_exp(_q2 * (-x0 + _math_max(_v2, _c1)))))
                 local _v3 = _c2 * _u1
                 return (1 - w) * _component_value(_c.pbe_tca_x, _v3) + w * _component_value(_c.pw91_x, _v3)
             end

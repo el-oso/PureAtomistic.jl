@@ -57,9 +57,9 @@ end
     _v7 = _math_through(
         @inline(
             function (_u6)
-                local _wx_s_ = _u6 / (1 + gamma_x * _u6)
+                local _wx_s_ = fast_div(_u6, 1 + gamma_x * _u6)
                 local wx_s = gamma_x * _wx_s_
-                local _wss_s_ = _u6 / (1 + gamma_ss * _u6)
+                local _wss_s_ = fast_div(_u6, 1 + gamma_ss * _u6)
                 local wss_s = gamma_ss * _wss_s_
                 return (_math_poly(wx_s, cx), _math_poly(wss_s, css))
             end
@@ -86,7 +86,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _wos_ = _u1 / (1 + _q2 * _u1)
+                local _wos_ = fast_div(_u1, 1 + _q2 * _u1)
                 local wos = _q2 * _wos_
                 return _math_poly(wos, copp)
             end
@@ -110,7 +110,7 @@ end
             function (_u1)
                 local _v2 = _c2 * _u1
                 local _xav2_ = _v2 + _v2
-                local _wos_ = _xav2_ / (1 + _q2 * _xav2_)
+                local _wos_ = fast_div(_xav2_, 1 + _q2 * _xav2_)
                 local wos = _q2 * _wos_
                 return _math_poly(wos, copp)
             end

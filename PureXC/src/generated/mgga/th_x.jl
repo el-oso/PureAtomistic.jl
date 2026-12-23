@@ -20,7 +20,7 @@ end
     _n_s = _s.n
     _sigma_s = _s.sigma
     _tau_s = _s.tau
-    _F_ = inv(_tau_s * _math_rpow(_n_s, Val(-5), Val(3))) * (1 + _r7_216 * (_sigma_s / _n_s / _tau_s))
+    _F_ = fast_inv(_tau_s * _math_rpow(_n_s, Val(-5), Val(3))) * (1 + _r7_216 * fast_div(fast_div(_sigma_s, _n_s), _tau_s))
     return (; energy = _c1 * (_math_rpow(_n_s, Val(4), Val(3)) * _F_))
 end
 

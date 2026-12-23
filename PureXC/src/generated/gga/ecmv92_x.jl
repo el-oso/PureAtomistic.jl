@@ -31,7 +31,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = _u1^2
-                local F = (1 + _q1 * _u1 + _q2 * _v2) / (1 + _q3 * _u1 + _q4 * _v2)
+                local F = fast_div(1 + _q1 * _u1 + _q2 * _v2, 1 + _q3 * _u1 + _q4 * _v2)
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

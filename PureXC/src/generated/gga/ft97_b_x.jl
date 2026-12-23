@@ -20,10 +20,10 @@ end
     (; b0, b1, b2) = _f.params
     n_s = _s.n
     sigma_s = _s.sigma
-    bet_s = b0 + b1 * (sigma_s / (b2 + sigma_s))
+    bet_s = b0 + b1 * fast_div(sigma_s, b2 + sigma_s)
     _v1 = sigma_s * _math_rpow(n_s, Val(-8), Val(3))
     _v3 = _math_through(@inline((_u2) -> fast_asinh(_u2)^2), _v1)
-    F_s = 1 + _c1 * (bet_s * _v1 / fast_sqrt(1 + 9 * ((bet_s^2 * _v1) * _v3)))
+    F_s = 1 + _c1 * fast_div(bet_s * _v1, fast_sqrt(1 + 9 * ((bet_s^2 * _v1) * _v3)))
     return (; energy = _c2 * (_math_rpow(n_s, Val(4), Val(3)) * F_s))
 end
 

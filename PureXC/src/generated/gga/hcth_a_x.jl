@@ -30,7 +30,7 @@ end
         @inline(
             function (_u1)
                 local D = 1 + _q1 * (_u1 * _b88_h(_u1))
-                return c0 - _q2 * (_u1 / D) - _q3 * (_u1 / D^2)
+                return c0 - _q2 * fast_div(_u1, D) - _q3 * fast_div(_u1, D^2)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

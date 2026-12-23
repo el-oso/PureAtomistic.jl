@@ -21,7 +21,7 @@ end
     n_s = _s.n
     sigma_s = _s.sigma
     _v1 = _math_rpow(n_s, Val(4), Val(3))
-    return (; energy = -_c1 * _v1 + gamma * (sigma_s / (delta + _v1)))
+    return (; energy = -_c1 * _v1 + gamma * fast_div(sigma_s, delta + _v1))
 end
 
 _math_shape(::MathGGA{:kt1_x}) = _ChannelSum()

@@ -36,13 +36,13 @@ end
     f = _math_through(
         @inline(
             function (_u1)
-                local f = (1 - _c1 * _u1) / _math_rpow0((1 + _q1 * _u1^2)^2 + _q2 * _u1^4, Val(1), Val(4))
+                local f = fast_div(1 - _c1 * _u1, _math_rpow0((1 + _q1 * _u1^2)^2 + _q2 * _u1^4, Val(1), Val(4)))
                 return f
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
     _v3 = _math_through(@inline((_u2) -> _math_rpow(1 + _q3 * _u2^2, Val(1), Val(8))), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3)))
-    F = (1 + k0 * f) / _v3
+    F = fast_div(1 + k0 * f, _v3)
     return (; energy = _q4 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

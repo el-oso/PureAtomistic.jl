@@ -35,7 +35,7 @@ end
             function (_u1)
                 local _g_ = _math_expm1(_q1 * _math_rpow(_u1, Val(-1), Val(4)))
                 local _v2 = _c1 * _u1
-                local v = (-1 + _v2) / (1 + _v2)
+                local v = fast_div(-1 + _v2, 1 + _v2)
                 local h1 = a0 + a1 * v + a2 * (-1 + 2 * v^2)
                 local g = -_g_
                 return (_g_, h1, _math_pow(g, d))
@@ -49,12 +49,12 @@ end
         @inline(
             function (_u5)
                 local _v6 = _c2 * _u5
-                local w = (-1 + _v6) / (1 + _v6)
+                local w = fast_div(-1 + _v6, 1 + _v6)
                 local _v7 = w^2
                 local f = b0 + b1 * w + b2 * (-1 + 2 * _v7) + b3 * (4 * w^3 - 3 * w) + b4 * (1 + (8 * w^4 - 8 * _v7))
                 return f
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
     _v8 = _c3 * (_math_rpow(_n_s, Val(4), Val(3)) * (-h0 * _g_ + ((1 - f) * (-h0 + h1)) * _v4))
     return (; energy = _v8)

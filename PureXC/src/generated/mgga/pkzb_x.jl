@@ -28,9 +28,9 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _p_ = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    q = _r9_20 * (-1 + _c1 * ((_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)))) + _c2 * _p_
+    q = _r9_20 * (-1 + _c1 * ((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)))) + _c2 * _p_
     x = _c3 * _p_ + _r146_2025 * q^2 - _c4 * (q * _p_) + _q1 * _p_^2
-    return (; energy = _c5 * (_math_rpow(_n_s, Val(4), Val(3)) * (_q2 - kappa / (1 + _q3 * x))))
+    return (; energy = _c5 * (_math_rpow(_n_s, Val(4), Val(3)) * (_q2 - fast_div(kappa, 1 + _q3 * x))))
 end
 
 _math_shape(::MathMGGA{:pkzb_x}) = _ChannelSum()

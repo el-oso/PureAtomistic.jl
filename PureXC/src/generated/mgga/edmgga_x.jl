@@ -35,7 +35,7 @@ end
                 local X_s = _math_exp(fast_asinh(a * Q_s))
                 return X_s
             end
-        ), (tau_s - _r1_8 * (sigma_s / n_s) - _r1_4 * lapl_s) * _math_rpow(n_s, Val(-5), Val(3))
+        ), (tau_s - _r1_8 * fast_div(sigma_s, n_s) - _r1_4 * lapl_s) * _math_rpow(n_s, Val(-5), Val(3))
     )
     return (; energy = nothing, X = X_s)
 end
@@ -48,9 +48,9 @@ end
     X_b = _b.X
     n_a = _p.a.n
     n_b = _p.b.n
-    _v2 = _math_through(@inline((_u1) -> _u1 / (1 + _c3_p * (fast_sqrt(_u1) * fast_asinh(_c4_p * (-1 + _u1))))), X_a)
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1, 1 + _c3_p * (fast_sqrt(_u1) * fast_asinh(_c4_p * (-1 + _u1))))), X_a)
     Fup = c1 + c2 * _v2
-    _v4 = _math_through(@inline((_u3) -> _u3 / (1 + _c3_p * (fast_sqrt(_u3) * fast_asinh(_c4_p * (-1 + _u3))))), X_b)
+    _v4 = _math_through(@inline((_u3) -> fast_div(_u3, 1 + _c3_p * (fast_sqrt(_u3) * fast_asinh(_c4_p * (-1 + _u3))))), X_b)
     Fdn = c1 + c2 * _v4
     return -_c4 * (_math_rpow(n_a, Val(4), Val(3)) * Fup) - _c4 * (_math_rpow(n_b, Val(4), Val(3)) * Fdn)
 end
@@ -61,7 +61,7 @@ end
     (; _c3_p, _c4_p) = _f.params
     X_a = _a.X
     n = _p.n
-    _v2 = _math_through(@inline((_u1) -> _u1 / (1 + _c3_p * (fast_sqrt(_u1) * fast_asinh(_c4_p * (-1 + _u1))))), X_a)
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1, 1 + _c3_p * (fast_sqrt(_u1) * fast_asinh(_c4_p * (-1 + _u1))))), X_a)
     Fup = c1 + c2 * _v2
     _v3 = _c5 * (_math_rpow(n, Val(4), Val(3)) * Fup)
     return _v3 + _v3

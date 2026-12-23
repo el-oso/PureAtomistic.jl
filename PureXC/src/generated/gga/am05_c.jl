@@ -23,7 +23,7 @@ end
     (; _q1, gc) = _f.params
     n_s = _s.n
     sigma_s = _s.sigma
-    X_s = inv(1 + _q1 * (sigma_s * _math_rpow(n_s, Val(-8), Val(3))))
+    X_s = fast_inv(1 + _q1 * (sigma_s * _math_rpow(n_s, Val(-8), Val(3))))
     H_s = X_s + gc * (1 - X_s)
     return (; energy = nothing, H = H_s)
 end

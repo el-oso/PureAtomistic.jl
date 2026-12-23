@@ -22,7 +22,7 @@ end
     sigma = _p.sigma
     tau = _p.tau
     zeta = _p.z.zeta
-    return n * (_component_per_particle(_c.lda_c_pw_mod, _p) * (1 - _r1_8 * ((sigma / n / tau) * zeta^2)))
+    return n * (_component_per_particle(_c.lda_c_pw_mod, _p) * (1 - _r1_8 * (fast_div(fast_div(sigma, n), tau) * zeta^2)))
 end
 
 @inline function _math_total(_f::MathMGGA{:cc_c}, _p::_MathRestricted, _a, _b)

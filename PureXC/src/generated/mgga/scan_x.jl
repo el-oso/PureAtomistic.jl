@@ -64,16 +64,16 @@ end
                 local _v6 = _c2 * _u4
                 local lo = _math_min(_v6, _r999_1000)
                 local hi = _math_max(_v6, _r1001_1000)
-                local _v7 = _math_exp(_math_select(_math_lt(_v6, 1), _q2 * (lo / (1 - lo)), c2x / (1 - hi)))
+                local _v7 = _math_exp(_math_select(_math_lt(_v6, 1), _q2 * fast_div(lo, 1 - lo), fast_div(c2x, 1 - hi)))
                 local f = _math_select(_math_lt(_v6, 1), 1, _q3) * _v7
                 return (_v5 * _math_exp(_rm1_2 * _v5^2), f)
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
     _v9 = _v8[1]
     f = _v8[2]
     x = _c3 * _p_ + _q4 * _v3 + (_c4 * _p_ + b2 * _v9)^2
-    h1x = _q5 - _q6 / (k1 + x)
+    h1x = _q5 - fast_div(_q6, k1 + x)
     _F_ = (h1x + f * (h0x - h1x)) * _gx_
     return (; energy = _q7 * (_math_rpow(_n_s, Val(4), Val(3)) * _F_))
 end

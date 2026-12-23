@@ -31,12 +31,12 @@ end
                 local m = _math_min(2 * _u2, _r1_2)
                 return _math_expm1(_r5_3 * _math_log1p(-m))
             end
-        ), _math_min(n_a, n_b) / n
+        ), fast_div(_math_min(n_a, n_b), n)
     )
     pol = _math_select(_math_lt(_v1, _r1_2), 1 - _math_rpow0(_v1, Val(5), Val(3)), -_v3)
     _v4 = sigma * _math_rpow(n, Val(-8), Val(3))
     _v5 = fast_invcbrt(n)
-    _v6 = a * (n * (fast_sqrt(pol) / (b + c * _math_rpow(_v4, Val(51), Val(32)) + d * (_v4 * _v5) + _c1 * _v5)))
+    _v6 = a * (n * fast_div(fast_sqrt(pol), b + c * _math_rpow(_v4, Val(51), Val(32)) + d * (_v4 * _v5) + _c1 * _v5))
     return _v6
 end
 
@@ -48,7 +48,7 @@ end
     sigma = _p.sigma
     _v1 = sigma * _math_rpow(n, Val(-8), Val(3))
     _v2 = fast_invcbrt(n)
-    return a * (n * inv(b + c * _math_rpow(_v1, Val(51), Val(32)) + d * (_v1 * _v2) + _c1 * _v2))
+    return a * (n * fast_inv(b + c * _math_rpow(_v1, Val(51), Val(32)) + d * (_v1 * _v2) + _c1 * _v2))
 end
 
 _math_shape(::MathGGA{:w94_c}) = _ReducedTotal()

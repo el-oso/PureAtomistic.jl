@@ -34,11 +34,11 @@ end
     _v4 = _v2[2]
     _v5 = _v2[3]
     _v7 = _math_through(@inline((_u6) -> _math_expm1(_q1 * _u6^2)), tau_s * _v4)
-    _hole_s_ = (1 - _r1_8 * (sigma_s / n_s / tau_s)) * _v7
+    _hole_s_ = (1 - _r1_8 * fast_div(fast_div(sigma_s, n_s), tau_s)) * _v7
     _v9 = _math_through(
         @inline(
             function (_u8)
-                local _v_s_ = _u8 / (1 + g_par * _u8)
+                local _v_s_ = fast_div(_u8, 1 + g_par * _u8)
                 local v_s = g_par * _v_s_
                 return _math_poly(v_s, c_par)
             end
@@ -64,7 +64,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _vopp_ = _u1 / (1 + g_opp * _u1)
+                local _vopp_ = fast_div(_u1, 1 + g_opp * _u1)
                 local vopp = g_opp * _vopp_
                 return _math_poly(vopp, c_opp)
             end
@@ -88,7 +88,7 @@ end
             function (_u1)
                 local _v2 = _c1 * _u1
                 local X2 = _v2 + _v2
-                local _vopp_ = X2 / (1 + g_opp * X2)
+                local _vopp_ = fast_div(X2, 1 + g_opp * X2)
                 local vopp = g_opp * _vopp_
                 return _math_poly(vopp, c_opp)
             end

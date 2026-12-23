@@ -30,7 +30,7 @@ end
     _v3 = _math_through(@inline((_u2) -> (_u2^2, _u2 * _b88_h(_u2))), _v1)
     _v4 = _v3[1]
     _v5 = _v3[2]
-    _v6 = _q1 * (_v4 / ((1 + _q2 * _v5) * (3 * _v1 - 2 * (lapl_s * _math_rpow(n_s, Val(-5), Val(3))))))
+    _v6 = _q1 * fast_div(_v4, (1 + _q2 * _v5) * (3 * _v1 - 2 * (lapl_s * _math_rpow(n_s, Val(-5), Val(3)))))
     return (; energy = _c1 * (_math_rpow(n_s, Val(4), Val(3)) * (1 + _v6)))
 end
 

@@ -29,7 +29,7 @@ end
     n_a = _p.a.n
     n_b = _p.b.n
     product = n_a * n_b
-    _v2 = _math_through(@inline((_u1) -> _u1 / (a - b * fast_sqrt(_u1) + c * _u1)), product)
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1, a - b * fast_sqrt(_u1) + c * _u1)), product)
     return -_v2
 end
 
@@ -42,7 +42,7 @@ end
         @inline(
             function (_u1)
                 local _product_ = _u1^2
-                return _product_ / (a - _q1 * _u1 + _q2 * _product_)
+                return fast_div(_product_, a - _q1 * _u1 + _q2 * _product_)
             end
         ), n
     )

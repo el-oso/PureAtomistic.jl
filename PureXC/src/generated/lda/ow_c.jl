@@ -25,13 +25,13 @@ end
     n_a = _p.a.n
     n_b = _p.b.n
     _v2 = _math_through(@inline((_u1) -> _u1 * (1 + d * fast_invcbrt(_u1))), n)
-    return _q1 * (n_a * n_b / _v2)
+    return _q1 * fast_div(n_a * n_b, _v2)
 end
 
 @inline function _math_total(_f::MathLDA{:ow_c}, _p::_MathRestricted, _a, _b)
     (; _q2, d) = _f.params
     n = _p.n
-    _v2 = _math_through(@inline((_u1) -> _u1^2 / (_u1 * (1 + d * fast_invcbrt(_u1)))), n)
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1^2, _u1 * (1 + d * fast_invcbrt(_u1)))), n)
     return _q2 * _v2
 end
 

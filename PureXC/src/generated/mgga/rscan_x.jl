@@ -44,13 +44,13 @@ end
     _y4_s_ = _v2[1]
     _gx_s_ = _v2[2]
     y4_s = _q2 * _y4_s_
-    al_s = (tau_s - _r1_8 * (sigma_s / n_s)) / (_q3 + _c2 * _math_rpow(n_s, Val(5), Val(3)))
+    al_s = fast_div(tau_s - _r1_8 * fast_div(sigma_s, n_s), _q3 + _c2 * _math_rpow(n_s, Val(5), Val(3)))
     _v5 = _math_through(
         @inline(
             function (_u3)
-                local ar_s = _u3^3 / (alphar + _u3^2)
+                local ar_s = fast_div(_u3^3, alphar + _u3^2)
                 local _v4 = 1 - ar_s
-                local f_s = _math_select(_math_le(ar_s, _r5_2), _math_poly(_math_min(ar_s, _r5_2), cf), _q4 * _math_exp(c2x / (1 - _math_max(ar_s, _r5_2))))
+                local f_s = _math_select(_math_le(ar_s, _r5_2), _math_poly(_math_min(ar_s, _r5_2), cf), _q4 * _math_exp(fast_div(c2x, 1 - _math_max(ar_s, _r5_2))))
                 return (_v4 * _math_exp(_rm1_2 * _v4^2), f_s)
             end
         ), al_s
@@ -58,7 +58,7 @@ end
     _v6 = _v5[1]
     f_s = _v5[2]
     xx_s = _c3 * _p_s_ + y4_s + (_c4 * _p_s_ + b2 * _v6)^2
-    h1x_s = _q5 - _q6 / (k1 + xx_s)
+    h1x_s = _q5 - fast_div(_q6, k1 + xx_s)
     return (; energy = _c6 * (_math_rpow(n_s, Val(4), Val(3)) * ((h1x_s + f_s * (h0x - h1x_s)) * _gx_s_)))
 end
 

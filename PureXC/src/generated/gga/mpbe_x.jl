@@ -29,7 +29,7 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local _v_ = _u1 / (1 + _q1 * _u1)
+                local _v_ = fast_div(_u1, 1 + _q1 * _u1)
                 local F = 1 + _q2 * _v_ + _q3 * _v_^2
                 return F
             end

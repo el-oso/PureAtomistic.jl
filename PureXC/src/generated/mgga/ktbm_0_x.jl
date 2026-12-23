@@ -150,7 +150,7 @@ end
     p = _c1 * _p_
     _trel_ = _tau_s * _math_rpow(_n_s, Val(-5), Val(3))
     trel = _c2 * _trel_
-    F = _math_poly2(p, trel, upper) / _math_poly2(p, trel, lower)
+    F = fast_div(_math_poly2(p, trel, upper), _math_poly2(p, trel, lower))
     return (; energy = _c3 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

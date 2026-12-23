@@ -25,13 +25,13 @@ end
     eta = _math_through(
         @inline(
             function (_u1)
-                local eta = (1 - _c1 * _u1^2)^3 / (1 + _c2 * _u1^3 + _c3 * _u1^6)
+                local eta = fast_div((1 - _c1 * _u1^2)^3, 1 + _c2 * _u1^3 + _c3 * _u1^6)
                 return eta
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
     _v2 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    xi = -1 + _c4 * (_v2 / (kp + _c5 * _v2))
+    xi = -1 + _c4 * fast_div(_v2, kp + _c5 * _v2)
     return (; energy = _c6 * (_math_rpow(_n_s, Val(4), Val(3)) * _math_legendre2(eta, xi, C)))
 end
 

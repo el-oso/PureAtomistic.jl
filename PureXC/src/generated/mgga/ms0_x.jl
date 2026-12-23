@@ -50,16 +50,16 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _v1 = _c1 * (_sigma_s * _math_rpow(_n_s, Val(-8), Val(3)))
-    F1 = _q1 - _q2 / (kappa + _v1)
+    F1 = _q1 - fast_div(_q2, kappa + _v1)
     f = _math_through(
         @inline(
             function (_u2)
-                local f = (1 - _c2 * _u2^2)^3 / (1 + _c3 * _u2^3 + _q3 * _u2^6)
+                local f = fast_div((1 - _c2 * _u2^2)^3, 1 + _c3 * _u2^3 + _q3 * _u2^6)
                 return f
             end
-        ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+        ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     )
-    F0 = _q1 - _q2 / (_q4 + _v1)
+    F0 = _q1 - fast_div(_q2, _q4 + _v1)
     F = F1 + f * (F0 - F1)
     return (; energy = _q5 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end

@@ -24,7 +24,7 @@ end
     (; _q1, kappa) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    F = 1 + kappa * (1 - kappa / (kappa + _q1 * (_sigma_s * _math_rpow(_n_s, Val(-8), Val(3)))))
+    F = 1 + kappa * (1 - fast_div(kappa, kappa + _q1 * (_sigma_s * _math_rpow(_n_s, Val(-8), Val(3)))))
     return (; energy = _c1 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

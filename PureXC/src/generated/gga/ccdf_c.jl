@@ -23,10 +23,10 @@ end
     (; _q1, c1, c2, c3, c5) = _f.params
     n = _p.n
     sigma = _p.sigma
-    _v2 = _math_through(@inline((_u1) -> (inv(1 + c2 * fast_invcbrt(_u1)), _math_rpow(_u1, Val(-8), Val(3)))), n)
+    _v2 = _math_through(@inline((_u1) -> (fast_inv(1 + c2 * fast_invcbrt(_u1)), _math_rpow(_u1, Val(-8), Val(3)))), n)
     _v3 = _v2[1]
     _v4 = _v2[2]
-    _v6 = _math_through(@inline((_u5) -> inv(1 + _math_exp(_q1 * (-c5 + _c1 * fast_sqrt(_u5))))), sigma * _v4)
+    _v6 = _math_through(@inline((_u5) -> fast_inv(1 + _math_exp(_q1 * (-c5 + _c1 * fast_sqrt(_u5))))), sigma * _v4)
     return c1 * (n * (_v3 * (1 - c3 * _v6)))
 end
 
@@ -36,10 +36,10 @@ end
     (; _q1, c1, c2, c3, c5) = _f.params
     n = _p.n
     sigma = _p.sigma
-    _v2 = _math_through(@inline((_u1) -> (inv(1 + c2 * fast_invcbrt(_u1)), _math_rpow(_u1, Val(-8), Val(3)))), n)
+    _v2 = _math_through(@inline((_u1) -> (fast_inv(1 + c2 * fast_invcbrt(_u1)), _math_rpow(_u1, Val(-8), Val(3)))), n)
     _v3 = _v2[1]
     _v4 = _v2[2]
-    _v6 = _math_through(@inline((_u5) -> inv(1 + _math_exp(_q1 * (-c5 + _c1 * fast_sqrt(_u5))))), sigma * _v4)
+    _v6 = _math_through(@inline((_u5) -> fast_inv(1 + _math_exp(_q1 * (-c5 + _c1 * fast_sqrt(_u5))))), sigma * _v4)
     return c1 * (n * (_v3 * (1 - c3 * _v6)))
 end
 

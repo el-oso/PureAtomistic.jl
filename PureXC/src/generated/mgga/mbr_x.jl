@@ -43,7 +43,7 @@ end
                     _math_lt(b_s, _r1_2), @inline(() -> _math_poly(b_s, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800, _r1_39916800, _rm1_479001600, _c4, _c5, _c6, _c7, _c8, _c9))), @inline(
                         function ()
                             local _v5 = _math_max(b_s, _r1_2)
-                            return -_math_expm1(-_v5) / _v5
+                            return -fast_div(_math_expm1(-_v5), _v5)
                         end
                     ), zero(_u4)
                 )

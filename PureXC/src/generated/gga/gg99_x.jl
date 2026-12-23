@@ -39,7 +39,7 @@ end
                             local _v3 = _math_max(W, _r1_16)
                             local _v4 = fast_sqrt(_v3) * _b88_h(_v3)
                             local _v5 = _math_exp((-2) * _v4)
-                            return (_c11 - 12 * (_v4 * fast_log1p(_v5)) + 12 * dilog(-_v5)) / _v4
+                            return fast_div(_c11 - 12 * (_v4 * fast_log1p(_v5)) + 12 * dilog(-_v5), _v4)
                         end
                     ), zero(_u1)
                 )

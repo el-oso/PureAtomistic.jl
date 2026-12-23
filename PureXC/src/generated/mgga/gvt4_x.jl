@@ -24,7 +24,7 @@ end
     _v1 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     w = -cf + 2 * (_tau_s * _math_rpow(_n_s, Val(-5), Val(3)))
     g = 1 + alpha_x * (_v1 + w)
-    h = a / g + (b * _v1 + c * w) / g^2 + (d * _v1^2 + e * (_v1 * w) + f * w^2) / g^3
+    h = fast_div(a, g) + fast_div(b * _v1 + c * w, g^2) + fast_div(d * _v1^2 + e * (_v1 * w) + f * w^2, g^3)
     return (; energy = _math_rpow(_n_s, Val(4), Val(3)) * h)
 end
 

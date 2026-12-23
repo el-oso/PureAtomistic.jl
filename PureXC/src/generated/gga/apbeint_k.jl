@@ -35,8 +35,8 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local mu_s2 = mu_ge + _q1 * (_u1 / (1 + _q2 * _u1))
-                return inv(1 + _q3 * (mu_s2 * _u1))
+                local mu_s2 = mu_ge + _q1 * fast_div(_u1, 1 + _q2 * _u1)
+                return fast_inv(1 + _q3 * (mu_s2 * _u1))
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

@@ -28,9 +28,9 @@ end
     _v6 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = 1 + fast_sqrt(1 + _q1 / _u1)
+                local _v2 = 1 + fast_sqrt(1 + fast_div(_q1, _u1))
                 local _v3 = _math_rpow(_v2, Val(-2), Val(1))
-                local _v_ = inv(_v2)
+                local _v_ = fast_inv(_v2)
                 local _v4 = 1 - 2 * _v_
                 local _v5 = -_q2 * _v4^3 + _q3 * (_v_ * _v4^2) + _q4 * (_v3 * _v4) + _q5 * _math_rpow(_v2, Val(-3), Val(1))
                 return _u1 * (_v3 * _v5)
@@ -46,9 +46,9 @@ end
     _v6 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = 1 + fast_sqrt(1 + _q1 / _u1)
+                local _v2 = 1 + fast_sqrt(1 + fast_div(_q1, _u1))
                 local _v3 = _math_rpow(_v2, Val(-2), Val(1))
-                local _v_ = inv(_v2)
+                local _v_ = fast_inv(_v2)
                 local _v4 = 1 - 2 * _v_
                 local _v5 = -_q2 * _v4^3 + _q3 * (_v_ * _v4^2) + _q4 * (_v3 * _v4) + _q5 * _math_rpow(_v2, Val(-3), Val(1))
                 return _u1 * (_v3 * _v5)

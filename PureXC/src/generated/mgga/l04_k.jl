@@ -40,7 +40,7 @@ end
     g4_s = _c2 * _v1^2 - _c3 * (_g2_s_ * _v1) + _c4 * _v2
     v1_s = g2_s + g4_s + _q1 * _v2
     v2_s = _q2 * (_g2_s_ * g4_s) + _q3 * _g2_s_^3
-    _v3 = 2 - inv(1 + _q4 * v1_s) - inv(1 + _q4 * v2_s)
+    _v3 = 2 - fast_inv(1 + _q4 * v1_s) - fast_inv(1 + _q4 * v2_s)
     return (; energy = _c5 * (_math_rpow(n_s, Val(5), Val(3)) * (1 + kappa * _v3)))
 end
 

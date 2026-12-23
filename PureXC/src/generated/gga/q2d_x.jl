@@ -30,7 +30,7 @@ end
             function (_u1)
                 local _v2 = _c1 * _u1
                 local _v3 = _component_value(_c.pbe_sol_x, _v2) * (c - _c2 * _u1^2) + _q1 * (_math_rpow(_u1, Val(7), Val(4)) * (1 + _v2))
-                local F = _v3 / (c + _c3 * _u1^3)
+                local F = fast_div(_v3, c + _c3 * _u1^3)
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

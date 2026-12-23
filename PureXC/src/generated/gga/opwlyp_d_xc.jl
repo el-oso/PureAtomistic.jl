@@ -32,7 +32,7 @@ end
                 local _v2 = _math_pow(fast_sqrt(_u1), dpow)
                 local num_s = bx * _u1 - _q1 * (_u1 * _math_exp(_q2 * _u1)) - eps * _v2
                 local den_s = cx * (1 + _q3 * (_u1 * _b88_h(_u1))) + eps * _v2
-                return num_s / den_s
+                return fast_div(num_s, den_s)
             end
         ), sigma_s * _math_rpow(n_s, Val(-8), Val(3))
     )

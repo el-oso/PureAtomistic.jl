@@ -30,7 +30,7 @@ end
         @inline(
             function (_u1)
                 local v = _q1 * _u1
-                return inv(1 + v + _q2 * _u1^2)
+                return fast_inv(1 + v + _q2 * _u1^2)
             end
         ), _v_
     )

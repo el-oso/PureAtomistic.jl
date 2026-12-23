@@ -40,10 +40,10 @@ end
                 local _v3 = mb_s^4
                 local c1_s = 1 + 22 * _v2 + 144 * _v3
                 local decay_s = _math_exp(_rm1_4 * _math_rpow(mb_s, Val(-2), Val(1)))
-                local _v4 = -3 + (32 * _v3 - 24 * _v2) + _c2 * (mb_s * erf(_r1_2 / mb_s))
+                local _v4 = -3 + (32 * _v3 - 24 * _v2) + _c2 * (mb_s * erf(fast_div(_r1_2, mb_s)))
                 local c4_s = _v2 * _v4
                 local _c3_s_ = _v3 * (1 - 2 * _v2)
-                local b_s = (c2_s - c1_s * decay_s) / (54 * c4_s + 864 * (_c3_s_ * decay_s))
+                local b_s = fast_div(c2_s - c1_s * decay_s, 54 * c4_s + 864 * (_c3_s_ * decay_s))
                 local _bsr_s_ = b_s * _math_exp(_q2 * _math_rpow(_u1, Val(-2), Val(3)))
                 return (_bsr_s_, _math_rpow(_u1, Val(-8), Val(3)))
             end
@@ -51,7 +51,7 @@ end
     )
     _bsr_s_ = _v5[1]
     _v6 = _v5[2]
-    F_s = _q3 - kappa / (1 + _q4 * (_bsr_s_ * (sigma_s * _v6)))
+    F_s = _q3 - fast_div(kappa, 1 + _q4 * (_bsr_s_ * (sigma_s * _v6)))
     return (; energy = _component_channel(_c.sr, _s) * F_s)
 end
 

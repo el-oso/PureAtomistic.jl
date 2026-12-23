@@ -111,20 +111,20 @@ end
     _v7 = _math_through(
         @inline(
             function (_u6)
-                local _A_ = inv(_math_expm1(_q1 * _u6))
+                local _A_ = fast_inv(_math_expm1(_q1 * _u6))
                 return (_A_, _math_expm1(_q2 * _u6))
             end
-        ), _v1 / _v4
+        ), fast_div(_v1, _v4)
     )
     _A_ = _v7[1]
     _v8 = _v7[2]
-    _v9 = _sigma * _math_rpow(_n, Val(-7), Val(3)) / _v5
+    _v9 = fast_div(_sigma * _math_rpow(_n, Val(-7), Val(3)), _v5)
     _y_ = _A_ * _v9
     y = _q3 * _y_
     _v10 = 1 + y + _q4 * _y_^2
-    _whole_ = _v4 * _math_log1p(_v8 / _v10)
+    _whole_ = _v4 * _math_log1p(fast_div(_v8, _v10))
     whole = _q5 * _whole_
-    _H_ = _v4 * _math_log1p(_q3 * (_v9 * (1 + y) / _v10))
+    _H_ = _v4 * _math_log1p(_q3 * fast_div(_v9 * (1 + y), _v10))
     H = _q5 * _H_
     return _n * _math_select(_math_lt(1, _math_abs(y)), whole, _v1 + H)
 end
@@ -138,7 +138,7 @@ end
     _v3 = _math_through(
         @inline(
             function (_u2)
-                local _A_ = inv(_math_expm1(_q6 * _u2))
+                local _A_ = fast_inv(_math_expm1(_q6 * _u2))
                 return (_A_, _math_expm1(_q7 * _u2))
             end
         ), _v1
@@ -149,9 +149,9 @@ end
     _y_ = _A_ * _v5
     y = _q8 * _y_
     _v6 = 1 + y + _q9 * _y_^2
-    _whole_ = _math_log1p(_v4 / _v6)
+    _whole_ = _math_log1p(fast_div(_v4, _v6))
     whole = gamma * _whole_
-    _H_ = _math_log1p(_q8 * (_v5 * (1 + y) / _v6))
+    _H_ = _math_log1p(_q8 * fast_div(_v5 * (1 + y), _v6))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, _math_abs(y)), whole, _v1 + H)
 end
@@ -173,19 +173,19 @@ end
     _v5 = _math_through(
         @inline(
             function (_u4)
-                local _A_ = inv(_math_expm1(_q1 * _u4))
+                local _A_ = fast_inv(_math_expm1(_q1 * _u4))
                 return (_A_, _math_expm1(_q2 * _u4))
             end
-        ), _v1 / _v3
+        ), fast_div(_v1, _v3)
     )
     _A_ = _v5[1]
     _v6 = _v5[2]
     _y_ = _A_ * _t2
     y = _q10 * _y_
     _v7 = 1 + y + _q11 * _y_^2
-    _whole_ = _v3 * _math_log1p(_v6 / _v7)
+    _whole_ = _v3 * _math_log1p(fast_div(_v6, _v7))
     whole = _q5 * _whole_
-    _H_ = _v3 * _math_log1p(_q10 * (_t2 * (1 + y) / _v7))
+    _H_ = _v3 * _math_log1p(_q10 * fast_div(_t2 * (1 + y), _v7))
     H = _q5 * _H_
     return _math_select(_math_lt(1, _math_abs(y)), whole, _v1 + H)
 end
@@ -197,7 +197,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = _component_value(_c.lda_c_pw_mod, _u1, _z)
-                local _A_ = inv(_math_expm1(_q6 * _v2))
+                local _A_ = fast_inv(_math_expm1(_q6 * _v2))
                 return (_A_, _math_expm1(_q7 * _v2), _v2)
             end
         ), rs
@@ -208,9 +208,9 @@ end
     _y_ = _A_ * _t2
     y = _q10 * _y_
     _v6 = 1 + y + _q11 * _y_^2
-    _whole_ = _math_log1p(_v4 / _v6)
+    _whole_ = _math_log1p(fast_div(_v4, _v6))
     whole = gamma * _whole_
-    _H_ = _math_log1p(_q10 * (_t2 * (1 + y) / _v6))
+    _H_ = _math_log1p(_q10 * fast_div(_t2 * (1 + y), _v6))
     H = gamma * _H_
     return _math_select(_math_lt(1, _math_abs(y)), whole, _v5 + H)
 end

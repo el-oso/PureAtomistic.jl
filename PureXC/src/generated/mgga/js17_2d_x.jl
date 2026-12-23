@@ -41,7 +41,7 @@ end
     _v5 = _v3[2]
     _v6 = _tau_s * _math_rpow(_n_s, Val(-2), Val(1))
     R = 1 + _q3 * _p_ + _c1 * (_q4 * (-_c2 + _v6) - _v6)
-    return (; energy = _c3 * (_math_rpow(_n_s, Val(3), Val(2)) * (_v4 + _r2_5 * (R / _v5))))
+    return (; energy = _c3 * (_math_rpow(_n_s, Val(3), Val(2)) * (_v4 + _r2_5 * fast_div(R, _v5))))
 end
 
 _math_shape(::MathMGGA{:js17_2d_x}) = _ChannelSum()

@@ -23,8 +23,8 @@ end
     lapl = _p.lapl
     n = _p.n
     sigma = _p.sigma
-    _tw_ = sigma / n - lapl
-    return -n * ((c0 + _q1 * (_tw_ * _math_rpow(n, Val(-5), Val(3)))) / (k + fast_invcbrt(n)))
+    _tw_ = fast_div(sigma, n) - lapl
+    return -n * fast_div(c0 + _q1 * (_tw_ * _math_rpow(n, Val(-5), Val(3))), k + fast_invcbrt(n))
 end
 
 @inline function _math_total(_f::MathLaplacian{:lp90_xc}, _p::_MathRestricted, _a, _b)
@@ -32,8 +32,8 @@ end
     lapl = _p.lapl
     n = _p.n
     sigma = _p.sigma
-    _tw_ = sigma / n - lapl
-    return -n * ((c0 + _q1 * (_tw_ * _math_rpow(n, Val(-5), Val(3)))) / (k + fast_invcbrt(n)))
+    _tw_ = fast_div(sigma, n) - lapl
+    return -n * fast_div(c0 + _q1 * (_tw_ * _math_rpow(n, Val(-5), Val(3))), k + fast_invcbrt(n))
 end
 
 _math_shape(::MathLaplacian{:lp90_xc}) = _JointTotal()

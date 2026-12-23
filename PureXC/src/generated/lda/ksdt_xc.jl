@@ -55,29 +55,29 @@ end
                 local thP = _q2 * _thP_
                 local _v4 = _math_rpow(_u1, Val(-4), Val(3))
                 local _v5 = _q3 * _v4
-                local _aP_ = _v3 * _math_poly(thP, (a0, 0, a2, a3, a4)) / _math_poly(_v5, (1, h2, h4))
+                local _aP_ = fast_div(_v3 * _math_poly(thP, (a0, 0, a2, a3, a4)), _math_poly(_v5, (1, h2, h4)))
                 local aP = aexch * _aP_
                 local _v6 = fast_cbrt(_u1)
                 local _v7 = _math_tanh(_q4 * _v6)
-                local BP = _v7 * _math_poly(_v5, bP) / _math_poly(_v5, bPd)
+                local BP = fast_div(_v7 * _math_poly(_v5, bP), _math_poly(_v5, bPd))
                 local _v8 = _math_rpow(_u1, Val(-1), Val(6))
-                local EP = _v3 * _math_poly(_v5, eP) / _math_poly(_v5, ePd)
+                local EP = fast_div(_v3 * _math_poly(_v5, eP), _math_poly(_v5, ePd))
                 local CP = (cP1 + cP2 * _math_exp(_q5 * _v2)) * EP
                 local _v9 = fast_invcbrt(_u1)
-                local DP = _v7 * _math_poly(_v5, dP) / _math_poly(_v5, dPd)
-                local _fP_ = (aP + _c8 * (BP * _v8) + _c9 * (CP * _v9)) / (_v9 * (1 + _c8 * (DP * _v8) + _c9 * (EP * _v9)))
+                local DP = fast_div(_v7 * _math_poly(_v5, dP), _math_poly(_v5, dPd))
+                local _fP_ = fast_div(aP + _c8 * (BP * _v8) + _c9 * (CP * _v9), _v9 * (1 + _c8 * (DP * _v8) + _c9 * (EP * _v9)))
                 local _v10 = _math_tanh(_q6 * _v2)
                 local thF = _q7 * _thP_
                 local _v11 = _q8 * _v4
-                local _aF_ = _v10 * _math_poly(thF, (a0, 0, a2, a3, a4)) / _math_poly(_v11, (1, h2, h4))
+                local _aF_ = fast_div(_v10 * _math_poly(thF, (a0, 0, a2, a3, a4)), _math_poly(_v11, (1, h2, h4)))
                 local _v12 = _math_tanh(_q9 * _v6)
-                local BF = _v12 * _math_poly(_v11, bF) / _math_poly(_v11, bFd)
-                local EF = _v10 * _math_poly(_v11, eF) / _math_poly(_v11, eFd)
+                local BF = fast_div(_v12 * _math_poly(_v11, bF), _math_poly(_v11, bFd))
+                local EF = fast_div(_v10 * _math_poly(_v11, eF), _math_poly(_v11, eFd))
                 local CF = (cF1 + cF2 * _math_exp(_q10 * _v2)) * EF
-                local DF = _v12 * _math_poly(_v11, dF) / _math_poly(_v11, dFd)
-                local _fF_ = (_c10 * _aF_ + _c8 * (BF * _v8) + _c9 * (CF * _v9)) / (_v9 * (1 + _c8 * (DF * _v8) + _c9 * (EF * _v9)))
+                local DF = fast_div(_v12 * _math_poly(_v11, dF), _math_poly(_v11, dFd))
+                local _fF_ = fast_div(_c10 * _aF_ + _c8 * (BF * _v8) + _c9 * (CF * _v9), _v9 * (1 + _c8 * (DF * _v8) + _c9 * (EF * _v9)))
                 local fF = _c11 * _fF_
-                local _v13 = ((g0 - _c12 * _v9) / (1 + _c13 * _v9)) * _math_exp(_q11 * (_thP_ * (l0 + _q12 * _math_rpow(_u1, Val(-5), Val(6)))))
+                local _v13 = fast_div(g0 - _c12 * _v9, 1 + _c13 * _v9) * _math_exp(_q11 * (_thP_ * (l0 + _q12 * _math_rpow(_u1, Val(-5), Val(6)))))
                 local expo = 2 - _v13
                 return (_fP_, fF + _c15 * _fP_, _v13, _math_pow(2, expo))
             end
@@ -89,7 +89,7 @@ end
     _v17 = _v14[4]
     fP = _c11 * _fP_
     expo = 2 - _v16
-    interp = (-2 + (_math_pow(_upf, expo) + _math_pow(_umf, expo))) / (-2 + _v17)
+    interp = fast_div(-2 + (_math_pow(_upf, expo) + _math_pow(_umf, expo)), -2 + _v17)
     return _n * (fP + _v15 * interp)
 end
 
@@ -106,16 +106,16 @@ end
                 local _thP_ = _math_rpow(_u1, Val(-2), Val(3))
                 local thP = _q2 * _thP_
                 local _v4 = _q3 * _math_rpow(_u1, Val(-4), Val(3))
-                local _aP_ = _v3 * _math_poly(thP, (a0, 0, a2, a3, a4)) / _math_poly(_v4, (1, h2, h4))
+                local _aP_ = fast_div(_v3 * _math_poly(thP, (a0, 0, a2, a3, a4)), _math_poly(_v4, (1, h2, h4)))
                 local aP = aexch * _aP_
                 local _v5 = _math_tanh(_q4 * fast_cbrt(_u1))
-                local BP = _v5 * _math_poly(_v4, bP) / _math_poly(_v4, bPd)
+                local BP = fast_div(_v5 * _math_poly(_v4, bP), _math_poly(_v4, bPd))
                 local _v6 = _math_rpow(_u1, Val(-1), Val(6))
-                local EP = _v3 * _math_poly(_v4, eP) / _math_poly(_v4, ePd)
+                local EP = fast_div(_v3 * _math_poly(_v4, eP), _math_poly(_v4, ePd))
                 local CP = (cP1 + cP2 * _math_exp(_q5 * _v2)) * EP
                 local _v7 = fast_invcbrt(_u1)
-                local DP = _v5 * _math_poly(_v4, dP) / _math_poly(_v4, dPd)
-                local _fP_ = (aP + _c8 * (BP * _v6) + _c9 * (CP * _v7)) / (_v7 * (1 + _c8 * (DP * _v6) + _c9 * (EP * _v7)))
+                local DP = fast_div(_v5 * _math_poly(_v4, dP), _math_poly(_v4, dPd))
+                local _fP_ = fast_div(aP + _c8 * (BP * _v6) + _c9 * (CP * _v7), _v7 * (1 + _c8 * (DP * _v6) + _c9 * (EP * _v7)))
                 return _u1 * _fP_
             end
         ), _n

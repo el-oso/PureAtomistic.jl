@@ -26,7 +26,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _c1 * _v2) / (1 + _c2 * _v2)
+                local _beta_ = fast_div(1 + _c1 * _v2, 1 + _c2 * _v2)
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
             end
         ), _n
@@ -46,9 +46,9 @@ end
     )
     _v8 = _v7[1]
     _v9 = _v7[2]
-    _v10 = _v5 / _v8
+    _v10 = fast_div(_v5, _v8)
     w1 = _math_expm1(_c3 * _v10)
-    _A_ = _beta_ / w1
+    _A_ = fast_div(_beta_, w1)
     _v13 = _math_through(
         @inline(
             function (_u11)
@@ -57,7 +57,7 @@ end
                 local _om_ = _math_expm1(_v12)
                 return (g, _om_)
             end
-        ), _A_ * (_sigma * _v4 / _v9)
+        ), _A_ * fast_div(_sigma * _v4, _v9)
     )
     g = _v13[1]
     _om_ = _v13[2]
@@ -78,7 +78,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _c1 * _v2) / (1 + _c2 * _v2)
+                local _beta_ = fast_div(1 + _c1 * _v2, 1 + _c2 * _v2)
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
             end
         ), _n
@@ -87,7 +87,7 @@ end
     _v4 = _v3[2]
     _v5 = _component_per_particle(_c.lda_c_pw_mod, _p)
     w1 = _math_expm1(_c7 * _v5)
-    _A_ = _beta_ / w1
+    _A_ = fast_div(_beta_, w1)
     _v8 = _math_through(
         @inline(
             function (_u6)

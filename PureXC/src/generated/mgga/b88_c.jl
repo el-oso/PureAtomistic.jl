@@ -37,17 +37,17 @@ end
         @inline(
             function (_u1)
                 local zp_s = _q1 * _u1
-                local _vp_s_ = _u1 / (4 + zp_s)
+                local _vp_s_ = fast_div(_u1, 4 + zp_s)
                 local _v2 = _vp_s_ * (1 + c_ss * ((_vp_s_ * (1 + c_ss * _vp_s_)) * _math_poly(_q2 * _vp_s_^2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23))))
                 local _v3 = _math_max(zp_s, _r1_2)
-                local lp_s = _math_select(_math_lt(zp_s, _r1_2), _q1 * _v2, 1 - 2 * (fast_log1p(_r1_2 * _v3) / _v3))
+                local lp_s = _math_select(_math_lt(zp_s, _r1_2), _q1 * _v2, 1 - 2 * fast_div(fast_log1p(_r1_2 * _v3), _v3))
                 return (_u1^4, lp_s)
             end
         ), _R_s_
     )
     _v5 = _v4[1]
     lp_s = _v4[2]
-    _epar_s_ = ((n_s * (tau_s - _r1_8 * (sigma_s / n_s))) * _v5) * lp_s
+    _epar_s_ = ((n_s * (tau_s - _r1_8 * fast_div(sigma_s, n_s))) * _v5) * lp_s
     epar_s = _q3 * _epar_s_
     return (; energy = nothing, R = R_s, epar = epar_s)
 end
@@ -67,9 +67,9 @@ end
         @inline(
             function (_u1)
                 local zo = c_os * _u1
-                local _vo_ = _u1 / (2 + zo)
+                local _vo_ = fast_div(_u1, 2 + zo)
                 local _v2 = _vo_^2
-                local _v3 = _q4 * (_v2 * (inv(1 - c_os * _vo_) - c_os * (_vo_ * _math_poly(_q5 * _v2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23)))))
+                local _v3 = _q4 * (_v2 * (fast_inv(1 - c_os * _vo_) - c_os * (_vo_ * _math_poly(_q5 * _v2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23)))))
                 local _v4 = _math_max(zo, _r1_4)
                 local lo = _math_select(_math_lt(zo, _r1_4), _v3, _v4 - fast_log1p(_v4))
                 return lo
@@ -93,9 +93,9 @@ end
             function (_u1)
                 local _zo_ = _u1 + _u1
                 local zo = c_os * _zo_
-                local _vo_ = _zo_ / (2 + zo)
+                local _vo_ = fast_div(_zo_, 2 + zo)
                 local _v2 = _vo_^2
-                local _v3 = _q4 * (_v2 * (inv(1 - c_os * _vo_) - c_os * (_vo_ * _math_poly(_q5 * _v2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23)))))
+                local _v3 = _q4 * (_v2 * (fast_inv(1 - c_os * _vo_) - c_os * (_vo_ * _math_poly(_q5 * _v2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23)))))
                 local _v4 = _math_max(zo, _r1_4)
                 local lo = _math_select(_math_lt(zo, _r1_4), _v3, _v4 - fast_log1p(_v4))
                 return (_zo_, lo)

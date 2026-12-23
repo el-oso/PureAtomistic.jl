@@ -25,7 +25,7 @@ end
     (; A, C0, _q1) = _f.params
     n = _p.n
     _v2 = _math_through(@inline((_u1) -> _c1 * _math_rpow(_u1, Val(-2), Val(3)) - _q1 * fast_invcbrt(_u1)), n)
-    return n * (_component_per_particle(_c.sr, _p) + A * (_component_per_particle(_c.lda_c_pw_mod, _p) / (C0 + _v2)))
+    return n * (_component_per_particle(_c.sr, _p) + A * fast_div(_component_per_particle(_c.lda_c_pw_mod, _p), C0 + _v2))
 end
 
 @inline function _math_total(_f::MathLDA{:bn05_xc}, _p::_MathRestricted, _a, _b)
@@ -35,7 +35,7 @@ end
     (; A, C0, _q1) = _f.params
     n = _p.n
     _v2 = _math_through(@inline((_u1) -> _c1 * _math_rpow(_u1, Val(-2), Val(3)) - _q1 * fast_invcbrt(_u1)), n)
-    return n * (_component_per_particle(_c.sr, _p) + A * (_component_per_particle(_c.lda_c_pw_mod, _p) / (C0 + _v2)))
+    return n * (_component_per_particle(_c.sr, _p) + A * fast_div(_component_per_particle(_c.lda_c_pw_mod, _p), C0 + _v2))
 end
 
 _math_shape(::MathLDA{:bn05_xc}) = _JointTotal()

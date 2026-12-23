@@ -35,7 +35,7 @@ end
         @inline(
             function (_u5)
                 local k4a_s = fast_sqrt(_u5)
-                local _T1_s_ = _u5 / (1 + beta1 * k4a_s)^2
+                local _T1_s_ = fast_div(_u5, (1 + beta1 * k4a_s)^2)
                 return _T1_s_
             end
         ), _v2 + _q1 * _v4
@@ -45,14 +45,14 @@ end
         @inline(
             function (_u6)
                 local k4b_s = fast_sqrt(_u6)
-                local _T2_s_ = (_u6 / (1 + beta2 * k4b_s)^2)^2
+                local _T2_s_ = fast_div(_u6, (1 + beta2 * k4b_s)^2)^2
                 return _T2_s_
             end
         ), _v2 + _q2 * _v4
     )
     T2_s = A2 * _T2_s_
     k2c_s = _c2 * _v1 + _q3 * _v3
-    _T3_s_ = k2c_s / (1 + beta3 * k2c_s)
+    _T3_s_ = fast_div(k2c_s, 1 + beta3 * k2c_s)
     T3_s = A3 * _T3_s_
     return (; energy = _c3 * (_math_rpow(n_s, Val(5), Val(3)) * (A0 + _c4 * _v1 + T1_s + T2_s + T3_s)))
 end

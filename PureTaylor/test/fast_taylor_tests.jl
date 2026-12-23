@@ -10,6 +10,7 @@
     cases = (
         (fast_sqrt, sqrt), (fast_cbrt, cbrt), (fast_invcbrt, a -> a^(-1 // 3)), (fast_log, log),
         (fast_log1p, log1p), (fast_exp, exp), (fast_expm1, expm1), (fast_atan, atan),
+        (PureTaylor.fast_inv, inv),
     )
     for T in (Float32, Float64), x0 in (T(0.3), T(1.7)), (f, g) in cases
         a = variable(Val(2), Val(3), Val(1), x0, x0) + variable(Val(2), Val(3), Val(2), T(0.4), T(0.2))
@@ -20,6 +21,17 @@
         scale = maximum(abs, ref.c)
         @test all(abs(got.c[j] - ref.c[j]) <= (4 + 2 * 2 * 30) * eps(T) * scale for j in 2:length(ref.c))
     end
+    # A quotient of series has one rounding more in its value than that of numbers.
+    for T in (Float32, Float64), x0 in (T(0.3), T(1.7))
+        a = variable(Val(2), Val(3), Val(1), x0, x0) + variable(Val(2), Val(3), Val(2), T(0.4), T(0.2))
+        got, ref = PureTaylor.fast_div(1 + a, a), (1 + a) / a
+        @test got isa typeof(ref) && all(abs.(got.c .- ref.c) .<= (4 + 2 * 2 * 30) * eps(T) * maximum(abs, ref.c))
+    end
+    # Exact: a series with only a value is divided once (49 · (1/49) is not 1), as are numbers and rational series.
+    c, b, r = constant(Val(1), Val(0), 49.0), variable(Val(1), Val(2), Val(1), 1.7), variable(Val(1), Val(2), Val(1), 1 // 3)
+    @test value(PureTaylor.fast_div(c, c)) === PureTaylor.fast_div(49.0, 49.0) === 1.0
+    @test PureTaylor.fast_div(r, 1 + r) == r / (1 + r)
+    @test PureTaylor.fast_div(2.0, b) == 2.0 * PureTaylor.fast_inv(b)
 end
 
 @testitem "fast functions on Taylor numbers skip the domain check" begin

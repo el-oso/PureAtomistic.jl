@@ -25,14 +25,14 @@ end
                 local _x_ = fast_sqrt(_u1)
                 local x = _c1 * _x_
                 local _v2 = 2 + x
-                local _v_ = _x_ / _v2
-                local _v3 = _u1 / _v2^2
+                local _v_ = fast_div(_x_, _v2)
+                local _v3 = fast_div(_u1, _v2^2)
                 local A = _math_poly(_c2 * _v3, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23))
-                local _v4 = _v_ * (inv(1 - _c1 * _v_) - _c1 * (_v_ * A)) / (1 + _c2 * (_v3 * A))
+                local _v4 = fast_div(_v_ * (fast_inv(1 - _c1 * _v_) - _c1 * (_v_ * A)), 1 + _c2 * (_v3 * A))
                 local _v5 = _math_max(x, _r1_4)
                 local _v6 = fast_log1p(_v5)
-                local r = _math_select(_math_lt(x, _r1_4), _c1 * _v4, (_v5 - _v6) / _v6)
-                return _x_ * r / (_c3 + _c4 * _x_)
+                local r = _math_select(_math_lt(x, _r1_4), _c1 * _v4, fast_div(_v5 - _v6, _v6))
+                return fast_div(_x_ * r, _c3 + _c4 * _x_)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

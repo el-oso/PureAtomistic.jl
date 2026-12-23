@@ -27,7 +27,7 @@ end
                 local kopp_s = k0 - k1 * (1 - _math_exp(_c3 * _math_rpow(_u1, Val(-4), Val(15))))
                 local _v2 = _math_rpow(_u1, Val(-1), Val(6))
                 local kpar_s = h0 + h1 * (1 - _math_exp(_c6 * _v2)) - _c7 * (1 - _math_exp(_c8 * _math_rpow(_u1, Val(-2), Val(15))))
-                local damp_s = _math_exp(_c9 * (_r_s_ / (_c10 * _v2 + _c11 * _r_s_))^2)
+                local damp_s = _math_exp(_c9 * fast_div(_r_s_, _c10 * _v2 + _c11 * _r_s_)^2)
                 return (_r_s_, kopp_s^2, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), kpar_s^2, damp_s)
             end
         ), n_s
@@ -50,7 +50,7 @@ end
     _v11 = _v10[1]
     _v12 = _v10[2]
     _v13 = _G_s_ * _v6
-    _mopp_s_ = _r_s_ / _math_max(_v4 * (_v11 / (1 + _c17 * _v13)), den_min)
+    _mopp_s_ = fast_div(_r_s_, _math_max(_v4 * fast_div(_v11, 1 + _c17 * _v13), den_min))
     eopp_s = _math_through(
         @inline(
             function (_u14)
@@ -62,21 +62,21 @@ end
                                 _math_lt(10, mopp_s), @inline(
                                     function ()
                                         local _v15 = _c20 * fast_sqrt(_u14) + mopp_s
-                                        local qopp_s = (3 + 2 * _v15) / (3 + 6 * _v15)
-                                        local _v16 = inv(30 + mopp_s - 240 / (32 + mopp_s - 272 / (34 + mopp_s)))
-                                        local _v17 = 24 + mopp_s - 156 / (26 + mopp_s - 182 / (28 + mopp_s - 210 * _v16))
-                                        local _v18 = (-90) / (20 + mopp_s - 110 / (22 + mopp_s - 132 / _v17))
-                                        local _v19 = 14 + mopp_s - 56 / (16 + mopp_s - 72 / (18 + mopp_s + _v18))
-                                        local _v20 = (-20) / (10 + mopp_s - 30 / (12 + mopp_s - 42 / _v19))
-                                        local _v21 = 4 + mopp_s - 6 / (6 + mopp_s - 12 / (8 + mopp_s + _v20))
-                                        local _topp_s_ = _u14 / (2 + mopp_s - 2 / _v21)
-                                        return _c21 * ((-1 + _c22 * (qopp_s * _topp_s_) + _topp_s_ / _u14) / _u14)
+                                        local qopp_s = fast_div(3 + 2 * _v15, 3 + 6 * _v15)
+                                        local _v16 = fast_inv(30 + mopp_s - fast_div(240, 32 + mopp_s - fast_div(272, 34 + mopp_s)))
+                                        local _v17 = 24 + mopp_s - fast_div(156, 26 + mopp_s - fast_div(182, 28 + mopp_s - 210 * _v16))
+                                        local _v18 = fast_div(-90, 20 + mopp_s - fast_div(110, 22 + mopp_s - fast_div(132, _v17)))
+                                        local _v19 = 14 + mopp_s - fast_div(56, 16 + mopp_s - fast_div(72, 18 + mopp_s + _v18))
+                                        local _v20 = fast_div(-20, 10 + mopp_s - fast_div(30, 12 + mopp_s - fast_div(42, _v19)))
+                                        local _v21 = 4 + mopp_s - fast_div(6, 6 + mopp_s - fast_div(12, 8 + mopp_s + _v20))
+                                        local _topp_s_ = fast_div(_u14, 2 + mopp_s - fast_div(2, _v21))
+                                        return _c21 * fast_div(-1 + _c22 * (qopp_s * _topp_s_) + fast_div(_topp_s_, _u14), _u14)
                                     end
                                 ), @inline(
                                     function ()
                                         local _v22 = _math_min(mopp_s, 10)
                                         local _v23 = fast_sqrt(_v22) + _v22
-                                        local _v24 = (3 + 2 * _v23) / (3 + 6 * _v23)
+                                        local _v24 = fast_div(3 + 2 * _v23, 3 + 6 * _v23)
                                         return 2 * _v24 - expint_e1x(_v22) * (1 + 2 * (_v22 * _v24))
                                     end
                                 ), zero(_u14)
@@ -89,7 +89,7 @@ end
             end
         ), _mopp_s_
     )
-    _mpar_s_ = _r_s_ / _math_max(_v7 * (_v12 / (1 + _c24 * _v13)), den_min)
+    _mpar_s_ = fast_div(_r_s_, _math_max(_v7 * fast_div(_v12, 1 + _c24 * _v13), den_min))
     _v36 = _math_through(
         @inline(
             function (_u25)
@@ -101,21 +101,21 @@ end
                                 _math_lt(10, mpar_s), @inline(
                                     function ()
                                         local _v26 = _c20 * fast_sqrt(_u25) + mpar_s
-                                        local qpar_s = (3 + 2 * _v26) / (3 + 6 * _v26)
-                                        local _v27 = inv(30 + mpar_s - 240 / (32 + mpar_s - 272 / (34 + mpar_s)))
-                                        local _v28 = 24 + mpar_s - 156 / (26 + mpar_s - 182 / (28 + mpar_s - 210 * _v27))
-                                        local _v29 = (-90) / (20 + mpar_s - 110 / (22 + mpar_s - 132 / _v28))
-                                        local _v30 = 14 + mpar_s - 56 / (16 + mpar_s - 72 / (18 + mpar_s + _v29))
-                                        local _v31 = (-20) / (10 + mpar_s - 30 / (12 + mpar_s - 42 / _v30))
-                                        local _v32 = 4 + mpar_s - 6 / (6 + mpar_s - 12 / (8 + mpar_s + _v31))
-                                        local _tpar_s_ = _u25 / (2 + mpar_s - 2 / _v32)
-                                        return _c21 * ((-1 + _c22 * (qpar_s * _tpar_s_) + _tpar_s_ / _u25) / _u25)
+                                        local qpar_s = fast_div(3 + 2 * _v26, 3 + 6 * _v26)
+                                        local _v27 = fast_inv(30 + mpar_s - fast_div(240, 32 + mpar_s - fast_div(272, 34 + mpar_s)))
+                                        local _v28 = 24 + mpar_s - fast_div(156, 26 + mpar_s - fast_div(182, 28 + mpar_s - 210 * _v27))
+                                        local _v29 = fast_div(-90, 20 + mpar_s - fast_div(110, 22 + mpar_s - fast_div(132, _v28)))
+                                        local _v30 = 14 + mpar_s - fast_div(56, 16 + mpar_s - fast_div(72, 18 + mpar_s + _v29))
+                                        local _v31 = fast_div(-20, 10 + mpar_s - fast_div(30, 12 + mpar_s - fast_div(42, _v30)))
+                                        local _v32 = 4 + mpar_s - fast_div(6, 6 + mpar_s - fast_div(12, 8 + mpar_s + _v31))
+                                        local _tpar_s_ = fast_div(_u25, 2 + mpar_s - fast_div(2, _v32))
+                                        return _c21 * fast_div(-1 + _c22 * (qpar_s * _tpar_s_) + fast_div(_tpar_s_, _u25), _u25)
                                     end
                                 ), @inline(
                                     function ()
                                         local _v33 = _math_min(mpar_s, 10)
                                         local _v34 = fast_sqrt(_v33) + _v33
-                                        local _v35 = (3 + 2 * _v34) / (3 + 6 * _v34)
+                                        local _v35 = fast_div(3 + 2 * _v34, 3 + 6 * _v34)
                                         return 2 * _v35 - expint_e1x(_v33) * (1 + 2 * (_v33 * _v35))
                                     end
                                 ), zero(_u25)

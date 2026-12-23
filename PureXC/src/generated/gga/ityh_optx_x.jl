@@ -28,7 +28,7 @@ end
     _v3 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = (_u1 / (1 + gamma * _u1))^2
+                local _v2 = fast_div(_u1, 1 + gamma * _u1)^2
                 local F_s = a1 + _q1 * _v2
                 return (_math_rpow(F_s, Val(-1), Val(2)), _v2)
             end
@@ -40,7 +40,7 @@ end
     att_s = _math_through(
         @inline(
             function (_u6)
-                local _a_s_ = inv(_u6)
+                local _a_s_ = fast_inv(_u6)
                 local a_s = _q2 * _a_s_
                 local att_s = attenuation_erf(a_s)
                 return att_s

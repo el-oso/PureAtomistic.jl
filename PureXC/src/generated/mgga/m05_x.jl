@@ -35,7 +35,7 @@ end
     _v4 = _math_through(
         @inline(
             function (_u3)
-                local w = (cf - _u3) / (cf + _u3)
+                local w = fast_div(cf - _u3, cf + _u3)
                 return _math_poly(w, a)
             end
         ), _tau_s * _math_rpow(_n_s, Val(-5), Val(3))

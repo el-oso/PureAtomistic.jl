@@ -34,9 +34,9 @@ end
                 local _v2 = fast_sqrt(_u1)
                 local _v3 = _c1 * _v2
                 local S_s = _math_select(_math_lt(_v3, 1), -_math_log1p(_c2 * _math_expm1(_c3 * _v2)), _c4 - fast_log(xi + _math_exp(-_math_max(_v3, 1))))
-                local sH_s = _math_max(S_s^4 * _math_poly(S_s, a) / (1 + S_s * _math_poly(S_s, b)), floor)
+                local sH_s = _math_max(fast_div(S_s^4 * _math_poly(S_s, a), 1 + S_s * _math_poly(S_s, b)), floor)
                 local _v4 = S_s^2
-                local CF_s = -_c7 - _r1_27 * (_v4 / (1 + _r1_4 * _v4)) - _r1_2 * sH_s
+                local CF_s = -_c7 - _r1_27 * fast_div(_v4, 1 + _r1_4 * _v4) - _r1_2 * sH_s
                 local lam_s = hD + sH_s
                 local eta_s = _math_max(hA + sH_s, floor)
                 local EG_s = -_r2_5 * (CF_s * lam_s) + _c10 * lam_s^2 - _c11 * lam_s^3 - _math_rpow(lam_s, Val(7), Val(2)) * (_c12 + _r12_5 * (fast_sqrt(sH_s) - fast_sqrt(eta_s)))
@@ -56,16 +56,16 @@ end
     _nu_s_ = fast_invcbrt(n_s)
     nu_s = _q2 * _nu_s_
     _v9 = rl_s * (rl_s + nu_s)
-    w_s = inv(_v9)
-    _chi_s_ = _nu_s_ / rl_s
+    w_s = fast_inv(_v9)
+    _chi_s_ = fast_div(_nu_s_, rl_s)
     chi_s = _q2 * _chi_s_
-    hole_s = _c13 * w_s - _r2_9 * ((CF_s * inv(_v9^2)) * (2 + chi_s)) - _r1_9 * ((EG_s * inv(_v9^3)) * (8 + _q3 * _chi_s_ + _q4 * (_v6 / _v8)))
+    hole_s = _c13 * w_s - _r2_9 * ((CF_s * fast_inv(_v9^2)) * (2 + chi_s)) - _r1_9 * ((EG_s * fast_inv(_v9^3)) * (8 + _q3 * _chi_s_ + _q4 * fast_div(_v6, _v8)))
     rz_s = fast_sqrt(sH_s + _v7)
     re_s = fast_sqrt(eta_s + _v7)
     _v10 = nu_s + rl_s
-    _v12 = _math_through(@inline((_u11) -> _math_log1p(_c14 / _u11)), (rz_s + rl_s) * _v10)
-    _v13 = hA * ((sH_s / (rz_s + nu_s) + eta_s / (re_s + nu_s)) / (rz_s + re_s)) + 2 * (sH_s * _v12)
-    _v15 = _math_through(@inline((_u14) -> _math_log1p(_c15 / _u14)), (re_s + rl_s) * _v10)
+    _v12 = _math_through(@inline((_u11) -> _math_log1p(fast_div(_c14, _u11))), (rz_s + rl_s) * _v10)
+    _v13 = hA * fast_div(fast_div(sH_s, rz_s + nu_s) + fast_div(eta_s, re_s + nu_s), rz_s + re_s) + 2 * (sH_s * _v12)
+    _v15 = _math_through(@inline((_u14) -> _math_log1p(fast_div(_c15, _u14))), (re_s + rl_s) * _v10)
     tail_s = _v13 - 2 * (eta_s * _v15)
     return (; energy = _c16 * (_math_rpow(n_s, Val(4), Val(3)) * (hole_s + tail_s)))
 end

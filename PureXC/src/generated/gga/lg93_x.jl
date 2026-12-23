@@ -28,7 +28,7 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local F = _math_pow(_math_poly(_c1 * _u1, (1, _a2_p, a4, a6, a8, a10, a12)), b) / (1 + _q2 * _u1)
+                local F = fast_div(_math_pow(_math_poly(_c1 * _u1, (1, _a2_p, a4, a6, a8, a10, a12)), b), 1 + _q2 * _u1)
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

@@ -37,7 +37,7 @@ end
     _v2 = _math_through(@inline((_u1) -> (_u1 * (A + B * fast_log(2 * _u1)), _math_rpow(_u1, Val(5), Val(3)))), n_s)
     _v3 = _v2[1]
     _v4 = _v2[2]
-    return (; energy = _v3 + _r1_8 * (sigma_s / n_s) + _q1 * _v4)
+    return (; energy = _v3 + _r1_8 * fast_div(sigma_s, n_s) + _q1 * _v4)
 end
 
 _math_shape(::MathGGA{:gds08_k}) = _ChannelSum()

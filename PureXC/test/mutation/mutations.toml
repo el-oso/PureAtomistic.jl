@@ -614,8 +614,8 @@ expect = "derivatives above order 3 are one method shared by the callers"
 [[mutation]]
 name = "pw92-zeta-variable"
 file = "src/lda/zeta_lda.jl"
-find = 'um = 2 * (b + z) / nr'
-replace = 'um = 2 * (b + z) / value(nr)'
+find = 'um = divide(2 * (b + z), nr)'
+replace = 'um = divide(2 * (b + z), value(nr))'
 expect = "reference values of the LDA functionals|LDA functionals agree with BigFloat"
 
 [[mutation]]

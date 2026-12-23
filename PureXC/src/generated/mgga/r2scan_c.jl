@@ -34,7 +34,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _c1 * _v2) / (1 + _c2 * _v2)
+                local _beta_ = fast_div(1 + _c1 * _v2, 1 + _c2 * _v2)
                 local _v3 = _math_rpow(_u1, Val(1), Val(6))
                 local _v4 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v5 = 1 + _c3 * _v4 + _c4 * _v2
@@ -43,17 +43,17 @@ end
                 local _v7 = _math_rpow(_u1, Val(-2), Val(3))
                 local _Qu_ = _c9 * _v4 + _c10 * _v2 + _c11 * _v6 + _c12 * _v7
                 local Qu = _c13 * _Qu_
-                local _dGu_ = Au * ((1 + _c15 * _v2) * _dQu_ / (_c16 * _Qu_^2 + Qu)) - A1u * fast_log1p(_c18 / _Qu_)
+                local _dGu_ = Au * fast_div((1 + _c15 * _v2) * _dQu_, _c16 * _Qu_^2 + Qu) - A1u * fast_log1p(fast_div(_c18, _Qu_))
                 local _dQf_ = _c19 + _c20 * _v3 + _c21 * _v4 + _c22 * _v2
                 local _Qf_ = _c23 * _v4 + _c24 * _v2 + _c25 * _v6 + _c26 * _v7
                 local Qf = Au * _Qf_
-                local _dGf_ = Af * ((1 + _c28 * _v2) * _dQf_ / (_c29 * _Qf_^2 + Qf)) - A1f * fast_log1p(_c31 / _Qf_)
+                local _dGf_ = Af * fast_div((1 + _c28 * _v2) * _dQf_, _c29 * _Qf_^2 + Qf) - A1f * fast_log1p(fast_div(_c31, _Qf_))
                 local dGf = Au * _dGf_
                 local _dQc_ = _c32 + _c33 * _v3 + _c34 * _v4 + _c35 * _v2
                 local _Qc_ = _c36 * _v4 + _c37 * _v2 + _c38 * _v6 + _c39 * _v7
                 local Qc = _c40 * _Qc_
-                local _dGc_ = Ac * ((1 + _c42 * _v2) * _dQc_ / (_c43 * _Qc_^2 + Qc)) - A1c * fast_log1p(_c45 / _Qc_)
-                local _e0lda_ = inv(_v5)
+                local _dGc_ = Ac * fast_div((1 + _c42 * _v2) * _dQc_, _c43 * _Qc_^2 + Qc) - A1c * fast_log1p(fast_div(_c45, _Qc_))
+                local _e0lda_ = fast_inv(_v5)
                 local w0 = _math_expm1(_e0lda_)
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)), _v2, _v3, _v5^2, _dGu_, dGf - _c13 * _dGu_ + _c46 * _dGc_, _dGc_, _e0lda_, _math_rpow(_u1, Val(-8), Val(3)), _math_expm1(-_e0lda_), w0)
             end
@@ -96,14 +96,14 @@ end
     _v25 = _v21[5]
     _v26 = _v21[6]
     _v27 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _v28 = _v27 / _v23
+    _v28 = fast_div(_v27, _v23)
     w1 = _math_expm1(_c48 * _v28)
-    _y_ = _beta_ * (sigma * _v9 / _v22) / w1
+    _y_ = fast_div(_beta_ * fast_div(sigma * _v9, _v22), w1)
     return (_v10, _v11, _v12, _dGu_, _v13, _dGc_, _e0lda_, _v14, _v15, w0, _v23, _v24, Gc, _v25, _v26, _v27, _v28, w1, _y_)
 end
 @inline function _r2scan_c_polarized_part2(_c49, _y_, Gc, b3c, _c51, _v11, _v12, b1c, _c13, _dGu_, _v25, _c53, _v26, _v13, _c46, _dGc_, _c54, _v10, _q1, _e0lda_, _v27, sigma, _v14, _q2, _rm1_4, _c55, _v24, w1, _q3, _v23, _c56, _r1_2, _c57, _v28, n, tau, _r1_8, _c58, n_a, n_b, _q4, _r5_2, _q5, cf, _q6, c2c, _c59, w0)
     y = _c49 * _y_
-    _de0_ = Gc * (b3c + _c51 * _v11) / _v12
+    _de0_ = fast_div(Gc * (b3c + _c51 * _v11), _v12)
     de0 = b1c * _de0_
     dGu = _c13 * _dGu_
     _fz_ = -2 + _v25
@@ -123,7 +123,7 @@ end
     _v33 = _v32[1]
     ginf = _v32[2]
     _om0_ = _v32[3]
-    _dy_ = ((inv(_v24 * w1) * _v29) * _p_) * _v33
+    _dy_ = ((fast_inv(_v24 * w1) * _v29) * _p_) * _v33
     _v36 = _math_through(
         @inline(
             function (_u34)
@@ -139,14 +139,14 @@ end
     _H1_ = _v23 * _math_log1p(-w1 * _om_)
     H1 = _c56 * _H1_
     e1 = _math_select(_math_lt(g, _r1_2), _c56 * (_v23 * _math_log1p(g * _math_expm1(_c57 * _v28))), _v27 + H1)
-    _v37 = sigma / n
-    ar = (tau - _r1_8 * _v37) / (_c58 * _math_rpow(n_a, Val(5), Val(3)) + _c58 * _math_rpow(n_b, Val(5), Val(3)) + _q4 * _v37)
+    _v37 = fast_div(sigma, n)
+    ar = fast_div(tau - _r1_8 * _v37, _c58 * _math_rpow(n_a, Val(5), Val(3)) + _c58 * _math_rpow(n_b, Val(5), Val(3)) + _q4 * _v37)
     f = _math_through(
         @inline(
             function (_u38)
                 local lo = _math_min(_u38, 0)
                 local hi = _math_max(_u38, _r5_2)
-                local f = _math_select(_math_le(_u38, 0), _math_exp(_q5 * (lo / (1 - lo))), _math_select(_math_le(_u38, _r5_2), _math_poly(_math_min(_u38, _r5_2), cf), _q6 * _math_exp(c2c / (1 - hi))))
+                local f = _math_select(_math_le(_u38, 0), _math_exp(_q5 * fast_div(lo, 1 - lo)), _math_select(_math_le(_u38, _r5_2), _math_poly(_math_min(_u38, _r5_2), cf), _q6 * _math_exp(fast_div(c2c, 1 - hi))))
                 return f
             end
         ), ar
@@ -182,17 +182,17 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _c1 * _v2) / (1 + _c2 * _v2)
+                local _beta_ = fast_div(1 + _c1 * _v2, 1 + _c2 * _v2)
                 local _v3 = _math_rpow(_u1, Val(1), Val(6))
                 local _v4 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v5 = 1 + _c3 * _v4 + _c4 * _v2
-                local _de0_ = (b3c + _c51 * _v3) / _v5^2
+                local _de0_ = fast_div(b3c + _c51 * _v3, _v5^2)
                 local de0 = b1c * _de0_
                 local _dQu_ = _c5 + _c6 * _v3 + _c7 * _v4 + _c8 * _v2
                 local _Qu_ = _c9 * _v4 + _c10 * _v2 + _c11 * _math_rpow(_u1, Val(-1), Val(2)) + _c12 * _math_rpow(_u1, Val(-2), Val(3))
                 local Qu = _c13 * _Qu_
-                local _dGu_ = Au * ((1 + _c15 * _v2) * _dQu_ / (_c16 * _Qu_^2 + Qu)) - A1u * fast_log1p(_c18 / _Qu_)
-                local _e0lda_ = inv(_v5)
+                local _dGu_ = Au * fast_div((1 + _c15 * _v2) * _dQu_, _c16 * _Qu_^2 + Qu) - A1u * fast_log1p(fast_div(_c18, _Qu_))
+                local _e0lda_ = fast_inv(_v5)
                 local w0 = _math_expm1(_e0lda_)
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)), _v2 * (de0 - _c13 * _dGu_), _e0lda_, _math_rpow(_u1, Val(-8), Val(3)), _math_rpow(_u1, Val(5), Val(3)), _math_expm1(-_e0lda_), w0)
             end
@@ -208,7 +208,7 @@ end
     w0 = _v6[8]
     _v12 = _component_per_particle(_c.lda_c_pw_mod, _p)
     w1 = _math_expm1(_c60 * _v12)
-    _y_ = _beta_ * (sigma * _v7) / w1
+    _y_ = fast_div(_beta_ * (sigma * _v7), w1)
     y = _c61 * _y_
     e0lda = _c59 * _e0lda_
     _p_ = sigma * _v9
@@ -225,7 +225,7 @@ end
     _v16 = _v15[1]
     ginf = _v15[2]
     _om0_ = _v15[3]
-    _dy_ = ((inv(w1) * (_c54 * _v8 - _q1 * (e0lda - _v12))) * _p_) * _v16
+    _dy_ = ((fast_inv(w1) * (_c54 * _v8 - _q1 * (e0lda - _v12))) * _p_) * _v16
     _v19 = _math_through(
         @inline(
             function (_u17)
@@ -244,15 +244,15 @@ end
 @inline function _r2scan_c_restricted_part2(gamma, _H1_, g, _r1_2, _c63, _v12, sigma, n, _c64, _v10, tau, _r1_8, _q4, _r5_2, _q5, cf, _q6, c2c, w0, _om0_, b1c, ginf, _v11, e0lda)
     H1 = gamma * _H1_
     e1 = _math_select(_math_lt(g, _r1_2), gamma * _math_log1p(g * _math_expm1(_c63 * _v12)), _v12 + H1)
-    _v20 = sigma / n
+    _v20 = fast_div(sigma, n)
     _v21 = _c64 * _v10
-    ar = (tau - _r1_8 * _v20) / (_v21 + _v21 + _q4 * _v20)
+    ar = fast_div(tau - _r1_8 * _v20, _v21 + _v21 + _q4 * _v20)
     f = _math_through(
         @inline(
             function (_u22)
                 local lo = _math_min(_u22, 0)
                 local hi = _math_max(_u22, _r5_2)
-                local f = _math_select(_math_le(_u22, 0), _math_exp(_q5 * (lo / (1 - lo))), _math_select(_math_le(_u22, _r5_2), _math_poly(_math_min(_u22, _r5_2), cf), _q6 * _math_exp(c2c / (1 - hi))))
+                local f = _math_select(_math_le(_u22, 0), _math_exp(_q5 * fast_div(lo, 1 - lo)), _math_select(_math_le(_u22, _r5_2), _math_poly(_math_min(_u22, _r5_2), cf), _q6 * _math_exp(fast_div(c2c, 1 - hi))))
                 return f
             end
         ), ar

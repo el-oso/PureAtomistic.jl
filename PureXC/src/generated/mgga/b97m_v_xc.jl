@@ -32,12 +32,12 @@ end
     _v5 = _v2[3]
     _v6 = _v2[4]
     _v7 = tau_s * _v4
-    w_s = (ctf - _v7) / (ctf + _v7)
+    w_s = fast_div(ctf - _v7, ctf + _v7)
     _v8 = sigma_s * _v5
-    _ux_s_ = _v8 / (1 + gx * _v8)
+    _ux_s_ = fast_div(_v8, 1 + gx * _v8)
     ux_s = gx * _ux_s_
     _v9 = _math_sum(@inline((cx, ix, jx) -> (cx * _math_ipow(w_s, ix)) * _math_ipow(ux_s, jx)), cx, ix, jx)
-    _uc_s_ = _v8 / (1 + gss * _v8)
+    _uc_s_ = fast_div(_v8, 1 + gss * _v8)
     uc_s = gss * _uc_s_
     _v10 = _math_sum(@inline((css, iss, jss) -> (css * _math_ipow(w_s, iss)) * _math_ipow(uc_s, jss)), css, iss, jss)
     ess_s = _component_channel_of(_s, _v6) * _v10
@@ -64,9 +64,9 @@ end
     _v2 = tau_b * _math_rpow(n_b, Val(-5), Val(3))
     _v3 = ctf * (_v1 + _v2)
     _v4 = _v1 * _v2
-    wop = (_v3 - 2 * _v4) / (_v3 + 2 * _v4)
+    wop = fast_div(_v3 - 2 * _v4, _v3 + 2 * _v4)
     _xav2_ = sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))
-    _uop_ = _xav2_ / (1 + _q1 * _xav2_)
+    _uop_ = fast_div(_xav2_, 1 + _q1 * _xav2_)
     uop = _q1 * _uop_
     _v5 = _math_sum(@inline((cop, iop, jop) -> (cop * _math_ipow(wop, iop)) * _math_ipow(uop, jop)), cop, iop, jop)
     return ess_a + ess_b + eos * _v5
@@ -89,14 +89,14 @@ end
                 local _v2 = _c3 * _u1
                 local _v3 = ctf * (_v2 + _v2)
                 local _v4 = _u1^2
-                local wop = (_v3 - _c4 * _v4) / (_v3 + _c4 * _v4)
+                local wop = fast_div(_v3 - _c4 * _v4, _v3 + _c4 * _v4)
                 return wop
             end
         ), tau * _math_rpow(n, Val(-5), Val(3))
     )
     _v5 = _c3 * (sigma * _math_rpow(n, Val(-8), Val(3)))
     _xav2_ = _v5 + _v5
-    _uop_ = _xav2_ / (1 + _q1 * _xav2_)
+    _uop_ = fast_div(_xav2_, 1 + _q1 * _xav2_)
     uop = _q1 * _uop_
     _v6 = _math_sum(@inline((cop, iop, jop) -> (cop * _math_ipow(wop, iop)) * _math_ipow(uop, jop)), cop, iop, jop)
     return ess_a + ess_a + eos * _v6

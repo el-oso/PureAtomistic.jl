@@ -25,7 +25,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_cbrt(_u1)
-                local _vden_s_ = _v2 / (1 + omega_n * _v2)
+                local _vden_s_ = fast_div(_v2, 1 + omega_n * _v2)
                 return (_math_rpow(_u1, Val(4), Val(3)), _vden_s_, _math_rpow(_u1, Val(-8), Val(3)))
             end
         ), n_s
@@ -35,7 +35,7 @@ end
     _v5 = _v3[3]
     vden_s = omega_n * _vden_s_
     _v6 = sigma_s * _v5
-    _ugrad_s_ = _v6 / (1 + gamma_x * _v6)
+    _ugrad_s_ = fast_div(_v6, 1 + gamma_x * _v6)
     ugrad_s = gamma_x * _ugrad_s_
     return (; energy = _c1 * (_v4 * _math_poly2(vden_s, ugrad_s, cvu)))
 end

@@ -39,10 +39,10 @@ end
     _w_ = _math_through(
         @inline(
             function (_u3)
-                local _w_ = _u3^2 * (1 + _c1 * _u3) / (d2 + _c2 * _u3^3)
+                local _w_ = fast_div(_u3^2 * (1 + _c1 * _u3), d2 + _c2 * _u3^3)
                 return _w_
             end
-        ), sigma * _math_rpow(n, Val(-7), Val(3)) / _v2
+        ), fast_div(sigma * _math_rpow(n, Val(-7), Val(3)), _v2)
     )
     _rs2_ = _math_rpow(sigma * _math_rpow(n, Val(-8), Val(3)), Val(1), Val(4)) * fast_invcbrt(n)
     rs2 = _q1 * _rs2_
@@ -60,7 +60,7 @@ end
     _w_ = _math_through(
         @inline(
             function (_u1)
-                local _w_ = _u1^2 * (1 + _c4 * _u1) / (d2 + _c5 * _u1^3)
+                local _w_ = fast_div(_u1^2 * (1 + _c4 * _u1), d2 + _c5 * _u1^3)
                 return _w_
             end
         ), sigma * _math_rpow(n, Val(-7), Val(3))

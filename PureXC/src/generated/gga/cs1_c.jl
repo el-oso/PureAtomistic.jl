@@ -21,10 +21,10 @@ end
     (; _q1, c1, d, gamma) = _f.params
     n_s = _s.n
     sigma_s = _s.sigma
-    _v2 = _math_through(@inline((_u1) -> (_math_rpow(_u1, Val(4), Val(3)) / (d + fast_cbrt(_u1)), _math_rpow(_u1, Val(-8), Val(3)))), n_s)
+    _v2 = _math_through(@inline((_u1) -> (fast_div(_math_rpow(_u1, Val(4), Val(3)), d + fast_cbrt(_u1)), _math_rpow(_u1, Val(-8), Val(3)))), n_s)
     _v3 = _v2[1]
     _v4 = _v2[2]
-    _v6 = _math_through(@inline((_u5) -> (_u5 / (1 + gamma * _u5))^2), sigma_s * _v4)
+    _v6 = _math_through(@inline((_u5) -> fast_div(_u5, 1 + gamma * _u5)^2), sigma_s * _v4)
     same_s = _v3 * (c1 + _q1 * _v6)
     return (; energy = nothing, same = same_s)
 end
@@ -37,8 +37,8 @@ end
     same_a = _a.same
     same_b = _b.same
     sigma = _p.sigma
-    _v2 = _math_through(@inline((_u1) -> (_u1 / (1 + gamma * _u1))^2), sigma * _math_rpow(n, Val(-8), Val(3)))
-    opposite = (n_a * n_b / (n + d * _math_rpow(n, Val(2), Val(3)))) * (c3 + _q2 * _v2)
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1, 1 + gamma * _u1)^2), sigma * _math_rpow(n, Val(-8), Val(3)))
+    opposite = fast_div(n_a * n_b, n + d * _math_rpow(n, Val(2), Val(3))) * (c3 + _q2 * _v2)
     return same_a + same_b + opposite
 end
 
@@ -49,10 +49,10 @@ end
     n = _p.n
     same_a = _a.same
     sigma = _p.sigma
-    _v2 = _math_through(@inline((_u1) -> (_u1^2 / (_u1 + d * _math_rpow(_u1, Val(2), Val(3))), _math_rpow(_u1, Val(-8), Val(3)))), n)
+    _v2 = _math_through(@inline((_u1) -> (fast_div(_u1^2, _u1 + d * _math_rpow(_u1, Val(2), Val(3))), _math_rpow(_u1, Val(-8), Val(3)))), n)
     _v3 = _v2[1]
     _v4 = _v2[2]
-    _v6 = _math_through(@inline((_u5) -> (_u5 / (1 + gamma * _u5))^2), sigma * _v4)
+    _v6 = _math_through(@inline((_u5) -> fast_div(_u5, 1 + gamma * _u5)^2), sigma * _v4)
     _opposite_ = _v3 * (c3 + _q2 * _v6)
     opposite = _r1_4 * _opposite_
     return same_a + same_a + opposite

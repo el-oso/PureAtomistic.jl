@@ -31,8 +31,8 @@
         fast_sqrt(Float32), fast_cbrt(Float32), fast_invcbrt(Float32), fast_log(Float32),
         fast_log1p(Float32), fast_exp(Float32), fast_expm1(Float32), fast_atan(Float32), fast_asinh(Float32),
         fast_sqrt(T64), fast_cbrt(T64), fast_invcbrt(T64), fast_log(T64),
-        fast_log1p(T64), fast_exp(T64), fast_expm1(T64), fast_atan(T64), fast_asinh(T64),
+        fast_log1p(T64), fast_exp(T64), fast_expm1(T64), fast_atan(T64), fast_asinh(T64), PureTaylor.fast_div(T64, T64), PureTaylor.fast_inv(T64),
         fast_sqrt(T32), fast_cbrt(T32), fast_invcbrt(T32), fast_log(T32),
-        fast_log1p(T32), fast_exp(T32), fast_expm1(T32), fast_atan(T32), fast_asinh(T32),
+        fast_log1p(T32), fast_exp(T32), fast_expm1(T32), fast_atan(T32), fast_asinh(T32), PureTaylor.fast_div(T32, T32), PureTaylor.fast_inv(T32),
     )
 end

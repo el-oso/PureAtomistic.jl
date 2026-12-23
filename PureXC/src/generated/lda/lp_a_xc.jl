@@ -21,13 +21,13 @@ end
     _n = _p.n
     _um = _p.z.um
     _up = _p.z.up
-    return a * (_n * (_up * _um / (b + fast_invcbrt(_n))))
+    return a * (_n * fast_div(_up * _um, b + fast_invcbrt(_n)))
 end
 
 @inline function _math_total(_f::MathLDA{:lp_a_xc}, _p::_MathRestricted, _a, _b)
     (; a, b) = _f.params
     _n = _p.n
-    _v2 = _math_through(@inline((_u1) -> _u1 * inv(b + fast_invcbrt(_u1))), _n)
+    _v2 = _math_through(@inline((_u1) -> _u1 * fast_inv(b + fast_invcbrt(_u1))), _n)
     return a * _v2
 end
 

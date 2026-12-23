@@ -29,9 +29,9 @@ end
         @inline(
             function (_u1)
                 local _v2 = _c1 * fast_sqrt(_u1)
-                local g = _math_select(_math_lt(_v2, _c2), _q1, inv(1 + _math_exp(_c3 * (-b + _math_max(_v2, _c2)))))
+                local g = _math_select(_math_lt(_v2, _c2), _q1, fast_inv(1 + _math_exp(_c3 * (-b + _math_max(_v2, _c2)))))
                 local kappa = kappa_small * (1 - g) + kappa_large * g
-                return kappa * (1 - kappa / (kappa + _q2 * _u1))
+                return kappa * (1 - fast_div(kappa, kappa + _q2 * _u1))
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

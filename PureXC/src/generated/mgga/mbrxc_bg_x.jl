@@ -42,12 +42,12 @@ end
                     _math_lt(_math_abs(b_s), _r1_2), @inline(() -> _math_poly(b_s, (1, _rm1_2, _r1_6, _rm1_24, _r1_120, _rm1_720, _r1_5040, _rm1_40320, _r1_362880, _rm1_3628800, _r1_39916800, _rm1_479001600, _c3, _c4, _c5, _c6, _c7, _c8))), @inline(
                         function ()
                             local far_s = _math_branch(_math_lt(_math_abs(b_s), _r1_2), @inline(() -> _r1_2), @inline(() -> b_s), zero(_u2))
-                            return -_math_expm1(-far_s) / far_s
+                            return -fast_div(_math_expm1(-far_s), far_s)
                         end
                     ), zero(_u2)
                 )
                 local _v4 = (8 * avg_s - (5 + b_s) * _math_exp(-b_s)) * _math_exp(_r1_3 * b_s)
-                local hole_s = _v4 / _math_cbrt(1 + b_s)
+                local hole_s = fast_div(_v4, _math_cbrt(1 + b_s))
                 return hole_s
             end
         ), curv_s

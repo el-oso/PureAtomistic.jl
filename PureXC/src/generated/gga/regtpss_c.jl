@@ -35,7 +35,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _q1 * _v2) / (1 + _q2 * _v2)
+                local _beta_ = fast_div(1 + _q1 * _v2, 1 + _q2 * _v2)
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
             end
         ), _n
@@ -56,15 +56,15 @@ end
     )
     _g3_ = _v8[1]
     _v9 = _v8[2]
-    _v10 = _v5 / _g3_
-    _A_ = _beta_ / _math_expm1(_c1 * _v10)
-    _v11 = _sigma * _v4 / _v9
+    _v10 = fast_div(_v5, _g3_)
+    _A_ = fast_div(_beta_, _math_expm1(_c1 * _v10))
+    _v11 = fast_div(_sigma * _v4, _v9)
     _y_ = _A_ * _v11
     y = _q3 * _y_
     _v12 = 1 + y + _q4 * _y_^2
-    _whole_ = _g3_ * _math_log1p(_math_expm1(_c2 * _v10) / _v12)
+    _whole_ = _g3_ * _math_log1p(fast_div(_math_expm1(_c2 * _v10), _v12))
     whole = _c3 * _whole_
-    _H_ = _g3_ * _math_log1p(_q3 * ((_beta_ * _v11) * (1 + y) / _v12))
+    _H_ = _g3_ * _math_log1p(_q3 * fast_div((_beta_ * _v11) * (1 + y), _v12))
     H = _c3 * _H_
     return _n * _math_select(_math_lt(1, y), whole, _v5 + H)
 end
@@ -80,7 +80,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _q1 * _v2) / (1 + _q2 * _v2)
+                local _beta_ = fast_div(1 + _q1 * _v2, 1 + _q2 * _v2)
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
             end
         ), _n
@@ -88,14 +88,14 @@ end
     _beta_ = _v3[1]
     _v4 = _v3[2]
     _v5 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _A_ = _beta_ / _math_expm1(_c4 * _v5)
+    _A_ = fast_div(_beta_, _math_expm1(_c4 * _v5))
     _v6 = _sigma * _v4
     _y_ = _A_ * _v6
     y = _q5 * _y_
     _v7 = 1 + y + _q6 * _y_^2
-    _whole_ = _math_log1p(_math_expm1(_c5 * _v5) / _v7)
+    _whole_ = _math_log1p(fast_div(_math_expm1(_c5 * _v5), _v7))
     whole = gamma * _whole_
-    _H_ = _math_log1p(_q5 * ((_beta_ * _v6) * (1 + y) / _v7))
+    _H_ = _math_log1p(_q5 * fast_div((_beta_ * _v6) * (1 + y), _v7))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, y), whole, _v5 + H)
 end

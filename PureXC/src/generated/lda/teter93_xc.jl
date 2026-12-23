@@ -32,7 +32,7 @@ end
         ), _z
     )
     _fz_ = -2 + _v4
-    _v5 = (_math_poly(_v2, a) + _c2 * (_fz_ * _math_poly(_v2, da))) / (_v1 * (_math_poly(_v2, b) + _c2 * (_fz_ * _math_poly(_v2, db))))
+    _v5 = fast_div(_math_poly(_v2, a) + _c2 * (_fz_ * _math_poly(_v2, da)), _v1 * (_math_poly(_v2, b) + _c2 * (_fz_ * _math_poly(_v2, db))))
     return _c3 * (_n * _v5)
 end
 
@@ -46,7 +46,7 @@ end
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
                 local _v3 = _c1 * _v2
-                return _u1 * (_math_poly(_v3, a) / (_v2 * _math_poly(_v3, b)))
+                return _u1 * fast_div(_math_poly(_v3, a), _v2 * _math_poly(_v3, b))
             end
         ), _n
     )

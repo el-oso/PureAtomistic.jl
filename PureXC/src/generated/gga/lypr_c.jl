@@ -41,8 +41,8 @@ end
             function (_u1)
                 local r = fast_invcbrt(_u1)
                 local _v2 = 1 + d * r
-                local _W_ = _math_exp(_q1 * r) / (_v2 * _math_rpow(_u1, Val(11), Val(3)))
-                local delta = c * r + d * (r / _v2)
+                local _W_ = fast_div(_math_exp(_q1 * r), _v2 * _math_rpow(_u1, Val(11), Val(3)))
+                local delta = c * r + d * fast_div(r, _v2)
                 local _eta_ = _math_exp(_q2 * _math_rpow(_u1, Val(-2), Val(3)))
                 return (erfc(_q3 * r), _u1 * _v2, erfc(_q4 * r) * _W_, delta, _u1^2, (_eta_ * r) * _W_)
             end
@@ -55,11 +55,11 @@ end
     _v7 = _v3[5]
     _v8 = _v3[6]
     _v9 = n_a * n_b
-    _E0_ = _v9 / _v5
+    _E0_ = fast_div(_v9, _v5)
     _v10 = _c1 * (_math_rpow(n_a, Val(8), Val(3)) + _math_rpow(n_b, Val(8), Val(3))) + _r1_18 * ((47 - 7 * delta) * sigma) - (_r5_2 - _r1_18 * delta) * (sigma_a + sigma_b)
-    P = _v10 - _r1_9 * ((-11 + delta) * (n_a * sigma_a + n_b * sigma_b) / n)
+    P = _v10 - _r1_9 * fast_div((-11 + delta) * (n_a * sigma_a + n_b * sigma_b), n)
     G1 = _v9 * P - _r4_3 * (_v7 * sigma_ab) - n_a^2 * sigma_b - n_b^2 * sigma_a
-    _v11 = _r7_3 * sigma_ab + (1 + _r1_3 * (n_a / n)) * sigma_a + (1 + _r1_3 * (n_b / n)) * sigma_b
+    _v11 = _r7_3 * sigma_ab + (1 + _r1_3 * fast_div(n_a, n)) * sigma_a + (1 + _r1_3 * fast_div(n_b, n)) * sigma_b
     G2 = _v9 * _v11
     return _q5 * (4 * (_v4 * _E0_) + b * (_v6 * G1) + _q6 * (_v8 * G2))
 end
@@ -76,10 +76,10 @@ end
                 local r = fast_invcbrt(_u1)
                 local _v2 = _u1^2
                 local _v3 = 1 + d * r
-                local E0 = _v2 / (_u1 * _v3)
-                local _W_ = _math_exp(_q1 * r) / (_v3 * _math_rpow(_u1, Val(11), Val(3)))
+                local E0 = fast_div(_v2, _u1 * _v3)
+                local _W_ = fast_div(_math_exp(_q1 * r), _v3 * _math_rpow(_u1, Val(11), Val(3)))
                 local _v4 = _c2 * _math_rpow(_u1, Val(8), Val(3))
-                local delta = c * r + d * (r / _v3)
+                local delta = c * r + d * fast_div(r, _v3)
                 local _eta_ = _math_exp(_q2 * _math_rpow(_u1, Val(-2), Val(3)))
                 return (erfc(_q3 * r) * E0, erfc(_q4 * r) * _W_, _v2, _v4 + _v4, delta, (_eta_ * r) * _W_)
             end
@@ -94,7 +94,7 @@ end
     _v11 = _r1_4 * sigma
     _v12 = _c1 * _v9 + _r1_18 * ((47 - 7 * delta) * sigma) - (_r5_2 - _r1_18 * delta) * (_v11 + _v11)
     _v13 = _r1_8 * (n * sigma)
-    P = _v12 - _r1_9 * ((-11 + delta) * (_v13 + _v13) / n)
+    P = _v12 - _r1_9 * fast_div((-11 + delta) * (_v13 + _v13), n)
     _v14 = _v8 * sigma
     _v15 = _rm1_16 * _v14
     G1 = _r1_4 * (_v8 * P) - _r1_3 * _v14 + _v15 + _v15

@@ -28,7 +28,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_cbrt(_u1)
-                local _v_s_ = _v2 / (1 + omega_n * _v2)
+                local _v_s_ = fast_div(_v2, 1 + omega_n * _v2)
                 return (_math_rpow(_u1, Val(4), Val(3)), _math_rpow(_u1, Val(-8), Val(3)), _math_rpow(_u1, Val(5), Val(3)), _v_s_, _v_s_^2, _v_s_^3)
             end
         ), n_s
@@ -40,10 +40,10 @@ end
     _v7 = _v3[5]
     _v8 = _v3[6]
     _v9 = sigma_s * _v5
-    _g_s_ = _v9 / (1 + gx * _v9)
+    _g_s_ = fast_div(_v9, 1 + gx * _v9)
     g_s = gx * _g_s_
     _v10 = _c1 * _v6
-    w_s = (_v10 - tau_s) / (_v10 + tau_s)
+    w_s = fast_div(_v10 - tau_s, _v10 + tau_s)
     F_s = _math_poly2(g_s, w_s, c0) + omega_n * (_v_s_ * _math_poly2(g_s, w_s, c1)) + _q1 * (_v7 * _math_poly2(g_s, w_s, c2)) + _q2 * (_v8 * _math_poly(w_s, c3))
     return (; energy = _c2 * (_v4 * F_s))
 end

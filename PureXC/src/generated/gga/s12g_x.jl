@@ -31,7 +31,7 @@ end
     _v3 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = (1 - inv(1 + C * _u1 + D * _u1^2)) * (1 - inv(1 + E * _u1))
+                local _v2 = (1 - fast_inv(1 + C * _u1 + D * _u1^2)) * (1 - fast_inv(1 + E * _u1))
                 return _v2
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

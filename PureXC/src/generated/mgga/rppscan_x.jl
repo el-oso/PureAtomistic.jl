@@ -42,13 +42,13 @@ end
     )
     _v3 = _v2[1]
     _gx_ = _v2[2]
-    _ar_ = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)) / (1 + _q2 * _p_)
+    _ar_ = fast_div((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)), 1 + _q2 * _p_)
     _v6 = _math_through(
         @inline(
             function (_u4)
                 local _v5 = 1 - _c2 * _u4
                 local ar = _c2 * _u4
-                local f = _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q3 * _math_exp(c2x / (1 - _math_max(ar, _r5_2))))
+                local f = _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q3 * _math_exp(fast_div(c2x, 1 - _math_max(ar, _r5_2))))
                 return (_v5 * _math_exp(_rm1_2 * _v5^2), f)
             end
         ), _ar_
@@ -56,7 +56,7 @@ end
     _v7 = _v6[1]
     f = _v6[2]
     x = _c3 * _p_ + _q4 * _v3 + (_c4 * _p_ + b2 * _v7)^2
-    h1x = _q5 - _q6 / (k1 + x)
+    h1x = _q5 - fast_div(_q6, k1 + x)
     _F_ = (h1x + f * (h0x - h1x)) * _gx_
     return (; energy = _c7 * (_math_rpow(_n_s, Val(4), Val(3)) * _F_))
 end

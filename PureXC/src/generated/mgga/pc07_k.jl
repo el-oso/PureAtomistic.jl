@@ -35,15 +35,15 @@ end
     _v1 = lapl_s * _math_rpow(n_s, Val(-5), Val(3))
     fourth_s = _c2 * _v1^2 - _c3 * (_fw_s_ * _v1) + _c4 * _fw_s_^2
     ge4_s = 1 + _c5 * _fw_s_ + _c6 * _v1 + fourth_s
-    _v3 = _math_through(@inline((_u2) -> fast_sqrt(1 + _u2^2)), fourth_s / (1 + fw_s))
-    ge4m_s = ge4_s / _v3
+    _v3 = _math_through(@inline((_u2) -> fast_sqrt(1 + _u2^2)), fast_div(fourth_s, 1 + fw_s))
+    ge4m_s = fast_div(ge4_s, _v3)
     d_s = ge4m_s - fw_s
     _v6 = _math_through(
         @inline(
             function (_u4)
                 local dc_s = _math_min(_math_max(_u4, _q1), _q2)
-                local _v5 = _q3 / (a - dc_s)
-                local inner_s = _math_pow((1 + _math_exp(_v5)) / (1 + _math_exp(a / dc_s + _v5)), b)
+                local _v5 = fast_div(_q3, a - dc_s)
+                local inner_s = _math_pow(fast_div(1 + _math_exp(_v5), 1 + _math_exp(fast_div(a, dc_s) + _v5)), b)
                 local fab_s = _math_select(_math_le(_u4, _q1), 0, _math_select(_math_le(_q2, _u4), 1, inner_s))
                 return _u4 * fab_s
             end

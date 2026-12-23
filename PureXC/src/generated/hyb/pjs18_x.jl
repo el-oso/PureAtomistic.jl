@@ -47,7 +47,7 @@ end
     _v7 = _math_through(
         @inline(
             function (_u6)
-                local _A_s_ = inv(_u6)
+                local _A_s_ = fast_inv(_u6)
                 local A_s = _q3 * _A_s_
                 local J1_s = attenuation_erf(A_s)
                 local J2_s = attenuation_j2(A_s)
@@ -61,7 +61,7 @@ end
     J3_s = _v7[3]
     _v8 = -K + tau_s * _math_rpow(n_s, Val(-5), Val(3))
     _G_s_ = _q4 * (_v8 - _r1_72 * _H_s_) - _v8 + _q5 * _H_s_
-    _v9 = _math_rpow(n_s, Val(4), Val(3)) * (J1_s / _v4 + _c2 * (J2_s * _G_s_ / _v5) + _q6 * (J3_s * _H_s_ / _v5))
+    _v9 = _math_rpow(n_s, Val(4), Val(3)) * (fast_div(J1_s, _v4) + _c2 * fast_div(J2_s * _G_s_, _v5) + _q6 * fast_div(J3_s * _H_s_, _v5))
     return (; energy = _c3 * _v9)
 end
 

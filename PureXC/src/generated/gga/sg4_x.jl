@@ -33,7 +33,7 @@ end
         @inline(
             function (_u1)
                 local w = _q1 * _u1
-                local F = _q2 - _k1_p / _math_poly(w, (1, 1, 1, 1, 1)) - _k2_p / (1 + _q5 * _u1)
+                local F = _q2 - fast_div(_k1_p, _math_poly(w, (1, 1, 1, 1, 1))) - fast_div(_k2_p, 1 + _q5 * _u1)
                 return F
             end
         ), _w_

@@ -409,8 +409,10 @@ end
 
 # The constant ε where the value of y is below it, else y.
 @inline _math_zeta_floor(y, ε) = _math_select(value(y) < ε, zero(y) + ε, y)
+# a/b with the value rounded once, so that 2n_α/n is exactly 1 for equal channels.
+@inline _math_ratio(a, b) = _series_with_value(fast_div(a, b), value(a) / value(b))
 @inline function _math_zeta(a, b, ε)
-    ζ, up, um = _zeta_parts(a, b)
+    ζ, up, um = _zeta_parts(a, b, _math_ratio)
     p, m = _zeta_factors(ζ, value(up), value(um))
     return MathZeta(ζ, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)
 end
@@ -1045,7 +1047,7 @@ end
 @inline function _math_tanh(x)
     negative = value(x) < 0
     e = _math_expm1(2 * ifelse(negative, x, -x))
-    y = e / (e + 2)
+    y = fast_div(e, e + 2)
     return ifelse(negative, y, -y)
 end
 

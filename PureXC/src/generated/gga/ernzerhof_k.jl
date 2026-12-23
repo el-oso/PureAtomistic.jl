@@ -23,7 +23,7 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local F = (135 + _c1 * _u1 + _c2 * _u1^2) / (135 + _c3 * _u1)
+                local F = fast_div(135 + _c1 * _u1 + _c2 * _u1^2, 135 + _c3 * _u1)
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

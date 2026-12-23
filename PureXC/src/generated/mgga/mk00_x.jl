@@ -26,7 +26,7 @@ end
     n_s = _s.n
     tau_s = _s.tau
     _v1 = _math_rpow(n_s, Val(-5), Val(3))
-    return (; energy = _q1 * (_math_rpow(n_s, Val(4), Val(3)) / (2 * (tau_s * _v1) - _r1_4 * (lapl_s * _v1))))
+    return (; energy = _q1 * fast_div(_math_rpow(n_s, Val(4), Val(3)), 2 * (tau_s * _v1) - _r1_4 * (lapl_s * _v1)))
 end
 
 _math_shape(::MathLaplacian{:mk00_x}) = _ChannelSum()

@@ -32,13 +32,13 @@ end
     _n_s = _s.n
     _sigma_s = _s.sigma
     _tau_s = _s.tau
-    _v1 = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+    _v1 = (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     _v2 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     _v3 = _c1 * _v2
     d = -1 + (_c2 * _v1 + _v3)
-    f = _math_select(_math_lt(d, 0), -1, 1) * (-1 + _v3) / _math_rpow0((d^2 + _q1 * _v1^2)^2 + _q2 * _v1^4, Val(1), Val(4))
+    f = fast_div(_math_select(_math_lt(d, 0), -1, 1) * (-1 + _v3), _math_rpow0((d^2 + _q1 * _v1^2)^2 + _q2 * _v1^4, Val(1), Val(4)))
     _v5 = _math_through(@inline((_u4) -> _math_rpow(1 + _q3 * _u4^2, Val(1), Val(8))), _v2)
-    F = (1 + k0 * f) / _v5
+    F = fast_div(1 + k0 * f, _v5)
     return (; energy = _c3 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

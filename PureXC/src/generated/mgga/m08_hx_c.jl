@@ -38,7 +38,7 @@ end
     tau = _p.tau
     _v1 = _component_per_particle(_c.lda_c_pw_mod, _p)
     _v2 = _c1 * _math_rpow(n, Val(5), Val(3))
-    w = (_v2 - tau) / (_v2 + tau)
+    w = fast_div(_v2 - tau, _v2 + tau)
     return n * (_v1 * _math_poly(w, a) + (_component_per_particle(_c.pbe_c, _p) - _v1) * _math_poly(w, b))
 end
 
@@ -51,7 +51,7 @@ end
     tau = _p.tau
     _v1 = _component_per_particle(_c.lda_c_pw_mod, _p)
     _v2 = _c1 * _math_rpow(n, Val(5), Val(3))
-    w = (_v2 - tau) / (_v2 + tau)
+    w = fast_div(_v2 - tau, _v2 + tau)
     return n * (_v1 * _math_poly(w, a) + (_component_per_particle(_c.pbe_c, _p) - _v1) * _math_poly(w, b))
 end
 

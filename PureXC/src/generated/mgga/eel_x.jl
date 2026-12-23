@@ -41,7 +41,7 @@ end
     _Gp_ = 1 - gp
     Gp = h0 * _Gp_
     p = _c1 * _p_
-    y = p + _q2 * _math_tanh(_q3 * ((_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))))
+    y = p + _q2 * _math_tanh(_q3 * ((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))))
     gy = _math_through(
         @inline(
             function (_u2)

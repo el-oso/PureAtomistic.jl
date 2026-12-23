@@ -88,7 +88,7 @@ end
             function (_u1)
                 local x = _q1 * _u1
                 local _v2 = 1 + x
-                local F = _math_select(_math_le(x, 1), 1 + _q2 * (_u1 / _v2), _q3 - kappa / _v2)
+                local F = _math_select(_math_le(x, 1), 1 + _q2 * fast_div(_u1, _v2), _q3 - fast_div(kappa, _v2))
                 return F
             end
         ), _x_
@@ -103,7 +103,7 @@ end
             function (_u1)
                 local x = _q4 * _u1
                 local _v2 = 1 + x
-                local F = _math_select(_math_le(x, 1), 1 + mu * (_u1 / _v2), _q3 - kappa / _v2)
+                local F = _math_select(_math_le(x, 1), 1 + mu * fast_div(_u1, _v2), _q3 - fast_div(kappa, _v2))
                 return F
             end
         ), _s2

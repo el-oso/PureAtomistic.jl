@@ -24,7 +24,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local w_s = (ctf - _u1) / (ctf + _u1)
+                local w_s = fast_div(ctf - _u1, ctf + _u1)
                 return w_s * (1 - w_s^2)^2
             end
         ), tau_s * _math_rpow(n_s, Val(-5), Val(3))

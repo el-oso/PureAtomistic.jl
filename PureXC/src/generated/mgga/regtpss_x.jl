@@ -28,12 +28,12 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _v1 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    _v2 = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+    _v2 = (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     _v3 = _component_value(_c.revtpss_x, _c1 * _v1, _c2 * _v2)
     f = _math_through(
         @inline(
             function (_u4)
-                local f = (1 - _c2 * _u4)^3 / _math_rpow(1 + _q1 * _u4^2, Val(3), Val(2))
+                local f = fast_div((1 - _c2 * _u4)^3, _math_rpow(1 + _q1 * _u4^2, Val(3), Val(2)))
                 return f
             end
         ), _v2

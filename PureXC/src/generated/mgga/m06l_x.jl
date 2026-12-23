@@ -48,7 +48,7 @@ end
     _v6 = _math_through(
         @inline(
             function (_u5)
-                local w = (cf - _u5) / (cf + _u5)
+                local w = fast_div(cf - _u5, cf + _u5)
                 return _math_poly(w, a)
             end
         ), _v4
@@ -56,7 +56,7 @@ end
     _dy_ = -cf + _v4
     dy = 2 * _dy_
     gam = 1 + al * (_v1 + dy)
-    h = _math_sum(@inline((d, I, J, K) -> (d * _math_ipow(_v1, I)) * _math_ipow(dy, J) / _math_ipow(gam, K)), d, I, J, K)
+    h = _math_sum(@inline((d, I, J, K) -> fast_div((d * _math_ipow(_v1, I)) * _math_ipow(dy, J), _math_ipow(gam, K))), d, I, J, K)
     return (; energy = _c3 * (_math_rpow(_n_s, Val(4), Val(3)) * (_v3 * _v6 + h)))
 end
 

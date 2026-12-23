@@ -27,7 +27,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _w_ = _u1 / (1 + gamma * _u1)
+                local _w_ = fast_div(_u1, 1 + gamma * _u1)
                 return _w_^2
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

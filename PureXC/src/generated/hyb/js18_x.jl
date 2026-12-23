@@ -26,16 +26,16 @@ _math_constants(::Val{:js18_x}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r
 end
 
 @inline function _js18_x_channel_part1(sigma_s, n_s, tau_s, _r1_8, _r10_81, _c1, _q1, _q2, _q3, _c2, _c3, _q4, _c4, _q5, _r7_9, _q6, _r9_20, _c5)
-    _v1 = sigma_s / n_s
+    _v1 = fast_div(sigma_s, n_s)
     _v4 = _math_through(
         @inline(
             function (_u2)
                 local zc_s = _math_min(_r1_8 * _u2, 1)
                 local _v3 = zc_s^3
-                local w_s = (zc_s^2 + 3 * _v3) / (1 + _v3)^2
+                local w_s = fast_div(zc_s^2 + 3 * _v3, (1 + _v3)^2)
                 return (w_s, zc_s)
             end
-        ), _v1 / tau_s
+        ), fast_div(_v1, tau_s)
     )
     w_s = _v4[1]
     zc_s = _v4[2]
@@ -54,7 +54,7 @@ end
     _v8 = _v7[2]
     _v9 = _v7[3]
     _v10 = _v7[4]
-    _a_dme_s_ = _a_loc_s_ / f0_s
+    _a_dme_s_ = fast_div(_a_loc_s_, f0_s)
     a_dme_s = _q3 * _a_dme_s_
     j1_s = attenuation_erf(a_dme_s)
     _v11 = _c2 * ((tau_s - _r1_8 * _v1) * _math_rpow(n_s, Val(-5), Val(3)))
@@ -63,7 +63,7 @@ end
     G_s = _q4 * (_v12 - _c4 * _p_s_) - _v12 + _q5 * _p_s_
     j2_s = attenuation_j2(a_dme_s)
     j3_s = attenuation_j3(a_dme_s)
-    dme_s = j1_s / _v8 + _r7_9 * (G_s * j2_s / _v9) + _q6 * (_p_s_ * j3_s / _v9)
+    dme_s = fast_div(j1_s, _v8) + _r7_9 * fast_div(G_s * j2_s, _v9) + _q6 * fast_div(_p_s_ * j3_s, _v9)
     a_loc_s = _q3 * _a_loc_s_
     jloc_s = attenuation_erf(a_loc_s)
     qt_s = _r9_20 * (-1 + _v11) + _c5 * _p_s_

@@ -23,7 +23,7 @@ end
     n = _p.n
     sigma = _p.sigma
     _v2 = _math_through(@inline((_u1) -> _math_pow(_c1 * fast_sqrt(_u1), al)), sigma * _math_rpow(n, Val(-8), Val(3)))
-    return n * (_component_per_particle(_c.rc04_c, _p) / (1 + sig * _v2))
+    return n * fast_div(_component_per_particle(_c.rc04_c, _p), 1 + sig * _v2)
 end
 
 @inline function _math_total(_f::MathGGA{:tca_c}, _p::_MathRestricted, _a, _b)
@@ -34,7 +34,7 @@ end
     n = _p.n
     sigma = _p.sigma
     _v2 = _math_through(@inline((_u1) -> _math_pow(_c1 * fast_sqrt(_u1), al)), sigma * _math_rpow(n, Val(-8), Val(3)))
-    return n * (_component_per_particle(_c.rc04_c, _p) / (1 + sig * _v2))
+    return n * fast_div(_component_per_particle(_c.rc04_c, _p), 1 + sig * _v2)
 end
 
 _math_shape(::MathGGA{:tca_c}) = _ReducedTotal()

@@ -38,14 +38,14 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _bab_ = inv(_u1)
+                local _bab_ = fast_inv(_u1)
                 return (_bab_, _q1 * _math_rpow(_u1, Val(-4), Val(1)) + _q2 * _math_rpow(_u1, Val(-3), Val(1)) + _q3 * _math_rpow(_u1, Val(-2), Val(1)))
             end
         ), inv_a + inv_b
     )
     _bab_ = _v2[1]
     _v3 = _v2[2]
-    return -(n_a * n_b) * (a2 + _q4 * _bab_) / _v3
+    return -fast_div((n_a * n_b) * (a2 + _q4 * _bab_), _v3)
 end
 
 @inline function _math_total(_f::MathLDA{:op_xalpha_c}, _p::_MathRestricted, _a, _b)
@@ -58,14 +58,14 @@ end
         @inline(
             function (_u1)
                 local _v2 = _u1 + _u1
-                local _bab_ = inv(_v2)
+                local _bab_ = fast_inv(_v2)
                 return (_bab_, _q1 * _math_rpow(_v2, Val(-4), Val(1)) + _q2 * _math_rpow(_v2, Val(-3), Val(1)) + _q3 * _math_rpow(_v2, Val(-2), Val(1)))
             end
         ), inv_a
     )
     _bab_ = _v3[1]
     _v4 = _v3[2]
-    return _rm1_4 * (n^2 * (a2 + _q4 * _bab_) / _v4)
+    return _rm1_4 * fast_div(n^2 * (a2 + _q4 * _bab_), _v4)
 end
 
 _math_shape(::MathLDA{:op_xalpha_c}) = _ChannelsAndTotal()

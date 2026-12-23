@@ -32,14 +32,14 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _p_ = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    _v1 = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
+    _v1 = (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))
     dz = _c1 * _p_ + _c2 * _v1
-    _z_ = _p_ / dz
+    _z_ = fast_div(_p_, dz)
     _v4 = _math_through(
         @inline(
             function (_u2)
                 local _v3 = _u2^2
-                return (_v3 / (1 + _c3 * _v3)^2, _v3)
+                return (fast_div(_v3, (1 + _c3 * _v3)^2), _v3)
             end
         ), _z_
     )
@@ -49,7 +49,7 @@ end
         @inline(
             function (_u7)
                 local _v8 = -1 + _c4 * _u7
-                return _v8 / fast_sqrt(1 + _q1 * (_u7 * _v8))
+                return fast_div(_v8, fast_sqrt(1 + _q1 * (_u7 * _v8)))
             end
         ), _v1
     )
@@ -58,7 +58,7 @@ end
     _rt_ = _z_ * _v11
     x2 = _c6 * ((_r10_81 + _q2 * _v5) * _p_) + _r146_2025 * q^2 - _c7 * (q * _rt_)
     x4 = _q3 * _p_^2 + _q4 * _v6 + _q5 * _p_^3
-    x = (x2 + x4) / (1 + _q6 * _p_)^2
+    x = fast_div(x2 + x4, (1 + _q6 * _p_)^2)
     return (; energy = _c8 * (_math_rpow(_n_s, Val(4), Val(3)) * (1 - kappa * _math_expm1(_q7 * x))))
 end
 

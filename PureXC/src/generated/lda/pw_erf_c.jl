@@ -84,9 +84,9 @@ end
     _v17 = _v11[11]
     _v18 = _v11[12]
     _v19 = _v11[13]
-    _v_ = _v12 / _phi2_
+    _v_ = fast_div(_v12, _phi2_)
     v = _q7 * _v_
-    _Q_ = _math_log1p(_q8 * ((_b0_ / _phi2_^2) * (_c3 + _q9 * _v_) / _math_poly(v, (1, qa, qd))))
+    _Q_ = _math_log1p(_q8 * fast_div(fast_div(_b0_, _phi2_^2) * (_c3 + _q9 * _v_), _math_poly(v, (1, qa, qd))))
     _v20 = _up * _um
     _C3_ = (_v20 * _g0_) * _n
     _up_ = fast_cbrt(_upf)
@@ -97,12 +97,12 @@ end
     _v21 = _q10 * _b0_
     _v22 = _q11 * _v15
     _v23 = _c5 * _v2 + _q12 * (_b0_ * _up_) + _v22
-    _curv_up_ = _upf^3 * (up + _v21) / _v23
+    _curv_up_ = fast_div(_upf^3 * (up + _v21), _v23)
     curv_up = _c6 * _curv_up_
     _dn_ = fast_cbrt(_umf)
     dn = _c4 * _dn_
     _v24 = _c5 * _v3 + _q12 * (_b0_ * _dn_) + _v22
-    _curv_dn_ = _umf^3 * (dn + _v21) / _v24
+    _curv_dn_ = fast_div(_umf^3 * (dn + _v21), _v24)
     curv_dn = _c6 * _curv_dn_
     _curv_ = (curv_up + curv_dn) * _v16
     curv = _c7 * _curv_
@@ -110,9 +110,9 @@ end
     a1 = -_q13 * (_v13 * _C3_) - _q14 * (_v14 * _C5_)
     _C2_ = (_v20 * _g0m_) * _n
     _v25 = _q15 * _b0_
-    _drop_up_ = _math_rpow(_upf, Val(8), Val(3)) * (_q16 * _up_ + _v25) / _v23
+    _drop_up_ = fast_div(_math_rpow(_upf, Val(8), Val(3)) * (_q16 * _up_ + _v25), _v23)
     drop_up = _c8 * _drop_up_
-    _drop_dn_ = _math_rpow(_umf, Val(8), Val(3)) * (_q16 * _dn_ + _v25) / _v24
+    _drop_dn_ = fast_div(_math_rpow(_umf, Val(8), Val(3)) * (_q16 * _dn_ + _v25), _v24)
     drop_dn = _c8 * _drop_dn_
     _C4_ = (_v20 * D2 - _c9 * ((drop_up + drop_dn) * _v17)) * _n
     a2 = -_q17 * (_v13 * _C2_) - _q18 * (_v14 * _C4_) + _q19 * (_v18 * _v1)
@@ -122,7 +122,7 @@ end
 @inline function _pw_erf_c_polarized_part3(_q20, _v14, _C2_, _q21, _v13, _v1, _c10, _phi2_, _Q_, _q22, a1, _q23, a2, _q24, _a3_, _q25, _q26, _v19)
     a4 = -_q20 * (_v14 * _C2_) + _q21 * (_v13 * _v1)
     _a5_ = _v14 * _v1
-    long_range = (-_c10 * (_phi2_^3 * _Q_) + _q22 * a1 + _q23 * a2 + _q24 * _a3_ + _q25 * a4 + _q26 * _a5_) / _v19
+    long_range = fast_div(-_c10 * (_phi2_^3 * _Q_) + _q22 * a1 + _q23 * a2 + _q24 * _a3_ + _q25 * a4 + _q26 * _a5_, _v19)
     return long_range
 end
 @inline function _math_total(_f::MathLDA{:pw_erf_c}, _p::MathPoint, _a, _b)
@@ -154,7 +154,7 @@ end
                 local _b0_ = fast_invcbrt(_u2)
                 local _v_ = _math_rpow(_u2, Val(-1), Val(6))
                 local v = _q27 * _v_
-                local _Q_ = _math_log1p(_q28 * (_b0_ * (_c3 + _q29 * _v_) / _math_poly(v, (1, qa, qd))))
+                local _Q_ = _math_log1p(_q28 * fast_div(_b0_ * (_c3 + _q29 * _v_), _math_poly(v, (1, qa, qd))))
                 local _v3 = _math_rpow(_u2, Val(-2), Val(1))
                 local _v4 = _c1 * _b0_
                 local _v5 = _math_poly(_v4, (1, g01, g02, g03, g04))
@@ -164,7 +164,7 @@ end
                 local _v7 = _math_rpow(_u2, Val(-8), Val(3))
                 local _v8 = _math_rpow(_u2, Val(-2), Val(3))
                 local _v9 = _c5 + _q12 * _b0_ + _q11 * _v8
-                local _curv_up_ = (_c4 - _q30 * _b0_) / _v9
+                local _curv_up_ = fast_div(_c4 - _q30 * _b0_, _v9)
                 local curv_up = _c6 * _curv_up_
                 local _v10 = _math_rpow(_u2, Val(2), Val(3))
                 local _curv_ = (curv_up + curv_up) * _v10
@@ -176,7 +176,7 @@ end
                 local _g0m_ = _v5 * _math_expm1(_v6) + _c1 * (_b0_ * _math_poly(_v4, (g01, g02, g03, g04)))
                 local _C2_ = _g0m_ * _u2
                 local D2 = (d22 + _q4 * _v11) * _math_exp(_q5 * _b0_)
-                local _drop_up_ = (_q16 + _q15 * _b0_) / _v9
+                local _drop_up_ = fast_div(_q16 + _q15 * _b0_, _v9)
                 local drop_up = _c8 * _drop_up_
                 local _C4_ = (D2 - _c9 * ((drop_up + drop_up) * _v11)) * _u2
                 local _a3_ = _v7 * _C3_
@@ -198,7 +198,7 @@ end
     a2 = -_q17 * _v13 - _q18 * _v14 + _q19 * (_v15 * _v1)
     a4 = -_q20 * _v16 + _q21 * (_v17 * _v1)
     _a5_ = _v18 * _v1
-    long_range = (Q + _q22 * a1 + _q23 * a2 + _q24 * _a3_ + _q25 * a4 + _q26 * _a5_) / _v19
+    long_range = fast_div(Q + _q22 * a1 + _q23 * a2 + _q24 * _a3_ + _q25 * a4 + _q26 * _a5_, _v19)
     return _n * (_v1 - long_range)
 end
 

@@ -33,7 +33,7 @@ end
     _v3 = _v2[1]
     _v4 = _v2[2]
     _v5 = fast_invcbrt(n)
-    return n * ((a + b * _v3) / (c + _c1 * _v5 + d * (_v4 * _v5)))
+    return n * fast_div(a + b * _v3, c + _c1 * _v5 + d * (_v4 * _v5))
 end
 
 @inline function _math_total(_f::MathGGA{:wi_c}, _p::_MathRestricted, _a, _b)
@@ -46,7 +46,7 @@ end
     _v3 = _v2[1]
     _v4 = _v2[2]
     _v5 = fast_invcbrt(n)
-    return n * ((a + b * _v3) / (c + _c1 * _v5 + d * (_v4 * _v5)))
+    return n * fast_div(a + b * _v3, c + _c1 * _v5 + d * (_v4 * _v5))
 end
 
 _math_shape(::MathGGA{:wi_c}) = _ReducedTotal()

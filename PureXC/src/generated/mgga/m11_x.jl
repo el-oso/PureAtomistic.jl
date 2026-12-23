@@ -51,11 +51,11 @@ end
     _v4 = _v2[3]
     _v5 = _v2[4]
     _v6 = sigma_s * _v4
-    Fp_s = _q2 - kappa_p / (1 + _q3 * _v6)
+    Fp_s = _q2 - fast_div(kappa_p, 1 + _q3 * _v6)
     _v8 = _math_through(
         @inline(
             function (_u7)
-                local w_s = (cf - _u7) / (cf + _u7)
+                local w_s = fast_div(cf - _u7, cf + _u7)
                 return (_math_poly(w_s, a), _math_poly(w_s, b))
             end
         ), tau_s * _v5

@@ -36,7 +36,7 @@ end
         ), _z
     )
     _v3 = c + d * (fast_sqrt(sigma_a * _math_rpow(n_a, Val(-8), Val(3))) + fast_sqrt(sigma_b * _math_rpow(n_b, Val(-8), Val(3)))) + _c1 * fast_invcbrt(n)
-    return n * (_v2 * (a + b * fast_sqrt(sigma * _math_rpow(n, Val(-8), Val(3)))) / _v3)
+    return n * fast_div(_v2 * (a + b * fast_sqrt(sigma * _math_rpow(n, Val(-8), Val(3)))), _v3)
 end
 
 @inline function _math_total(_f::MathGGA{:wl_c}, _p::_MathRestricted, _a, _b)
@@ -47,7 +47,7 @@ end
     sigma = _p.sigma
     _v1 = fast_sqrt(sigma * _math_rpow(n, Val(-8), Val(3)))
     _v2 = _c2 * _v1
-    return n * ((a + b * _v1) / (c + d * (_v2 + _v2) + _c1 * fast_invcbrt(n)))
+    return n * fast_div(a + b * _v1, c + d * (_v2 + _v2) + _c1 * fast_invcbrt(n))
 end
 
 _math_shape(::MathGGA{:wl_c}) = _JointTotal()

@@ -40,9 +40,9 @@ end
                 local e0 = _component_value(_c.lda_c_vwn, _v3, _v4)
                 local _y_ = _math_rpow(_u1, Val(-1), Val(6))
                 local X = c + _v3 + _q1 * _y_
-                local angle = fast_atan(_Q_p / (b + _c2 * _y_))
+                local angle = fast_atan(fast_div(_Q_p, b + _c2 * _y_))
                 local y = _c3 * _y_
-                local _stiffness_ = fast_log(_c1 * (_v2 / X)) + _q3 * angle - _q4 * (fast_log((-x0 + y)^2 / X) + _q5 * angle)
+                local _stiffness_ = fast_log(_c1 * fast_div(_v2, X)) + _q3 * angle - _q4 * (fast_log(fast_div((-x0 + y)^2, X)) + _q5 * angle)
                 local _v5 = _math_zeta(convert(_R, 1), _eps)
                 local gap_rpa = _component_value(_c.lda_c_vwn_rpa, _v3, _v5) - _component_value(_c.lda_c_vwn_rpa, _v3, _v4)
                 local gap = _component_value(_c.lda_c_vwn, _v3, _v5) - e0

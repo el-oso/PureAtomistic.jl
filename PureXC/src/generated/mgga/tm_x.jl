@@ -34,16 +34,16 @@ end
     _n_s = _s.n
     _sigma_s = _s.sigma
     _tau_s = _s.tau
-    _v1 = _sigma_s / _n_s
+    _v1 = fast_div(_sigma_s, _n_s)
     _v4 = _math_through(
         @inline(
             function (_u2)
                 local zw = _math_min(_r1_8 * _u2, 1)
                 local _v3 = zw^3
-                local w = (zw^2 + 3 * _v3) / (1 + _v3)^2
+                local w = fast_div(zw^2 + 3 * _v3, (1 + _v3)^2)
                 return (w, zw)
             end
-        ), _v1 / _tau_s
+        ), fast_div(_v1, _tau_s)
     )
     w = _v4[1]
     zw = _v4[2]
@@ -62,12 +62,12 @@ end
     _v11 = (_tau_s - _r1_8 * _v1) * _math_rpow(_n_s, Val(-5), Val(3))
     r = _c2 * _v11 + _c3 * _p_
     R = 1 + _q3 * _p_ - (r - _q4 * (-1 + r - _c4 * _p_))
-    Fdme = _v8 + _r7_9 * (R / _v9)
+    Fdme = _v8 + _r7_9 * fast_div(R, _v9)
     _v14 = _math_through(
         @inline(
             function (_u12)
                 local _v13 = -1 + _c2 * _u12
-                return _v13 / fast_sqrt(1 + _q5 * (_u12 * _v13))
+                return fast_div(_v13, fast_sqrt(1 + _q5 * (_u12 * _v13)))
             end
         ), _v11
     )

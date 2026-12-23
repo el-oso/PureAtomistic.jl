@@ -23,7 +23,7 @@ end
     _n = _p.n
     _um = _p.z.um
     _up = _p.z.up
-    return _q1 * (_n * (_up * _um / (b + _c1 * fast_invcbrt(_n))))
+    return _q1 * (_n * fast_div(_up * _um, b + _c1 * fast_invcbrt(_n)))
 end
 
 @inline function _math_total(_f::MathLDA{:wigner_c}, _p::_MathRestricted, _a, _b)
@@ -31,7 +31,7 @@ end
     (; _c1) = _math_constants(Val(:wigner_c), _R)
     (; _q1, b) = _f.params
     _n = _p.n
-    _v2 = _math_through(@inline((_u1) -> _u1 * inv(b + _c1 * fast_invcbrt(_u1))), _n)
+    _v2 = _math_through(@inline((_u1) -> _u1 * fast_inv(b + _c1 * fast_invcbrt(_u1))), _n)
     return _q1 * _v2
 end
 

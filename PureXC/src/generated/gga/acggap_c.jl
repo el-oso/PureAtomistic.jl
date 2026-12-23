@@ -39,7 +39,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _q1 * (_v2 * (1 + _q2 * _v2))) / (1 + _q1 * (_v2 * (1 + _q3 * _v2)))
+                local _beta_ = fast_div(1 + _q1 * (_v2 * (1 + _q2 * _v2)), 1 + _q1 * (_v2 * (1 + _q3 * _v2)))
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
             end
         ), _n
@@ -60,22 +60,22 @@ end
     )
     _g3_ = _v8[1]
     _v9 = _v8[2]
-    _v10 = _v5 / _g3_
-    _A_ = _beta_ / _math_expm1(_c1 * _v10)
+    _v10 = fast_div(_v5, _g3_)
+    _A_ = fast_div(_beta_, _math_expm1(_c1 * _v10))
     _v13 = _math_through(
         @inline(
             function (_u11)
                 local _v12 = fast_sqrt(_u11)
-                return _u11 * ((m_t + _c2 * _v12) / (m_t + _q4 * _v12))
+                return _u11 * fast_div(m_t + _c2 * _v12, m_t + _q4 * _v12)
             end
-        ), _sigma * _v4 / _v9
+        ), fast_div(_sigma * _v4, _v9)
     )
     _w_ = _A_ * _v13
     w = _q5 * _w_
     _v14 = 1 + w + _q6 * _w_^2
-    _whole_ = _g3_ * _math_log1p(_math_expm1(_c3 * _v10) / _v14)
+    _whole_ = _g3_ * _math_log1p(fast_div(_math_expm1(_c3 * _v10), _v14))
     whole = _c4 * _whole_
-    _H_ = _g3_ * _math_log1p(_q5 * ((_beta_ * _v13) * (1 + w) / _v14))
+    _H_ = _g3_ * _math_log1p(_q5 * fast_div((_beta_ * _v13) * (1 + w), _v14))
     H = _c4 * _H_
     return _n * _math_select(_math_lt(1, w), whole, _v5 + H)
 end
@@ -91,7 +91,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
-                local _beta_ = (1 + _q1 * (_v2 * (1 + _q2 * _v2))) / (1 + _q1 * (_v2 * (1 + _q3 * _v2)))
+                local _beta_ = fast_div(1 + _q1 * (_v2 * (1 + _q2 * _v2)), 1 + _q1 * (_v2 * (1 + _q3 * _v2)))
                 return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
             end
         ), _n
@@ -99,21 +99,21 @@ end
     _beta_ = _v3[1]
     _v4 = _v3[2]
     _v5 = _component_per_particle(_c.lda_c_pw_mod, _p)
-    _A_ = _beta_ / _math_expm1(_c5 * _v5)
+    _A_ = fast_div(_beta_, _math_expm1(_c5 * _v5))
     _v8 = _math_through(
         @inline(
             function (_u6)
                 local _v7 = fast_sqrt(_u6)
-                return _u6 * ((m_t + _c6 * _v7) / (m_t + _q7 * _v7))
+                return _u6 * fast_div(m_t + _c6 * _v7, m_t + _q7 * _v7)
             end
         ), _sigma * _v4
     )
     _w_ = _A_ * _v8
     w = _q8 * _w_
     _v9 = 1 + w + _q9 * _w_^2
-    _whole_ = _math_log1p(_math_expm1(_c7 * _v5) / _v9)
+    _whole_ = _math_log1p(fast_div(_math_expm1(_c7 * _v5), _v9))
     whole = gamma * _whole_
-    _H_ = _math_log1p(_q8 * ((_beta_ * _v8) * (1 + w) / _v9))
+    _H_ = _math_log1p(_q8 * fast_div((_beta_ * _v8) * (1 + w), _v9))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, w), whole, _v5 + H)
 end

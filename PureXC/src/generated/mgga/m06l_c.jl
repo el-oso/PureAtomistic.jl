@@ -59,7 +59,7 @@ end
     _v3 = _v2[1]
     _v4 = _v2[2]
     _v5 = _v2[3]
-    hole_s = 1 - _r1_8 * (sigma_s / n_s / tau_s)
+    hole_s = 1 - _r1_8 * fast_div(fast_div(sigma_s, n_s), tau_s)
     _v6 = tau_s * _v4
     _reg_s_ = _math_through(
         @inline(
@@ -73,7 +73,7 @@ end
     _v10 = _math_through(
         @inline(
             function (_u9)
-                local _v_s_ = _u9 / (1 + g_par * _u9)
+                local _v_s_ = fast_div(_u9, 1 + g_par * _u9)
                 local v_s = g_par * _v_s_
                 return _math_poly(v_s, c_par)
             end
@@ -82,7 +82,7 @@ end
     _dy_s_ = -cf + _v6
     dy_s = 2 * _dy_s_
     gam_s = 1 + al_par * (_v8 + dy_s)
-    h_s = _math_sum(@inline((d_par, I, J, K) -> (d_par * _math_ipow(_v8, I)) * _math_ipow(dy_s, J) / _math_ipow(gam_s, K)), d_par, I, J, K)
+    h_s = _math_sum(@inline((d_par, I, J, K) -> fast_div((d_par * _math_ipow(_v8, I)) * _math_ipow(dy_s, J), _math_ipow(gam_s, K))), d_par, I, J, K)
     Epar_s = (_component_channel_of(_s, _v3) * hole_s) * (-_reg_s_ * _v10 + h_s)
     return (; energy = nothing, Epar = Epar_s, _same_lda_c_pw_mod = _v3, dy = dy_s)
 end
@@ -104,7 +104,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _vopp_ = _u1 / (1 + g_opp * _u1)
+                local _vopp_ = fast_div(_u1, 1 + g_opp * _u1)
                 local vopp = g_opp * _vopp_
                 return _math_poly(vopp, c_opp)
             end
@@ -112,7 +112,7 @@ end
     )
     DY = dy_a + dy_b
     gopp = 1 + al_opp * (X2 + DY)
-    hopp = _math_sum(@inline((d_opp, I, J, K) -> (d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J) / _math_ipow(gopp, K)), d_opp, I, J, K)
+    hopp = _math_sum(@inline((d_opp, I, J, K) -> fast_div((d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J), _math_ipow(gopp, K))), d_opp, I, J, K)
     Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_b) * (_v2 + hopp)
     return Epar_a + Epar_b + Eopp
 end
@@ -129,11 +129,11 @@ end
     sigma = _p.sigma
     _v1 = _c2 * (sigma * _math_rpow(n, Val(-8), Val(3)))
     X2 = _v1 + _v1
-    _vopp_ = X2 / (1 + g_opp * X2)
+    _vopp_ = fast_div(X2, 1 + g_opp * X2)
     vopp = g_opp * _vopp_
     DY = dy_a + dy_a
     gopp = 1 + al_opp * (X2 + DY)
-    hopp = _math_sum(@inline((d_opp, I, J, K) -> (d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J) / _math_ipow(gopp, K)), d_opp, I, J, K)
+    hopp = _math_sum(@inline((d_opp, I, J, K) -> fast_div((d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J), _math_ipow(gopp, K))), d_opp, I, J, K)
     Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) * (_math_poly(vopp, c_opp) + hopp)
     return Epar_a + Epar_a + Eopp
 end

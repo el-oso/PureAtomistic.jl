@@ -24,7 +24,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = _c1 * _u1
-                local F = _math_poly(_v2, a) / _math_poly(_v2, b)
+                local F = fast_div(_math_poly(_v2, a), _math_poly(_v2, b))
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

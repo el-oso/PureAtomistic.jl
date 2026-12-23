@@ -69,7 +69,7 @@ end
                 local _kF_ = fast_cbrt(_u1)
                 local alpha_r = eta6 + _q5 * (_math_exp(_q6 * _cr_) * _math_rpow(_u1, Val(-2), Val(9))) + _q7 * (_math_exp(_q8 * _cr_) * _cr_)
                 local _v2 = _c1 * fast_invcbrt(_u1)
-                local _fr_ = _math_poly(_v2, num_r) / _math_poly(_v2, den_r)
+                local _fr_ = fast_div(_math_poly(_v2, num_r), _math_poly(_v2, den_r))
                 return (_u1^2, beta_r, _kF_, alpha_r, _fr_)
             end
         ), _n
@@ -83,7 +83,7 @@ end
     _kdn_ = _kF_ * fast_cbrt(_umf)
     kup = _c2 * _kup_
     kdn = _c2 * _kdn_
-    _k_ud_ = (beta_r * _kup_) * _kdn_ / (kup + kdn)
+    _k_ud_ = fast_div((beta_r * _kup_) * _kdn_, kup + kdn)
     _v11 = _math_through(
         @inline(
             function (_u5)
@@ -92,14 +92,14 @@ end
                 local P1_ud = _math_poly(k_ud, p1)
                 local _v6 = _math_log(k_ud)
                 local _v7 = -at_ud * _math_poly(k_ud, p2) - _math_log(P1_ud) * _math_poly(k_ud, p3) + _v6 * _math_poly(k_ud, p4)
-                local _v8 = inv(_u5)
-                local Q1_ud = (a12 + (_c4 * (_v7 / _u5) - _q10 * _u5) + _q11 * _v8 + _q12 * inv(_u5^2)) / P1_ud
+                local _v8 = fast_inv(_u5)
+                local Q1_ud = fast_div(a12 + (_c4 * fast_div(_v7, _u5) - _q10 * _u5) + _q11 * _v8 + _q12 * fast_inv(_u5^2), P1_ud)
                 local _v9 = -c1 - _q13 * _v8 - c3 * _v6 + c4 * _math_log(_math_poly(k_ud, p5)) + c8 * at_ud + c9 * _math_log(c10 + k_ud)
-                local _Q2_ud_ = (_v9 - c11 * _math_log(_math_poly(k_ud, p6))) / _u5
+                local _Q2_ud_ = fast_div(_v9 - c11 * _math_log(_math_poly(k_ud, p6)), _u5)
                 local Q2_ud = _c4 * _Q2_ud_
                 local r8_ud = fast_sqrt(_math_poly(k_ud, p8))
-                local _v10 = c19 * fast_atan(c20 / (c22 + _q14 * _u5)) - _q15 * _math_log((c24 + r8_ud + _q16 * _u5)^2 / _math_poly(k_ud, (d0, d1, d2)))
-                local _Q3_ud_ = (_v10 - c15 * _math_log(_math_poly(k_ud, p7)) - _q17 * (r8_ud / _u5)) / _u5
+                local _v10 = c19 * fast_atan(fast_div(c20, c22 + _q14 * _u5)) - _q15 * _math_log(fast_div((c24 + r8_ud + _q16 * _u5)^2, _math_poly(k_ud, (d0, d1, d2))))
+                local _Q3_ud_ = fast_div(_v10 - c15 * _math_log(_math_poly(k_ud, p7)) - _q17 * fast_div(r8_ud, _u5), _u5)
                 local Q3_ud = _c4 * _Q3_ud_
                 return Q1_ud + Q2_ud + Q3_ud
             end
@@ -107,9 +107,9 @@ end
     )
     _opposite_ = (_up * _um) * _v11
     opposite = _r1_4 * _opposite_
-    _mup_ = _fr_ * _math_poly(zeta, num_z) / _math_poly(zeta, den_z)
+    _mup_ = fast_div(_fr_ * _math_poly(zeta, num_z), _math_poly(zeta, den_z))
     mup = scale * _mup_
-    _k_uu_ = alpha_r * _kup_ / (_math_pow(_upf, mup) + _math_pow(_umf, mup))
+    _k_uu_ = fast_div(alpha_r * _kup_, _math_pow(_upf, mup) + _math_pow(_umf, mup))
     _v18 = _math_through(
         @inline(
             function (_u12)
@@ -118,23 +118,23 @@ end
                 local P1_uu = _math_poly(k_uu, p1)
                 local _v13 = fast_log(k_uu)
                 local _v14 = -at_uu * _math_poly(k_uu, p2) - _math_log(P1_uu) * _math_poly(k_uu, p3) + _v13 * _math_poly(k_uu, p4)
-                local _v15 = inv(_u12)
-                local Q1_uu = (a12 + (_c9 * (_v14 / _u12) - _q19 * _u12) + _q20 * _v15 + _q21 * _math_rpow(_u12, Val(-2), Val(1))) / P1_uu
+                local _v15 = fast_inv(_u12)
+                local Q1_uu = fast_div(a12 + (_c9 * fast_div(_v14, _u12) - _q19 * _u12) + _q20 * _v15 + _q21 * _math_rpow(_u12, Val(-2), Val(1)), P1_uu)
                 local _v16 = -c1 - _q22 * _v15 - c3 * _v13 + c4 * _math_log(_math_poly(k_uu, p5)) + c8 * at_uu + c9 * fast_log(c10 + k_uu)
-                local _Q2_uu_ = (_v16 - c11 * _math_log(_math_poly(k_uu, p6))) / _u12
+                local _Q2_uu_ = fast_div(_v16 - c11 * _math_log(_math_poly(k_uu, p6)), _u12)
                 local Q2_uu = _c9 * _Q2_uu_
                 local r8_uu = fast_sqrt(_math_poly(k_uu, p8))
-                local _v17 = c19 * fast_atan(c20 / (c22 + _q23 * _u12)) - _q15 * _math_log((c24 + r8_uu + _q24 * _u12)^2 / _math_poly(k_uu, (d0, d1, d2)))
-                local _Q3_uu_ = (_v17 - c15 * _math_log(_math_poly(k_uu, p7)) - _q25 * (r8_uu / _u12)) / _u12
+                local _v17 = c19 * fast_atan(fast_div(c20, c22 + _q23 * _u12)) - _q15 * _math_log(fast_div((c24 + r8_uu + _q24 * _u12)^2, _math_poly(k_uu, (d0, d1, d2))))
+                local _Q3_uu_ = fast_div(_v17 - c15 * _math_log(_math_poly(k_uu, p7)) - _q25 * fast_div(r8_uu, _u12), _u12)
                 local Q3_uu = _c9 * _Q3_uu_
                 return Q1_uu + Q2_uu + Q3_uu
             end
         ), _k_uu_
     )
     _v19 = -zeta
-    _mdn_ = _fr_ * _math_poly(_v19, num_z) / _math_poly(_v19, den_z)
+    _mdn_ = fast_div(_fr_ * _math_poly(_v19, num_z), _math_poly(_v19, den_z))
     mdn = scale * _mdn_
-    _k_dd_ = alpha_r * _kdn_ / (_math_pow(_upf, mdn) + _math_pow(_umf, mdn))
+    _k_dd_ = fast_div(alpha_r * _kdn_, _math_pow(_upf, mdn) + _math_pow(_umf, mdn))
     _v26 = _math_through(
         @inline(
             function (_u20)
@@ -143,14 +143,14 @@ end
                 local P1_dd = _math_poly(k_dd, p1)
                 local _v21 = fast_log(k_dd)
                 local _v22 = -at_dd * _math_poly(k_dd, p2) - _math_log(P1_dd) * _math_poly(k_dd, p3) + _v21 * _math_poly(k_dd, p4)
-                local _v23 = inv(_u20)
-                local Q1_dd = (a12 + (_c9 * (_v22 / _u20) - _q19 * _u20) + _q20 * _v23 + _q21 * _math_rpow(_u20, Val(-2), Val(1))) / P1_dd
+                local _v23 = fast_inv(_u20)
+                local Q1_dd = fast_div(a12 + (_c9 * fast_div(_v22, _u20) - _q19 * _u20) + _q20 * _v23 + _q21 * _math_rpow(_u20, Val(-2), Val(1)), P1_dd)
                 local _v24 = -c1 - _q22 * _v23 - c3 * _v21 + c4 * _math_log(_math_poly(k_dd, p5)) + c8 * at_dd + c9 * fast_log(c10 + k_dd)
-                local _Q2_dd_ = (_v24 - c11 * _math_log(_math_poly(k_dd, p6))) / _u20
+                local _Q2_dd_ = fast_div(_v24 - c11 * _math_log(_math_poly(k_dd, p6)), _u20)
                 local Q2_dd = _c9 * _Q2_dd_
                 local r8_dd = fast_sqrt(_math_poly(k_dd, p8))
-                local _v25 = c19 * fast_atan(c20 / (c22 + _q23 * _u20)) - _q15 * _math_log((c24 + r8_dd + _q24 * _u20)^2 / _math_poly(k_dd, (d0, d1, d2)))
-                local _Q3_dd_ = (_v25 - c15 * _math_log(_math_poly(k_dd, p7)) - _q25 * (r8_dd / _u20)) / _u20
+                local _v25 = c19 * fast_atan(fast_div(c20, c22 + _q23 * _u20)) - _q15 * _math_log(fast_div((c24 + r8_dd + _q24 * _u20)^2, _math_poly(k_dd, (d0, d1, d2))))
+                local _Q3_dd_ = fast_div(_v25 - c15 * _math_log(_math_poly(k_dd, p7)) - _q25 * fast_div(r8_dd, _u20), _u20)
                 local Q3_dd = _c9 * _Q3_dd_
                 return Q1_dd + Q2_dd + Q3_dd
             end
@@ -172,20 +172,20 @@ end
                 local beta_r = eta1 + _q1 * (_math_exp(_q2 * _cr_) * _math_rpow(_u1, Val(-1), Val(12))) + _q3 * (_math_exp(_q4 * _cr_) * _cr_)
                 local _kF_ = fast_cbrt(_u1)
                 local kF = _c2 * _kF_
-                local _k_ud_ = (beta_r * _kF_) * _kF_ / (kF + kF)
+                local _k_ud_ = fast_div((beta_r * _kF_) * _kF_, kF + kF)
                 local at_ud = fast_atan(a3 + _q9 * _k_ud_)
                 local k_ud = _c3 * _k_ud_
                 local P1_ud = _math_poly(k_ud, p1)
                 local _v2 = _math_log(k_ud)
                 local _v3 = -at_ud * _math_poly(k_ud, p2) - _math_log(P1_ud) * _math_poly(k_ud, p3) + _v2 * _math_poly(k_ud, p4)
-                local _v4 = inv(_k_ud_)
-                local Q1_ud = (a12 + (_c4 * (_v3 / _k_ud_) - _q10 * _k_ud_) + _q11 * _v4 + _q12 * inv(_k_ud_^2)) / P1_ud
+                local _v4 = fast_inv(_k_ud_)
+                local Q1_ud = fast_div(a12 + (_c4 * fast_div(_v3, _k_ud_) - _q10 * _k_ud_) + _q11 * _v4 + _q12 * fast_inv(_k_ud_^2), P1_ud)
                 local _v5 = -c1 - _q13 * _v4 - c3 * _v2 + c4 * _math_log(_math_poly(k_ud, p5)) + c8 * at_ud + c9 * _math_log(c10 + k_ud)
-                local _Q2_ud_ = (_v5 - c11 * _math_log(_math_poly(k_ud, p6))) / _k_ud_
+                local _Q2_ud_ = fast_div(_v5 - c11 * _math_log(_math_poly(k_ud, p6)), _k_ud_)
                 local Q2_ud = _c4 * _Q2_ud_
                 local r8_ud = fast_sqrt(_math_poly(k_ud, p8))
-                local _v6 = c19 * fast_atan(c20 / (c22 + _q14 * _k_ud_)) - _q15 * _math_log((c24 + r8_ud + _q16 * _k_ud_)^2 / _math_poly(k_ud, (d0, d1, d2)))
-                local _Q3_ud_ = (_v6 - c15 * _math_log(_math_poly(k_ud, p7)) - _q17 * (r8_ud / _k_ud_)) / _k_ud_
+                local _v6 = c19 * fast_atan(fast_div(c20, c22 + _q14 * _k_ud_)) - _q15 * _math_log(fast_div((c24 + r8_ud + _q16 * _k_ud_)^2, _math_poly(k_ud, (d0, d1, d2))))
+                local _Q3_ud_ = fast_div(_v6 - c15 * _math_log(_math_poly(k_ud, p7)) - _q17 * fast_div(r8_ud, _k_ud_), _k_ud_)
                 local Q3_ud = _c4 * _Q3_ud_
                 local _opposite_ = Q1_ud + Q2_ud + Q3_ud
                 local opposite = _r1_4 * _opposite_
@@ -196,14 +196,14 @@ end
                 local P1_uu = _math_poly(k_uu, p1)
                 local _v7 = fast_log(k_uu)
                 local _v8 = -at_uu * _math_poly(k_uu, p2) - _math_log(P1_uu) * _math_poly(k_uu, p3) + _v7 * _math_poly(k_uu, p4)
-                local _v9 = inv(_k_uu_)
-                local Q1_uu = (a12 + (_c11 * (_v8 / _k_uu_) - _q27 * _k_uu_) + _q28 * _v9 + _q29 * _math_rpow(_k_uu_, Val(-2), Val(1))) / P1_uu
+                local _v9 = fast_inv(_k_uu_)
+                local Q1_uu = fast_div(a12 + (_c11 * fast_div(_v8, _k_uu_) - _q27 * _k_uu_) + _q28 * _v9 + _q29 * _math_rpow(_k_uu_, Val(-2), Val(1)), P1_uu)
                 local _v10 = -c1 - _q30 * _v9 - c3 * _v7 + c4 * _math_log(_math_poly(k_uu, p5)) + c8 * at_uu + c9 * fast_log(c10 + k_uu)
-                local _Q2_uu_ = (_v10 - c11 * _math_log(_math_poly(k_uu, p6))) / _k_uu_
+                local _Q2_uu_ = fast_div(_v10 - c11 * _math_log(_math_poly(k_uu, p6)), _k_uu_)
                 local Q2_uu = _c11 * _Q2_uu_
                 local r8_uu = fast_sqrt(_math_poly(k_uu, p8))
-                local _v11 = c19 * fast_atan(c20 / (c22 + _q31 * _k_uu_)) - _q15 * _math_log((c24 + r8_uu + _q32 * _k_uu_)^2 / _math_poly(k_uu, (d0, d1, d2)))
-                local _Q3_uu_ = (_v11 - c15 * _math_log(_math_poly(k_uu, p7)) - _q33 * (r8_uu / _k_uu_)) / _k_uu_
+                local _v11 = c19 * fast_atan(fast_div(c20, c22 + _q31 * _k_uu_)) - _q15 * _math_log(fast_div((c24 + r8_uu + _q32 * _k_uu_)^2, _math_poly(k_uu, (d0, d1, d2))))
+                local _Q3_uu_ = fast_div(_v11 - c15 * _math_log(_math_poly(k_uu, p7)) - _q33 * fast_div(r8_uu, _k_uu_), _k_uu_)
                 local Q3_uu = _c11 * _Q3_uu_
                 local _v12 = _r1_8 * (Q1_uu + Q2_uu + Q3_uu)
                 local parallel = _v12 + _v12

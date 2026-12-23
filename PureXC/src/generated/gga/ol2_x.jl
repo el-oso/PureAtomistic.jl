@@ -29,7 +29,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
-                return 1 + _r1_72 * _u1 + _q1 * (_v2 / (_c1 + 4 * _v2))
+                return 1 + _r1_72 * _u1 + _q1 * fast_div(_v2, _c1 + 4 * _v2)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )

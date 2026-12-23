@@ -58,5 +58,9 @@ same `Float64` samples. In `Float32` it is `fast_cbrt`.
 `PureTaylor.fast_cbrt_pair` (public, not exported) returns `(fast_cbrt(x), fast_invcbrt(x))` from
 the one inverse cube root `fast_cbrt` is formed from, for code that needs both powers of one `x`.
 
+`PureTaylor.fast_div(a, b)` and `PureTaylor.fast_inv(b)` (public, not exported) are `a / b` and `inv(b)` with one division
+in all, for the reciprocal of the value of `b`; the value of the result has a second rounding. For numbers, and for
+series with only a value, they are the division. `value(b)` and its reciprocal must be normal.
+
 Source: the test items "fast kernels: Float32 accuracy, exhaustive", "fast kernels: Float32
 accuracy, sampled" and "fast kernels: Float64 accuracy, sampled" in `test/fast_tests.jl`.

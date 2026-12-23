@@ -37,7 +37,7 @@ end
     _v1 = m_a + m_b
     _rm_ = fast_invcbrt(_v1)
     rm = _c2 * _rm_
-    zm = (m_a - m_b) / _v1
+    zm = fast_div(m_a - m_b, _v1)
     return n * _component_value(_c.lda_c_pw, rm, _math_zeta(zm, _eps))
 end
 
@@ -54,7 +54,7 @@ end
                 local _v2 = _u1 + _u1
                 local _rm_ = fast_invcbrt(_v2)
                 local rm = _c2 * _rm_
-                local zm = (_u1 - _u1) / _v2
+                local zm = fast_div(_u1 - _u1, _v2)
                 return _component_value(_c.lda_c_pw, rm, _math_zeta(zm, _eps))
             end
         ), m_a

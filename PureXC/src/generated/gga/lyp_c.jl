@@ -42,8 +42,8 @@ end
             function (_u2)
                 local r = fast_invcbrt(_u2)
                 local _v3 = 1 + d * r
-                local damping = (_math_exp(_q1 * r) / _v3) * _math_rpow(_u2, Val(-11), Val(3))
-                local delta = c * r + d * (r / _v3)
+                local damping = fast_div(_math_exp(_q1 * r), _v3) * _math_rpow(_u2, Val(-11), Val(3))
+                local delta = c * r + d * fast_div(r, _v3)
                 return (_u2 * _v3, damping, delta, _u2^2)
             end
         ), n
@@ -52,11 +52,11 @@ end
     damping = _v4[2]
     delta = _v4[3]
     _v6 = _v4[4]
-    _local_part_ = _v1 / _v5
+    _local_part_ = fast_div(_v1, _v5)
     _kinetic_ = _math_rpow(n_a, Val(8), Val(3)) + _math_rpow(n_b, Val(8), Val(3))
     kinetic = _c1 * _kinetic_
     _v7 = _r1_18 * ((47 - 7 * delta) * sigma) - (_r5_2 - _r1_18 * delta) * (sigma_a + sigma_b)
-    gradient = _v7 - _r1_9 * ((-11 + delta) * (n_a * sigma_a + n_b * sigma_b) / n)
+    gradient = _v7 - _r1_9 * fast_div((-11 + delta) * (n_a * sigma_a + n_b * sigma_b), n)
     rest = -_r4_3 * (_v6 * sigma_ab) - n_a^2 * sigma_b - n_b^2 * sigma_a
     return -_q2 * _local_part_ - _q3 * (damping * (_v1 * (kinetic + gradient) + rest))
 end
@@ -73,11 +73,11 @@ end
                 local _v2 = _u1^2
                 local r = fast_invcbrt(_u1)
                 local _v3 = 1 + d * r
-                local local_part = _v2 / (_u1 * _v3)
-                local damping = (_math_exp(_q1 * r) / _v3) * _math_rpow(_u1, Val(-11), Val(3))
+                local local_part = fast_div(_v2, _u1 * _v3)
+                local damping = fast_div(_math_exp(_q1 * r), _v3) * _math_rpow(_u1, Val(-11), Val(3))
                 local _v4 = _c2 * _math_rpow(_u1, Val(8), Val(3))
                 local _kinetic_ = _v4 + _v4
-                local delta = c * r + d * (r / _v3)
+                local delta = c * r + d * fast_div(r, _v3)
                 return (local_part, damping, _v2, _kinetic_, delta)
             end
         ), n
@@ -91,7 +91,7 @@ end
     _v7 = _r1_4 * sigma
     _v8 = _r1_18 * ((47 - 7 * delta) * sigma) - (_r5_2 - _r1_18 * delta) * (_v7 + _v7)
     _v9 = _r1_8 * (n * sigma)
-    gradient = _v8 - _r1_9 * ((-11 + delta) * (_v9 + _v9) / n)
+    gradient = _v8 - _r1_9 * fast_div((-11 + delta) * (_v9 + _v9), n)
     _v10 = _v6 * sigma
     _v11 = _rm1_16 * _v10
     rest = -_r1_3 * _v10 + _v11 + _v11

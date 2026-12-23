@@ -45,21 +45,21 @@ end
                 local _xP_ = fast_invcbrt(_u1)
                 local xP = _q1 * _xP_
                 local _v2 = 1 + _q2 * _xP_
-                local vP = inv(_v2)
+                local vP = fast_inv(_v2)
                 local _v3 = _math_rpow(_v2, Val(-2), Val(1))
                 local BP = _v3 * _math_poly(_v3, (_r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23, _r1_25, _r1_27))
                 local _v4 = vP * (_r3_2 + _r1_4 * vP - _r1_12 * _v3 + 2 * (_v3 * (_r1_3 + BP))) + _r1_4 * ((1 - vP)^3 * BP)
                 local _v5 = _math_min(xP, 3)
-                local _v6 = (1 + _v5^3) * fast_log1p(inv(_v5)) + _r1_2 * _v5 - _v5^2
+                local _v6 = (1 + _v5^3) * fast_log1p(fast_inv(_v5)) + _r1_2 * _v5 - _v5^2
                 local eP = _math_select(_math_lt(3, xP), _q3 * _v4, _q3 * (-_r1_3 + _v6))
                 local xF = _q4 * _xP_
                 local _v7 = 1 + _q5 * _xP_
-                local vF = inv(_v7)
+                local vF = fast_inv(_v7)
                 local _v8 = _math_rpow(_v7, Val(-2), Val(1))
                 local BF = _v8 * _math_poly(_v8, (_r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23, _r1_25, _r1_27))
                 local _v9 = vF * (_r3_2 + _r1_4 * vF - _r1_12 * _v8 + 2 * (_v8 * (_r1_3 + BF))) + _r1_4 * ((1 - vF)^3 * BF)
                 local _v10 = _math_min(xF, 3)
-                local _v11 = (1 + _v10^3) * fast_log1p(inv(_v10)) + _r1_2 * _v10 - _v10^2
+                local _v11 = (1 + _v10^3) * fast_log1p(fast_inv(_v10)) + _r1_2 * _v10 - _v10^2
                 local eF = _math_select(_math_lt(3, xF), _q6 * _v9, _q6 * (-_r1_3 + _v11))
                 return (eP, eF - eP)
             end
@@ -91,12 +91,12 @@ end
                 local _xP_ = fast_invcbrt(_u1)
                 local xP = _q1 * _xP_
                 local _v2 = 1 + _q2 * _xP_
-                local vP = inv(_v2)
+                local vP = fast_inv(_v2)
                 local _v3 = _math_rpow(_v2, Val(-2), Val(1))
                 local BP = _v3 * _math_poly(_v3, (_r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23, _r1_25, _r1_27))
                 local _v4 = vP * (_r3_2 + _r1_4 * vP - _r1_12 * _v3 + 2 * (_v3 * (_r1_3 + BP))) + _r1_4 * ((1 - vP)^3 * BP)
                 local _v5 = _math_min(xP, 3)
-                local _v6 = (1 + _v5^3) * fast_log1p(inv(_v5)) + _r1_2 * _v5 - _v5^2
+                local _v6 = (1 + _v5^3) * fast_log1p(fast_inv(_v5)) + _r1_2 * _v5 - _v5^2
                 local eP = _math_select(_math_lt(3, xP), _q3 * _v4, _q3 * (-_r1_3 + _v6))
                 return _u1 * eP
             end

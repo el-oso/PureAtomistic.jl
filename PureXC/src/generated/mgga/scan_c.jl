@@ -29,13 +29,13 @@ end
     sigma = _p.sigma
     tau = _p.tau
     _v1 = _component_per_particle(_c.scan_e0_c, _p)
-    al = (tau - _r1_8 * (sigma / n)) / (_c1 * _math_rpow(n_a, Val(5), Val(3)) + _c1 * _math_rpow(n_b, Val(5), Val(3)))
+    al = fast_div(tau - _r1_8 * fast_div(sigma, n), _c1 * _math_rpow(n_a, Val(5), Val(3)) + _c1 * _math_rpow(n_b, Val(5), Val(3)))
     f = _math_through(
         @inline(
             function (_u2)
                 local lo = _math_min(_u2, _r999_1000)
                 local hi = _math_max(_u2, _r1001_1000)
-                local _v3 = _math_exp(_math_select(_math_lt(_u2, 1), _q1 * (lo / (1 - lo)), c2c / (1 - hi)))
+                local _v3 = _math_exp(_math_select(_math_lt(_u2, 1), _q1 * fast_div(lo, 1 - lo), fast_div(c2c, 1 - hi)))
                 local f = _math_select(_math_lt(_u2, 1), 1, _q2) * _v3
                 return f
             end
@@ -44,7 +44,7 @@ end
     _v5 = _math_through(
         @inline(
             function (_u4)
-                local _e0lda_ = inv(1 + _c2 * _math_rpow(_u4, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u4))
+                local _e0lda_ = fast_inv(1 + _c2 * _math_rpow(_u4, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u4))
                 local w0 = _math_expm1(_e0lda_)
                 return (_math_rpow(_u4, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0)
             end
@@ -99,7 +99,7 @@ end
         @inline(
             function (_u2)
                 local _v3 = _c8 * _math_rpow(_u2, Val(5), Val(3))
-                local _e0lda_ = inv(1 + _c2 * _math_rpow(_u2, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u2))
+                local _e0lda_ = fast_inv(1 + _c2 * _math_rpow(_u2, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u2))
                 local w0 = _math_expm1(_e0lda_)
                 return (_v3 + _v3, _math_rpow(_u2, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0)
             end
@@ -110,13 +110,13 @@ end
     _v7 = _v4[3]
     _e0lda_ = _v4[4]
     w0 = _v4[5]
-    al = (tau - _r1_8 * (sigma / n)) / _v5
+    al = fast_div(tau - _r1_8 * fast_div(sigma, n), _v5)
     f = _math_through(
         @inline(
             function (_u8)
                 local lo = _math_min(_u8, _r999_1000)
                 local hi = _math_max(_u8, _r1001_1000)
-                local _v9 = _math_exp(_math_select(_math_lt(_u8, 1), _q1 * (lo / (1 - lo)), c2c / (1 - hi)))
+                local _v9 = _math_exp(_math_select(_math_lt(_u8, 1), _q1 * fast_div(lo, 1 - lo), fast_div(c2c, 1 - hi)))
                 local f = _math_select(_math_lt(_u8, 1), 1, _q2) * _v9
                 return f
             end

@@ -29,7 +29,7 @@ end
     _n_s = _s.n
     _sigma_s = _s.sigma
     _v1 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    F = _q0_p + _q2 * _v1 + _q3 / (1 + _q4 * _v1)
+    F = _q0_p + _q2 * _v1 + fast_div(_q3, 1 + _q4 * _v1)
     return (; energy = _c1 * (_math_rpow(_n_s, Val(5), Val(3)) * F))
 end
 

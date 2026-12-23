@@ -32,7 +32,7 @@ end
     _v3 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = (1 + _q1 * _u1 + _q2 * _u1^3) / (1 - _q3 * _u1 + _q4 * _u1^2)
+                local _v2 = fast_div(1 + _q1 * _u1 + _q2 * _u1^3, 1 - _q3 * _u1 + _q4 * _u1^2)
                 return _v2
             end
         ), _x_

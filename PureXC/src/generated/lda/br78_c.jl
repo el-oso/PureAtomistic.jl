@@ -23,7 +23,7 @@ end
     _n = _p.n
     _um = _p.z.um
     _up = _p.z.up
-    _eps_ = _up * _um / (a + _q1 * fast_invcbrt(_n))
+    _eps_ = fast_div(_up * _um, a + _q1 * fast_invcbrt(_n))
     return -_n * _eps_
 end
 
@@ -33,7 +33,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _eps_ = inv(a + _q1 * fast_invcbrt(_u1))
+                local _eps_ = fast_inv(a + _q1 * fast_invcbrt(_u1))
                 return _u1 * _eps_
             end
         ), _n

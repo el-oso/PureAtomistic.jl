@@ -52,7 +52,7 @@ end
     (; _q1, _q2) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    _v2 = _math_through(@inline((_u1) -> _u1 / (1 + _q1 * (_u1 * _b88_h(_u1)))), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3)))
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1, 1 + _q1 * (_u1 * _b88_h(_u1)))), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3)))
     F = 1 + _q2 * _v2
     return (; energy = _c1 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
@@ -61,7 +61,7 @@ end
     _R = _math_type(_s2)
     (; _c2) = _math_constants(Val(:b88_x), _R)
     (; _q3, _q4) = _f.params
-    _v2 = _math_through(@inline((_u1) -> _u1 / (1 + _q3 * (_u1 * _b88_h(_c2 * _u1)))), _s2)
+    _v2 = _math_through(@inline((_u1) -> fast_div(_u1, 1 + _q3 * (_u1 * _b88_h(_c2 * _u1)))), _s2)
     F = 1 + _q4 * _v2
     return F
 end

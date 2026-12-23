@@ -29,7 +29,7 @@ end
         @inline(
             function (_u1)
                 local F_s = _component_value(_c.pbe_x, _c1 * _u1)
-                return (fast_sqrt(inv(F_s)), F_s)
+                return (fast_sqrt(fast_inv(F_s)), F_s)
             end
         ), sigma_s * _math_rpow(n_s, Val(-8), Val(3))
     )
@@ -39,7 +39,7 @@ end
     att_s = _math_through(
         @inline(
             function (_u4)
-                local _a_s_ = inv(_u4)
+                local _a_s_ = fast_inv(_u4)
                 local a_s = _q1 * _a_s_
                 local att_s = attenuation_erf(a_s)
                 return att_s

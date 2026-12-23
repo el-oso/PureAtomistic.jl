@@ -34,7 +34,7 @@ end
             end
         ), _z
     )
-    _v4 = _math_exp(h * (inv(_v1) * fast_log1p(_c1 * (_v3 * (_sigma * _math_rpow(_n, Val(-7), Val(3)) / _v3)))))
+    _v4 = _math_exp(h * (fast_inv(_v1) * fast_log1p(_c1 * (_v3 * fast_div(_sigma * _math_rpow(_n, Val(-7), Val(3)), _v3)))))
     eps = _v1 * _v4
     return _n * eps
 end
@@ -47,7 +47,7 @@ end
     _n = _p.n
     _sigma = _p.sigma
     _v1 = _component_per_particle(_c.chachiyo_mod_c, _p)
-    eps = _v1 * _math_exp(h * (inv(_v1) * fast_log1p(_c1 * (_sigma * _math_rpow(_n, Val(-7), Val(3))))))
+    eps = _v1 * _math_exp(h * (fast_inv(_v1) * fast_log1p(_c1 * (_sigma * _math_rpow(_n, Val(-7), Val(3))))))
     return _n * eps
 end
 

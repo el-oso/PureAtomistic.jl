@@ -53,11 +53,11 @@ end
         @inline(
             function (_u1)
                 local _v2 = _math_rpow(_u1, Val(-1), Val(2))
-                local _v3 = inv(_u1)
+                local _v3 = fast_inv(_u1)
                 local _v4 = _math_rpow(_u1, Val(-3), Val(2))
-                local _v5 = (_q1 * _v2 + _q2 * _v3 - _q3 * _v4) * _math_log1p(inv(_q4 * _v2 + _q5 * _math_rpow(_u1, Val(-3), Val(4)) + _q6 * _v3 + _q7 * _v4))
-                local _v6 = (_q8 * _v2 + _q9 * _v3 - _q10 * _v4) * fast_log1p(inv(_q11 * _v2 + _q12 * _v3 + _q13 * _v4))
-                local _v7 = (_q14 * _v2 + _q15 * _v3 - _q16 * _v4) * fast_log1p(inv(_q17 * _v2 + _q18 * _v4))
+                local _v5 = (_q1 * _v2 + _q2 * _v3 - _q3 * _v4) * _math_log1p(fast_inv(_q4 * _v2 + _q5 * _math_rpow(_u1, Val(-3), Val(4)) + _q6 * _v3 + _q7 * _v4))
+                local _v6 = (_q8 * _v2 + _q9 * _v3 - _q10 * _v4) * fast_log1p(fast_inv(_q11 * _v2 + _q12 * _v3 + _q13 * _v4))
+                local _v7 = (_q14 * _v2 + _q15 * _v3 - _q16 * _v4) * fast_log1p(fast_inv(_q17 * _v2 + _q18 * _v4))
                 return (_v5, _v6, _v7, _math_expm1(_q19 * _v2), fast_sqrt(_u1))
             end
         ), _n
@@ -87,9 +87,9 @@ end
         @inline(
             function (_u1)
                 local _v2 = _math_rpow(_u1, Val(-1), Val(2))
-                local _v3 = inv(_u1)
+                local _v3 = fast_inv(_u1)
                 local _v4 = _math_rpow(_u1, Val(-3), Val(2))
-                local _v5 = (_q1 * _v2 + _q2 * _v3 - _q3 * _v4) * _math_log1p(inv(_q4 * _v2 + _q5 * _math_rpow(_u1, Val(-3), Val(4)) + _q6 * _v3 + _q7 * _v4))
+                local _v5 = (_q1 * _v2 + _q2 * _v3 - _q3 * _v4) * _math_log1p(fast_inv(_q4 * _v2 + _q5 * _math_rpow(_u1, Val(-3), Val(4)) + _q6 * _v3 + _q7 * _v4))
                 local al0 = a0 + _v5
                 local _ex_ = fast_sqrt(_u1)
                 local ex = _c3 * _ex_
@@ -113,10 +113,10 @@ end
             function (_u1)
                 local _v2 = _u1^2
                 local _v3 = _u1^3
-                local _v4 = (b0 * _u1 + c0 * _v2 - _q20 * _v3) * _math_log1p(inv(e0 * _u1 + f0 * _math_rpow(_u1, Val(3), Val(2)) + g0 * _v2 + h0 * _v3))
-                local _v5 = (b1 * _u1 + c1 * _v2 - _q21 * _v3) * fast_log1p(inv(e1 * _u1 + g1 * _v2 + h1 * _v3))
-                local _v6 = (b2 * _u1 + c2 * _v2 - _q22 * _v3) * fast_log1p(inv(e2 * _u1 + h2 * _v3))
-                return (_v4, _v5, _v6, _math_expm1(_q23 * _u1), inv(_u1))
+                local _v4 = (b0 * _u1 + c0 * _v2 - _q20 * _v3) * _math_log1p(fast_inv(e0 * _u1 + f0 * _math_rpow(_u1, Val(3), Val(2)) + g0 * _v2 + h0 * _v3))
+                local _v5 = (b1 * _u1 + c1 * _v2 - _q21 * _v3) * fast_log1p(fast_inv(e1 * _u1 + g1 * _v2 + h1 * _v3))
+                local _v6 = (b2 * _u1 + c2 * _v2 - _q22 * _v3) * fast_log1p(fast_inv(e2 * _u1 + h2 * _v3))
+                return (_v4, _v5, _v6, _math_expm1(_q23 * _u1), fast_inv(_u1))
             end
         ), rs
     )
@@ -145,9 +145,9 @@ end
             function (_u1)
                 local _v2 = _u1^2
                 local _v3 = _u1^3
-                local _v4 = (b0 * _u1 + c0 * _v2 - _q20 * _v3) * _math_log1p(inv(e0 * _u1 + f0 * _math_rpow(_u1, Val(3), Val(2)) + g0 * _v2 + h0 * _v3))
+                local _v4 = (b0 * _u1 + c0 * _v2 - _q20 * _v3) * _math_log1p(fast_inv(e0 * _u1 + f0 * _math_rpow(_u1, Val(3), Val(2)) + g0 * _v2 + h0 * _v3))
                 local al0 = a0 + _v4
-                local _ex_ = inv(_u1)
+                local _ex_ = fast_inv(_u1)
                 local ex = _c6 * _ex_
                 local ex6 = ex + _c5 * _ex_
                 return al0 + _math_expm1(_q23 * _u1) * ex6

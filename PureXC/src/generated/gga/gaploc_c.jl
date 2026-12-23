@@ -44,20 +44,20 @@ end
                 local _v4 = _math_rpow(_u1, Val(-1), Val(2))
                 local _v5 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v6 = 1 + _c2 * (_v5 * (u2 + _q1 * _v5 + _q2 * _v2))
-                local _du_ = _v4 / _v6
+                local _du_ = fast_div(_v4, _v6)
                 local _Du_ = _q3 * (_gu_ * _du_) - eu^2
-                local _v7 = inv(_u1)
+                local _v7 = fast_inv(_u1)
                 local _v8 = _math_poly(_v3, useries)
                 local _ddu_ = _v7 * _v8
-                local b3u = _c3 * (eu * _ddu_) - _q4 * (_v7 / _v6^2)
+                local b3u = _c3 * (eu * _ddu_) - _q4 * fast_div(_v7, _v6^2)
                 local b2u = _q5 * (eu * _du_) - _q6 * (_v2 * _v8)
                 local ep = _component_value(_c.lda_c_pw, _v3, _math_zeta(convert(_R, 1), _eps))
                 local _v9 = 1 + _c2 * (_v5 * (p2 + _q7 * _v5 + _q8 * _v2))
-                local _dp_ = _v4 / _v9
+                local _dp_ = fast_div(_v4, _v9)
                 local _Dp_ = _q9 * (_gu_ * _dp_) - ep^2
                 local _v10 = _math_poly(_v3, pseries)
                 local _ddp_ = _v7 * _v10
-                local b3p = _c3 * (ep * _ddp_) - _q10 * (_v7 / _v9^2)
+                local b3p = _c3 * (ep * _ddp_) - _q10 * fast_div(_v7, _v9^2)
                 local b2p = _q11 * (ep * _dp_) - _q12 * (_v2 * _v10)
                 return (eu * _Du_, _gu_ * b3u, _math_rpow(_u1, Val(-8), Val(3)), _gu_, fast_cbrt(_u1), _math_rpow(_u1, Val(1), Val(6)), _Du_, b2u, b3u, ep * _Dp_, _gu_ * b3p, _Dp_, b2p, b3p)
             end
@@ -83,13 +83,13 @@ end
     _v21 = _c5 * _v20
     _tu_ = _v20 * _v16
     _v22 = (_v19 * _v15) * _tu_
-    powu = _math_pow(_v21, nu1 + _q13 / (1 + _c6 * _v22))
-    _Gu_ = _pref_ * powu / (1 + powu)
+    powu = _math_pow(_v21, nu1 + fast_div(_q13, 1 + _c6 * _v22))
+    _Gu_ = fast_div(_pref_ * powu, 1 + powu)
     Du = 2 * _Du_
     return (_v12, _v13, b2u, b3u, _v17, _v18, _Dp_, b2p, b3p, _pref_, _v21, _v22, _Gu_, Du)
 end
 @inline function _gaploc_c_polarized_part2(_v12, _q14, _v13, _Gu_, Du, _c7, b2u, _c8, b3u, _z, _v21, nu1, _q13, _c9, _v22, _pref_, _Dp_, _v17, _q15, _v18, b2p, b3p)
-    epsu = (2 * _v12 - _q14 * (_v13 * _Gu_)) / (Du + _c7 * (b2u * _Gu_) + _c8 * (b3u * _Gu_^2))
+    epsu = fast_div(2 * _v12 - _q14 * (_v13 * _Gu_), Du + _c7 * (b2u * _Gu_) + _c8 * (b3u * _Gu_^2))
     _v24 = _math_through(
         @inline(
             function (_u23)
@@ -100,10 +100,10 @@ end
         ), _z
     )
     _fz_ = -2 + _v24
-    powp = _math_pow(_v21, nu1 + _q13 / (1 + _c9 * _v22))
-    _Gp_ = _pref_ * powp / (1 + powp)
+    powp = _math_pow(_v21, nu1 + fast_div(_q13, 1 + _c9 * _v22))
+    _Gp_ = fast_div(_pref_ * powp, 1 + powp)
     Dp = 2 * _Dp_
-    epsp = (2 * _v17 - _q15 * (_v18 * _Gp_)) / (Dp + _c7 * (b2p * _Gp_) + _c8 * (b3p * _Gp_^2))
+    epsp = fast_div(2 * _v17 - _q15 * (_v18 * _Gp_), Dp + _c7 * (b2p * _Gp_) + _c8 * (b3p * _Gp_^2))
     return (epsu, _fz_, epsp)
 end
 @inline function _math_total(_f::MathGGA{:gaploc_c}, _p::MathPoint, _a, _b)
@@ -137,12 +137,12 @@ end
                 local _gu_ = _math_rpow(_u1, Val(2), Val(3))
                 local _v4 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v5 = 1 + _c2 * (_v4 * (u2 + _q1 * _v4 + _q2 * _v2))
-                local _du_ = _math_rpow(_u1, Val(-1), Val(2)) / _v5
+                local _du_ = fast_div(_math_rpow(_u1, Val(-1), Val(2)), _v5)
                 local _Du_ = _q3 * (_gu_ * _du_) - eu^2
-                local _v6 = inv(_u1)
+                local _v6 = fast_inv(_u1)
                 local _v7 = _math_poly(_v3, useries)
                 local _ddu_ = _v6 * _v7
-                local b3u = _c3 * (eu * _ddu_) - _q4 * (_v6 / _v5^2)
+                local b3u = _c3 * (eu * _ddu_) - _q4 * fast_div(_v6, _v5^2)
                 local b2u = _q5 * (eu * _du_) - _q6 * (_v2 * _v7)
                 return (eu * _Du_, _gu_ * b3u, _math_rpow(_u1, Val(-8), Val(3)), _gu_, fast_cbrt(_u1), _math_rpow(_u1, Val(1), Val(6)), _Du_, b2u, b3u)
             end
@@ -161,10 +161,10 @@ end
     _pref_ = (g0 + _c4 * _v14) * _gu_
     _v15 = fast_sqrt(_v14)
     _tu_ = _v15 * _v13
-    powu = _math_pow(_c5 * _v15, nu1 + _q13 / (1 + _c6 * ((_v14 * _v12) * _tu_)))
-    _Gu_ = _pref_ * powu / (1 + powu)
+    powu = _math_pow(_c5 * _v15, nu1 + fast_div(_q13, 1 + _c6 * ((_v14 * _v12) * _tu_)))
+    _Gu_ = fast_div(_pref_ * powu, 1 + powu)
     Du = 2 * _Du_
-    epsu = (2 * _v9 - _q14 * (_v10 * _Gu_)) / (Du + _c7 * (b2u * _Gu_) + _c8 * (b3u * _Gu_^2))
+    epsu = fast_div(2 * _v9 - _q14 * (_v10 * _Gu_), Du + _c7 * (b2u * _Gu_) + _c8 * (b3u * _Gu_^2))
     return n * epsu
 end
 

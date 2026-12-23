@@ -33,11 +33,11 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _v1 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    Fp = _q1 - kappa_p / (1 + _q2 * _v1)
+    Fp = _q1 - fast_div(kappa_p, 1 + _q2 * _v1)
     _v3 = _math_through(
         @inline(
             function (_u2)
-                local w = (cf - _u2) / (cf + _u2)
+                local w = fast_div(cf - _u2, cf + _u2)
                 return (_math_poly(w, a), _math_poly(w, b))
             end
         ), _tau_s * _math_rpow(_n_s, Val(-5), Val(3))

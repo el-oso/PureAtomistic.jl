@@ -47,7 +47,7 @@ end
                 local _x_ = (mu + _q1 * _math_exp(_q2 * _v2)) * _u1
                 local x = _c1 * _x_
                 local _gx_ = _math_expm1(_c2 * _math_rpow(_u1, Val(-1), Val(4)))
-                return (inv(k1 + x), _v2, _gx_)
+                return (fast_inv(k1 + x), _v2, _gx_)
             end
         ), _p_
     )
@@ -55,15 +55,15 @@ end
     _v5 = _v3[2]
     _gx_ = _v3[3]
     h1x = _q3 - _q4 * _v4
-    _ar_ = (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)) / (1 + _q5 * _p_)
+    _ar_ = fast_div((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3)), 1 + _q5 * _p_)
     _v7 = _math_through(
         @inline(
             function (_u6)
                 local ar = _c3 * _u6
                 local lo = _math_min(ar, 0)
                 local hi = _math_max(ar, _r5_2)
-                local f = _math_select(_math_le(ar, 0), _math_exp(_q6 * (lo / (1 - lo))), _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q7 * _math_exp(c2x / (1 - hi))))
-                return (f, (1 - ar)^2, _u6^2 / (1 + _c4 * _u6^4))
+                local f = _math_select(_math_le(ar, 0), _math_exp(_q6 * fast_div(lo, 1 - lo)), _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q7 * _math_exp(fast_div(c2x, 1 - hi))))
+                return (f, (1 - ar)^2, fast_div(_u6^2, 1 + _c4 * _u6^4))
             end
         ), _ar_
     )

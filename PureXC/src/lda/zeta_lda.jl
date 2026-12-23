@@ -52,14 +52,14 @@ order 1: formed from
 about eps/(1 − |ζ|). The smaller u carries two roundings, of the sum and of the quotient, so where
 it lies within a few ulps of ε_ζ the rule can decide differently than on the exact 2n_σ/n.
 """
-@inline function _zeta_parts(a, b)
+@inline function _zeta_parts(a, b, divide::D = /) where {D}
     alarger = value(a) >= value(b)
     nr = a + b
     # Each channel plus the zero series of n_r, so that both have the type of n_r and `ifelse`
     # returns one type; the sum with zeros is exact.
     z = zero(nr)
-    up = 2 * (a + z) / nr
-    um = 2 * (b + z) / nr
+    up = divide(2 * (a + z), nr)
+    um = divide(2 * (b + z), nr)
     ζ = ifelse(alarger, 1 - um, up - 1)
     return ζ, up, um
 end

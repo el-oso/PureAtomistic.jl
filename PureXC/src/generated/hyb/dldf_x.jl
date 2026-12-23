@@ -27,12 +27,12 @@ end
     _sigma_s = _s.sigma
     _tau_s = _s.tau
     _v1 = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    Fgrad = 1 + kappa * (1 - kappa / (kappa + _q1 * _v1))
-    r = _c1 * ((_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))) + _c2 * _v1
+    Fgrad = 1 + kappa * (1 - fast_div(kappa, kappa + _q1 * _v1))
+    r = _c1 * ((_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))) + _c2 * _v1
     _v3 = _math_through(
         @inline(
             function (_u2)
-                local w = (1 - _u2) / (1 + _u2)
+                local w = fast_div(1 - _u2, 1 + _u2)
                 return _math_poly(w, aw)
             end
         ), r

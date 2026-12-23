@@ -51,8 +51,8 @@ end
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
                 local _v3 = _c1 * _v2
-                local sH_s = _math_max(_c2 * (_u1^2 * _math_poly(_v3, a) / (1 + _c1 * (_v2 * _math_poly(_v3, b)))), floor)
-                local CF_s = -_c4 - _c5 * (_u1 / (1 + _c6 * _u1)) - _r1_2 * sH_s
+                local sH_s = _math_max(_c2 * fast_div(_u1^2 * _math_poly(_v3, a), 1 + _c1 * (_v2 * _math_poly(_v3, b))), floor)
+                local CF_s = -_c4 - _c5 * fast_div(_u1, 1 + _c6 * _u1) - _r1_2 * sH_s
                 local lam_s = hD + sH_s
                 local eta_s = _math_max(hA + sH_s, floor)
                 local EG_s = -_r2_5 * (CF_s * lam_s) + _c9 * lam_s^2 - _c10 * lam_s^3 - _math_rpow(lam_s, Val(7), Val(2)) * (_c11 + _r12_5 * (fast_sqrt(sH_s) - fast_sqrt(eta_s)))
@@ -72,16 +72,16 @@ end
     _nu_s_ = fast_invcbrt(n_s)
     nu_s = _q2 * _nu_s_
     _v8 = rl_s * (rl_s + nu_s)
-    w_s = inv(_v8)
-    _chi_s_ = _nu_s_ / rl_s
+    w_s = fast_inv(_v8)
+    _chi_s_ = fast_div(_nu_s_, rl_s)
     chi_s = _q2 * _chi_s_
-    hole_s = _c12 * w_s - _r2_9 * ((CF_s * inv(_v8^2)) * (2 + chi_s)) - _r1_9 * ((EG_s * inv(_v8^3)) * (8 + _q3 * _chi_s_ + _q4 * (_v5 / _v7)))
+    hole_s = _c12 * w_s - _r2_9 * ((CF_s * fast_inv(_v8^2)) * (2 + chi_s)) - _r1_9 * ((EG_s * fast_inv(_v8^3)) * (8 + _q3 * _chi_s_ + _q4 * fast_div(_v5, _v7)))
     rz_s = fast_sqrt(sH_s + _v6)
     re_s = fast_sqrt(eta_s + _v6)
     _v9 = nu_s + rl_s
-    _v11 = _math_through(@inline((_u10) -> _math_log1p(_c13 / _u10)), (rz_s + rl_s) * _v9)
-    _v12 = hA * ((sH_s / (rz_s + nu_s) + eta_s / (re_s + nu_s)) / (rz_s + re_s)) + 2 * (sH_s * _v11)
-    _v14 = _math_through(@inline((_u13) -> _math_log1p(_c14 / _u13)), (re_s + rl_s) * _v9)
+    _v11 = _math_through(@inline((_u10) -> _math_log1p(fast_div(_c13, _u10))), (rz_s + rl_s) * _v9)
+    _v12 = hA * fast_div(fast_div(sH_s, rz_s + nu_s) + fast_div(eta_s, re_s + nu_s), rz_s + re_s) + 2 * (sH_s * _v11)
+    _v14 = _math_through(@inline((_u13) -> _math_log1p(fast_div(_c14, _u13))), (re_s + rl_s) * _v9)
     tail_s = _v12 - 2 * (eta_s * _v14)
     return (; energy = _c15 * (_math_rpow(n_s, Val(4), Val(3)) * (hole_s + tail_s)))
 end

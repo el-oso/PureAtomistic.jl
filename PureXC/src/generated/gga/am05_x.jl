@@ -29,9 +29,9 @@ end
     F = _math_through(
         @inline(
             function (_u1)
-                local X = inv(1 + _q1 * _u1)
+                local X = fast_inv(1 + _q1 * _u1)
                 local _v2 = _math_exp(_rm2_3 * lambertw(_c1 * _math_rpow(_u1, Val(3), Val(4))))
-                local Flaa = (1 + _q2 * _u1) / (1 + _q3 * ((_u1 * _v2) * _math_rpow(d0 + _c3 * (_u1 * _v2^2), Val(1), Val(4))))
+                local Flaa = fast_div(1 + _q2 * _u1, 1 + _q3 * ((_u1 * _v2) * _math_rpow(d0 + _c3 * (_u1 * _v2^2), Val(1), Val(4))))
                 local F = X + (1 - X) * Flaa
                 return F
             end

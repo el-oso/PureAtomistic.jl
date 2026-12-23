@@ -34,7 +34,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local _u_ = _u1 / (1 + gamma_x * _u1)
+                local _u_ = fast_div(_u1, 1 + gamma_x * _u1)
                 local u = gamma_x * _u_
                 return (_math_poly(u, cl), _math_poly(u, cnl))
             end
@@ -45,7 +45,7 @@ end
     _v6 = _math_through(
         @inline(
             function (_u5)
-                local w = (ctf - _u5) / (ctf + _u5)
+                local w = fast_div(ctf - _u5, ctf + _u5)
                 return (w, (1 - w^2)^2)
             end
         ), _tau_s * _math_rpow(_n_s, Val(-5), Val(3))
