@@ -200,6 +200,7 @@ end
             ("gga", "t_poly_x", named("t_poly_x", F("1 + s^2 / 5 - 3 * s^6 / 100"))),
             ("gga", "t_root_x", named("t_root_x", F("1 + root(v, 0, inf, v * exp(v) - s^2)"))),
             ("gga", "t_w_x", named("t_w_x", F("1 + lambertw(s^2)"))),
+            ("gga", "t_start_x", named("t_start_x", F("1 + root(v, 0, inf, v - s^2 * exp(-v), log1p(s^2), 6, 5)"))),
             ("gga", "t_int_x", named("t_int_x", F("1 + integral(v, 0, 1, s^2 / (1 + s^2 * v)) + integral(v, 0, inf, exp(-v * (1 + s^2)))"))),
             ("gga", "t_log_x", named("t_log_x", F("1 + log1p(s^2) + 1 / (1 + s^2)"))),
             ("gga", "t_lim_x", named("t_lim_x", F("-expm1(-s^2) / s^2"))),
@@ -207,7 +208,7 @@ end
         [("t_lim_x", "[limit.F]\nvariable = \"s\"\nswitch = \"1//10\"\nseries = \"1 - s^2 / 2 + s^4 / 6 - s^6 / 24 + s^8 / 120\"\n")],
     )
     points = ((0.3, 0.01), (0.3, 2.0), (0.02, 0.01))
-    for (n, g) in points, (a, b, tol) in ((:t_sum_x, :t_poly_x, 1.0e-13), (:t_root_x, :t_w_x, 1.0e-10), (:t_int_x, :t_log_x, 1.0e-9))
+    for (n, g) in points, (a, b, tol) in ((:t_sum_x, :t_poly_x, 1.0e-13), (:t_root_x, :t_w_x, 1.0e-10), (:t_start_x, :t_w_x, 1.0e-10), (:t_int_x, :t_log_x, 1.0e-9))
         for k in 0:3
             @test agree(derivatives_of(get_functional(a), k, n, g), derivatives_of(get_functional(b), k, n, g), tol)
         end
