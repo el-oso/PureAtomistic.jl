@@ -18,7 +18,7 @@ end
 
 @testitem "cli: arguments" tags = [:checks] begin
     using QuantumEngine: Input, NotImplemented
-    using QuantumEngine.CLI: Arguments, parse_arguments
+    using QuantumEngine.CLI: Arguments, apply_overrides, parse_arguments
     read_words(words...) = parse_arguments(collect(String, words))
     value(name, a) = getfield(a, Symbol(replace(name, '-' => '_')))
     # Every option with a value in its spellings: name, letter, word and the value it stands for.
@@ -48,6 +48,9 @@ end
     # The words given are not changed, and a value may start with a dash or hold an equals sign.
     words = ["--basis=a=b", "a.inp"]
     @test parse_arguments(words).basis == "a=b" && words == ["--basis=a=b", "a.inp"]
+    # An option replaces the setting of the input in a copy.
+    inp = Input.parse_inp("basis sto-3g\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n").input
+    @test apply_overrides(read_words("a.inp", "-b", "3-21g"), inp).basis == "3-21g" && inp.basis == "sto-3g"
     # Help and version.
     @test (read_words("--help").command, read_words("-h").topic) == (:help, :none)
     @test read_words("aimint", "a.inp", "-h").topic === :aimint
@@ -291,6 +294,7 @@ end
 # The function that each command and run mode calls, in a child process in which the functions of the modes record their call instead of
 # running: `run_command` compiles in seconds there, without the code below them.
 @testmodule RunStubs begin
+    using QuantumEngine.CLI: CLI
     # A program that replaces the run functions by ones that print their arguments, defines `calls` and `body`, and
     # is completed by the calls of an item.
     const STUBS = raw"""
@@ -321,9 +325,11 @@ end
             println(join(words, ' '), " => ", join(CALLS, ','), " => ", code)
         end
     """
-    # The lines that the program with `script` as its calls prints, and its standard error.
+    # The lines that the program with `script` as its calls prints, and its standard error. A run with coverage counts the lines of the command line only:
+    # replacing the run functions compiles their callers again, and with counters in the whole package that takes ten times as long as the rest of the item.
     function child(script::String)
-        cmd = `$(Base.julia_cmd()) --threads=1 --startup-file=no --project=$(Base.active_project()) -e $(STUBS * script * "\nend\n")`
+        lines = iszero(Base.JLOptions().code_coverage) ? "none" : "@" * joinpath(pkgdir(CLI), "src", "cli")
+        cmd = `$(Base.julia_cmd()) --code-coverage=$lines --threads=1 --startup-file=no --project=$(Base.active_project()) -e $(STUBS * script * "\nend\n")`
         err = IOBuffer()
         out = withenv(() -> read(pipeline(cmd; stderr = err), String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
         return split(out, '\n'), String(take!(err))
