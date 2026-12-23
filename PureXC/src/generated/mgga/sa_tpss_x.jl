@@ -34,7 +34,7 @@ end
         @inline(
             function (_u2)
                 local _v3 = _c1 * _u2
-                local _v4 = (1 + _v3) / (ka + log(kb + _v3))
+                local _v4 = (1 + _v3) / (ka + _math_log(kb + _v3))
                 local _kappa_ = fast_sqrt(_v4)
                 local _v5 = -1 + _v3
                 return (_kappa_, _v5 / fast_sqrt(1 + _q1 * (_u2 * _v5)), _math_rpow(_v4, Val(-1), Val(2)))

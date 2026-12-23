@@ -631,7 +631,7 @@ end
 @inline function _math_seeds(::Any, f, ρ::NTuple{2, R}, σ, l, τ) where {R}
     m = _seed_minimum(R)
     sa, sb, n = _math_density_seeds(f, ρ)
-    g(i::Val) = _math_sigma_seed(_math_entry(σ, i), n, m)
+    @inline g(i::Val) = _math_sigma_seed(_math_entry(σ, i), n, m)
     t = _math_tau_seed(_math_plus(_math_entry(τ, Val(1)), _math_entry(τ, Val(2))), n, m)
     return _math_present((sa, sb, g(Val(1)), g(Val(2)), g(Val(3)), _math_lapl_seed(_math_entry(l, Val(1)), n, m), _math_lapl_seed(_math_entry(l, Val(2)), n, m), t, t))
 end
@@ -716,6 +716,13 @@ end
     d = _scan_c_merge(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), map(inv, s)))
     return _outputs(Val(K), Val(2), Val(3), Val(2), _math_cut_all(d, _math_cutoff(f, r)))
 end
+
+# The polarized outputs of a functional that is a sum over the channels hold runs of exact zeros, the derivatives that
+# mix the channels or belong to σ_αβ (`_store_all_dense!`).
+_round_robin_stores(f::_MathFunctional) = _math_channel_zeros(_math_shape(f))
+_round_robin_in_xc(f::_MathFunctional) = _math_channel_zeros(_math_shape(f))
+_math_channel_zeros(::Union{_ChannelSum, _ChannelsAndTotal}) = true
+_math_channel_zeros(::Union{_ReducedTotal, _JointTotal}) = false
 
 # A generated meta-GGA raises no seed: the loop at the default seeds evaluates `_derivatives_at`.
 @inline _derivatives_default(f::MathMGGA, k::Val, ρ::Real, σ::Real, τ::Real) = (_derivatives_at(f, k, ρ, σ, τ), false)
@@ -868,6 +875,25 @@ end
     return ok
 end
 
+# The same for arrays, through raw pointers, so that the loop vectorizes (`_point_loop_dense!`). Where a point is
+# invalid nothing is written.
+@noinline function _laplacian_points!(
+        out::NamedTuple{names, <:Tuple{Vararg{Matrix{<:Base.IEEEFloat}}}}, f, k::Val, ρ::Array{<:Base.IEEEFloat},
+        σ::Array{<:Base.IEEEFloat}, l::Array{<:Base.IEEEFloat}, τ::Array{<:Base.IEEEFloat}
+    ) where {names}
+    x = (ρ, σ, l, τ)
+    _all_inputs_ok(f, k, x...) || return false
+    R, fe = _loop_functional(f, k, x...)
+    GC.@preserve out ρ σ l τ begin
+        po = _pointers(_fields(out))
+        px = map(pointer, x)
+        @simd ivdep for j in Base.OneTo(size(ρ, ndims(ρ)))
+            _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _dense_inputs(px, x, j)...)), j)
+        end
+    end
+    return true
+end
+
 # --- potentials without an energy ---------------------------------------------------------------------------
 
 """
@@ -958,6 +984,30 @@ end
     return ifelse(value(x) < -D, zero(y) - 1, y)
 end
 
+# log, log1p, tanh and cbrt on every finite argument without a call, which would keep a loop over points from
+# vectorizing: Base's value at the end of the domain (−∞) and at 0, NaN beyond it, where Base throws. The series
+# take their value from the numbers, and their coefficients are those of Base's, not finite where those are not.
+@inline function _math_log(x::R) where {R <: Real}
+    small = x < floatmin(R)
+    y = fast_log(ifelse(small, x * convert(R, 2)^54, x)) - ifelse(small, 54 * log(convert(R, 2)), zero(R))
+    return ifelse(x > 0, y, ifelse(iszero(x), convert(R, -Inf), convert(R, NaN)))
+end
+@inline _math_log(x::Taylor) = _series_with_value(fast_log(x), _math_log(value(x)))
+@inline _math_log1p(x::R) where {R <: Real} = ifelse(x > -1, fast_log1p(x), ifelse(x == -1, convert(R, -Inf), convert(R, NaN)))
+@inline _math_log1p(x::Taylor) = _series_with_value(fast_log1p(x), _math_log1p(value(x)))
+@inline function _math_cbrt(x::R) where {R <: Real}
+    m = floatmin(R)
+    return ifelse(iszero(x), x, copysign(fast_cbrt(max(abs(x), m)), x))
+end
+@inline _math_cbrt(x::Taylor) = power_series(x, one(value(x)) / 3, _math_cbrt(value(x)))
+# tanh(−|x|) = e/(e + 2) with e = expm1(−2|x|): no term cancels, and the slope keeps its digits where |tanh| is near 1.
+@inline function _math_tanh(x)
+    negative = value(x) < 0
+    e = _math_expm1(2 * ifelse(negative, x, -x))
+    y = e / (e + 2)
+    return ifelse(negative, y, -y)
+end
+
 # v^(P/Q) of a positive normal number v, from square and cube roots where Q divides 12.
 @inline _math_root_part(v, ::Val{1}) = v
 @inline _math_root_part(v, ::Val{2}) = fast_sqrt(v)
@@ -977,6 +1027,13 @@ end
 @inline function _math_rational_power(v, ::Val{P}, q::Val) where {P}
     w = _math_product(_math_root_part(v, q), Val(abs(P)))
     return P < 0 ? inv(w) : w
+end
+# The powers of n^(1/3) all from r = v^(−1/3), which the powers of one point share: v^(−8/3) = r⁸, v^(5/3) = v²·r.
+@inline function _math_rational_power(v, ::Val{P}, ::Val{3}) where {P}
+    r = fast_invcbrt(v)
+    P < 0 && return _math_product(r, Val(-P))
+    k = cld(P, 3)
+    return _math_product(v, Val(k)) * _math_product(r, Val(3 * k - P))
 end
 # x^(P/Q) of a positive x, as one power series for a `Taylor` (see `_pow43`).
 @inline _math_rpow(x::Real, p::Val, q::Val) = _math_rational_power(x, p, q)
@@ -1013,28 +1070,29 @@ end
 # g(x), a value or a tuple of values, of a function g of one variable: g is evaluated on the series of one variable at
 # the value of x and each result composed into the variables of x once, so that an operation of g costs a product of
 # univariate series. A series of at most one variable is given to g as it is.
-@inline _math_through(g::G, x::Real) where {G} = g(x)
+@inline _math_through(g::G, x::Real) where {G} = @inline g(x)
 @inline function _math_through(g::G, x::Taylor{N, K, M}) where {G, N, K, M}
-    count_ones(M) <= 1 && return g(x)
-    return _math_composed(x, g(variable(Val(1), Val(K), Val(1), value(x))))
+    count_ones(M) <= 1 && return @inline g(x)
+    return _math_composed(x, @inline g(variable(Val(1), Val(K), Val(1), value(x))))
 end
 # The same for a function of ζ, which takes the fields of a `MathZeta`.
 @inline _math_through(g::G, z::MathZeta) where {G} = _math_through_zeta(g, z, z.zeta)
-@inline _math_through_zeta(g::G, z::MathZeta, ::Real) where {G} = g(z)
+@inline _math_through_zeta(g::G, z::MathZeta, ::Real) where {G} = @inline g(z)
 @inline function _math_through_zeta(g::G, z::MathZeta, x::Taylor{N, K, M}) where {G, N, K, M}
-    count_ones(M) <= 1 && return g(z)
+    count_ones(M) <= 1 && return @inline g(z)
     u = variable(Val(1), Val(K), Val(1), value(x))
     p, m = _zeta_factors(u, value(z.up), value(z.um))
     ε = z.threshold
-    return _math_composed(x, g(MathZeta(u, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)))
+    return _math_composed(x, @inline g(MathZeta(u, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)))
 end
 @inline _math_composed(x::Taylor, y::Taylor) = compose(x, y.c, one(value(x)))
 @inline _math_composed(x::Taylor, y::Real) = y
-@inline _math_composed(x::Taylor, y::Tuple) = map(v -> _math_composed(x, v), y)
+@inline _math_composed(x::Taylor, y::Tuple{}) = ()
+@inline _math_composed(x::Taylor, y::Tuple) = (_math_composed(x, y[1]), _math_composed(x, Base.tail(y))...)
 
 # Polynomials and Legendre series over a tuple of coefficients, as functions of one variable.
 @inline _math_poly(x, c::NTuple{N, Real}) where {N} = _math_through(@inline(u -> _m06_poly(c, u)), x)
-@inline _math_poly2(x, y, c::NTuple{N, Tuple}) where {N} = _m06_poly(ntuple(i -> _math_poly(y, c[i]), Val(N)), x)
+@inline _math_poly2(x, y, c::NTuple{N, Tuple}) where {N} = _m06_poly(ntuple(@inline(i -> _math_poly(y, c[i])), Val(N)), x)
 # Σ c_k P_k(x) with (k + 1)P_{k+1} = (2k + 1)x P_k − k P_{k−1} (DLMF 18.9.2). The c_k may be series.
 @inline function _math_legendre_sum(x, c::NTuple{N, Any}) where {N}
     isone(N) && return c[1] + zero(x)
@@ -1047,7 +1105,7 @@ end
     return s
 end
 @inline _math_legendre(x, c::NTuple{N, Real}) where {N} = _math_through(@inline(u -> _math_legendre_sum(u, c)), x)
-@inline _math_legendre2(x, y, c::NTuple{N, Tuple}) where {N} = _math_legendre_sum(x, ntuple(i -> _math_legendre(y, c[i]), Val(N)))
+@inline _math_legendre2(x, y, c::NTuple{N, Tuple}) where {N} = _math_legendre_sum(x, ntuple(@inline(i -> _math_legendre(y, c[i])), Val(N)))
 
 # Σ_k g(a_k, b_k, …) over tuples of one length.
 @inline function _math_sum(g::G, a::NTuple{N, Any}, rest::Vararg{NTuple{N, Any}, M}) where {G, N, M}

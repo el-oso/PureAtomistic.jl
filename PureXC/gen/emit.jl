@@ -163,7 +163,7 @@ function power_text(e::Emitter, i::Int)::Text
     elseif q == 2 && p == 1
         return call_text("fast_sqrt", [x.s])
     elseif q == 3 && p == 1
-        return call_text(positive ? "fast_cbrt" : "cbrt", [x.s])
+        return call_text(positive ? "fast_cbrt" : "_math_cbrt", [x.s])
     elseif q == 3 && p == -1 && positive
         return call_text("fast_invcbrt", [x.s])
     end
@@ -176,8 +176,9 @@ function function_name(e::Emitter, f::Symbol, x::Int)::String
     f === :asinh_ratio && return "_b88_h"
     e.low && return String(f)
     s = node_sign(e.st.g, x)
-    f === :log && return s == 2 ? "fast_log" : "log"
-    f === :log1p && return s >= 1 ? "fast_log1p" : "log1p"
+    f === :log && return s == 2 ? "fast_log" : "_math_log"
+    f === :log1p && return s >= 1 ? "fast_log1p" : "_math_log1p"
+    f === :tanh && return "_math_tanh"
     f in (:exp, :expm1, :abs, :max, :min) && return concat("_math_", f)
     f in (:atan, :asinh) && return concat("fast_", f)
     f in (:airyai, :airyaiprime, :airybi, :airybiprime) && return fail(e.st, concat("the function `", f, "` has no implementation"))

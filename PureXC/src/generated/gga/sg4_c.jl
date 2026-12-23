@@ -57,8 +57,8 @@ end
     lp = _q3 * _lp_
     _v13 = _math_exp(lp)
     _v14 = 1 + w + _c4 * _w_^2
-    _whole_ = _v8 * log1p(_math_expm1(_c5 * _v12) / _v14)
-    _H_ = _v8 * log1p(_c3 * ((beta * _v10) * (1 + w) / _v14))
+    _whole_ = _v8 * _math_log1p(_math_expm1(_c5 * _v12) / _v14)
+    _H_ = _v8 * _math_log1p(_c3 * ((beta * _v10) * (1 + w) / _v14))
     _v15 = _math_select(_math_lt(1, w), _c6 * (_v13 * _whole_) - _math_expm1(lp) * _v11, _v11 + _c6 * (_v13 * _H_))
     return _n * _v15
 end
@@ -80,9 +80,9 @@ end
     _w_ = _A_ * _v5
     w = _c8 * _w_
     _v7 = 1 + w + _c9 * _w_^2
-    _whole_ = log1p(_math_expm1(_c10 * _v6) / _v7)
+    _whole_ = _math_log1p(_math_expm1(_c10 * _v6) / _v7)
     whole = gamma * _whole_
-    _H_ = log1p(_c8 * ((beta * _v5) * (1 + w) / _v7))
+    _H_ = _math_log1p(_c8 * ((beta * _v5) * (1 + w) / _v7))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, w), whole, _v6 + H)
 end

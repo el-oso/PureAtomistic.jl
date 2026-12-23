@@ -82,7 +82,7 @@ end
             end
         ), _z
     )
-    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * log1p(ginf * _v7), e0lda + H0) * Gc
+    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v7), e0lda + H0) * Gc
     return n * (_v1 + f * (e0 - _v1))
 end
 
@@ -135,7 +135,7 @@ end
     e0lda = _c5 * _e0lda_
     _H0_ = fast_log1p(-w0 * _om0_)
     H0 = b1c * _H0_
-    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * log1p(ginf * _v7), e0lda + H0)
+    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v7), e0lda + H0)
     return n * (_v1 + f * (e0 - _v1))
 end
 

@@ -17,7 +17,7 @@ end
     _v3 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = _math_sum(@inline((w, b, m) -> w * tanh(b + m * _u1)), w, b, m)
+                local _v2 = _math_sum(@inline((w, b, m) -> w * _math_tanh(b + m * _u1)), w, b, m)
                 return _v2
             end
         ), n
@@ -30,7 +30,7 @@ end
     _v3 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = _math_sum(@inline((w, b, m) -> w * tanh(b + m * _u1)), w, b, m)
+                local _v2 = _math_sum(@inline((w, b, m) -> w * _math_tanh(b + m * _u1)), w, b, m)
                 return _v2
             end
         ), n

@@ -835,6 +835,9 @@ _steps(r::AbstractRange{<:Integer}) =
 @inline _dense_inputs(p::Tuple, ::Tuple{Vector, Vector, Vector}, j) = (unsafe_load(p[1], j), unsafe_load(p[2], j), unsafe_load(p[3], j))
 @inline _dense_inputs(p::Tuple, ::Tuple{Matrix, Matrix, Matrix}, j) =
     (_dense_column(p[1], Val(2), j), _dense_column(p[2], Val(3), j), _dense_column(p[3], Val(2), j))
+@inline _dense_inputs(p::Tuple, ::NTuple{4, Vector}, j) = (unsafe_load(p[1], j), unsafe_load(p[2], j), unsafe_load(p[3], j), unsafe_load(p[4], j))
+@inline _dense_inputs(p::Tuple, ::NTuple{4, Matrix}, j) =
+    (_dense_column(p[1], Val(2), j), _dense_column(p[2], Val(3), j), _dense_column(p[3], Val(2), j), _dense_column(p[4], Val(2), j))
 
 # Zeros of the types `_dense_inputs` returns for the arrays x.
 @inline _zero_inputs(x::Tuple{Vector}) = (zero(eltype(x[1])),)

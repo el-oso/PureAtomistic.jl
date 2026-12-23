@@ -111,9 +111,9 @@ end
     _y_ = _A_ * _v9
     y = _q3 * _y_
     _v10 = 1 + y + _q4 * _y_^2
-    _whole_ = _v4 * log1p(_v8 / _v10)
+    _whole_ = _v4 * _math_log1p(_v8 / _v10)
     whole = _q5 * _whole_
-    _H_ = _v4 * log1p(_q3 * (_v9 * (1 + y) / _v10))
+    _H_ = _v4 * _math_log1p(_q3 * (_v9 * (1 + y) / _v10))
     H = _q5 * _H_
     return _n * _math_select(_math_lt(1, _math_abs(y)), whole, _v1 + H)
 end
@@ -138,9 +138,9 @@ end
     _y_ = _A_ * _v5
     y = _q8 * _y_
     _v6 = 1 + y + _q9 * _y_^2
-    _whole_ = log1p(_v4 / _v6)
+    _whole_ = _math_log1p(_v4 / _v6)
     whole = gamma * _whole_
-    _H_ = log1p(_q8 * (_v5 * (1 + y) / _v6))
+    _H_ = _math_log1p(_q8 * (_v5 * (1 + y) / _v6))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, _math_abs(y)), whole, _v1 + H)
 end
@@ -172,9 +172,9 @@ end
     _y_ = _A_ * _t2
     y = _q10 * _y_
     _v7 = 1 + y + _q11 * _y_^2
-    _whole_ = _v3 * log1p(_v6 / _v7)
+    _whole_ = _v3 * _math_log1p(_v6 / _v7)
     whole = _q5 * _whole_
-    _H_ = _v3 * log1p(_q10 * (_t2 * (1 + y) / _v7))
+    _H_ = _v3 * _math_log1p(_q10 * (_t2 * (1 + y) / _v7))
     H = _q5 * _H_
     return _math_select(_math_lt(1, _math_abs(y)), whole, _v1 + H)
 end
@@ -197,9 +197,9 @@ end
     _y_ = _A_ * _t2
     y = _q10 * _y_
     _v6 = 1 + y + _q11 * _y_^2
-    _whole_ = log1p(_v4 / _v6)
+    _whole_ = _math_log1p(_v4 / _v6)
     whole = gamma * _whole_
-    _H_ = log1p(_q10 * (_t2 * (1 + y) / _v6))
+    _H_ = _math_log1p(_q10 * (_t2 * (1 + y) / _v6))
     H = gamma * _H_
     return _math_select(_math_lt(1, _math_abs(y)), whole, _v5 + H)
 end

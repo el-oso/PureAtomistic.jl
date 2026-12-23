@@ -33,7 +33,7 @@ end
             function (_u1)
                 local _v2 = _c1 * fast_sqrt(_u1)
                 local _y_ = _u1 / (kappa + _q1 * _u1)
-                local _v3 = -_math_expm1(100 * log1p(_q2 / (kappa + _q3 * _math_max(_v2, _r1_100)^2)))
+                local _v3 = -_math_expm1(100 * _math_log1p(_q2 / (kappa + _q3 * _math_max(_v2, _r1_100)^2)))
                 local rest = _math_select(_math_lt(_v2, _r1_100), 1 - _q4 * _y_^100, _v3)
                 return _u1 * rest
             end

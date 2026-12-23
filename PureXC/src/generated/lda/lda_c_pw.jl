@@ -72,9 +72,9 @@ end
                 local _v3 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v4 = _math_rpow(_u1, Val(-1), Val(2))
                 local _v5 = _c1 * _v2
-                local _e0_ = (1 + _q1 * _v2) * log1p(_q2 / (_q3 * _v3 + _q4 * _v2 + _q5 * _v4 + b40 * _math_pow(_v5, _q6)))
+                local _e0_ = (1 + _q1 * _v2) * _math_log1p(_q2 / (_q3 * _v3 + _q4 * _v2 + _q5 * _v4 + b40 * _math_pow(_v5, _q6)))
                 local _stiffness_ = (1 + _q7 * _v2) * fast_log1p(_q8 / (_q9 * _v3 + _q10 * _v2 + _q11 * _v4 + b4c * _math_pow(_v5, _q12)))
-                local _e1_ = (1 + _q13 * _v2) * log1p(_q14 / (_q15 * _v3 + _q16 * _v2 + _q17 * _v4 + b41 * _math_pow(_v5, _q18)))
+                local _e1_ = (1 + _q13 * _v2) * _math_log1p(_q14 / (_q15 * _v3 + _q16 * _v2 + _q17 * _v4 + b41 * _math_pow(_v5, _q18)))
                 local e1 = _q19 * _e1_
                 return (_e0_, _stiffness_, e1 + _q20 * _e0_)
             end
@@ -114,7 +114,7 @@ end
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
                 local _v3 = inv(_q3 * _math_rpow(_u1, Val(-1), Val(6)) + _q4 * _v2 + _q5 * _math_rpow(_u1, Val(-1), Val(2)) + b40 * _math_pow(_c1 * _v2, _q6))
-                local _e0_ = (1 + _q1 * _v2) * log1p(_q2 * _v3)
+                local _e0_ = (1 + _q1 * _v2) * _math_log1p(_q2 * _v3)
                 return _u1 * _e0_
             end
         ), _n

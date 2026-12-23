@@ -44,11 +44,11 @@ end
                 local _v5 = _math_rpow(_u1, Val(2), Val(3))
                 local _switch_ = fast_invcbrt(_u1) * D / (D + _c2 * _math_rpow(_u1, Val(-5), Val(12)))
                 local _v6 = fast_log1p(_c3 * _v3)
-                local ep = -a0f * log1p(_c3 * (c1p * _v3) + _q4 * _v4 + _c5 * (c2p * _v5)) + _c6 * (_switch_ * (b1p - a1p * _v6))
+                local ep = -a0f * _math_log1p(_c3 * (c1p * _v3) + _q4 * _v4 + _c5 * (c2p * _v5)) + _c6 * (_switch_ * (b1p - a1p * _v6))
                 local hdf = _c8 * D
                 local c1f = hdf - _q5 * _L_
                 local c2f = hdf - _q6 * _L_
-                local ef = -_c9 * log1p(_c3 * (c1f * _v3) + _q7 * _v4 + _c5 * (c2f * _v5)) + _c6 * (_switch_ * (b1f - a1f * _v6))
+                local ef = -_c9 * _math_log1p(_c3 * (c1f * _v3) + _q7 * _v4 + _c5 * (c2f * _v5)) + _c6 * (_switch_ * (b1f - a1f * _v6))
                 return (ep, ef - ep)
             end
         ), _n
@@ -83,7 +83,7 @@ end
                 local c1p = hdp - _q2 * _L_
                 local _v3 = fast_cbrt(_u1)
                 local c2p = hdp - _q3 * _L_
-                local _v4 = log1p(_c3 * (c1p * _v3) + _q4 * (_L_ * fast_sqrt(_u1)) + _c5 * (c2p * _math_rpow(_u1, Val(2), Val(3))))
+                local _v4 = _math_log1p(_c3 * (c1p * _v3) + _q4 * (_L_ * fast_sqrt(_u1)) + _c5 * (c2p * _math_rpow(_u1, Val(2), Val(3))))
                 local _switch_ = fast_invcbrt(_u1) * D / (D + _c2 * _math_rpow(_u1, Val(-5), Val(12)))
                 local ep = -a0f * _v4 + _c6 * (_switch_ * (b1p - a1p * fast_log1p(_c3 * _v3)))
                 return _u1 * ep

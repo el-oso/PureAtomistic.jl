@@ -63,7 +63,7 @@ end
     Gc = _v13[1]
     _v14 = _v13[2]
     _v15 = _v13[3]
-    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * log1p(ginf * _v4), e0lda + H0) * Gc
+    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v4), e0lda + H0) * Gc
     _al_ = (tau - _r1_8 * (sigma / n)) * _v5
     al = _c7 * _al_
     _g_ = _al_ / (gamma1 + al + _c9 * _v7)
@@ -95,7 +95,7 @@ end
     _v24 = _math_through(
         @inline(
             function (_u22)
-                local _v23 = _rm1_4 * log1p(_c15 * _u22)
+                local _v23 = _rm1_4 * _math_log1p(_c15 * _u22)
                 local gt = _math_exp(_v23)
                 local _omt_ = _math_expm1(_v23)
                 return (gt, _omt_)
@@ -104,9 +104,9 @@ end
     )
     gt = _v24[1]
     _omt_ = _v24[2]
-    _H1_ = _v14 * log1p(-w1 * _omt_)
+    _H1_ = _v14 * _math_log1p(-w1 * _omt_)
     H1 = _c16 * _H1_
-    e1 = _math_select(_math_lt(gt, _r1_2), _c16 * (_v14 * log1p(gt * _v21)), _v18 + H1)
+    e1 = _math_select(_math_lt(gt, _r1_2), _c16 * (_v14 * _math_log1p(gt * _v21)), _v18 + H1)
     return e1
 end
 @inline function _math_total(_f::MathMGGA{:rmggac_c}, _p::MathPoint, _a, _b)
@@ -154,7 +154,7 @@ end
     e0lda = _c4 * _e0lda_
     _H0_ = fast_log1p(-w0 * _om0_)
     H0 = b1c * _H0_
-    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * log1p(ginf * _v4), e0lda + H0)
+    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v4), e0lda + H0)
     _al_ = (tau - _r1_8 * (sigma / n)) * _v5
     al = _c7 * _al_
     _g_ = _al_ / (gamma1 + al + _c9 * _v7)
@@ -186,7 +186,7 @@ end
     _v19 = _math_through(
         @inline(
             function (_u17)
-                local _v18 = _rm1_4 * log1p(_c21 * _u17)
+                local _v18 = _rm1_4 * _math_log1p(_c21 * _u17)
                 local gt = _math_exp(_v18)
                 local _omt_ = _math_expm1(_v18)
                 return (gt, _omt_)
@@ -195,9 +195,9 @@ end
     )
     gt = _v19[1]
     _omt_ = _v19[2]
-    _H1_ = log1p(-w1 * _omt_)
+    _H1_ = _math_log1p(-w1 * _omt_)
     H1 = gamma0 * _H1_
-    e1 = _math_select(_math_lt(gt, _r1_2), gamma0 * log1p(gt * _v16), _v13 + H1)
+    e1 = _math_select(_math_lt(gt, _r1_2), gamma0 * _math_log1p(gt * _v16), _v13 + H1)
     return e1
 end
 @inline function _math_total(_f::MathMGGA{:rmggac_c}, _p::_MathRestricted, _a, _b)

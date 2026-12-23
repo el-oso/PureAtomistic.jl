@@ -63,9 +63,9 @@ end
     _y_ = _A_ * _v14
     y = _c4 * _y_
     _v15 = 1 + y + _c5 * _y_^2
-    _whole_ = _v4 * log1p(_v9 / _v15)
+    _whole_ = _v4 * _math_log1p(_v9 / _v15)
     whole = _c6 * _whole_
-    _H0_ = _v4 * log1p(_c4 * (_v14 * (1 + y) / _v15))
+    _H0_ = _v4 * _math_log1p(_c4 * (_v14 * (1 + y) / _v15))
     H0 = _c6 * _H0_
     Cxc = _r1_1000 * _Cxc_
     _H1_ = (((_c7 + (-Cxc0 + Cxc)) * _v4) * _v14) * _math_exp(_c9 * ((_v6 * _screening_) * _v14))
@@ -108,9 +108,9 @@ end
     _y_ = _A_ * _v9
     y = _c13 * _y_
     _v10 = 1 + y + _c14 * _y_^2
-    _whole_ = log1p(_v4 / _v10)
+    _whole_ = _math_log1p(_v4 / _v10)
     whole = _c15 * _whole_
-    _H0_ = log1p(_c13 * (_v9 * (1 + y) / _v10))
+    _H0_ = _math_log1p(_c13 * (_v9 * (1 + y) / _v10))
     H0 = _c15 * _H0_
     Cxc = _r1_1000 * _Cxc_
     _H1_ = ((_c7 + (-Cxc0 + Cxc)) * _v9) * _math_exp(_c16 * (_screening_ * _v9))

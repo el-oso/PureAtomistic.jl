@@ -32,7 +32,7 @@ end
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
                 local _v3 = _c1 * _v2
-                local _g_ = tanh(_v3) * (_v2 * _b88_h(_c2 * _u1))
+                local _g_ = _math_tanh(_v3) * (_v2 * _b88_h(_c2 * _u1))
                 local tail = _q1 * (_v2 * fast_log1p(_v3)) + _q2 * _v2
                 return _g_ * (1 + al * tail) / (1 + _q3 * _g_)
             end

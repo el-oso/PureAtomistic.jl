@@ -43,7 +43,7 @@ end
                 local r_s = _math_pow(_math_max(_v3, 2), _q3)
                 local psi_s = r_s * _math_poly(r_s, (_r1_2, _rm1_6, _r1_24, _rm1_120, _r1_720, _rm1_5040, _r1_40320, _rm1_362880, _r1_3628800, _rm1_39916800, _r1_479001600, _c1, _c2, _c3, _c4, _c5, _c6, _c7))
                 local I_s = _math_select(_math_lt(_u2, 0), _math_select(_math_lt(_u2, _q4), 0, _math_pow(-_math_expm1(-inv(_math_pow(_math_min(_math_max(_v3, dmin), dmax), a))), _q5)), 1)
-                local T_s = _math_select(_math_lt(_u2, _q4), 1, _math_select(_math_lt(_u2, -2), -_math_expm1(_q5 * log1p(-psi_s)), 1 + _u2 * I_s))
+                local T_s = _math_select(_math_lt(_u2, _q4), 1, _math_select(_math_lt(_u2, -2), -_math_expm1(_q5 * _math_log1p(-psi_s)), 1 + _u2 * I_s))
                 return T_s
             end
         ), d_s

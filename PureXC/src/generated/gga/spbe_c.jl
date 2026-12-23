@@ -57,9 +57,9 @@ end
     _y_ = _A_ * _v9
     y = _q3 * _y_
     _v10 = 1 + y
-    _whole_ = _v4 * log1p(_v8 / _v10)
+    _whole_ = _v4 * _math_log1p(_v8 / _v10)
     whole = _q4 * _whole_
-    _H_ = _v4 * log1p(_q3 * (_v9 / _v10))
+    _H_ = _v4 * _math_log1p(_q3 * (_v9 / _v10))
     H = _q4 * _H_
     return _n * _math_select(_math_lt(1, y), whole, _v1 + H)
 end
@@ -84,9 +84,9 @@ end
     _y_ = _A_ * _v5
     y = _q7 * _y_
     _v6 = 1 + y
-    _whole_ = log1p(_v4 / _v6)
+    _whole_ = _math_log1p(_v4 / _v6)
     whole = gamma * _whole_
-    _H_ = log1p(_q7 * (_v5 / _v6))
+    _H_ = _math_log1p(_q7 * (_v5 / _v6))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, y), whole, _v1 + H)
 end

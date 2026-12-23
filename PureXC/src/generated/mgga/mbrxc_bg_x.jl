@@ -46,7 +46,7 @@ end
                     ), zero(_u2)
                 )
                 local _v4 = (8 * avg_s - (5 + b_s) * _math_exp(-b_s)) * _math_exp(_r1_3 * b_s)
-                local hole_s = _v4 / cbrt(1 + b_s)
+                local hole_s = _v4 / _math_cbrt(1 + b_s)
                 return hole_s
             end
         ), curv_s

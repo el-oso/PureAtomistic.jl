@@ -47,7 +47,7 @@ end
                 local _u1_umf = _u1.umf
                 local _v2 = _u1_up * _u1_um
                 local _az_ = _math_pow(_u1_upf, q0) + _math_pow(_u1_umf, q0)
-                local bz = cbrt(_v2) / (fast_cbrt(_u1_upf) + fast_cbrt(_u1_umf))
+                local bz = _math_cbrt(_v2) / (fast_cbrt(_u1_upf) + fast_cbrt(_u1_umf))
                 return (_v2, _az_, bz)
             end
         ), _z

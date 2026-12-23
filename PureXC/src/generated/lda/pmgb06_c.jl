@@ -68,7 +68,7 @@ end
     _v20 = _v10[14]
     _v21 = _b0_ / _ph2_^2
     _y_ = _v11 / _ph2_
-    _Q_ = log1p(_q2 * (_v21 * (_c13 + _q3 * _y_) / (1 + _q4 * _y_ + _q5 * _v21)))
+    _Q_ = _math_log1p(_q2 * (_v21 * (_c13 + _q3 * _y_) / (1 + _q4 * _y_ + _q5 * _v21)))
     _v22 = _up * _um
     _C3_ = (_v22 * _gap_) * _n
     _wu_ = fast_cbrt(_upf)
@@ -134,7 +134,7 @@ end
             function (_u1)
                 local _b0_ = fast_invcbrt(_u1)
                 local _y_ = _math_rpow(_u1, Val(-1), Val(6))
-                local _Q_ = log1p(_q11 * (_b0_ * (_c13 + _q12 * _y_) / (1 + _q13 * _y_ + _q14 * _b0_)))
+                local _Q_ = _math_log1p(_q11 * (_b0_ * (_c13 + _q12 * _y_) / (1 + _q13 * _y_ + _q14 * _b0_)))
                 local _v2 = _math_rpow(_u1, Val(-2), Val(1))
                 local _v3 = _c1 * _b0_
                 local _v4 = _math_poly(_v3, (1, _c2, g2, g3, g4))

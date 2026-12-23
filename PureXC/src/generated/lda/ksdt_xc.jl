@@ -50,7 +50,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = _math_rpow(_u1, Val(2), Val(3))
-                local _v3 = tanh(_q1 * _v2)
+                local _v3 = _math_tanh(_q1 * _v2)
                 local _thP_ = _math_rpow(_u1, Val(-2), Val(3))
                 local thP = _q2 * _thP_
                 local _v4 = _math_rpow(_u1, Val(-4), Val(3))
@@ -58,7 +58,7 @@ end
                 local _aP_ = _v3 * _math_poly(thP, (a0, 0, a2, a3, a4)) / _math_poly(_v5, (1, h2, h4))
                 local aP = aexch * _aP_
                 local _v6 = fast_cbrt(_u1)
-                local _v7 = tanh(_q4 * _v6)
+                local _v7 = _math_tanh(_q4 * _v6)
                 local BP = _v7 * _math_poly(_v5, bP) / _math_poly(_v5, bPd)
                 local _v8 = _math_rpow(_u1, Val(-1), Val(6))
                 local EP = _v3 * _math_poly(_v5, eP) / _math_poly(_v5, ePd)
@@ -66,11 +66,11 @@ end
                 local _v9 = fast_invcbrt(_u1)
                 local DP = _v7 * _math_poly(_v5, dP) / _math_poly(_v5, dPd)
                 local _fP_ = (aP + _c8 * (BP * _v8) + _c9 * (CP * _v9)) / (_v9 * (1 + _c8 * (DP * _v8) + _c9 * (EP * _v9)))
-                local _v10 = tanh(_q6 * _v2)
+                local _v10 = _math_tanh(_q6 * _v2)
                 local thF = _q7 * _thP_
                 local _v11 = _q8 * _v4
                 local _aF_ = _v10 * _math_poly(thF, (a0, 0, a2, a3, a4)) / _math_poly(_v11, (1, h2, h4))
-                local _v12 = tanh(_q9 * _v6)
+                local _v12 = _math_tanh(_q9 * _v6)
                 local BF = _v12 * _math_poly(_v11, bF) / _math_poly(_v11, bFd)
                 local EF = _v10 * _math_poly(_v11, eF) / _math_poly(_v11, eFd)
                 local CF = (cF1 + cF2 * _math_exp(_q10 * _v2)) * EF
@@ -102,7 +102,7 @@ end
         @inline(
             function (_u1)
                 local _v2 = _math_rpow(_u1, Val(2), Val(3))
-                local _v3 = tanh(_q1 * _v2)
+                local _v3 = _math_tanh(_q1 * _v2)
                 local _thP_ = _math_rpow(_u1, Val(-2), Val(3))
                 local thP = _q2 * _thP_
                 local _v4 = _math_rpow(_u1, Val(-4), Val(3))
@@ -110,7 +110,7 @@ end
                 local _aP_ = _v3 * _math_poly(thP, (a0, 0, a2, a3, a4)) / _math_poly(_v5, (1, h2, h4))
                 local aP = aexch * _aP_
                 local _v6 = fast_cbrt(_u1)
-                local _v7 = tanh(_q4 * _v6)
+                local _v7 = _math_tanh(_q4 * _v6)
                 local BP = _v7 * _math_poly(_v5, bP) / _math_poly(_v5, bPd)
                 local _v8 = _math_rpow(_u1, Val(-1), Val(6))
                 local EP = _v3 * _math_poly(_v5, eP) / _math_poly(_v5, ePd)
@@ -119,11 +119,11 @@ end
                 local DP = _v7 * _math_poly(_v5, dP) / _math_poly(_v5, dPd)
                 local _fP_ = (aP + _c8 * (BP * _v8) + _c9 * (CP * _v9)) / (_v9 * (1 + _c8 * (DP * _v8) + _c9 * (EP * _v9)))
                 local fP = _c11 * _fP_
-                local _v10 = tanh(_q6 * _v2)
+                local _v10 = _math_tanh(_q6 * _v2)
                 local thF = _q7 * _thP_
                 local _v11 = _q8 * _v4
                 local _aF_ = _v10 * _math_poly(thF, (a0, 0, a2, a3, a4)) / _math_poly(_v11, (1, h2, h4))
-                local _v12 = tanh(_q9 * _v6)
+                local _v12 = _math_tanh(_q9 * _v6)
                 local BF = _v12 * _math_poly(_v11, bF) / _math_poly(_v11, bFd)
                 local EF = _v10 * _math_poly(_v11, eF) / _math_poly(_v11, eFd)
                 local CF = (cF1 + cF2 * _math_exp(_q10 * _v2)) * EF

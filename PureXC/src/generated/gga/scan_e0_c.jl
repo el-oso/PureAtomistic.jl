@@ -51,7 +51,7 @@ end
     _v13 = _math_through(
         @inline(
             function (_u11)
-                local _v12 = _rm1_4 * log1p(_c4 * _u11)
+                local _v12 = _rm1_4 * _math_log1p(_c4 * _u11)
                 local g = _math_exp(_v12)
                 local _om_ = _math_expm1(_v12)
                 return (g, _om_)
@@ -60,9 +60,9 @@ end
     )
     g = _v13[1]
     _om_ = _v13[2]
-    _whole_ = _v8 * log1p(g * _math_expm1(_c5 * _v10))
+    _whole_ = _v8 * _math_log1p(g * _math_expm1(_c5 * _v10))
     whole = _c6 * _whole_
-    _H1_ = _v8 * log1p(-w1 * _om_)
+    _H1_ = _v8 * _math_log1p(-w1 * _om_)
     H1 = _c6 * _H1_
     return _n * _math_select(_math_lt(g, _r1_2), whole, _v5 + H1)
 end
@@ -90,7 +90,7 @@ end
     _v8 = _math_through(
         @inline(
             function (_u6)
-                local _v7 = _rm1_4 * log1p(_c8 * _u6)
+                local _v7 = _rm1_4 * _math_log1p(_c8 * _u6)
                 local g = _math_exp(_v7)
                 local _om_ = _math_expm1(_v7)
                 return (g, _om_)
@@ -99,9 +99,9 @@ end
     )
     g = _v8[1]
     _om_ = _v8[2]
-    _whole_ = log1p(g * _math_expm1(_c9 * _v5))
+    _whole_ = _math_log1p(g * _math_expm1(_c9 * _v5))
     whole = gamma * _whole_
-    _H1_ = log1p(-w1 * _om_)
+    _H1_ = _math_log1p(-w1 * _om_)
     H1 = gamma * _H1_
     return _n * _math_select(_math_lt(g, _r1_2), whole, _v5 + H1)
 end

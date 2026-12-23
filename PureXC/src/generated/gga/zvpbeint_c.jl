@@ -73,8 +73,8 @@ end
     lp = _q4 * _lp_
     _v11 = _math_exp(lp)
     _v12 = 1 + y + _q5 * _y_^2
-    _whole_ = _v4 * log1p(_v9 / _v12)
-    _H_ = _v4 * log1p(_q3 * (_v10 * (1 + y) / _v12))
+    _whole_ = _v4 * _math_log1p(_v9 / _v12)
+    _H_ = _v4 * _math_log1p(_q3 * (_v10 * (1 + y) / _v12))
     _v13 = _math_select(_math_lt(1, y), _q6 * (_v11 * _whole_) - _math_expm1(lp) * _v1, _v1 + _q6 * (_v11 * _H_))
     return _n * _v13
 end
@@ -103,8 +103,8 @@ end
     lp = _q10 * _lp_
     _v6 = _math_exp(lp)
     _v7 = 1 + y + _q11 * _y_^2
-    _whole_ = log1p(_v4 / _v7)
-    _H_ = log1p(_q9 * (_v5 * (1 + y) / _v7))
+    _whole_ = _math_log1p(_v4 / _v7)
+    _H_ = _math_log1p(_q9 * (_v5 * (1 + y) / _v7))
     _v8 = _math_select(_math_lt(1, y), gamma * (_v6 * _whole_) - _math_expm1(lp) * _v1, _v1 + gamma * (_v6 * _H_))
     return _n * _v8
 end

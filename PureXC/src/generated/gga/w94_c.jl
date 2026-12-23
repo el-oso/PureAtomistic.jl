@@ -28,7 +28,7 @@ end
         @inline(
             function (_u2)
                 local m = _math_min(2 * _u2, _r1_2)
-                return _math_expm1(_r5_3 * log1p(-m))
+                return _math_expm1(_r5_3 * _math_log1p(-m))
             end
         ), _math_min(n_a, n_b) / n
     )

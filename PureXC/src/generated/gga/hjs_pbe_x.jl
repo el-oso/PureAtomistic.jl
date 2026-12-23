@@ -75,9 +75,9 @@ end
     rz_s = fast_sqrt(sH_s + _v6)
     re_s = fast_sqrt(eta_s + _v6)
     _v9 = nu_s + rl_s
-    _v11 = _math_through(@inline((_u10) -> log1p(_c13 / _u10)), (rz_s + rl_s) * _v9)
+    _v11 = _math_through(@inline((_u10) -> _math_log1p(_c13 / _u10)), (rz_s + rl_s) * _v9)
     _v12 = hA * ((sH_s / (rz_s + nu_s) + eta_s / (re_s + nu_s)) / (rz_s + re_s)) + 2 * (sH_s * _v11)
-    _v14 = _math_through(@inline((_u13) -> log1p(_c14 / _u13)), (re_s + rl_s) * _v9)
+    _v14 = _math_through(@inline((_u13) -> _math_log1p(_c14 / _u13)), (re_s + rl_s) * _v9)
     tail_s = _v12 - 2 * (eta_s * _v14)
     return (; energy = _c15 * (_math_rpow(n_s, Val(4), Val(3)) * (hole_s + tail_s)))
 end

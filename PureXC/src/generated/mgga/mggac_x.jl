@@ -45,7 +45,7 @@ end
                     ), zero(_u1)
                 )
                 local hole = 8 * avg - (5 + w) * _math_exp(-w)
-                local _F_ = _math_exp(_r1_3 * w) * hole / cbrt(1 + w)
+                local _F_ = _math_exp(_r1_3 * w) * hole / _math_cbrt(1 + w)
                 return _F_
             end
         ), (_tau_s - _r1_8 * (_sigma_s / _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))

@@ -127,7 +127,7 @@ end
     _v36 = _math_through(
         @inline(
             function (_u34)
-                local _v35 = _rm1_4 * log1p(4 * _u34)
+                local _v35 = _rm1_4 * _math_log1p(4 * _u34)
                 local g = _math_exp(_v35)
                 local _om_ = _math_expm1(_v35)
                 return (g, _om_)
@@ -136,9 +136,9 @@ end
     )
     g = _v36[1]
     _om_ = _v36[2]
-    _H1_ = _v23 * log1p(-w1 * _om_)
+    _H1_ = _v23 * _math_log1p(-w1 * _om_)
     H1 = _c56 * _H1_
-    e1 = _math_select(_math_lt(g, _r1_2), _c56 * (_v23 * log1p(g * _math_expm1(_c57 * _v28))), _v27 + H1)
+    e1 = _math_select(_math_lt(g, _r1_2), _c56 * (_v23 * _math_log1p(g * _math_expm1(_c57 * _v28))), _v27 + H1)
     _v37 = sigma / n
     ar = (tau - _r1_8 * _v37) / (_c58 * _math_rpow(n_a, Val(5), Val(3)) + _c58 * _math_rpow(n_b, Val(5), Val(3)) + _q4 * _v37)
     f = _math_through(
@@ -157,7 +157,7 @@ end
 end
 @inline function _r2scan_c_polarized_part3(b1c, _H0_, ginf, _r1_2, _v15, e0lda, Gc)
     H0 = b1c * _H0_
-    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * log1p(ginf * _v15), e0lda + H0) * Gc
+    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v15), e0lda + H0) * Gc
     return e0
 end
 @inline function _math_total(_f::MathMGGA{:r2scan_c}, _p::MathPoint, _a, _b)
@@ -229,7 +229,7 @@ end
     _v19 = _math_through(
         @inline(
             function (_u17)
-                local _v18 = _rm1_4 * log1p(4 * _u17)
+                local _v18 = _rm1_4 * _math_log1p(4 * _u17)
                 local g = _math_exp(_v18)
                 local _om_ = _math_expm1(_v18)
                 return (g, _om_)
@@ -238,12 +238,12 @@ end
     )
     g = _v19[1]
     _om_ = _v19[2]
-    _H1_ = log1p(-w1 * _om_)
+    _H1_ = _math_log1p(-w1 * _om_)
     return (_v10, _v11, w0, _v12, e0lda, ginf, _om0_, g, _H1_)
 end
 @inline function _r2scan_c_restricted_part2(gamma, _H1_, g, _r1_2, _c63, _v12, sigma, n, _c64, _v10, tau, _r1_8, _q4, _r5_2, _q5, cf, _q6, c2c, w0, _om0_, b1c, ginf, _v11, e0lda)
     H1 = gamma * _H1_
-    e1 = _math_select(_math_lt(g, _r1_2), gamma * log1p(g * _math_expm1(_c63 * _v12)), _v12 + H1)
+    e1 = _math_select(_math_lt(g, _r1_2), gamma * _math_log1p(g * _math_expm1(_c63 * _v12)), _v12 + H1)
     _v20 = sigma / n
     _v21 = _c64 * _v10
     ar = (tau - _r1_8 * _v20) / (_v21 + _v21 + _q4 * _v20)
@@ -259,7 +259,7 @@ end
     )
     _H0_ = fast_log1p(-w0 * _om0_)
     H0 = b1c * _H0_
-    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * log1p(ginf * _v11), e0lda + H0)
+    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v11), e0lda + H0)
     return (e1, f, e0)
 end
 @inline function _math_total(_f::MathMGGA{:r2scan_c}, _p::_MathRestricted, _a, _b)

@@ -32,7 +32,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local x = _c1 * _u1 + _q1 * (_u1 * _math_exp(_c2 * _u1)) + log(1 + _q2 * _u1^2)
+                local x = _c1 * _u1 + _q1 * (_u1 * _math_exp(_c2 * _u1)) + _math_log(1 + _q2 * _u1^2)
                 return inv(kappa + x)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
@@ -48,7 +48,7 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local x = mug * _u1 + _q5 * (_u1 * _math_exp(-_u1)) + log(1 + _c_p * _u1^2)
+                local x = mug * _u1 + _q5 * (_u1 * _math_exp(-_u1)) + _math_log(1 + _c_p * _u1^2)
                 return inv(kappa + x)
             end
         ), _s2
