@@ -48,6 +48,7 @@ mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
     workers::Int
     const unrestricted::Bool
     const start::StartGuess{1, T}
+    const published::Bool       # whether `dispersion` was asked for by `true`, with the published parameters of the method
 end
 
 _check_method(::Union{HartreeFock, KohnSham, KohnShamWord}) = nothing
@@ -72,7 +73,7 @@ function Evaluator(
     options = _with_resources(scf_options, Int(nworkers), Int(memory_limit_bytes))
     return Evaluator{T, typeof(method)}(
         method, BasisFile(basis_name), _aux_files(method, aux_basis), _dispersion_choice(T, method, dispersion), options, Int(nworkers), Int(memory_limit_bytes),
-        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0, unrestricted, SCF._start_guess(guess, RestrictedReference(), T),
+        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0, unrestricted, SCF._start_guess(guess, RestrictedReference(), T), dispersion === true,
     )
 end
 
@@ -81,7 +82,7 @@ function _with_workers(ev::Evaluator{T, M}, n::Int) where {T, M}
     n == ev.nworkers && return ev
     return Evaluator{T, M}(
         ev.method, ev.basis, ev.aux, ev.dispersion, _with_resources(ev.options, n, ev.memory_limit_bytes), n, ev.memory_limit_bytes, ev.symbols, ev.charge,
-        ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n, ev.unrestricted, ev.start,
+        ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n, ev.unrestricted, ev.start, ev.published,
     )
 end
 

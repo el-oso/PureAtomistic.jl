@@ -56,6 +56,7 @@ end
     @test_throws "dispersion: no D3(BJ) parameters are known for the method mp2" MP2Evaluator(hf(true))
     given = MP2Evaluator(hf(D3Run.d3_parameters(:pbe)))(mol)[1] - MP2Evaluator(hf(false))(mol)[1]
     @test abs(given - D3Run.alone(:pbe, mol)[1]) <= 8 * eps(abs(E0))
+    @test only(MP2Evaluator(hf(D3Run.d3_parameters(:hf))).ev.dispersion) === D3Run.d3_parameters(:hf)
 end
 
 @testitem "dispersion: total gradient fd" setup = [FDHessian, D3Run] tags = [:checks] begin

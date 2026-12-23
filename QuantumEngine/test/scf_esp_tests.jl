@@ -80,7 +80,8 @@ end
     r, bs = ESPCheck.hf(mol, "sto-3g")
     f = esp_charges(CHELPG(), r, bs, mol)
     println("esp chelpg water: ", f)
-    @test f.npoints == 3953
+    _, _, n = QuantumEngine.SCF._chelpg_grid(CHELPG(), QuantumEngine.SCF._esp_spheres(CHELPG(), mol)[1])
+    @test (prod(n), f.npoints) == (8280, 3953)
     # The charges the manual of Breneman's program prints; its two hydrogens differ by 1e-4, so class (a) is 2e-4.
     @test maximum(abs, f.charges - [-0.6182, 0.3091, 0.3092]) < 2.0e-4
     # Class (b): the multiplier's row of a solved system of four equations.

@@ -1291,7 +1291,7 @@ cyclic permutation of the axes (x to y, y to z, z to x) change nothing. For any 
 potential at the new points, `q` the old charges and `C` the inverse of the normal matrix on the charges that sum to zero. On a distorted H3O+ (RHF/STO-3G, one
 rotation) the charges move by at most 7.3e-4 for CHELPG and 5.6e-4 for the Merz–Kollman points, whose circles keep the z axis; the bound there is 0.037 and 0.035.
 
-**Time.** The charges beside the converged Hartree–Fock run they follow, 6-31G, milliseconds, Linux gate host at 2000 MHz, medians
+**Time.** The charges beside the converged Hartree–Fock run they follow, 6-31G, milliseconds, Linux gate host at 2000 MHz, medians of 15 calls, CHELPG on benzene at one thread a single call
 (`bench/results/esp_charges_2026-12-22.jsonl`). The oracle has no such charges.
 
 | Molecule | Threads | SCF | CHELPG | Merz–Kollman |

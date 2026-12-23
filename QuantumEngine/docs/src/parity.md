@@ -390,8 +390,8 @@ The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defect
   parameters of `pbe` whatever the functional (`:138-149`); `compute_gradient_result`
   (`gradients/total.rs:13-96`) adds neither, so its other callers (`optimize_saddle_point`, NEB,
   IRC, BOMD, the numerical Hessian, ONIOM) use the SCF gradient alone. The `[gradient]` captures are
-  SCF gradients, and `water_pbe_631g_opt_1e10` (PBE, no dispersion) takes neither branch; PT2 and
-  dispersion gradients take their references from finite differences.
+  SCF gradients, and `water_pbe_631g_opt_1e10` (PBE, no dispersion) takes neither branch. PT2 gradients take their
+  references from finite differences, dispersion gradients from the published values in `test/reference/d3/values.toml`.
 
 The oracle's thermochemistry has one defect:
 

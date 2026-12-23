@@ -120,7 +120,7 @@ end
 function MP2Evaluator(ev::Evaluator{T}; frozen::Union{Nothing, FrozenCore} = nothing, aux_basis::AbstractString = "def2-universal-jkfit") where {T}
     _pt2_scales(ev.method)
     # The parameters an evaluator finds for its Hartree–Fock method are not those of MP2, which has none: the lookup throws.
-    ev.method isa HartreeFock && !isempty(ev.dispersion) && ev.dispersion[1] === d3_parameters(:hf, T) && d3_parameters(:mp2, T)
+    ev.method isa HartreeFock && ev.published && d3_parameters(:mp2, T)
     return MP2Evaluator{T, typeof(ev)}(ev, frozen, BasisFile(aux_basis), zero(T), 0)
 end
 

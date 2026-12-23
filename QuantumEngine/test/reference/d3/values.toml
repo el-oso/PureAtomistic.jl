@@ -1,5 +1,5 @@
-# Published D3(BJ) energies, gradients, coordination numbers and C6 coefficients (atomic units), converted from the test files named in `source`. The programs that
-# computed them are the original one of the Grimme group ("dftd3") and tad-dftd3; all energies are two-body energies. Read by `test/dispersion_*_tests.jl`.
+# Published D3(BJ) energies, gradients, coordination numbers and C6 coefficients (atomic units), converted from the test files and the program run named in `source`. The programs that
+# computed them are the original one of the Grimme group ("dftd3"), tad-dftd3 and s-dftd3; all energies are two-body energies. Read by `test/dispersion_*_tests.jl`.
 # The licenses of the sources are in `src/dispersion/NOTICE`.
 #
 # - qcengine: github.com/MolSSI/QCEngine at 7e8427d0, qcengine/programs/tests/test_dftd3_mp2d.py, BSD-3-Clause; energies printed to 8 decimals, computed with dftd3.
