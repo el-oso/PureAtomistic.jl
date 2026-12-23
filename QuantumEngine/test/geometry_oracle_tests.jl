@@ -237,13 +237,3 @@ end
         @test last(log, 2) == ["  Worker threads: 1", "✓ Wrote $file"]
     end
 end
-
-# The Evaluator-driven runs of an input are type-stable and box nothing; their allocation is the evaluator's.
-@testitem "geometry input: strict signatures" tags = [:checks] begin
-    using StrictModeTest: test_signatures
-    using QuantumEngine.Geometry: optimize_from_input, neb_from_input
-    run_optimize(path, output) = optimize_from_input(path; output)
-    run_neb(path, output) = neb_from_input(path; output)
-    sigs = Any[(run_optimize, (String, String)), (run_neb, (String, String))]
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-end

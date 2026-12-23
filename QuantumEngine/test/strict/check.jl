@@ -22,6 +22,7 @@
 #   FAIL scan <guarantee> <function><specialization> | [✗ <guarantee> <code>] <reason>
 #   PROVED noalloc <function> <specialization>
 #   FAIL proof noalloc <function> <specialization> | <reason>
+#   JUDGED <guarantee> <status> <function><signature>  (each judged specialization of a function in `WATCHED`)
 #   CHECKED scan <guarantee> <specializations judged and passing>
 #   UNJUDGED <findings the scan could not establish, skipped ones included>
 #   SKIPPED noalloc <findings> <their functions>
@@ -73,6 +74,9 @@ function scan(M, guarantees; kwargs...)
     end
 end
 
+# The functions whose judged signatures are printed, so that a test can name what the scan covers.
+const WATCHED = (:optimize_from_input, :neb_from_input)
+
 function judge(M)
     fs = scan(M, (:typestable, :noboxing))
     names = [n for (m, n) in PROOFS if m === M]
@@ -81,6 +85,7 @@ function judge(M)
     append!(SKIPPED, filter(skip, gs))
     append!(fs, filter(!skip, gs))
     for f in fs
+        Symbol(f.func) in WATCHED && println("JUDGED ", f.guarantee, " ", f.status, " ", f.func, f.signature)
         f.status === :fail && println("FAIL scan ", f.guarantee, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
     end
     for n in names
