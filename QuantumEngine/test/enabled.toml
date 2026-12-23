@@ -1,5 +1,5 @@
 # The per-push suite runs only the items named here (runtests.jl). The mutation runner
-# (QUANTUMENGINE_TEST_ITEMS), the nightly job (QUANTUMENGINE_NIGHTLY=1) and a full local run
+# (QUANTUMENGINE_TEST_ITEMS), the nightly full-suite job and a full local run
 # (QUANTUMENGINE_ALL_TESTS=1) bypass the list. An item is added back only when the coverage gate
 # names a gap it closes and it fits the 10 s item budget under CI conditions.
 items = [

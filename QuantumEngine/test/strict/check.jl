@@ -13,8 +13,8 @@
 #     printed as `SKIPPED`. `exempt` names functions, not signatures, so the rule filters findings.
 # Then the failing control is defined in `Errors`: a type-unstable, boxing and allocating function and
 # `showerror` method, the same allocating on a `!` name, and a `!` function the scan flags wrongly; its
-# workload runs, the line `CONTROL` is printed and `Errors` is judged again. The nightly run
-# (`QUANTUMENGINE_NIGHTLY=1`) also proves the `KEY_KERNELS` with AllocCheck.
+# workload runs, the line `CONTROL` is printed and `Errors` is judged again. The scan job
+# (`QUANTUMENGINE_SCAN=1`) also proves the `KEY_KERNELS` with AllocCheck.
 #
 # Output lines:
 #   TIME <section> <seconds>
@@ -179,7 +179,7 @@ function prove_key_kernels()
     end
     return nothing
 end
-get(ENV, "QUANTUMENGINE_NIGHTLY", "") == "1" && prove_key_kernels()
+get(ENV, "QUANTUMENGINE_SCAN", "") == "1" && prove_key_kernels()
 
 # The failing control: a struct of `Errors` with an abstractly typed field; functions on it that are
 # type-unstable, allocate and box, one of them with a name ending in `!`; a type-unstable `showerror`

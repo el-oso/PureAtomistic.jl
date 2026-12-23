@@ -42,8 +42,8 @@ end
         # Each gate judged and passed something, summed over the swept modules.
         @test get(n, gate, 0) > 0
     end
-    # The nightly run proves the key kernels with AllocCheck.
-    get(ENV, "QUANTUMENGINE_NIGHTLY", "") == "1" && @test count(_ -> true, eachmatch(r"^PROVED noalloc "m, out)) == 10
+    # The scan job (QUANTUMENGINE_SCAN=1) proves the key kernels with AllocCheck.
+    get(ENV, "QUANTUMENGINE_SCAN", "") == "1" && @test count(_ -> true, eachmatch(r"^PROVED noalloc "m, out)) == 10
 end
 
 # The control's function of `Errors` on a struct with a field of the abstract type `Real` is

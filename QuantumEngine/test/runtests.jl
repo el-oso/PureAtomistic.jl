@@ -20,12 +20,17 @@ item_testset(args...; kw...) = (ts = Test.DefaultTestSet(args...; kw...); push!(
 const COLLECTED_NAMES = Set{String}()
 named(select) = ti -> (push!(COLLECTED_NAMES, ti.name); keep = select(ti)::Bool; keep && push!(ITEM_NAMES, ti.name); keep)
 
+# Compile seconds of each finished item, by item description.
+function item_compile_times()
+    compile_ends = vcat(COMPILE_AT[2:end], Base.cumulative_compile_time_ns()[1])
+    return Dict{String, Float64}(ts.description => min((compile_ends[i] - COMPILE_AT[i]) / 1.0e9, ts.time_end - ts.time_start) for (i, ts) in enumerate(ITEM_SETS) if ts.time_end isa Float64)
+end
+
 function check_item_budget()
     raw = get(ENV, "TEST_ITEM_BUDGET", "")
     budget = isempty(raw) ? Inf : parse(Float64, raw)
     exceptions = get(TOML.parsefile(joinpath(@__DIR__, "item_budget.toml")), "exceptions", Dict{String, Any}())
-    compile_ends = vcat(COMPILE_AT[2:end], Base.cumulative_compile_time_ns()[1])
-    compile = Dict{String, Float64}(ts.description => min((compile_ends[i] - COMPILE_AT[i]) / 1.0e9, ts.time_end - ts.time_start) for (i, ts) in enumerate(ITEM_SETS) if ts.time_end isa Float64)
+    compile = item_compile_times()
     runs = [(ts.description, ts.time_end - ts.time_start - compile[ts.description]) for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64]
     times = ItemBudget.Times(runs)
     total = sum((ts.time_end - ts.time_start for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64); init = 0.0)
@@ -39,14 +44,16 @@ function check_item_budget()
 end
 
 # QE_DEADLINE_S=<seconds> stops the run after that long, printing the items finished so far with their
-# times and the items still running, so that a job stopped by its time limit shows where the time went.
+# run and compile seconds and the items still running, so that a job stopped by its time limit shows where
+# the time went. The seconds count from the start of this script, after the packages are installed.
 function stop_at_deadline(seconds)
     return Threads.@spawn begin
         sleep(seconds)
-        done = [(ts.time_end - ts.time_start, ts.description) for ts in ITEM_SETS if ts.time_end isa Float64]
+        compile = item_compile_times()
+        done = [(ts.time_end - ts.time_start, get(compile, ts.description, 0.0), ts.description) for ts in ITEM_SETS if ts.time_end isa Float64]
         running = [ts.description for ts in ITEM_SETS if !(ts.time_end isa Float64)]
-        println(stderr, "\nDeadline of ", seconds, " s reached. Finished items by time:")
-        foreach(((t, n),) -> println(stderr, rpad(round(t; digits = 2), 9), n), sort!(done; rev = true))
+        println(stderr, "\nDeadline of ", seconds, " s reached; ", length(done), " items finished in ", round(sum(first, done; init = 0.0); digits = 1), " s, of which ", round(sum(x -> x[2], done; init = 0.0); digits = 1), " s compile time. Finished items by time (total, compile):")
+        foreach(((t, c, n),) -> println(stderr, rpad(round(t; digits = 2), 9), rpad(round(c; digits = 2), 9), n), sort!(done; rev = true))
         println(stderr, "Running: ", join(running, "; "))
         exit(1)
     end
@@ -86,8 +93,6 @@ include(joinpath(@__DIR__, "shards.jl"))
 # :blocked_on_purexc items (waiting for a PureXC functional) only with
 # QUANTUMENGINE_PUREXC_BLOCKED=1, :checks items (the StrictMode, TrimCheck, Aqua, layer and other
 # gate checks) only with QUANTUMENGINE_CHECKS=1, which CI sets, and :gpu items never in this suite.
-# :nightly items (minutes each, run by the nightly CI job) run only with QUANTUMENGINE_NIGHTLY=1, and
-# then only they run.
 # :scan items (the whole-package StrictMode scan, about an hour) run only with QUANTUMENGINE_SCAN=1, and then
 # only they run, unless an item, file or ONLY selection names them.
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
@@ -100,7 +105,6 @@ const SLOW = get(ENV, "QUANTUMENGINE_SLOW", "") == "1"
 const PUREXC_BLOCKED = get(ENV, "QUANTUMENGINE_PUREXC_BLOCKED", "") == "1"
 const ORACLE_SRC = !isempty(get(ENV, "QUANTUM_ENGINE_ORACLE_SRC", ""))
 const CHECKS = get(ENV, "QUANTUMENGINE_CHECKS", "") == "1"
-const NIGHTLY = get(ENV, "QUANTUMENGINE_NIGHTLY", "") == "1"
 const SCAN = get(ENV, "QUANTUMENGINE_SCAN", "") == "1"
 const ONLY = get(ENV, "QUANTUMENGINE_ONLY", "")
 const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = false)
@@ -108,13 +112,13 @@ const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = 
 
 # The per-push suite runs only the items named in test/enabled.toml. QUANTUMENGINE_TEST_ITEMS (the
 # mutation runner), QUANTUMENGINE_TEST_FILES and QUANTUMENGINE_ONLY (every item of the selected files, listed
-# or not), QUANTUMENGINE_NIGHTLY=1 and QUANTUMENGINE_ALL_TESTS=1 (a full local run) bypass the list. An enabled name that no item carries is an error after the run.
-# QUANTUMENGINE_NOT_ENABLED=1 (with ALL_TESTS) runs the items that are not on the list: the nightly job runs
+# or not), QUANTUMENGINE_ALL_TESTS=1 (a full local run) bypass the list. An enabled name that no item carries is an error after the run.
+# QUANTUMENGINE_NOT_ENABLED=1 (with ALL_TESTS) runs the items that are not on the list: the nightly full-suite job runs
 # those, and takes the coverage of the listed items from the last per-push run.
 const ALL_TESTS = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
 const NOT_ENABLED = get(ENV, "QUANTUMENGINE_NOT_ENABLED", "") == "1"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
-const ALLOWLIST_ACTIVE = !(ALL_TESTS || NIGHTLY || !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY))
+const ALLOWLIST_ACTIVE = !(ALL_TESTS || !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY))
 
 # QE_SHARD=k (1 to `length(SHARDS)`, `test/shards.jl`) runs only the items of the test files of shard k:
 # CI runs one job per shard. Unset runs all shards. An item of a file that is in no shard is an error.
@@ -123,7 +127,6 @@ const SHARD = parse(Int, get(ENV, "QE_SHARD", "0"))
 in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
 
 function selected(ti)
-    (:nightly in ti.tags) == NIGHTLY || return false
     explicit = !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY)
     (SCAN ? (:scan in ti.tags) : (explicit || !(:scan in ti.tags))) || return false
     ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
