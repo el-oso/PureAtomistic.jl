@@ -75,7 +75,7 @@ function scan(M, guarantees; kwargs...)
 end
 
 # The functions whose judged signatures are printed, so that a test can name what the scan covers.
-const WATCHED = (:optimize_from_input, :neb_from_input)
+const WATCHED = (:optimize_from_input, :neb_from_input, :ts_from_input)
 
 function judge(M)
     fs = scan(M, (:typestable, :noboxing))

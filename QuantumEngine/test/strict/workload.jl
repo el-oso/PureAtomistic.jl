@@ -3708,10 +3708,11 @@ function workload_geometry_input()
             end
         end
         h3s = "multiplicity 2\ngeometry bohr\nH 0 0 0\nH 0 0 1.73\nH 0 0 3.46\nend\nbasis sto-3g\nmethod uhf\n"
-        write(h3, "run ts\nfreeze_atom 0\n" * h3s)
-        QuantumEngine.Vibrations.ts_from_input(h3; options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
+        # Without keywords: the sweep lists the signatures `(String)` and `(InputFile, String)` only when a call compiles them.
+        write(h3, "run ts\nmax_iterations 20\nfreeze_atom 0\n" * h3s)
+        QuantumEngine.Vibrations.ts_from_input(h3)
         write(h3, "run ts\nmax_iterations 20\n" * h3s)
-        QuantumEngine.Vibrations.ts_from_input(h3; output = joinpath(dir, "ts.log"), hessian = :model)
+        QuantumEngine.Vibrations.ts_from_input(h3; output = joinpath(dir, "ts.log"), hessian = :model, options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
         write(h3, "run irc\nirc_points 2\n" * h3s)
         QuantumEngine.Vibrations.irc_from_input(h3)
         for method in ("hf", "pbe")

@@ -37,8 +37,8 @@ end
     for M in MODULES
         @test occursin(Regex("^POLICY $M typestable,noboxing\$", "m"), out)
     end
-    # The scan judges the input runs of the optimizers and of the nudged elastic band, from a path and from a parsed input.
-    for f in ("optimize_from_input", "neb_from_input"), g in ("typestable", "noboxing"), sig in ("String", "InputFile, String")
+    # The scan judges the input runs of the optimizers, of the nudged elastic band and of the saddle search, from a path and from a parsed input.
+    for f in ("optimize_from_input", "neb_from_input", "ts_from_input"), g in ("typestable", "noboxing"), sig in ("String", "InputFile, String")
         @test occursin(Regex("^JUDGED $g pass $f\\($sig\\)\$", "m"), out)
     end
     @test !occursin(r"^JUDGED \w+ fail"m, out)
