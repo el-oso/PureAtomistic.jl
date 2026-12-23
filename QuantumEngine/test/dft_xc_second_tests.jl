@@ -247,12 +247,20 @@ end
         @test d < 1.0e-12
         S = closed(fresh(), P, false)
         TQ = closed(fresh(), Q, true)
-        # The traced gradient of one and of two spin densities, which reads the same kernel.
+        # The traced gradient of one and of two spin densities, which reads the same kernel. The references have the worker count of the run, whose sums over the
+        # points then have the same order, so repeats compare within the rounding of the last bits.
         traced(ws, P) = xc_potential_gradient!(zeros(3, 3), ws, P, D[:, :, 1])
         traced_pair(ws, P) = xc_potential_gradient!(zeros(3, 3), ws, P ./ 2, P ./ 2, D[:, :, 1], D[:, :, 2])
-        G, GQ, G2 = traced(fresh(), P), traced(fresh(), Q), traced_pair(fresh(), P)
+        function once(f, nworkers, P)
+            w = fresh(; nworkers)
+            value = f(w, P)
+            close(w)
+            return value
+        end
+        refs = [(once(traced, n, P), once(traced, n, Q), once(traced_pair, n, P)) for n in 1:2]
         for keep in (1, 2), nworkers in (1, 2)
             ws = fresh(; keep, nmax = 2, nworkers)
+            G, GQ, G2 = refs[nworkers]
             @test closed(ws, P, true) ≈ T rtol = 1.0e-13
             again = closed(ws, P, true)
             @test again == closed(ws, P, true)
@@ -265,13 +273,13 @@ end
             xc_hessian_fixed!(zeros(9, 9), ws, P)
             @test closed(ws, P, true) == again
             for (A, B) in ((P, G), (Q, GQ), (P, G))
-                @test traced(ws, A) ≈ B rtol = 1.0e-13
+                @test traced(ws, A) ≈ B rtol = 8eps()
             end
             @test closed(ws, P, false) ≈ S rtol = 1.0e-13
-            @test traced(ws, P) ≈ G rtol = 1.0e-13
-            @test traced_pair(ws, P) ≈ G2 rtol = 1.0e-13
+            @test traced(ws, P) ≈ G rtol = 8eps()
+            @test traced_pair(ws, P) ≈ G2 rtol = 8eps()
             @test closed(ws, P, true) == again
-            @test traced(ws, P) ≈ G rtol = 1.0e-13
+            @test traced(ws, P) ≈ G rtol = 8eps()
             close(ws)
         end
         # Two spin densities that differ, then another β density alone: the kept kernel against a workspace that keeps none.
