@@ -162,5 +162,7 @@ PureXC stops with an error on invalid input instead of returning a number. These
 - an input beyond the domain limits of a functional (see [Thresholds and domain](thresholds.md));
 - a `Taylor` parameter passed to `xc_derivatives`.
 
+A generated functional returns NaN, without an error, where its formula takes the logarithm of a negative number.
+
 Arrays whose axes do not match throw a `DimensionMismatch`. Libxc returns values for some of
 these inputs (0 for ρ = −1, a finite value for σ = −1); PureXC does not adjust them.

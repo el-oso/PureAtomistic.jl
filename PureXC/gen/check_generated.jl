@@ -15,7 +15,8 @@
 # A difference is accepted only where `test/known_differences.toml` lists it, with its points and size; one that is not
 # listed, has grown, has become smaller or is gone gives the status `off`, and DIR/unlisted-*.tsv has it in the format of the
 # list. The other statuses are `ok`, `no_rows` (no stored values, 256 bits only), `known`, `marked_off` (the
-# difference is that of the list `off`, whose cause is not known), `not_finite` and `error`. The exit
+# difference is that of the list `off`, whose cause is not known), `not_finite` (a NaN or infinite entry at a point of the
+# rows, or one at a point of `EXTREME` where 256 bits have a finite value or leave the domain of a function) and `error`. The exit
 # status is 1 if a functional is `off`, `not_finite` or fails with an error.
 #
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
@@ -40,6 +41,26 @@ module CheckGenerated
         ((0.2, 0.1), (0.04, 0.01, 0.03), (0.02, 0.04), (0.15, 0.1)),
         ((0.02, 0.0004), (0.001, 0.0, 1.0e-6), (0.001, -1.0e-5), (0.01, 0.0002)),
     )
+    # The corners of the grid of the comparison with Libxc (`test/libxc/grid.jl`): densities 1e-10, 1e-3 and 1e3, spin
+    # polarization 0, 0.95 and 1, reduced gradients 0 and 10, τ at its bound σ/(8n) with a hundredth of that of the uniform
+    # gas, and ten times the latter above it.
+    function extreme_channel(n, s, α)
+        u = cbrt(6 * π^2)^2 * cbrt(n)^5
+        return (4 * u * n * s^2, (α < 1 ? -1.0 : 3.0) * 4 * u, u * (s^2 / 2 + 3 * α / 10))
+    end
+    function extreme_point(n, s, α)
+        σ, l, τ = extreme_channel(n / 2, s, α)
+        return (n, 4 * σ, 2 * l, 2 * τ)
+    end
+    function extreme_point(n, s, α, ζ)
+        ρ = (n * (1 + ζ) / 2, n * (1 - ζ) / 2)
+        a, b = extreme_channel(ρ[1], s, α), extreme_channel(ρ[2], s, α)
+        return (ρ, (a[1], sqrt(a[1]) * sqrt(b[1]), b[1]), (a[2], b[2]), (a[3], b[3]))
+    end
+    const EXTREME = Any[]
+    for n in (1.0e-10, 1.0e-3, 1.0e3), s in (0.0, 10.0), α in (0.01, 10.0)
+        push!(EXTREME, extreme_point(n, s, α), extreme_point(n, s, α, 0.95), extreme_point(n, s, α, 1.0))
+    end
     const KNOWN = Dict{Tuple{String, String, String}, Dict{String, Any}}()
     const LISTS = TOML.parsefile(joinpath(pkgdir(PureXC), "test", "known_differences.toml"))
     for k in vcat(LISTS["known"], LISTS["off"])
@@ -100,6 +121,30 @@ module CheckGenerated
         return d
     end
     widen(p) = map(v -> big.(v), p)
+    # The outputs of order 2, `nothing` where p is beyond the limits of f or, in 256 bits, an argument beyond the domain of a
+    # function.
+    function outputs_or_nothing(r, f, p)
+        try
+            return outputs(r, f, Val(2), p)
+        catch err
+            err isa Union{ArgumentError, DomainError} || rethrow()
+            return nothing
+        end
+    end
+    # The entries at `EXTREME` that are not finite where 256 bits have a finite value or none.
+    function not_finite_at_extremes(r, f, big_f)
+        out = String[]
+        for (j, p) in enumerate(EXTREME)
+            o = outputs_or_nothing(r, f, p)
+            (isnothing(o) || all(v -> all(isfinite, v), values(o))) && continue
+            b = outputs_or_nothing(r, big_f, widen(p))
+            for key in sort!(collect(keys(o)); by = field_order), i in eachindex(o[key])
+                isfinite(o[key][i]) && continue
+                (isnothing(b) || abs(b[key][i]) <= floatmax(Float64)) && push!(out, "$key[$i] at extreme $j")
+            end
+        end
+        return out
+    end
 
     # --- StrictMode's scan of the specializations compiled since the last call ---------------------------------------
     const METHODS = Method[]
@@ -342,6 +387,11 @@ module CheckGenerated
             end
         end
         bad = disagreements(string(r.name), seen, io_unlisted)
+        extremes = not_finite_at_extremes(r, f, big_f)
+        if !isempty(extremes)
+            finite = false
+            push!(bad, "not finite: $(join(extremes, ", "))")
+        end
         lower_orders <= 1.0e-10 || push!(bad, "orders 0 and 1 differ from order 2 by $(short(lower_orders))")
         differences.value <= 1.0e-10 || push!(bad, "a second derivative is not that of the first: $(differences.at)")
         scatter.value <= 1.0e-10 || push!(bad, "the spins are not equivalent: $(scatter.at)")
