@@ -37,6 +37,7 @@ jobs:
       purexc_merge: ${{ steps.plan.outputs.purexc_merge }}
       quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
+      purexc_generated: ${{ steps.plan.outputs.purexc_generated }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
@@ -143,6 +144,61 @@ jobs:
           project: PureXC
           check_bounds: 'yes'
           coverage: 'false'
+  # Nightly only: the values of every functional generated from the math files, orders 0 to 2, against stored Libxc values and 256
+  # bits, in four parts, with the line coverage of the generated files as information; and the test items tagged :generated.
+  purexc-generated:
+    name: PureXC generated functionals ${{ matrix.part }} (nightly)
+    needs: plan
+    if: needs.plan.outputs.purexc_generated == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/4', '2/4', '3/4', '4/4', 'items']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: PureXC
+      - name: Run the items tagged :generated
+        if: matrix.part == 'items'
+        run: |
+          julia --project=PureXC/test -e 'using Pkg; Pkg.instantiate()'
+          PUREXC_GENERATED=1 PUREXC_NIGHT=$(date +%j) julia --project=PureXC/test PureXC/test/runtests.jl
+      # A process ends after CHECK_SECONDS or CHECK_RSS_MIB and the next one goes on with the functionals left, so memory
+      # stays bounded. A functional that ended its process has a claim and no result, which the count finds.
+      - name: Check the values
+        if: matrix.part != 'items'
+        shell: bash
+        run: |
+          julia --project=PureXC/test -e 'using Pkg; Pkg.instantiate()'
+          out="$RUNNER_TEMP/values"; mkdir -p "$out"; failed=0
+          mkdir -p "$out/claims"; claims=0
+          for _ in $(seq 40); do
+            julia --project=PureXC/test --code-coverage=@PureXC/src/generated PureXC/gen/check_generated.jl "$out" ${{ matrix.part }} 2>&1 | tee "$out/log" || failed=1
+            grep -q '^nothing left' "$out/log" && break
+            # A process that claims nothing has failed at its start, and so would the next.
+            n=$(ls "$out/claims" | wc -l); [ "$n" -gt "$claims" ] || break; claims=$n
+          done
+          grep -q '^nothing left' "$out/log"
+          cat "$out"/unlisted-*.tsv
+          test "$(ls "$out/claims" | wc -l)" = "$(cat "$out"/results-*.tsv | cut -f 2 | sort -u | wc -l)"
+          exit $failed
+      - name: Print the line coverage of the generated files
+        if: matrix.part != 'items' && !cancelled()
+        run: |
+          julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
+          julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl --report src/generated
   # The QuantumEngine items tagged :nightly take about 25 minutes under coverage; they run every night
   # and not on a push, without coverage (QUANTUMENGINE_NIGHTLY=1 runs only them).
   quantumengine-nightly:

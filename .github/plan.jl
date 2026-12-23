@@ -20,6 +20,7 @@
 #   purexc_merge          `true` when the job that merges the PureXC coverage files runs
 #   quantumengine_merge   the same for QuantumEngine
 #   purexc_exhaustive     `true` when the PureXC exhaustive job runs
+#   purexc_generated      `true` when the jobs of the generated PureXC functionals run (a scheduled run only)
 #   taylor_exhaustive     `true` when the PureTaylor exhaustive job runs
 #   quantumengine_nightly `true` when the QuantumEngine nightly job runs (a scheduled run only)
 #   quantumengine_full    `true` when the QuantumEngine full-suite coverage job runs (a scheduled run only)
@@ -41,6 +42,8 @@ merge_job(pkg) = "Coverage ($pkg)"
 const QE_NIGHTLY_JOB = "QuantumEngine nightly items (Julia 1.13)"
 const QE_FULL_JOB = "QuantumEngine full-suite coverage (nightly)"
 const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
+# The parts of the check of the generated functionals, and the test items tagged :generated.
+const PUREXC_GENERATED_JOBS = ["PureXC generated functionals $k (nightly)" for k in ("1/4", "2/4", "3/4", "4/4", "items")]
 const TAYLOR_JOB = "PureTaylor exhaustive Float32 accuracy (Julia 1.13)"
 
 # Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
@@ -51,6 +54,7 @@ function job_table()
         p in ("PureXC", "QuantumEngine") || push!(t, merge_job(p) => p)
     end
     push!(t, "PureXC exhaustive items (Julia 1.13)" => :nightly)
+    append!(t, [job => :nightly for job in PUREXC_GENERATED_JOBS])
     push!(t, QE_NIGHTLY_JOB => :nightly)
     push!(t, QE_FULL_JOB => :nightly)
     push!(t, QE_SCAN_JOB => :nightly)
@@ -133,6 +137,7 @@ function outputs(run)
         "purexc_merge=" * string(merge_job("PureXC") in run),
         "quantumengine_merge=" * string(merge_job("QuantumEngine") in run),
         "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
+        "purexc_generated=" * string(PUREXC_GENERATED_JOBS ⊆ run),
         "taylor_exhaustive=" * string(TAYLOR_JOB in run),
         "quantumengine_nightly=" * string(QE_NIGHTLY_JOB in run),
         "quantumengine_full=" * string(QE_FULL_JOB in run),
