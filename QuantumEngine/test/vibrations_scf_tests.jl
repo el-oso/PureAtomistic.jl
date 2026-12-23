@@ -272,7 +272,7 @@ end
 # bound (as in the FD items) is near rounding and cannot hide a violation. Measured: translation
 # 1.5e-15, 1.2e-14 and 8.9e-15, sum rule 8.7e-15, 2.9e-14 and 8.4e-15 (LDA and PBE0 water, PBE NH2),
 # with residuals 1.0e-12, 8.3e-12 and 4.0e-12; the bound is that of the FD items.
-@testitem "scf hessian: ks invariances tight" tags = [:checks] setup = [Fixtures, SCFHessianCheck] begin
+@testitem "scf hessian: ks invariances tight" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     using QuantumEngine.Vibrations: hessian
     using QuantumEngine.Gradients: Evaluator
     S = SCFHessianCheck

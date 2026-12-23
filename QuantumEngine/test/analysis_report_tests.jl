@@ -270,7 +270,7 @@ end
 end
 
 # An ion, an open shell and a ghost atom: the charges add up to that of the molecule.
-@testitem "report: cation" tags = [:checks] setup = [AnalysisRuns, OracleHarness, ReportRuns] begin
+@testitem "report: cation" tags = [:checks] setup = [Fixtures, AnalysisRuns, OracleHarness, ReportRuns] begin
     using QuantumEngine.Analysis: analyze_density, write_int, write_sum
     R = ReportRuns
     mol = Molecule([Atom("He", [0.0, 0, -0.7]), Atom("H", [0.0, 0, 0.8]), Atom("H@", [0.0, 0, 3])]; charge = 0, multiplicity = 2)

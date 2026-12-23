@@ -161,7 +161,7 @@ end
     @test occursin("scf: 1 of at most 4 workers: the basis set has 2 shells\n", text)
 end
 
-@testitem "evaluator: warm start" setup = [Fixtures, HFGrad, EvalRef] begin
+@testitem "evaluator: warm start" setup = [Fixtures, TwoElectron, HFGrad, EvalRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK
     using QuantumEngine.Gradients: Evaluator
     water = Fixtures.water()
@@ -340,7 +340,7 @@ end
     end
 end
 
-@testitem "evaluator: failed call keeps state" setup = [Fixtures, HFGrad, EvalRef] begin
+@testitem "evaluator: failed call keeps state" setup = [Fixtures, TwoElectron, HFGrad, EvalRef] begin
     using QuantumEngine: SCFNotConverged
     using QuantumEngine.SCF: HartreeFock, DirectJK
     using QuantumEngine.Gradients: Evaluator
