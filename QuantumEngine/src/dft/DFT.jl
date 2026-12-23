@@ -69,7 +69,7 @@ public _shell_list!
 public xc_second_bytes, _kernel_rows, xc_field_bytes
 
 # `QuantumEngineGPUExt` adds the methods for a KernelAbstractions backend.
-public xc_device, device_density, device_potential
+public xc_device, device_density, device_potential, device_batches
 
 # `QuantumEngineGPUExt` evaluates the same functions on a device.
 public AO_LMAX, _component_norm

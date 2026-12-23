@@ -98,7 +98,7 @@ export PotentialWorkspace, compute_integrals!, potential!, potential_fock!, fiel
 export PotentialDerivativeWorkspace, potential_derivative!, potential_fock_derivative!, potential_hessian!
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
-public DeviceTask, run_device!, device_work, ri_device
+public DeviceTask, run_device!, device_work, ri_device, check_device
 
 # What the extension's device for the fitted J and K takes from its context.
 public _RI_COULOMB, _ri_orbitals, _ri_device_host, _coulomb_fit!, _unpack_column!

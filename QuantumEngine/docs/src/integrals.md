@@ -220,6 +220,7 @@ QuantumEngine.Integrals.DeviceTask
 QuantumEngine.Integrals.run_device!
 QuantumEngine.Integrals.device_work
 QuantumEngine.Integrals.ri_device
+QuantumEngine.Integrals.check_device
 ```
 
 ## First-order perturbed matrices

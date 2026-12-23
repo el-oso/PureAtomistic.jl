@@ -18,7 +18,7 @@ the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`)
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
 `HFBuilder` on every J/K path) with
 `fock!`, `exact_exchange` and `on_iteration!`; the Kohn–Sham method `KohnSham`, whose builder is a `KSBuilder`; the method decorators `WithField`, whose builder is a
-`FieldBuilder`, `WithHubbard`, whose builder is a `HubbardBuilder`, and `WithSolvation`, whose builder is a `SolvationBuilder`; and the run: the mixing schedule and damping `mix!`,
+`FieldBuilder`, `WithHubbard`, whose builder is a `HubbardBuilder`, `WithSolvation`, whose builder is a `SolvationBuilder`, and `OnDevice`, whose builder is that of its method; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
 unrestricted, with the eigensolver `davidson` of a symmetric operator given by its `products!`, the stability analysis of a converged Hartree–Fock or Kohn–Sham result `stability`
@@ -48,7 +48,7 @@ using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, carte
 using ..Integrals.Special: erfc
 import ..DFT
 using ..Dispersion: Dispersion
-using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, _kernel_rows, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional
+using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, _kernel_rows, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional, device_batches
 using ..Input: Solvent, WATER
 using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives,
     SMDSurface, smd_has_radius, smd_surface_term, smd_surface_hessian!, _molecule64
@@ -56,7 +56,7 @@ using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, Packed
     dipole, hermite_E!, hermite_index, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
-using ..Integrals: JKResponseWorkspace, jk_response!, ri_exchange_density!, DeviceTask, ri_device
+using ..Integrals: JKResponseWorkspace, jk_response!, ri_exchange_density!, DeviceTask, ri_device, check_device
 
 include("options.jl")
 include("results.jl")
@@ -69,6 +69,7 @@ include("fock.jl")
 include("decorators.jl")
 include("kohn_sham.jl")
 include("solvation.jl")
+include("device.jl")
 include("workers.jl")
 include("stabilize.jl")
 include("rohf.jl")
@@ -130,7 +131,7 @@ export lowdin_orthogonalizer!, roothaan!, occupations!, density!
 export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, SADGuess, ground_state_configuration, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
-export WithField, FieldBuilder, WithHubbard, HubbardBuilder, WithSolvation, SolvationOptions, SolvationBuilder
+export WithField, FieldBuilder, WithHubbard, HubbardBuilder, WithSolvation, SolvationOptions, SolvationBuilder, OnDevice
 export KohnSham, KohnShamWord, KSBuilder
 export AbstractFockBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf

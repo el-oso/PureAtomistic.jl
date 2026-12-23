@@ -98,10 +98,25 @@ end
 end
 
 @testitem "input: compute mode" setup = [Fixtures, InputRef] begin
-    using QuantumEngine.Input: GPU, Hybrid
-    for mode in (GPU, Hybrid)
-        expect_section(() -> run_input(mk(Fixtures.h2(); compute_mode = mode)), "16-gpu")
+    using QuantumEngine.Input: BSSE, GPU, Hybrid
+    using QuantumEngine.Gradients: gradient_from_input
+    using QuantumEngine.Geometry: optimize_from_input
+    using QuantumEngine.Embedding: bsse_from_input
+    using QuantumEngine.SCF: HartreeFock, OnDevice, PackedJK, RestrictedReference, run_scf
+    for (mode, word) in ((GPU, "gpu"), (Hybrid, "hybrid"))
+        inp = mk(Fixtures.h2(); compute_mode = mode)
+        @test_throws "scf: compute_mode $word needs a backend: load AMDGPU, CUDA or Metal and pass its backend, such as backend = ROCBackend()" run_input(inp)
+        # The runs that take no backend refuse the mode.
+        for run in (() -> gradient_from_input(inp, "h2.inp"; output = "h2.extxyz"), () -> optimize_from_input(inp, "h2.inp"))
+            @test_throws "scf: compute_mode $word is supported for a single-point energy only; from Julia, run_scf with OnDevice(method, backend)" run()
+        end
     end
+    pair = mk(Molecule([Fixtures.h2().atoms; [Atom("H", a.position .+ [5.0, 0.0, 0.0]) for a in Fixtures.h2().atoms]]); compute_mode = GPU, run_mode = BSSE, fragments = [[1, 2], [3, 4]])
+    @test_throws "scf: compute_mode gpu is supported for a single-point energy only" bsse_from_input(pair, "h2.inp")
+    @test_throws "scf: a backend is given, but the input has compute_mode cpu; set compute_mode gpu or hybrid" run_input(mk(Fixtures.h2()); backend = "x")
+    # A value that is no backend.
+    h2 = Fixtures.h2()
+    @test_throws "scf: a device has nothing to do" run_scf(RestrictedReference(), h2, build_basis(h2, "sto-3g"), OnDevice(HartreeFock(PackedJK()), "x"))
 end
 
 @testitem "input: lattice" setup = [Fixtures, InputRef] begin
@@ -111,7 +126,9 @@ end
 end
 
 # The unbuilt-option checks run before any integral is computed: a run that throws logs nothing.
-@testitem "input: unbuilt options throw before the run" setup = [Fixtures, InputRef] begin
+@testitem "input: unbuilt options throw before the run" setup = [Fixtures, InputRef, HostDevices] begin
+    using QuantumEngine.SCF: HartreeFock, OnDevice, PackedJK, WithField
+    using StaticArrays: SVector
     io = IOBuffer()
     inp = mk(Fixtures.h2(); admm = true)
     mol = molecule(inp)
@@ -119,6 +136,20 @@ end
         r -> nothing, inp, mol, build_basis(mol, inp.basis), QuantumEngine.IO.Logger(io, devnull)
     )
     @test isempty(take!(io))
+    # A compute mode without its backend, and a backend without its mode.
+    using QuantumEngine.Input: GPU, Hybrid
+    @test_throws "scf: compute_mode gpu needs a backend: load AMDGPU, CUDA or Metal" run_input(mk(Fixtures.h2(); compute_mode = GPU))
+    @test_throws "scf: compute_mode hybrid is supported for a single-point energy only" QuantumEngine.SCF._check_input_built(mk(Fixtures.h2(); compute_mode = Hybrid))
+    @test_throws "scf: a backend is given, but the input has compute_mode cpu" run_input(mk(Fixtures.h2()); backend = "x")
+    # With a backend the same mode runs, and the log names the device.
+    fitted(; kw...) = mk(Fixtures.h2(); basis = "sto-3g", scf_convergence = 1.0e-10, use_ri_j = true, use_ri_k = true, kw...)
+    dev, _, text = run_input(fitted(; compute_mode = GPU); backend = HostBackend())
+    @test abs(dev.energy - first(run_input(fitted())).energy) <= 2.0e-10
+    @test occursin("scf: on the device: J, K\n", text)
+    # A value that is no backend, and a method that is no innermost one.
+    @test_throws "integrals: a device needs a KernelAbstractions backend" run_input(fitted(; compute_mode = GPU); backend = "x")
+    field = WithField(HartreeFock(PackedJK()), SVector(0.0, 0.0, 0.1))
+    @test_throws "goes inside every other decorator, as in WithField(OnDevice(method, backend), field); got WithField" OnDevice(field, HostBackend())
 end
 
 @testitem "input: options" setup = [Fixtures, InputRef] begin

@@ -13,6 +13,7 @@ items = [
     "gpu: xc closed shell",
     "gpu: xc spin",
     "gpu: density fields",
+    "gpu: input modes",
     "gpu: blocks",
     "gpu: orbitals",
 ]

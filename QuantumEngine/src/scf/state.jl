@@ -324,6 +324,7 @@ end
 # The PT2 term of a double hybrid is a closed-shell or unrestricted one; the restricted open-shell
 # determinant has no definition of it here.
 _check_reference_method(::AbstractReference, ::AbstractMethod) = nothing
+_check_reference_method(ref::RestrictedOpenReference, m::Union{WithField, WithHubbard, WithSolvation, OnDevice}) = _check_reference_method(ref, m.method)
 function _check_reference_method(::RestrictedOpenReference, m::KohnSham)
     pt2(m.spec) == (0, 0) ||
         throw(NotImplemented("09-post-hf §double hybrid", @msg("the functional $(m.spec.name) has a PT2 term, which a RestrictedOpenReference does not define")))
@@ -796,18 +797,24 @@ end
 
 function _resume_scf(st::SCFState{T}, logger::Logger, cancel::Threads.Atomic{Bool}) where {T}
     o = st.options
+    batches = (0, 0)
     for i in (length(st.history) + 1):o.max_iterations
         cancel[] && throw(SCFCancelled(@msg("cancelled before iteration $(i)")))
         # A state that has iterated without passing the floor check (a caller that caught the floor
         # error, or called `scf_step!` itself) is checked before it iterates again.
         st.floors_checked || st.iter == 0 || _set_tolerances!(st)
         rec = _newton_due(st) ? _newton_iterate(st) : scf_step!(st)
+        batches = batches .+ _host_batches(st.builder)
         push!(st.history, rec)
         _log_iteration(logger, rec)
         st.floors_checked || _set_tolerances!(st)
-        _converged(st.history, o, st.reference, (st.energy_tol, st.commutator_tol, st.density_tol)) && return _result(st)
+        if _converged(st.history, o, st.reference, (st.energy_tol, st.commutator_tol, st.density_tol))
+            _log_host_batches(logger, batches)
+            return _result(st)
+        end
     end
     r = st.history[end]
+    _log_host_batches(logger, batches)
     throw(
         SCFNotConverged(
             @msg("not converged after $(length(st.history)) iterations: E = $(Float64(r.energy)), ΔE = $(Float64(r.dE)), ‖[F,P]‖ = $(Float64(r.commutator)), max|ΔP| = $(Float64(r.dP))")

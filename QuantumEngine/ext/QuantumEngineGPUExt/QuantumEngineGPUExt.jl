@@ -31,6 +31,7 @@ const _FieldsArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Array{T, 3}, Int,
 # A policy checks concrete signatures at load; these are the instantiations of the generic functions it checks.
 @strict_function guarantees = (:typestable, :noboxing) signatures = [(CPU, Bool, Type{Float64}), (CPU, Bool, Type{Float32})] _check_precision
 @strict_function guarantees = (:typestable, :noboxing) signatures = [(CPU,)] _has_float64
+@strict_function guarantees = (:typestable, :noboxing) signatures = [(CPU, Type{Float64}), (CPU, Type{Float32})] Integrals.check_device
 @strict_function guarantees = (:typestable, :noboxing) signatures = [(BasisSet{Float64},), (BasisSet{Float32},)] _host_basis
 @strict_function guarantees = (:typestable, :noboxing) signatures = [
     (MolecularGrid{Float64}, BasisSet{Float64}, Int), (MolecularGrid{Float32}, BasisSet{Float32}, Int),

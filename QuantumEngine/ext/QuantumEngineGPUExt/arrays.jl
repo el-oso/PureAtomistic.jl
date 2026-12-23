@@ -38,3 +38,5 @@ function _start_device(make::F, ::Type{T}) where {F, T}
     _in_task(() -> push!(made, make()))
     return made
 end
+
+Integrals.check_device(backend::Backend, ::Type{T}) where {T <: AbstractFloat} = _check_precision(backend, _has_float64(backend), T)

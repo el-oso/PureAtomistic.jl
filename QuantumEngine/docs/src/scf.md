@@ -1610,8 +1610,8 @@ An input that asks for what is not built throws `NotImplemented` before anything
 the specification section: coupled cluster of an open shell, EOM-CCSD and the F12 methods (`22 coupled-cluster extensions`), CASSCF and DLPNO-MP2
 (`23 multireference and local correlation`), an effective core potential
 (`14-embedding §ECP`), a van der Waals kernel other than D3(BJ) (`14-embedding §dispersion`), DMFT
-(`25 DMFT and IQA`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
-(`16-gpu`), a lattice (`15-planewaves`), F12 (`22 coupled-cluster extensions`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
+(`25 DMFT and IQA`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a lattice (`15-planewaves`), F12 (`22 coupled-cluster extensions`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
+`compute_mode` `gpu` and `hybrid` run on the device of the `backend` that the caller gives ([Graphics processors](@ref)).
 
 ## Speed gate
 
@@ -2039,6 +2039,7 @@ QuantumEngine.SCF.FieldBuilder
 QuantumEngine.SCF.WithHubbard
 QuantumEngine.SCF.HubbardBuilder
 QuantumEngine.SCF.WithSolvation
+QuantumEngine.SCF.OnDevice
 QuantumEngine.SCF.SolvationOptions
 QuantumEngine.SCF.SolvationBuilder
 QuantumEngine.SCF.KohnSham

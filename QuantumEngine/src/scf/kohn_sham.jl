@@ -148,11 +148,11 @@ _park_xc(t::XCSumTerm) = _slots_park(t.slots)
 _unpark_xc(t::XCSumTerm) = _slots_unpark(t.slots)
 
 # The workspaces of the slots: one for the selected word on `grid`, none elsewhere.
-_word_slots(::Tuple{}, which::Int, k::Int, grid, bs, w::Int, ::Type{T}) where {T} = ()
-function _word_slots(words::Tuple, which::Int, k::Int, grid, bs, w::Int, ::Type{T}) where {T}
+_word_slots(::Tuple{}, which::Int, k::Int, grid, bs, w::Int, ::Type{T}, backend, limit::Int) where {T} = ()
+function _word_slots(words::Tuple, which::Int, k::Int, grid, bs, w::Int, ::Type{T}, backend::D, limit::Int) where {T, D}
     spec = resolve_functional(first(words), T)
-    here = [XCWorkspace{T}(spec, grid, bs; nworkers = w) for _ in 1:(which == k ? 1 : 0)]
-    return (here, _word_slots(Base.tail(words), which, k + 1, grid, bs, w, T)...)
+    here = [XCWorkspace{T}(spec, grid, bs; nworkers = w, backend, device_memory_limit_bytes = limit) for _ in 1:(which == k ? 1 : 0)]
+    return (here, _word_slots(Base.tail(words), which, k + 1, grid, bs, w, T, backend, limit)...)
 end
 
 # The exact-exchange fraction of the selected word.
@@ -203,12 +203,17 @@ end
 
 """
     fock_builder(m::KohnSham, ref, bs::BasisSet{T}, mol, S, H; nworkers::Int, memory_limit_bytes::Int,
-                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> KSBuilder{T}
+                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys, backend = nothing,
+                 offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31) -> KSBuilder{T}
 
 The Kohn–Sham builder of `bs`: the molecular grid of `m.grid`, the Hartree–Fock builder of
 `HartreeFock(m.jk)` and, unless `m.spec` has no functional, an `XCWorkspace` on the grid. The
 `nworkers` are split between the pool of the exchange-correlation term and the pool of J and K so
 that together they keep `nworkers - 1` threads. `max_occupied` is read by the `RIJK` and `RIK` paths.
+
+With a KernelAbstractions `backend` that device forms the exchange-correlation potential ([`XCWorkspace`](@ref QuantumEngine.DFT.XCWorkspace)) and, with
+`offload_jk`, the density-fitted matrices ([`fock_builder`](@ref) of `HartreeFock`). Each of the two keeps one more thread and at most
+`device_memory_limit_bytes` on the device until `close`.
 
 Every check that needs no pool (`_check_builder`, which `SCFState` also runs before it computes `S` or
 `H`) runs first, then the grid is built, then the Hartree–Fock builder, and the `XCWorkspace` last;
@@ -219,18 +224,20 @@ element of `mol`.
 function fock_builder(
         m::KohnSham, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix;
         nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!, boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
+        backend::D = nothing, offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31,
+    ) where {T <: AbstractFloat, F, G, D}
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     w_xc, w_jk = _ks_workers(nworkers)
     grid = _ks_grid(m.spec, m.grid, mol, bs, T, nworkers)
-    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
-    xc = _ks_xc(m.spec, hf, grid, bs, w_xc)
+    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri; backend, offload_jk, device_memory_limit_bytes)
+    xc = _ks_xc(m.spec, hf, grid, bs, w_xc, backend, device_memory_limit_bytes)
     return _ks_builder(hf, xc, _ks_exchange(T, m.spec))
 end
 
 """
     fock_builder(m::KohnShamWord, ref, bs::BasisSet{T}, mol, S, H; nworkers::Int, memory_limit_bytes::Int,
-                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> KSBuilder{T}
+                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys, backend = nothing,
+                 offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31) -> KSBuilder{T}
 
 As [`fock_builder`](@ref) of [`KohnSham`](@ref), with an `XCSumTerm` whose selected slot is the
 workspace of the word's functional. The builder of J and K is closed when the workspace throws.
@@ -238,20 +245,21 @@ workspace of the word's functional. The builder of J and K is closed when the wo
 function fock_builder(
         m::KohnShamWord, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix;
         nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!, boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
+        backend::D = nothing, offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31,
+    ) where {T <: AbstractFloat, F, G, D}
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     w_xc, w_jk = _ks_workers(nworkers)
     grid = isempty(m.grids) ? build_grid(mol, bs, m.grid, T; nworkers) : build_grid(mol, bs, m.grids, T; nworkers)
-    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
+    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri; backend, offload_jk, device_memory_limit_bytes)
     ax = _word_exchange(T, KOHN_SHAM_WORDS, m.word, 1)
-    xc = _ks_sum_term(hf, grid, bs, m.word, w_xc)
+    xc = _ks_sum_term(hf, grid, bs, m.word, w_xc, backend, device_memory_limit_bytes)
     return _ks_builder(hf, xc, ax)
 end
 
-function _ks_sum_term(hf::HFBuilder{T}, grid::MolecularGrid{T}, bs::BasisSet{T}, which::Int, w::Int) where {T}
+function _ks_sum_term(hf::HFBuilder{T}, grid::MolecularGrid{T}, bs::BasisSet{T}, which::Int, w::Int, backend::D, limit::Int) where {T, D}
     try
         n = bs.nao
-        slots = _word_slots(KOHN_SHAM_WORDS, which, 1, grid, bs, w, T)
+        slots = _word_slots(KOHN_SHAM_WORDS, which, 1, grid, bs, w, T, backend, limit)
         return XCSumTerm{T, typeof(slots)}(which, slots, (zeros(T, n, n), zeros(T, n, n)))
     catch err
         _close_after(hf, err)
@@ -272,11 +280,11 @@ _ks_exchange(::Type{T}, spec::XCSpec) where {T} = T(exx(spec))
 
 # The exchange-correlation term, built last: it may open a pool, so the builder of J and K is
 # closed when it throws.
-_ks_xc(::XCSpec{Nothing}, hf, ::Nothing, bs::BasisSet, w::Int) = nothing
-function _ks_xc(spec::XCSpec, hf::HFBuilder{T}, grid::MolecularGrid{T}, bs::BasisSet{T}, w::Int) where {T}
+_ks_xc(::XCSpec{Nothing}, hf, ::Nothing, bs::BasisSet, w::Int, backend, limit::Int) = nothing
+function _ks_xc(spec::XCSpec, hf::HFBuilder{T}, grid::MolecularGrid{T}, bs::BasisSet{T}, w::Int, backend::D, limit::Int) where {T, D}
     try
         n = bs.nao
-        return XCTerm(XCWorkspace{T}(spec, grid, bs; nworkers = w), (zeros(T, n, n), zeros(T, n, n)))
+        return XCTerm(XCWorkspace{T}(spec, grid, bs; nworkers = w, backend, device_memory_limit_bytes = limit), (zeros(T, n, n), zeros(T, n, n)))
     catch err
         _close_after(hf, err)
         rethrow()

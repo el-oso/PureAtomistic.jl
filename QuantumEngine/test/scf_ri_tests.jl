@@ -324,9 +324,9 @@ end
     @test abs(c - 0.0334621631) <= 1.0e-6
 end
 
-@testitem "ri: errors" setup = [Fixtures, RISCF, FockRef, Throws, RIRef] begin
+@testitem "ri: errors" setup = [Fixtures, RISCF, FockRef, Throws, RIRef, HostDevices] begin
     using QuantumEngine.Integrals: Integrals, park!, unpark!
-    using QuantumEngine.SCF: HartreeFock, JKPath, FIT_JK, RIJK, RIK, RIJ, RestrictedReference, UnrestrictedReference, fock_builder, fock!
+    using QuantumEngine.SCF: HartreeFock, JKPath, FIT_JK, OnDevice, RIJK, RIK, RIJ, RestrictedReference, UnrestrictedReference, fock_builder, fock!
     using QuantumEngine: NumericalError
     using LinearAlgebra: Symmetric, eigen
     bs, mol, S, H = water_setup(Fixtures.water())
@@ -352,7 +352,7 @@ end
     held = Integrals._HELD_THREADS[]
     for path in (RIJ(aux), RIJK(aux), RIK(aux))
         m = HartreeFock(path)
-        b, d = fock_builder(m, RestrictedReference(), bs, mol, S, H; kw...), fock_builder(m, RestrictedReference(), bs, mol, S, H; backend = HostBackend(), kw...)
+        b, d = fock_builder(m, RestrictedReference(), bs, mol, S, H; kw...), fock_builder(OnDevice(m, HostBackend()), RestrictedReference(), bs, mol, S, H; kw...)
         G = zeros(n, n)
         fock!((F,), b, (P,), (C,), (occ,))
         fock!((G,), d, (P,), (C,), (occ,))

@@ -179,7 +179,7 @@ end
 """
     fock_builder(m::HartreeFock, ref::AbstractReference, bs::BasisSet{T}, mol, S, H; nworkers::Int, memory_limit_bytes::Int,
                  max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys, backend = nothing,
-                 device_memory_limit_bytes::Int = 2^31) -> HFBuilder{T}
+                 offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31) -> HFBuilder{T}
 
 The Hartree–Fock builder of `bs` on the J/K path of `m`, with the core Hamiltonian `H` (copied into a `Matrix{T}` through
 its axes). `mol` is read for the default of `max_occupied` only, `ref` is not read and `S` only
@@ -204,7 +204,7 @@ four-center integrals alike; `boys_eri` is not read. `Cs` is `nao × max_occupie
 
 With a KernelAbstractions `backend` a density-fitted path forms its fitted matrices on that device
 ([`ri_device`](@ref QuantumEngine.Integrals.ri_device), with `device_memory_limit_bytes`), which keeps one more thread until `close`; an exact matrix stays on the
-CPU, and an exact path does not read `backend`. The gradients and the response use the context on the CPU.
+CPU, and an exact path does not read `backend`; nor does any path with `offload_jk = false`. The gradients and the response use the context on the CPU.
 
 Before anything is built it runs the checks that need neither `S` nor `H` (`_check_builder`, which
 `SCFState` also runs before it computes `S` or `H`): an `ArgumentError` when `nworkers < 1`; for
@@ -231,16 +231,16 @@ the integrals of the context are computed; the builder then closes both pools.
 function fock_builder(
         m::HartreeFock, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix;
         nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!, boys_eri::G = boys,
-        backend::D = nothing, device_memory_limit_bytes::Int = 2^31,
+        backend::D = nothing, offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31,
     ) where {T <: AbstractFloat, F, G, D}
     return _hf_builder(
-        JKPath{T}(m.jk), bs, S, H, nworkers, memory_limit_bytes, max_occupied, boys, boys_eri; backend, device_memory_limit_bytes,
+        JKPath{T}(m.jk), bs, S, H, nworkers, memory_limit_bytes, max_occupied, boys, boys_eri; backend, offload_jk, device_memory_limit_bytes,
     )
 end
 
 function _hf_builder(
         path::JKPath{T}, bs::BasisSet{T}, S::AbstractMatrix, H::AbstractMatrix, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int,
-        boys::F, boys_eri::G; backend::D = nothing, device_memory_limit_bytes::Int = 2^31,
+        boys::F, boys_eri::G; backend::D = nothing, offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31,
     ) where {T <: AbstractFloat, F, G, D}
     _check_builder(HartreeFock(path), bs, nworkers, memory_limit_bytes, max_occupied)
     n = bs.nao
@@ -257,7 +257,7 @@ function _hf_builder(
         RIContext(bs, aux; path.relative_cutoff, memory_limit_bytes, max_occupied = nocc, nworkers = w_ri, boys) for aux in path.aux
     ]
     half = [_context_workspace(ctx[1], w_half, memory_limit_bytes) for _ in 1:(path.kind === FIT_J || path.kind === FIT_K)]
-    device = _fitted_device(backend, ctx, half, device_memory_limit_bytes)
+    device = offload_jk ? _fitted_device(backend, ctx, half, device_memory_limit_bytes) : DeviceTask{T}[]
     return _hf_assemble(path, packed, direct, ctx, half, device, Hm, P, J, K, Fb, Ptot, Cs)
 end
 
@@ -653,10 +653,17 @@ function _density_sum!(b::HFBuilder, ::Val{2})
     return Pt
 end
 
+# The auxiliary functions from which on a builder with a device forms its fitted J there; below it only K is. A value of the process: it
+# changes which side forms J in a builder that exists.
+const DEVICE_J_MIN_AUX = Ref(0)
+
+# Whether the device of the builder forms J.
+_j_on_device(b::HFBuilder) = _fits_j(b.path) && !isempty(b.device) && b.ctx[1].aux.nao >= DEVICE_J_MIN_AUX[]
+
 # J and K of one density on a density-fitted path.
 function _coulomb!(J::Matrix, b::HFBuilder, P::Matrix)
     if _fits_j(b.path)
-        isempty(b.device) ? ri_coulomb!(J, b.ctx[1], P) : ri_coulomb!(J, b.device[1], P)
+        _j_on_device(b) ? ri_coulomb!(J, b.device[1], P) : ri_coulomb!(J, b.ctx[1], P)
     else
         ws = b.half[1]
         coulomb!(J, ws, ws.eng, P)

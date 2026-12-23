@@ -25,6 +25,7 @@ end
 @testitem "gpu: precision" tags = [:gpu] setup = [GPUBackend, Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.DFT: build_grid, grid_level_spec, xc_device
+    using QuantumEngine.Integrals: check_device
     using StrictMode, StrictModeTest
     ext = Base.get_extension(QuantumEngine, :QuantumEngineGPUExt)
     mol = Fixtures.h2()
@@ -39,6 +40,11 @@ end
     @test_throws DomainError ext._start_device(() -> throw(DomainError(1)), Float32)
     @test isnothing(ext._check_precision(SingleBackend(), false, Float32))
     @test isnothing(ext._check_precision(backend, true, Float64))
-    sigs = [(ext._check_precision, (typeof(backend), Bool, Type{T})) for T in (Float32, Float64)]
+    # The check of a run before its integrals.
+    @test_throws "gpu: Single has no Float64; build the basis set in Float32" check_device(SingleBackend(), Float64)
+    @test isnothing(check_device(SingleBackend(), Float32)) && isnothing(check_device(backend, last(precisions)))
+    sigs = Any[(ext._check_precision, (typeof(backend), Bool, Type{T})) for T in (Float32, Float64)]
+    # `check_device` asks the backend for Float64, which a proof would follow into its package; this backend has none.
+    push!(sigs, (check_device, (SingleBackend, Type{Float32})))
     @test iszero(StrictMode.nfailures(test_signatures(sigs; guarantees = (:typestable, :noboxing))))
 end

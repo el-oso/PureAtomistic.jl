@@ -37,8 +37,8 @@ correlation energy, whose density is not that of its orbitals.
 An input that is parsed already is given before its path, `analysis_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
 With `echo` the log also goes to standard output, and with `append` it continues the log file, for a single point after another run.
 
-With a KernelAbstractions `backend` a device evaluates the density of the reports and of the cube file ([`evaluate_density`](@ref)). The
-calculation itself and the rest of the analysis run on the CPU.
+With a KernelAbstractions `backend` a device evaluates the density of the reports and of the cube file ([`evaluate_density`](@ref)). It also takes the parts of the
+calculation that the `compute_mode` of the input names, as in `scf_from_input`; `gpu` and `hybrid` without a `backend` are an `ArgumentError`. The rest runs on the CPU.
 """
 analysis_from_input(path::AbstractString; kw...) = analysis_from_input(Input.parse_input(path).input, path; kw...)
 function analysis_from_input(
@@ -49,7 +49,7 @@ function analysis_from_input(
     nw, mem = Int(nworkers), Int(memory_limit_bytes)
     # A vector, so that the type of the callback below, which every stage of the calculation is compiled for, does not depend on `what`.
     reports = Symbol[w for w in what]
-    (; mol, bs, method, logfile, base) = _checked_input(inp, path, output, resolution, margin, reports, partition, nw, mem)
+    (; mol, bs, method, logfile, base) = _checked_input(inp, path, output, resolution, margin, reports, partition, nw, mem, !isnothing(backend))
     # The file name of `base`, read by bytes: `basename` boxes in the error of its bounds check.
     name = String(SubString(base, something(findlast(is_path_separator, codeunits(base)), 0) + 1))
     analysis, files = DensityAnalysis{Float64, Float64, typeof(mol)}[], String[]
@@ -57,7 +57,7 @@ function analysis_from_input(
     summary = with_run_log(logfile; echo, append) do log
         logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
         append && log_heading(logger, "Single Point at the Final Geometry")
-        s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem, lenient) do scf
+        function report(scf)
             if !isempty(reports)
                 dispersion_energy = _dispersion_energy(_input_dispersion(inp, Float64), mol)
                 a = analyze_density(scf, bs, mol; name, resolution, margin, partition = method, dispersion_energy, nworkers = nw, memory_limit_bytes = mem, logger, backend)
@@ -82,6 +82,12 @@ function analysis_from_input(
             logger.verbosity >= Normal && write_results(tables, scf, bs, mol; inp.population)
             return nothing
         end
+        # A backend without a compute mode serves the density alone.
+        s = if inp.compute_mode === Input.CPU
+            scf_from_input(report, inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem, lenient)
+        else
+            scf_from_input(report, inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem, lenient, backend)
+        end
         log_heading(logger, "Final Results")
         print_total_energy(logger, s.energy)
         SCF._is_correlated(inp) &&
@@ -97,7 +103,7 @@ end
 # The molecule and basis, the partition method, the log file and that name without its extension, after every check
 # that `analysis_from_input` makes before the calculation.
 function _checked_input(
-        inp::Input.InputFile, path::AbstractString, output, resolution::Real, margin::Real, what::Vector{Symbol}, partition, nworkers::Int, memory_limit_bytes::Int,
+        inp::Input.InputFile, path::AbstractString, output, resolution::Real, margin::Real, what::Vector{Symbol}, partition, nworkers::Int, memory_limit_bytes::Int, has_backend::Bool = false,
     )
     _check_what(what, (:qtaim, REPORT_FILES...))
     method = something(partition, inp.bader_method)
@@ -106,7 +112,7 @@ function _checked_input(
     base = output_base(logfile)
     check_outputs(path, (logfile, base * ".ext", base * ".int", base * ".sum", base * ".sumviz", base * ".cube", base * ".molden", something(inp.checkpoint, "")))
     mol = Input.molecule(inp)
-    SCF._check_input_built(inp)
+    SCF._check_input_built(inp, true, has_backend)
     if !isempty(what)
         SCF._is_correlated(inp) &&
             throw(NotImplemented("13-analysis", "the density of a method with a correlation energy is requested; only that of its orbitals is built"))

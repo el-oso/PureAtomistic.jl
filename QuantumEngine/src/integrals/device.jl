@@ -204,3 +204,17 @@ function Base.close(d::DeviceTask)
     end
     return nothing
 end
+
+"""
+    check_device(backend, ::Type{T}) -> nothing
+
+Throws an `ArgumentError` unless `backend` is a KernelAbstractions `Backend` that computes in `T`: the check that a run makes before it
+computes anything. The package extension `QuantumEngineGPUExt` holds the method for a `Backend`; this one refuses any other value.
+"""
+function check_device(backend, ::Type{T}) where {T}
+    throw(
+        ArgumentError(
+            @msg("integrals: a device needs a KernelAbstractions backend (load KernelAbstractions and Metal, CUDA or AMDGPU), got a value of type $(nameof(typeof(backend)))")
+        )
+    )
+end

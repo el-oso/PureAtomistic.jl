@@ -168,7 +168,7 @@ end
     # An error of the workspace propagates after the builder of J and K was closed.
     hf = fock_builder(HartreeFock(PackedJK()), RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
     grid = build_grid(mol, bs, grid_level_spec(0))
-    @test_throws "dft: nworkers must be at least 1, got 0" SCF._ks_xc(spec(:pbe), hf, grid, bs, 0)
+    @test_throws "dft: nworkers must be at least 1, got 0" SCF._ks_xc(spec(:pbe), hf, grid, bs, 0, nothing, 2^31)
     b = build(KohnSham(spec(:pbe), PackedJK()))
     n = bs.nao
     P = (zeros(n, n),)
@@ -282,7 +282,7 @@ end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
-@testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck, RIRef, XCCheck] begin
+@testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck, HostDevices] begin
     using QuantumEngine: build_basis
     using QuantumEngine.DFT: DFT, XCWorkspace, build_grid, grid_level_spec, resolve_functional, xc_energy_potential!
     using QuantumEngine.SCF: SCF, HartreeFock, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, DirectJK, RIJ, RIJK, RIK, RestrictedReference, fock_builder, fock!
@@ -362,9 +362,9 @@ end
         @test both(potential!, w) == [0, 0]
         close(w)
     end
-    ws = XCCheck.add_device!(workspace(2), grid, bs)
+    ws = add_device!(workspace(2), grid, bs)
     both(potential!, ws)
-    xjob, xhost = XCCheck.HostDevice(grid, bs, Int[], :density), only(ws.job.device).channel.host
+    xjob, xhost = XCHostDevice(grid, bs, Int[], :density), only(ws.job.device).channel.host
     xwork(phase) = (Integrals.device_work(xjob, xhost, phase); minimum(_ -> (@allocated Integrals.device_work(xjob, xhost, phase)), 1:5))
     spent = [xwork(DFT.XC_DENSITY) + xwork(DFT.XC_POTENTIAL), xwork(DFT.XC_DENSITY_SPIN) + xwork(DFT.XC_POTENTIAL_SPIN)]
     @test both(potential!, ws) == spent
@@ -390,7 +390,7 @@ end
     # With a device task on the host, the bytes are those of its work.
     d = builder(HartreeFock(RIJK(aux)); backend = HostBackend())
     counted(fock!, d)
-    job, host = HostDevice(d.ctx[1]), only(d.device).channel.host
+    job, host = FittedHostDevice(d.ctx[1]), only(d.device).channel.host
     work(phase) = (Integrals.device_work(job, host, phase); minimum(_ -> (@allocated Integrals.device_work(job, host, phase)), 1:5))
     J, K = work(Integrals._RI_COULOMB), work(Integrals._RI_COULOMB + 5)
     @test counted(fock!, d) == [J + K, J + 2 * K]

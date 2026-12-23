@@ -13,7 +13,7 @@
 "src/analysis/hirshfeld.jl" = ["analysis_hirshfeld_tests.jl"]
 "src/analysis/igmh.jl" = ["analysis_igmh_tests.jl"]
 "src/analysis/export.jl" = ["analysis_export_tests.jl"]
-"src/analysis/input.jl" = ["analysis_input_tests.jl", "analysis_export_tests.jl"]
+"src/analysis/input.jl" = ["scf_device_tests.jl", "analysis_input_tests.jl", "analysis_export_tests.jl"]
 "src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
 "src/analysis/report.jl" = ["analysis_report_tests.jl"]
@@ -89,14 +89,16 @@
 "src/integrals/field_contract.jl" = ["integrals_field_contract_tests.jl"]
 "src/scf/workers.jl" = ["gradients_evaluator_tests.jl"]
 "src/scf/checkpoint.jl" = ["scf_checkpoint_tests.jl"]
+"src/scf/device.jl" = ["scf_device_tests.jl"]
+"src/scf/kohn_sham.jl" = ["scf_device_tests.jl"]
 "src/scf/decorators.jl" = ["scf_input_tests.jl"]
 "src/scf/density.jl" = ["scf_orthogonal_tests.jl", "scf_smearing_tests.jl"]
 "src/scf/diis.jl" = ["scf_diis_tests.jl"]
 "src/scf/eigen.jl" = ["scf_eigen_tests.jl"]
 "src/scf/esp.jl" = ["scf_esp_tests.jl"]
-"src/scf/fock.jl" = ["scf_fock_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl"]
+"src/scf/fock.jl" = ["scf_device_tests.jl", "scf_fock_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl"]
 "src/scf/guess.jl" = ["scf_orthogonal_tests.jl"]
-"src/scf/input.jl" = ["scf_input_tests.jl", "dft_input_tests.jl", "dispersion_evaluator_tests.jl", "solvation_input_tests.jl"]
+"src/scf/input.jl" = ["scf_device_tests.jl", "scf_input_tests.jl", "dft_input_tests.jl", "dispersion_evaluator_tests.jl", "solvation_input_tests.jl"]
 "src/scf/newton.jl" = ["scf_newton_tests.jl"]
 "src/scf/options.jl" = ["scf_options_tests.jl"]
 "src/scf/orthogonal.jl" = ["scf_orthogonal_tests.jl"]
@@ -107,7 +109,7 @@
 "src/scf/sad.jl" = ["scf_sad_tests.jl"]
 "src/scf/stability.jl" = ["scf_stability_tests.jl"]
 "src/scf/stabilize.jl" = ["scf_restart_tests.jl", "scf_stabilize_tests.jl"]
-"src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_restart_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
+"src/scf/state.jl" = ["scf_device_tests.jl", "scf_rhf_tests.jl", "scf_restart_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
 "src/scf/solvation.jl" = ["solvation_fock_tests.jl", "solvation_smd_tests.jl"]
 "src/solvation/cavity.jl" = ["solvation_cavity_tests.jl", "solvation_cpcm_tests.jl"]
 "src/solvation/cpcm.jl" = ["solvation_cpcm_tests.jl"]
@@ -1402,8 +1404,8 @@ expect = "input: ediis"
 [[mutation]]
 name = "input-compute-mode-unchecked"
 file = "src/scf/input.jl"
-find = 'inp.compute_mode === Input.CPU ||'
-replace = 'true ||'
+find = '_check_compute_mode(inp.compute_mode, takes_backend, has_backend)'
+replace = "nothing"
 expect = "input: compute mode"
 
 [[mutation]]
@@ -4223,3 +4225,110 @@ file = "src/integrals/device.jl"
 find = "    job = pop!(handed)"
 replace = "    job = first(handed)"
 expect = "device task: runs, fails and closes"
+
+# A run on a device.
+
+[[mutation]]
+name = "on-device-hybrid-moves-j-and-k"
+file = "src/scf/input.jl"
+find = "offload_jk = mode === Input.GPU"
+replace = "offload_jk = true"
+expect = "input: on a device"
+
+[[mutation]]
+name = "on-device-backend-with-cpu-mode"
+file = "src/scf/input.jl"
+find = "inp.compute_mode === Input.CPU && !isnothing(backend) &&"
+replace = "false &&"
+expect = "input: compute mode"
+
+[[mutation]]
+name = "on-device-offload-jk-ignored"
+file = "src/scf/fock.jl"
+find = "device = offload_jk ? "
+replace = "device = true ? "
+expect = "on device: the run of the cpu"
+
+[[mutation]]
+name = "on-device-j-threshold-excluded"
+file = "src/scf/fock.jl"
+find = "b.ctx[1].aux.nao >= DEVICE_J_MIN_AUX[]"
+replace = "b.ctx[1].aux.nao > DEVICE_J_MIN_AUX[]"
+expect = "on device: J on the cpu"
+
+[[mutation]]
+name = "on-device-potential-stays-on-the-cpu"
+file = "src/scf/kohn_sham.jl"
+find = "nworkers = w, backend, device_memory_limit_bytes = limit), (zeros"
+replace = "nworkers = w), (zeros"
+expect = "on device: the run of the cpu"
+
+[[mutation]]
+name = "on-device-word-potential-stays-on-the-cpu"
+file = "src/scf/kohn_sham.jl"
+find = "nworkers = w, backend, device_memory_limit_bytes = limit) for _"
+replace = "nworkers = w) for _"
+expect = "on device: the run of the cpu"
+
+[[mutation]]
+name = "on-device-threads-unchecked"
+file = "src/scf/device.jl"
+find = "    _check_threads(ndevices; extra = nworkers - 1)\n"
+replace = ""
+expect = "on device: refusals"
+
+[[mutation]]
+name = "on-device-nothing-to-do-passes"
+file = "src/scf/device.jl"
+find = "    iszero(ndevices) &&\n"
+replace = "    false &&\n"
+expect = "on device: refusals"
+
+[[mutation]]
+name = "on-device-batches-of-the-last-iteration"
+file = "src/scf/state.jl"
+find = "batches = batches .+ _host_batches(st.builder)"
+replace = "batches = _host_batches(st.builder)"
+expect = "on device: the run of the cpu"
+
+[[mutation]]
+name = "reference-check-stops-at-a-decorator"
+file = "src/scf/state.jl"
+find = "m::Union{WithField, WithHubbard, WithSolvation, OnDevice}) = _check_reference_method"
+replace = "m::OnDevice) = _check_reference_method"
+expect = "on device: refusals"
+
+[[mutation]]
+name = "on-device-fitted-k-without-exchange"
+file = "src/scf/device.jl"
+find = "(_fits_j(path) || (_fits_k(path) && !iszero(_exchange_fraction(T, m.method))))"
+replace = "(_fits_j(path) || _fits_k(path))"
+expect = "on device: the run of the cpu"
+
+[[mutation]]
+name = "on-device-keyword-takes-the-device-away"
+file = "src/scf/device.jl"
+find = "S, H; kw..., nworkers, memory_limit_bytes, max_occupied, m.backend, offload_jk = _offloads_jk(m, T), m.device_memory_limit_bytes,"
+replace = "S, H; nworkers, memory_limit_bytes, max_occupied, m.backend, offload_jk = _offloads_jk(m, T), m.device_memory_limit_bytes, kw...,"
+expect = "on device: J on the cpu"
+
+[[mutation]]
+name = "on-device-batches-of-an-unconverged-run"
+file = "src/scf/state.jl"
+find = "    r = st.history[end]\n    _log_host_batches(logger, batches)\n"
+replace = "    r = st.history[end]\n"
+expect = "on device: the run of the cpu"
+
+[[mutation]]
+name = "on-device-second-device-leaks-the-first"
+file = "src/scf/kohn_sham.jl"
+find = "limit), (zeros(T, n, n), zeros(T, n, n)))\n    catch err\n        _close_after(hf, err)\n"
+replace = "limit), (zeros(T, n, n), zeros(T, n, n)))\n    catch err\n"
+expect = "on device: refusals"
+
+[[mutation]]
+name = "analysis-input-keeps-the-backend-from-the-run"
+file = "src/analysis/input.jl"
+find = "memory_limit_bytes = mem, lenient, backend)"
+replace = "memory_limit_bytes = mem, lenient)"
+expect = "input: on a device"

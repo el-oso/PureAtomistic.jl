@@ -172,3 +172,18 @@ _tau_coefficient(outv, s::Int, p::Int, wp, ::Val{:mgga}) = wp * outv.vtau[s, p] 
     end
     return nothing
 end
+
+"""
+    device_batches(ws::XCWorkspace) -> NTuple{2, Int}
+
+Of the last evaluation of `ws` on a device, the batches of grid points that the host evaluated again, because a density from the device was
+negative or not a number, and all batches. Zero and zero when `ws` has no device.
+"""
+function device_batches(ws::XCWorkspace)
+    isempty(ws.job.device) && return (0, 0)
+    again = 0
+    for w in ws.job.workers
+        again += Int(w.energy[2])
+    end
+    return (again, length(ws.job.grid.batches))
+end

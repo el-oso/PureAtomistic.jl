@@ -10,6 +10,47 @@ backend such as `ROCBackend()` it forms
   [`Analysis.evaluate_density`](@ref QuantumEngine.Analysis.evaluate_density) with `backend`, which `Analysis.analysis_from_input` hands
   on for the density of its reports and of its cube file.
 
+## A run on a device
+
+[`SCF.OnDevice`](@ref QuantumEngine.SCF.OnDevice) puts a method on a device. Load the package of the GPU, build the method as for the CPU, and wrap it:
+
+```
+using QuantumEngine, AMDGPU
+using QuantumEngine.SCF, QuantumEngine.DFT
+mol = molecule(parse_input("benzene.inp").input)
+bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+method = KohnSham(resolve_functional(Val(:b3lyp), Float64), RIJK(aux))
+run_scf(RestrictedReference(), mol, bs, OnDevice(method, ROCBackend()); options = SCFOptions(nworkers = 4))
+```
+
+| GPU | package | backend | precision |
+|---|---|---|---|
+| AMD | AMDGPU | `ROCBackend()` | Float64, Float32 |
+| NVIDIA | CUDA | `CUDABackend()` | Float64, Float32 |
+| Apple | Metal | `MetalBackend()` | Float32 |
+
+An input file asks for a device with `compute_mode`, and the caller gives the backend: `scf_from_input(f, inp, mol, bs, logger; backend = ROCBackend())`. A
+mode without a backend, and a backend with `compute_mode cpu`, are errors: no run falls back to the CPU without a message.
+
+| part of the run | `compute_mode hybrid`, `offload_jk = false` | `compute_mode gpu`, `OnDevice(method, backend)` |
+|---|---|---|
+| exchange-correlation potential | device | device |
+| the functional itself | CPU | CPU |
+| density-fitted J and K | CPU | device |
+| exact J and K | CPU | CPU |
+| integrals, guess, diagonalization, correlation energy, gradient, response | CPU | CPU |
+
+The log names the parts on the device and those on the CPU (`scf: on the device: exchange-correlation, J; on the CPU: K`), and at the end the number of grid
+batches that the CPU evaluated again. Hartree-Fock without density fitting has nothing for a device and is refused. The other runs of an input
+file, such as gradients, optimizations and frequencies, refuse `gpu` and `hybrid`; so do the command line, which loads no GPU package, the
+stability analysis, the Newton iteration and an `Evaluator` for the decorator. A gradient after a run on a device is computed on the CPU, from the same builder.
+
+Julia needs `nworkers` threads and one more for each of the two devices: `-t 6` for 4 workers with a functional and a fitted J or K.
+
+A short run does not gain from a device, because the first run of a Julia process compiles the kernels. Water with PBE in 6-31G on an NVIDIA GPU took 9.7 to
+10.1 s in a fresh process, nearly all of it compilation, and 330 MiB more memory than on the CPU, where it took 0.23 s; the second run of the process took 0.4 s. A run
+without a device compiles nothing for one.
+
 ## The fitted J and K
 
 The device holds the three-center tensor with every pair of functions, `nao² · naux` numbers, and for the exchange of `nocc`
@@ -46,6 +87,11 @@ On the AMD GPU that the speed gate uses, in Float64, the density of benzene in S
 tetraglycine in 6-31G on 3,462,886 points 288 ms, 2.7 and 3.3 times faster than four CPU threads.
 
 The evaluation runs in a task of the thread pool of the caller, which waits, so it needs no thread of its own.
+
+## Device memory
+
+`device_memory_limit_bytes` holds for each device by itself: a run with a functional and a fitted J or K may take twice its value. The errors name the bytes
+that one device needs.
 
 ## The device task
 
@@ -87,4 +133,5 @@ QuantumEngine.DFT.xc_device
 QuantumEngine.DFT.device_density
 QuantumEngine.DFT.device_potential
 QuantumEngine.Analysis.density_on_device
+QuantumEngine.DFT.device_batches
 ```

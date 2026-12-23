@@ -128,8 +128,23 @@ const _UNSET = Input.InputFile()
 _check_no_export(inp::Input.InputFile) = inp.export_molden || inp.export_cube ?
     throw(NotImplemented("17-cli-build", "export_molden and export_cube are requested; this run writes neither, a single point does (Analysis.analysis_from_input)")) : nothing
 
-# The conversions of the input file that no code of this build implements throw `NotImplemented`.
-function _check_input_built(inp::Input.InputFile)
+# The mode as an input file writes it.
+_mode_word(m::Input.ComputeMode) = m === Input.GPU ? "gpu" : m === Input.Hybrid ? "hybrid" : "cpu"
+
+# A device is reached through the caller, who loads its package: the extension that drives it is not in this module. A run that takes no
+# `backend` refuses the mode, so that none is computed on the CPU without a message.
+function _check_compute_mode(mode::Input.ComputeMode, takes_backend::Bool, has_backend::Bool)
+    mode === Input.CPU && return nothing
+    takes_backend ||
+        throw(ArgumentError(@msg("scf: compute_mode $(_mode_word(mode)) is supported for a single-point energy only; from Julia, run_scf with OnDevice(method, backend) runs any SCF on a device")))
+    has_backend ||
+        throw(ArgumentError(@msg("scf: compute_mode $(_mode_word(mode)) needs a backend: load AMDGPU, CUDA or Metal and pass its backend, such as backend = ROCBackend()")))
+    return nothing
+end
+
+# The conversions of the input file that no code of this build implements throw `NotImplemented`. A caller that can hand a `backend` to
+# the SCF says so with `takes_backend`, and with `has_backend` whether it was given one.
+function _check_input_built(inp::Input.InputFile, takes_backend::Bool = false, has_backend::Bool = false)
     check_unused(inp)
     _check_method_built(inp)
     inp.use_ecp && throw(
@@ -140,8 +155,7 @@ function _check_input_built(inp::Input.InputFile)
     inp.admm && throw(NotImplemented("04-scf §ADMM", "the auxiliary density matrix method is requested"))
     inp.diis_method === Input.CDIIS ||
         throw(NotImplemented("04-scf §EDIIS", @msg("diis method $(Symbol(inp.diis_method)) is requested; only CDIIS is built")))
-    inp.compute_mode === Input.CPU ||
-        throw(NotImplemented("16-gpu", @msg("compute mode $(Symbol(inp.compute_mode)) is requested; only CPU is built")))
+    _check_compute_mode(inp.compute_mode, takes_backend, has_backend)
     inp.lattice === nothing || throw(NotImplemented("15-planewaves", "a periodic lattice is requested"))
     inp.use_f12 && throw(NotImplemented("22 coupled-cluster extensions", "an explicitly correlated method is requested"))
     inp.oniom === nothing || throw(NotImplemented("14-embedding §ONIOM", "an ONIOM calculation is requested; Embedding.oniom_from_input and oniom_optimize_from_input run it"))
@@ -186,7 +200,7 @@ end
 """
     scf_from_input(f, inp::InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger;
                    nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false,
-                   cancel = Threads.Atomic{Bool}(false)) -> SCFSummary{T}
+                   cancel = Threads.Atomic{Bool}(false), backend = nothing, device_memory_limit_bytes = 2^31) -> SCFSummary{T}
 
 Runs the Hartree–Fock or Kohn–Sham calculation that the input `inp` asks for on `mol` in `bs`, calls `f(result)`
 on the full [`SCFResult`](@ref) (`f` returns `nothing`) and returns its [`SCFSummary`](@ref).
@@ -219,6 +233,11 @@ input's `solvent`, `probe_radius`, `grid_order` and `switching`, with, after the
 electrostatic and the surface energy, and the area and surface tension of each atom). With `inp.dispersion` or the `vdw_kernel` `D3BJ` the D3(BJ) energy with the published parameters of the
 method ([`d3_parameters`](@ref QuantumEngine.Dispersion.d3_parameters)) is added to the summary's `energy`, which also holds it as `dispersion_energy`, and logged in the line `  Disp Energy:`; the
 `SCFResult` does not hold it. A method without such parameters and an element without reference data throw an `ArgumentError` before the run.
+
+With `compute_mode` `gpu` or `hybrid` the method is [`OnDevice`](@ref) of the KernelAbstractions `backend`, with
+`device_memory_limit_bytes` for each of its devices: `hybrid` forms the exchange-correlation potential there, `gpu` the density-fitted J and K as well. The log names the
+parts on the device and those on the CPU. An `ArgumentError` is thrown for such a mode without a `backend`, for a `backend` with
+`compute_mode cpu`, and for a run with nothing to offload. The starting guess and the correlation energies run on the CPU.
 
 The starting guess is that of `inp.guess`: `:default` [`DefaultGuess`](@ref), `:gwh`
 [`GWHGuess`](@ref), `:core` [`CoreGuess`](@ref), and `:sad` [`SADGuess`](@ref) with the per-atom
@@ -261,7 +280,7 @@ Hartree–Fock energy of the PBE0 orbitals, which holds no other correlation.
 
 Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), coupled cluster of an unrestricted
 reference, EOM-CCSD and the F12 methods (`"22 coupled-cluster extensions"`), CASSCF and DLPNO-MP2 (`"23 multireference and local correlation"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), a van der Waals kernel other than D3(BJ) (`"14-embedding §dispersion"`), DMFT (`"25 DMFT and IQA"`), ADMM
-(`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
+(`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`) and a
 lattice (`"15-planewaves"`), F12 (`"22 coupled-cluster extensions"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
 """
@@ -269,8 +288,11 @@ function scf_from_input(
         f::F, inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger;
         nworkers::Int = 1, memory_limit_bytes::Int = 512_000_000, lenient::Bool = false,
         cancel::Threads.Atomic{Bool} = Threads.Atomic{Bool}(false),
-    ) where {F, T <: AbstractFloat}
-    _check_input_built(inp)
+        backend::D = nothing, device_memory_limit_bytes::Int = 2^31,
+    ) where {F, T <: AbstractFloat, D}
+    _check_input_built(inp, true, !isnothing(backend))
+    inp.compute_mode === Input.CPU && !isnothing(backend) &&
+        throw(ArgumentError("scf: a backend is given, but the input has compute_mode cpu; set compute_mode gpu or hybrid"))
     options = _input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, lenient)
     c = _pt2_fractions(inp)
     correlated = _is_correlated(inp)
@@ -281,7 +303,7 @@ function scf_from_input(
     correlated && plan.solvation.model !== :none &&
         log_print(logger, Normal, "scf: correlation in the solvent by the PTE scheme: the solvated orbitals and orbital energies, no response of the surface charges")
     # One callback type for every method: each type of it would compile every later stage again.
-    summary = _stage_reference(plan, inp, mol, bs, logger, options, cancel) do result
+    summary = _stage_reference(plan, inp, mol, bs, logger, options, cancel, _run_device(backend, inp.compute_mode, device_memory_limit_bytes)) do result
         f(result)::Nothing
         if kind in POST_HF_METHODS
             E_c[] = _post_hf_term(result, kind, mol, bs, plan.aux[1], logger, nworkers, memory_limit_bytes)::T
@@ -399,21 +421,28 @@ function _input_solvation(inp::Input.InputFile, mol::Molecule, logger::Logger)
     return SolvationOptions(; model = :cpcm, s.epsilon, cavity)
 end
 
+# What `OnDevice` takes besides the method, `nothing` for a run on the CPU.
+_run_device(::Nothing, ::Input.ComputeMode, ::Int) = nothing
+_run_device(backend, mode::Input.ComputeMode, limit::Int) = (; backend, offload_jk = mode === Input.GPU, device_memory_limit_bytes = limit)
+
+_on_device(m::AbstractMethod, ::Nothing) = m
+_on_device(m::AbstractMethod, device::NamedTuple) = OnDevice(m, device.backend; device.offload_jk, device.device_memory_limit_bytes)
+
 # The reference of the input, then the starting guess, which has the reference's spin channels.
 function _stage_reference(
         f::F, plan::_InputPlan{T}, inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger,
-        options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
-    ) where {F, T}
+        options::SCFOptions{T}, cancel::Threads.Atomic{Bool}, device::D,
+    ) where {F, T, D}
     r = inp.method.reference
     if r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
         ref = RestrictedReference()
-        return _stage_path(f, ref, _input_guess(inp, ref, mol, bs, logger, options.lenient), plan, inp, mol, bs, logger, options, cancel)
+        return _stage_path(f, ref, _input_guess(inp, ref, mol, bs, logger, options.lenient), plan, inp, mol, bs, logger, options, cancel, device)
     elseif r === Input.RestrictedOpen
         ref = RestrictedOpenReference()
-        return _stage_path(f, ref, _input_guess(inp, ref, mol, bs, logger, options.lenient), plan, inp, mol, bs, logger, options, cancel)
+        return _stage_path(f, ref, _input_guess(inp, ref, mol, bs, logger, options.lenient), plan, inp, mol, bs, logger, options, cancel, device)
     else
         ref = UnrestrictedReference()
-        return _stage_path(f, ref, _input_guess(inp, ref, mol, bs, logger, options.lenient), plan, inp, mol, bs, logger, options, cancel)
+        return _stage_path(f, ref, _input_guess(inp, ref, mol, bs, logger, options.lenient), plan, inp, mol, bs, logger, options, cancel, device)
     end
 end
 
@@ -441,11 +470,11 @@ end
 
 function _stage_path(
         f::F, ref::AbstractReference, start::StartGuess, plan::_InputPlan{T}, inp::Input.InputFile, mol::Molecule,
-        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
-    ) where {F, T}
+        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool}, device::D,
+    ) where {F, T, D}
     path = _input_path(plan, inp, bs, options.nworkers, options.memory_limit_bytes)
     log_print(logger, Normal, @msg("scf: J/K path $(_path_name(path))"))
-    return _stage_leaf(f, ref, path, start, plan, mol, bs, logger, options, cancel)
+    return _stage_leaf(f, ref, path, start, plan, mol, bs, logger, options, cancel, device)
 end
 
 # The starting guess of the input's checkpoint as a vector of one element, or an empty one when
@@ -466,16 +495,16 @@ function _restart_guess(
 end
 
 # The one place the method's type is chosen: Hartree–Fock, or Kohn–Sham with the plan's word and
-# grid, each decorated with the plan's Hubbard U, field and solvation.
+# grid, each on the device of the run, if it has one, and decorated with the plan's Hubbard U, field and solvation.
 function _stage_leaf(
         f::F, ref::AbstractReference, path::JKPath{T}, start::StartGuess, plan::_InputPlan{T}, mol::Molecule,
-        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
-    ) where {F, T}
+        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool}, device::D,
+    ) where {F, T, D}
     if iszero(plan.word)
-        method = WithSolvation(WithField(WithHubbard(HartreeFock(path), plan.hubbard; plan.projection), plan.field), plan.solvation)
+        method = WithSolvation(WithField(WithHubbard(_on_device(HartreeFock(path), device), plan.hubbard; plan.projection), plan.field), plan.solvation)
         return _stage_run(f, ref, method, start, mol, bs, logger, options, cancel)
     end
-    method = WithSolvation(WithField(WithHubbard(KohnShamWord(plan.word, path; grid = plan.grid), plan.hubbard; plan.projection), plan.field), plan.solvation)
+    method = WithSolvation(WithField(WithHubbard(_on_device(KohnShamWord(plan.word, path; grid = plan.grid), device), plan.hubbard; plan.projection), plan.field), plan.solvation)
     return _stage_run(f, ref, method, start, mol, bs, logger, options, cancel)
 end
 

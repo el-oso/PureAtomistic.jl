@@ -268,7 +268,7 @@ function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, 
         # The SCF alone: the MP2 energy comes with its density.
         options = SCF._input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, false)
         plan = SCF._input_plan(inp, mol, bs, logger, true)
-        SCF._stage_reference(r -> (push!(box, r); nothing), plan, inp, mol, bs, logger, options, Threads.Atomic{Bool}(false))
+        SCF._stage_reference(r -> (push!(box, r); nothing), plan, inp, mol, bs, logger, options, Threads.Atomic{Bool}(false), nothing)
     else
         plan = SCF._input_plan(inp, mol, bs, logger, false)
         scf_from_input(r -> (push!(box, r); nothing), inp, mol, bs, logger; nworkers, memory_limit_bytes)

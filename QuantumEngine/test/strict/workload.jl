@@ -4306,6 +4306,48 @@ function QuantumEngine.Integrals.device_work(::WorkloadXCDevice, host::Vector{Ma
     return nothing
 end
 
+# The device of a fitting context: no J and no K.
+struct WorkloadRIDevice end
+QuantumEngine.Integrals.device_work(::WorkloadRIDevice, host::Vector{Matrix{T}}, phase::Int) where {T} = (fill!(host[2], zero(T)); nothing)
+
+# The backend that makes the two devices.
+struct WorkloadBackend end
+QuantumEngine.Integrals.check_device(::WorkloadBackend, ::Type{<:AbstractFloat}) = nothing
+function QuantumEngine.Integrals.ri_device(::WorkloadBackend, ctx::QuantumEngine.Integrals.RIContext{T}; device_memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat}
+    n = ctx.eng.basis.nao
+    return [QuantumEngine.Integrals.DeviceTask{T}(WorkloadRIDevice(), QuantumEngine.Integrals._ri_device_host(T, n, ctx.max_occupied))]
+end
+QuantumEngine.DFT.xc_device(::WorkloadBackend, grid::QuantumEngine.DFT.MolecularGrid{T}, ::QuantumEngine.DFT.BasisSet, host::Vector{Matrix{T}}; tau::Bool = false, device_memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat} =
+    [QuantumEngine.Integrals.DeviceTask{T}(WorkloadXCDevice(), host)]
+
+# A run of an input on that backend: Hartree-Fock with a fitted J and K, and PBE with the potential from the device. Its numbers mean nothing, so
+# it may end without converging. The builder of `OnDevice` and what the run logs are compiled for every method that takes the decorator.
+function workload_on_device()
+    SCFm, In = QuantumEngine.SCF, QuantumEngine.Input
+    mol = QuantumEngine.Molecule([QuantumEngine.Atom("H", [0.0, 0.0, -0.7]), QuantumEngine.Atom("H", [0.0, 0.0, 0.7])])
+    lg = QuantumEngine.IO.Logger(devnull, devnull)
+    pbe = In.MethodSpec(In.PBE, In.AutoReference, (0, 0), 0.0)
+    for (mode, kw) in ((In.Hybrid, (; method = pbe)), (In.GPU, (; use_ri_j = true, use_ri_k = true)))
+        inp = In.InputFile(; atoms = mol.atoms, basis = "sto-3g", max_iterations = 3, compute_mode = mode, kw...)
+        try
+            SCFm.scf_from_input(r -> nothing, inp, mol, QuantumEngine.build_basis(mol, "sto-3g"), lg; backend = WorkloadBackend())
+        catch e
+            e isa Union{QuantumEngine.SCFNotConverged, QuantumEngine.NumericalError} || rethrow()
+        end
+    end
+    for T in (Float64, Float32)
+        bs = QuantumEngine.build_basis(mol, "sto-3g", T)
+        z = zeros(T, bs.nao, bs.nao)
+        for m in (SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe0), T), SCFm.PackedJK()), SCFm.KohnShamWord(2, SCFm.PackedJK()))
+            b = SCFm.fock_builder(SCFm.OnDevice(m, WorkloadBackend()), SCFm.RestrictedReference(), bs, mol, z, z; nworkers = 1, memory_limit_bytes = 10^8)
+            SCFm._host_batches(b)
+            SCFm._log_device(lg, b, true)
+            close(b)
+        end
+    end
+    return nothing
+end
+
 function workload_device()
     for T in (Float64, Float32)
         d = QuantumEngine.Integrals.DeviceTask{T}(WorkloadDevice(), [ones(T, 2, 2), zeros(T, 2, 2)])
@@ -4338,6 +4380,7 @@ function run_workload()
     part("potential", workload_potential)
     part("solvation", workload_solvation)
     part("device", workload_device)
+    part("on_device", workload_on_device)
     foreach(T -> part("dispersion_$T", dispersion_run, T, water), (Float64, Float32))
     part("solvated_scf", workload_solvated_scf)
     part("response", workload_response, io)

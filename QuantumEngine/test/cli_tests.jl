@@ -183,7 +183,7 @@ end
                 (["dos.inp"], 3, "not implemented (15"), (["spectroscopy.inp"], 1, "response: run_mode spectroscopy gives the singlets"), (["h2.inp", "--foo"], 1, "cli: unknown option --foo"),
                 (["neb.inp"], 3, "not implemented (17-cli-build): export_molden"), (["opt.inp", "-b", "none"], 1, "basis: "),
                 (["aimext", "h2.inp", "-o", "h2.txt"], 1, "cli: the report of `aimext`"), (["aimint", "h2.inp", "-o", ".int"], 1, "cli: the report of `aimint`"),
-                (["h2.inp", "--gpu"], 3, "not implemented (16-gpu)"), (["h2.inp", "-m", "ccsd-f12"], 3, "not implemented (22"), (["h2.inp", "-M", "nmr"], 3, "not implemented (24"),
+                (["h2.inp", "--gpu"], 1, "scf: compute_mode gpu needs a backend: "), (["h2.inp", "-m", "ccsd-f12"], 3, "not implemented (22"), (["h2.inp", "-M", "nmr"], 3, "not implemented (24"),
             ]
             c, out, err = command(words...)
             @test c === Cint(code)

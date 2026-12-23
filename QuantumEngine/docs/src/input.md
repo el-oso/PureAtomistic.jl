@@ -124,7 +124,7 @@ Every function that runs an input refuses, before it computes, the settings that
 - `ts_target_mode` and `ts_trust_radius` with a value other than their default;
 - `kpoints`, `kpath`, `dos_k_grid`, `dos_sigma`, `pw_cutoff` and `pbc` with a value other than their default in an input without a `cell`. An input with a `cell` is refused as a whole.
 
-`export_molden` and `export_cube` are refused by every function but `Analysis.analysis_from_input`, which the command line calls for them after some runs. These settings are accepted and do nothing:
+`export_molden` and `export_cube` are refused by every function but `Analysis.analysis_from_input`, which the command line calls for them after some runs. `compute_mode` `gpu` and `hybrid` are refused by every function but `scf_from_input` and `analysis_from_input`, which need a `backend` from the caller ([Graphics processors](@ref)). These settings are accepted and do nothing:
 
 - `title`, which no output holds;
 - the settings of another run mode: those of `neb`, `irc`, `md` and `tddft`, `temperature` outside `freq`, `optfreq` and `md`, `pressure` and `symmetry_number` outside `freq` and `optfreq`,
