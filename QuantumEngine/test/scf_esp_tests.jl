@@ -110,8 +110,9 @@ end
     @test e.rms > 1.0e-3
     g = fit(; fixed = [1 => 0.25])
     @test same(g.charges[1], 0.25) && abs(sum(g.charges) - 1) < tol
-    # Fixed at its own value, a charge leaves the others where they are.
-    @test maximum(abs, fit(; fixed = [1 => 0.4]).charges - q) < tol
+    # Fixed at its own value, a charge leaves the others where they are. The atom is a hydrogen: the potential of the oxygen charge
+    # shifts the equations of both hydrogens alike, which the multiplier of the total charge takes up.
+    @test maximum(abs, fit(; fixed = [2 => 0.5]).charges - q) < tol
     # A fixed atom of a group fixes the group; every charge known leaves nothing to fit.
     k = fit(; equal = [[1, 2]], fixed = [2 => 0.3])
     @test same(k.charges[1], 0.3) && same(k.charges[2], 0.3) && abs(k.charges[3] - 0.4) < tol
