@@ -673,17 +673,20 @@ end
     t = _math_tau_seed(_math_plus(_math_entry(τ, Val(1)), _math_entry(τ, Val(2))), n, m)
     return _math_present((sa, sb, g(Val(1)), g(Val(2)), g(Val(3)), _math_lapl_seed(_math_entry(l, Val(1)), n, m), _math_lapl_seed(_math_entry(l, Val(2)), n, m), t, t))
 end
+# The seeds at order K: 1 up to order 1, where every coefficient is a first derivative of an intermediate quantity, far inside
+# the range of a Float64.
+@inline _math_seeds_at(::Val{K}, s::Tuple) where {K} = K <= 1 ? map(one, s) : s
 # The entries of a tuple that are not `nothing`.
 @inline _math_present(::Tuple{}) = ()
 @inline _math_present(t::Tuple{Nothing, Vararg}) = _math_present(Base.tail(t))
 @inline _math_present(t::Tuple) = (t[1], _math_present(Base.tail(t))...)
 
-@inline _seed_scales(f::MathLDA, ::Val{K}, ρ::Real) where {K} = _math_seeds(f, ρ, nothing, nothing, nothing)
-@inline _seed_scales(f::MathLDA, ::Val{K}, ρ::NTuple{2, R}) where {K, R} = _math_seeds(f, ρ, nothing, nothing, nothing)
-@inline _seed_scales(f::MathGGA, ::Val{K}, ρ::R, σ::R) where {K, R} = _math_seeds(f, ρ, σ, nothing, nothing)
-@inline _seed_scales(f::MathGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {K, R} = _math_seeds(f, ρ, σ, nothing, nothing)
-@inline _seed_scales(f::MathMGGA, ::Val{K}, ρ::R, σ::R, τ::R) where {K, R} = _math_seeds(f, ρ, σ, nothing, τ)
-@inline _seed_scales(f::MathMGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}, τ::NTuple{2, R}) where {K, R} = _math_seeds(f, ρ, σ, nothing, τ)
+@inline _seed_scales(f::MathLDA, ::Val{K}, ρ::Real) where {K} = _math_seeds_at(Val(K), _math_seeds(f, ρ, nothing, nothing, nothing))
+@inline _seed_scales(f::MathLDA, ::Val{K}, ρ::NTuple{2, R}) where {K, R} = _math_seeds_at(Val(K), _math_seeds(f, ρ, nothing, nothing, nothing))
+@inline _seed_scales(f::MathGGA, ::Val{K}, ρ::R, σ::R) where {K, R} = _math_seeds_at(Val(K), _math_seeds(f, ρ, σ, nothing, nothing))
+@inline _seed_scales(f::MathGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {K, R} = _math_seeds_at(Val(K), _math_seeds(f, ρ, σ, nothing, nothing))
+@inline _seed_scales(f::MathMGGA, ::Val{K}, ρ::R, σ::R, τ::R) where {K, R} = _math_seeds_at(Val(K), _math_seeds(f, ρ, σ, nothing, τ))
+@inline _seed_scales(f::MathMGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}, τ::NTuple{2, R}) where {K, R} = _math_seeds_at(Val(K), _math_seeds(f, ρ, σ, nothing, τ))
 
 # --- derivatives ----------------------------------------------------------------------------------------
 
@@ -724,7 +727,7 @@ end
     r, g = _math_gga_point(f, ρ, σ)
     p = _math_polarized(f.thresholds, nothing, r, g, nothing, nothing)
     sa, sb, n = _math_density_seeds(f, r)
-    s = (sa, sb, _math_sigma_seed(p.sigma, n, _seed_minimum(typeof(n))))
+    s = _math_seeds_at(Val(K), (sa, sb, _math_sigma_seed(p.sigma, n, _seed_minimum(typeof(n)))))
     v = _seed(Val(K), (p.a.n, p.b.n, p.sigma), s)
     e = _math_total(f, _math_reduced(f.thresholds, v[1], v[2], v[3], nothing), nothing, nothing)
     d = _p86_expand(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), _inverse_scales(f, s)))
@@ -748,7 +751,7 @@ end
     p = _math_polarized(f.thresholds, f.tau_threshold, r, g, nothing, t)
     sa, sb, n = _math_density_seeds(f, r)
     m = _seed_minimum(typeof(n))
-    s = (sa, sb, _math_sigma_seed(p.sigma, n, m), _math_tau_seed(p.tau, n, m))
+    s = _math_seeds_at(Val(K), (sa, sb, _math_sigma_seed(p.sigma, n, m), _math_tau_seed(p.tau, n, m)))
     v = _seed(Val(K), (p.a.n, p.b.n, p.sigma, p.tau), s)
     e = _math_total(f, _math_reduced(f.thresholds, v...), nothing, nothing)
     d = _scan_c_merge(Val(K), derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), _inverse_scales(f, s)))
@@ -778,7 +781,7 @@ end
 @inline function _derivatives_at(f::MathLaplacian, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
     R = _result_type(f, ρ, σ, l, τ)
     x = (convert(R, ρ), convert(R, σ), convert(R, l), convert(R, _given_tau(f, τ)))
-    s = _math_seeds(f, x...)
+    s = _math_seeds_at(Val(K), _math_seeds(f, x...))
     d = derivatives(_energy_density(f, _seed(Val(K), x, s)...), _inverse_scales(f, s))
     return _outputs_laplacian(Val(K), Val(1), Val(1), Val(1), Val(1), _math_cut_all(d, _math_cutoff(f, x[1])))
 end
@@ -788,13 +791,13 @@ end
     return _math_derivatives(_math_shape(f), f, k, r, g, (convert(R, l[1]), convert(R, l[2])), t)
 end
 @inline function _math_derivatives(::_ChannelSum, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
-    s = _math_seeds(f, r, g, l, t)
+    s = _math_seeds_at(Val(K), _math_seeds(f, r, g, l, t))
     a = _math_channel_derivatives(f, Val(K), (r[1], g[1], l[1], t[1]), (s[1], s[3], s[6], s[8]))
     b = _math_channel_derivatives(f, Val(K), (r[2], g[3], l[2], t[2]), (s[2], s[5], s[7], s[9]))
     return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(_laplacian_merge(Val(K), a, b), _math_cutoff(f, r)))
 end
 @inline function _math_derivatives(::Any, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
-    s = _math_seeds(f, r, g, l, t)
+    s = _math_seeds_at(Val(K), _math_seeds(f, r, g, l, t))
     v = _seed(Val(K), (r..., g..., l..., t...), s)
     e = _energy_density(f, (v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7]), (v[8], v[9]))
     return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(derivatives(e, _inverse_scales(f, s)), _math_cutoff(f, r)))
