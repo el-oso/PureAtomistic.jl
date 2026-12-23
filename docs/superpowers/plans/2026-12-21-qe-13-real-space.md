@@ -253,13 +253,13 @@ Task 9: complete (2026-12-23; "Compare the analysis with the oracle", "Add the a
 
 ### Task 10: Step completion gate
 
-- [ ] One full per-push suite; CI, Documentation and runic green on `main`; mutation entries once (not blocking); one review against spec 13 and this plan; commit `Complete QuantumEngine step 13`; report parity residuals, speed table, amendments, shared files changed. Task 6 Step 2 waiting for the paper keeps the step open.
+- [x] One full per-push suite; CI, Documentation and runic green on `main`; mutation entries once (not blocking); one review against spec 13 and this plan; commit `Complete QuantumEngine step 13`; report parity residuals, speed table, amendments, shared files changed.
 
-Status (2026-12-22): open are only Task 6 Step 2 (IGMH with the `igmh_total` cells of Task 9), which waits for its paper (Q1), and the commit `Complete QuantumEngine step 13`. Done for the gate: the review of the step against spec 13 and this plan, its findings closed by "Close the findings of the analysis review"; the 25 mutation entries of `src/analysis`, all killed; the StrictMode scan of `Analysis`, 0 failures. The parity residuals are in `docs/src/parity.md`, the speed and memory tables in `docs/src/analysis.md`.
+Status (2026-12-23): complete. Done for the gate: the review of the step against spec 13 and this plan, its findings closed by "Close the findings of the analysis review", and the review of IGMH against both documents of its authors; the 27 mutation entries of `src/analysis`, all killed; the StrictMode scan of `Analysis`, 0 failures. The parity residuals are in `docs/src/parity.md`, the speed and memory tables in `docs/src/analysis.md`.
 
 ## Questions for the user
 
-- **Q1. The IGMH paper** (Task 6 Step 2): T. Lu, Q. Chen, J. Comput. Chem. 43, 539–555 (2022), doi:10.1002/jcc.26812, and its erratum. The preprint is free in a browser (`chemrxiv.org/engage/chemrxiv/article-details/61aa3e9763557cde10956907`) but refuses automated download.
+- **Q1 (answered 2026-12-23: the preprint and the erratum are supplied). The IGMH paper** (Task 6 Step 2): T. Lu, Q. Chen, J. Comput. Chem. 43, 539–555 (2022), doi:10.1002/jcc.26812, and its erratum. The preprint is free in a browser (`chemrxiv.org/engage/chemrxiv/article-details/61aa3e9763557cde10956907`) but refuses automated download.
 - **Q2. The hydrogen-bond factor 0.429** (one report line): I. Mata, I. Alkorta, E. Espinosa, E. Molins, Chem. Phys. Lett. 507, 185–189 (2011), doi:10.1016/j.cplett.2011.03.055, and erratum 508, 332 (2011), doi:10.1016/j.cplett.2011.04.053. Without it the line is left out.
 - **Q3 (answered 2026-12-21).** The near-grid method is built and is the default; the oracle's stays selectable.
 - **O13. The oracle run** (Task 0 Step 3).
