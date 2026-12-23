@@ -641,6 +641,11 @@ function input_run(::Type{T}, mol) where {T}
         run(inp(cation; electric_field = field), cation)
         run(inp(mol; hubbard = [In.HubbardU("O", 4.0)], electric_field = field))
     end
+    # Beryllium has no radius of its own, so its runs name it in a warning. A Float32 input resolves no SCF of that molecule.
+    hydride = Molecule([Atom("Be", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 2.5]), Atom("H", [0.0, 0.0, -2.5])])
+    for m in (T === Float64 ? (mol, hydride) : (mol,)), (model, surface) in ((In.SMD, In.VdwSurface), (In.PCM, In.SMDSurface))
+        run(inp(m; solvation = In.SolvationSpec(; model, surface)), m)
+    end
     run(inp(mol); nworkers = 2, lenient = true)
     for g in (:sad, :gwh, :core)
         run(inp(mol; guess = g))
@@ -3767,8 +3772,6 @@ function workload_dynamics(io)
     return nothing
 end
 
-# The solvated Fock builders and runs, restricted and unrestricted, hard and smooth, with the integrals in
-# core and not, serial and threaded, on matrices and views, and the inert model, in Float64 and Float32.
 # The response of a solvated run on the density-fitted paths, and the solvated Hessian of H2 and H3, Hartree–Fock and LDA,
 # with the point integrals in core and not. Called as `solvation_derivatives_run` is.
 function solvated_response_run(::Type{T}) where {T}
@@ -3798,6 +3801,8 @@ function solvated_response_run(::Type{T}) where {T}
     return nothing
 end
 
+# The solvated Fock builders and runs, restricted and unrestricted, hard and smooth, with the integrals in
+# core and not, serial and threaded, on matrices and views, and the inert model, in Float64 and Float32.
 function workload_solvated_scf()
     S = QuantumEngine.SCF
     Sol = QuantumEngine.Solvation
@@ -3865,8 +3870,6 @@ function workload_potential()
     return nothing
 end
 
-# The cavities and surface charges of `Solvation`, hard and smooth, with each choice of radii, on a
-# vector and a view of the potential, serial and threaded, in Float64 and Float32.
 # The derivatives of the solvent's terms on the water of `workload_solvation`. A function of its own, so that each call
 # compiles for concrete argument types.
 function solvation_derivatives_run(::Type{T}, pcm, bs, ws) where {T}
@@ -3904,6 +3907,8 @@ function smd_run(::Type{T}) where {T}
     return nothing
 end
 
+# The cavities and surface charges of `Solvation`, hard and smooth, with each choice of radii, on a
+# vector and a view of the potential, serial and threaded, in Float64 and Float32.
 function workload_solvation()
     Sol = QuantumEngine.Solvation
     for T in (Float64, Float32)

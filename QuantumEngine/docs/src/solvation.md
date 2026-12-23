@@ -90,7 +90,8 @@ concentration of 1 mol/L in both phases; from 1 atm in the gas phase add 1.89 kc
 M prints no table of single solutes, but part II of its supporting information gives the mean signed error of each class of solutes
 (Tables S1 and S2), and five classes have one member. For these the reference value of part I (Table S1) plus the signed error is the free
 energy M computed. The table compares them with this package in HF/6-31G*, in kcal/mol. The geometries are gas-phase ones of this package; those in
-B3LYP/6-31G* and the tolerance of 0.3 kcal/mol were chosen before the comparison. M does not state the level of its geometries. The bromoalkanes are in the form with the anti chain; the "bromotoluene" listed beside p-bromotoluene is taken as benzyl bromide.
+B3LYP/6-31G* and the tolerance of 0.3 kcal/mol were chosen before the comparison. M does not state the level of its geometries.
+The bromoalkanes are in the form with the anti chain.
 The columns for the geometries in HF/6-31G* were computed after the result with the others was known.
 
 | Solute | Solvent | M | `½ q·V` and distortion | `G_CDS` | Sum | Sum − M | Sum − M, HF geometry |
@@ -121,6 +122,10 @@ The mean signed errors of small classes in water against those of M (Table S1 of
 | hydrazines (3) | −0.76 | −0.82 | −0.63 | 0.06 | −0.12 | 0.02 |
 | nitriles (4) | −0.25 | −0.36 | −0.11 | 0.95 | 0.87 | 1.05 |
 | H2, NH3, H2O, (H2O)2 | −1.38 | **−2.09** | **−1.82** | −0.58 | **−1.26** | **−1.10** |
+
+The "bromotoluene" of part I, Table S1 (−2.37 kcal/mol, listed beside p-bromotoluene, −1.39) is benzyl bromide. The manual of the Minnesota Solvation
+Database, version 2009 (`comp.chem.umn.edu/mnsol/MNSol-v2009_Manual.pdf`), counts benzyl bromide and benzyl chloride among the 274 neutral solutes in
+water. The 274 rows for water of that table name neither, but hold a "bromotoluene" and a "chlorotoluene" beside p-bromotoluene and o-chlorotoluene.
 
 The last class misses. Its errors here are −0.58, −0.03, −3.32 and −4.42 kcal/mol in HF. Two observations, neither a proof: without the dimer the
 three sum to −3.93, and the printed mean then leaves −1.59 for the dimer; and M adds 2.38 kcal/mol to the reference values of water clusters
@@ -180,7 +185,7 @@ Linux timing host locked at 2000 MHz, `bench/oracle_gate.jl measure --kernels
 scf_pcm,pcm_setup,pcm_first,pcm_iter,g_pcm,sasa,cds_gradient`
 (`bench/results/oracle_gate_scf_measure_2026-12-22_solvation.json`, raw samples included): QuantumEngine's median
 over 3 rounds of 10 calls in one warm process against the cached oracle cell, the faster of its two builds.
-Speed-up is oracle / QuantumEngine; the oracle's `pcm_first` and `g_pcm` of benzene are one sample each. Hard cavity, 110 points per sphere, HF/6-31G; `sasa` and `cds_gradient` run on
+Speed-up is oracle / QuantumEngine; the oracle's `pcm_first` and `g_pcm` of benzene and its `hessian_total` are one sample each. Hard cavity, 110 points per sphere, HF/6-31G; `sasa` and `cds_gradient` run on
 one thread.
 
 | Kernel | Case | Oracle, 1 thread | QuantumEngine | Speed-up | Oracle, 4 threads | QuantumEngine | Speed-up |
@@ -214,7 +219,7 @@ at 1 and 4 threads.
 
 ## Memory
 
-What a solvated run holds beside the gas-phase one, 6-31G, 110 points per sphere:
+What a solvated run holds beside the gas-phase one, 6-31G, 110 points per sphere (`bench/solvation_memory.jl`):
 
 | Molecule | Cavity | Points | Charges and factorization | Integrals in memory | Workspace with the integrals in blocks |
 |---|---|---|---|---|---|
@@ -225,6 +230,9 @@ What a solvated run holds beside the gas-phase one, 6-31G, 110 points per sphere
 
 The factorization grows with the square of the points, the integrals with the points times the packed density. The integrals are
 kept when they fit the memory limit of the run and are computed in blocks when they do not. The surface term of SMD holds 0.4 MB for benzene and 3.1 MB for C32H66.
+
+The peak resident memory of the whole process on `scf_pcm` of water, in the timing files, is 1.43 and 1.87 GB at 1 and 4 threads, against 15 MB for the
+oracle at both. The arrays of the table are a small part of it.
 
 ## The oracle's solvation code
 

@@ -84,7 +84,7 @@ end
     # Class (c) pins, measured: an oracle density converged to 1e-10 in the energy moves the gradient at first order.
     # The largest differences are 2.4e-7 (water) and 1.3e-6 (OH) in the total, 1.3e-8 and 1.6e-7 in the solvation part.
     refs = TOML.parsefile(joinpath(pkgdir(QuantumEngine), "test", "oracle", "references.toml"))["gradient"]
-    for (case, ref, pin) in (("water_rhf_631g_pcm", RestrictedReference(), 5.0e-7), ("oh_uhf_631g_pcm", UnrestrictedReference(), 3.0e-6))
+    for (case, ref, pin, pin_solvent) in (("water_rhf_631g_pcm", RestrictedReference(), 5.0e-7, 1.0e-7), ("oh_uhf_631g_pcm", UnrestrictedReference(), 3.0e-6, 1.0e-6))
         t = refs[case]
         atoms = [Atom(String(f[1]), parse.(Float64, f[2:4]) .* ANGSTROM_TO_BOHR) for f in split.(split(strip(t["geometry"]), '\n'))]
         mol = Molecule(atoms; charge = t["charge"], multiplicity = t["multiplicity"])
@@ -100,6 +100,6 @@ end
         total, solvent = maximum(abs, vec(g.total) - t["gradient"]), maximum(abs, vec(g.components.solvation) - t["solvation_gradient"])
         println("solvation oracle: gradient $case: total $total, solvation $solvent, energy $(scf.energy - t["energy"])")
         @test total <= pin
-        @test solvent <= pin
+        @test solvent <= pin_solvent
     end
 end

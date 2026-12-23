@@ -20,8 +20,8 @@ _irc_direction(d::Input.IRCDirection) = d === Input.Forward ? :forward : d === I
 The transition-state search ([`saddle_point`](@ref QuantumEngine.Geometry.saddle_point)) of the input file `path`,
 whose run mode is `ts`: from the input's geometry, with its method, basis set and SCF settings and subject to its
 `freeze_atom`, `freeze_bond`, `freeze_angle` and `freeze_dihedral` constraints. With `hessian = :exact` the search
-starts from the exact SCF Hessian ([`hessian`](@ref)) of the start geometry; a method without one (a double hybrid, MP2, density
-fitting in a solvent) throws before any SCF. With `hessian = :model` it starts from the
+starts from the exact SCF Hessian ([`hessian`](@ref)) of the start geometry; a method without one (a double hybrid, MP2)
+throws before any SCF. With `hessian = :model` it starts from the
 simplified Lindh model, for every method that has a gradient. `options = nothing` stands for the default
 [`OptimizationOptions`](@ref QuantumEngine.Geometry.OptimizationOptions) with the input's `max_iterations` as `max_steps`,
 as in the oracle. The SCF of each step starts from the density of the previous one; for an open-shell molecule its

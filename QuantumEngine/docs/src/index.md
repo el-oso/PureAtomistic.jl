@@ -57,7 +57,7 @@ The work proceeds in steps, in this order.
 | 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | done |
 | 10 TDDFT and spectroscopy | excited states, spectra, Raman | planned |
 | 10b double-hybrid gradient | the gradient of double-hybrid functionals | in progress |
-| 11 solvation | implicit solvent models | planned |
+| 11 solvation | implicit solvent models | in progress |
 | 12 dynamics | molecular dynamics | in progress |
 | 13 analysis | wavefunction and density analysis | done |
 | 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | done |

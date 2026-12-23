@@ -245,7 +245,7 @@ Task 6: complete (2026-12-22; 3afdd0e9c). `sasa` water 1.29, benzene 1.80; `cds_
 - [ ] **Step 2: Failing tests:** the paper's own published numbers for at least three solutes in water and one in a nonaqueous solvent, at a level of theory QE has (HF/6-31G* or B3LYP/6-31G*), chosen when the paper is open and written into the test with their table; if the paper lists no per-solute values, that is Stop 6; the gradient (surface tensions included, by PureTaylor over the pair distances) against finite differences; ~~an element without parameters throws and names it~~ (ruling of 2026-12-23: the paper defines every element, Bondi's radius or 2.0 Å where Bondi lists none, p. 6384, and the surface tension 0 for every element but H, C, N, O, F, Si, S, Cl and Br, part III p. S3; a run from an input file names in one warning the elements that have the 2.0 Å).
 - [ ] **Step 3:** Implement; electrostatics by C-PCM on the SMD radii without scaling (the abstract of S4 allows a conductor-like algorithm; the difference to IEF-PCM is a documented limitation, largest in solvents of low ε, S1 Table V). Remove the `smd` refusal; the report in the oracle's layout (`runners/context.rs:31-45`). StrictModeTest; review; push `Add the SMD solvation model`.
 
-Amendments (2026-12-23). `smd_surface_term` returns an `SMDSurface`, which holds the energy, the tensions and the areas, and `smd_surface_gradient!` and `smd_surface_hessian!` differentiate it. Published numbers: M prints no single solutes; for the classes of one member the reference value (supporting information, part I) plus the mean signed error (part II) is the computed value of that solute. Tolerance 0.3 kcal/mol, geometries B3LYP/6-31G*, fixed before the run. Four of five solutes pass, dimethyl sulfoxide with the refractive index of the 1999 database; 3-bromopropene misses by 0.07, and so does the class H2, NH3, H2O, (H2O)2 (docs/src/solvation.md). Whether the task closes with these misses recorded is open.
+Amendments (2026-12-23). `smd_surface_term` returns an `SMDSurface`, which holds the energy, the tensions and the areas, and `smd_surface_gradient!` and `smd_surface_hessian!` differentiate it. Published numbers: M prints no single solutes; for the classes of one member the reference value (supporting information, part I) plus the mean signed error (part II) is the computed value of that solute. Tolerance 0.3 kcal/mol, geometries B3LYP/6-31G*, fixed before the run. Four of five solutes pass, dimethyl sulfoxide with the refractive index of the 1999 database; 3-bromopropene misses by 0.07, and so does the class H2, NH3, H2O, (H2O)2 (docs/src/solvation.md). The classes of several members, same tolerance: bromoalkanes, bromoarenes, hydrazines and nitriles pass in HF and B3LYP. Whether the task closes with these misses recorded is open (the user's decision).
 
 ### Task 8: Hessian and frequencies in solvent
 
@@ -277,15 +277,15 @@ Amendments (2026-12-23). `smd_surface_term` returns an `SMDSurface`, which holds
 6. *Files.* `src/integrals/potential_derivatives.jl` (the three contractions), `src/solvation/hessian.jl` (items 1 and 2), two methods in `src/scf/response.jl` and one in `src/vibrations/scf.jl` in place of the refusal.
 7. *Change of scope.* `surface_area_hessian!` moves to Task 7: only the SMD surface term uses it.
 
-- [ ] **Step 1: Failing tests** (H2 and water, STO-3G, both cavities; the hard one with its point set asserted constant over the displacements):
+- [x] **Step 1: Failing tests** (H2 and water, STO-3G, both cavities; the hard one with its point set asserted constant over the displacements):
   - `"solvation hessian: response operator"`: `G[D]` equals the change of the solvent Fock matrix from `P` to `P + D`, exact to rounding, since the term is linear.
   - `"solvation hessian: fock derivative"` and `"solvation hessian: fixed density"`: each against finite differences at a frozen density matrix, within the Richardson bound.
   - `"solvation hessian: total"`: against `FDHessian.fd_reference` of the solvated gradient, within its bound; symmetric; `"solvation hessian: uhf"` (OH), `"solvation hessian: ks"` (water LDA, grid level 1, `:checks`).
   - `"solvation hessian: gas limit"`: `ε → 1` (`f` = 1e-12) gives the gas-phase Hessian to 1e-10; `model = :none` gives it `==`.
   - `"solvation freq: input"`: the `freq` path prints step 08's tables; an SMD input adds `surface_area_hessian!` with the derivatives of the surface tensions, or throws until Task 7 lands. `"solvation hessian: surface areas"`: `surface_area_hessian!` against finite differences of `surface_area_gradient!`.
-- [ ] **Step 2:** Implement. The factor of `A` is reused; the right-hand sides of all coordinates are solved in one block. In-core integrals serve the response operator as two matrix products per block.
-- [ ] **Step 3:** A/B of base against head on step 08's `hessian_total` cells (gas phase not slower). StrictModeTest, mutations (each term of `G^{xy}` dropped once); the solvated `hessian_total` arm; review; push `Add vibrational frequencies in solvent`.
-- [ ] **Step 4: Density fitting in a solvent** (added 2026-12-22, coordinator): `hessian` refuses `RIJ`, `RIJK` and `RIK` in a solvent. The solvent term of the Hessian does not depend on the J/K path: check whether opening it is only a test and the wiring, against `FDHessian.fd_reference` of the solvated fitted gradient. This step is not complete before it works or the user drops it.
+- [x] **Step 2:** Implement. The factor of `A` is reused; the right-hand sides of all coordinates are solved in one block. In-core integrals serve the response operator as two matrix products per block.
+- [x] **Step 3:** A/B of base against head on step 08's `hessian_total` cells (gas phase not slower). StrictModeTest, mutations (each term of `G^{xy}` dropped once); the solvated `hessian_total` arm; review; push `Add vibrational frequencies in solvent`.
+- [x] **Step 4: Density fitting in a solvent** (added 2026-12-22, coordinator): `hessian` refuses `RIJ`, `RIJK` and `RIK` in a solvent. The solvent term of the Hessian does not depend on the J/K path: check whether opening it is only a test and the wiring, against `FDHessian.fd_reference` of the solvated fitted gradient. This step is not complete before it works or the user drops it.
 
 Step 4 done (2026-12-23): only the refusal stood in the way; RIJ, RIJK and RIK agree with central differences of the solvated gradient (item "scf hessian: fitted in a solvent fd").
 
@@ -293,13 +293,22 @@ Task 8: complete (2026-12-23). Solvated `hessian_total` of water: 846 and 300 at
 
 ### Task 9: Oracle parity and speed table
 
-- [ ] **Step 1:** `test/solvation_oracle_tests.jl`: energies of the five single-point captures (`hf.energy`, `uhf.energy`, the DFT row; the SMD capture with the oracle's radii passed as a vector and its surface term subtracted, since its total is a listed defect) and the two gradients (`solvation` component, tolerance measured once, at most the gas-phase gradient rows); the solvated frequencies within 1 cm⁻¹ (`frequency.cm1`).
-- [ ] **Step 2:** Time every cell of O11 through `xcjob submit --timing`; every cell above 1 (D10). `hessian_total` with PCM: QE's arm includes its own SCF and gradient, the oracle's starts from the reference SCF, as in step 08. Memory rows; bytes at benzene and at 100 atoms (`A` at 4000 points is 128 MB; in-core integrals per amendment 6).
-- [ ] **Step 3:** Commit `Add the solvation speed gate results`.
+- [x] **Step 1:** `test/solvation_oracle_tests.jl`: energies of the five single-point captures (`hf.energy`, `uhf.energy`, the DFT row; the SMD capture with the oracle's radii passed as a vector and its surface term subtracted, since its total is a listed defect) and the two gradients (`solvation` component, tolerance measured once, at most the gas-phase gradient rows); the solvated frequencies within 1 cm⁻¹ (`frequency.cm1`).
+- [x] **Step 2:** Time every cell of O11 through `xcjob submit --timing`; every cell above 1 (D10). `hessian_total` with PCM: QE's arm includes its own SCF and gradient, the oracle's starts from the reference SCF, as in step 08. Memory rows; bytes at benzene and at 100 atoms (`A` at 4000 points is 128 MB; in-core integrals per amendment 6).
+- [x] **Step 3:** Commit `Add the solvation speed gate results`.
+
+Task 9: complete (2026-12-23, CI run 51229493339 at `af37a169c`, which contains the last source commit, `3bcc7a826`). Every cell is above 1; the smallest are `sasa` and `cds_gradient` of water, 1.30 and 1.31.
+
+Amendments (2026-12-23, found by the review of the step):
+
+- Rounds: the cells have 3 rounds of 10 calls in one warm process, the fixed setting of `oracle_gate.jl`, and not the 7 rounds of the global constraints.
+- Memory: `scf_pcm` of water peaks at 1.43 and 1.87 GB (1 and 4 threads) against 15 MB for the oracle, the whole process in both. There is no benzene `scf_pcm` row (the oracle's gas-phase SCF alone takes 438 s), so the memory stop on a benzene row was not tested.
+- Descriptors: `Solvation` takes the solvent as `Input.Solvent`, not as plain numbers.
+- Gas-phase A/B of Task 8, Step 3: `hessian_total` of `water_min` took 21.6 ms before and 21.9 ms after at 1 thread, and 18.2 and 16.5 ms at 4 threads, in separate runs.
 
 ### Task 10: Step completion gate
 
-- [ ] One full per-push suite; CI, Documentation and runic green on `main`; mutation entries once (not blocking); one review against spec 11 and this plan; commit `Complete QuantumEngine step 11`; report parity residuals, speed table, amendments, shared files changed. If Task 7 still waits for the paper, the step stays open with that task named.
+- [ ] One full per-push suite; CI, Documentation and runic green on `main`; mutation entries once (not blocking; run 2026-12-23, all 31 killed); one review against spec 11 and this plan; commit `Complete QuantumEngine step 11`; report parity residuals, speed table, amendments, shared files changed. If Task 7 still waits for the paper, the step stays open with that task named.
 
 ## Questions for the user
 

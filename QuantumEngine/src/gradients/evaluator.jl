@@ -224,7 +224,7 @@ line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extende
 `PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
 
 The method is Hartree–Fock, MP2 (Hartree–Fock plus the density-fitted correlation energy, with the default frozen core) or a restricted or unrestricted Kohn–Sham
-functional of the LDA, GGA, hybrid or meta-GGA family, on the grid of the input's `grid_level`, in the C-PCM solvent of the input when it asks for one (not for MP2) and with its D3(BJ) dispersion; the
+functional of the LDA, GGA, hybrid or meta-GGA family, on the grid of the input's `grid_level`, in the solvent of the input (C-PCM or SMD) when it asks for one (not for MP2) and with its D3(BJ) dispersion; the
 reference is that of `scf_from_input`. A
 Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the functional's registry word, and
 its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
