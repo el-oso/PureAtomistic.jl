@@ -85,6 +85,50 @@ transcription of the printed tables (`test/data/smd_parameters.txt`).
 *What the energy is.* The free energy of solvation is the energy of the SMD run minus that of the gas-phase run at the same geometry, for a
 concentration of 1 mol/L in both phases; from 1 atm in the gas phase add 1.89 kcal/mol (M p. 6381).
 
+### Comparison with published free energies
+
+M prints no table of single solutes, but part II of its supporting information gives the mean signed error of each class of solutes
+(Tables S1 and S2), and five classes have one member. For these the reference value of part I (Table S1) plus the signed error is the free
+energy M computed. The table compares them with this package in HF/6-31G*, in kcal/mol. The geometries are gas-phase ones of this package; those in
+B3LYP/6-31G* and the tolerance of 0.3 kcal/mol were chosen before the comparison. M does not state the level of its geometries. The bromoalkanes are in the form with the anti chain.
+The columns for the geometries in HF/6-31G* were computed after the result with the others was known.
+
+| Solute | Solvent | M | `½ q·V` and distortion | `G_CDS` | Sum | Sum − M | Sum − M, HF geometry |
+|---|---|---|---|---|---|---|---|
+| fluorobenzene | water | −1.24 | −4.79 | 3.41 | −1.38 | −0.14 | 0.05 |
+| thiophene | water | −1.64 | −4.56 | 2.83 | −1.72 | −0.08 | 0.02 |
+| tetramethylsilane | water | 3.79 | −1.69 | 5.54 | 3.85 | 0.06 | 0.12 |
+| 3-bromopropene | water | −1.83 | −4.39 | 2.19 | −2.20 | **−0.37** | −0.09 |
+| dimethyl sulfoxide, n = 1.4783 | dimethyl sulfoxide | −8.55 | −8.74 | −0.14 | −8.88 | **−0.33** | −0.09 |
+| dimethyl sulfoxide, n = 1.4170 | dimethyl sulfoxide | −8.55 | −8.74 | −0.03 | −8.78 | −0.23 | |
+
+In bold are the values that miss the tolerance. Four of the five agree within it, dimethyl sulfoxide with the refractive index the database had
+before 2021. The Minnesota Solvent Descriptor Database gave n = 1.4170 in its version of July 9, 1999 (copies archived in 2000 and 2001) and gives
+1.4783 since May 22, 2021, a correction its title page announces "for DMSO only". That M used 1.4170 is inferred from these versions;
+it is not printed in M. The solvent table of this package has the current value. The rows of its other solvents are the same in both versions.
+3-bromopropene misses by 0.07 kcal/mol. It is in its gauche form, the lowest; the cis form, 2.1 kcal/mol higher in B3LYP/6-31G*, gives −1.67.
+
+The mean signed errors of small classes in water against those of M (Table S1 of part II), same tolerance:
+
+| Class (members) | HF: M | here | here, HF geometry | B3LYP: M | here | here, HF geometry |
+|---|---|---|---|---|---|---|
+| fluoroarenes (1) | −0.46 | −0.60 | −0.41 | 0.67 | 0.57 | 0.70 |
+| sulfur heterocycles (1) | −0.22 | −0.30 | −0.20 | 0.66 | 0.60 | 0.66 |
+| silicon compounds (1) | 0.75 | 0.81 | 0.87 | 1.04 | 1.04 | 1.09 |
+| bromoalkenes (1) | −0.97 | **−1.34** | −1.06 | −0.26 | **−0.64** | −0.44 |
+| bromoalkanes (9) | −0.66 | −0.92 | | −0.23 | −0.52 | |
+| hydrazines (3) | −0.76 | −0.82 | −0.63 | 0.06 | −0.12 | 0.02 |
+| nitriles (4) | −0.25 | −0.36 | −0.11 | 0.95 | 0.87 | 1.05 |
+| H2, NH3, H2O, (H2O)2 | −1.38 | **−2.09** | **−1.82** | −0.58 | **−1.26** | **−1.10** |
+
+The last class misses. Its errors here are −0.58, −0.03, −3.32 and −4.42 kcal/mol in HF. Two observations, neither a proof: without the dimer the
+three sum to −3.93, and the printed mean then leaves −1.59 for the dimer; and M adds 2.38 kcal/mol to the reference values of water clusters
+(eq 15 and the text below it), without which the dimer's error here would be −2.04 and the class mean −1.49 (B3LYP: −0.66).
+
+The cavity grid is not the cause of a difference: from 110 to 590 points per sphere, hard or smooth, the electrostatic part of the five solutes changes
+by at most 0.1 kcal/mol. The item "smd: published free energies" holds the four solutes that agree. No published value tests the C-PCM of
+this package in a solvent of low permittivity, where M finds its difference to IEF-PCM largest.
+
 ## Correlation energies
 
 An MP2 or double-hybrid energy in a solvent follows the PTE scheme ("perturbation theory on the energy only"): the
@@ -149,22 +193,23 @@ one thread.
 | | benzene | 4.12 ms | 0.421 ms | 9.8 | 4.16 ms | 0.203 ms | 21 |
 | `g_pcm`, gradient | water | 1.498 s | 7.76 ms | 193 | 376 ms | 3.04 ms | 124 |
 | | benzene | 128.5 s | 358 ms | 359 | 32.8 s | 106 ms | 311 |
-| `sasa`, exposed areas | water | 1.60 µs | 1.25 µs | 1.29 | | | |
-| | benzene | 12.1 µs | 6.73 µs | 1.80 | | | |
-| `cds_gradient`, area gradient | water | 31.0 µs | 24.9 µs | 1.24 | | | |
-| | benzene | 912 µs | 189 µs | 4.8 | | | |
+| `sasa`, exposed areas | water | 1.60 µs | 1.24 µs | 1.30 | | | |
+| | benzene | 12.1 µs | 6.92 µs | 1.75 | | | |
+| `cds_gradient`, area gradient | water | 31.0 µs | 23.7 µs | 1.31 | | | |
+| | benzene | 912 µs | 182 µs | 5.0 | | | |
 | `hessian_total`, SCF, gradient and Hessian | water, STO-3G | 31.95 s | 37.8 ms | 846 | 8.22 s | 27.4 ms | 300 |
 
-The `hessian_total` cell is in `bench/results/oracle_gate_scf_measure_2026-12-23_solvated_hessian.json`. The oracle's time starts from a
+The `sasa` and `cds_gradient` cells are in `bench/results/oracle_gate_scf_measure_2026-12-23_smd_areas.json`, and the `hessian_total` cell
+is in `bench/results/oracle_gate_scf_measure_2026-12-23_solvated_hessian.json`. The oracle's `hessian_total` starts from a
 converged SCF and is that of central differences of solvated gradients; QuantumEngine's holds its own SCF.
 
 The two `cds_gradient` arms do not compute the same number: the oracle differentiates the hard areas numerically and
 gets 0 ("Known oracle defects" in [Parity with the oracle](parity.md)), QuantumEngine differentiates the smooth areas
 analytically.
 
-`pcm_first`, `pcm_iter`, `g_pcm`, `sasa` and `cds_gradient` of the code that computes the integrals of several densities in
+`pcm_first`, `pcm_iter` and `g_pcm` of the code that computes the integrals of several densities in
 one pass are in `bench/results/oracle_gate_scf_measure_2026-12-22_solvation_stacks.json`: `g_pcm` of benzene takes 356 and 103 ms
-at 1 and 4 threads, and the smallest speed-up of the five is 1.16, `sasa` of water.
+at 1 and 4 threads.
 
 ## Memory
 
