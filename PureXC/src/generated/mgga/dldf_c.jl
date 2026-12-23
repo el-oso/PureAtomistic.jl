@@ -1,0 +1,97 @@
+# Written by gen/convert.jl from math/mgga/dldf_c.toml. Not to be edited: change the math file or its hints and
+# run the converter.
+
+_math_file(::Val{:dldf_c}) = Val(:dldf_c)
+_math_external(::Val{:dldf_c}) = ()
+_math_defaults(::Val{:dldf_c}, ::Type{Float64}) = (; gamma_os = 0.0031, gamma_ss = 0.06, y_cut = 1.0e-10, copp = (1.0, 5.9515308, -11.1602877), css = (1.0, -2.5960897, 2.2233793))
+_math_defaults(::Val{:dldf_c}, ::Type{Float32}) = (; gamma_os = 0.0031f0, gamma_ss = 0.06f0, y_cut = 1.0f-10, copp = (1.0f0, 5.951531f0, -11.160288f0), css = (1.0f0, -2.5960896f0, 2.2233794f0))
+_math_defaults(::Val{:dldf_c}, ::Type{BigFloat}) = (; gamma_os = big"0.0031", gamma_ss = big"0.06", y_cut = big"1e-10", copp = (big"1.00000", big"5.9515308", big"-11.1602877"), css = (big"1.00000", big"-2.5960897", big"2.2233793"))
+_math_constants(::Val{:dldf_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 1.5874010519681996)
+_math_constants(::Val{:dldf_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 1.587401f0)
+_math_constants(::Val{:dldf_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
+
+@inline function _math_construct(::Val{:dldf_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+    (; y_cut) = _q
+    _q1 = (-4) * (1 / y_cut)^2
+    return MathMGGA{:dldf_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T), _math_tau_default(_T))
+end
+
+@inline function _math_channel(_f::MathMGGA{:dldf_c}, _s::MathChannel)
+    _c = _f.components
+    _R = _math_type(_s.n)
+    (; _r1_8) = _math_constants(Val(:dldf_c), _R)
+    (; _q1, css, gamma_ss) = _f.params
+    n_s = _s.n
+    sigma_s = _s.sigma
+    tau_s = _s.tau
+    _v2 = _math_through(@inline((_u1) -> (_component_same(_c.lda_c_pw_mod, _u1), _math_rpow(_u1, Val(-8), Val(3)), _math_rpow(_u1, Val(-5), Val(3)))), n_s)
+    _v3 = _v2[1]
+    _v4 = _v2[2]
+    _v5 = _v2[3]
+    _v7 = _math_through(
+        @inline(
+            function (_u6)
+                local _wss_s_ = _u6 / (1 + gamma_ss * _u6)
+                local wss_s = gamma_ss * _wss_s_
+                return _math_poly(wss_s, css)
+            end
+        ), sigma_s * _v4
+    )
+    _v9 = _math_through(@inline((_u8) -> _math_expm1(_q1 * _u8^2)), tau_s * _v5)
+    _hole_s_ = (1 - _r1_8 * (sigma_s / n_s / tau_s)) * _v9
+    _Epar_s_ = (_component_channel_of(_s, _v3) * _v7) * _hole_s_
+    Epar_s = -_Epar_s_
+    return (; energy = nothing, Epar = Epar_s, _same_lda_c_pw_mod = _v3)
+end
+
+@inline function _math_total(_f::MathMGGA{:dldf_c}, _p::MathPoint, _a, _b)
+    _c = _f.components
+    (; copp, gamma_os) = _f.params
+    Epar_a = _a.Epar
+    Epar_b = _b.Epar
+    _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
+    _same_lda_c_pw_mod_b = _b._same_lda_c_pw_mod
+    n_a = _p.a.n
+    n_b = _p.b.n
+    sigma_a = _p.a.sigma
+    sigma_b = _p.b.sigma
+    x2 = sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))
+    _v2 = _math_through(
+        @inline(
+            function (_u1)
+                local _wos_ = _u1 / (1 + gamma_os * _u1)
+                local wos = gamma_os * _wos_
+                return _math_poly(wos, copp)
+            end
+        ), x2
+    )
+    Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_b) * _v2
+    return Epar_a + Epar_b + Eopp
+end
+
+@inline function _math_total(_f::MathMGGA{:dldf_c}, _p::_MathRestricted, _a, _b)
+    _c = _f.components
+    _R = _math_type(_p.n)
+    (; _c1) = _math_constants(Val(:dldf_c), _R)
+    (; copp, gamma_os) = _f.params
+    Epar_a = _a.Epar
+    _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
+    n = _p.n
+    sigma = _p.sigma
+    _v3 = _math_through(
+        @inline(
+            function (_u1)
+                local _v2 = _c1 * _u1
+                local x2 = _v2 + _v2
+                local _wos_ = x2 / (1 + gamma_os * x2)
+                local wos = gamma_os * _wos_
+                return _math_poly(wos, copp)
+            end
+        ), sigma * _math_rpow(n, Val(-8), Val(3))
+    )
+    Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) * _v3
+    return Epar_a + Epar_a + Eopp
+end
+
+_math_shape(::MathMGGA{:dldf_c}) = _ChannelsAndTotal()
+kind(::MathMGGA{:dldf_c}) = :correlation

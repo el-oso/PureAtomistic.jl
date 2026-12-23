@@ -1,0 +1,74 @@
+# Written by gen/convert.jl from math/gga/op_b88_c.toml. Not to be edited: change the math file or its hints and
+# run the converter.
+
+_math_file(::Val{:op_b88_c}) = Val(:op_b88_c)
+_math_external(::Val{:op_b88_c}) = ()
+_math_defaults(::Val{:op_b88_c}, ::Type{Float64}) = (; a1 = 1.5214, a2 = 0.5764, b1 = 1.1284, b2 = 0.3183, qab = 2.367)
+_math_defaults(::Val{:op_b88_c}, ::Type{Float32}) = (; a1 = 1.5214f0, a2 = 0.5764f0, b1 = 1.1284f0, b2 = 0.3183f0, qab = 2.367f0)
+_math_defaults(::Val{:op_b88_c}, ::Type{BigFloat}) = (; a1 = big"1.5214", a2 = big"0.5764", b1 = big"1.1284", b2 = big"0.3183", qab = big"2.3670")
+_math_constants(::Val{:op_b88_c}, ::Type{Float64}) = (; _c1 = 0.016455307846020558, _c2 = 0.5373306513388232, _rm1_4 = -0.25)
+_math_constants(::Val{:op_b88_c}, ::Type{Float32}) = (; _c1 = 0.016455308f0, _c2 = 0.5373306f0, _rm1_4 = -0.25f0)
+_math_constants(::Val{:op_b88_c}, ::Type{BigFloat}) = (; _c1 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c2 = big"5.373306513388232135723222822130949796482046907746205185640973584596503216857129e-01", _rm1_4 = big"-2.5e-01")
+
+@inline function _math_construct(::Val{:op_b88_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+    (; a1, b1, b2, qab) = _q
+    _q4 = a1 * qab
+    _q1 = qab^4
+    _q2 = b1 * qab^3
+    _q3 = b2 * qab^2
+    return MathGGA{:op_b88_c, _T, _P}((; _q..., _q4, _q1, _q2, _q3), (; b88_x = _math_build(Val(:b88_x), _P, _P)), _math_thresholds(_T))
+end
+
+@inline function _math_channel(_f::MathGGA{:op_b88_c}, _s::MathChannel)
+    _c = _f.components
+    _R = _math_type(_s.n)
+    (; _c1, _c2) = _math_constants(Val(:op_b88_c), _R)
+    n_s = _s.n
+    sigma_s = _s.sigma
+    _v2 = _math_through(@inline((_u1) -> _component_value(_c.b88_x, _c1 * _u1)), sigma_s * _math_rpow(n_s, Val(-8), Val(3)))
+    _inv_s_ = n_s / (_math_rpow(n_s, Val(4), Val(3)) * _v2)
+    inv_s = _c2 * _inv_s_
+    return (; energy = nothing, inv = inv_s)
+end
+
+@inline function _math_total(_f::MathGGA{:op_b88_c}, _p::MathPoint, _a, _b)
+    (; _q1, _q2, _q3, _q4, a2) = _f.params
+    inv_a = _a.inv
+    inv_b = _b.inv
+    n_a = _p.a.n
+    n_b = _p.b.n
+    _v2 = _math_through(
+        @inline(
+            function (_u1)
+                local _bab_ = inv(_u1)
+                return (_bab_, _q1 * inv(_u1^4) + _q2 * inv(_u1^3) + _q3 * inv(_u1^2))
+            end
+        ), inv_a + inv_b
+    )
+    _bab_ = _v2[1]
+    _v3 = _v2[2]
+    return -(n_a * n_b) * (a2 + _q4 * _bab_) / _v3
+end
+
+@inline function _math_total(_f::MathGGA{:op_b88_c}, _p::_MathRestricted, _a, _b)
+    _R = _math_type(_p.n)
+    (; _rm1_4) = _math_constants(Val(:op_b88_c), _R)
+    (; _q1, _q2, _q3, _q4, a2) = _f.params
+    inv_a = _a.inv
+    n = _p.n
+    _v3 = _math_through(
+        @inline(
+            function (_u1)
+                local _v2 = _u1 + _u1
+                local _bab_ = inv(_v2)
+                return (_bab_, _q1 * inv(_v2^4) + _q2 * inv(_v2^3) + _q3 * inv(_v2^2))
+            end
+        ), inv_a
+    )
+    _bab_ = _v3[1]
+    _v4 = _v3[2]
+    return _rm1_4 * (n^2 * (a2 + _q4 * _bab_) / _v4)
+end
+
+_math_shape(::MathGGA{:op_b88_c}) = _ChannelsAndTotal()
+kind(::MathGGA{:op_b88_c}) = :correlation

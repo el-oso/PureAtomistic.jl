@@ -29,13 +29,14 @@ end
 # is slow; it runs only when PUREXC_JULIAC_BUILD=1. Items tagged :checks
 # (the StrictMode, TrimCheck, allocation, Aqua and other gate checks) run only with PUREXC_CHECKS=1,
 # and items tagged :sweep (the BigFloat comparisons at order 4) only with PUREXC_SWEEP=1; CI sets
-# both. PUREXC_TEST_FILES, a comma-separated list of test file names, runs only the
+# both. Items tagged :generated check the converter of the math files and the generated functionals; PUREXC_GENERATED=1 runs only
+# them, and nothing else runs them. PUREXC_TEST_FILES, a comma-separated list of test file names, runs only the
 # items of those files, and PUREXC_TEST_ITEMS, a newline-separated list of item names, only the
 # items of those names (the mutation runner sets both).
 #
 # The per-push suite runs only the items listed in test/enabled.toml. An item runs regardless of the
 # list when PUREXC_TEST_ITEMS names it, and every item runs (subject to the tags above) with
-# PUREXC_EXHAUSTIVE=1 or PUREXC_ALL_TESTS=1. A listed name that no test item has, or such a name
+# PUREXC_EXHAUSTIVE=1, PUREXC_GENERATED=1 or PUREXC_ALL_TESTS=1. A listed name that no test item has, or such a name
 # in PUREXC_TEST_ITEMS, fails the run.
 #
 # With PUREXC_SWEEP=1 the :sweep items run first, in a second Julia process with this process's
@@ -47,9 +48,10 @@ end
 # The items that start Julia processes of their own run next, before the other items, so that those
 # processes run while this process holds only what it has loaded so far: the items of
 # strict_tests.jl (test/strict/check.jl), the TrimCheck item (its `@validate` runs in a Distributed
-# worker), "Aqua" (its stale-deps and persistent-task checks load PureXC in new processes) and "core
+# worker), "Aqua" and "Aqua: persistent tasks" (they load PureXC in new processes) and "core
 # closure is binary-free".
 const EXHAUSTIVE = get(ENV, "PUREXC_EXHAUSTIVE", "") == "1"
+const GENERATED = get(ENV, "PUREXC_GENERATED", "") == "1"
 const JULIAC = get(ENV, "PUREXC_JULIAC_BUILD", "") == "1"
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
 const SWEEP = get(ENV, "PUREXC_SWEEP", "") == "1"
@@ -69,9 +71,10 @@ const SLOW_UNDER_COVERAGE = ("vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_te
 function selected(ti)
     f = basename(ti.filename)
     push!(ALL_ITEM_NAMES, ti.name)
-    isempty(ITEMS) && !ALL_TESTS && !EXHAUSTIVE && !(ti.name in ENABLED) && return false
+    isempty(ITEMS) && !ALL_TESTS && !EXHAUSTIVE && !GENERATED && !(ti.name in ENABLED) && return false
     slow = f in SLOW_UNDER_COVERAGE
     slow && COVERAGE && return false
+    (:generated in ti.tags) == GENERATED || return false
     (:exhaustive in ti.tags) == EXHAUSTIVE || (slow && EXHAUSTIVE && !isempty(FILES)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:checks in ti.tags) && !CHECKS && return false
@@ -89,7 +92,7 @@ else
     true
 end
 
-run_early(ti) = basename(ti.filename) in ("strict_tests.jl", "trim_tests.jl") || ti.name in ("Aqua", "core closure is binary-free")
+run_early(ti) = basename(ti.filename) in ("strict_tests.jl", "trim_tests.jl") || ti.name in ("Aqua", "Aqua: persistent tasks", "core closure is binary-free")
 
 early_passed = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = named(ti -> selected(ti) && run_early(ti)), testset = item_testset)
@@ -115,7 +118,7 @@ isempty(unknown_items) || error("PUREXC_TEST_ITEMS names no test item: ", join(u
 # A process that only selects the :sweep items (PUREXC_SWEEP=1 or only) may legitimately select none here.
 SWEEP || SWEEP_ONLY || !isempty(ITEM_NAMES) || error(
     "no test item ran; the selection was ", isempty(ITEMS) ? "" : "PUREXC_TEST_ITEMS=$(join(ITEMS, "; ")) ", isempty(FILES) ? "" : "PUREXC_TEST_FILES=$(join(FILES, ",")) ",
-    ALL_TESTS ? "PUREXC_ALL_TESTS=1 " : "", EXHAUSTIVE ? "PUREXC_EXHAUSTIVE=1 " : "", "(the tags :checks, :juliac and :sweep and the enabled list also select)",
+    ALL_TESTS ? "PUREXC_ALL_TESTS=1 " : "", EXHAUSTIVE ? "PUREXC_EXHAUSTIVE=1 " : "", GENERATED ? "PUREXC_GENERATED=1 " : "", "(the tags :checks, :juliac and :sweep and the enabled list also select)",
 )
 isnothing(late_failure) || throw(late_failure)
 sweep_passed || error("the :sweep items failed; their test summary is above")

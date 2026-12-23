@@ -1,0 +1,8 @@
+[define]
+near = "min(u, 2)"
+far = "max(u, 2)"
+I_near = "integral(v, 0, near, (1 - v / near) * besselk0(v))"
+E_far = "n * (pi / 2 - integral(v, far, inf, besselk0(v))) - (1 - far * besselk1(far)) / (pi * b)"
+
+[result]
+energy_per_volume = "-1 / (pi * b) * ifelse(u < 2, n * I_near, E_far)"

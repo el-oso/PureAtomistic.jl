@@ -1,0 +1,7 @@
+[define]
+g = "h / s^2"
+F = "Fvmt + g - h"
+[limit.g]
+variable = "s"
+switch = "1//100"
+series = "alpha * s^2 - alpha^2 * s^6 / 2 + alpha^3 * s^10 / 6"

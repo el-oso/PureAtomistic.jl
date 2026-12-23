@@ -1,0 +1,12 @@
+[spin]
+rz_s = "sqrt(sH_s + nu_s^2)"
+re_s = "sqrt(eta_s + nu_s^2)"
+rl_s = "sqrt(lam_s + nu_s^2)"
+w_s = "1 / (rl_s * (rl_s + nu_s))"
+hole_s = "-(4//9) * hB * w_s - (2//9) * CF_s * w_s^2 * (2 + chi_s) - (1//9) * EG_s * w_s^3 * (8 + 9 * chi_s + 3 * chi_s^2)"
+tail_s = "hA * (sH_s / (rz_s + nu_s) + eta_s / (re_s + nu_s)) / (rz_s + re_s) + 2 * sH_s * log1p(-hD / ((rz_s + rl_s) * (nu_s + rl_s))) - 2 * eta_s * log1p((hA - hD) / ((re_s + rl_s) * (nu_s + rl_s)))"
+
+[limit.S_s]
+variable = "s_s"
+switch = "1"
+series = "-log1p(expm1(-s_s) / (1 + xi))"

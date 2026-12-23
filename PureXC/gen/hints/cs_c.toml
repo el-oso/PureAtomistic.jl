@@ -1,0 +1,2 @@
+[define]
+kin = "n_a * tau_a + n_b * tau_b - n * tau_w + (n_b * lapl_a + n_a * lapl_b) / 8"

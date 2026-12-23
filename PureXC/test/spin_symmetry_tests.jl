@@ -81,7 +81,14 @@ end
 
 @testitem "spin symmetry: GGA" setup = [SpinSymmetry] begin
     for (label, f) in ("pbe_x" => pbe_x(), "pbe_c" => pbe_c(), "b88_x" => b88_x(), "lyp_c" => lyp_c(), "p86_c" => p86_c(), "mpw91_x" => mpw91_x(), "wb97x_d" => wb97x_d())
-        SpinSymmetry.check(label, f)
+        SpinSymmetry.check(label, f, 0:2)
+    end
+end
+
+# Compiling orders 3 and 4 takes most of the time of this check.
+@testitem "spin symmetry: GGA, orders 3 and 4" tags = [:exhaustive] setup = [SpinSymmetry] begin
+    for (label, f) in ("pbe_x" => pbe_x(), "pbe_c" => pbe_c(), "b88_x" => b88_x(), "lyp_c" => lyp_c(), "p86_c" => p86_c(), "mpw91_x" => mpw91_x(), "wb97x_d" => wb97x_d())
+        SpinSymmetry.check(label, f, 3:4)
     end
 end
 

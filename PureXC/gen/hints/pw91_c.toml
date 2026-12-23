@@ -1,0 +1,7 @@
+[define]
+y = "A * t^2"
+H0 = "beta^2 / (2 * a) * g^3 * log1p(2 * a / beta * t^2 * (1 + y) / (1 + y + y^2))"
+whole = "beta^2 / (2 * a) * g^3 * log1p(expm1(2 * a * lda_c_pw / (g^3 * beta^2)) / (1 + y + y^2))"
+
+[result]
+energy_per_particle = "ifelse(y > 1, whole, lda_c_pw + H0) + H1"

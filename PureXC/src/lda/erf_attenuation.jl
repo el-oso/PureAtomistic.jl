@@ -2,24 +2,39 @@
 # `lda/lda_x_erf.md`. Labels (E1)–(E3) are those of that spec. The variable is x = 1/(2a) = k_Fσ/ω,
 # so that y = x² = 1/(4a²) is the argument of the series (E3).
 
-# d_j of (E3), (−1)^(j+1)·2/((j + 2)!·(2j + 1)) for j = 1…24, in 256-bit BigFloat and rounded once
-# to Float64 and Float32 at load.
+# d_j of (E3), (−1)^(j+1)·2/((j + 2)!·(2j + 1)), in the BigFloat precision in force. For j = 1…24 they are formed in
+# 256 bits and rounded once to Float64 and Float32 at load; at y = (5/3)² the first term left out is below 1e-18.
+_attenuation_coefficient(j::Int) = 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1))
 const _ATTENUATION_TERMS = 24
 const _ATTENUATION_EXACT = setprecision(BigFloat, 256) do
-    ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1)), Val(_ATTENUATION_TERMS))
+    ntuple(_attenuation_coefficient, Val(_ATTENUATION_TERMS))
 end
 const _ATTENUATION_FLOAT64 = map(Float64, _ATTENUATION_EXACT)
 const _ATTENUATION_FLOAT32 = map(Float32, _ATTENUATION_EXACT)
-@inline _attenuation_d(::Type{R}) where {R} = map(x -> convert(R, x), _ATTENUATION_EXACT)
 @inline _attenuation_d(::Type{Float64}) = _ATTENUATION_FLOAT64
 @inline _attenuation_d(::Type{Float32}) = _ATTENUATION_FLOAT32
+
+# Σ_{j ≥ 1} d(j)·y^(j−1) for a number or series y with values in R: the polynomial of the coefficients `table(R)` in
+# Float64 and Float32, and in any other type the series itself with as many terms as its precision asks for.
+@inline _attenuation_sum(table::F, d::D, y, ::Type{R}) where {F, D, R <: Union{Float32, Float64}} = _horner4(table(R), y)
+function _attenuation_sum(table::F, d::D, y, ::Type{R}) where {F, D, R}
+    n = _attenuation_terms(R)
+    s = zero(y) + convert(R, d(n))
+    for j in (n - 1):-1:1
+        s = s * y + convert(R, d(j))
+    end
+    return s
+end
+# Terms that decrease at least like 0.2704ʲ (0.53 per bit), the slowest of the series of `src/attenuation.jl`, with a
+# margin; those of (E3) at y ≤ (5/3)² decrease like yʲ/j!, faster.
+_attenuation_terms(::Type{R}) where {R} = (3 * precision(R)) ÷ 5 + 20
 
 # The branch point: the closed form (E2) is used for x > 5/3 (a_σ < 0.3), the series (E3) below.
 _attenuation_switch(::Type{R}) where {R} = convert(R, 5) / 3
 
-# The number of terms of the continued fraction of erfc for a type that does not evaluate the
-# polynomial form: about 2.5 per bit, at which the truncation error at x = 5/3 is below the rounding.
-@inline _erfc_terms(::Type{R}) where {R} = ceil(Int, 5 * precision(R) / 2) + 20
+# The number n of terms of the continued fraction of erfc for a type that does not evaluate the polynomial form. Its
+# relative error is about exp(−2x√(2n)), so at x = 5/3 it is below 2^(−p) for n above 0.022·p²; the margin is 1.5.
+@inline _erfc_terms(::Type{R}) where {R} = 40 + (precision(R) * precision(R)) ÷ 30
 
 # exp(−x²) of a number x, exactly zero where x² exceeds the bound of `fast_exp`.
 @inline function _gauss(x::R) where {R <: Union{Float32, Float64}}
@@ -124,8 +139,7 @@ end
     bracket = sqrt(convert(R, π)) * _erf_large(xe) - convert(R, 3) / 2 * ix + half * ix3 + (ix - half * ix3) * _gauss_series(xe)
     closed = 1 - (convert(R, 4) / 3) * ix * bracket
     y = ifelse(big, zero(x), x) * ifelse(big, zero(x), x)
-    d = _attenuation_d(R)
-    return ifelse(big, closed, y * _horner4(d, y))
+    return ifelse(big, closed, y * _attenuation_sum(_attenuation_d, _attenuation_coefficient, y, R))
 end
 
 # exp(−x²) of a number or series.

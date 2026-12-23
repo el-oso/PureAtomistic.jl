@@ -44,6 +44,13 @@ items = [
     "meta-GGA input checks",
     "meta-GGA energy_density with a Taylor parameter",
 
+    # The generated functionals: every other check of them runs at night.
+    "generated files carry the digest of their inputs",
+    "generated functionals: one of each kind against its reference values",
+    "generated functionals: exact exchange, nonlocal terms and arrays",
+    "generated functionals: number types, replaced inputs and errors",
+    "attenuation functions: series and closed forms",
+
     # Shared machinery, once each.
     "polarized layout",
     "field names and restricted values",
@@ -53,6 +60,7 @@ items = [
     # The threshold rules of one functional per family.
     "LDA cut-off at the density threshold",
     "pbe_x cut-off and per-channel rule",
+    "pbe_c and lyp_c in Float32 and at a nearly empty channel",
     "tpss_x rules 1 and 2",
 
     # Quality gates.

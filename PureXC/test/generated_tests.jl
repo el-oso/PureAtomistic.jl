@@ -1,0 +1,202 @@
+# The functionals generated from the math files, each a row of `MATH_FUNCTIONALS`. The values of all of them, orders 0 to 2,
+# their agreement with 256 bits and StrictMode's scan of their code are checked by `gen/check_generated.jl`, which runs
+# every night; the converter is tested on small files in `convert_tests.jl`. Items tagged :generated run only with
+# PUREXC_GENERATED=1.
+
+@testmodule GeneratedSupport begin
+    using PureXC, TOML
+
+    # A restricted and two polarized points: moderate values, uneven spins and gradients, τ above σ/(8n).
+    const POINTS = (
+        (0.3, 0.1, 0.05, 0.3),
+        ((0.2, 0.1), (0.04, 0.01, 0.03), (0.02, 0.04), (0.15, 0.1)),
+        ((0.02, 0.0004), (0.001, 0.0, 1.0e-6), (0.001, -1.0e-5), (0.01, 0.0002)),
+    )
+    # The inputs of the row `r` among (ρ, σ, lapl, τ).
+    inputs(r, p) = r.inputs === :lda ? (p[1],) : r.inputs === :gga ? (p[1], p[2]) : r.inputs === :mgga ? (p[1], p[2], p[4]) : p
+
+    entries(x::Real) = (x,)
+    entries(x::Tuple) = x
+    # The order of the derivatives in the field `k`: `v2rhosigma` holds second ones.
+    order(k::Symbol) = k === :e ? 0 : (d = String(k)[2]; isdigit(d) ? parse(Int, d) : 1)
+    # The largest difference of a field relative to its largest entry, over the fields of `a`. A derivative that is zero
+    # identically, of an energy linear in ∇²ρ for one, has the rounding error of 256 bits in `b`: it is compared
+    # with the largest entry of its order.
+    function distance(a::NamedTuple, b::NamedTuple)
+        largest(k) = maximum(abs, big.(entries(b[k])))
+        return maximum(keys(a)) do k
+            d = maximum(abs, big.(entries(a[k])) .- big.(entries(b[k])))
+            m, top = largest(k), maximum(largest(j) for j in keys(b) if order(j) == order(k))
+            iszero(d) ? big(0.0) : d / (m <= big"1e-50" * top ? top : m)
+        end
+    end
+    functional(r, T) = math_functional(Val(r.name), T)
+
+    # The largest difference of the outputs of the row `r` at orders 0 and 1 from its stored values (`gen/DESIGN.md`), relative
+    # to the largest entry of the field, over all points. The stored energy is per particle, that of a functional per volume.
+    function distance_from_rows(r)
+        dir = joinpath(pkgdir(PureXC), "math", "rows")
+        reference, points = TOML.parsefile(joinpath(dir, "$(r.name).toml")), TOML.parsefile(joinpath(dir, "points.toml"))
+        numbers(v) = parse.(Float64, v)
+        chunk(v, n, j) = n == 1 ? v[j] : Tuple(v[((j - 1) * n + 1):(j * n)])
+        f = functional(r, Float64)
+        worst = 0.0
+        for (set, widths) in (("closed", (1, 1, 1, 1)), ("open", (2, 3, 2, 2)))
+            x = [numbers(points[set][k]) for k in ("rho", "sigma", "lapl", "tau")]
+            count_ = length(x[1]) ÷ widths[1]
+            for j in 1:count_
+                p = ntuple(i -> chunk(x[i], widths[i], j), 4)
+                o = r.inputs === :potential ? (; vrho = xc_potential(f, p...)) : xc_derivatives(f, Val(1), inputs(r, p)...)
+                for (key, values) in reference[set]
+                    n = length(values) ÷ count_
+                    want = numbers(values)[((j - 1) * n + 1):(j * n)]
+                    haskey(o, Symbol(key)) || (all(iszero, want) || (worst = Inf); continue)
+                    got = collect(entries(o[Symbol(key)])) ./ (key == "e" ? sum(entries(p[1])) : 1)
+                    all(iszero, got .- want) || (worst = max(worst, maximum(abs, got .- want) / maximum(abs, want)))
+                end
+            end
+        end
+        return worst
+    end
+end
+
+# The generated files are those of the committed math files, hints and converter. The nightly item "generated files are up to
+# date" converts them again.
+@testitem "generated files carry the digest of their inputs" begin
+    dir = pkgdir(PureXC)
+    include(joinpath(dir, "gen", "convert.jl"))
+    index = read(joinpath(dir, "src", "generated", "generated.jl"), String)
+    @test occursin("# Digest of the inputs: $(ConvertMath.input_digest(dir))\n", index)
+    files = Dict(p => read(joinpath(dir, "src", "generated", p), String) for p in ConvertMath.present_files(joinpath(dir, "src", "generated")))
+    @test occursin("# Digest of the other files: $(ConvertMath.output_digest(files))\n", index)
+end
+
+# One functional per kind of input and way to form the energy, against its stored Libxc values; the bound is the accuracy
+# floor of the package (`docs/src/accuracy.md`).
+@testitem "generated functionals: one of each kind against its reference values" setup = [GeneratedSupport] begin
+    using .GeneratedSupport: distance_from_rows
+    rows = Dict(r.name => r for r in MATH_FUNCTIONALS)
+    for name in (:gombas_c, :rpbe_x, :b97_xc, :r2scan_x, :gea2_k, :cs_c, :bj06_x, :tca_c, :cc_c, :mohlyp2_xc)
+        @test distance_from_rows(rows[name]) <= 1.0e-6
+    end
+end
+
+# What a caller adds to a generated mix, from the parameters of its math file, and the evaluation of a mix and of a
+# functional of the Laplacian on arrays.
+@testitem "generated functionals: exact exchange, nonlocal terms and arrays" begin
+    f = math_functional(Val(:lda0_xc))
+    n = 0.3
+    @test (family(f), kind(f)) == (:lda, :exchange_correlation)
+    @test exx_fraction(f) === 0.25
+    @test exact_exchange(f) === ExactExchange{Float64}(0.0, 0.25, 0.25)
+    @test isnothing(nonlocal_term(f)) && nlc_parameters(f) === (0.0, 0.0)
+    whole = xc_derivatives(lda_x(), Val(1), n).e + xc_derivatives(lda_c_pw_mod(), Val(1), n).e
+    @test xc_derivatives(f, Val(1), n).e ≈ 0.75 * whole rtol = 1.0e-14
+
+    # Range separation: the fractions are those at long and short range, and one fraction does not exist.
+    g = math_functional(Val(:cam_lda0_xc))
+    x = exact_exchange(g)
+    @test (x.omega, x.short_range, x.long_range) == (1 / 3, 0.25, 0.5)
+    @test only(exact_exchange_terms(g)) isa PureXC.AttenuatedExchange{:erf, Float64}
+    @test_throws "xc: exx_fraction: the functional is range-separated" exx_fraction(g)
+    y = math_functional(Val(:camy_blyp_xc); omega = 0.3)
+    t = only(exact_exchange_terms(y))
+    @test t === PureXC.AttenuatedExchange{:yukawa, Float64}(1.0, -0.8, 0.3)
+    @test_throws "xc: exact_exchange: the operator is not of the form" exact_exchange(y)
+    @test nlc_parameters(math_functional(Val(:lc_vv10_xc))) === (6.3, 0.0089)
+
+    # No exact exchange, and a hand-written hybrid as one term.
+    h = math_functional(Val(:rpbe_x), Float32, Float32)
+    @test exact_exchange_terms(h) === () && exx_fraction(h) === 0.0f0 && nlc_parameters(h) === (0.0f0, 0.0f0)
+    @test exact_exchange(h) === ExactExchange{Float32}(0.0f0, 0.0f0, 0.0f0)
+    @test only(exact_exchange_terms(b3lyp())) === PureXC.AttenuatedExchange{:erf, Float64}(0.2, 0.0, 0.0)
+
+    # Arrays, one point at a time.
+    ρ, σ, l, τ = [0.3, 0.02], [0.1, 0.001], [0.05, -0.01], [0.3, 0.01]
+    for (f, x) in ((f, (ρ,)), (math_functional(Val(:gea2_k)), (ρ, σ, l, τ)))
+        out = xc_outputs(f, Val(1), x...)
+        @test xc_evaluate!(out, f, Val(1), x...) === out
+        for j in eachindex(ρ)
+            p = xc_derivatives(f, Val(1), map(v -> v[j], x)...)
+            @test all(k -> out[k][j] === p[k], keys(p))
+        end
+    end
+    g = math_functional(Val(:gea2_k))
+    x = ([0.2 0.01; 0.1 0.01], [0.04 0.001; 0.01 0.0; 0.03 0.001], [0.02 0.0; 0.04 -0.01], [0.15 0.01; 0.1 0.01])
+    out, p = xc_evaluate!(xc_outputs(g, Val(1), x...), g, Val(1), x...), xc_derivatives(g, Val(1), map(v -> Tuple(v[:, 2]), x)...)
+    for k in keys(p)
+        @test [selectdim(out[k], ndims(out[k]), 2)...] ≈ [p[k]...] rtol = 1.0e-15
+    end
+    @test_throws "xc: ρ, σ, lapl and τ must all be vectors (restricted) or all be matrices (polarized)" xc_outputs(g, Val(1), ρ, x[2], l, τ)
+    @test_throws "xc: this functional takes (ρ, σ, lapl, τ)" xc_derivatives(g, Val(1), 0.3, 0.1, 0.3)
+end
+
+# A Float32 call is the Float64 one rounded once, a component may get another τ than the functional, and errors name their cause.
+@testitem "generated functionals: number types, replaced inputs and errors" begin
+    f32(x::Tuple) = map(f32, x)
+    f32(x::Real) = Float32(x)
+    f64(x) = map(v -> Float64.(v), x)
+    points = (((0.3f0,), ((0.2f0, 0.1f0),)), ((0.3f0, 0.1f0, 0.3f0), ((0.2f0, 0.1f0), (0.04f0, 0.01f0, 0.03f0), (0.15f0, 0.1f0))))
+    for (name, xs) in zip((:lda0_xc, :r2scan_x), points), x in xs
+        a, b = xc_derivatives(math_functional(Val(name), Float32), Val(1), x...), xc_derivatives(math_functional(Val(name)), Val(1), f64(x)...)
+        @test all(k -> a[k] === f32(b[k]), keys(a))
+        @test energy_density(math_functional(Val(name)), f64(x)...) ≈ b.e rtol = 1.0e-14
+    end
+    a, b = xc_derivatives(math_functional(Val(:gombas_c), Float32, Float32), Val(2), 0.3f0), xc_derivatives(math_functional(Val(:gombas_c)), Val(2), 0.3)
+    @test all(k -> a[k] isa Float32 && isapprox(a[k], b[k]; rtol = 1.0e-5), keys(a))
+
+    # scanl_x is scan_x at the kinetic energy density of pc07_opt_k; the τ of the caller has no effect.
+    f, k = math_functional(Val(:scanl_x)), math_functional(Val(:pc07_opt_k))
+    n, σ, l = 0.3, 0.1, 0.05
+    e = energy_density(f, n, σ, l, 0.0)
+    @test e ≈ energy_density(scan_x(), n, σ, energy_density(k, n, σ, l, 0.0)) rtol = 1.0e-14
+    @test energy_density(f, (n, n) ./ 2, (σ, σ, σ) ./ 4, (l, l) ./ 2, (1.0, 2.0)) ≈ e rtol = 1.0e-14
+
+    @test_throws "xc: no math file or variant has the name nothing_x" math_functional(Val(:nothing_x))
+    @test_throws "xc: the functional has no settable parameter among (:beta,)" math_functional(Val(:rpbe_x); beta = 1)
+    @test_throws "xc: the parameters of a functional must be finite" math_functional(Val(:camy_blyp_xc); omega = Inf)
+    @test_throws "xc: the parameters of a functional in Float64 are held in" math_functional(Val(:rpbe_x), Float64, Float32)
+    @test_throws "xc: a generated functional needs a number type that is not a Taylor" math_functional(Val(:rpbe_x), PureXC.PureTaylor.Taylor{1, 1, Float64})
+    v = math_functional(Val(:lb_x))
+    @test_throws "σ" xc_potential(v, 0.3, -0.1)
+    @test_throws "σαβ" xc_potential(v, (0.2, 0.1), (0.04, 1.0, 0.03))
+    @test_throws "ρ" xc_potential(v, NaN, 0.1)
+    @test_throws "xc: nonlocal_term: PureXC has no rVV10 kernel" nonlocal_term(math_functional(Val(:vcml_rvv10_xc)))
+end
+
+# Orders 3 and 4 of a tenth of the files, another one each night: PUREXC_NIGHT is a day number; without it, all files. The bound
+# is relative to the largest entry of a field.
+@testitem "generated functionals: orders 3 and 4 against BigFloat" tags = [:generated] setup = [GeneratedSupport] begin
+    using .GeneratedSupport: POINTS, inputs, functional, distance
+    files = [r for r in MATH_FUNCTIONALS if r.name === r.file && r.inputs !== :potential]
+    night = tryparse(Int, get(ENV, "PUREXC_NIGHT", ""))
+    for r in (isnothing(night) ? files : files[(mod(night, 10) + 1):10:end]), p in POINTS[1:2]
+        x = inputs(r, p)
+        a = xc_derivatives(functional(r, Float64), Val(4), x...)
+        b = xc_derivatives(functional(r, BigFloat), Val(4), map(v -> big.(v), x)...)
+        d = distance(a, b)
+        d <= 1.0e-7 || println(r.name, " at ", x, ": ", Float64(d))
+        @test d <= 1.0e-7
+    end
+end
+
+# The energy of soft_1d_x is n times an integral up to u = πbn, and its second derivative -2K₀(2πn_σ) for the density of one
+# spin is exponentially small at large n although the integrals are not.
+@testitem "generated soft_1d_x: the second derivative at high density" tags = [:generated] begin
+    using PureTaylor: besselk0
+    f = math_functional(Val(:soft_1d_x))
+    for n in (0.05, 0.3, 0.32, 2.0, 140.0, 280.0)
+        o = xc_derivatives(f, Val(2), (n, n))
+        @test o.v2rho2[1] ≈ -2 * besselk0(2π * n) rtol = 1.0e-10
+    end
+end
+
+# The two math files with a hand-written counterpart in every order.
+@testitem "generated slater_x and pbe_x against the hand kernels" tags = [:generated] setup = [GeneratedSupport] begin
+    using .GeneratedSupport: POINTS, distance
+    for (name, hand, take_) in ((:slater_x, lda_x(), 1), (:pbe_x, pbe_x(), 2))
+        for p in POINTS
+            @test distance(xc_derivatives(math_functional(Val(name)), Val(3), p[1:take_]...), xc_derivatives(hand, Val(3), p[1:take_]...)) <= 1.0e-11
+        end
+    end
+end

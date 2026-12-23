@@ -1,0 +1,4 @@
+[define]
+dz = "5 * p + 3 * alpha"
+rt = "z_s * sqrt((9 + dz^2) / 2) / 5"
+num = "(mu + c * z_s^3 / (1 + z_s^2)^2) * p + 146 * qt^2 / 2025 - 73 * qt / 405 * rt + k * mu^2 * p^2 + 18 * sqrt(e) * mu * z_s^2 / 25 + e * mu * p^3"

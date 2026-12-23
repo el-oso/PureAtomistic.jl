@@ -1,0 +1,104 @@
+# Written by gen/convert.jl from math/gga/regtpss_c.toml. Not to be edited: change the math file or its hints and
+# run the converter.
+
+_math_file(::Val{:regtpss_c}) = Val(:regtpss_c)
+_math_external(::Val{:regtpss_c}) = ()
+_math_defaults(::Val{:regtpss_c}, ::Type{Float64}) = (; b1 = 0.1, b2 = 0.1778, beta0 = 0.06672455060314922)
+_math_defaults(::Val{:regtpss_c}, ::Type{Float32}) = (; b1 = 0.1f0, b2 = 0.1778f0, beta0 = 0.06672455f0)
+_math_defaults(::Val{:regtpss_c}, ::Type{BigFloat}) = (; b1 = big"0.1", b2 = big"0.1778", beta0 = big"0.066724550603149220")
+_math_constants(::Val{:regtpss_c}, ::Type{Float64}) = (; _c1 = -257.3117475433186, _c2 = 257.3117475433186, _c3 = 0.0038863363587068617, _c4 = -32.16396844291482, _c5 = 32.16396844291482, gamma = 0.031090690869654894, _c7 = 0.6203504908994, _c8 = 0.2538728243908148, _c9 = 0.0634682060977037)
+_math_constants(::Val{:regtpss_c}, ::Type{Float32}) = (; _c1 = -257.31174f0, _c2 = 257.31174f0, _c3 = 0.0038863365f0, _c4 = -32.163967f0, _c5 = 32.163967f0, gamma = 0.031090692f0, _c7 = 0.6203505f0, _c8 = 0.2538728f0, _c9 = 0.0634682f0)
+_math_constants(::Val{:regtpss_c}, ::Type{BigFloat}) = (; _c1 = big"-2.573117475433185689657607229667612859069454464118649826563460048281985820412273e+02", _c2 = big"2.573117475433185689657607229667612859069454464118649826563460048281985820412273e+02", _c3 = big"3.886336358706861879367607964091328658935280278623000933521831708240434953158367e-03", _c4 = big"-3.216396844291482112072009037084516073836818080148312283204325060352482275515341e+01", _c5 = big"3.216396844291482112072009037084516073836818080148312283204325060352482275515341e+01", gamma = big"3.109069086965489503494086371273062927148224222898400746817465366592347962526694e-02", _c7 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c8 = big"2.538728243908148168098465003728648723712817297936336322172105063708803362600503e-01", _c9 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02")
+
+@inline function _math_construct(::Val{:regtpss_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple) where {_T, _P}
+    _R = _P
+    (; _c7, _c8, _c9, gamma) = _math_constants(Val(:regtpss_c), _R)
+    (; b1, b2, beta0) = _q
+    _q1 = _c7 * b1
+    _q2 = _c7 * b2
+    _q3 = _c8 * (beta0 / gamma)
+    _q4 = _q3^2
+    _q5 = _c9 * (beta0 / gamma)
+    _q6 = _q5^2
+    return MathGGA{:regtpss_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T))
+end
+
+@inline function _math_total(_f::MathGGA{:regtpss_c}, _p::MathPoint, _a, _b)
+    _c = _f.components
+    _R = _math_type(_p.n)
+    (; _c1, _c2, _c3) = _math_constants(Val(:regtpss_c), _R)
+    (; _q1, _q2, _q3, _q4) = _f.params
+    _n = _p.n
+    _sigma = _p.sigma
+    _z = _p.z
+    _v3 = _math_through(
+        @inline(
+            function (_u1)
+                local _v2 = fast_invcbrt(_u1)
+                local _beta_ = (1 + _q1 * _v2) / (1 + _q2 * _v2)
+                return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
+            end
+        ), _n
+    )
+    _beta_ = _v3[1]
+    _v4 = _v3[2]
+    _v5 = _component_per_particle(_c.lda_c_pw_mod, _p)
+    _v8 = _math_through(
+        @inline(
+            function (_u6)
+                local _u6_upf = _u6.upf
+                local _u6_umf = _u6.umf
+                local _v7 = _math_rpow(_u6_upf, Val(2), Val(3)) + _math_rpow(_u6_umf, Val(2), Val(3))
+                local _g3_ = _v7^3
+                return (_g3_, _v7^2)
+            end
+        ), _z
+    )
+    _g3_ = _v8[1]
+    _v9 = _v8[2]
+    _v10 = _v5 / _g3_
+    _A_ = _beta_ / _math_expm1(_c1 * _v10)
+    _v11 = _sigma * _v4 / _v9
+    _y_ = _A_ * _v11
+    y = _q3 * _y_
+    _v12 = 1 + y + _q4 * _y_^2
+    _whole_ = _g3_ * log1p(_math_expm1(_c2 * _v10) / _v12)
+    whole = _c3 * _whole_
+    _H_ = _g3_ * log1p(_q3 * ((_beta_ * _v11) * (1 + y) / _v12))
+    H = _c3 * _H_
+    return _n * _math_select(_math_lt(1, y), whole, _v5 + H)
+end
+
+@inline function _math_total(_f::MathGGA{:regtpss_c}, _p::_MathRestricted, _a, _b)
+    _c = _f.components
+    _R = _math_type(_p.n)
+    (; _c4, _c5, gamma) = _math_constants(Val(:regtpss_c), _R)
+    (; _q1, _q2, _q5, _q6) = _f.params
+    _n = _p.n
+    _sigma = _p.sigma
+    _v3 = _math_through(
+        @inline(
+            function (_u1)
+                local _v2 = fast_invcbrt(_u1)
+                local _beta_ = (1 + _q1 * _v2) / (1 + _q2 * _v2)
+                return (_beta_, _math_rpow(_u1, Val(-7), Val(3)))
+            end
+        ), _n
+    )
+    _beta_ = _v3[1]
+    _v4 = _v3[2]
+    _v5 = _component_per_particle(_c.lda_c_pw_mod, _p)
+    _A_ = _beta_ / _math_expm1(_c4 * _v5)
+    _v6 = _sigma * _v4
+    _y_ = _A_ * _v6
+    y = _q5 * _y_
+    _v7 = 1 + y + _q6 * _y_^2
+    _whole_ = log1p(_math_expm1(_c5 * _v5) / _v7)
+    whole = gamma * _whole_
+    _H_ = log1p(_q5 * ((_beta_ * _v6) * (1 + y) / _v7))
+    H = gamma * _H_
+    return _n * _math_select(_math_lt(1, y), whole, _v5 + H)
+end
+
+_math_shape(::MathGGA{:regtpss_c}) = _ReducedTotal()
+kind(::MathGGA{:regtpss_c}) = :correlation

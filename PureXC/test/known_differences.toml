@@ -1,0 +1,79 @@
+# The accepted differences of the generated functionals, one line each, checked every night by `gen/check_generated.jl`.
+#
+# `kind` and `size`:
+# - "value": an entry differs from the stored reference value by more than 1e-6 of itself while it agrees with 256 bits;
+#   `size` is the largest difference relative to the entry.
+# - "small": an entry differs from the stored value or from 256 bits by more than 1e-6 of itself, but its product with its inputs
+#   changes the energy by less than 1e-15 of it; `size` is the largest such fraction of the energy.
+# - "rounding": an output field differs from 256 bits by more than 1e-9 of its largest entry at the points `extra`, those of `EXTRA`
+#   in the script; `size` is that ratio.
+# A difference that grows, by more than a factor 2 for "value" and 10 for the others, shrinks as much, disappears or shows at
+# another point fails.
+known = [
+    { name = "b00_x", kind = "value", output = "vlapl", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "b00_x", kind = "value", output = "vsigma", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "b94_c", kind = "value", output = "vlapl", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl), in the exchange hole it uses" },
+    { name = "b94_hyb_xc", kind = "small", output = "v2rhosigma", points = ["open 6"], size = 8.47e-17, reason = "a small rest of larger terms that cancel, with an error of 1e-16 of the energy" },
+    { name = "b94_hyb_xc", kind = "value", output = "vlapl", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl), in the exchange hole of b94_c" },
+    { name = "b98_xc", kind = "small", output = "v2lapltau", points = ["closed 1", "open 1"], size = 3.37e-18, reason = "the remainder of larger terms that cancel; the difference is 1e-17 of the energy or less" },
+    { name = "b98_xc", kind = "small", output = "v2sigma2", points = ["closed 1", "open 1", "open 6"], size = 1.18e-18, reason = "the remainder of larger terms that cancel; the difference is 1e-17 of the energy or less" },
+    { name = "b98_xc", kind = "small", output = "v2sigmalapl", points = ["closed 1", "open 1"], size = 3.37e-18, reason = "the remainder of larger terms that cancel; the difference is 1e-17 of the energy or less" },
+    { name = "br3p86_xc", kind = "value", output = "vlapl", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl), in br89_1_x" },
+    { name = "br3p86_xc", kind = "value", output = "vtau", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl), in br89_1_x" },
+    { name = "br89_1_x", kind = "value", output = "vlapl", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_1_x", kind = "value", output = "vsigma", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_1_x", kind = "value", output = "vtau", points = ["open 6"], size = 1.24e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_explicit_x", kind = "value", output = "vlapl", points = ["open 6"], size = 1.58e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_explicit_x", kind = "value", output = "vsigma", points = ["open 6"], size = 1.58e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_explicit_x", kind = "value", output = "vtau", points = ["open 6"], size = 1.58e-5, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_x", kind = "value", output = "vlapl", points = ["open 6"], size = 3.14e-6, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_x", kind = "value", output = "vsigma", points = ["open 6"], size = 3.14e-6, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "br89_x", kind = "value", output = "vtau", points = ["open 6"], size = 3.14e-6, reason = "rounding in Libxc: at a hole parameter b of 1e-5 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "ccalda_c", kind = "small", output = "vsigma", points = ["closed 1", "closed 2", "closed 3", "closed 4", "closed 6", "closed 7", "closed 8"], size = 8.63e-16, reason = "the derivative is exactly 0 for the unpolarized gas, the value of Libxc is rounding" },
+    { name = "ccalda_c", kind = "small", output = "vtau", points = ["closed 1", "closed 2", "closed 3", "closed 4", "closed 6", "closed 7", "closed 8"], size = 2.96e-16, reason = "the derivative is exactly 0 for the unpolarized gas, the value of Libxc is rounding" },
+    { name = "ccalda_c", kind = "value", output = "vsigma", points = ["closed 5"], size = 1.0, reason = "the derivative is exactly 0 for the unpolarized gas, the value of Libxc is rounding" },
+    { name = "ccalda_c", kind = "value", output = "vtau", points = ["closed 5"], size = 1.0, reason = "the derivative is exactly 0 for the unpolarized gas, the value of Libxc is rounding" },
+    { name = "csk4_k", kind = "value", output = "e", points = ["closed 7"], size = 3.69e-5, reason = "rounding in Libxc: 1 - exp(-1/z^4) as written gives the value of Libxc (gen/reference_rounding.jl)" },
+    { name = "csk4_k", kind = "value", output = "vlapl", points = ["closed 6", "closed 7", "open 5"], size = 1.0, reason = "rounding in Libxc: 1 - exp(-1/z^4) as written gives the value of Libxc (gen/reference_rounding.jl)" },
+    { name = "csk4_k", kind = "value", output = "vrho", points = ["closed 7"], size = 0.000213, reason = "rounding in Libxc: 1 - exp(-1/z^4) as written gives the value of Libxc (gen/reference_rounding.jl)" },
+    { name = "csk4_k", kind = "value", output = "vsigma", points = ["closed 7"], size = 1.56e-5, reason = "rounding in Libxc: 1 - exp(-1/z^4) as written gives the value of Libxc (gen/reference_rounding.jl)" },
+    { name = "csk_loc1_k", kind = "small", output = "vlapl", points = ["open 6"], size = 9.26e-16, reason = "rounding in Libxc: 1 - exp(-1/z) as written, at z of 1e5, gives the value of Libxc (gen/reference_rounding.jl)" },
+    { name = "csk_loc4_k", kind = "rounding", output = "v2rholapl", points = ["extra 2"], size = 1.05e6, reason = "the terms of vlapl/n cancel exactly in the formula, and their rounding is 1e-16 of them" },
+    { name = "csk_loc4_k", kind = "value", output = "vlapl", points = ["closed 6", "open 5"], size = 1.0, reason = "rounding in Libxc: 1 - exp(-1/z^4) as written gives the value of Libxc (gen/reference_rounding.jl)" },
+    { name = "eel_x", kind = "small", output = "vtau", points = ["closed 7", "open 6"], size = 3.8800000000000004e-107, reason = "the derivative is 1e-30 or smaller and Libxc gives exactly 0" },
+    { name = "hyb_pbe_erf_gws_x", kind = "small", output = "vsigma", points = ["closed 7"], size = 2.18e-239, reason = "as pbe_erf_gws_x, which it contains" },
+    { name = "lc_wpbe_xc", kind = "value", output = "vrho", points = ["open 6"], size = 7.36e-5, reason = "rounding in Libxc: the derivatives of erfcx and exp(x)E1(x) by their formulas cancel to 1e-3 of their terms at nu = 12 (gen/reference_rounding.jl)" },
+    { name = "lta_x", kind = "small", output = "vrho", points = ["closed 1", "closed 2", "closed 3", "closed 4", "closed 5", "closed 6", "closed 7", "closed 8", "open 1", "open 2", "open 3", "open 4", "open 5", "open 6", "open 7", "open 8"], size = 7.55e-16, reason = "the derivative is exactly 0, this code and Libxc both give rounding" },
+    { name = "mggac_x", kind = "value", output = "vsigma", points = ["open 6"], size = 7.41e-6, reason = "rounding in Libxc: at a hole parameter w of 5e-4 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "mggac_x", kind = "value", output = "vtau", points = ["open 6"], size = 7.41e-6, reason = "rounding in Libxc: at a hole parameter w of 5e-4 the derivative of the hole factor by the quotient rule loses these digits (gen/reference_rounding.jl)" },
+    { name = "msrpbel_x", kind = "small", output = "v2rhotau", points = ["closed 7"], size = 2.56e-41, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "msrpbel_x", kind = "small", output = "v2sigmatau", points = ["closed 7"], size = 7.3e-41, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "msrpbel_x", kind = "small", output = "v2tau2", points = ["closed 7"], size = 1.04e-40, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "msrpbel_x", kind = "small", output = "vtau", points = ["closed 7"], size = 1.02e-41, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "pbe_erf_gws_x", kind = "small", output = "vsigma", points = ["closed 7"], size = 2.18e-239, reason = "the derivative is 1e-239 and Libxc has no correct digit of it" },
+    { name = "r2scanl_c", kind = "small", output = "vlapl", points = ["closed 6", "closed 7"], size = 5.94e-48, reason = "the derivative is exactly 0, the value of Libxc is rounding" },
+    { name = "r2scanl_c", kind = "value", output = "vrho", points = ["open 6"], size = 1.2e-6, reason = "Libxc raises the density of the empty channel to 1e-15 in the kinetic energy of one channel; with that floor the formula gives its energy to 1e-13 (math/notes/libxc-against-papers.md)" },
+    { name = "r2scanl_c", kind = "value", output = "vsigma", points = ["open 6"], size = 1.08e-6, reason = "Libxc raises the density of the empty channel to 1e-15 in the kinetic energy of one channel; with that floor the formula gives its energy to 1e-13 (math/notes/libxc-against-papers.md)" },
+    { name = "r2scanl_x", kind = "small", output = "vlapl", points = ["closed 6", "closed 7"], size = 2.16e-34, reason = "the derivative is exactly 0, the value of Libxc is rounding" },
+    { name = "revscan_c", kind = "small", output = "vtau", points = ["open 7"], size = 2.02e-33, reason = "the derivative is 1e-30 or smaller and Libxc gives exactly 0" },
+    { name = "revscanl_x", kind = "small", output = "vlapl", points = ["closed 6", "closed 7"], size = 2.33e-30, reason = "the derivative is exactly 0, the value of Libxc is rounding" },
+    { name = "rmsrpbel_x", kind = "small", output = "v2rhotau", points = ["closed 7"], size = 1.84e-40, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "rmsrpbel_x", kind = "small", output = "v2sigmatau", points = ["closed 7"], size = 2.97e-40, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "rmsrpbel_x", kind = "small", output = "v2tau2", points = ["closed 7"], size = 3.72e-40, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "rmsrpbel_x", kind = "small", output = "vtau", points = ["closed 7"], size = 3.65e-41, reason = "the derivative has the factor F0 - F1, which is exponentially small at large s, below the rounding error of F0 and F1" },
+    { name = "rregtm_c", kind = "small", output = "vtau", points = ["open 7"], size = 2.1400000000000002e-29, reason = "the derivative is 1e-30 or smaller and Libxc gives exactly 0" },
+    { name = "rscan_x", kind = "rounding", output = "v2rhotau", points = ["extra 3"], size = 2.11e-9, reason = "tau is at its lower bound, where alpha is rounding, 1e-16, and not 0; the second derivative of the regularized alpha is 6000 alpha there" },
+    { name = "rscan_x", kind = "rounding", output = "v2sigmatau", points = ["extra 3"], size = 1.21e-8, reason = "tau is at its lower bound, where alpha is rounding, 1e-16, and not 0; the second derivative of the regularized alpha is 6000 alpha there" },
+    { name = "scanl_c", kind = "small", output = "vlapl", points = ["closed 6", "closed 7"], size = 3.21e-58, reason = "the derivative is exactly 0, the value of Libxc is rounding" },
+    { name = "scanl_c", kind = "value", output = "vrho", points = ["open 6"], size = 3.69e-6, reason = "Libxc raises the density of the empty channel to 1e-15 in the kinetic energy of one channel; with that floor the formula gives its energy to 1e-13 (math/notes/libxc-against-papers.md)" },
+    { name = "scanl_c", kind = "value", output = "vsigma", points = ["open 6"], size = 2.81e-6, reason = "Libxc raises the density of the empty channel to 1e-15 in the kinetic energy of one channel; with that floor the formula gives its energy to 1e-13 (math/notes/libxc-against-papers.md)" },
+    { name = "scanl_x", kind = "small", output = "vlapl", points = ["closed 6", "closed 7"], size = 2.33e-30, reason = "the derivative is exactly 0, the value of Libxc is rounding" },
+]
+# Differences whose cause is not known, in the same format and checked in the same way. They are not accepted: each functional here
+# has the status `values_off` (gen/status.txt). Libxc gives exactly 0 for the energy and all derivatives of hjs_b88_v2_x at the
+# lowest density of all points, 1.2e-6; 256 bits confirm the values of PureXC, and why Libxc gives 0 there is not known.
+off = [
+    { name = "hjs_b88_v2_x", kind = "value", output = "e", points = ["open 6"], size = inf, reason = "not known: Libxc gives exactly 0" },
+    { name = "hjs_b88_v2_x", kind = "value", output = "vrho", points = ["open 6"], size = inf, reason = "not known: Libxc gives exactly 0" },
+    { name = "hjs_b88_v2_x", kind = "value", output = "vsigma", points = ["open 6"], size = inf, reason = "not known: Libxc gives exactly 0" },
+]

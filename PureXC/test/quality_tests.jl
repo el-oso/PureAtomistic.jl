@@ -10,7 +10,13 @@ end
 
 @testitem "Aqua" tags = [:checks] begin
     using Aqua
-    Aqua.test_all(PureXC)
+    Aqua.test_all(PureXC; persistent_tasks = false)
+end
+
+# Precompiles the package again, in a new package that depends on it.
+@testitem "Aqua: persistent tasks" tags = [:exhaustive] begin
+    using Aqua
+    Aqua.test_persistent_tasks(PureXC)
 end
 
 # The package's closure holds no binary besides the standard libraries'.

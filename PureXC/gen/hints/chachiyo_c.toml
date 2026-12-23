@@ -1,0 +1,2 @@
+[define]
+eps = "chachiyo_mod_c * exp(h / chachiyo_mod_c * log1p(tc^2))"

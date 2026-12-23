@@ -1,0 +1,11 @@
+[define]
+Du = "2 * (gu * du - eu^2)"
+b2u = "2 * eu * du - gu * ddu"
+b3u = "eu * ddu - 2 * du^2"
+Gu = "beta * tu^2 * Hu / du"
+epsu = "(eu * Du - gu * b3u * Gu) / (Du + b2u * Gu + b3u * Gu^2)"
+Dp = "2 * (gp * dp - ep^2)"
+b2p = "2 * ep * dp - gp * ddp"
+b3p = "ep * ddp - 2 * dp^2"
+Gp = "beta * tp^2 * Hp / (2 * dp)"
+epsp = "(ep * Dp - gp * b3p * Gp) / (Dp + b2p * Gp + b3p * Gp^2)"
