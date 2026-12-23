@@ -282,8 +282,9 @@ end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
-@testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck, RIRef] begin
+@testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck, RIRef, XCCheck] begin
     using QuantumEngine: build_basis
+    using QuantumEngine.DFT: DFT, XCWorkspace, build_grid, grid_level_spec, resolve_functional, xc_energy_potential!
     using QuantumEngine.SCF: SCF, HartreeFock, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, DirectJK, RIJ, RIJK, RIK, RestrictedReference, fock_builder, fock!
     using QuantumEngine.Integrals: Integrals, MDEngine, JKWorkspace, RIContext, boys!, overlap, core_hamiltonian, coulomb!, exchange!, ri_coulomb!, ri_exchange!
     using LinearAlgebra: Symmetric, eigen
@@ -308,10 +309,9 @@ end
     # `:noalloc` in three parts. A builder may hold a device, and the wait for one runs Julia's event loop, whose callbacks may
     # allocate, so AllocCheck cannot prove a function that has the branch to it. It proves every other `!` function that these call,
     # and the scan and the counted bytes below judge the functions with the branch.
-    branch = (:fock!, :_fock!, :_two_electron!, :_fitted_two_electron!, :_coulomb!, :_exchange!)
+    branch = (:fock!, :_xc!, :_fock!, :_two_electron!, :_fitted_two_electron!, :_coulomb!, :_exchange!)
     E = MDEngine{Float64, typeof(boys!)}
     proven = Any[
-        (SCF._xc!, (X, T2, Val{1})), (SCF._xc!, (X, T2, Val{2})), (SCF._xc!, (Nothing, T2, Val{1})), (SCF._xc!, (Nothing, T2, Val{2})),
         (SCF._add_xc!, (M, X, Int)), (SCF._add_xc!, (M, Nothing, Int)), (SCF._mirror_lower!, (M,)),
         (SCF._exact_jk!, (HF, T1, T1, T1, Bool)), (SCF._exact_jk!, (HF, T2, T2, T2, Bool)),
         (SCF._density_sum!, (HF, Val{1})), (SCF._density_sum!, (HF, Val{2})), (SCF._occupied_columns!, (M, M, V, Int)),
@@ -335,6 +335,45 @@ end
         ex isa Expr && ex.head === :function && named(signature(ex.args[1])) in branch && calls!(called, ex.args[2])
     end
     @test setdiff(called, branch) == Set(nameof(first(s)) for s in proven)
+
+    # The same for the exchange-correlation potential, whose workspace may hold a device too.
+    grid = build_grid(mol, bs, grid_level_spec(0))
+    workspace(nworkers) = XCWorkspace(resolve_functional(Val(:pbe), Float64), grid, bs; nworkers)
+    ws = workspace(1)
+    W, J = typeof(ws), typeof(ws.job)
+    branch_xc = (:xc_energy_potential!, :_evaluate!, :_run_job!)
+    proven_xc = Any[
+        (DFT._copy_through_axes!, (M, M)), (DFT.chunk!, (J, Int, Int)), (Integrals.run_chunks!, (Integrals.ChunkWorkers{J}, J, Int, Int)),
+        (DFT._reduce_potential!, (M, W, Val{:V})), (DFT._reduce_potential!, (M, W, Val{:Vβ})),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(proven_xc; guarantees = (:noalloc,)))
+    called_xc = Set{Symbol}()
+    for ex in Meta.parseall(read(joinpath(pkgdir(QuantumEngine), "src", "dft", "xc.jl"), String)).args
+        ex isa Expr && ex.head === :macrocall && (ex = last(ex.args))
+        ex isa Expr && ex.head === :function && named(signature(ex.args[1])) in branch_xc && calls!(called_xc, ex.args[2])
+    end
+    @test setdiff(called_xc, branch_xc) == Set([(nameof(first(s)) for s in proven_xc)..., :_claim!, :_release!, :_run_claimed!])
+    # One closed-shell and one spin-polarized evaluation, without a device and with one on the host.
+    Pw = fill(0.1, bs.nao, bs.nao)
+    potential!(ws, Vs, Ps) = xc_energy_potential!(Vs..., ws, Ps...)
+    xc_bytes(f!::G, ws, Vs, Ps) where {G} = minimum(_ -> (@allocated f!(ws, Vs, Ps)), 1:5)
+    both(f!, ws) = [(f!(ws, x...); xc_bytes(f!, ws, x...)) for x in (((zero(Pw),), (Pw,)), ((zero(Pw), zero(Pw)), (Pw, Pw)))]
+    for w in (ws, workspace(2))
+        @test both(potential!, w) == [0, 0]
+        close(w)
+    end
+    ws = XCCheck.add_device!(workspace(2), grid, bs)
+    both(potential!, ws)
+    xjob, xhost = XCCheck.HostDevice(grid, bs, Int[], :density), only(ws.job.device).channel.host
+    xwork(phase) = (Integrals.device_work(xjob, xhost, phase); minimum(_ -> (@allocated Integrals.device_work(xjob, xhost, phase)), 1:5))
+    spent = [xwork(DFT.XC_DENSITY) + xwork(DFT.XC_POTENTIAL), xwork(DFT.XC_DENSITY_SPIN) + xwork(DFT.XC_POTENTIAL_SPIN)]
+    @test both(potential!, ws) == spent
+    leaky_potential!(ws, Vs, Ps) = potential!(ws, Vs, map(copy, Ps))
+    @test all(>(0), both(leaky_potential!, ws) .- spent)
+    close(ws)
+    judged = audit(DFT; sweep = true, guarantees = (:typestable, :noboxing, :noalloc), only = Regex("^(" * join(branch_xc, "|") * ")\$"), dispatch_suggest = false)
+    @test all(f -> f.status === :pass, judged)
+    @test Set(branch_xc) ⊆ Set(Symbol(f.func) for f in judged if f.guarantee === :noalloc)
 
     C = eigen(Symmetric(H), Symmetric(S)).vectors
     P = 2 .* C[:, 1:5] * C[:, 1:5]'

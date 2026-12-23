@@ -1,6 +1,143 @@
-# The exchange-correlation term on a device.
+# The exchange-correlation term on a device: its state, the checks before it is made and the work of one item. The
+# functional itself runs on the host. `Launch` holds what touches the device.
 
-function DFT.xc_device(backend::Backend, ::MolecularGrid, ::BasisSet{T}; kw...) where {T <: Real}
+# The points of a block: of 4096, 8192 and 16384 the fastest for tetraglycine in 6-31G on the reference GPU (`bench/gpu_gate.jl`), and
+# within 1 % of the fastest for benzene.
+const DEVICE_BLOCK = 4096
+# `Φ Bᵀ` is formed in tiles of `TILE × TILE` entries and at most `SLICES` slices of the points, one item each.
+const TILE = 3
+const SLICES = 64
+
+# The rows of the arrays of a block with `nφ` functions: the next multiple of `TILE`, the rows after `nφ` being zero.
+_rows(nφ::Int) = cld(nφ, TILE) * TILE
+
+"""
+    DeviceXC
+
+The arrays of the exchange-correlation term on a device: the basis, the blocks and the `points` of the grid, the density
+matrix `P`, the potential `V`, the densities `D` and the coefficients `C` of all points (`5 nspin × npts` at the front of
+a buffer for two spins), and the buffers of one block: the orbitals `Φ` and their gradient, the density matrix `Pb`,
+`X = Pb Φ`, `B`, the slices `S` of `M = Φ Bᵀ` and `M`. With `tau`, `X` and `B` have a layer for each layer of `Φ`.
+"""
+struct DeviceXC{T, K <: Backend, DB <: DeviceBasis{T}, DL <: DeviceBlocks, M <: AbstractMatrix{T}, F <: AbstractVector{T}}
+    backend::K
+    basis::DB
+    blocks::DL
+    points::M
+    P::M
+    V::M
+    D::F
+    C::F
+    Φ::F
+    Pb::F
+    X::F
+    B::F
+    S::F
+    M::F
+    tau::Bool
+end
+
+# The lengths of the buffers `D`, `C`, `Φ`, `Pb`, `X`, `B`, `S`, `M` of a `DeviceXC`.
+function _buffer_lengths(npts::Int, blocks::DeviceBlocks, tau::Bool)
+    m, n = _rows(blocks.max_nφ), blocks.max_n
+    layers = tau ? 4 : 1
+    return (10 * npts, 10 * npts, 4 * m * n, m * m, layers * m * n, layers * m * n, m * m * SLICES, m * m)
+end
+
+# The device memory of a `DeviceXC` whose basis and blocks are `h` and `b` on the host.
+function _xc_bytes(::Type{T}, npts::Int, nao::Int, h::DeviceBasis, b::DeviceBlocks, tau::Bool) where {T}
+    reals = 3 * npts + 2 * nao^2 + sum(_buffer_lengths(npts, b, tau)) + length(h.center) + 4 * length(h.alpha) + length(h.norm)
+    ints = length(h.l) + length(h.prim_start) + length(h.lxyz) + length(h.comp_start) +
+        length(b.shell) + length(b.row) + length(b.idx)
+    return reals * sizeof(T) + ints * sizeof(Int32)
+end
+
+function DFT.xc_device(
+        backend::Backend, grid::MolecularGrid{S}, bs::BasisSet{T}, host::Vector{Matrix{S}};
+        tau::Bool = false, device_memory_limit_bytes::Integer = 2^31, max_points::Integer = max(DEVICE_BLOCK, grid.max_batch)
+    ) where {S <: AbstractFloat, T <: Real}
     _check_precision(backend, _has_float64(backend), T)
-    throw(NotImplemented("16-gpu", "gpu: the exchange-correlation term on a device is not built"))
+    S === T || throw(ArgumentError(@msg("gpu: the grid is in $(string(S)) but the basis set in $(string(T)); a device needs one precision")))
+    h = _host_basis(bs)
+    b = _host_blocks(grid, bs, Int(max_points))
+    bytes = _xc_bytes(T, size(grid.points, 2), bs.nao, h, b, tau)
+    bytes <= device_memory_limit_bytes ||
+        throw(ArgumentError(@msg("gpu: the exchange-correlation term needs $bytes bytes of device memory, above device_memory_limit_bytes = $(Int(device_memory_limit_bytes))")))
+    nao, points = bs.nao, grid.points
+    return _start_device(() -> Launch.start_xc(backend, h, b, points, nao, host, tau), T)
+end
+
+# The work of one item; `o` is 0 for the first spin of `D` and `C` and 5 for the second, `m` the rows of a block.
+
+# The density matrix of a block, zero in the rows and columns after `nφ`.
+@inline function _gather_item!(Pb, i, j, P, idx, i0, nφ)
+    Pb[i, j] = i <= nφ && j <= nφ ? P[idx[i0 + i], idx[i0 + j]] : zero(eltype(Pb))
+    return nothing
+end
+
+# ρ, ∇ρ and, with `tau`, τ = ½ Σ_c ∂_cφ · (P ∂_cφ) at the point `p` of a block, point `q` of the grid.
+@inline function _density_item!(D, o, q, Φ, X, p, m, tau)
+    s = gx = gy = gz = t = zero(eltype(D))
+    for μ in 1:m
+        x = X[μ, p, 1]
+        s += Φ[μ, p, 1] * x
+        gx += Φ[μ, p, 2] * x
+        gy += Φ[μ, p, 3] * x
+        gz += Φ[μ, p, 4] * x
+        if tau
+            t += Φ[μ, p, 2] * X[μ, p, 2] + Φ[μ, p, 3] * X[μ, p, 3] + Φ[μ, p, 4] * X[μ, p, 4]
+        end
+    end
+    D[o + 1, q] = s
+    D[o + 2, q] = 2 * gx
+    D[o + 3, q] = 2 * gy
+    D[o + 4, q] = 2 * gz
+    D[o + 5, q] = t / 2
+    return nothing
+end
+
+# `B = a φ + c · ∇φ` and, with `tau`, the layers `t ∂_cφ`, for the coefficients `a, c, t` of the point `q`.
+@inline function _b_item!(B, μ, p, Φ, C, o, q, tau)
+    B[μ, p, 1] = C[o + 1, q] * Φ[μ, p, 1] + C[o + 2, q] * Φ[μ, p, 2] + C[o + 3, q] * Φ[μ, p, 3] + C[o + 4, q] * Φ[μ, p, 4]
+    if tau
+        for k in 2:4
+            B[μ, p, k] = C[o + 5, q] * Φ[μ, p, k]
+        end
+    end
+    return nothing
+end
+
+@inline _column(A, i0, p) = ntuple(i -> A[i0 + i, p], Val(TILE))
+@inline _add_products(acc::NTuple{N}, a::NTuple{TILE}, b::NTuple{TILE}) where {N} =
+    ntuple(k -> muladd(a[(k - 1) % TILE + 1], b[(k - 1) ÷ TILE + 1], acc[k]), Val(N))
+
+# The tile `k` (column by column of the `m ÷ TILE` tiles per side) of `Φ Bᵀ`, summed over the columns of slice `s`, each of
+# `w` columns and the last one shorter.
+@inline function _tile_item!(S, k, s, Φ, B, m, n, w)
+    side = m ÷ TILE
+    i0 = ((k - 1) % side) * TILE
+    j0 = ((k - 1) ÷ side) * TILE
+    acc = ntuple(_ -> zero(eltype(S)), Val(TILE * TILE))
+    for p in ((s - 1) * w + 1):min(s * w, n)
+        acc = _add_products(acc, _column(Φ, i0, p), _column(B, j0, p))
+    end
+    for e in 1:(TILE * TILE)
+        S[i0 + (e - 1) % TILE + 1, j0 + (e - 1) ÷ TILE + 1, s] = acc[e]
+    end
+    return nothing
+end
+
+# The slices added in their order.
+@inline function _slice_item!(M, i, j, S, nslices)
+    x = zero(eltype(M))
+    for s in 1:nslices
+        x += S[i, j, s]
+    end
+    M[i, j] = x
+    return nothing
+end
+
+@inline function _scatter_item!(V, i, j, M, idx, i0)
+    V[idx[i0 + i], idx[i0 + j]] += M[i, j] + M[j, i]
+    return nothing
 end

@@ -21,6 +21,9 @@
     end
     const precisions = KernelAbstractions.supports_float64(backend) ? (Float32, Float64) : (Float32,)
 
+    # The device memory that arrays hold, in bytes; 0 on the CPU backend, which has no query.
+    device_bytes() = NAME == "CPU" ? 0 : NAME == "Metal" ? Int(vendor.device().currentAllocatedSize) : Int(vendor.used_memory())
+
     # A backend without Float64, for the checks that come before any launch.
     struct SingleBackend <: KernelAbstractions.GPU end
     KernelAbstractions.supports_float64(::SingleBackend) = false

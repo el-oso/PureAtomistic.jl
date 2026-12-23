@@ -3,8 +3,9 @@
 @testmodule XCCheck begin
     using LinearAlgebra: Diagonal
     using QuantumEngine: build_basis
+    using QuantumEngine.Integrals: Integrals, DeviceTask
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, total_density
-    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCWorkspace, xc_energy_potential!
+    using QuantumEngine.DFT: MolecularGrid, build_grid, grid_level_spec, resolve_functional, XCWorkspace, xc_energy_potential!, AOBatch, XCPoints, _device_host, ao_gradient, ao_values, evaluate_aos!
 
     # The converged RHF run of `mol` in `name`.
     rhf(mol, name) =
@@ -24,6 +25,62 @@
             V = zeros(bs.nao, bs.nao)
             E = xc_energy_potential!(V, ws, P)
             return E, V
+        finally
+            close(ws)
+        end
+    end
+
+    # The work of a device on the host, in dense products. The numbers at the points `bad` are
+    # replaced: ρ by -1 (`:density`), of β alone (`:beta`), τ by -1 (`:tau`), or all of them by NaN (`:nan`).
+    struct HostDevice{G, B}
+        grid::G
+        bs::B
+        bad::Vector{Int}
+        kind::Symbol
+    end
+    function Integrals.device_work(job::HostDevice, host::Vector{Matrix{T}}, phase::Int) where {T}
+        spins = isodd(phase) ? (1:1) : (1:2)
+        phase > 2 && foreach(s -> fill!(host[6 + s], zero(T)), spins)
+        for (ib, r) in enumerate(job.grid.batches), s in spins
+            b = AOBatch{T}(job.bs.nao, length(r))
+            evaluate_aos!(b, job.bs, job.grid.points, r, job.grid.shell_lists[ib])
+            φ, idx, rows = Matrix(ao_values(b)), b.idx[1:b.nφ], (5s - 4):5s
+            ∇φ = [Matrix(ao_gradient(b, c)) for c in 1:3]
+            if phase <= 2
+                P = host[s][idx, idx]
+                D = view(host[2 + phase], rows, r)
+                D[1, :] = sum(φ .* (P * φ); dims = 1)
+                for c in 1:3
+                    D[1 + c, :] = 2 .* sum(∇φ[c] .* (P * φ); dims = 1)
+                end
+                D[5, :] = sum(c -> sum(∇φ[c] .* (P * ∇φ[c]); dims = 1), 1:3) ./ 2
+                points = [p for (p, q) in enumerate(r) if q in job.bad && !(job.kind === :beta && s == 1)]
+                D[job.kind === :nan ? (1:5) : job.kind === :tau ? (5:5) : (1:1), points] .= job.kind === :nan ? T(NaN) : -one(T)
+            else
+                C = host[2 + phase][rows, r]
+                B = φ .* C[1:1, :] .+ sum(c -> ∇φ[c] .* C[(1 + c):(1 + c), :], 1:3)
+                host[6 + s][idx, idx] .+= φ * B' .+ B * φ' .+ 2 .* sum(c -> (∇φ[c] .* C[5:5, :]) * ∇φ[c]', 1:3)
+            end
+        end
+        return nothing
+    end
+
+    # Give `ws` a `HostDevice` on `grid`.
+    function add_device!(ws, grid::MolecularGrid{T}, bs; bad = Int[], kind = :density) where {T}
+        job, w = ws.job, ws.job.workers[1]
+        push!(job.device, DeviceTask{T}(HostDevice(grid, bs, bad, kind), _device_host(XCPoints(grid), job.P, job.Pβ, w.V, w.Vβ)))
+        return ws
+    end
+
+    # E_xc, the potentials for one or two density matrices and the number of batches evaluated on the host, with a `HostDevice`.
+    function evaluate_on_device(method, grid::MolecularGrid{T}, bs, Ps...; nworkers = 1, bad = Int[], kind = :density) where {T}
+        ws = XCWorkspace{T}(resolve_functional(Val(method), T), grid, bs; nworkers)
+        job = ws.job
+        try
+            add_device!(ws, grid, bs; bad, kind)
+            Vs = map(P -> fill(T(NaN), size(P)), Ps)
+            E = xc_energy_potential!(Vs..., ws, Ps...)
+            return E, Vs, Int(sum(w -> w.energy[2], job.workers))
         finally
             close(ws)
         end
@@ -79,7 +136,7 @@ end
 @testitem "xc: potential is the energy derivative" setup = [Fixtures, XCCheck] begin
     using QuantumEngine: build_basis
     using QuantumEngine.SCF: total_density
-    using QuantumEngine.DFT: build_grid, grid_level_spec
+    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCWorkspace, xc_energy_potential!
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     r = XCCheck.rhf(mol, "6-31g")
@@ -95,6 +152,31 @@ end
         Ep, _ = XCCheck.evaluate(method, grid, bs, P .+ h .* dP)
         Em, _ = XCCheck.evaluate(method, grid, bs, P .- h .* dP)
         @test abs((Ep - Em) / 2h - sum(V .* dP)) <= 3.0e-9
+    end
+
+    # The same energy and potential with the densities and the potential formed on a device, for each family and for two spin
+    # densities that differ. The entries are sums of products in another order: a measured margin (c), 3.6e-15 Ha at most (2026-12-23).
+    coarse = build_grid(mol, bs, grid_level_spec(0))
+    bound = 5.0e-14
+    Pα, Pβ = P ./ 2 .+ 0.2 .* dP, P ./ 2 .- 0.1 .* dP
+    for method in (:lda, :pbe, :tpss)
+        E, V = XCCheck.evaluate(method, coarse, bs, P)
+        for (nworkers, bad, kind) in ((2, Int[], :density), (1, [1, 700], :density), (1, [1, 700], :tau), (1, [1, 700], :nan))
+            Ed, (Vd,), replaced = XCCheck.evaluate_on_device(method, coarse, bs, P; nworkers, bad, kind)
+            @test replaced == length(bad)
+            err = max(abs(Ed - E), maximum(abs, Vd .- V))
+            @test err <= bound
+        end
+        ws = XCWorkspace{Float64}(resolve_functional(Val(method), Float64), coarse, bs)
+        Vα, Vβ = zeros(bs.nao, bs.nao), zeros(bs.nao, bs.nao)
+        E = xc_energy_potential!(Vα, Vβ, ws, Pα, Pβ)
+        close(ws)
+        for (bad, kind) in ((Int[], :density), ([1, 700], :beta), ([1, 700], :tau), ([1, 700], :nan))
+            Ed, (Vdα, Vdβ), replaced = XCCheck.evaluate_on_device(method, coarse, bs, Pα, Pβ; bad, kind)
+            @test replaced == length(bad)
+            err = max(abs(Ed - E), maximum(abs, Vdα .- Vα), maximum(abs, Vdβ .- Vβ))
+            @test err <= bound
+        end
     end
 end
 
@@ -172,6 +254,7 @@ end
     P[1, 1] = -1.0
     @test_throws "dft: density" xc_energy_potential!(zeros(n, n), ws, P)
     close(ws)
+    @test_throws "dft: a device needs a KernelAbstractions backend (load KernelAbstractions and Metal, CUDA or AMDGPU), got a value of type String" XCWorkspace(pbe, grid, bs; backend = "x", nworkers = 2)
 end
 
 @testitem "xc: outputs reject a family that has no such outputs" setup = [Fixtures] begin

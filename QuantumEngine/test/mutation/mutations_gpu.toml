@@ -4,6 +4,8 @@
 "ext/QuantumEngineGPUExt/arrays.jl" = ["gpu/extension_tests.jl"]
 "ext/QuantumEngineGPUExt/aos.jl" = ["gpu/aos_tests.jl"]
 "ext/QuantumEngineGPUExt/launch_aos.jl" = ["gpu/aos_tests.jl"]
+"ext/QuantumEngineGPUExt/xc.jl" = ["gpu/xc_tests.jl"]
+"ext/QuantumEngineGPUExt/launch_xc.jl" = ["gpu/xc_tests.jl"]
 "ext/QuantumEngineGPUExt/ri.jl" = ["gpu/fitted_tests.jl"]
 "ext/QuantumEngineGPUExt/launch_ri.jl" = ["gpu/fitted_tests.jl"]
 
@@ -83,3 +85,24 @@ file = "ext/QuantumEngineGPUExt/ri.jl"
 find = "2 * nao * nocc * naux"
 replace = "nao * nocc * naux"
 expect = "gpu: fitted refusals"
+
+[[mutation]]
+name = "gpu-xc-scatter-without-transpose"
+file = "ext/QuantumEngineGPUExt/xc.jl"
+find = "+= M[i, j] + M[j, i]"
+replace = "+= 2 * M[i, j]"
+expect = "gpu: xc closed shell"
+
+[[mutation]]
+name = "gpu-xc-second-spin-offset"
+file = "ext/QuantumEngineGPUExt/launch_xc.jl"
+find = "spin == 2 ? 5 : 0"
+replace = "0"
+expect = "gpu: xc spin"
+
+[[mutation]]
+name = "gpu-xc-last-slice"
+file = "ext/QuantumEngineGPUExt/xc.jl"
+find = "min(s * w, n)"
+replace = "min(s * w, n - 1)"
+expect = "gpu: tile product"

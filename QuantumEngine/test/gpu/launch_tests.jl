@@ -62,12 +62,10 @@ end
     end
 end
 
-@testitem "gpu: strict scan" tags = [:gpu] setup = [GPUBackend, LaunchProbe, Fixtures, FittedDevice] begin
-    using KernelAbstractions: synchronize
+@testitem "gpu: strict scan" tags = [:gpu] setup = [GPUBackend, LaunchProbe, Fixtures, FittedDevice, DeviceXCCheck] begin
     using QuantumEngine: build_basis
     using QuantumEngine.Basis: BasisSet
-    using QuantumEngine.DFT: MolecularGrid, build_grid, grid_level_spec, xc_device
-    using QuantumEngine.Errors: NotImplemented
+    using QuantumEngine.DFT: DFT, MolecularGrid, build_grid, grid_level_spec, xc_device
     using QuantumEngine.Integrals: DeviceTask, ri_device, run_device!
     using .LaunchProbe: LaunchProbe, Job, scale_item!, ALL
     using StrictMode, StrictModeTest
@@ -77,18 +75,17 @@ end
     run_device!(d, ALL)
     close(d)
     mol = Fixtures.h2()
-    bs = build_basis(mol, "sto-3g", Float32)
-    grid = build_grid(mol, bs, grid_level_spec(0), Float32)
-    @test_throws NotImplemented xc_device(backend, grid, bs)
-    db = ext.DeviceBasis(backend, bs)
-    blocks = ext.DeviceBlocks(backend, grid, bs; max_points = 1000)
-    Φ = ext.Launch.buffer(backend, Float32, blocks.max_nφ * blocks.max_n)
-    points = ext.Launch.upload(backend, grid.points)
-    GC.@preserve db Φ blocks points begin
-        ext.Launch.device_aos(db, Φ, blocks, 1, points, 0)
-        synchronize(backend)
-    end
+    judged = Any[]
     for S in precisions
+        bs = build_basis(mol, "sto-3g", S)
+        grid = build_grid(mol, bs, grid_level_spec(0), S)
+        for method in (:pbe, :tpss)
+            ws = DeviceXCCheck.workspace(S, method, grid, bs; backend)
+            DeviceXCCheck.evaluate(ws, S[0.6 0.6; 0.6 0.6])
+            DeviceXCCheck.evaluate(ws, S[0.3 0.3; 0.3 0.3], S[0.3 0.3; 0.3 0.3])
+            close(ws)
+        end
+        push!(judged, (DFT.XCPoints, (typeof(grid),)), (DFT.XCPoints, (DeviceTask{S},)))
         fitted = only(ri_device(backend, context(hydrogen(), S; max_occupied = 1)))
         coulomb(fitted, ones(S, 2, 2))
         exchange(fitted, ones(S, 2, 1))
@@ -97,17 +94,25 @@ end
     # Nothing fails, and each of the named functions was judged and passed.
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
     # What touches a device is judged for `:typestable` in its own module, the rest of the extension for both guarantees.
-    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
+    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :tile_product, :device_density, :device_potential, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
     @test passes(audit(LaunchProbe; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:device_work])
     host_side = audit(ext; sweep = true, guarantees = (:typestable, :noboxing), dispatch_suggest = false)
-    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!, :ri_device, :_ri_device_bytes, :_start_device])
+    # The core method that makes the device of a workspace.
+    @test passes(audit(DFT; sweep = true, guarantees = (:typestable, :noboxing), only = r"^_xc_device$", dispatch_suggest = false), [:_xc_device])
+    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!, :xc_device, :_xc_bytes, :ri_device, :_ri_device_bytes, :_start_device])
     # The work per item is proven with host arrays.
     sigs = Any[(scale_item!, (Matrix{S}, Matrix{S}, S, Int, Int)) for S in (Float32, Float64)]
     append!(sigs, [(ext._shell_point!, Tuple(ext._ShellPoint{S}.parameters)) for S in (Float32, Float64)])
     append!(sigs, [(ext._reorder_item!, (Array{S, 3}, Array{S, 3}, Int, Int, Int)) for S in (Float32, Float64)])
+    for (f, args) in (
+            (ext._gather_item!, ext._GatherArgs), (ext._density_item!, ext._DensityArgs), (ext._b_item!, ext._BArgs), (ext._tile_item!, ext._TileArgs),
+            (ext._slice_item!, ext._SliceArgs), (ext._scatter_item!, ext._ScatterArgs), (ext._zero_rows!, ext._ZeroRowsArgs),
+        )
+        append!(sigs, [(f, Tuple(args{S}.parameters)) for S in (Float32, Float64)])
+    end
     @test iszero(StrictMode.nfailures(test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))))
     # The host arrays are built once per device, so they may allocate.
-    host = Any[]
+    host = judged
     for S in (Float32, Float64)
         push!(host, (ext._host_basis, (BasisSet{S},)), (ext._host_blocks, (MolecularGrid{S}, BasisSet{S}, Int)), (ext._powers, (S, Int32)))
         push!(host, (ext._ri_device_bytes, (Type{S}, Int, Int, Int)))

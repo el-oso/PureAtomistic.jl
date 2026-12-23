@@ -4,8 +4,8 @@
 """
     DeviceBasis(backend, bs::BasisSet{T})
 
-The shells of `bs` in flat arrays of `backend`. Per shell `s`: the angular momentum `l`, the `center` (a column), the
-number `ao_offset` of functions before it, and its primitives `prim_start[s]+1:prim_start[s+1]`. Per primitive: the
+The shells of `bs` in flat arrays of `backend`. Per shell `s`: the angular momentum `l`, the `center` (a column)
+and its primitives `prim_start[s]+1:prim_start[s+1]`. Per primitive: the
 exponent `alpha`, the coefficient `coef` with the part of the norm that all components share, `dcoef = -2 alpha coef` and
 `ddcoef = -2 alpha dcoef`. Per Cartesian component, `comp_start[l+1]` before those of `l`: the exponents `lxyz` (a column)
 and the rest of the norm, `norm`. The constructor touches the device, so only a task calls it (see `Launch`).
@@ -13,7 +13,6 @@ and the rest of the norm, `norm`. The constructor touches the device, so only a 
 struct DeviceBasis{T, I <: AbstractVector{Int32}, J <: AbstractMatrix{Int32}, V <: AbstractVector{T}, M <: AbstractMatrix{T}}
     l::I
     center::M
-    ao_offset::I
     prim_start::I
     alpha::V
     coef::V
@@ -32,7 +31,6 @@ function _host_basis(bs::BasisSet{T}) where {T}
     nshell = length(bs.shells)
     l = Vector{Int32}(undef, nshell)
     center = Matrix{T}(undef, 3, nshell)
-    ao_offset = Vector{Int32}(undef, nshell)
     prim_start = zeros(Int32, nshell + 1)
     alpha, coef, dcoef, ddcoef = T[], T[], T[], T[]
     for (s, sh) in enumerate(bs.shells)
@@ -41,7 +39,6 @@ function _host_basis(bs::BasisSet{T}) where {T}
         for c in 1:3
             center[c, s] = sh.center[c]
         end
-        ao_offset[s] = sh.ao_offset
         for (a, raw) in zip(sh.exponents, sh.coefficients)
             r = sqrt(2a / T(π))
             q = one(T)
@@ -71,7 +68,7 @@ function _host_basis(bs::BasisSet{T}) where {T}
         lxyz[3, j] = lz
         norm[j] = _component_norm(T, lx, ly, lz)
     end
-    return DeviceBasis(l, center, ao_offset, prim_start, alpha, coef, dcoef, ddcoef, lxyz, norm, comp_start)
+    return DeviceBasis(l, center, prim_start, alpha, coef, dcoef, ddcoef, lxyz, norm, comp_start)
 end
 
 # The points `p0+1:p0+n` of the grid with their `nφ` functions, the rows of the block: entries `s0+1:s0+ns` of the shell
@@ -152,6 +149,14 @@ end
         c *= x
     end
     return a, b, c
+end
+
+# Zero in the rows after `nφ`, in every layer of the column `p` of `Φ`.
+@inline function _zero_rows!(Φ, p, nφ)
+    for k in axes(Φ, 3), μ in (nφ + 1):size(Φ, 1)
+        Φ[μ, p, k] = zero(eltype(Φ))
+    end
+    return nothing
 end
 
 # The components of one shell at the point `(x, y, z)` from its center, into the rows `off+1, off+2, …` and column `p` of

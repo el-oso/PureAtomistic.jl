@@ -1,10 +1,13 @@
 # Graphics processors
 
-`QuantumEngineGPUExt` is a package extension that Julia loads together with KernelAbstractions. It
-forms the density-fitted Coulomb and exchange matrices on a GPU: `fock_builder(HartreeFock(RIJK(aux)), …; backend)` with a
-KernelAbstractions backend such as `ROCBackend()`, or [`Integrals.ri_device`](@ref QuantumEngine.Integrals.ri_device) for a
-fitting context. The exchange-correlation term and the density on point grids are not built: `xc_device` checks the
-precision of the basis set and then throws `NotImplemented`.
+`QuantumEngineGPUExt` is a package extension that Julia loads together with KernelAbstractions. On a KernelAbstractions
+backend such as `ROCBackend()` it forms
+
+- the density-fitted Coulomb and exchange matrices: `fock_builder(HartreeFock(RIJK(aux)), …; backend)`, or
+  [`Integrals.ri_device`](@ref QuantumEngine.Integrals.ri_device) for a fitting context;
+- the exchange-correlation potential: [`DFT.XCWorkspace`](@ref QuantumEngine.DFT.XCWorkspace) with `backend`.
+
+The density on other point grids is not built.
 
 ## The fitted J and K
 
@@ -21,10 +24,18 @@ is slower: J takes 0.32 ms against 0.19 ms on four CPU threads, a ratio of 0.58 
 KernelAbstractions is a weak dependency. An installation of QuantumEngine without it holds no binary package
 ([Dependencies](@ref)), and nothing below concerns it.
 
+## The exchange-correlation potential
+
+The device evaluates the orbitals at the points of the grid, the densities, and the potential matrix from the coefficients of each
+point. The functional is evaluated on the host by the workers of the `XCWorkspace`, between the two passes. A batch of points
+in which the device finds a negative density is evaluated again on the host, which tells rounding from an error. The device holds
+two matrices of `nao²` numbers, 23 numbers per grid point, and the buffers of one block of 4096 points;
+`device_memory_limit_bytes` bounds the sum.
+
 ## The device task
 
 A device is reached only from a task of its own ([`Integrals.DeviceTask`](@ref QuantumEngine.Integrals.DeviceTask)), so start
-Julia with one thread more than the calculation uses. Launching a kernel may allocate on the host; those bytes are spent
+Julia with one thread more than the calculation uses for each device: the fitted J and K take one, the exchange-correlation term another. Launching a kernel may allocate on the host; those bytes are spent
 in that task, and the calling function allocates none.
 
 ## Precision
@@ -58,4 +69,6 @@ only for the device compiler.
 
 ```@docs
 QuantumEngine.DFT.xc_device
+QuantumEngine.DFT.device_density
+QuantumEngine.DFT.device_potential
 ```

@@ -21,6 +21,13 @@
     struct Slow end
     Integrals.device_work(::Slow, ::Vector{Matrix{Float64}}, ::Int) = (Libc.systemsleep(0.02); nothing)
 
+    # Stands for a job that owns arrays: `held` gives a device and a weak reference to its job.
+    mutable struct Owner end
+    function held()
+        job = Owner()
+        return DeviceTask{Float64}(job, [zeros(1, 1)]), WeakRef(job)
+    end
+
     # The failing control: the caller allocates.
     direct!(host::Vector{Matrix{Float64}}, phase::Int) = Integrals.device_work(Scale(), host, phase)
     posted!(d::DeviceTask{Float64}, phase::Int) = run_device!(d, phase)
@@ -39,7 +46,7 @@ end
 
 @testitem "device task: runs, fails and closes" setup = [DeviceProbe] begin
     using QuantumEngine.Integrals: Integrals, DeviceTask, run_device!
-    using .DeviceProbe: Scale, Sleep
+    using .DeviceProbe: Scale, Sleep, held as held_job
     held, gates = Integrals._HELD_THREADS[], Integrals._LIVE_GATES[]
     host = [[1.0 2.0; 3.0 4.0], zeros(2, 2)]
     d = DeviceTask{Float64}(Scale(), host)
@@ -77,6 +84,14 @@ end
     Integrals.unpark!(e)
     @test_throws "integrals: this DeviceTask is closed" run_device!(e, 1)
     @test Integrals._HELD_THREADS[] == held && Integrals._LIVE_GATES[] == gates
+    # A closed device keeps nothing of its job, although `f` is still in use.
+    f, job = held_job()
+    GC.gc()
+    @test !isnothing(job.value)
+    close(f)
+    GC.gc()
+    @test isnothing(job.value)
+    @test_throws "integrals: this DeviceTask is closed" run_device!(f, 1)
 end
 
 @testitem "device task: StrictMode" tags = [:checks] setup = [DeviceProbe] begin
@@ -97,7 +112,7 @@ end
         (posted!, (DeviceTask{Float64}, Int)), (run_device!, (DeviceTask{Float64}, Int)), (run_device!, (DeviceTask{Float32}, Int)),
         (device_work, (Scale, Vector{Matrix{Float64}}, Int)),
         (DeviceTask{Float64}, (Scale, Vector{Matrix{Float64}})), (DeviceTask{Float32}, (Scale, Vector{Matrix{Float32}})),
-        (Integrals._device_loop, (Integrals._DeviceChannel{Float64}, Scale)),
+        (Integrals._device_loop, (Integrals._DeviceChannel{Float64}, Vector{Scale})),
     ]
     for T in (Float64, Float32)
         D, M, V = DeviceTask{T}, Matrix{T}, Vector{T}

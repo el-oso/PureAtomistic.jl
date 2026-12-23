@@ -3,20 +3,27 @@ module QuantumEngineGPUExt
 using KernelAbstractions: Backend, CPU
 using QuantumEngine.Basis: BasisSet, cartesian_component, ncart
 using QuantumEngine.DFT: AO_LMAX, DFT, MolecularGrid, _component_norm
-using QuantumEngine.Errors: @msg, NotImplemented
+using QuantumEngine.Errors: @msg
 using QuantumEngine.Integrals: Integrals, DeviceTask, MDEngine, RIContext, boys!
 using StrictMode: @strict_function, @strict_policy
 
 include("aos.jl")
 include("ri.jl")
+include("xc.jl")
 include("launch.jl")
 include("arrays.jl")
-include("xc.jl")
 
 # The arguments of the work per item over the arrays of a `DeviceBasis` on the host.
 const _ShellPoint{T} = Tuple{
     Array{T, 3}, Int32, Int, T, T, T, Int32, Int, Int32, Vector{T}, Vector{T}, Vector{T}, Vector{T}, Matrix{Int32}, Vector{T}, Int32, Int,
 }
+const _GatherArgs{T} = Tuple{Matrix{T}, Int, Int, Matrix{T}, Vector{Int32}, Int, Int}
+const _DensityArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Array{T, 3}, Int, Int, Bool}
+const _BArgs{T} = Tuple{Array{T, 3}, Int, Int, Array{T, 3}, Matrix{T}, Int, Int, Bool}
+const _TileArgs{T} = Tuple{Array{T, 3}, Int, Int, Matrix{T}, Matrix{T}, Int, Int, Int}
+const _SliceArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Int}
+const _ScatterArgs{T} = Tuple{Matrix{T}, Int, Int, Matrix{T}, Vector{Int32}, Int}
+const _ZeroRowsArgs{T} = Tuple{Array{T, 3}, Int, Int}
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic functions it checks.
 @strict_function guarantees = (:typestable, :noboxing) signatures = [(CPU, Bool, Type{Float64}), (CPU, Bool, Type{Float32})] _check_precision
@@ -28,6 +35,16 @@ const _ShellPoint{T} = Tuple{
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [
     Tuple(_ShellPoint{Float64}.parameters), Tuple(_ShellPoint{Float32}.parameters),
 ] _shell_point!
+@strict_function guarantees = (:typestable, :noboxing) signatures = [
+    (CPU, MolecularGrid{Float64}, BasisSet{Float64}, Vector{Matrix{Float64}}), (CPU, MolecularGrid{Float32}, BasisSet{Float32}, Vector{Matrix{Float32}}),
+] DFT.xc_device
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_GatherArgs{Float64}.parameters), Tuple(_GatherArgs{Float32}.parameters)] _gather_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_DensityArgs{Float64}.parameters), Tuple(_DensityArgs{Float32}.parameters)] _density_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_BArgs{Float64}.parameters), Tuple(_BArgs{Float32}.parameters)] _b_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_TileArgs{Float64}.parameters), Tuple(_TileArgs{Float32}.parameters)] _tile_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_SliceArgs{Float64}.parameters), Tuple(_SliceArgs{Float32}.parameters)] _slice_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_ScatterArgs{Float64}.parameters), Tuple(_ScatterArgs{Float32}.parameters)] _scatter_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_ZeroRowsArgs{Float64}.parameters), Tuple(_ZeroRowsArgs{Float32}.parameters)] _zero_rows!
 
 @strict_function guarantees = (:typestable, :noboxing) signatures = [
     (CPU, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}), (CPU, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}),

@@ -140,7 +140,8 @@ end
     @test_throws "dft: nworkers must be at least 1, got 0" build_grid(mol, bs, spec; nworkers = 0)
     @test_throws "dft: max_batch must be at least 1, got 0" build_grid(mol, bs, spec; max_batch = 0)
     @test_throws "dft: no Lebedev rule with 7 points" build_grid(mol, bs, AtomicGridSpec(10, 7))
-    @test_throws "dft: a device needs a KernelAbstractions backend" xc_device("x", build_grid(mol, bs, spec), bs)
+    @test_throws "dft: a device needs a KernelAbstractions backend" xc_device("x", build_grid(mol, bs, spec), bs, Matrix{Float64}[])
+    @test isempty(xc_device(nothing, build_grid(mol, bs, spec), bs, Matrix{Float64}[]))
 end
 
 # Every worker count gives the grid of one worker, under four threads where the atoms are built

@@ -27,7 +27,7 @@ using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions, xc_ev
 using LinearAlgebra: mul!
 using PureTaylor: Taylor, variable, value, coefficient, fast_exp
 import ..Integrals: chunk!, park!, unpark!
-using ..Integrals: _FIELD_PAIRS, ChunkWorkers, run_chunks!
+using ..Integrals: _FIELD_PAIRS, ChunkWorkers, DeviceTask, run_chunks!, _check_threads, _claim!, _release!, _run_claimed!
 using ..Errors: @msg, FunctionalUnavailable, NumericalError
 using ..System: Molecule, basis_element
 using ..Basis: BasisSet, Shell, primitive_norm, ncart, cartesian_component
@@ -42,10 +42,10 @@ include("grid.jl")
 include("aos.jl")
 include("density.jl")
 include("xc.jl")
+include("device.jl")
 include("xc_gradient.jl")
 include("xc_second.jl")
 include("xc_field.jl")
-include("device.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
@@ -68,8 +68,8 @@ public _shell_list!
 # The memory of an `XCSecondWorkspace`, of the kernel it keeps per grid point and of an `XCFieldWorkspace`, checked against a limit before one is made.
 public xc_second_bytes, _kernel_rows, xc_field_bytes
 
-# `QuantumEngineGPUExt` adds the method for a KernelAbstractions backend.
-public xc_device
+# `QuantumEngineGPUExt` adds the methods for a KernelAbstractions backend.
+public xc_device, device_density, device_potential
 
 # `QuantumEngineGPUExt` evaluates the same functions on a device.
 public AO_LMAX, _component_norm

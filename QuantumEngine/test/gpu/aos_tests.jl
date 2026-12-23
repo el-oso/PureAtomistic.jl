@@ -7,8 +7,8 @@
     const ext = Base.get_extension(QuantumEngine, :QuantumEngineGPUExt)
 
     # The largest error allowed, in the units below, a measured margin (c): the largest over water in 6-31G* and `every_l`, both
-    # precisions and three backends is 2.05 (a gradient entry of water on Metal, Float32; 2026-12-23), on the CPU backend and
-    # AMDGPU 1.97. The second derivatives are compared with the CPU evaluation, so their figure (1.68) holds the errors of both.
+    # precisions and four backends is 2.63 (a gradient entry of `every_l` on CUDA, Float64; 2026-12-23), on Metal 2.05, on the CPU
+    # backend and AMDGPU 1.97. The second derivatives are compared with the CPU evaluation, so their figure (2.40) holds the errors of both.
     const BOUND = 16
     # The ceilings: in Float64 1e-12, absolute, for the values and gradients; in Float32 1e-5 relative to the sum of the absolute
     # terms, the scale of the unit, so there it limits `BOUND`. An entry whose terms cancel has no bound relative to itself.

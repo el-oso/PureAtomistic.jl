@@ -35,6 +35,7 @@
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/dft/density.jl" = ["analysis_grid_tests.jl"]
+"src/dft/device.jl" = ["dft_xc_tests.jl"]
 "src/dft/grid.jl" = ["dft_pruning_tests.jl", "dft_de2_tests.jl"]
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
@@ -4145,3 +4146,80 @@ file = "src/analysis/export.jl"
 find = "(scf.density[1][ν, μ] - scf.density[2][ν, μ])"
 replace = "(scf.density[1][ν, μ] + scf.density[2][ν, μ])"
 expect = "single point: final tables"
+
+[[mutation]]
+name = "xc-device-density-coefficient-half"
+file = "src/dft/device.jl"
+find = "points.coefficients[1, q] = wp * outv.vrho[1, p] / 2"
+replace = "points.coefficients[1, q] = wp * outv.vrho[1, p]"
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-gradient-coefficient-two"
+file = "src/dft/device.jl"
+find = "s = 2 * wp * _vsigma(outv, p, fam)"
+replace = "s = wp * _vsigma(outv, p, fam)"
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-mixed-spin-gradient"
+file = "src/dft/device.jl"
+find = "vab * b.gρs[c, 3 - s, p]"
+replace = "vab * b.gρs[c, s, p]"
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-tau-coefficient-quarter"
+file = "src/dft/device.jl"
+find = "wp * outv.vtau[s, p] / 4"
+replace = "wp * outv.vtau[s, p] / 2"
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-weight-of-another-point"
+file = "src/dft/device.jl"
+find = "points.coefficients_spin[o + 1, q] = wp * outv"
+replace = "points.coefficients_spin[o + 1, q] = job.grid.weights[p] * outv"
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-replaced-batch-keeps-the-device-density"
+file = "src/dft/device.jl"
+find = "        density!(b, job.P)\n"
+replace = ""
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-replaced-batch-keeps-tau"
+file = "src/dft/device.jl"
+find = "        _tau!(b, job.P, fam)\n"
+replace = ""
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-replaced-batch-keeps-spin-tau"
+file = "src/dft/device.jl"
+find = "        _tau!(b, job.P, job.Pβ, fam)\n"
+replace = ""
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-negative-tau-passes"
+file = "src/dft/device.jl"
+find = "valid &= ρ >= zero(T) && τ >= zero(T)\n        b.ρ[p] = ρ"
+replace = "valid &= ρ >= zero(T)\n        b.ρ[p] = ρ"
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "xc-device-nan-passes"
+file = "src/dft/device.jl"
+find = "valid &= ρ >= zero(T) && τ >= zero(T)\n        b.ρs[s, p] = ρ"
+replace = "valid &= !(ρ < zero(T) || τ < zero(T))\n        b.ρs[s, p] = ρ"
+expect = "xc: potential is the energy derivative"
+
+[[mutation]]
+name = "device-task-keeps-its-job"
+file = "src/integrals/device.jl"
+find = "    job = pop!(handed)"
+replace = "    job = first(handed)"
+expect = "device task: runs, fails and closes"

@@ -10,6 +10,8 @@ items = [
     "gpu: fitted J and K",
     "gpu: fitted refusals",
     "gpu: strict scan",
+    "gpu: xc closed shell",
+    "gpu: xc spin",
     "gpu: blocks",
     "gpu: orbitals",
 ]

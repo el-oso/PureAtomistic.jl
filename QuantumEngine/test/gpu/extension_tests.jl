@@ -1,14 +1,16 @@
 @testitem "gpu: extension loads" tags = [:gpu] setup = [GPUBackend, Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.DFT: build_grid, grid_level_spec, xc_device
-    using QuantumEngine.Errors: NotImplemented
+    using QuantumEngine.Integrals: DeviceTask
     @test Base.get_extension(QuantumEngine, :QuantumEngineGPUExt) isa Module
     mol = Fixtures.h2()
     bs = build_basis(mol, "sto-3g", Float32)
     grid = build_grid(mol, bs, grid_level_spec(0), Float32)
     # A value that is no backend still reaches the core's method.
-    @test_throws "dft: a device needs a KernelAbstractions backend" xc_device("x", grid, bs)
-    @test_throws NotImplemented xc_device(backend, grid, bs)
+    @test_throws "dft: a device needs a KernelAbstractions backend" xc_device("x", grid, bs, Matrix{Float32}[])
+    d = only(xc_device(backend, grid, bs, Matrix{Float32}[]))
+    @test d isa DeviceTask{Float32}
+    close(d)
 end
 
 @testitem "gpu: public names only" tags = [:gpu] setup = [GPUBackend] begin
@@ -29,8 +31,8 @@ end
     bs = build_basis(mol, "sto-3g")
     grid = build_grid(mol, bs, grid_level_spec(0))
     # The error comes before any launch, so a backend with no device behind it shows it too.
-    @test_throws "gpu: Single has no Float64; build the basis set in Float32" xc_device(SingleBackend(), grid, bs)
-    Float64 in precisions || @test_throws "has no Float64; build the basis set in Float32" xc_device(backend, grid, bs)
+    @test_throws "gpu: Single has no Float64; build the basis set in Float32" xc_device(SingleBackend(), grid, bs, Matrix{Float64}[])
+    Float64 in precisions || @test_throws "has no Float64; build the basis set in Float32" xc_device(backend, grid, bs, Matrix{Float64}[])
     @test !ext._has_float64(SingleBackend())
     @test ext._has_float64(backend) == (Float64 in precisions)
     # An error while a device is made keeps its type.

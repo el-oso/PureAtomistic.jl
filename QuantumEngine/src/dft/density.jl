@@ -160,16 +160,28 @@ function density!(b::AOBatch{T}, P::AbstractMatrix) where {T}
     _apply_density_matrix!(b, ao_values(b))
     _density_pass!(b.ρ, b.gρ, b)
     _clip_negative!(b.ρ, b, Val(:density))
+    _sigma!(b)
+    return b
+end
+
+# σ = |∇ρ|² from the gradient in the batch.
+@inline function _sigma!(b::AOBatch)
     for p in 1:b.npts
         b.σ[p] = b.gρ[1, p]^2 + b.gρ[2, p]^2 + b.gρ[3, p]^2
     end
-    return b
+    return nothing
 end
 
 function density!(b::AOBatch{T}, Pα::AbstractMatrix, Pβ::AbstractMatrix) where {T}
     _check_gradients(b, "density!")
     _spin_density!(b, Pα, 1)
     _spin_density!(b, Pβ, 2)
+    _spin_sigma!(b)
+    return b
+end
+
+# σ of the polarized layout from the spin gradients in the batch.
+@inline function _spin_sigma!(b::AOBatch{T}) where {T}
     for p in 1:b.npts
         b.σs[1, p] = b.gρs[1, 1, p]^2 + b.gρs[2, 1, p]^2 + b.gρs[3, 1, p]^2
         b.σs[2, p] = b.gρs[1, 1, p] * b.gρs[1, 2, p] + b.gρs[2, 1, p] * b.gρs[2, 2, p] + b.gρs[3, 1, p] * b.gρs[3, 2, p]
@@ -179,7 +191,7 @@ function density!(b::AOBatch{T}, Pα::AbstractMatrix, Pβ::AbstractMatrix) where
         bound = sqrt(b.σs[1, p]) * sqrt(b.σs[3, p]) * (1 + 8 * eps(T))
         b.σs[2, p] = clamp(b.σs[2, p], -bound, bound)
     end
-    return b
+    return nothing
 end
 
 # τ[p] = ½ Σ_c Σ_μ ∇φ[μ,p,c] (P ∇φ_c)[μ,p] for the points in use.

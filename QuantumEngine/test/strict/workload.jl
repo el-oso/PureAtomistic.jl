@@ -2220,6 +2220,10 @@ function workload_part_6(data, io, m, water)
                 wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(name), T), gx, bsd)
                 DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
                 DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
+                # The same with the densities and the potential from a device.
+                push!(wx.job.device, QuantumEngine.Integrals.DeviceTask{T}(WorkloadXCDevice(), DFTm._device_host(DFTm.XCPoints(gx), wx.job.P, wx.job.Pβ, wx.job.workers[1].V, wx.job.workers[1].Vβ)))
+                DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
+                DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
                 close(wx)
             end
             if Threads.nthreads(:default) >= 2
@@ -4294,6 +4298,13 @@ end
 # A job for the device task; its work allocates, as a launch does.
 struct WorkloadDevice end
 QuantumEngine.Integrals.device_work(::WorkloadDevice, host::Vector{Matrix{T}}, phase::Int) where {T} = (copyto!(host[2], T(phase) .* host[1]); nothing)
+
+# The device of an exchange-correlation workspace: a uniform density, and no potential.
+struct WorkloadXCDevice end
+function QuantumEngine.Integrals.device_work(::WorkloadXCDevice, host::Vector{Matrix{T}}, phase::Int) where {T}
+    phase <= 2 ? fill!(host[2 + phase], T(0.1)) : foreach(V -> fill!(V, zero(T)), host[7:8])
+    return nothing
+end
 
 function workload_device()
     for T in (Float64, Float32)

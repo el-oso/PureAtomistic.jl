@@ -43,7 +43,10 @@ mutable struct DeviceTask{T <: AbstractFloat}
         _check_threads(1)
         channel = _DeviceChannel{T}(_OSGate(), _OSGate(), _OSGate(), Ref(0), host)
         Threads.atomic_add!(_HELD_THREADS, 1)
-        task = Threads.@spawn :default _device_loop(channel, job)
+        # The task takes the job out of `handed`: a `Task` that ended still refers to what it was started with, and the arrays of the
+        # job must not outlive it.
+        handed = [job]
+        task = Threads.@spawn :default _device_loop(channel, handed)
         # The calling thread waits in the OS, so the task cannot start on it and keep it.
         if !_os_await_count(channel.started, 1, _START_SECONDS[])
             # The task may never get a thread, so nothing waits for it here; it ends at once when it does start.
@@ -56,7 +59,8 @@ mutable struct DeviceTask{T <: AbstractFloat}
     end
 end
 
-function _device_loop(channel::_DeviceChannel, job)
+function _device_loop(channel::_DeviceChannel, handed::Vector)
+    job = pop!(handed)
     _os_count(channel.started)
     seen = 0
     while true

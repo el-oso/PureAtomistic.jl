@@ -5,7 +5,7 @@
 # derivative blocks `B` and `Bβ` (the second only with spin densities), the block `M = φ Bᵀ`, for a
 # meta-GGA the τ weights `wτ` (`¼ w v_τ` per spin and point) and the weighted gradient block `G`
 # (both empty for the other families), and the accumulators of the potentials and the energy over
-# the batches of the worker.
+# the batches of the worker; `energy[2]` counts the batches whose device densities the host replaced.
 struct _XCWorker{T <: AbstractFloat, O, U}
     batch::AOBatch{T}
     out::O
@@ -22,7 +22,8 @@ end
 
 # What a chunk reads: the functional, the grid, the basis, a private copy of the density matrix and
 # the workers (`P` holds the total density matrix for `spin[1] == 1` and the α matrix for 2, `Pβ` the β
-# matrix); chunk `c` takes the batches `c, c + n, c + 2n, …` of `n` chunks, a fixed split.
+# matrix); chunk `c` takes the batches `c, c + n, c + 2n, …` of `n` chunks, a fixed split. `device` is empty or holds the
+# task of a device, which then forms the densities and the potential, while a chunk evaluates the functional.
 struct _XCJob{T <: AbstractFloat, F, B <: BasisSet, W <: _XCWorker{T}}
     f::F
     grid::MolecularGrid{T}
@@ -31,15 +32,20 @@ struct _XCJob{T <: AbstractFloat, F, B <: BasisSet, W <: _XCWorker{T}}
     Pβ::Matrix{T}
     spin::Vector{Int}
     workers::Vector{W}
+    device::Vector{DeviceTask{T}}
 end
 
 """
-    XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid{T}, bs; nworkers = 1)
+    XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid{T}, bs; nworkers = 1, backend = nothing, device_memory_limit_bytes = 2^31)
 
 The workspace of [`xc_energy_potential!`](@ref) for the functional of `spec` on `grid`, with one set
 of buffers per worker. With `nworkers > 1` it starts a pool of `nworkers - 1` worker tasks that
 `close` stops, and each worker needs a thread of its own. The functional is of the family `:lda`,
 `:gga` or `:mgga`; a method without a functional is refused.
+
+With a KernelAbstractions `backend` the densities on the grid and the potential matrix are formed on that device
+([`xc_device`](@ref QuantumEngine.DFT.xc_device), with at most `device_memory_limit_bytes` of its memory), which takes one more thread until
+`close`; the workers then evaluate the functional alone.
 """
 struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}}
     name::Symbol
@@ -49,7 +55,10 @@ struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}}
     nworkers::Int
 end
 
-function XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid, bs::BasisSet; nworkers::Integer = 1) where {T <: AbstractFloat}
+function XCWorkspace{T}(
+        spec::XCSpec, grid::MolecularGrid, bs::BasisSet;
+        nworkers::Integer = 1, backend::D = nothing, device_memory_limit_bytes::Integer = 2^31,
+    ) where {T <: AbstractFloat, D}
     if !(spec.family in (:lda, :gga, :mgga))
         throw(ArgumentError(@msg("dft: the exchange-correlation potential supports the families lda, gga and mgga, not $(spec.family) (method $(spec.name))")))
     end
@@ -62,13 +71,31 @@ function XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid, bs::BasisSet; nworker
     nw = Int(nworkers)
     f = spec.functional
     workers = [_xc_worker(T, f, bs.nao, grid.max_batch) for _ in 1:nw]
-    job = _XCJob{T, typeof(f), typeof(bs), eltype(workers)}(f, grid, bs, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], workers)
+    P, Pβ = zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao)
+    job = _XCJob{T, typeof(f), typeof(bs), eltype(workers)}(f, grid, bs, P, Pβ, [1], workers, DeviceTask{T}[])
     pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
+    # The device comes last, so that nothing is left on it when another part fails.
+    try
+        append!(job.device, _xc_device(backend, job, Int(device_memory_limit_bytes)))
+    catch
+        isnothing(pool) || close(pool)
+        rethrow()
+    end
     return XCWorkspace{T, typeof(job)}(spec.name, spec.family, job, pool, nw)
 end
 
-XCWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet; nworkers::Integer = 1) where {T} =
-    XCWorkspace{T}(spec, grid, bs; nworkers)
+XCWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet; nworkers::Integer = 1, backend::D = nothing, device_memory_limit_bytes::Integer = 2^31) where {T, D} =
+    XCWorkspace{T}(spec, grid, bs; nworkers, backend, device_memory_limit_bytes)
+
+# The device of `job`: none without a backend.
+_xc_device(::Nothing, job::_XCJob{T}, ::Int) where {T <: AbstractFloat} = xc_device(nothing, job.grid, job.bs, Matrix{T}[])
+function _xc_device(backend, job::_XCJob, limit::Int)
+    # Before any array is made, not when the task starts.
+    _check_threads(1)
+    points = XCPoints(job.grid)
+    host = _device_host(points, job.P, job.Pβ, job.workers[1].V, job.workers[1].Vβ)
+    return xc_device(backend, job.grid, job.bs, host; tau = family(job.f) === :mgga, device_memory_limit_bytes = limit)
+end
 
 # The PureXC output buffers for the family of `f`: energy and `vρ`, `vσ` for a GGA, and `vσ` and `vτ`
 # for a meta-GGA.
@@ -100,37 +127,43 @@ function _xc_worker(::Type{T}, f, nao::Int, max_batch::Int) where {T}
     return _XCWorker{T, typeof(out), typeof(outu)}(
         batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch), zeros(T, nao, nao),
         zeros(T, mg ? 2 : 0, mg ? max_batch : 0), zeros(T, mg ? nao : 0, mg ? max_batch : 0),
-        zeros(T, nao, nao), zeros(T, nao, nao), zeros(T, 1),
+        zeros(T, nao, nao), zeros(T, nao, nao), zeros(T, 2),
     )
 end
 
 function Base.close(ws::XCWorkspace)
     pool = ws.pool
+    # A pool that serves an evaluation refuses here, before the device is touched.
     isnothing(pool) || close(pool)
+    foreach(close, ws.job.device)
     return nothing
 end
 
-# Idles the pool; an evaluation throws until `unpark!` releases it.
+# Idles the pool and the device; an evaluation throws until `unpark!` releases it.
 function park!(ws::XCWorkspace)
     pool = ws.pool
     isnothing(pool) || park!(pool)
+    foreach(park!, ws.job.device)
     return nothing
 end
 
-# Releases the pool that `park!` idled.
+# Releases the pool and the device that `park!` idled.
 function unpark!(ws::XCWorkspace)
     pool = ws.pool
     isnothing(pool) || unpark!(pool)
+    foreach(unpark!, ws.job.device)
     return nothing
 end
 
-# Chunk `c` of `n`: the batches of the worker `c` into its accumulators.
+# Chunk `c` of `n`: the batches of the worker `c` into its accumulators. With a device the potentials are formed there, and the
+# chunk turns the densities of its batches into the energy and the coefficients of the potential.
 function chunk!(job::_XCJob{T}, ::Int, c::Int) where {T}
     w = job.workers[c]
     n = length(job.workers)
     fill!(w.V, zero(T))
     fill!(w.Vβ, zero(T))
-    w.energy[1] = zero(T)
+    fill!(w.energy, zero(T))
+    isempty(job.device) || return _device_chunk!(w, job, c, n)
     for ib in c:n:length(job.grid.batches)
         job.spin[1] == 1 ? _xc_batch!(w, job, ib) : _xc_batch_spin!(w, job, ib)
     end
@@ -286,14 +319,18 @@ function _tau_block!(w::_XCWorker{T}, b::AOBatch{T}, n::Int, s::Int, ::Val{:mgga
     return nothing
 end
 
-# Run every chunk of the job over the workers of the workspace.
+# Run every chunk of the job over the workers of the workspace, between the two passes of the device, if there is one.
 function _run_job!(ws::XCWorkspace)
     pool = ws.pool
+    device = ws.job.device
+    closed = ws.job.spin[1] == 1
+    isempty(device) || _run_claimed!(device[1], closed ? XC_DENSITY : XC_DENSITY_SPIN)
     if isnothing(pool)
         chunk!(ws.job, 1, 1)
     else
         run_chunks!(pool, ws.job, 1, ws.nworkers)
     end
+    isempty(device) || _run_claimed!(device[1], closed ? XC_POTENTIAL : XC_POTENTIAL_SPIN)
     return nothing
 end
 
@@ -347,6 +384,18 @@ function xc_energy_potential!(V::AbstractMatrix, ws::XCWorkspace, P::AbstractMat
     nao = size(ws.job.P, 1)
     _check_square(V, nao, "V")
     _check_square(P, nao, "the density matrix")
+    device = ws.job.device
+    isempty(device) && return _evaluate!(V, ws, P)
+    # Claimed from the first number written into the host matrices to the last one read.
+    _claim!(device[1])
+    try
+        return _evaluate!(V, ws, P)
+    finally
+        _release!(device[1])
+    end
+end
+# The energy and potential of checked arguments.
+function _evaluate!(V::AbstractMatrix, ws::XCWorkspace, P::AbstractMatrix)
     _copy_through_axes!(ws.job.P, P)
     ws.job.spin[1] = 1
     _run_job!(ws)
@@ -370,6 +419,16 @@ function xc_energy_potential!(Vα::AbstractMatrix, Vβ::AbstractMatrix, ws::XCWo
     _check_square(Vβ, nao, "Vβ")
     _check_square(Pα, nao, "the α density matrix")
     _check_square(Pβ, nao, "the β density matrix")
+    device = ws.job.device
+    isempty(device) && return _evaluate!(Vα, Vβ, ws, Pα, Pβ)
+    _claim!(device[1])
+    try
+        return _evaluate!(Vα, Vβ, ws, Pα, Pβ)
+    finally
+        _release!(device[1])
+    end
+end
+function _evaluate!(Vα::AbstractMatrix, Vβ::AbstractMatrix, ws::XCWorkspace, Pα::AbstractMatrix, Pβ::AbstractMatrix)
     _copy_through_axes!(ws.job.P, Pα)
     _copy_through_axes!(ws.job.Pβ, Pβ)
     ws.job.spin[1] = 2
