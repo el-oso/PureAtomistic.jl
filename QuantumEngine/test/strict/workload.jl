@@ -797,6 +797,9 @@ function correlation_run(::Type{T}, mol) where {T}
             G.mp2_energy_gradient(m, bs, res, st.builder, aux; frozen = fc, c = D.pt2(dh), nworkers)
         end
         Co.MP2Evaluator(G.Evaluator(SCFm.KohnSham(dh, SCFm.PackedJK(); grid = dgrid), "sto-3g"; scf_options = o); aux_basis = "sto-3g")(m)
+        # As an input file asks for it: the word in a `WithSolvation` without a solvent.
+        dhw = SCFm.KohnShamWord(SCFm._word_index(SCFm.KOHN_SHAM_WORDS, :b2plyp, 1), SCFm.PackedJK(); grid = dgrid)
+        Co.MP2Evaluator(G.Evaluator(SCFm.WithSolvation(dhw, SCFm.SolvationOptions()), "sto-3g"; scf_options = o); aux_basis = "sto-3g")(m)
     end
     # The post-Hartree–Fock energies of an input, both references, and the cross term of a Kohn–Sham builder.
     lg = QuantumEngine.IO.Logger(IOBuffer(), IOBuffer())

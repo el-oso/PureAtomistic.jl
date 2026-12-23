@@ -59,7 +59,7 @@ other modules, not an interface for users.
 function _with_input_evaluator(stage::F, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, newton_below::Float64, min_iterations::Int = 0) where {F}
     Gradients._has_mp2(inp) && throw(
         NotImplemented(
-            "09-post-hf §gradients",
+            "21 gradient extensions",
             @msg("of the jobs of an input file only the gradient and the geometry optimization take method $(lowercase(string(Symbol(inp.method.kind))))")
         )
     )

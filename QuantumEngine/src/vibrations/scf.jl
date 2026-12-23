@@ -98,14 +98,14 @@ _check_scf_hessian(m::WithSolvation) = _check_scf_hessian(m.method)
 function _check_scf_hessian(m::KohnSham)
     c = pt2(m.spec)
     (iszero(c[1]) && iszero(c[2])) || throw(
-        NotImplemented("10 §10b double-hybrid Hessian", @msg("vibrations: the functional $(m.spec.name) has a PT2 term; the double-hybrid Hessian is not built"))
+        NotImplemented("21 gradient extensions", @msg("vibrations: the functional $(m.spec.name) has a PT2 term; the double-hybrid Hessian is not built"))
     )
     return nothing
 end
 function _check_scf_hessian(m::KohnShamWord)
     c = SCF._word_pt2(KOHN_SHAM_WORDS, m.word, 1)
     (iszero(c[1]) && iszero(c[2])) || throw(
-        NotImplemented("10 §10b double-hybrid Hessian", @msg("vibrations: the functional $(SCF._word_name(KOHN_SHAM_WORDS, m.word, 1)) has a PT2 term; the double-hybrid Hessian is not built"))
+        NotImplemented("21 gradient extensions", @msg("vibrations: the functional $(SCF._word_name(KOHN_SHAM_WORDS, m.word, 1)) has a PT2 term; the double-hybrid Hessian is not built"))
     )
     return nothing
 end

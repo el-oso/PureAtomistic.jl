@@ -280,8 +280,8 @@ method word does the same, as a `KohnShamWord`, for a force output and for a geo
 
 `Gradients.mp2_energy_gradient(mol, bs, scf, builder, aux; c)` runs the steps on a converged Kohn–Sham result: the kernel workspace on the run's own grid and functional
 (`XCSecondWorkspace` with `nmax = 1`), the relaxed density, which leaves the new term in the workspace, and the gradient. The kernel and the exact J and K of the response share the
-workers; all of them stop before those of the gradient start. The arrays of the response and of the relaxed density stand in structs that do not name the Fock builder, so their algebra is compiled once per
-element type and number of spins, and only the J and K products and the kernel once per path and functional.
+workers; all of them stop before those of the gradient start. The arrays of the response and of the relaxed density stand in structs that do not name the Fock builder, so the solver steps of the response and
+the algebra of the density are compiled once per element type and number of spins; the J and K products, the kernel and the functions that call them are compiled once per path and functional.
 
 The equations are those of the MP2 gradient and of the exchange-correlation kernel; the published derivation (F. Neese, T. Schwabe, S. Grimme, J. Chem. Phys. 126, 124115
 (2007), doi:10.1063/1.2712433) was not opened. They are checked by `tr(P² D)` against the PT2 energy in an electric field, by the gradient against three-step central differences of
@@ -457,6 +457,7 @@ default frozen core where nothing else is said, on the converged Hartree–Fock 
 - `g_dh` of H2 does not decide the gate. The oracle's gradient has no functional and no grid ("The oracle's double-hybrid gradient"); the part that both programs compute is `g_mp2`,
   0.9 ms, and the rest are the grid terms: one evaluation of the second derivatives of B2PLYP at 45,200 points, four contractions with the kernel and one traced gradient. The double-hybrid gradient is judged by
   `opt_dh`, which ends 3.7e-7 Ha below the oracle's energy, and by `g_dh` of water (`bench/results/correlation_gate_2026-12-22_double_hybrid.json`).
+  Both time a `KohnSham` method; an input file runs the same steps on a `KohnShamWord`, which is not timed.
 - Benzene in 6-31G, integrals, CCSD (15 iterations) and (T) with 15 active occupied and 45 virtual orbitals: 6.96 s at 1 thread and 2.21 s at 4, medians of seven calls, 157 and
   161 MB above the package (`bench/results/correlation_benzene_ccsd_2026-12-22.jsonl`). The oracle was not run on this case.
 - `opt_mp2` runs in QuantumEngine's default set, def2-universal-jkfit, and ends 6.2e-6 Ha below the oracle's energy. The two fitting sets

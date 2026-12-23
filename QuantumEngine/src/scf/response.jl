@@ -50,8 +50,8 @@ function _on_slot(f::F, slots::Tuple, which::Int, k::Int) where {F}
     return _on_slot(f, Base.tail(slots), which, k + 1)
 end
 
-# The arrays of a `ResponseWorkspace` and the numbers its algebra needs. Everything but the J and K products and the kernel takes this struct
-# alone, so that it is compiled once per element type and number of spins, not once per J/K path and method.
+# The arrays of a `ResponseWorkspace` and the numbers its algebra needs. The solver steps and the copies between blocks and matrices take this
+# struct alone, so that they are compiled once per element type and number of spins, not once per J/K path and method.
 struct ResponseVectors{T <: AbstractFloat, N}
     triplet::Bool
     P::NTuple{N, Matrix{T}}

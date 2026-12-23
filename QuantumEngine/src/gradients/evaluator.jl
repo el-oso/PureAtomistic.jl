@@ -199,7 +199,7 @@ function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet
         throw(NotImplemented("09-post-hf §gradients", @msg("the gradient of method $(lowercase(string(Symbol(kind)))) is not built")))
     if _has_mp2(inp)
         inp.solvation.model === Input.NoSolvation || throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
-        # The unrestricted MP2 gradient is checked on open shells only.
+        # An unrestricted reference of a singlet can break the spin symmetry; the restricted one cannot.
         inp.method.reference === Input.Unrestricted && mol.multiplicity == 1 &&
             throw(NotImplemented("09-post-hf §gradients", "the MP2 gradient of a singlet takes the restricted reference"))
     end
@@ -229,7 +229,7 @@ Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the fun
 its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
 for every input whose energy this gradient does not differentiate: the correlated methods other than MP2 and the double hybrids,
 an electric field, a Hubbard U, a restricted open-shell reference and
-what `scf_from_input` does not build (a van der Waals kernel other than D3(BJ) among them), an `ArgumentError` for a dispersion correction of a method without published parameters, and one when `output` is
+what `scf_from_input` does not build (a van der Waals kernel other than D3(BJ) among them); an `ArgumentError` for MP2 or a double hybrid with a field, a Hubbard U, a smearing or a restricted open-shell reference, for a dispersion correction of a method without published parameters, and one when `output` is
 the input file; all of them throw before the SCF runs and no file is written.
 """
 function gradient_from_input(
@@ -261,7 +261,7 @@ function mp2_evaluator end
         -> (; energy, gradient, correlation_energy, dropped, path)
 
 The energy of the converged Hartree–Fock or Kohn–Sham result `scf` plus its density-fitted MP2 energy, whose opposite-spin and same-spin parts are scaled by `c`, and the
-[`GradientResult`](@ref) of the sum, on the J/K path of `builder`, whose workers have stopped, fitted in `aux`. On Kohn–Sham orbitals the response takes the kernel of the functional on the builder's grid, and a double hybrid needs its own fractions `c = pt2(spec)`: the default is that of MP2. The builder
+[`GradientResult`](@ref) of the sum, on the J/K path of `builder`, whose workers have stopped, fitted in `aux`. On Kohn–Sham orbitals the response takes the kernel of the functional on the builder's grid, and a double hybrid needs its own fractions `c = pt2(spec)`: the default is that of MP2, also for a functional without a PT2 term, except that the builder of a `KohnShamWord` without one is refused. The builder
 of a field, a Hubbard term or a solvent is refused. The method is that of `QuantumEngine.Correlation`; see [`mp2_evaluator`](@ref).
 """
 function mp2_energy_gradient end
