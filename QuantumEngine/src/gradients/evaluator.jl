@@ -222,11 +222,13 @@ for every input whose energy this gradient does not differentiate: the correlate
 an electric field, a Hubbard U, a restricted open-shell reference and
 what `scf_from_input` does not build (a van der Waals kernel other than D3(BJ) among them); an `ArgumentError` for MP2 or a double hybrid with a field, a Hubbard U, a smearing or a restricted open-shell reference, for a dispersion correction of a method without published parameters, and one when `output` is
 the input file; all of them throw before the SCF runs and no file is written.
+
+An input that is parsed already is given before its path, `gradient_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
 """
+gradient_from_input(path::AbstractString; kw...) = gradient_from_input(Input.parse_input(path).input, path; kw...)
 function gradient_from_input(
-        path::AbstractString; output::AbstractString, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
+        inp::Input.InputFile, path::AbstractString; output::AbstractString, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
     )
-    inp = Input.parse_input(path).input
     check_outputs(path, (String(output),))
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)

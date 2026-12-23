@@ -63,7 +63,7 @@ export accepted_run_modes, accepted_methods, accepted_solvation_models, accepted
     accepted_compute_modes, accepted_diis_methods, accepted_populations, accepted_surfaces, accepted_switchings, accepted_hubbard_projections
 export Solvent, SolventRow, solvent_index, shipped_solvents, solvent_table, parse_solvents, check_solvents
 export parse_inp, molecule, accepted_keywords
-public modified
+public modified, overridden
 export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, MapNode, Node
 export parse_structured, json_node, parse_json, node, parse_dict
 export input_format, parse_input

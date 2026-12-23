@@ -15,6 +15,9 @@ QuantumEngine.parse_input
 QuantumEngine.Input.input_format
 ```
 
+The `*_from_input` functions take such a path, or a parsed input and the path that names their outputs. `Input.overridden(f, inp; source)`
+changes settings of a parsed input and checks the result as the reader does; it is how the options of the [command line](cli.md) act.
+
 `parse_inp(text; source, lenient)` reads an input file in the `.inp` format into a
 `ParsedInput`: the `InputFile` and the warnings of lenient reading. `molecule(inp)` builds the
 `Molecule` of the result.

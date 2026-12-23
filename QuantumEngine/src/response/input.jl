@@ -172,46 +172,46 @@ function _check_tddft_input(inp::Input.InputFile)
 end
 
 # The run by the type of the input's method, so that a method whose response is not built is refused before anything is computed.
-_tddft_run(::AbstractMethod, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String) =
+_tddft_run(::AbstractMethod, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool) =
     throw(NotImplemented("10 §input", @msg("response: the excited states of an input file are built for Hartree–Fock and Kohn–Sham methods, not for the method $(lowercase(string(Symbol(inp.method.kind))))")))
-function _tddft_run(m::WithSolvation, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+function _tddft_run(m::WithSolvation, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool)
     m.options.model === :none ||
         throw(NotImplemented("10 §solvent", "response: excited states in a solvent are not built: they need the response of the solvent's electrons alone"))
-    return _tddft_run(m.method, ev, inp, mol, logfile)
+    return _tddft_run(m.method, ev, inp, mol, logfile, echo)
 end
-function _tddft_run(m::Union{HartreeFock, KohnShamWord}, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+function _tddft_run(m::Union{HartreeFock, KohnShamWord}, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool)
     _check_method(m)
     bs = build_basis(mol, ev.basis, Float64)
     method = _method_for(m, mol, ev.aux, Float64)
     # One branch per reference, so that each call below is concretely typed.
-    _runs_unrestricted(ev, mol) && return _tddft_run(UnrestrictedReference(), ev, method, inp, mol, bs, logfile)
-    return _tddft_run(RestrictedReference(), ev, method, inp, mol, bs, logfile)
+    _runs_unrestricted(ev, mol) && return _tddft_run(UnrestrictedReference(), ev, method, inp, mol, bs, logfile, echo)
+    return _tddft_run(RestrictedReference(), ev, method, inp, mol, bs, logfile, echo)
 end
 
 # The log is written to memory and to its file only when every result is there, so a run that fails leaves the files of an earlier one as they are.
-function _tddft_run(ref::Union{RestrictedReference, UnrestrictedReference}, ev::Evaluator{Float64}, method, inp::Input.InputFile, mol::Molecule{Float64}, bs::BasisSet{Float64}, logfile::String)
+function _tddft_run(ref::Union{RestrictedReference, UnrestrictedReference}, ev::Evaluator{Float64}, method, inp::Input.InputFile, mol::Molecule{Float64}, bs::BasisSet{Float64}, logfile::String, echo::Bool)
     scf, builder = _converged_run(ref, ev, method, mol, bs)
     text = IOBuffer()
     logger = Logger(devnull, text; verbosity = verbosity_from_input(inp.verbosity))
     log_print(logger, Normal, "  Ground State Energy: " * fmt_fixed(scf.energy, 18, 10) * " Hartree")
-    inp.tddft_method === Input.SpinFlip && return _spin_flip_states(text, logger, scf, builder, ev, inp, mol, bs, logfile)
-    return _input_states(text, logger, scf, builder, ev, inp, mol, bs, logfile)
+    inp.tddft_method === Input.SpinFlip && return _spin_flip_states(text, logger, scf, builder, ev, inp, mol, bs, logfile, echo)
+    return _input_states(text, logger, scf, builder, ev, inp, mol, bs, logfile, echo)
 end
 
 # The spin-flip states with their table and file.
-function _spin_flip_states(text::IOBuffer, logger::Logger, scf::SCFResult, builder, ev::Evaluator, inp::Input.InputFile, mol::Molecule, bs::BasisSet, logfile::String)
+function _spin_flip_states(text::IOBuffer, logger::Logger, scf::SCFResult, builder, ev::Evaluator, inp::Input.InputFile, mol::Molecule, bs::BasisSet, logfile::String, echo::Bool)
     pure = iszero(exact_exchange(builder))
     pure && log_warning(logger, "Pure DFT functional has vanishing collinear spin-flip kernel; using standard Hartree-Fock exchange (exx = 0.50) for SF coupling.")
     options = _input_options(inp, false, pure ? 0.5 : nothing)
     states = tddft(scf, builder, mol, bs; options, logger, nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
     s2 = _spin_squares(states, scf, bs)
     write_spin_flip_table(text, states, s2)
-    _write_text(logfile, text)
+    _write_text(logfile, text, echo)
     open(f -> _write_spin_flip_csv(f, states, s2), output_base(logfile) * ".sf_states.csv", "w")
     return _input_result(scf, states, empty(states), s2)
 end
 
-_write_text(file::String, text::IOBuffer) = (bytes = take!(text); open(io -> write(io, bytes), file, "w"); nothing)
+_write_text(file::String, text::IOBuffer, echo::Bool) = (bytes = take!(text); with_run_log(io -> write(io, bytes), file; echo); nothing)
 
 # What an input run returns: numbers of one type for restricted and unrestricted references.
 _input_result(scf::SCFResult, states, triplets, s2::Vector{Float64}) = (;
@@ -228,7 +228,7 @@ function _write_orbital_table(io::Base.IO, states::AbstractVector{<:Excitation},
 end
 
 # The other states with their transition orbitals and spectra, and the triplets the input asks for.
-function _input_states(text::IOBuffer, logger::Logger, scf::SCFResult, builder, ev::Evaluator, inp::Input.InputFile, mol::Molecule, bs::BasisSet, logfile::String)
+function _input_states(text::IOBuffer, logger::Logger, scf::SCFResult, builder, ev::Evaluator, inp::Input.InputFile, mol::Molecule, bs::BasisSet, logfile::String, echo::Bool)
     solve(triplets::Bool) =
         tddft(scf, builder, mol, bs; options = _input_options(inp, triplets, nothing), logger, nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
     states = solve(false)
@@ -239,7 +239,7 @@ function _input_states(text::IOBuffer, logger::Logger, scf::SCFResult, builder, 
         write(text, "\nTriplet states:\n")
         write_uv_table(text, triplets)
     end
-    _write_text(logfile, text)
+    _write_text(logfile, text, echo)
     _write_spectra(output_base(logfile), states)
     return _input_result(scf, states, triplets, Float64[])
 end
@@ -248,7 +248,7 @@ _spin_squares(states, scf::SCFResult{UnrestrictedReference}, bs::BasisSet) = (S 
 _spin_squares(states, scf::SCFResult, bs::BasisSet) = Float64[]
 
 """
-    tddft_from_input(path; output = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
+    tddft_from_input(path; output = nothing, echo = false, nworkers = 1, memory_limit_bytes = 512_000_000)
         -> (; energy, excitation_energies, oscillator_strengths, rotatory_strengths, triplet_energies, spin_squares)
 
 The excited states of the input file `path` (`run tddft`): the self-consistent field of the method, basis set and settings the input names, restricted
@@ -265,9 +265,12 @@ that the files' heading names; the oracle writes atomic units there and the oppo
 Throws, before anything is computed, an `ArgumentError` for another run mode, for an output that would overwrite the input, for no states, for smearing, and for spin flip or
 `tddft_triplets` on a reference that has no such states; and `NotImplemented` for `compute_soc`, a restart from a checkpoint, a solvent, an electric field, a Hubbard U, dispersion, a double hybrid and a method other than
 Hartree–Fock and Kohn–Sham. A run whose field or states do not converge, or whose reference is unstable for `rpa`, throws the errors of [`tddft`](@ref) and writes nothing.
+
+An input that is parsed already is given before its path, `tddft_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
-function tddft_from_input(path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000)
-    inp = Input.parse_input(path).input
+tddft_from_input(path::AbstractString; kw...) = tddft_from_input(Input.parse_input(path).input, path; kw...)
+function tddft_from_input(inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, echo::Bool = false, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000)
     inp.run_mode === Input.TDDFT ||
         throw(ArgumentError(@msg("response: tddft_from_input runs the mode tddft, the input asks for $(string(inp.run_mode))")))
     _check_tddft_input(inp)
@@ -277,6 +280,6 @@ function tddft_from_input(path::AbstractString; output::Union{Nothing, AbstractS
     mol = Input.molecule(inp)
     return _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0) do make
         ev = make()
-        _tddft_run(ev.method, ev, inp, mol, logfile)
+        _tddft_run(ev.method, ev, inp, mol, logfile, echo)
     end
 end

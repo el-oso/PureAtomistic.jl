@@ -14,7 +14,7 @@ _check_start_hessian(hessian::Symbol) = hessian in (:exact, :model) ||
 _irc_direction(d::Input.IRCDirection) = d === Input.Forward ? :forward : d === Input.Backward ? :backward : :both
 
 """
-    ts_from_input(path; output = nothing, hessian = :exact, options = nothing, nworkers = 1,
+    ts_from_input(path; output = nothing, hessian = :exact, options = nothing, echo = false, nworkers = 1,
                   memory_limit_bytes = 512_000_000) -> SaddleResult
 
 The transition-state search ([`saddle_point`](@ref QuantumEngine.Geometry.saddle_point)) of the input file `path`,
@@ -32,14 +32,17 @@ input's `output` setting or `output` (`<input>.log` by default), and the xyz fra
 the extension `.xyz`; the oracle writes no trajectory.
 
 Throws an `ArgumentError` before the run for another run mode, for another `hessian` and when an output is the input file.
+
+An input that is parsed already is given before its path, `ts_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
+ts_from_input(path::AbstractString; kw...) = ts_from_input(Input.parse_input(path).input, path; kw...)
 function ts_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, hessian::Symbol = :exact,
-        options::Union{Nothing, OptimizationOptions{Float64}} = nothing, nworkers::Integer = 1,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, hessian::Symbol = :exact,
+        options::Union{Nothing, OptimizationOptions{Float64}} = nothing, echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
     _check_start_hessian(hessian)
-    inp = Input.parse_input(path).input
     logfile = log_path(path, isnothing(output) ? inp.output : String(output))
     trajectory = output_base(logfile) * ".xyz"
     check_outputs(path, (logfile, trajectory))
@@ -52,7 +55,7 @@ function ts_from_input(
     return _with_input_evaluator(inp, Int(nworkers), mem, _ts_newton_below(inp)) do make
         ev = make()
         hessian === :exact && _check_scf_hessian(ev, mol)
-        open(logfile, "w") do log
+        with_run_log(logfile; echo) do log
             open(trajectory, "w") do traj
                 saddle_point(ev, _exact_hessian_of(ev), mol; hessian, constraints, options = opts, log, trajectory = traj, memory_limit_bytes = mem)
             end
@@ -74,13 +77,15 @@ The path goes to `<name>_irc_path.xyz` and its profile to `<name>_irc_profile.cs
 
 Throws an `ArgumentError` before the run for another run mode, for another `hessian`, for an input with constraints, which `irc` does not
 take, and when an output is the input file.
+
+An input that is parsed already is given before its path, `irc_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
 """
+irc_from_input(path::AbstractString; kw...) = irc_from_input(Input.parse_input(path).input, path; kw...)
 function irc_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, rule::Symbol = :quadratic,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, rule::Symbol = :quadratic,
         hessian::Symbol = :exact, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
     )
     _check_start_hessian(hessian)
-    inp = Input.parse_input(path).input
     base = output_base(log_path(path, isnothing(output) ? inp.output : String(output)))
     xyz, csv = base * "_irc_path.xyz", base * "_irc_profile.csv"
     check_outputs(path, (xyz, csv))

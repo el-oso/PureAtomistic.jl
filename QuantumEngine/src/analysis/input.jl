@@ -2,7 +2,7 @@
 
 """
     analysis_from_input(path; output = nothing, resolution = 0.15, margin = 4.5, what = (:qtaim,), partition = nothing,
-                        nworkers = 1, memory_limit_bytes = 512_000_000) -> (; summary, analysis, files)
+                        echo = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> (; summary, analysis, files)
 
 Run the self-consistent field calculation of the input file `path` ([`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input)) and
 analyze its density ([`analyze_density`](@ref) with `resolution` and `margin` in bohr). The run mode of the input is not read, and its
@@ -28,18 +28,22 @@ for a calculation that is not built (as `scf_from_input`). When `what` is not em
 with `:near_grid` the errors of the corrected populations of [`basin_properties`](@ref) (a nucleus too close to the edge of the grid, an element beyond Kr, a basis
 too small for the free atom) and a `smearing`, since the localization index needs orbitals that are empty or full; and, with a `NotImplemented`, a method with a
 correlation energy, whose density is not that of its orbitals.
+
+An input that is parsed already is given before its path, `analysis_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
+analysis_from_input(path::AbstractString; kw...) = analysis_from_input(Input.parse_input(path).input, path; kw...)
 function analysis_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, resolution::Real = 0.15, margin::Real = 4.5,
-        what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, nworkers::Integer = 1,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, resolution::Real = 0.15, margin::Real = 4.5,
+        what::Tuple{Vararg{Symbol}} = (:qtaim,), partition::Union{Nothing, Symbol} = nothing, echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
     nw, mem = Int(nworkers), Int(memory_limit_bytes)
-    (; inp, mol, bs, method, logfile, base) = _checked_input(path, output, resolution, margin, what, partition, nw, mem)
+    (; mol, bs, method, logfile, base) = _checked_input(inp, path, output, resolution, margin, what, partition, nw, mem)
     # The file name of `base`, read by bytes: `basename` boxes in the error of its bounds check.
     name = String(SubString(base, something(findlast(is_path_separator, codeunits(base)), 0) + 1))
     analysis, files = DensityAnalysis{Float64, Float64, typeof(mol)}[], String[]
-    summary = open(logfile, "w") do log
+    summary = with_run_log(logfile; echo) do log
         logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
         s = scf_from_input(inp, mol, bs, logger; nworkers = nw, memory_limit_bytes = mem) do scf
             if !isempty(what)
@@ -64,13 +68,12 @@ function analysis_from_input(
     return (; summary, analysis, files)
 end
 
-# The input file, its molecule and basis, the partition method, the log file and that name without its extension, after every check
+# The molecule and basis, the partition method, the log file and that name without its extension, after every check
 # that `analysis_from_input` makes before the calculation.
 function _checked_input(
-        path::AbstractString, output, resolution::Real, margin::Real, what::Tuple{Vararg{Symbol}}, partition, nworkers::Int, memory_limit_bytes::Int,
+        inp::Input.InputFile, path::AbstractString, output, resolution::Real, margin::Real, what::Tuple{Vararg{Symbol}}, partition, nworkers::Int, memory_limit_bytes::Int,
     )
     _check_what(what, (:qtaim, REPORT_FILES...))
-    inp = Input.parse_input(path).input
     method = something(partition, inp.bader_method)
     _check_method(method)
     logfile = log_path(path, isnothing(output) ? inp.output : String(output))
@@ -95,5 +98,5 @@ function _checked_input(
         _check_overlap_memory(bs, length(mol.atoms), memory_limit_bytes)
         method === :near_grid && _integration_errors(mol, bs, box, nworkers)
     end
-    return (; inp, mol, bs, method, logfile, base)
+    return (; mol, bs, method, logfile, base)
 end

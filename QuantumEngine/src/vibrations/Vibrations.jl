@@ -34,7 +34,7 @@ using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives, _add
 using ..Solvation: solvation_hessian!, solvation_fock_derivative!
 using ..Geometry: Geometry, Constraint, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
 using ..Input: Input
-using ..IO: check_outputs, fmt_fixed, fmt_int, fmt_str, log_path, output_base
+using ..IO: check_outputs, fmt_fixed, fmt_int, fmt_str, log_path, output_base, with_run_log
 using ..Errors: OptimizationFailed
 using ..SCF: SCF, SCFOptions, run_workers
 

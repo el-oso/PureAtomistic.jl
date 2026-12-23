@@ -9,11 +9,11 @@ module CLI
 
 using StaticArrays: SVector
 using StrictMode: @strict_policy
-using ..Errors: @msg, BasisError, FunctionalUnavailable, InputError, JSONSyntaxError, NotImplemented, NumericalError, OptimizationFailed,
+using ..Errors: @msg, BasisError, FunctionalUnavailable, InputError, InputWarning, JSONSyntaxError, NotImplemented, NumericalError, OptimizationFailed,
     SCFCancelled, SCFNotConverged
 using ..IO: is_decimal_int, log_path, output_base, parse_coordinate
 import ..Input
-using ..Input: ComputeMode, HubbardU, MethodSpec, RunMode, VdwKernel
+using ..Input: ComputeMode, HubbardU, InputFile, MethodSpec, RunMode, VdwKernel
 using ..Units: element
 using ..Analysis: analysis_from_input
 using ..Geometry: OptimizationStepError, neb_from_input, optimize_from_input
@@ -27,7 +27,7 @@ const VERSION = string(pkgversion(parentmodule(@__MODULE__))::VersionNumber)
 include("arguments.jl")
 include("run.jl")
 
-public Arguments, parse_arguments, usage, exit_code, run_command
+public Arguments, parse_arguments, apply_overrides, usage, exit_code, run_command
 
 (@main)(args::Vector{String}) = run_command(args)
 

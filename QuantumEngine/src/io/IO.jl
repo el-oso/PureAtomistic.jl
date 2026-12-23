@@ -7,7 +7,7 @@ that is not valid is an `InputError`, or in lenient mode, where it takes the ora
 records an `InputWarning`. Positions are in bohr; the files hold Å. The `Logger`, which writes
 each line to standard output and to the log file, the oracle's fixed output lines, and the
 Rust-compatible number formats they are built from. The Molden data types, with their writer and
-reader. The Q-CHK checkpoint container, a flat binary tree of named groups of typed datasets and
+reader. `RunLog`, the log stream of a run, which can also write to standard output. The Q-CHK checkpoint container, a flat binary tree of named groups of typed datasets and
 attributes.
 """
 module IO
@@ -26,6 +26,7 @@ include("pdb.jl")
 include("cif.jl")
 include("format.jl")
 include("logger.jl")
+include("runlog.jl")
 include("molden.jl")
 include("json.jl")
 include("container.jl")
@@ -35,6 +36,7 @@ export Verbosity, Silent, Low, Normal, High, verbosity_from_input, Logger, log_p
     log_warning, log_error, log_heading, log_section, print_atom_table, print_total_energy,
     report_optimization_step
 public input_line, is_decimal_int, reject_or_warn, parse_coordinate, is_path_separator, fmt_fixed, fmt_exp, fmt_int, fmt_str, FORMAT_PRECISIONS, log_path, output_base, check_outputs
+public RunLog, with_run_log
 public MoldenShell, MoldenOrbitals, MoldenData, write_molden, read_molden
 public JSONKind, JSONValue, parse_json_value, write_json
 public QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_groups, qchk_datasets, qchk_attributes

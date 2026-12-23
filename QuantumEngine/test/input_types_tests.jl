@@ -298,3 +298,23 @@ end
     end
     @test !all(isconcretetype, fieldtypes(InputFile))
 end
+
+@testitem "input: overridden" begin
+    using QuantumEngine: InputError
+    using QuantumEngine.Input
+    using QuantumEngine.Input: overridden
+    body = "oniom\nhigh pbe0\nlow hf\nmodel_atoms 0 1\nend\nbasis sto-3g\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
+    inp = parse_inp(body).input
+    new = overridden(d -> (d.basis = "3-21g"; nothing), inp; source = "a.inp")
+    @test new.basis == "3-21g" && new.oniom === inp.oniom && !isnothing(inp.oniom)
+    @test all(f -> f === :basis || getfield(new, f) === getfield(inp, f), fieldnames(InputFile))
+    @test inp.basis == "sto-3g"
+    # The checks of the parser: a restricted method on a triplet, which lenient reading takes with a warning.
+    triplet = parse_inp("multiplicity 3\n" * body).input
+    rhf(d) = (d.method = method_word(["rhf"]); nothing)
+    message = "input: a.inp: method `rhf` requests a restricted reference, but multiplicity is 3"
+    @test_throws message overridden(rhf, triplet; source = "a.inp")
+    warnings = InputWarning[]
+    @test overridden(rhf, triplet; source = "a.inp", lenient = true, warnings).method.reference === AutoReference
+    @test [w.case for w in warnings] == [:rhf_open_shell]
+end

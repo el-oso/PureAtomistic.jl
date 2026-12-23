@@ -10,7 +10,7 @@ function _precompile_workload(dir)
     write(path, "basis sto-3g\nmethod hf\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n")
     inp = parse_input(path).input
     mol = molecule(inp)
-    open(joinpath(dir, "h2.log"), "w") do log
+    IO.with_run_log(joinpath(dir, "h2.log")) do log
         SCF.scf_from_input(Returns(nothing), inp, mol, build_basis(mol, inp.basis), IO.Logger(devnull, log))
     end
     Gradients.gradient_from_input(path; output = joinpath(dir, "h2.extxyz"))

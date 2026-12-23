@@ -192,16 +192,16 @@ function _frequency_geometry(ev, inp::Input.InputFile, mol::Molecule{Float64}, l
     return _moved(mol, res.geometry)
 end
 
-function _frequency_run(ev, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+function _frequency_run(ev, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool)
     _check_scf_hessian(ev, mol)
     optfreq = inp.run_mode === Input.OptFreq
-    at = optfreq ? open(log -> _frequency_geometry(ev, inp, mol, log), logfile, "w") : mol
+    at = optfreq ? with_run_log(log -> _frequency_geometry(ev, inp, mol, log), logfile; echo) : mol
     ev.options = _frequency_options(ev.options, inp.conv_tol_density)
     hr = hessian(ev, at)
     va = analyze(hr, at; average_masses = true)
     th = thermochemistry(va, at, hr.energy; temperature = inp.temperature, P_atm = inp.pressure, symmetry_number = inp.symmetry_number)
     ir = ir_intensities(hr, va)
-    open(logfile, optfreq ? "a" : "w") do io
+    with_run_log(logfile; echo, append = optfreq) do io
         write_frequency_table(io, va)
         _write_thermo_conditions(io, th, inp.symmetry_number, at.multiplicity)
         write_thermo_report(io, th)
@@ -211,7 +211,7 @@ function _frequency_run(ev, inp::Input.InputFile, mol::Molecule{Float64}, logfil
 end
 
 """
-    freq_from_input(path; output = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
+    freq_from_input(path; output = nothing, echo = false, nworkers = 1, memory_limit_bytes = 512_000_000)
         -> (; hessian, analysis, thermo, ir)
 
 The vibrational frequencies of the input file `path`, for the run modes `freq` and `optfreq`: the Hessian
@@ -237,18 +237,21 @@ before it starts.
 Throws an `ArgumentError` for another run mode, an `OptimizationFailed` when the optimization of `optfreq`
 does not converge, and `NotImplemented` for an input whose Hessian is not built (as [`hessian`](@ref)) or
 whose gradient is not (as [`gradient_from_input`](@ref QuantumEngine.Gradients.gradient_from_input)).
+
+An input that is parsed already is given before its path, `freq_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
+freq_from_input(path::AbstractString; kw...) = freq_from_input(Input.parse_input(path).input, path; kw...)
 function freq_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
-    inp = Input.parse_input(path).input
     inp.run_mode === Input.Frequency || inp.run_mode === Input.OptFreq ||
         throw(ArgumentError(@msg("vibrations: freq_from_input runs the modes freq and optfreq, the input asks for $(string(inp.run_mode))")))
     logfile = log_path(path, isnothing(output) ? inp.output : String(output))
     check_outputs(path, (logfile,))
     mol = Input.molecule(inp)
     return Geometry._with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0) do make
-        _frequency_run(make(), inp, mol, logfile)
+        _frequency_run(make(), inp, mol, logfile, echo)
     end
 end

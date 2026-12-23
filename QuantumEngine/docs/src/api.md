@@ -182,6 +182,7 @@ QuantumEngine.Input.accepted_surfaces
 QuantumEngine.Input.accepted_switchings
 QuantumEngine.Input.accepted_hubbard_projections
 QuantumEngine.Input.modified
+QuantumEngine.Input.overridden
 ```
 
 ## Modules
@@ -314,6 +315,8 @@ QuantumEngine.IO.report_optimization_step
 QuantumEngine.IO.log_path
 QuantumEngine.IO.output_base
 QuantumEngine.IO.check_outputs
+QuantumEngine.IO.RunLog
+QuantumEngine.IO.with_run_log
 ```
 
 ## Structured-input node kinds

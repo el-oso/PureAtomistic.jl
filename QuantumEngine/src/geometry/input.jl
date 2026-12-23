@@ -76,7 +76,7 @@ end
 
 """
     optimize_from_input(path; output = nothing, optimizer = RICOptimizer{Float64}(),
-                        options = OptimizationOptions{Float64}(), nworkers = 1,
+                        options = OptimizationOptions{Float64}(), echo = false, nworkers = 1,
                         memory_limit_bytes = 512_000_000) -> OptimizationResult
 
 Minimize the energy of the molecule of the input file `path` with the method, basis set and SCF settings
@@ -91,20 +91,23 @@ The log, one [`write_opt_line`](@ref) per step, goes to the file named by the in
 `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with the extension
 `.xyz`; the oracle writes the same log and no trajectory. A run
 whose log or trajectory would overwrite the input file throws an `ArgumentError` before it starts.
+
+An input that is parsed already is given before its path, `optimize_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
+optimize_from_input(path::AbstractString; kw...) = optimize_from_input(Input.parse_input(path).input, path; kw...)
 function optimize_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, optimizer = RICOptimizer{Float64}(),
-        options::OptimizationOptions{Float64} = OptimizationOptions{Float64}(), nworkers::Integer = 1,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, optimizer = RICOptimizer{Float64}(),
+        options::OptimizationOptions{Float64} = OptimizationOptions{Float64}(), echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
-    inp = Input.parse_input(path).input
     mol = Input.molecule(inp)
     constraints = Constraint{Float64}[Constraint(c, mol) for c in inp.constraints]
     logfile = _log_file(path, inp, output)
     trajectory = output_base(logfile) * ".xyz"
     check_outputs(path, (logfile, trajectory))
     mem = Int(memory_limit_bytes)
-    return open(logfile, "w") do log
+    return with_run_log(logfile; echo) do log
         open(trajectory, "w") do traj
             run(make) = optimize(make(), mol; optimizer, constraints, options, log, trajectory = traj, memory_limit_bytes = mem)
             Gradients._has_mp2(inp) && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
@@ -126,12 +129,14 @@ starts from the density of its image's previous step; an open-shell band turns t
 The final band is written to the log file's base name with the extension `.neb.xyz`, one frame per image
 with the comment `NEB Image E=<energy>`, as the oracle writes it. A band file that would overwrite the input
 file throws an `ArgumentError` before the run.
+
+An input that is parsed already is given before its path, `neb_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
 """
+neb_from_input(path::AbstractString; kw...) = neb_from_input(Input.parse_input(path).input, path; kw...)
 function neb_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
-    inp = Input.parse_input(path).input
     isempty(inp.product_atoms) && throw(ArgumentError(@msg("geometry: neb_from_input needs a product_geometry block in $(path)")))
     reactant = Input.molecule(inp)
     product = Molecule(inp.product_atoms; charge = inp.charge, multiplicity = inp.multiplicity)

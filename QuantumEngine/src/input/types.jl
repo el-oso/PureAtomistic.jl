@@ -474,6 +474,18 @@ function modified(f::F, inp::InputFile) where {F}
     return _input(d, nothing)
 end
 
+"""
+    overridden(f, inp::InputFile; source::AbstractString, lenient::Bool = false, warnings::Vector{InputWarning} = InputWarning[]) -> InputFile
+
+A copy of `inp`, the parsed input file `source`, after the changes of `f(d)`, `d` as in [`modified`](@ref), with its ONIOM block and with the
+checks of a parsed input: what the parser refuses for a setting in the file is an `InputError` here too. `lenient` and `warnings` are those of the parser.
+"""
+function overridden(f::F, inp::InputFile; source::AbstractString, lenient::Bool = false, warnings::Vector{InputWarning} = InputWarning[]) where {F}
+    d = _draft(inp)
+    f(d)
+    return _finalize_input(_input(d, inp.oniom); source, lenient, warnings)
+end
+
 # The method word that asks for the restricted reference of `kind`.
 function _restricted_word(kind::MethodKind)
     kind == HF && return "rhf"

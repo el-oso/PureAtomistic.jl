@@ -34,7 +34,7 @@ const _OPTIONS = [
     _Option("resolution", "r", "X", _REPORTS, "the spacing of the density grid in bohr (0.15)", ""),
     _Option("output", "o", "FILE", [:aimext, :aimint], "the report", ""),
     _Option("sumviz", "", "", [:aimqb], "no effect: the .sumviz file is always written", ""),
-    _Option("lenient", "", "", _ALL, "the reader of the input refuses what it does not know", "17-cli-build"),
+    _Option("lenient", "", "", _ALL, "read the input as the oracle does, with warnings for what it accepts wrongly", ""),
     _Option("memory-limit", "", "MB", _ALL, "the memory of the stored arrays (512)", ""),
     _Option("kgrid", "", "\"NX NY NZ\"", _RUNS, "plane waves are not built", "15-planewaves"),
     _Option("kpath", "", "LABELS", _RUNS, "plane waves are not built", "15-planewaves"),
@@ -84,6 +84,7 @@ Base.@kwdef mutable struct Arguments
     resolution::Union{Nothing, Float64} = nothing
     output::Union{Nothing, String} = nothing
     memory_limit::Union{Nothing, Int} = nothing
+    lenient::Bool = false
 end
 
 _usage_error(msg::String) = throw(ArgumentError(msg))
@@ -182,6 +183,8 @@ function _store(a::Arguments, name::String, v::String)
         a.resolution = _positive(name, v)
     elseif name == "output"
         a.output = v
+    elseif name == "lenient"
+        a.lenient = true
     elseif name == "memory-limit"
         mb = _count(name, v)
         1 <= mb <= typemax(Int) ÷ 10^6 || _usage_error(@msg("cli: --memory-limit takes a positive number of megabytes, got `$(v)`"))
@@ -295,6 +298,5 @@ function usage(command::Symbol)
         _help_line(io, @msg("$(letter)--$(o.name) $(o.value)"), o.help)
     end
     _help_line(io, "-h, --help", "print this text")
-    command in _RUNS && write(io, "\nOnly --analytical-hessian and --memory-limit act on a run: the others are checked and then refused, give the setting in the input file.\n")
     return String(take!(io))
 end

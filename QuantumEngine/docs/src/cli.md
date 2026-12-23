@@ -25,8 +25,10 @@ An option is `--name value`, `--name=value` or `-x value`. The reports take `--r
 and `aimint` take `--output` (`-o`), the name of the report. `--memory-limit MB` is the memory of the stored arrays, 512 MB without it.
 A run uses the threads that Julia was started with.
 
-The options that change a setting of the input file (`--method`, `--basis`, `--mode` and the others that `run --help` lists) are read and
-checked, and the run is then refused with exit code 3: the setting has to be in the file.
+The options that change a setting of the input file (`--method`, `--basis`, `--mode` and the others that `run --help` lists) replace the value in the
+file; a setting without an option keeps it. `--hubbard` replaces the U of the elements it names and leaves the others, and `--aux-basis` also
+switches density fitting of J on. The changed input passes the checks of an input file, so `--method rhf` on a triplet is an error.
+`--lenient` reads the file as the oracle does: what the strict reader refuses and the oracle accepts is a warning on standard error.
 
 ## Run modes
 
@@ -43,7 +45,8 @@ checked, and the run is then refused with exit code 3: the setting has to be in 
 | `spectroscopy` | `spectroscopy_from_input` |
 | `nmr`, `nbo`, `bands`, `dos` | refused, exit code 3 |
 
-Each function writes its files beside the input file, and all but `irc` a log; with `--output` the log is beside the report. An input with
+Each function writes its files beside the input file, and all but `irc` and `neb` a log, which is also written to standard output; with `--output` the log
+is beside the report. An input with
 `export_molden` or `export_wfx` is refused with exit code 3, and `population` has no effect.
 
 ## Exit codes
@@ -58,7 +61,7 @@ Each function writes its files beside the input file, and all but `irc` a log; w
 An error is one line on standard error. A band that is not converged and a reaction path that ends at its largest number of points give a
 warning there and the code 0. An error of any other type is a defect of the program: Julia prints it with its backtrace, and the code is 1.
 
-The commands `gui` and `plot` and the options `--kgrid`, `--kpath`, `--forward-hessian`, `--no-rcp`, `--no-ccp`, `--no-deloc` and `--lenient` of the
+The commands `gui` and `plot` and the options `--kgrid`, `--kpath`, `--forward-hessian`, `--no-rcp`, `--no-ccp` and `--no-deloc` of the
 oracle are refused.
 
 ```@docs
@@ -66,6 +69,7 @@ QuantumEngine.CLI
 QuantumEngine.CLI.run_command
 QuantumEngine.CLI.parse_arguments
 QuantumEngine.CLI.Arguments
+QuantumEngine.CLI.apply_overrides
 QuantumEngine.CLI.usage
 QuantumEngine.CLI.exit_code
 ```

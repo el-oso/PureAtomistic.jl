@@ -53,24 +53,24 @@ end
 const _SPECTRA = ("ir", "raman", "pes", "uv", "ecd")
 
 # The run by the type of the input's method, as `_tddft_run`.
-_spectroscopy_run(::AbstractMethod, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String) =
+_spectroscopy_run(::AbstractMethod, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool) =
     throw(NotImplemented("10 §input", @msg("response: the spectra of an input file are built for Hartree–Fock and Kohn–Sham methods, not for the method $(lowercase(string(Symbol(inp.method.kind))))")))
-function _spectroscopy_run(m::WithSolvation, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+function _spectroscopy_run(m::WithSolvation, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool)
     m.options.model === :none ||
         throw(NotImplemented("10 §solvent", "response: excited states in a solvent are not built: they need the response of the solvent's electrons alone"))
-    return _spectroscopy_run(m.method, ev, inp, mol, logfile)
+    return _spectroscopy_run(m.method, ev, inp, mol, logfile, echo)
 end
-function _spectroscopy_run(m::Union{HartreeFock, KohnShamWord}, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String)
+function _spectroscopy_run(m::Union{HartreeFock, KohnShamWord}, ev::Evaluator{Float64}, inp::Input.InputFile, mol::Molecule{Float64}, logfile::String, echo::Bool)
     _check_scf_hessian(ev, mol)
     bs = build_basis(mol, ev.basis, Float64)
     method = _method_for(m, mol, ev.aux, Float64)
     limited = _with_workers(ev, run_workers(method, bs, ev.nworkers))
     # One branch per reference, so that each call below is concretely typed.
-    _runs_unrestricted(ev, mol) && return _spectroscopy_run(UnrestrictedReference(), limited, method, inp, mol, bs, logfile)
-    return _spectroscopy_run(RestrictedReference(), limited, method, inp, mol, bs, logfile)
+    _runs_unrestricted(ev, mol) && return _spectroscopy_run(UnrestrictedReference(), limited, method, inp, mol, bs, logfile, echo)
+    return _spectroscopy_run(RestrictedReference(), limited, method, inp, mol, bs, logfile, echo)
 end
 
-function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference}, ev::Evaluator{Float64}, method, inp::Input.InputFile, mol::Molecule{Float64}, bs::BasisSet{Float64}, logfile::String)
+function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference}, ev::Evaluator{Float64}, method, inp::Input.InputFile, mol::Molecule{Float64}, bs::BasisSet{Float64}, logfile::String, echo::Bool)
     _check_raman_memory(ref, ev, bs)
     # The Hessian reads fitted integrals from memory, on every path.
     scf, builder = _converged_run(ref, ev, method, mol, bs, _check_in_core)
@@ -95,7 +95,7 @@ function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference
     log_print(logger, Normal, "\nVibrational circular dichroism and Raman optical activity are not computed (roadmap step 24).")
     write_polarizability_table(text, (α + transpose(α)) / 2)
     write_uv_table(text, states)
-    _write_text(logfile, text)
+    _write_text(logfile, text, echo)
     shown = [m for m in eachindex(va.frequencies_cm) if va.frequencies_cm[m] >= MODE_TR_CM1]
     ν, wavenumbers = va.frequencies_cm[shown], collect(400.0:2.0:4000.0)
     _write_lines(base, "ir", "Frequency_cm-1", "Intensity_km_mol", "Absorbance_a_u", ν, ir[shown], wavenumbers, :lorentzian, 8.0)
@@ -110,7 +110,7 @@ function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference
 end
 
 """
-    spectroscopy_from_input(path; output = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
+    spectroscopy_from_input(path; output = nothing, echo = false, nworkers = 1, memory_limit_bytes = 512_000_000)
         -> (; energy, hessian, analysis, ir_intensities, raman_activities, polarizability, photoelectron_lines, excitation_energies, oscillator_strengths, rotatory_strengths)
 
 All spectra of the input file `path` (`run_mode spectroscopy`) from one self-consistent field, converged as for the frequencies of
@@ -125,9 +125,12 @@ oracle's layout, grids and line widths. Vibrational circular dichroism and Raman
 The files are written when every result is there, over those of an earlier run. Throws, before anything is computed, an `ArgumentError` for another run mode, for no states, for another
 `tddft_method` than `tda`, for `tddft_triplets`, for smearing and for an output that would overwrite the input, and `NotImplemented` for `run nmr`, for `compute_soc`, for a double hybrid, for a method other than Hartree–Fock and Kohn–Sham and for a
 solvent; and, before the self-consistent field, an `ArgumentError` when the matrices or the fitted integrals do not fit below `memory_limit_bytes`.
+
+An input that is parsed already is given before its path, `spectroscopy_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
-function spectroscopy_from_input(path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000)
-    inp = Input.parse_input(path).input
+spectroscopy_from_input(path::AbstractString; kw...) = spectroscopy_from_input(Input.parse_input(path).input, path; kw...)
+function spectroscopy_from_input(inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, echo::Bool = false, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000)
     inp.run_mode === Input.NMR && throw(NotImplemented("24 §NMR", "response: the NMR shieldings of run nmr are not built"))
     inp.run_mode === Input.Spectroscopy ||
         throw(ArgumentError(@msg("response: spectroscopy_from_input runs the mode spectroscopy, the input asks for $(string(inp.run_mode))")))
@@ -142,6 +145,6 @@ function spectroscopy_from_input(path::AbstractString; output::Union{Nothing, Ab
     return _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0) do make
         ev = make()
         ev.options = _frequency_options(ev.options, inp.conv_tol_density)
-        _spectroscopy_run(ev.method, ev, inp, mol, logfile)
+        _spectroscopy_run(ev.method, ev, inp, mol, logfile, echo)
     end
 end

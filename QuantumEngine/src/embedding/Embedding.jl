@@ -13,7 +13,7 @@ using StrictMode: @strict_policy
 using ..Errors: @msg, NotImplemented, SCFNotConverged
 import ..Input
 using ..Input: InputFile
-using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, log_path, log_print, log_warning, output_base, verbosity_from_input
+using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, log_path, log_print, log_warning, output_base, verbosity_from_input, with_run_log
 using ..System: Atom, Molecule, nuclear_repulsion
 using ..Units: ANGSTROM_TO_BOHR, HARTREE_TO_KCAL, covalent_radius, element
 using ..Basis: build_basis

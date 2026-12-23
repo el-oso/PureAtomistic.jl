@@ -29,7 +29,7 @@ using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, AU_TO_DEBY
 using LinearAlgebra: Symmetric, dot, eigen, eigvals, mul!, norm
 using Printf: Printf
 using ..System: Atom, Molecule, nelectrons
-using ..IO: Logger, log_success, log_warning, print_total_energy, verbosity_from_input, log_path, output_base, check_outputs, is_path_separator
+using ..IO: Logger, log_success, log_warning, print_total_energy, verbosity_from_input, log_path, output_base, check_outputs, is_path_separator, with_run_log
 using ..IO: fmt_exp, fmt_fixed, fmt_int, fmt_str, input_line, is_decimal_int, parse_coordinate
 using ..IO: JSONValue, JSONNull, JSONBool, JSONInt, JSONFloat, JSONString, JSONArray, JSONObject, write_json
 import ..Input

@@ -960,6 +960,12 @@ function workload_part_1()
     IOm.check_outputs(@__FILE__, ("none.log", "none.xyz"))
     IOm.check_outputs(@__FILE__, ("none.log",))
     IOm.output_base("dir/h2.log")
+    # The log stream of a run; its echo is on standard output, which this process does not read.
+    mktempdir() do dir
+        for echo in (false, true)
+            IOm.with_run_log(log -> (write(log, "text\n"); write(log, UInt8('\n')); IOm.log_print(IOm.Logger(devnull, log), IOm.Normal, "line")), joinpath(dir, "run.log"); echo)
+        end
+    end
     # The Molden data types in Float64 and Float32, written with and without beta orbitals and read
     # back, through the default and the `source` keyword; then a reader error, rendered.
     for T in (Float64, Float32)
@@ -1222,6 +1228,7 @@ function workload_part_3(In, inp_text, io)
     for p in (parse_inp(inp_text), parse_inp(inp_text; source = "w.inp", lenient = false), parse_inp(SubString(inp_text, 1)))
         molecule(p.input)
     end
+    QuantumEngine.Input.overridden(d -> (d.basis = "3-21g"; nothing), parse_inp(inp_text).input; source = "w.inp")
     parse_inp("run md\ntime_step 1\nmax_steps 2\nthermostat nhc\nthermostat_chain_length 3\nthermostat_tau 9\nremove_drift true\nmd_seed 1\ntrajectory_file t.xyz\ngeometry\nHe 0 0 0\nend\n")
     parse_json("{\"geometry\": [{\"symbol\": \"He\", \"position\": [0, 0, 0]}], \"bomd\": {\"time_step\": 1, \"max_steps\": 2, \"temperature\": 9, \"thermostat\": \"nhc\", \"thermostat_chain_length\": 3, \"thermostat_tau\": 9, \"remove_drift\": true, \"md_seed\": 1, \"trajectory_file\": \"t.xyz\"}}")
     parse_inp("title t\nsolvation pcm\nepsilon 4\npcm_radii 1.1\nfragments 0;1,2\ngeometry\nO 0 0 0\nH 0 0 1\nH 0 1 0\nend\n")

@@ -78,7 +78,7 @@ end
     A = AnalysisInputs
     # The checks alone: a call of `analysis_from_input` compiles the whole calculation.
     check(path; resolution = 0.3, margin = 4.5, what = (:qtaim,), partition = nothing, limit = 512_000_000) =
-        _checked_input(path, nothing, resolution, margin, what, partition, 1, limit)
+        _checked_input(QuantumEngine.Input.parse_input(path).input, path, nothing, resolution, margin, what, partition, 1, limit)
     mktempdir() do dir
         @test_throws "analysis: unknown report :elf; the reports are qtaim, ext, int, sum, sumviz" check(A.input(dir); what = (:elf,))
         @test_throws "analysis: the partition method must be :near_grid or :grid_bader, got :grid" check(A.input(dir); partition = :grid)

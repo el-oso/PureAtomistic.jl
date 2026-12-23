@@ -22,7 +22,7 @@ using StrictMode: @strict_policy
 using TypeContracts: @verify
 using ..Errors: @msg, NotImplemented, QuantumEngineError
 using ..Input: Input
-using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, fmt_int, log_path, log_print, output_base, verbosity_from_input
+using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, fmt_int, log_path, log_print, output_base, verbosity_from_input, with_run_log
 using ..System: Atom, Molecule
 using ..Units: ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM, HARTREE_TO_EV
 using ..SCF: HartreeFock, JKPath

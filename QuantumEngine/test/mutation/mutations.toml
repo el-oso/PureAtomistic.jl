@@ -3633,8 +3633,8 @@ expect = "freq from input: optfreq h2"
 [[mutation]]
 name = "freq-optfreq-log-truncated"
 file = "src/vibrations/input.jl"
-find = "open(logfile, optfreq ? \"a\" : \"w\") do io"
-replace = "open(logfile, \"w\") do io"
+find = "with_run_log(logfile; echo, append = optfreq) do io"
+replace = "with_run_log(logfile; echo) do io"
 expect = "freq from input: optfreq h2"
 
 [[mutation]]

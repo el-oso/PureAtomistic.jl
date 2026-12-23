@@ -37,8 +37,8 @@ end
             @test all(f -> f in (:file, :given, Symbol(replace(name, '-' => '_'))) || isequal(getfield(a, f), getfield(Arguments(), f)), fieldnames(Arguments))
         end
     end
-    a = read_words("run", "--dispersion", "--gpu", "--analytical-hessian", "a.inp")
-    @test (a.dispersion, a.compute_mode) == (true, Input.GPU)
+    a = read_words("run", "--dispersion", "--gpu", "--analytical-hessian", "--lenient", "a.inp")
+    @test (a.dispersion, a.compute_mode, a.lenient) == (true, Input.GPU, true)
     a = read_words("aimext", "a.inp", "-r", "0.25", "-o", "b.ext")
     @test (a.command, a.resolution, a.output) == (:aimext, 0.25, "b.ext")
     @test read_words("aimqb", "--sumviz", "a.inp").command === :aimqb
@@ -73,11 +73,37 @@ end
     for (words, message) in [
             (["gui"], "the command `gui`"), (["plot"], "the command `plot`"), (["a.inp", "--kgrid", "2 2 2"], "--kgrid: plane waves"), (["a.inp", "--kpath=G X"], "--kpath: plane waves"),
             (["a.inp", "--forward-hessian"], "--forward-hessian"), (["aimext", "a.inp", "--no-rcp"], "--no-rcp"), (["aimext", "a.inp", "--no-ccp"], "--no-ccp"),
-            (["aimint", "a.inp", "--no-deloc"], "--no-deloc"), (["a.inp", "--lenient"], "--lenient"),
+            (["aimint", "a.inp", "--no-deloc"], "--no-deloc"),
         ]
         @test_throws message parse_arguments(words)
         @test_throws NotImplemented parse_arguments(words)
     end
+end
+
+@testitem "cli: overrides" tags = [:checks] begin
+    using QuantumEngine: Input, InputError
+    using QuantumEngine.CLI: apply_overrides, parse_arguments
+    h2 = "geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
+    body = "basis sto-3g\nmethod hf\nverbosity 2\ntddft_states 5\nhubbard\nfe 5.0\nO 4.0\nend\n" * h2
+    inp = Input.parse_inp(body).input
+    override(words...) = apply_overrides(parse_arguments(["a.inp", words...]), inp)
+    # The fields that an option changes, with their new values; every other field keeps the value of the file.
+    changed(words...) = (new = override(words...); Dict(f => getfield(new, f) for f in fieldnames(Input.InputFile) if !isequal(getfield(new, f), getfield(inp, f))))
+    @test override("--memory-limit", "5", "--lenient", "--analytical-hessian") === inp
+    for (words, fields) in [
+            (["-m", "pbe"], Dict(:method => Input.method_word(["pbe"]))), (["-b", "3-21G"], Dict(:basis => "3-21g")),
+            (["--aux-basis", "def2-jk"], Dict(:aux_basis => "def2-jk", :use_ri_j => true)), (["-M", "opt"], Dict(:run_mode => Input.Optimization)),
+            (["--max-iter", "7"], Dict(:max_iterations => 7)), (["-c", "1e-8"], Dict(:scf_convergence => 1.0e-8)), (["--dispersion"], Dict(:dispersion => true)),
+            (["--vdw-kernel", "d3bj"], Dict(:vdw_kernel => Input.D3BJ)), (["--field", "0 0 0.01"], Dict(:electric_field => [0, 0, 0.01])),
+            (["--tddft-states", "3"], Dict(:tddft_states => 3)), (["-v", "0"], Dict(:verbosity => 0)), (["--gpu"], Dict(:compute_mode => Input.GPU)),
+            (["--compute-mode", "hybrid"], Dict(:compute_mode => Input.Hybrid)),
+            (["--hubbard", "O:2.0,H:1"], Dict(:hubbard => [Input.HubbardU("fe", 5.0), Input.HubbardU("O", 2.0), Input.HubbardU("H", 1.0)])),
+            (["--hubbard", "Fe:1"], Dict(:hubbard => [Input.HubbardU("O", 4.0), Input.HubbardU("Fe", 1.0)])),
+        ]
+        @test changed(words...) == fields
+    end
+    triplet = Input.parse_inp("multiplicity 3\n" * h2).input
+    @test_throws "input: a.inp: method `rhf` requests a restricted reference" apply_overrides(parse_arguments(["a.inp", "-m", "rhf"]), triplet)
 end
 
 @testitem "cli: usage" tags = [:checks] begin
@@ -148,7 +174,7 @@ end
                 (["bad.inp"], 1, "input: bad.inp:1: "), (["run", "nmr.inp"], 3, "not implemented (24"), (["wfx.inp"], 3, "not implemented (17-cli-build): the settings"), (["md", "wfx.inp"], 3, "not implemented (17-cli-build): the settings"), (["nbo.inp"], 3, "not implemented (13"), (["bands.inp"], 3, "not implemented (15"),
                 (["dos.inp"], 3, "not implemented (15"), (["spectroscopy.inp"], 1, "response: run_mode spectroscopy gives the singlets"), (["h2.inp", "--foo"], 1, "cli: unknown option --foo"), (String[], 1, "cli: no input file"),
                 (["aimext", "h2.inp", "-o", "h2.txt"], 1, "cli: the report of `aimext`"), (["aimint", "h2.inp", "-o", ".int"], 1, "cli: the report of `aimint`"),
-                (["h2.inp", "-m", "pbe"], 3, "not implemented (17-cli-build): --method: give this setting in the input file"),
+                (["h2.inp", "--gpu"], 3, "not implemented (16-gpu)"), (["h2.inp", "-m", "ccsd-f12"], 3, "not implemented (22"), (["h2.inp", "-M", "nmr"], 3, "not implemented (24"),
             ]
             c, out, err = command(words...)
             @test c === Cint(code)
@@ -157,27 +183,36 @@ end
         # Nothing is written before a refusal.
         @test readdir() == files
     end
+    # Lenient reading takes the unknown keyword with a warning; the run mode is refused after it.
+    cd(mktempdir()) do
+        write("bad.inp", "foo 1\nrun nmr\nbasis sto-3g\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n")
+        c, out, err = command("bad.inp", "--lenient")
+        @test c == 3 && isempty(out) && occursin(r"^warning: input: bad.inp:1: .*foo.*\nnot implemented \(24"s, err)
+        # An override checks the input again: the warning of the file for the atom index is written once, that for the new method is added.
+        write("index.inp", "run nmr\nmultiplicity 3\nfragments 0;9\nbasis sto-3g\ngeometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n")
+        c, out, err = command("index.inp", "--lenient", "-m", "rhf")
+        @test c == 3 && count("`fragments`", err) == 1 && count("requests a restricted reference", err) == 1 && count("warning: ", err) == 2
+    end
     c, out, err = command("--version")
     @test (c, out, err) == (0, "quantum_engine $(pkgversion(QuantumEngine))\n", "")
     c, out, err = command("run", "-h")
     @test c == 0 && startswith(out, "usage: quantum_engine run") && isempty(err)
 end
 
-# Whole runs in this process: the function of the run mode is called, with its files beside the input, and the exit codes 0 and 2.
+# Whole runs in this process: the function of the run mode is called, with its files beside the input and its log on standard output, and the exit codes 0 and 2.
 @testitem "cli: runs" tags = [:checks] setup = [CommandLine] begin
     using .CommandLine: command
     h2(mode, settings = "") = "run $mode\nbasis sto-3g\nmethod hf\n$(settings)geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
     cd(mktempdir()) do
         write("sp.inp", h2("sp"))
         write("hard.inp", h2("sp", "max_iterations 1\n"))
-        write("opt.inp", h2("opt"))
-        @test command("run", "sp.inp", "--memory-limit", "100") == (0, "", "")
+        @test command("run", "sp.inp", "--memory-limit", "100") == (0, read("sp.log", String), "")
         @test occursin("Total Energy", read("sp.log", String))
         c, out, err = command("hard.inp")
-        @test c == 2 && isempty(out) && startswith(err, "scf: ")
-        @test command("opt.inp") == (0, "", "")
-        @test isfile("opt.log") && isfile("opt.xyz")
-        @test command("aimext", "sp.inp", "-r", "0.3", "-o", "report.ext") == (0, "", "")
+        @test c == 2 && out == read("hard.log", String) && startswith(err, "scf: ")
+        @test command("sp.inp", "-M", "opt") == (0, read("sp.log", String), "")
+        @test startswith(read("sp.log", String), "[OPT] Step") && isfile("sp.xyz")
+        @test command("aimext", "sp.inp", "-r", "0.3", "-o", "report.ext") == (0, read("report.log", String), "")
         @test isfile("report.ext") && !isfile("report.int")
     end
 end
@@ -189,9 +224,9 @@ end
     using QuantumEngine.CLI: CLI
     const CALLS = String[]
     for f in (:point, :oniom, :oniom_optimize, :optimize, :ts, :neb, :irc, :freq, :md, :tddft, :spectroscopy, :bsse)
-        @eval CLI $(Symbol(:_run_, f))(path::String, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string($(string(f)), " ", nworkers, " ", memory_limit_bytes)); 0)
+        @eval CLI $(Symbol(:_run_, f))(inp::InputFile, path::String, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string($(string(f)), " ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
     end
-    @eval CLI _run_reports(a::Arguments, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string(a.command, " ", _report_log(a), " ", nworkers, " ", memory_limit_bytes)); 0)
+    @eval CLI _run_reports(a::Arguments, inp::InputFile, nworkers::Int, memory_limit_bytes::Int) = (push!($CALLS, string(a.command, " ", _report_log(a, inp), " ", inp.basis, " ", nworkers, " ", memory_limit_bytes)); 0)
     body(mode, more = "") = "run $mode\nbasis sto-3g\nmethod hf\n$(more)geometry angstrom\nH 0 0 0\nH 0 0 0.74\nend\n"
     cd(mktempdir()) do
         function calls(words...)
@@ -204,20 +239,20 @@ end
             calls("$mode.inp")
         end
         write("wfx.inp", body("sp", "export_wfx true\n"))
-        foreach(w -> calls(w...), (("wfx.inp",), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "--gpu"), ("none.inp",), ("--version",), ("--help",)))
+        foreach(w -> calls(w...), (("wfx.inp",), ("md", "sp.inp"), ("aimext", "sp.inp"), ("aimint", "sp.inp", "-o", "r.int"), ("aimext", "sp.inp", "-o", "r.int"), ("sp.inp", "--memory-limit", "7"), ("sp.inp", "-M", "opt", "-b", "3-21G"), ("none.inp",), ("--version",), ("--help",)))
     end
     """
     cmd = `$(Base.julia_cmd()) --threads=1 --startup-file=no --project=$(Base.active_project()) -e $script`
     err = IOBuffer()
     out = withenv(() -> read(pipeline(cmd; stderr = err), String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     lines = split(out, '\n')
-    run(f, limit = 512_000_000) = "$f 1 $limit"
+    run(f, limit = 512_000_000; basis = "sto-3g") = "$f $basis 1 $limit"
     for (words, call, code) in (
             ("sp.inp", run("point"), 0), ("opt.inp", run("optimize"), 0), ("ts.inp", run("ts"), 0), ("neb.inp", run("neb"), 0), ("irc.inp", run("irc"), 0),
             ("freq.inp", run("freq"), 0), ("optfreq.inp", run("freq"), 0), ("md.inp", run("md"), 0), ("tddft.inp", run("tddft"), 0),
             ("spectroscopy.inp", run("spectroscopy"), 0), ("bsse.inp", run("bsse"), 0), ("qtaim.inp", run("aimqb qtaim.log"), 0), ("nmr.inp", "", 3), ("nbo.inp", "", 3),
             ("bands.inp", "", 3), ("dos.inp", "", 3), ("wfx.inp", "", 3), ("md sp.inp", run("md"), 0), ("aimext sp.inp", run("aimext sp.log"), 0), ("aimint sp.inp -o r.int", run("aimint r.log"), 0), ("aimext sp.inp -o r.int", "", 1),
-            ("sp.inp --memory-limit 7", run("point", 7_000_000), 0), ("sp.inp --gpu", "", 3), ("none.inp", "", 1), ("--version", "", 0), ("--help", "", 0),
+            ("sp.inp --memory-limit 7", run("point", 7_000_000), 0), ("sp.inp -M opt -b 3-21G", run("optimize"; basis = "3-21g"), 0), ("none.inp", "", 1), ("--version", "", 0), ("--help", "", 0),
         )
         @test "$words => $call => $code" in lines
     end

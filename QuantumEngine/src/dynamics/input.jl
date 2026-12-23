@@ -8,7 +8,7 @@ const MD_MIN_ITERATIONS = 100
 const VDOS_WAVENUMBERS = 0.0:5.0:4000.0
 
 """
-    md_from_input(path; output = nothing, nworkers = 1, memory_limit_bytes = 512_000_000)
+    md_from_input(path; output = nothing, echo = false, nworkers = 1, memory_limit_bytes = 512_000_000)
         -> (; frames, conserved, temperature, dof)
 
 The molecular-dynamics run ([`run_md`](@ref)) of the input file `path`: the molecule, method, basis set and SCF
@@ -28,16 +28,19 @@ The spectrum of the velocities goes to the log's name with the extension `.vdos.
 over half of the frames. It has no rows for a run of fewer than 3 frames or with atoms at rest.
 
 Throws an `ArgumentError` before any evaluation when an output is the input file or two outputs have one name.
+
+An input that is parsed already is given before its path, `md_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
+With `echo` the log also goes to standard output.
 """
+md_from_input(path::AbstractString; kw...) = md_from_input(Input.parse_input(path).input, path; kw...)
 function md_from_input(
-        path::AbstractString; output::Union{Nothing, AbstractString} = nothing, nworkers::Integer = 1,
+        inp::Input.InputFile, path::AbstractString; output::Union{Nothing, AbstractString} = nothing, echo::Bool = false, nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000,
     )
-    inp = Input.parse_input(path).input
     options, logfile, spectrum = _run_settings(path, inp, output)
     mol = Input.molecule(inp)
     result = _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0, MD_MIN_ITERATIONS) do make
-        open(logfile, "w") do log
+        with_run_log(logfile; echo) do log
             run_md(make(), mol; options, logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)))
         end
     end
