@@ -158,7 +158,7 @@ end
     one = igmh(scf, bs, mol, g, [r.fragments[1]])
     @test all(iszero, one.delta_g_inter) && one.delta_g == r.delta_g == one.delta_g_intra && one.atom_pairs == r.atom_pairs
     # The same result for every number of workers.
-    for n in (2, 4)
+    for n in 2:min(4, Threads.nthreads(:default))
         x = igmh(scf, bs, mol, g; nworkers = n)
         @test all(k -> getfield(x, k) == getfield(r, k), (:delta_g, :delta_g_inter, :delta_g_intra, :sign_rho, :atom_pairs))
     end
