@@ -1012,6 +1012,11 @@ end
 end
 @inline _math_max(a, b) = _math_select(value(a) >= value(b), a, b)
 @inline _math_min(a, b) = _math_select(value(a) <= value(b), a, b)
+# A series at a constant bound up to rounding keeps its derivatives: τ_W/τ is 1 up to rounding in every density of one
+# electron, and the bound would otherwise set the derivatives to zero at some of these points.
+@inline _math_min(a::Taylor, b::AbstractFloat) =
+    _math_select(value(a) <= b + 8 * eps(typeof(b)) * abs(b), _series_with_value(a, min(value(a), b)), b)
+@inline _math_min(a::Taylor, b::Integer) = _math_min(a, convert(typeof(value(a)), b))
 @inline _math_abs(a) = ifelse(value(a) < 0, -a, a)
 
 # exp and expm1 on every argument: the fast functions inside their domain |x| ≤ D, 0 and −1 with every derivative
