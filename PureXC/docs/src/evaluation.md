@@ -108,7 +108,7 @@ are separate. The full rule is in the documentation of [`xc_evaluate!`](@ref).
 - **No allocation, stable types.** `xc_derivatives`, `energy_density` and `xc_evaluate!`
   allocate no memory and are type-stable. The module ends with the two statements
   `@strict_policy (:typestable, :noboxing)` and `@strict_policy :noalloc only = r"!$"` of
-  StrictMode (0.5.21 or later): every function is type-stable and free of boxing, and every
+  StrictMode (0.5.28 or later): every function is type-stable and free of boxing, and every
   function whose name ends in `!` allocates nothing. PureXC has no exemptions; `xc_outputs` and
   its helper `_outputs_like` return new arrays, and their names have no `!`.
 - **Trimmed programs.** `energy_density`, `xc_derivatives` and `xc_evaluate!` at order 2 pass

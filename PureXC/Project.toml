@@ -10,7 +10,7 @@ TypeContracts = "c7a3f1e2-84b5-4d69-9e0a-1f2b3c4d5e6f"
 
 [compat]
 PureTaylor = "0.2"
-StrictMode = "0.5.26"
+StrictMode = "0.5.28"
 TypeContracts = "0.14.7"
 julia = "1.13"
 

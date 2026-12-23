@@ -9,4 +9,4 @@ PureTaylor = {path = "../.."}
 
 [compat]
 CoverageTools = "1.4"
-StrictMode = "0.5.26"
+StrictMode = "0.5.28"
