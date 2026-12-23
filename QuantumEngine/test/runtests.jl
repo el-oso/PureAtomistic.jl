@@ -43,18 +43,33 @@ function check_item_budget()
     return nothing
 end
 
-# QE_DEADLINE_S=<seconds> stops the run after that long, printing the items finished so far with their
-# run and compile seconds and the items still running, so that a job stopped by its time limit shows where
-# the time went. The seconds count from the start of this script, after the packages are installed.
+# The report of the selected items: those finished with their run and compile seconds, those running and those that have not
+# started. It is built as one string and written once, to stderr and to the file QE_REPORT_FILE names, so that the output of
+# items running in parallel cannot break its lines and the job can print the file after the run.
+function item_report(title)
+    compile = item_compile_times()
+    done = [(ts.time_end - ts.time_start, get(compile, ts.description, 0.0), ts.description) for ts in ITEM_SETS if ts.time_end isa Float64 && ts.description in ITEM_NAMES]
+    running = [ts.description for ts in ITEM_SETS if !(ts.time_end isa Float64) && ts.description in ITEM_NAMES]
+    waiting = sort!(collect(setdiff(ITEM_NAMES, (ts.description for ts in ITEM_SETS))))
+    io = IOBuffer()
+    println(io, "\n", title, ": ", length(done), " of ", length(ITEM_NAMES), " selected items finished in ", round(sum(first, done; init = 0.0); digits = 1), " s, of which ", round(sum(x -> x[2], done; init = 0.0); digits = 1), " s compile time. Finished items by time (total, compile):")
+    foreach(((t, c, n),) -> println(io, rpad(round(t; digits = 2), 9), rpad(round(c; digits = 2), 9), n), sort!(done; rev = true))
+    println(io, "Running (", length(running), "): ", join(running, "; "))
+    println(io, "Not started (", length(waiting), "): ", join(waiting, "; "))
+    report = String(take!(io))
+    path = get(ENV, "QE_REPORT_FILE", "")
+    isempty(path) || write(path, report)
+    complete = length(done) == length(ITEM_NAMES)
+    (complete && isempty(path)) || print(stderr, report)
+    return complete
+end
+
+# QE_DEADLINE_S=<seconds> stops the run after that long with `item_report`, so that a job stopped by its time limit shows
+# where the time went. The seconds count from the start of this script, after the packages are installed.
 function stop_at_deadline(seconds)
     return Threads.@spawn begin
         sleep(seconds)
-        compile = item_compile_times()
-        done = [(ts.time_end - ts.time_start, get(compile, ts.description, 0.0), ts.description) for ts in ITEM_SETS if ts.time_end isa Float64]
-        running = [ts.description for ts in ITEM_SETS if !(ts.time_end isa Float64)]
-        println(stderr, "\nDeadline of ", seconds, " s reached; ", length(done), " items finished in ", round(sum(first, done; init = 0.0); digits = 1), " s, of which ", round(sum(x -> x[2], done; init = 0.0); digits = 1), " s compile time. Finished items by time (total, compile):")
-        foreach(((t, c, n),) -> println(stderr, rpad(round(t; digits = 2), 9), rpad(round(c; digits = 2), 9), n), sort!(done; rev = true))
-        println(stderr, "Running: ", join(running, "; "))
+        item_report("Deadline of $(seconds) s reached")
         exit(1)
     end
 end
@@ -125,6 +140,10 @@ const ALLOWLIST_ACTIVE = !(ALL_TESTS || !isempty(ITEMS) || !isempty(FILES) || !i
 const SHARD = parse(Int, get(ENV, "QE_SHARD", "0"))
 0 <= SHARD <= length(SHARDS) || error("QE_SHARD=$SHARD is not a shard: 0 (all) or 1 to $(length(SHARDS))")
 in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
+# QE_NIGHT_SHARD=k (1 to `length(NIGHT_SHARDS)`, `test/shards.jl`) is the same split for the nightly full-suite job.
+const NIGHT_SHARD = parse(Int, get(ENV, "QE_NIGHT_SHARD", "0"))
+0 <= NIGHT_SHARD <= length(NIGHT_SHARDS) || error("QE_NIGHT_SHARD=$NIGHT_SHARD is not a nightly shard: 0 (all) or 1 to $(length(NIGHT_SHARDS))")
+in_night_shard(file) = iszero(NIGHT_SHARD) || night_shard_of(file) == NIGHT_SHARD
 
 function selected(ti)
     explicit = !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY)
@@ -132,6 +151,7 @@ function selected(ti)
     ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
     NOT_ENABLED && ti.name in ENABLED && return false
     in_shard(basename(ti.filename)) || return false
+    in_night_shard(basename(ti.filename)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:oracle in ti.tags) && !ORACLE && return false
     (:oracle_src in ti.tags) && !ORACLE_SRC && return false
@@ -164,7 +184,8 @@ unknown_items = sort!(collect(setdiff(ITEMS, COLLECTED_NAMES)))
 isempty(unknown_items) || error("QUANTUMENGINE_TEST_ITEMS names items that do not exist: ", join(unknown_items, "; "))
 isempty(ITEM_NAMES) && error(
     "no test item ran; the selection was ", isempty(ITEMS) ? "" : "QUANTUMENGINE_TEST_ITEMS=$(join(ITEMS, "; ")) ", isempty(FILES) ? "" : "QUANTUMENGINE_TEST_FILES=$(join(FILES, ",")) ",
-    isempty(ONLY) ? "" : "QUANTUMENGINE_ONLY=$ONLY ", ALLOWLIST_ACTIVE ? "the items of test/enabled.toml " : "", SHARD == 0 ? "" : "QE_SHARD=$SHARD ", "(the tags also select)",
+    isempty(ONLY) ? "" : "QUANTUMENGINE_ONLY=$ONLY ", ALLOWLIST_ACTIVE ? "the items of test/enabled.toml " : "", SHARD == 0 ? "" : "QE_SHARD=$SHARD ", NIGHT_SHARD == 0 ? "" : "QE_NIGHT_SHARD=$NIGHT_SHARD ", "(the tags also select)",
 )
 check_item_budget()
+item_report("Run ended") || error("selected items did not finish; see the report above")
 isnothing(failure) || throw(failure)

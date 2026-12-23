@@ -41,6 +41,7 @@ jobs:
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
+      quantumengine_full_shards: ${{ steps.plan.outputs.quantumengine_full_shards }}
       quantumengine_scan: ${{ steps.plan.outputs.quantumengine_scan }}
     steps:
       - uses: actions/checkout@v7
@@ -234,20 +235,23 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
-  # The QuantumEngine items that are not on the per-push list (with the :checks items)
-  # under coverage. With the per-push coverage files added, the union is judged at the 0.95 per-file floor of
-  # the ratchet table ratchet_full.toml; the per-push gate judges the listed items at 0.75. It runs every night
-  # and not on a push.
-  quantumengine-full-coverage:
-    name: QuantumEngine full-suite coverage (nightly)
+  # The QuantumEngine items that are not on the per-push list (with the :checks items) under coverage, in two jobs
+  # side by side (QE_NIGHT_SHARD, `NIGHT_SHARDS` in QuantumEngine/test/shards.jl) on the commit of the newest per-push
+  # run that holds coverage files. The job after them adds the coverage of the per-push items and judges the union
+  # at the 0.95 per-file floor of the ratchet table ratchet_full.toml; the per-push gate judges the listed items at
+  # 0.75. They run every night and not on a push.
+  quantumengine-full-pick:
+    name: QuantumEngine full-suite pick (nightly)
     needs: plan
     if: needs.plan.outputs.quantumengine_full == 'true'
     runs-on: ubuntu-latest
-    # One job with coverage and no split; it has run longer than 90 minutes.
-    timeout-minutes: 180
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.perpush.outputs.run }}
+      sha: ${{ steps.perpush.outputs.sha }}
     steps:
-      # The newest per-push run on main whose coverage artifact exists: this job tests that run's commit, whose
-      # source and per-push list the artifact matches, and prints how far main is ahead of it.
+      # The newest per-push run on main whose coverage artifact exists: the jobs below test that run's commit, whose
+      # source and per-push list the artifact matches, and print how far main is ahead of it.
       - name: Find the commit of the newest per-push coverage
         id: perpush
         env:
@@ -267,9 +271,21 @@ jobs:
           done
           echo "no per-push run of the last 50 holds the coverage files"
           exit 1
+  quantumengine-full-shard:
+    name: QuantumEngine full-suite shard ${{ matrix.shard }} (nightly)
+    needs: [plan, quantumengine-full-pick]
+    if: needs.plan.outputs.quantumengine_full == 'true'
+    runs-on: ubuntu-latest
+    # Each shard holds about half of the items: 115 to 130 minutes with the install.
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.quantumengine_full_shards) }}
+    steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ steps.perpush.outputs.sha }}
+          ref: ${{ needs.quantumengine-full-pick.outputs.sha }}
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -286,9 +302,12 @@ jobs:
         env:
           QUANTUMENGINE_ALL_TESTS: '1'
           QUANTUMENGINE_NOT_ENABLED: '1'
+          QE_NIGHT_SHARD: ${{ matrix.shard }}
           QE_PROGRESS: '1'
           QUANTUMENGINE_CHECKS: '1'
-          # Prints the item table and the items still running about 5 minutes before the job limit; the seconds count from the end of the 15-minute install.
+          # The item table, written to one file after the items end; the step below prints it.
+          QE_REPORT_FILE: ${{ runner.temp }}/report-${{ matrix.shard }}.txt
+          # Writes the table and stops about 5 minutes before the job limit; the seconds count from the end of the install.
           QE_DEADLINE_S: '9600'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
@@ -296,14 +315,70 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'true'
-      # The coverage of the listed items comes from the per-push run whose commit this job tests.
+      - name: Print the item table
+        if: always()
+        run: cat "$RUNNER_TEMP/report-${{ matrix.shard }}.txt" || echo "no item table was written"
+      - name: Collect the coverage files
+        working-directory: QuantumEngine
+        run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-n${{ matrix.shard }}.tgz" -T -
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quantumengine-full-cov-${{ matrix.shard }}
+          path: ${{ runner.temp }}/cov-n${{ matrix.shard }}.tgz
+          if-no-files-found: error
+  quantumengine-full-coverage:
+    name: QuantumEngine full-suite coverage (nightly)
+    needs: [plan, quantumengine-full-pick, quantumengine-full-shard]
+    # Runs after a failed or cut-off shard too, and fails then: the gate never judges the coverage of fewer items.
+    if: ${{ always() && needs.plan.outputs.quantumengine_full == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Every shard ended without failure
+        env:
+          RESULTS: ${{ needs.quantumengine-full-pick.result }} ${{ needs.quantumengine-full-shard.result }}
+        run: |
+          echo "results: $RESULTS"
+          test "$RESULTS" = "success success"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.quantumengine-full-pick.outputs.sha }}
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
+          include-matrix: 'false'
+          save-always: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: quantumengine-full-cov-*
+          path: ${{ runner.temp }}/cov
+          merge-multiple: true
+      # The coverage of the listed items comes from the per-push run whose commit the shards test.
       - name: Add the coverage of the per-push items
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ steps.perpush.outputs.run }}
+          RUN_ID: ${{ needs.quantumengine-full-pick.outputs.run }}
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n quantumengine-cov-1 -D "$RUNNER_TEMP/perpush"
-          tar -xzf "$RUNNER_TEMP/perpush/cov-1.tgz" -C QuantumEngine
+          cp "$RUNNER_TEMP/perpush/cov-1.tgz" "$RUNNER_TEMP/cov/cov-p1.tgz"
+      # A .cov file is named <source>.<pid>.cov and CoverageTools merges files that differ in the pid;
+      # the shard name prefixed to the pid keeps the files of different shards apart.
+      - name: Merge the coverage files
+        run: |
+          test "$(ls "$RUNNER_TEMP"/cov/cov-n*.tgz | wc -l)" = "2"
+          for t in "$RUNNER_TEMP"/cov/cov-*.tgz; do
+            n=$(basename "$t" .tgz); n=${n#cov-}; d="$RUNNER_TEMP/cov/$n"
+            mkdir -p "$d" && tar -xzf "$t" -C "$d"
+            (cd "$d" && find src -name '*.cov') | while read -r f; do
+              base=${f%.cov}
+              cp "$d/$f" "QuantumEngine/${base%.*}.$n${base##*.}.cov"
+            done
+          done
       - name: Install coverage checker
         run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate

@@ -6,7 +6,7 @@ include(joinpath(@__DIR__, "plan.jl"))
 const DEPS = Dict(p => dependencies(p) for p in PACKAGES)
 const ALL = Set(first.(job_table()))
 # The jobs a push or a pull request can select: all but the nightly jobs.
-const PUSH = setdiff(ALL, PUREXC_GENERATED_JOBS, [QE_FULL_JOB, QE_SCAN_JOB, TAYLOR_JOB, "PureXC exhaustive items (Julia 1.13)"])
+const PUSH = setdiff(ALL, PUREXC_GENERATED_JOBS, [QE_FULL_JOB, QE_FULL_PICK_JOB, full_shard_job.(QE_FULL_SHARDS)..., QE_SCAN_JOB, TAYLOR_JOB, "PureXC exhaustive items (Julia 1.13)"])
 
 # Jobs for a list of changed files per base commit; a base missing from `changes` is not known.
 jobs(bases, changes) = select_jobs(bases, b -> get(changes, b, nothing), DEPS)
@@ -87,12 +87,14 @@ same(base) = Dict(n => base for n in ALL)
         @test "purexc_exhaustive=true" in outputs(run)
         @test "purexc_generated=true" in outputs(run)
         @test "quantumengine_full=true" in outputs(run)
+        @test "quantumengine_full_shards=[\"1\",\"2\"]" in outputs(run)
         @test "quantumengine_scan=true" in outputs(run)
         @test "coverage=[]" in outputs(run)
     end
 
     @testset "no push or pull request selects the nightly job" begin
         @test QE_FULL_JOB ∉ jobs(Dict{String, String}(), Dict())
+        @test isdisjoint([QE_FULL_PICK_JOB; full_shard_job.(QE_FULL_SHARDS)], jobs(Dict{String, String}(), Dict()))
         @test QE_SCAN_JOB ∉ jobs(Dict{String, String}(), Dict())
         @test isdisjoint(PUREXC_GENERATED_JOBS, jobs(Dict{String, String}(), Dict()))
         @test "purexc_generated=false" in outputs(jobs(same("A"), Dict("A" => ["PureXC/src/frames.jl"])))
