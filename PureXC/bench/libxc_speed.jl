@@ -93,6 +93,9 @@
 #                        against the functional that a reference has under its Libxc name.
 #   PUREXC_SPEED_SPLIT   "1": run the functionals one after the other and write a complete record of each,
 #                        `<name>.json` in the directory PUREXC_SPEED_OUT; those that have one are left out
+#   PUREXC_SPEED_REFERENCES_ONLY  "1", with PUREXC_SPEED_SPLIT: time the references alone, on the cells the
+#                        reference-time cache lacks (`time_references`); the records go into the cache by
+#                        `update_reference_cache.jl` and are not speed records
 #   PUREXC_SPEED_STOP_AFTER  with PUREXC_SPEED_SPLIT, the seconds after which no further functional starts
 #   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
 #                        record then overwrites those cells of the cache when
@@ -179,6 +182,7 @@ const COMPOSITES = ("pbe", "b3lyp", "b2plyp", "dsd_pbep86", "mpw2plyp", "tpss", 
 # The Libxc name of a functional with an entry in NATIVE_IDS, or of a generated one.
 native_id(PX, name) = haskey(NATIVE_IDS, name) ? NATIVE_IDS[name] : Symbol(generated_row(PX, name).libxc)
 const SPINS = (:restricted, :polarized)
+const REFERENCES_ONLY = get(ENV, "PUREXC_SPEED_REFERENCES_ONLY", "") == "1"
 const SPLIT = get(ENV, "PUREXC_SPEED_SPLIT", "") == "1"
 const STOP_AFTER = parse(Float64, get(ENV, "PUREXC_SPEED_STOP_AFTER", "Inf"))
 const RETIME = get(ENV, "PUREXC_SPEED_RETIME", "") == "1"
@@ -870,6 +874,12 @@ function warm_child!(res, p, arm, warmed, keys)
     return
 end
 
+# What `read_child!` collects from a child in a round.
+no_results() = (;
+    results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(),
+    pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(),
+)
+
 # One round. The child of each arm (`procs`, started on first use and kept alive for all rounds)
 # runs the round's cells; the arms of `order` are those timed. Each cell is timed by PureXC first,
 # then by the references back to back in the round's order: a reference times the cells of its
@@ -881,12 +891,7 @@ function run_round(order, npoints, plan, cache, procs, warmed)
     for arm in order
         haskey(procs, arm) || (procs[arm] = start_child(arm, npoints))
     end
-    res = Dict(
-        arm => (;
-            results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(),
-            pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(),
-        ) for arm in order
-    )
+    res = Dict(arm => no_results() for arm in order)
     t0 = time()
     allkeys = Set(cell_key(c.functional, c.spin, c.order, c.precision) for c in cells())
     warm_child!(res["purexc"], procs["purexc"], "purexc", warmed, allkeys)
@@ -1134,6 +1139,7 @@ function driver_run(procs)
         error("PUREXC_RUSTXC_LIB is set but PUREXC_RUSTXC_COMMIT is not: set it to the rustxc commit the library was built from")
     root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
     nrounds = parse(Int, get(ENV, "PUREXC_SPEED_ROUNDS", string(length(ARMS) * cld(7, length(ARMS)))))
+    REFERENCES_ONLY && !SPLIT && error("PUREXC_SPEED_REFERENCES_ONLY needs PUREXC_SPEED_SPLIT")
     nrounds > 0 && nrounds % length(ARMS) == 0 ||
         error("PUREXC_SPEED_ROUNDS must be a multiple of the number of arms (", length(ARMS), "), got ", nrounds)
     npoints = parse(Int, get(ENV, "PUREXC_SPEED_POINTS", "1000000"))
@@ -1171,7 +1177,7 @@ function time_split(out, t0, procs, warmed, setup)
         t = time()
         part = joinpath(out, name * ".part")
         try
-            time_rounds(part, procs, warmed, setup)
+            REFERENCES_ONLY ? time_references(part, procs, setup) : time_rounds(part, procs, warmed, setup)
         catch err
             open(io -> showerror(io, err, catch_backtrace()), joinpath(out, name * ".failed"), "w")
             rethrow()
@@ -1181,6 +1187,59 @@ function time_split(out, t0, procs, warmed, setup)
         flush(stdout)
     end
     println("nothing left")
+    return
+end
+
+# The references alone on the cells of the selected functionals that the cache lacks, back to back in `nrounds` rounds in
+# an order that rotates; a round in which swap use grew is run again. The record at `out` has the fields that
+# `update_reference_cache.jl` reads.
+function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
+    plan = reference_plan(cache, Set{String}())
+    rounds = Any[]
+    discards = 0
+    while length(rounds) < nrounds
+        order = filter(arm -> !isempty(plan[arm]), circshift(collect(REFERENCES), length(rounds)))
+        foreach(arm -> haskey(procs, arm) || (procs[arm] = start_child(arm, npoints)), order)
+        l = wait_for_load()
+        sw0 = swap_used_mb()
+        res = Dict(arm => no_results() for arm in REFERENCES)
+        for c in cells(), arm in order
+            cell_key(c.functional, c.spin, c.order, c.precision) in plan[arm] || continue
+            println(procs[arm], join((c.functional, c.spin, c.order, c.precision), '\t'))
+            flush(procs[arm])
+            read_child!(res[arm], procs[arm], arm, true)
+        end
+        sw1 = swap_used_mb()
+        if !isnothing(discard_reason(sw0, sw1))
+            discards += 1
+            println("round discarded: ", discard_reason(sw0, sw1))
+            discards < MAX_DISCARDS || error(discards, " discards (swap growth): the machine is too busy")
+            continue
+        end
+        push!(rounds, (; order = join(order, ','), load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, res))
+    end
+    function reference(arm, key)
+        forms = [r.res[arm].forms[key] for r in rounds]
+        available = all(!=("not available"), forms)
+        return (;
+            status = available ? "available" : "not available", seconds = available ? [r.res[arm].results[key][1] for r in rounds] : Float64[],
+            forms, samples = [r.res[arm].samples[key] for r in rounds], reused = false, cache_update = true,
+        )
+    end
+    doc = (;
+        schema = "purexc-reference-run-v1", population = POPULATION, hardware = hardware(), os = string(Sys.KERNEL), julia_version = string(VERSION),
+        purexc_commit = head, libxc_version = libxc.version, libxc_build = libxc.build, rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
+        points = npoints, seed = SEED, seconds_per_cell = SECONDS, rounds_requested = nrounds, complete = true,
+        rounds = [
+            (; r.order, r.load_at_start, r.swap_before_mb, r.swap_after_mb, calibration_s = Dict(arm => calibrations(r.res[arm].results) for arm in REFERENCES))
+                for r in rounds
+        ],
+        cells = map(cells()) do c
+            key = cell_key(c.functional, c.spin, c.order, c.precision)
+            (; c..., references = Dict(arm => reference(arm, key) for arm in REFERENCES if key in plan[arm]))
+        end,
+    )
+    open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
     return
 end
 
@@ -1243,7 +1302,7 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
             sw0 = swap_used_mb()
             r = Dict{String, Any}(run_round(order, npoints, plan, cache, procs, warmed))
             for arm in ARMS
-                haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = (; results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(), pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}()))
+                haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = no_results())
             end
             sw1 = swap_used_mb()
             orderstr = join((ARM_NAMES[a] for a in order), ",")
