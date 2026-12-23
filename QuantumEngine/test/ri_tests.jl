@@ -339,7 +339,7 @@ end
     @test three_center!(vB, ws, eng, aux) == B
 end
 
-@testitem "ri: errors" setup = [Fixtures, RIRef] begin
+@testitem "ri: context errors" setup = [Fixtures, RIRef] begin
     using QuantumEngine.Integrals: RIContext, ri_coulomb!, ri_exchange!, three_center!, ERIWorkspace, MDEngine, two_center
     using QuantumEngine.Basis: Shell
     using StaticArrays: SVector

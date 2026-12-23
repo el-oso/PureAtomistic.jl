@@ -138,7 +138,7 @@ end
     end
 end
 
-@testitem "basis: generic indexing" begin
+@testitem "basis: generic indexing of shells" begin
     using QuantumEngine.Basis: contraction_renorm, Shell, BasisSet
     using OffsetArrays
     using StaticArrays: SVector

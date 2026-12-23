@@ -2,9 +2,15 @@
     shards = Module()
     Base.include(shards, joinpath(pkgdir(QuantumEngine), "test", "shards.jl"))
     files = String[]
+    items = String[]
     for (root, _, names) in walkdir(joinpath(pkgdir(QuantumEngine), "test")), n in names
-        endswith(n, ".jl") && occursin(r"^@testitem"m, read(joinpath(root, n), String)) && push!(files, n)
+        endswith(n, ".jl") || continue
+        names_here = [m[1] for m in eachmatch(r"^@testitem \"([^\"]+)\""m, read(joinpath(root, n), String))]
+        isempty(names_here) || push!(files, n)
+        append!(items, names_here)
     end
+    # The per-push list and the report of a run know an item by its name alone.
+    @test isempty(filter(name -> count(==(name), items) > 1, items))
     @test allunique(files)
     @test sort(files) == sort(collect(keys(shards.FILE_SHARD)))
     @test_throws "is in no shard of shards.jl" shards.shard_of("no_such_tests.jl")
@@ -24,4 +30,27 @@ end
     @test sort(files) == sort(collect(keys(shards.NIGHT_FILE_SHARD)))
     @test length(unique(shards.night_shard_of.(sectioned))) == 1
     @test_throws "is in no nightly shard" shards.night_shard_of("no_such_tests.jl")
+end
+
+# `item_report` of runtests.jl on made-up runs of the items a, b and c: each test set is a name and its end, `nothing` for a set
+# that has not ended.
+@testitem "a test run is complete when every item has ended" begin
+    file = joinpath(pkgdir(QuantumEngine), "test", "runtests.jl")
+    is_report(ex) = ex isa Expr && ex.head === :function && ex.args[1].args[1] === :item_report
+    runner = Module()
+    Core.eval(runner, :(const ITEM_NAMES = Set(["a", "b", "c"]); const ITEM_SETS = Any[]; item_compile_times() = Dict{String, Float64}()))
+    Core.eval(runner, only(filter(is_report, Meta.parseall(read(file, String)).args)))
+    function complete(sets...)
+        append!(empty!(runner.ITEM_SETS), [(description = n, time_start = 0.0, time_end = t) for (n, t) in sets])
+        return redirect_stderr(() -> runner.item_report("made-up run"), devnull)
+    end
+    ended = ("a" => 1.0, "b" => 1.0)
+    @test complete(ended..., "c" => 1.0)
+    # A second set of one name.
+    @test complete(ended..., "c" => 1.0, "c" => 1.0)
+    # One item left out, cut off, or left out while another has two sets, and a run that never started.
+    @test !complete(ended...)
+    @test !complete(ended..., "c" => nothing)
+    @test !complete(ended..., "b" => 1.0)
+    @test !complete()
 end

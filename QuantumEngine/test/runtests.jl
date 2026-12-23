@@ -59,7 +59,8 @@ function item_report(title)
     report = String(take!(io))
     path = get(ENV, "QE_REPORT_FILE", "")
     isempty(path) || write(path, report)
-    complete = length(done) == length(ITEM_NAMES)
+    # Every name has a test set and every set has ended; a run cut off or crashed leaves a name in one of the two lists.
+    complete = isempty(running) && isempty(waiting)
     (complete && isempty(path)) || print(stderr, report)
     return complete
 end
