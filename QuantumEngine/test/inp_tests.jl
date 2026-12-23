@@ -541,20 +541,22 @@ end
     dir = mktempdir()
     h2 = joinpath(dir, "h2.inp")
     write(h2, Fixtures.oracle_input("examples/h2.inp"))
-    env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $entry $h2`
+    # The project of the package has another StrictMode preference than this one: a child there would compile the package again.
+    project = Base.active_project()
+    env = ("JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"), "JULIA_PROJECT" => nothing)
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$project $entry $h2`
     out = withenv(() -> read(cmd, String), env...)
     @test out == join(["Hydrogen molecule", "2", "1", "1", QuantumEngine.IO.fmt_fixed(1 / 1.4, 20, 12)], "\n") * "\n"
     @test split(out, '\n'; keepempty = false) |> length == 5
     bad = joinpath(dir, "bad.inp")
     write(bad, "charge 0\n")
-    p = run(pipeline(ignorestatus(addenv(`$(Base.julia_cmd()) --startup-file=no --project=$root $entry $bad`, env...)); stdout = joinpath(dir, "out.txt")))
+    p = run(pipeline(ignorestatus(addenv(`$(Base.julia_cmd()) --startup-file=no --project=$project $entry $bad`, env...)); stdout = joinpath(dir, "out.txt")))
     @test p.exitcode == 1
     @test read(joinpath(dir, "out.txt"), String) == "input: $bad: no atoms: the input has no geometry block\n"
     # Two atoms at one position pass the parser; the nuclear repulsion rejects them.
     coinc = joinpath(dir, "coinc.inp")
     write(coinc, "geometry\nH 0 0 0\nH 0 0 0\nend\n")
-    p = run(pipeline(ignorestatus(addenv(`$(Base.julia_cmd()) --startup-file=no --project=$root $entry $coinc`, env...)); stdout = joinpath(dir, "out.txt")))
+    p = run(pipeline(ignorestatus(addenv(`$(Base.julia_cmd()) --startup-file=no --project=$project $entry $coinc`, env...)); stdout = joinpath(dir, "out.txt")))
     @test p.exitcode == 1
     @test read(joinpath(dir, "out.txt"), String) == "input: $coinc: system: atoms 1 and 2 coincide\n"
 end
