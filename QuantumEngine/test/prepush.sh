@@ -8,6 +8,11 @@ git log --oneline -1
 PATH="$PATH:$HOME/.julia/bin"
 files=$(git diff --name-only --diff-filter=d origin/main -- '*.jl') || echo "no origin/main in this clone: the formatting is not checked"
 [ -z "$files" ] || runic --check $files || exit 4
+# Every test file with an item is named in shards.jl, in a nightly shard; a plain text comparison, as the item that checks the same runs
+# only in the nightly job.
+for f in $(grep -l '^@testitem' QuantumEngine/test/*_tests.jl); do
+    sed -n "/^const NIGHT_SHARDS/,/^const NIGHT_FILE_SHARD/p" QuantumEngine/test/shards.jl | grep -q "\"$(basename "$f")\"" || { echo "$(basename "$f") has items but is in no shard of QuantumEngine/test/shards.jl"; exit 5; }
+done
 julia --project=QuantumEngine/test -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()' || {
     echo "If the manifest holds a version outside a [compat] bound, Pkg.update([\"<that package>\"]) in QuantumEngine/test repairs it."
     exit 3
