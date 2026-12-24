@@ -908,6 +908,39 @@ end
     return signs & _sigma_ab_bounded(σ) & !(_total_density(R, ρ) > _gga_density_max(R, Val(K)))
 end
 
+# The keys of a meta-GGA, the first with the limit of `_gga_density_max`; the excess decides τ, the Laplacian and the bound on a
+# polarized σαβ (`_sigma_ab_sure`).
+@inline function _inputs_excess(f::AbstractLaplacianMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
+    R = _domain_type(f, (ρ, σ, l, τ))
+    return _excess(_laplacian_ok(convert(R, l)) & _nonnegative_ok(_given_tau(f, convert(R, τ))))
+end
+@inline function _inputs_excess(
+        f::AbstractLaplacianMGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, l::NTuple{2, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}
+    )
+    R = _domain_type(f, (ρ..., σ..., l..., τ...))
+    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
+    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    t = _given_tau(f, (convert(R, τ[1]), convert(R, τ[2])))
+    return _excess(_sigma_ab_sure(aa, ab, bb) & _laplacian_ok((convert(R, l[1]), convert(R, l[2]))) & _nonnegative_ok(t[1]) & _nonnegative_ok(t[2]))
+end
+@inline function _inputs_key(f::AbstractLaplacianMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
+    R = _domain_type(f, (ρ, σ, l, τ))
+    return (_ubits(convert(R, ρ)), _ubits(convert(R, σ)))
+end
+@inline function _inputs_key(
+        f::AbstractLaplacianMGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, l::NTuple{2, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}
+    )
+    R = _domain_type(f, (ρ..., σ..., l..., τ...))
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    aa, ab, bb = convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3])
+    return (max(_ubits(a), _ubits(b), _ubits(a + b)), max(_ubits(aa), _ubits(abs(ab)), _ubits(bb)))
+end
+@inline _inputs_key_limit(f::AbstractLaplacianMGGA, ::Val{K}, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat) where {K} =
+    (R = _domain_type(f, (ρ, σ, l, τ)); (_ubits(_gga_density_max(R, Val(K))), _ubits(floatmax(R))))
+@inline _inputs_key_limit(
+    f::AbstractLaplacianMGGA, ::Val{K}, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, l::NTuple{2, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}
+) where {K} = (R = _domain_type(f, (ρ..., σ..., l..., τ...)); (_ubits(_gga_density_max(R, Val(K))), _ubits(floatmax(R))))
+
 """
     xc_derivatives(f::AbstractLaplacianMGGA, Val(k), ρ, σ, lapl, τ)
 
@@ -950,10 +983,10 @@ function xc_evaluate!(out::NamedTuple, f::AbstractLaplacianMGGA, k::Val, ρ::Abs
     _check_out(out, _point_type(f, k, ρ, σ, l, τ), ρ)
     _check_views_in_bounds(out, ρ, σ, l, τ)
     _check_no_overlap(_fields(out), (ρ, σ, l, τ))
-    _laplacian_points!(out, f, k, ρ, σ, l, τ) || _throw_invalid(f, k, ρ, σ, l, τ)
+    _inputs_pass(_laplacian_points!(out, f, k, ρ, σ, l, τ)) || _all_inputs_ok(f, k, ρ, σ, l, τ) || _throw_invalid(f, k, ρ, σ, l, τ)
     return out
 end
-# Whether every point passes `_inputs_ok`; a point that does not is evaluated at ones.
+# Returns the input test of all points and its limit, as `_evaluate_points!`. Here a point that fails is evaluated at ones.
 @noinline function _laplacian_points!(out::NamedTuple, f, k::Val, ρ::AbstractArray, σ::AbstractArray, l::AbstractArray, τ::AbstractArray)
     R, fe = _loop_functional(f, k, ρ, σ, l, τ)
     ok = true
@@ -963,26 +996,70 @@ end
         _store_all!(out, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _valid_inputs(okj, x)...)), j)
         ok &= okj
     end
-    return ok
+    return UInt32(!ok), UInt32(0)
 end
 
-# The same for arrays, through raw pointers, so that the loop vectorizes (`_point_loop_dense!`). Where a point is
-# invalid nothing is written.
+# The same for arrays, through raw pointers and with the merged test, so that the loop vectorizes (`_point_loop_dense!`).
 @noinline function _laplacian_points!(
         out::NamedTuple{names, <:Tuple{Vararg{Matrix{<:Base.IEEEFloat}}}}, f, k::Val, ρ::Array{<:Base.IEEEFloat},
         σ::Array{<:Base.IEEEFloat}, l::Array{<:Base.IEEEFloat}, τ::Array{<:Base.IEEEFloat}
     ) where {names}
     x = (ρ, σ, l, τ)
-    _all_inputs_ok(f, k, x...) || return false
     R, fe = _loop_functional(f, k, x...)
+    z = _zero_inputs(x)
+    U = _merged_type(_inputs_excess(f, k, z...), _inputs_key(f, k, z...))
+    limits = _merged_limits(U, _inputs_key_limit(f, k, z...))
+    test = zero(U)
     GC.@preserve out ρ σ l τ begin
         po = _pointers(_fields(out))
         px = map(pointer, x)
-        @simd ivdep for j in Base.OneTo(size(ρ, ndims(ρ)))
-            _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _dense_inputs(px, x, j)...)), j)
+        if ρ isa Vector && length(out) > _DIRECT_OUTPUTS && length(ρ) >= _BUFFER_FROM && _same_page_offset(po)
+            test = _buffered_points!(po, px, x, R, f, fe, k, size(ρ, 1), limits, Val(length(out)))
+        else
+            @simd ivdep for j in Base.OneTo(size(ρ, ndims(ρ)))
+                xj = _dense_inputs(px, x, j)
+                _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...)), j)
+                test = max(test, _merged_test(_inputs_excess(f, k, xj...), _inputs_key(f, k, xj...), limits))
+            end
         end
     end
-    return true
+    return test, limits[1]
+end
+
+# Large arrays all start at the same offset in a memory page, and storing one point to many of them is slow: measured, the 15
+# outputs of a short formula at order 2 take 15.8 ns per point there and 7.9 ns in arrays that start at different offsets, while
+# up to 10 outputs lose at most 1.5 % (Apple M-series). So where more outputs share the offset, the points are evaluated into a buffer
+# on the stack, 128 at a time, where the outputs lie one behind the other, and each output is copied to its array in one run. Below
+# 1024 points the direct loop is as fast or faster; the buffer, about 100 ns per call, stays out of its frame.
+const _DIRECT_OUTPUTS = 10
+const _BUFFER_FROM = 1024
+const _BUFFERED_POINTS = 128
+@inline _same_page_offset(po::Tuple) = all(p -> iszero((UInt(p) ⊻ UInt(po[1])) & 0x0fff), po)
+@noinline function _buffered_points!(po::NTuple{L, Ptr}, px::Tuple, x::Tuple, ::Type{R}, f, fe, k::Val, n::Int, limits::NTuple{2, Unsigned}, ::Val{L}) where {R, L}
+    return _buffered_points!(po, px, x, R, f, fe, k, n, limits, Ref{NTuple{L * _BUFFERED_POINTS, R}}())
+end
+@inline function _buffered_points!(po::NTuple{L, Ptr}, px::Tuple, x::Tuple, ::Type{R}, f, fe, k::Val, n::Int, limits::NTuple{2, U}, buffer::Ref) where {R, L, U <: Unsigned}
+    test = zero(U)
+    GC.@preserve buffer begin
+        p = Ptr{R}(Base.unsafe_convert(Ptr{eltype(buffer)}, buffer))
+        pb = ntuple(c -> p + (c - 1) * _BUFFERED_POINTS * sizeof(R), Val(L))
+        for a in 0:_BUFFERED_POINTS:(n - 1)
+            l = min(_BUFFERED_POINTS, n - a)
+            @simd ivdep for i in Base.OneTo(l)
+                xj = _dense_inputs(px, x, a + i)
+                _store_all_dense!(fe, pb, _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...)), i)
+                test = max(test, _merged_test(_inputs_excess(f, k, xj...), _inputs_key(f, k, xj...), limits))
+            end
+            foreach((d, s) -> _copy_points!(d, s, a, l), po, pb)
+        end
+    end
+    return test
+end
+@inline function _copy_points!(d::Ptr, s::Ptr, a::Int, l::Int)
+    @simd ivdep for i in Base.OneTo(l)
+        unsafe_store!(d, unsafe_load(s, i), a + i)
+    end
+    return nothing
 end
 
 # --- potentials without an energy ---------------------------------------------------------------------------

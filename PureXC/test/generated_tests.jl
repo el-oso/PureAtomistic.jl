@@ -124,14 +124,20 @@ end
     @test exact_exchange(h) === ExactExchange{Float32}(0.0f0, 0.0f0, 0.0f0)
     @test only(exact_exchange_terms(b3lyp())) === PureXC.AttenuatedExchange{:erf, Float64}(0.2, 0.0, 0.0)
 
-    # Arrays, one point at a time.
+    # Arrays give the values of their points to the bit: the loop over single points; the blocks of a polarized LDA, of which the
+    # second holds an empty channel; and 15 outputs large enough to start at one offset in a page, which go through a buffer.
     ρ, σ, l, τ = [0.3, 0.02], [0.1, 0.001], [0.05, -0.01], [0.3, 0.01]
-    for (f, x) in ((f, (ρ,)), (math_functional(Val(:prhg07_2d_x)), (ρ, σ, l, τ)))
-        out = xc_outputs(f, Val(1), x...)
-        @test xc_evaluate!(out, f, Val(1), x...) === out
-        for j in eachindex(ρ)
-            p = xc_derivatives(f, Val(1), map(v -> v[j], x)...)
-            @test all(k -> out[k][j] === p[k], keys(p))
+    channels = repeat([0.2 0.01; 0.1 0.02], 1, 600)
+    channels[1, 1100] = 0
+    for (f, k, x) in (
+            (f, Val(1), (ρ,)), (math_functional(Val(:wigner_c)), Val(1), (channels,)),
+            (math_functional(Val(:gea2_k)), Val(2), map(v -> repeat(v, 10000), (ρ, σ, l, τ))),
+        )
+        out = xc_outputs(f, k, x...)
+        @test xc_evaluate!(out, f, k, x...) === out
+        @test all(axes(x[1], ndims(x[1]))) do j
+            p = xc_derivatives(f, k, map(v -> v isa Matrix ? Tuple(v[:, j]) : v[j], x)...)
+            all(i -> all(out[i][:, j] .=== p[i]), keys(p))
         end
     end
     g = math_functional(Val(:gea2_k))

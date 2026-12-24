@@ -842,6 +842,8 @@ _steps(r::AbstractRange{<:Integer}) =
 # Zeros of the types `_dense_inputs` returns for the arrays x.
 @inline _zero_inputs(x::Tuple{Vector}) = (zero(eltype(x[1])),)
 @inline _zero_inputs(x::Tuple{Vector, Vector}) = (zero(eltype(x[1])), zero(eltype(x[2])))
+@inline _zero_inputs(x::NTuple{4, Vector}) = map(zero ∘ eltype, x)
+@inline _zero_inputs(x::NTuple{4, Matrix}) = map((a, m) -> ntuple(_ -> zero(eltype(a)), m), x, (Val(2), Val(3), Val(2), Val(2)))
 @inline _zero_inputs(x::Tuple{Matrix}) = (ntuple(_ -> zero(eltype(x[1])), Val(2)),)
 @inline _zero_inputs(x::Tuple{Matrix, Matrix}) = (ntuple(_ -> zero(eltype(x[1])), Val(2)), ntuple(_ -> zero(eltype(x[2])), Val(3)))
 @inline _zero_inputs(x::Tuple{Vector, Vector, Vector}) = (zero(eltype(x[1])), zero(eltype(x[2])), zero(eltype(x[3])))
