@@ -398,18 +398,12 @@ not their Float32 roundings. Any other functional holds the caller's own paramet
 """
 @inline _widened(f, ::Type{S}) where {S} = _with_number_type(f, S)
 
-# The error-free sum (TwoSum) of a and b: s = fl(a + b) and e with s + e = a + b exactly.
-@inline function _two_sum(a, b)
-    s = a + b
-    b′ = s - a
-    return s, (a - (s - b′)) + (b - b′)
-end
-
-# Whether the exact sum a + b is below `thr`: with (s, e) the error-free sum, s < thr, or s == thr
-# and e < 0. The rounded sum alone can equal thr where the exact sum is below it.
+# Whether the exact sum of two numbers a, b ≥ 0 is below `thr`, by comparing the smaller with thr − h, h the larger. The
+# difference is exact for thr/2 ≤ h ≤ 2·thr. For a smaller h it is at least thr/2, and so above both numbers; for a larger h it is
+# negative.
 @inline function _sum_below(a, b, thr)
-    s, e = _two_sum(promote(a, b)...)
-    return (s < thr) | ((s == thr) & (e < 0))
+    x, y, t = promote(a, b, thr)
+    return ifelse(x < y, x, y) < t - ifelse(x < y, y, x)
 end
 
 # The derivatives of `f` at the inputs, in the result type of `f` and the inputs.
