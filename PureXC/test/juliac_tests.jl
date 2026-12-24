@@ -8,7 +8,9 @@
     exe = joinpath(root, "juliac", "build", "bin", "xc_eval" * (Sys.iswindows() ? ".exe" : ""))
     # A TestItemRunner worker restricts JULIA_LOAD_PATH; the juliac subprocess needs the default
     # path (including @stdlib).
-    env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
+    # The executable and the reference are compiled for the CPU target of this process, since the width of the vectors may change
+    # the last bits of a sum.
+    env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing, "JULIA_CPU_TARGET" => unsafe_string(Base.JLOptions().cpu_target))
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $(joinpath(root, "juliac", "build.jl"))`
     dir = mktempdir()
     # The trim verifier reports its findings as "Error #N: unresolved call ..." lines but still

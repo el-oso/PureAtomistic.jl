@@ -158,10 +158,13 @@ end
     # path (including @stdlib).
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root $(joinpath(root, "juliac", "build.jl"))`
     dir = mktempdir()
+    # The executable is compiled for the CPU target of this process, as the untrimmed run is, since the width of the vectors may change
+    # the last bits of a sum.
+    build_env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing, "JULIA_CPU_TARGET" => unsafe_string(Base.JLOptions().cpu_target))
     # The trim verifier reports its findings as "Error #N: unresolved call ..." lines but still
     # writes the executable, so the build log is the only place a finding shows. It must have none.
     build_log = joinpath(dir, "build.log")
-    @test withenv(() -> success(pipeline(cmd; stdout = build_log, stderr = build_log)), "JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
+    @test withenv(() -> success(pipeline(cmd; stdout = build_log, stderr = build_log)), build_env...)
     print(stderr, read(build_log, String))
     @test isempty(filter(l -> occursin("unresolved call", l) || occursin("Error #", l), readlines(build_log)))
     @test isfile(exe)
@@ -192,13 +195,16 @@ end
 
     # The binary equals the untrimmed run bit for bit, with nothing on stdout or stderr, for a
     # Langevin run under a StrictMode-naming environment and for Bussi with the barostat.
+    # The untrimmed run has the bounds-check setting of the binary: the vectorized sums associate differently under
+    # `--check-bounds=yes`, which the nightly job passes to its processes.
+    untrimmed = "using PureAtomistic; PureAtomistic.run_md(ARGS...)"
     bussi = deepcopy(base)
     bussi["thermostat"] = Dict{String, Any}("type" => "bussi", "tau" => 100.0)
     bussi["barostat"] = Dict{String, Any}("type" => "berendsen", "pressure" => 0.0, "tau" => 1000.0, "compressibility" => 0.01)
     for (name, cfg) in (("langevin", base), ("bussi", bussi))
         config = MDRunFixtures.write_config(dir, cfg; name = "$name.toml")
         ref = joinpath(dir, "$name-ref.traj")
-        PureAtomistic.run_md(model, config, ref)
+        @test withenv(() -> success(`$(Base.julia_cmd()) --startup-file=no --check-bounds=auto --project=$root -e $untrimmed $model $config $ref`), "JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
         out = joinpath(dir, "$name-bin.traj")
         code, stdout_text, stderr_text = run_exe(model, config, out; strictmode_env = name == "langevin")
         @test code == 0
