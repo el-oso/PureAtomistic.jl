@@ -96,6 +96,8 @@
 #   PUREXC_SPEED_REFERENCES_ONLY  "1", with PUREXC_SPEED_SPLIT: time the references alone, on the cells the
 #                        reference-time cache lacks (`time_references`); the records go into the cache by
 #                        `update_reference_cache.jl` and are not speed records
+#   PUREXC_SPEED_LIBXC_ROUNDS, PUREXC_SPEED_RUSTXC_ROUNDS  with PUREXC_SPEED_REFERENCES_ONLY, the rounds in which
+#                        the reference is timed, comma-separated (default: every round; "0": none)
 #   PUREXC_SPEED_STOP_AFTER  with PUREXC_SPEED_SPLIT, the seconds after which no further functional starts
 #   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
 #                        record then overwrites those cells of the cache when
@@ -184,6 +186,9 @@ native_id(PX, name) = haskey(NATIVE_IDS, name) ? NATIVE_IDS[name] : Symbol(gener
 const SPINS = (:restricted, :polarized)
 const REFERENCES_ONLY = get(ENV, "PUREXC_SPEED_REFERENCES_ONLY", "") == "1"
 const SPLIT = get(ENV, "PUREXC_SPEED_SPLIT", "") == "1"
+# The rounds of `time_references` that time an arm; empty: every round.
+const REFERENCE_ROUNDS = Dict(arm => parse.(Int, split(get(ENV, "PUREXC_SPEED_" * uppercase(arm) * "_ROUNDS", ""), ','; keepempty = false)) for arm in REFERENCES)
+timed_in(arm, round) = isempty(REFERENCE_ROUNDS[arm]) || round in REFERENCE_ROUNDS[arm]
 const STOP_AFTER = parse(Float64, get(ENV, "PUREXC_SPEED_STOP_AFTER", "Inf"))
 const RETIME = get(ENV, "PUREXC_SPEED_RETIME", "") == "1"
 const CHECK_CELLS = (("lda_x", :restricted, 0, "Float64"), ("pbe", :polarized, 1, "Float64"), ("b3lyp", :polarized, 2, "Float64"))
@@ -1199,7 +1204,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
     rounds = Any[]
     discards = 0
     while length(rounds) < nrounds
-        order = filter(arm -> !isempty(plan[arm]), circshift(collect(REFERENCES), length(rounds)))
+        order = filter(arm -> !isempty(plan[arm]) && timed_in(arm, length(rounds) + 1), circshift(collect(REFERENCES), length(rounds)))
         foreach(arm -> haskey(procs, arm) || (procs[arm] = start_child(arm, npoints)), order)
         l = wait_for_load()
         sw0 = swap_used_mb()
@@ -1220,11 +1225,12 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         push!(rounds, (; order = join(order, ','), load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, res))
     end
     function reference(arm, key)
-        forms = [r.res[arm].forms[key] for r in rounds]
+        timed = [r.res[arm] for (i, r) in enumerate(rounds) if timed_in(arm, i)]
+        forms = [r.forms[key] for r in timed]
         available = all(!=("not available"), forms)
         return (;
-            status = available ? "available" : "not available", seconds = available ? [r.res[arm].results[key][1] for r in rounds] : Float64[],
-            forms, samples = [r.res[arm].samples[key] for r in rounds], reused = false, cache_update = true,
+            status = available ? "available" : "not available", seconds = available ? [r.results[key][1] for r in timed] : Float64[],
+            forms, samples = [r.samples[key] for r in timed], rounds = length(timed), reused = false, cache_update = true,
         )
     end
     doc = (;
@@ -1237,7 +1243,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         ],
         cells = map(cells()) do c
             key = cell_key(c.functional, c.spin, c.order, c.precision)
-            (; c..., references = Dict(arm => reference(arm, key) for arm in REFERENCES if key in plan[arm]))
+            (; c..., references = Dict(arm => reference(arm, key) for arm in REFERENCES if key in plan[arm] && any(i -> timed_in(arm, i), 1:nrounds)))
         end,
     )
     open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
