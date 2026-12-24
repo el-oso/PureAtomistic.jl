@@ -270,15 +270,20 @@ end
     # The first of two workers takes block 1. Its error is the one of the serial call, and the threads
     # are free again for the next call.
     ref = evaluate_density(scf, bs, X)
-    Y = copy(X)
-    Y[1, 17] = NaN
-    @test_throws ArgumentError("analysis: point 17 is not finite") evaluate_density(scf, bs, Y; nworkers = 2)
-    @test evaluate_density(scf, bs, X; nworkers = 2).rho == ref.rho
-    Y = fill(50.0, 3, 300)
-    Y[:, 17] .= (0, 0, 0.7)
-    @test_throws NumericalError evaluate_density((-P,), bs, Y; nworkers = 2)
-    @test_throws "at grid point 17 is negative" evaluate_density((-P,), bs, Y; nworkers = 2)
-    @test evaluate_density(scf, bs, X; nworkers = 2).rho == ref.rho
+    if Threads.nthreads() > 1
+        Y = copy(X)
+        Y[1, 17] = NaN
+        @test_throws ArgumentError("analysis: point 17 is not finite") evaluate_density(scf, bs, Y; nworkers = 2)
+        @test evaluate_density(scf, bs, X; nworkers = 2).rho == ref.rho
+        Y = fill(50.0, 3, 300)
+        Y[:, 17] .= (0, 0, 0.7)
+        @test_throws NumericalError evaluate_density((-P,), bs, Y; nworkers = 2)
+        @test_throws "at grid point 17 is negative" evaluate_density((-P,), bs, Y; nworkers = 2)
+        @test evaluate_density(scf, bs, X; nworkers = 2).rho == ref.rho
+    else
+        # Two workers need a second thread; with one thread the call refuses.
+        @test_throws "2 receiver chunks need 1 worker threads" evaluate_density(scf, bs, X; nworkers = 2)
+    end
     # A finite point so far away that the squared distances of its block overflow leaves every shell in the list.
     near = Float32[0; 0; 0.7;;]
     @test DensityAt((P,), bs32)([near Float32[0; 0; 1.0e25;;]]).rho[1] ≈ only(DensityAt((P,), bs32)(near).rho) rtol = 1.0e-6
