@@ -51,7 +51,8 @@ module LimitsBench
         xc_evaluate!(device, out, f, k, xd...)
         row["call"] = seconds(@be xc_evaluate!($device, $out, $f, $k, $xd...) seconds = 0.3 evals = 1)
         row["status word"] = seconds(@be EXT.Launch.read_status!($device) seconds = 0.1 evals = 1)
-        for (name, kernel) in ("kernel" => checked(backend), "kernel without bounds checks" => unchecked(backend), ("kernel, groups of $g" => checked(backend, g) for g in (32, 64, 128, 256))...)
+        for (name, inexact) in ("kernel" => checked(backend), "kernel without bounds checks" => unchecked(backend), ("kernel, groups of $g" => checked(backend, g) for g in (32, 64, 128, 256))...)
+            kernel = EXT.Launch.with_exact_options(inexact)
             run_kernel(kernel, backend, args, n)
             row[name] = seconds(@be run_kernel($kernel, $backend, $args, $n) seconds = 0.3 evals = 1)
         end

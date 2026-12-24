@@ -1,9 +1,10 @@
 # xc_evaluate! on a device against PureXC on the CPU, at the points of the speed bench (`bench/points.jl`).
 #
-#   PUREXC_GPU_BACKEND=Metal julia -t 4 --project=PureXC/bench/gpu/metal PureXC/bench/gpu/evaluate_bench.jl check|exact|time <out.json>
+#   PUREXC_GPU_BACKEND=Metal julia -t 4 --project=PureXC/bench/gpu/metal PureXC/bench/gpu/evaluate_bench.jl check|equal|exact|time <out.json>
 #
 # `check` compares every output with that of the CPU at the same precision, in units of eps of the CPU's value, and, for Float32,
-# both with the CPU in Float64 at the same points. `exact` compares the device and the CPU in Float64 with values of 256 bits. `time` measures the CPU with one thread and with four, each on its own part
+# both with the CPU in Float64 at the same points. `equal` counts the entries at order 2 in Float64 at every point of the
+# oracle grid that are not those of the CPU, which must be none. `exact` compares the device and the CPU in Float64 with values of 256 bits. `time` measures the CPU with one thread and with four, each on its own part
 # of the points, the device with the arrays in its memory, and the device with the copies of the inputs and outputs.
 # A cell that needs Float64 on a device without it is skipped.
 module EvaluateBench
@@ -17,6 +18,8 @@ module EvaluateBench
 
     # The functionals, by default all of them: a list separated by commas in PUREXC_BENCH_NAMES.
     const NAMES = split(get(ENV, "PUREXC_BENCH_NAMES", "pbe_x,pbe_c,scan_x,tpss_x"), ',')
+    # The orders that `time` measures.
+    const ORDERS = parse.(Int, split(get(ENV, "PUREXC_BENCH_ORDERS", "0,1,2"), ','))
     const EXT = Base.get_extension(PureXC, :PureXCGPUExt)
     const SPINS = (:restricted, :polarized)
 
@@ -54,7 +57,7 @@ module EvaluateBench
             foreach(a -> fill!(a, T(NaN)), values(dev))
             fk = f isa PureXC.MathMix ? f.semilocal : f
             R, fe = PureXC._loop_functional(fk, k, x...)
-            EXT.Launch.evaluate_kernel!(backend)(dev, device.status, Val(R), fk, fe, k, xd; ndrange = 100_000)
+            EXT.Launch.with_exact_options(EXT.Launch.evaluate_kernel!(backend))(dev, device.status, Val(R), fk, fe, k, xd; ndrange = 100_000)
             marked = EXT.Launch.read_status!(device)
             d = map(Array, dev)
             f64, x64 = functional(name, Float64), map(a -> Float64.(a), x)
@@ -65,6 +68,19 @@ module EvaluateBench
                 println(last(rows))
             end
             flush(stdout)
+        end
+        return rows
+    end
+
+    function equal(backend, population, arrays, functional)
+        device, rows, k = xc_device(backend), Any[], Val(2)
+        for name in NAMES, spin in SPINS
+            f, pop = functional(name, Float64), population(name, spin).f64
+            x = arrays(pop, eachindex(pop), Float64, spin)
+            host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+            dev = map(Array, xc_evaluate!(device, map(a -> upload(backend, a), host), f, k, map(a -> upload(backend, a), x)...))
+            push!(rows, (; name, spin, entries = sum(length, host), differing = sum(count(!isequal(true), isequal.(d, h)) for (d, h) in zip(dev, host))))
+            println(last(rows))
         end
         return rows
     end
@@ -110,7 +126,7 @@ module EvaluateBench
         T = KernelAbstractions.supports_float64(backend) ? Float64 : Float32
         device = xc_device(backend)
         rows = Any[]
-        for name in NAMES, spin in SPINS, K in 0:2
+        for name in NAMES, spin in SPINS, K in ORDERS
             f, k = functional(name, T), Val(K)
             supported(f, k, T, backend) || continue
             pops = population(name, spin)
@@ -162,6 +178,7 @@ functional(name, T) = bench_functional(PureXC, name, T)
 
 const MODE, OUT = ARGS
 const ROWS = MODE == "check" ? EvaluateBench.check(BACKEND, population, draw_points, functional) :
+    MODE == "equal" ? EvaluateBench.equal(BACKEND, population, arrays, functional) :
     MODE == "exact" ? EvaluateBench.exact(BACKEND, population, arrays, functional) :
     EvaluateBench.time_cells(BACKEND, population, draw_points, functional)
 open(io -> EvaluateBench.JSON.json(io, (; backend = NAME, julia = string(VERSION), threads = Threads.nthreads(), rows = ROWS); allownan = true), OUT, "w")

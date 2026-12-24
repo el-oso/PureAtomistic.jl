@@ -16,7 +16,7 @@ PureXC = {path = "../../.."}
 
 [compat]
 CUDA = "6.5.1"
-KernelAbstractions = "0.10"
+KernelAbstractions = "0.10.10"
 StrictMode = "0.5.28"
 StrictModeTest = "0.5.24"
 TestItemRunner = "1.3"

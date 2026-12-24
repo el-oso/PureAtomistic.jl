@@ -11,7 +11,7 @@
                 continue
             end
             @test xc_evaluate!(device, out, f, k, map(upload, x)...) === out
-            @test all(((d, h),) -> isapprox(Array(d), h; rtol = 100 * eps(T)), zip(out, host))
+            @test all(((d, h),) -> Array(d) == h, zip(out, host))
         end
     end
 end
@@ -33,7 +33,7 @@ end
     # The next call of the same device does not see the point of the last one.
     out = map(blank, host)
     xc_evaluate!(device, out, f, k, upload(abs.(ρ)), upload(σ))
-    @test all(((d, h),) -> isapprox(Array(d), h; rtol = 100 * eps(T)), zip(out, host))
+    @test all(((d, h),) -> Array(d) == h, zip(out, host))
     @test iszero(Array(device.status)[1])
     @test_throws DimensionMismatch xc_evaluate!(device, out, f, k, upload(ρ), upload(σ[1:3]))
     none = map(a -> upload(a[:, 1:0]), host)
@@ -62,7 +62,7 @@ end
         f = soft(T, 1.0e150)
         host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
         xc_evaluate!(device, out, f, k, map(upload, x)...)
-        @test all(((d, h),) -> isapprox(Array(d), h; rtol = 1.0e4 * eps(T)), zip(out, host))
+        @test all(((d, h),) -> Array(d) == h, zip(out, host))
         @test all(((d, h),) -> Array(d)[:, end] == h[:, end], zip(out, host))
     end
     ext = Base.get_extension(PureXC, :PureXCGPUExt)
@@ -130,6 +130,7 @@ end
 # A functional of each class of special function of the generated formulas: a root by Newton's method, the exponential
 # integral, a Bessel function with an integral, the Lambert W function, the error function of the screened exchange, erfc,
 # the attenuation of an exchange functional, a sine, and a power that is not a third.
+# The device has its own exp, log and sin, which may round differently from those of Julia.
 @testitem "gpu: generated functionals" tags = [:gpu] setup = [GPUBackend] begin
     T, k = Float64, Val(1)
     for name in (T in precisions ? (:am05_x, :ft97_c, :soft_1d_x, :prhg07_2d_x, :hse06_xc, :lypr_c, :ityh_x, :revtca_c, :hl_c) : ())
@@ -139,4 +140,11 @@ end
         out = xc_evaluate!(device, map(blank, host), f, k, map(upload, x)...)
         @test all(((d, h),) -> isapprox(Array(d), h; rtol = 1.0e4 * eps(T)), zip(out, host))
     end
+    # The two energies of hl_c, at ζ = 0 and 1, are equal, and the second derivative of the factor beside their difference is 6e9 here.
+    T in precisions || return
+    f, x = math_functional(Val(:hl_c), T), (reshape([1.3976879784595914e-14, 125.89254117941674], 2, 1),)
+    host = xc_evaluate!(xc_outputs(f, Val(2), x...), f, Val(2), x...)
+    out = xc_evaluate!(device, map(blank, host), f, Val(2), map(upload, x)...)
+    @test all(((d, h),) -> Array(d) == h, zip(out, host))
+    @test isapprox(host.v2rho2[1], -5.922553610220482e-5; rtol = 1.0e-13)
 end

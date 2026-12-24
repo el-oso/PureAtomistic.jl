@@ -18,7 +18,7 @@ KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 PureXCGPUExt = "KernelAbstractions"
 
 [compat]
-KernelAbstractions = "0.10"
+KernelAbstractions = "0.10.10"
 PureTaylor = "0.2"
 StrictMode = "0.5.28"
 TypeContracts = "0.14.7"

@@ -36,10 +36,10 @@ _check_precision(has_float64::Bool, ::Type{R}, f, k::Val{K}) where {R, K} =
     return (x * eps(T)^3 > 100 * floatmin(T)) & (x < sqrt(floatmax(T)))
 end
 
-# The work of one item: the outputs at point j, and a 1 in the status word where the host is needed: the input is not
-# valid, or `fe` could throw there. The functional is not evaluated at such a point, and the outputs there
-# keep what they held. Several items may write the word at once; all write the same number. `f` tests the inputs and `fe`, the functional in its evaluation type, is
-# evaluated.
+# The work of one item: the outputs at point j, or a 1 in the status word where the host is needed, because the input is not
+# valid or `fe` could throw there. The functional is not evaluated at such a point, and the outputs there keep what they held.
+# Several items may write the word at once; all write the same number. `f` tests the inputs, and `fe`, the functional in its
+# evaluation type, is evaluated.
 @inline function _evaluate_item!(out::NamedTuple, status::AbstractVector{UInt32}, ::Val{R}, f, fe, k::Val, x::Tuple, j) where {R}
     p = _inputs(x..., j)
     if _inputs_ok(f, k, p...) && _evaluable(fe, p...)
