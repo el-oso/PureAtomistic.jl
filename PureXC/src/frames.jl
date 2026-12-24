@@ -416,6 +416,17 @@ end
     p, m = _zeta_factors(ζ, value(up), value(um))
     return MathZeta(ζ, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)
 end
+# At order 1 the series of 2n_α/n and ζ is (1 − ζ)·δn_α/n − (1 + ζ)·δn_β/n, and that of 2n_β/n its negative: two products in
+# place of two quotients of series, and no difference of nearly equal terms at full polarization.
+@inline function _math_zeta(a::Taylor{N, 1}, b::Taylor{N, 1}, ε) where {N}
+    va, vb = value(a), value(b)
+    n = va + vb
+    up, um, r = 2 * va / n, 2 * vb / n, inv(n)
+    d = (um * r) * a - (up * r) * b
+    p, m = _series_with_value(d, up), _series_with_value(-d, um)
+    ζ = _series_with_value(d, ifelse(va >= vb, 1 - um, up - 1))
+    return MathZeta(ζ, p, m, _math_zeta_floor(p, ε), _math_zeta_floor(m, ε), ε)
+end
 # ζ given as a number or series x.
 @inline function _math_zeta(x, ε)
     p, m = 1 + x, 1 - x
