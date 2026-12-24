@@ -143,6 +143,11 @@ written e·e^(2/3): formed as e²·e^(−1/3) it rounds to 0 for e below √floa
 `prhg07_2d_x` and `prhg07_prp10_2d_x` keep the bracket. `integral` is a
 trapezoidal rule after a doubly exponential substitution, with a fixed number of points per precision.
 
+**erf and erfc.** In Float64 and Float32 they are `_math_erf` and `_math_erfc`, without a loop and without a branch:
+erfc(x) = t·exp(−x² + g(2t − 1)) with t = 2/(2 + x) for x ≥ 0, where g is one Chebyshev series on the whole half
+axis (30 terms in Float64, 14 in Float32), and erf(x) = x·q(x²) below 1 and 1 − erfc(|x|) above. The 256-bit
+context keeps the functions of PureTaylor.
+
 ## Hints
 
 `gen/hints/<name>.toml` changes the form of a formula, never its value. Tables `[constants]`, `[spin]`, `[define]` and

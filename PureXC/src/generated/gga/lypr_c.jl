@@ -44,7 +44,7 @@ end
                 local _W_ = fast_div(_math_exp(_q1 * r), _v2 * _math_rpow(_u1, Val(11), Val(3)))
                 local delta = c * r + d * fast_div(r, _v2)
                 local _eta_ = _math_exp(_q2 * _math_rpow(_u1, Val(-2), Val(3)))
-                return (erfc(_q3 * r), _u1 * _v2, erfc(_q4 * r) * _W_, delta, _u1^2, (_eta_ * r) * _W_)
+                return (_math_erfc(_q3 * r), _u1 * _v2, _math_erfc(_q4 * r) * _W_, delta, _u1^2, (_eta_ * r) * _W_)
             end
         ), n
     )
@@ -81,7 +81,7 @@ end
                 local _v4 = _c2 * _math_rpow(_u1, Val(8), Val(3))
                 local delta = c * r + d * fast_div(r, _v3)
                 local _eta_ = _math_exp(_q2 * _math_rpow(_u1, Val(-2), Val(3)))
-                return (erfc(_q3 * r) * E0, erfc(_q4 * r) * _W_, _v2, _v4 + _v4, delta, (_eta_ * r) * _W_)
+                return (_math_erfc(_q3 * r) * E0, _math_erfc(_q4 * r) * _W_, _v2, _v4 + _v4, delta, (_eta_ * r) * _W_)
             end
         ), n
     )

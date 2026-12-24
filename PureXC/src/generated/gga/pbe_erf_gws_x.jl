@@ -40,7 +40,7 @@ end
                 local _v3 = mb_s^4
                 local c1_s = 1 + 22 * _v2 + 144 * _v3
                 local decay_s = _math_exp(_rm1_4 * _math_rpow(mb_s, Val(-2), Val(1)))
-                local _v4 = -3 + (32 * _v3 - 24 * _v2) + _c2 * (mb_s * erf(fast_div(_r1_2, mb_s)))
+                local _v4 = -3 + (32 * _v3 - 24 * _v2) + _c2 * (mb_s * _math_erf(fast_div(_r1_2, mb_s)))
                 local c4_s = _v2 * _v4
                 local _c3_s_ = _v3 * (1 - 2 * _v2)
                 local b_s = fast_div(c2_s - c1_s * decay_s, 54 * c4_s + 864 * (_c3_s_ * decay_s))
