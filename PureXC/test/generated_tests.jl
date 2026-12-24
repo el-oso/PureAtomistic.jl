@@ -293,3 +293,25 @@ end
         end
     end
 end
+
+# A product of four arguments is a call of `Base.afoldl`, which is not inlined for series: it keeps the loop over the points
+# scalar. No product in the source has more than three factors, and the loop of hcth_a_c, which calls the opposite-spin part
+# of VWN, holds no such call.
+@testitem "products of series: no call of afoldl in the point loop" tags = [:generated] begin
+    source, found = joinpath(pkgdir(PureXC), "src"), String[]
+    for (root, _, files) in walkdir(source), file in filter(endswith(".jl"), files)
+        rest = Any[Meta.parseall(read(joinpath(root, file), String))]
+        while !isempty(rest)
+            e = pop!(rest)
+            e isa Expr || continue
+            long = Meta.isexpr(e, :call) && e.args[1] === :* && length(e.args) > 4
+            long && push!(found, string(file, ": ", e))
+            append!(rest, e.args)
+        end
+    end
+    @test found == String[]
+    f = math_functional(Val(:hcth_a_c))
+    x = (zeros(2, 8), zeros(3, 8))
+    code = only(Base.code_typed(PureXC._evaluate_points!, Base.typesof(PureXC.xc_outputs(f, Val(2), x...), f, Val(2), x...)))[1].code
+    @test !any(s -> Meta.isexpr(s, :invoke) && occursin("afoldl", string(s)), code)
+end

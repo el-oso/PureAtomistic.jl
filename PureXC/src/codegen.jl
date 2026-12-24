@@ -518,7 +518,7 @@ function b88_h_center_recurrence(d, y, n)
     d[1] = asinh(t) / t
     n >= 1 && (d[2] = (1 / sqrt(1 + y) - d[1]) / (2y))
     for j in 0:(n - 2)
-        d[j + 3] = (-(j + 1) * (4j * (1 + 2y) + 6 + 8y) * d[j + 2] - (2j + 1)^2 * d[j + 1]) / ((j + 1) * (j + 2) * 4y * (1 + y))
+        d[j + 3] = (-(j + 1) * (4j * (1 + 2y) + 6 + 8y) * d[j + 2] - (2j + 1)^2 * d[j + 1]) / (((j + 1) * (j + 2) * 4y) * (1 + y))
     end
     return d
 end

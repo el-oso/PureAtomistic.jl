@@ -216,7 +216,7 @@ function vdw_kernel(tab::VdWKernelTable, d1::T, d2::T) where {T <: Real}
         dG_dS = Gs * T(tab.ns / tab.smax)
         dG_dw = Gw * T(tab.nw)
         two_over_pi = 2 / T(π)
-        return (; phi = G - two_over_pi * log(S), dphi_dd1 = dG_dS + dG_dw * 4 * r * d2 / (S * S) - two_over_pi / S)
+        return (; phi = G - two_over_pi * log(S), dphi_dd1 = dG_dS + (dG_dw * 4 * r) * d2 / (S * S) - two_over_pi / S)
     end
     hi = max(d1, d2)
     lo = min(d1, d2)
@@ -260,7 +260,7 @@ end
     l2 = lo * lo
     R = h2 * (h2 + l2) * (1 + l2)
     isfinite(R) || return _large_region_far(ψ, ψhi, ψlo, hi, lo)
-    Rhi = 2 * hi * (h2 + l2) * (1 + l2) + 2 * hi * h2 * (1 + l2)
+    Rhi = (2 * hi * (h2 + l2)) * (1 + l2) + (2 * hi * h2) * (1 + l2)
     Rlo = h2 * (2 * lo * (1 + l2) + 2 * lo * (h2 + l2))
     phi = ψ / R
     return phi, ψhi / R - phi * Rhi / R, ψlo / R - phi * Rlo / R

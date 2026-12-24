@@ -325,7 +325,7 @@ end
     c, d = convert(R, value(f.c)), convert(R, value(f.d))
     cm, dm = c * m, d * m
     i = inv(1 + dm)
-    v0 = convert(R, value(f.a)) * convert(R, value(f.b)) * i * (3 + 7 * (cm + dm * i)) / 72
+    v0 = (convert(R, value(f.a)) * convert(R, value(f.b)) * i) * (3 + 7 * (cm + dm * i)) / 72
     L = 32 * log(convert(R, 2)) + log(floatmin(R)) + cm + convert(R, 5) / 3 * fast_log(n) - fast_log(v0)
     hi = (exponent(floatmax(R)) ÷ 2) * log(convert(R, 2))
     return fast_exp(clamp(L, -_lyp_exp_bound(R), hi))

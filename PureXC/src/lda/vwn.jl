@@ -204,7 +204,7 @@ end
     hp = _vwn_hp(x, X, np, p)
     hq = _vwn_hq(X, d, nq, q)
     gy = Y ? _atan_deficit(y) : _vwn_gy(y)
-    rational = (-4c * x * u + 4b * x₀ * d * v) * w
+    rational = (-4c * x * u + (4b * x₀ * d) * v) * w
     return A * (rational - 2hp + 2r₀ * hq - 2(b - r₀ * β) / Q * gy)
 end
 

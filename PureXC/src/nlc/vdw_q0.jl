@@ -16,7 +16,7 @@ _vdw_k3(::Type{T}) where {T} = convert(T, 3 * big(pi)^2)
 @inline function _vdw_q0(f::VdWDFCorrelation{T}, n, g) where {T}
     kF = cbrt(_vdw_k3(T) * n)
     ε = _pw92_eps(f.pw, _seitz_radius(n))
-    return kF - _vdw_fp3(T) * ε - f.zab / 9 * (g / (4 * kF * n * n))
+    return kF - _vdw_fp3(T) * ε - f.zab / 9 * (g / ((4 * kF * n) * n))
 end
 
 @inline _nlc_point(f::VdWDFCorrelation, ::Val{0}, n, g) = (; p = (_vdw_q0(f, n, g),))

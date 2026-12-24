@@ -1053,7 +1053,7 @@ expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
 [[mutation]]
 name = "vwn-G-rational-b"
 file = "src/lda/vwn.jl"
-find = '4b * x₀ * d * v'
+find = '(4b * x₀ * d) * v'
 replace = '4b * x₀ * x * v'
 expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
 
@@ -4341,8 +4341,8 @@ expect = "vdW-DF q0 matches the BigFloat reference at the committed points"
 [[mutation]]
 name = "vdw-q0-gradient-term"
 file = "src/nlc/vdw_q0.jl"
-find = '''f.zab / 9 * (g / (4 * kF * n * n))'''
-replace = '''f.zab / 9 * (g / (2 * kF * n * n))'''
+find = '''f.zab / 9 * (g / ((4 * kF * n) * n))'''
+replace = '''f.zab / 9 * (g / ((2 * kF * n) * n))'''
 expect = "vdW-DF q0 matches the BigFloat reference at the committed points"
 
 [[mutation]]
@@ -4404,7 +4404,7 @@ expect = "vdW-DF kernel table matches the reference"
 [[mutation]]
 name = "vdw-kernel-small-chain"
 file = "src/nlc/vdw_kernel.jl"
-find = '''dG_dw * 4 * r * d2 / (S * S)'''
+find = '''(dG_dw * 4 * r) * d2 / (S * S)'''
 replace = '''dG_dw * 2 * r * d2 / (S * S)'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
 

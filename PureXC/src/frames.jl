@@ -1242,7 +1242,7 @@ end
     hi = a * a
     lo = fma(a, a, -hi)
     e = _math_exp(-hi / 2)
-    return t * fast_exp(g - lo) * e * e
+    return (t * fast_exp(g - lo) * e) * e
 end
 # erfc and erf of Float64 and Float32 on every argument, without a loop and without a branch. Other numbers take
 # PureTaylor's; a series takes its value from the numbers.
