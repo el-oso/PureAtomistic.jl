@@ -15,9 +15,13 @@ permissions:
   actions: write
 jobs:
   vdw-table:
-    name: vdW-DF kernel table regenerates (Julia 1.13)
+    name: vdW-DF kernel table regenerates, share ${{ matrix.share }} of 4 (Julia 1.13)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -34,8 +38,10 @@ jobs:
           project: PureXC
       - uses: julia-actions/julia-runtest@v1
         env:
+          # The generator spreads the rows of the grid over the threads.
+          JULIA_NUM_THREADS: auto
           PUREXC_EXHAUSTIVE: '1'
-          PUREXC_TEST_FILES: vdw_kernel_cont_1_tests.jl,vdw_kernel_cont_2_tests.jl,vdw_kernel_cont_3_tests.jl,vdw_kernel_cont_4_tests.jl
+          PUREXC_TEST_FILES: vdw_kernel_cont_${{ matrix.share }}_tests.jl
         with:
           project: PureXC
           check_bounds: 'yes'

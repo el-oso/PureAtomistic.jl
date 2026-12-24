@@ -32,9 +32,12 @@
     # With PUREXC_SWEEP=1 the runner starts a second process with PUREXC_SWEEP=only.
     @test all(occursin("$k: '$v'", ci) for (k, v) in (nightly..., "PUREXC_SWEEP" => "1", "PUREXC_EXHAUSTIVE" => "1"))
     @test occursin("PUREXC_NIGHT_SHARD: \${{ matrix.job.shard }}", ci) && occursin("PUREXC_GENERATED=1", ci)
+    table = read(joinpath(root, "..", ".github", "workflows", "vdw-table.yml"), String)
+    @test occursin("PUREXC_TEST_FILES: vdw_kernel_cont_\${{ matrix.share }}_tests.jl\n", table) && occursin("share: [1, 2, 3, 4]\n", table)
     jobs = [
         [selection("runtests.jl", "PUREXC_CHECKS" => "1", "PUREXC_SWEEP" => s) for s in ("1", "only")];
         [selection("runtests.jl", nightly..., "PUREXC_SWEEP" => s, "PUREXC_NIGHT_SHARD" => string(k)) for k in eachindex(shards.NIGHT_SHARDS) for s in ("1", "only")];
+        [selection("runtests.jl", "PUREXC_EXHAUSTIVE" => "1", "PUREXC_TEST_FILES" => "vdw_kernel_cont_$(k)_tests.jl") for k in 1:4];
         selection("runtests.jl", "PUREXC_EXHAUSTIVE" => "1"); selection("runtests.jl", "PUREXC_GENERATED" => "1")
     ]
     @test [ti.name for ti in items if !any(job -> job(ti), jobs)] == String[]
