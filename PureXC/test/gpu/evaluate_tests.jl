@@ -1,22 +1,17 @@
 @testitem "gpu: values" tags = [:gpu] setup = [GPUBackend] begin
     using KernelAbstractions: supports_float64
     using PureXC: _evaluation_type
-    for T in precisions
-        ρ, σ, τ = T[0.3, 0.01], T[0.2, 0.5], T[0.2, 3.0]
-        ρ2, σ2, τ2 = T[0.2 0.3; 0.1 0.3], T[0.01 0.1; 0.005 0.05; 0.02 0.1], T[0.1 0.2; 0.1 0.2]
-        for (f, points) in (
-                    (pbe_x(T), ((ρ, σ), (ρ2, σ2))), (pbe_c(T), ((ρ, σ), (ρ2, σ2))), (scan_x(T), ((ρ, σ, τ), (ρ2, σ2, τ2))),
-                ), x in points, k in (Val(0), Val(1), Val(2))
+    for T in precisions, polarized in (false, true)
+        for (f, n) in ((pbe_x(T), 2), (pbe_c(T), 2), (pbe(T), 2), (scan_x(T), 3), (tpss_x(T), 3)), k in (Val(0), Val(1), Val(2))
+            x = inputs(T, n, polarized)
             host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
-            device = map(a -> upload(fill!(copy(a), T(NaN))), host)
-            if _evaluation_type(f, T, k) === Float64 && !supports_float64(backend)
-                @test_throws "this device has no Float64" xc_evaluate!(backend, device, f, k, map(upload, x)...)
+            out = map(blank, host)
+            if !supports_float64(backend) && Base.get_extension(PureXC, :PureXCGPUExt)._needs_float64(T, f, k)
+                @test_throws "this device has no Float64" xc_evaluate!(device, out, f, k, map(upload, x)...)
                 continue
             end
-            @test xc_evaluate!(backend, device, f, k, map(upload, x)...) === device
-            for (d, h) in zip(device, host)
-                @test isapprox(Array(d), h; rtol = 100 * eps(T))
-            end
+            @test xc_evaluate!(device, out, f, k, map(upload, x)...) === out
+            @test all(((d, h),) -> isapprox(Array(d), h; rtol = 100 * eps(T)), zip(out, host))
         end
     end
 end
@@ -32,55 +27,116 @@ end
     catch err
         sprint(showerror, err)
     end
-    # The host evaluates the invalid point again and throws the error of the CPU.
     expected = message(() -> xc_evaluate!(xc_outputs(f, k, ρ, σ), f, k, ρ, σ))
     @test expected != "no error"
-    @test message(() -> xc_evaluate!(backend, map(upload, host), f, k, upload(ρ), upload(σ))) == expected
-    @test_throws DimensionMismatch xc_evaluate!(backend, map(upload, host), f, k, upload(ρ), upload(σ[1:3]))
+    @test message(() -> xc_evaluate!(device, map(upload, host), f, k, upload(ρ), upload(σ))) == expected
+    # The next call of the same device does not see the point of the last one.
+    out = map(blank, host)
+    xc_evaluate!(device, out, f, k, upload(abs.(ρ)), upload(σ))
+    @test all(((d, h),) -> isapprox(Array(d), h; rtol = 100 * eps(T)), zip(out, host))
+    @test iszero(Array(device.status)[1])
+    @test_throws DimensionMismatch xc_evaluate!(device, out, f, k, upload(ρ), upload(σ[1:3]))
     none = map(a -> upload(a[:, 1:0]), host)
-    @test xc_evaluate!(backend, none, f, k, upload(T[]), upload(T[])) === none
-    # The points that the host evaluates are written back to the device, and no others.
+    @test xc_evaluate!(device, none, f, k, upload(T[]), upload(T[])) === none
+    # A call allocates no array: its host bytes, those of the launch, are far below one byte per point.
+    n = 200_000
+    many = map(upload, inputs(T, 2, false; m = n))
+    out = map(upload, xc_outputs(f, k, inputs(T, 2, false; m = n)...))
+    xc_evaluate!(device, out, f, k, many...)
+    bytes = minimum(_ -> @allocated(xc_evaluate!(device, out, f, k, many...)), 1:3)
+    println("gpu: host bytes of a call: ", bytes)
+    @test bytes < n ÷ 2
+end
+
+# soft_1d_x takes K₀ of 2πb·n and throws a DomainError where that is not well above 0. The device never evaluates such a point.
+@testitem "gpu: points that the host evaluates" tags = [:gpu] setup = [GPUBackend] begin
+    soft(T, b) = math_functional(Val(:soft_1d_x), T; b)
+    k = Val(1)
+    for T in (Float64 in precisions ? precisions : ()), polarized in (false, true)
+        x = inputs(T, 1, polarized)
+        out = map(blank, xc_outputs(soft(T, 1.0), k, x...))
+        @test_throws DomainError xc_evaluate!(xc_outputs(soft(T, -1.0), k, x...), soft(T, -1.0), k, x...)
+        @test_throws DomainError xc_evaluate!(device, out, soft(T, -1.0), k, map(upload, x)...)
+        # At b·n above √floatmax the host evaluates the point, here the third.
+        x[1][end] = T(1.0e10)
+        f = soft(T, 1.0e150)
+        host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+        xc_evaluate!(device, out, f, k, map(upload, x)...)
+        @test all(((d, h),) -> isapprox(Array(d), h; rtol = 1.0e4 * eps(T)), zip(out, host))
+        @test all(((d, h),) -> Array(d)[:, end] == h[:, end], zip(out, host))
+    end
     ext = Base.get_extension(PureXC, :PureXCGPUExt)
-    device = map(a -> upload(zero(a)), host)
-    ext.Launch.evaluate_on_host(device, f, k, [2, 4], (upload(ρ), upload(σ)))
-    @test all(((d, h),) -> Array(d)[:, [2, 4]] == h[:, [2, 4]] && iszero(Array(d)[:, [1, 3]]), zip(device, host))
+    @test ext._evaluable(soft(Float64, 1.0), 0.0) && ext._evaluable(soft(Float64, 1.0), (1.0e9, 0.0))
+    @test !ext._evaluable(soft(Float64, 0.0), 0.3) && !ext._evaluable(soft(Float64, 1.0e150), (0.1, 1.0e10))
+    @test ext._evaluable(pbe(Float64), 0.3, 0.1)
+end
+
+@testitem "gpu: potentials" tags = [:gpu] setup = [GPUBackend] begin
+    for T in precisions, polarized in (false, true), (name, n) in ((:tih_xc, 1), (:lb_x, 2), (:lbm_x, 2), (:bj06_x, 4), (:rpp09_x, 4), (:tb09_x, 4), (:prhg07_prp10_2d_x, 4))
+        x = inputs(T, n, polarized)
+        P = Float64 in precisions ? Float64 : T
+        f = math_functional(Val(name), T, P)
+        if name === :prhg07_prp10_2d_x && P === Float32
+            @test_throws "this device has no Float64" xc_potential!(device, blank(zeros(T, polarized ? 2 : 1, 3)), f, map(upload, x)...)
+            continue
+        end
+        host = [p for v in xc_potential.(Ref(f), (polarized ? map(Tuple, eachcol(a)) : a for a in x)...) for p in v]
+        v = blank(zeros(T, polarized ? 2 : 1, 3))
+        @test xc_potential!(device, v, f, map(upload, x)...) === v
+        @test isapprox(vec(Array(v)), host; rtol = 1.0e3 * eps(T))
+        @test_throws "takes the first $n of" xc_potential!(device, v, f, map(upload, inputs(T, n == 1 ? 2 : 1, polarized))...)
+        P === T || continue
+        x[end][2] = T(NaN)
+        @test_throws "is not finite" xc_potential!(device, v, f, map(upload, x)...)
+        @test iszero(Array(device.status)[1])
+    end
+    T = Float32
+    f = math_functional(Val(:tih_xc), T)
+    Float64 in precisions || @test_throws "this device has no Float64" xc_potential!(device, blank(zeros(T, 1, 3)), f, map(upload, inputs(T, 1, false))...)
+    @test_throws "has 2 rows" xc_potential!(device, blank(zeros(T, 2, 3)), f, map(upload, inputs(T, 1, false))...)
+    none = upload(zeros(T, 1, 0))
+    P = Float64 in precisions ? Float64 : T
+    @test xc_potential!(device, none, math_functional(Val(:tih_xc), T, P), upload(T[])) === none
 end
 
 @testitem "gpu: strict scan" tags = [:gpu] setup = [GPUBackend] begin
     using StrictMode, StrictModeTest
     ext = Base.get_extension(PureXC, :PureXCGPUExt)
     T = first(precisions)
-    f, k, ρ, σ = pbe_x(T), Val(1), T[0.1, 0.2], T[0.1, 0.1]
-    out = map(upload, xc_outputs(f, k, ρ, σ))
-    xc_evaluate!(backend, out, f, k, upload(ρ), upload(σ))
-    ext.Launch.evaluate_on_host(out, f, k, [1], (upload(ρ), upload(σ)))
+    f, k, x = pbe_x(T), Val(1), inputs(T, 2, false)
+    out = map(upload, xc_outputs(f, k, x...))
+    xc_evaluate!(device, out, f, k, map(upload, x)...)
+    ext.Launch.evaluate_on_host(out, f, f, k, x)
+    v = math_functional(Val(:tih_xc), T, T)
+    xc_potential!(device, upload(zeros(T, 1, 3)), v, upload(x[1]))
+    @test isnothing(ext.Launch.check_points(v, (x[1],)))
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
-    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :xc_evaluate!, :evaluate_on_host])
-    @test iszero(StrictMode.nfailures(test_signatures([(ext._evaluate_item!, s) for s in ext._ITEM_SIGNATURES]; guarantees = (:typestable, :noboxing, :noalloc))))
+    names = [:has_float64, :xc_evaluate!, :evaluate_on_host, :read_status!, :columns, :xc_device, :xc_potential!, :check_points]
+    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), names)
+    all_of(f, signatures) = [(f, s) for s in signatures]
+    proved(sigs, guarantees) = iszero(StrictMode.nfailures(test_signatures(sigs; guarantees)))
+    @test proved([all_of(ext._evaluate_item!, ext._ITEM_SIGNATURES); all_of(ext._potential_item!, ext._POTENTIAL_SIGNATURES)], (:typestable, :noboxing, :noalloc))
     sums = [(S, typeof(g)) for S in (Float32, Float64) for g in (pbe_c(S), pbe(S))]
     sigs = Any[(ext._check_precision, (Bool, Type{S}, F, Val{2})) for (S, F) in sums]
     append!(sigs, [(ext._needs_float64, (Type{S}, F, Val{2})) for (S, F) in sums])
-    append!(sigs, [(ext._host_points, (A, Vector{Int})) for S in (Float32, Float64) for A in (Vector{S}, Matrix{S})])
-    @test iszero(StrictMode.nfailures(test_signatures(sigs; guarantees = (:typestable, :noboxing))))
+    append!(sigs, all_of(ext._evaluable, [ext._EVALUABLE_SIGNATURES; (typeof(pbe(Float64)), Float64, Float64)]))
+    append!(sigs, [(ext._check_potential_arrays, (typeof(v), Int)), (ext._potential_ok, (Float64,)), (ext._potential_ok, (NTuple{2, T}, NTuple{3, T}, NTuple{2, T}, NTuple{2, T}))])
+    @test proved(sigs, (:typestable, :noboxing))
     # Of a sum, one term in Float64 is enough.
     @test ext._needs_float64(Float32, pbe(Float32), Val(2)) && ext._needs_float64(Float64, pbe_x(Float64), Val(0))
-    @test !ext._needs_float64(Float32, pbe_x(Float32), Val(2))
+    @test !ext._needs_float64(Float32, pbe_x(Float32), Val(2)) && ext._needs_float64(Float32, mpw91_x(Float32), Val(0))
 end
 
 # A functional of each class of special function of the generated formulas: a root by Newton's method, the exponential
 # integral, a Bessel function with an integral, the Lambert W function, the error function of the screened exchange, erfc,
 # the attenuation of an exchange functional, a sine, and a power that is not a third.
 @testitem "gpu: generated functionals" tags = [:gpu] setup = [GPUBackend] begin
-    names = (:am05_x, :ft97_c, :soft_1d_x, :prhg07_2d_x, :hse06_xc, :lypr_c, :ityh_x, :revtca_c, :hl_c)
     T, k = Float64, Val(1)
-    ρ2, σ2, τ2, l2 = T[0.2 0.3 0.4; 0.1 0.3 0.05], T[0.01 0.1 0.3; 0.005 0.05 0.01; 0.02 0.1 0.004], T[0.1 0.2 0.5; 0.1 0.2 0.3], T[0.1 -0.2 0.3; 0.2 0.1 -0.1]
-    for name in (T in precisions ? names : ())
+    for name in (T in precisions ? (:am05_x, :ft97_c, :soft_1d_x, :prhg07_2d_x, :hse06_xc, :lypr_c, :ityh_x, :revtca_c, :hl_c) : ())
         f = math_functional(Val(name), T)
-        x = family(f) === :lda ? (ρ2,) : family(f) === :gga ? (ρ2, σ2) : f isa PureXC.AbstractLaplacianMGGA ? (ρ2, σ2, l2, τ2) : (ρ2, σ2, τ2)
+        x = inputs(T, family(f) === :lda ? 1 : family(f) === :gga ? 2 : f isa PureXC.AbstractLaplacianMGGA ? 4 : 3, true)
         host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
-        device = xc_evaluate!(backend, map(a -> upload(fill!(copy(a), T(NaN))), host), f, k, map(upload, x)...)
-        for (d, h) in zip(device, host)
-            @test isapprox(Array(d), h; rtol = 1.0e4 * eps(T))
-        end
+        out = xc_evaluate!(device, map(blank, host), f, k, map(upload, x)...)
+        @test all(((d, h),) -> isapprox(Array(d), h; rtol = 1.0e4 * eps(T)), zip(out, host))
     end
 end

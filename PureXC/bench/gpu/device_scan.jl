@@ -1,9 +1,9 @@
-# Which generated functionals compile for a device: the point function of each is compiled to the device code of
+# Which functionals compile for a device: the point function of each is compiled to the device code of
 # KernelAbstractions' CPU backend, which goes through GPUCompiler and its validation as every GPU package does, and is not run.
 #
 #   julia --project=PureXC/test/gpu/cpu PureXC/bench/gpu/device_scan.jl <out.tsv> [first] [step] [seconds]
 #
-# It takes every `step`-th functional from the `first` and stops after `seconds`. Variants of one type share their code and
+# It takes the hand-written functionals at the orders 0 to 2 (`first` = 0), or every `step`-th generated one from the `first`, and stops after `seconds`. Variants of one type share their code and
 # are compiled once. In Float32 the parameters are Float32 too and the target has no Float64, as Apple's. Each line holds: name, inputs,
 # spin, order, precision, seconds, whether the code can throw, and the kinds of the errors with what they name.
 module DeviceScan
@@ -13,6 +13,7 @@ module DeviceScan
     using PureXC: PureXC, MATH_FUNCTIONALS, _loop_functional, _math_semilocal, _outputs_in, _xc_derivatives_unchecked, math_functional
     using StrictMode: @strict_policy
 
+    const EXT = Base.get_extension(PureXC, :PureXCGPUExt)
     # The functional that the points are evaluated with: the semilocal part of a mix.
     semilocal(f) = f isa PureXC.MathMix ? _math_semilocal(f) : f
     point(::Val{R}, fe, k::Val, x::Vararg{Any, N}) where {R, N} = _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...))
@@ -42,18 +43,20 @@ module DeviceScan
 
 end
 
+const HAND_WRITTEN = [(; name, inputs = :hand_written) for name in (:lda_x, :lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :lda_c_pz, :pbe_x, :pbe_c, :pbe, :b88_x, :lyp_c, :b3lyp, :b2plyp, :p86_c, :mpw91_x, :dsd_pbep86, :mpw2plyp, :tpss_x, :tpss_c, :tpss, :scan_x, :scan_c, :scan, :m06l_x, :m06l_c, :m06l, :m062x_x, :m062x_c, :m062x, :wb97x_d, :wb97m_v, :pbe_vdw, :b88_vdw)]
 const OUT, FIRST, STEP, SECONDS = ARGS[1], parse(Int, get(ARGS, 2, "1")), parse(Int, get(ARGS, 3, "1")), parse(Float64, get(ARGS, 4, "240"))
 const T0, SEEN = time(), Dict{Any, String}()
 open(OUT, "w") do io
-    for row in DeviceScan.MATH_FUNCTIONALS[FIRST:STEP:end], T in (Float64, Float32)
+    for row in (iszero(FIRST) ? HAND_WRITTEN : DeviceScan.MATH_FUNCTIONALS[FIRST:STEP:end]), T in (Float64, Float32)
         time() - T0 > SECONDS && (println(io, "stopped after ", SECONDS, " s"); break)
-        f = DeviceScan.semilocal(DeviceScan.math_functional(Val(row.name), T, T))
+        f = iszero(FIRST) ? getfield(DeviceScan.PureXC, row.name)(T) : DeviceScan.semilocal(DeviceScan.math_functional(Val(row.name), T, T))
         if f isa DeviceScan.PureXC.MathPotential
             println(io, join((row.name, row.inputs, "-", "-", T, 0, false, "potential without an energy"), '\t'))
             continue
         end
         n = DeviceScan.ninputs(DeviceScan.PureXC.family(f) === :lda ? :lda : f isa DeviceScan.PureXC.AbstractLaplacianMGGA ? :laplacian : DeviceScan.PureXC.family(f))
-        for (polarized, k) in ((false, Val(1)), (true, Val(1)), (true, Val(2)))
+        for (polarized, k) in (iszero(FIRST) ? [(p, Val(K)) for p in (false, true) for K in 0:2] : [(false, Val(1)), (true, Val(1)), (true, Val(2))])
+            T === Float32 && DeviceScan.EXT._needs_float64(T, f, k) && continue
             fe = last(DeviceScan._loop_functional(f, k, DeviceScan.arrays(T, n, polarized)...))
             line = get!(SEEN, (typeof(fe), polarized, k)) do
                 t = @elapsed (throws, errors) = DeviceScan.compile(fe, k, T, n, polarized)

@@ -5,6 +5,7 @@
 # KernelAbstractions rule in AGENTS.md.
 @testmodule GPUBackend begin
     using KernelAbstractions
+    using PureXC: xc_device
     using StrictMode: @strict_function, @strict_policy
 
     const NAME = get(ENV, "PUREXC_GPU_BACKEND", "")
@@ -33,5 +34,16 @@
     # `upload` touches a device, and is judged as the functions of `PureXCGPUExt.Launch` are.
     @strict_policy (:typestable,)
 
-    export backend, precisions, upload
+    const device = xc_device(backend)
+    # A NaN array of the shape and type of `A` on the device.
+    blank(A::Array{T}) where {T} = upload(fill!(similar(A), T(NaN)))
+    # The inputs of a functional or potential that takes the first `n` of ρ, σ, lapl, τ (three: without lapl), at `m` polarized or restricted points.
+    function inputs(::Type{T}, n::Int, polarized::Bool; m::Int = 3) where {T}
+        ρ2 = T[(0.2, 0.1, 0.7)[mod1(i + j, 3)] for i in 1:2, j in 1:m]
+        σ2 = T[(0.01, 0.005, 0.02)[i] / mod1(j, 3) for i in 1:3, j in 1:m]
+        l2, τ2 = T[(0.1, -0.2)[mod1(i + j, 2)] for i in 1:2, j in 1:m], T[(0.1, 0.2, 0.5)[mod1(i + j, 3)] for i in 1:2, j in 1:m]
+        x = polarized ? (ρ2, σ2, l2, τ2) : map(a -> a[1, :], (ρ2, σ2, l2, τ2))
+        return n == 3 ? (x[1], x[2], x[4]) : x[1:n]
+    end
+    export backend, blank, device, inputs, precisions, upload
 end

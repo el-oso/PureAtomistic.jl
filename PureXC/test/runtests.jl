@@ -76,6 +76,8 @@ const SLOW_UNDER_COVERAGE = ("vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_te
 
 function selected(ti)
     f = basename(ti.filename)
+    # The :gpu items need KernelAbstractions and run in environments of their own (`gpu/runtests.jl`).
+    :gpu in ti.tags && return false
     # Throws for a file in no shard, also in a run that sets no shard, so that a new test file cannot drop out of the nightly jobs.
     in_shard = night_shard_of(f) == NIGHT_SHARD || iszero(NIGHT_SHARD)
     push!(ALL_ITEM_NAMES, ti.name)
