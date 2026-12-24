@@ -66,3 +66,21 @@ end
     @test ext._needs_float64(Float32, pbe(Float32), Val(2)) && ext._needs_float64(Float64, pbe_x(Float64), Val(0))
     @test !ext._needs_float64(Float32, pbe_x(Float32), Val(2))
 end
+
+# A functional of each class of special function of the generated formulas: a root by Newton's method, the exponential
+# integral, a Bessel function with an integral, the Lambert W function, the error function of the screened exchange, erfc,
+# the attenuation of an exchange functional, a sine, and a power that is not a third.
+@testitem "gpu: generated functionals" tags = [:gpu] setup = [GPUBackend] begin
+    names = (:am05_x, :ft97_c, :soft_1d_x, :prhg07_2d_x, :hse06_xc, :lypr_c, :ityh_x, :revtca_c, :hl_c)
+    T, k = Float64, Val(1)
+    ρ2, σ2, τ2, l2 = T[0.2 0.3 0.4; 0.1 0.3 0.05], T[0.01 0.1 0.3; 0.005 0.05 0.01; 0.02 0.1 0.004], T[0.1 0.2 0.5; 0.1 0.2 0.3], T[0.1 -0.2 0.3; 0.2 0.1 -0.1]
+    for name in (T in precisions ? names : ())
+        f = math_functional(Val(name), T)
+        x = family(f) === :lda ? (ρ2,) : family(f) === :gga ? (ρ2, σ2) : f isa PureXC.AbstractLaplacianMGGA ? (ρ2, σ2, l2, τ2) : (ρ2, σ2, τ2)
+        host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+        device = xc_evaluate!(backend, map(a -> upload(fill!(copy(a), T(NaN))), host), f, k, map(upload, x)...)
+        for (d, h) in zip(device, host)
+            @test isapprox(Array(d), h; rtol = 1.0e4 * eps(T))
+        end
+    end
+end
