@@ -1,5 +1,5 @@
 # What limits xc_evaluate! on a device: pbe_x at order 1 on 10^6 points in Float32 and Float64, as a whole call and in its
-# parts, by the size of the work-group and without bounds checks, beside the rate of multiply-adds that the device reaches.
+# parts and by the size of the work-group, beside the rate of multiply-adds that the device reaches.
 #
 #   PUREXC_GPU_BACKEND=CUDA julia --project=PureXC/bench/gpu/cuda PureXC/bench/gpu/limits_bench.jl <out.json>
 module LimitsBench
@@ -14,11 +14,6 @@ module LimitsBench
     const EXT = Base.get_extension(PureXC, :PureXCGPUExt)
 
     upload(backend, A) = (D = allocate(backend, eltype(A), size(A)); copyto!(D, A); synchronize(backend); D)
-
-    @kernel inbounds = true function unchecked_kernel!(out, status, r, f, fe, k, x)
-        j = @index(Global, Linear)
-        EXT._evaluate_item!(out, status, r, f, fe, k, x, j)
-    end
 
     # Independent chains in one item, so that the latency of one operation does not bound the rate.
     const CHAINS = 8
@@ -46,13 +41,12 @@ module LimitsBench
         xd = map(a -> upload(backend, a), x)
         device = xc_device(backend)
         args = (out, device.status, Val(T), f, f, k, xd)
-        checked, unchecked = EXT.Launch.evaluate_kernel!, unchecked_kernel!
+        checked = EXT.Launch.evaluate_kernel!
         row = Dict{String, Any}("T" => string(T), "polarized" => polarized, "n" => n)
         xc_evaluate!(device, out, f, k, xd...)
         row["call"] = seconds(@be xc_evaluate!($device, $out, $f, $k, $xd...) seconds = 0.3 evals = 1)
         row["status word"] = seconds(@be EXT.Launch.read_status!($device) seconds = 0.1 evals = 1)
-        for (name, inexact) in ("kernel" => checked(backend), "kernel without bounds checks" => unchecked(backend), ("kernel, groups of $g" => checked(backend, g) for g in (32, 64, 128, 256))...)
-            kernel = EXT.Launch.with_exact_options(inexact)
+        for (name, kernel) in ("kernel" => checked(backend), ("kernel, groups of $g" => checked(backend, g) for g in (32, 64, 128, 256))...)
             run_kernel(kernel, backend, args, n)
             row[name] = seconds(@be run_kernel($kernel, $backend, $args, $n) seconds = 0.3 evals = 1)
         end

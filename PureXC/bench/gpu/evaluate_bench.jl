@@ -57,7 +57,7 @@ module EvaluateBench
             foreach(a -> fill!(a, T(NaN)), values(dev))
             fk = f isa PureXC.MathMix ? f.semilocal : f
             R, fe = PureXC._loop_functional(fk, k, x...)
-            EXT.Launch.with_exact_options(EXT.Launch.evaluate_kernel!(backend))(dev, device.status, Val(R), fk, fe, k, xd; ndrange = 100_000)
+            EXT.Launch.evaluate_kernel!(backend)(dev, device.status, Val(R), fk, fe, k, xd; ndrange = 100_000)
             marked = EXT.Launch.read_status!(device)
             d = map(Array, dev)
             f64, x64 = functional(name, Float64), map(a -> Float64.(a), x)

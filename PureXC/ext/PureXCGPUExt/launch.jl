@@ -8,7 +8,7 @@ item, `_evaluate_item!` and `_potential_item!`, stands in the extension, which i
 """
 module Launch
 
-using KernelAbstractions: Backend, CPU, Kernel, @index, @kernel, allocate, supports_float64, synchronize
+using KernelAbstractions: Backend, CPU, @index, @kernel, allocate, supports_float64, synchronize
 using PureXC: PureXC, AbstractFunctional, MathMix, MathPotential, _all_inputs_ok, _check_axes, _check_field, _check_no_overlap, _check_out,
     _check_views_in_bounds, _fields, _inputs, _loop_functional, _math_semilocal, _number_type, _point_type, _points, _potential_type, _throw_input, _throw_invalid,
     math_functional, pbe_x, xc_evaluate!, xc_potential
@@ -41,15 +41,6 @@ function read_status!(dev::XCDevice)
     return marked
 end
 
-# The options with which the compiler of a backend rounds every operation as the CPU does. CUDA fuses a product and a sum into one
-# operation unless told not to. A difference of two equal terms, which is zero on the CPU, is then a rounding error, and a large
-# second derivative of the factor beside it brings that error into the output. The backend is known by its name, because PureXC does
-# not depend on CUDA.
-@inline exact_options(::Val) = (;)
-@inline exact_options(::Val{:CUDABackend}) = (; fma_contraction = false)
-@inline with_exact_options(kernel::Kernel{B, WS, ND, F}) where {B, WS, ND, F} =
-    Kernel{B, WS, ND, F}(kernel.backend, kernel.f, (; kernel.options..., exact_options(Val(nameof(B)))...))
-
 @kernel function evaluate_kernel!(out, status, r, f, fe, k, x)
     j = @index(Global, Linear)
     _evaluate_item!(out, status, r, f, fe, k, x, j)
@@ -65,10 +56,9 @@ end
     xc_evaluate!(device, out, f, Val(k), ρ, σ, lapl, τ)
 
 `xc_evaluate!` on a device ([`xc_device`](@ref PureXC.xc_device)), in whose memory all arrays lie. Outputs and errors are
-those of the CPU, to the last bit except where a formula calls a function that the device
-brings itself, such as `exp`. The device reports in one number whether it met a point that is not valid or at which the
-functional could throw; the host then copies the inputs, throws the error of the CPU at the first invalid point, and evaluates
-the others itself. Returns `out` when the device has finished.
+those of the CPU, to the last bit except where a formula calls a function that the device brings itself, such as `exp`. The
+device reports in one number whether it met a point that is not valid or at which the functional could throw; the host then copies the inputs, throws the error of the CPU at the first invalid point, and evaluates the
+others itself. Returns `out` when the device has finished.
 """
 function PureXC.xc_evaluate!(dev::XCDevice, out::NamedTuple, f::AbstractFunctional, k::Val, x::Vararg{AbstractArray, N}) where {N}
     Base.require_one_based_indexing(x...)
@@ -81,7 +71,7 @@ function PureXC.xc_evaluate!(dev::XCDevice, out::NamedTuple, f::AbstractFunction
     _check_precision(has_float64(dev.backend), T, f, k)
     n = length(_points(first(x)))
     iszero(n) && return out
-    with_exact_options(evaluate_kernel!(dev.backend))(out, dev.status, Val(T), f, fe, k, x; ndrange = n)
+    evaluate_kernel!(dev.backend)(out, dev.status, Val(T), f, fe, k, x; ndrange = n)
     read_status!(dev) && evaluate_on_host(out, f, fe, k, map(Array, x))
     return out
 end
@@ -102,6 +92,9 @@ end
 columns(a::Vector, idx::Vector{Int}) = a[idx]
 columns(a::Matrix, idx::Vector{Int}) = a[:, idx]
 
+# The functions of the kernels, by which `PureXCCUDAExt` gives them the options of its compiler.
+const KernelFunction = Union{typeof(gpu_evaluate_kernel!), typeof(gpu_potential_kernel!)}
+
 function PureXC.xc_potential!(dev::XCDevice, v::AbstractMatrix, f::MathPotential, x::Vararg{AbstractArray, N}) where {N}
     _check_potential_arrays(f, N)
     Base.require_one_based_indexing(v, x...)
@@ -115,7 +108,7 @@ function PureXC.xc_potential!(dev::XCDevice, v::AbstractMatrix, f::MathPotential
     has_float64(dev.backend) || !(E === Float64 || f isa _Float64Inside) || _throw_input("xc: this device has no Float64, in which the potential is evaluated")
     n = length(_points(ρ))
     iszero(n) && return v
-    with_exact_options(potential_kernel!(dev.backend))(v, dev.status, Val(E), f, x; ndrange = n)
+    potential_kernel!(dev.backend)(v, dev.status, Val(E), f, x; ndrange = n)
     read_status!(dev) || return v
     check_points(f, map(Array, x))
     return throw(ErrorException("xc: the device rejects a point that xc_potential accepts"))
@@ -132,8 +125,6 @@ end
 const _OUT = NamedTuple{(:e, :vrho, :vsigma), NTuple{3, Matrix{Float64}}}
 const _F = typeof(pbe_x(Float64))
 @strict_function guarantees = (:typestable,) signatures = [(CPU,)] has_float64
-@strict_function guarantees = (:typestable,) signatures = [(typeof(evaluate_kernel!(CPU())),)] with_exact_options
-@strict_function guarantees = (:typestable,) signatures = [(Val{:CPU},), (Val{:CUDABackend},)] exact_options
 @strict_function guarantees = (:typestable,) signatures = [(XCDevice{CPU, Vector{UInt32}},)] read_status!
 @strict_function guarantees = (:typestable,) signatures = [(_OUT, _F, _F, Val{1}, NTuple{2, Vector{Float64}})] evaluate_on_host
 @strict_function guarantees = (:typestable,) signatures = [(typeof(math_functional(Val(:tih_xc), Float64)), Tuple{Vector{Float64}})] check_points

@@ -148,3 +148,16 @@ end
     @test all(((d, h),) -> Array(d) == h, zip(out, host))
     @test isapprox(host.v2rho2[1], -5.922553610220482e-5; rtol = 1.0e-13)
 end
+
+# The extension on CUDA, which no other backend loads. Without it the item above fails on CUDA at hl_c.
+@testitem "gpu: compiler options of CUDA" tags = [:gpu] setup = [GPUBackend] begin
+    using KernelAbstractions, StrictMode, StrictModeTest
+    ext = Base.get_extension(PureXC, :PureXCCUDAExt)
+    @test isnothing(ext) == (nameof(typeof(backend)) !== :CUDABackend)
+    isnothing(ext) && return
+    launch = Base.get_extension(PureXC, :PureXCGPUExt).Launch
+    for kernel in (launch.evaluate_kernel!(backend), launch.potential_kernel!(backend))
+        @test KernelAbstractions.compiler_options(kernel) == (; fma_contraction = false)
+        @test iszero(StrictMode.nfailures(test_signatures([(KernelAbstractions.compiler_options, (typeof(kernel),))]; guarantees = (:typestable, :noboxing))))
+    end
+end
