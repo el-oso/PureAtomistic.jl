@@ -102,10 +102,13 @@ An unchanged component that PureXC has by hand (`KERNELS`) is that functional. O
 arguments, or whose energy in the gas of one channel is used, comes from its math file; so does one that has no energy at a
 polarized point (`TERM_KERNELS`) where the file is not a sum. The correlations of r_s and ζ can be called in both cases. A component's
 channel value is its energy in the gas of that channel alone, zero for a channel at or below n_thr.
-`n * c - c_a - c_b` with PW92 becomes `_component_opposite`, which does not cancel. The energy per particle of each
+`n * c - c_a - c_b` with PW92 or VWN becomes `_component_opposite`, which does not cancel. With PW92, `c - min(c_a / n_a, c_b / n_b)` becomes
+`_component_major_difference` in the same way. The energy per particle of each
 channel's fully polarized gas is formed once, in `_math_channel` (`_component_same`): the channel energies and the
 opposite-spin part share it. Replaced inputs give the component
-its own point. A component with parameters is rebuilt from those of the functional that holds it.
+its own point. A mix that is one function adds the energies per volume of its components (`_component_energy`): energies per
+particle, each a quotient by n multiplied by n again, would leave a rounding error of the size of the largest component in
+the derivatives that only another one has. A component with parameters is rebuilt from those of the functional that holds it.
 
 ## Exact exchange and nonlocal correlation
 
@@ -173,6 +176,12 @@ k² = c·n^(2/3)/F depends on the gradient through the enhancement F, att·F is 
 c·n^(2/3)/ω²: at low density att·F no longer depends on the gradient, and the product rule for its derivatives with respect
 to σ would subtract equal terms. ω is held at 1e-60 or more there, so that ω = 0 gives F. The converter tests compare the hinted with the plain result of every hint file in 512 bits
 (`result_value`), at points on both sides of the switches.
+
+The hints of the TPSS-like correlations form the energy per particle less that of the larger channel alone from the share of
+the smaller channel, near full polarization: that difference is much smaller than its terms, and it multiplies the derivatives
+of C(ζ, ξ), which are large there. The gap interpolation of `kcis_c` and `gaploc_c` has c₁ = ε₀c₂ + d₁, and c₂ is large at low
+density: at small g the hint subtracts ε₀ before the division. In functionals that take τ from a kinetic energy functional the hint
+forms α from its terms without τ_W. A hints file may name further components under `use`.
 
 Hints also keep the derivatives finite and accurate in the uniform gas. An even function of s formed from exponentials (`lkt_k`)
 has a slope at s = 0 that is a difference of two equal terms, and the derivative with respect to σ divides it by s; the hint is

@@ -25,15 +25,8 @@ end
     (; _q1, _q2, c1, c2) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    _v3 = _math_through(
-        @inline(
-            function (_u1)
-                local _v2 = c1 * (1 - _math_exp(_q1 * _u1)) + c2 * (1 - _math_exp(_q2 * _u1^2))
-                return _v2
-            end
-        ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    )
-    return (; energy = _c1 * (_math_rpow(_n_s, Val(5), Val(3)) * _v3))
+    _v2 = _math_through(@inline((_u1) -> -c1 * _math_expm1(_q1 * _u1) - c2 * _math_expm1(_q2 * _u1^2)), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3)))
+    return (; energy = _c1 * (_math_rpow(_n_s, Val(5), Val(3)) * _v2))
 end
 
 _math_shape(::MathGGA{:exp4_k}) = _ChannelSum()

@@ -344,6 +344,46 @@ end
     return εP + αc * fz / f.fz20 * _one_minus_zeta4(ζ, ζ2, up, um) + (εF - εP) * fz * (ζ2 * ζ2)
 end
 
+# G(x) − G(y) of (E1) with `dxy` = x − y and `lnx` = 2·log(x/y) given: its three logarithms and its arc tangent as those of
+# ratios and of a difference of arguments, so that nothing of the size of G is subtracted.
+@inline function _vwn_G_difference(x, y, dxy, lnx, (A, x₀, b, c, Q, r₀))
+    X = fast_log1p(dxy * (x + y + b) * inv(y * (y + b) + c))
+    v, w = inv(2x + b), inv(2y + b)
+    t = fast_atan(-2Q * dxy * (v * w) * inv(1 + (Q * v) * (Q * w)))
+    return A * (lnx - X + 2b / Q * t - r₀ * (2 * fast_log1p(dxy * inv(y - x₀)) - X + 2 * (b + 2x₀) / Q * t))
+end
+
+# The energy per particle of the fully polarized gas of density n.
+@inline _ueg_g1(f::VWNCorrelation, n) = _vwn_G(fast_sqrt(_seitz_radius(n)), f.sets[2])
+
+# n ε_c(r_s, ζ) − n_α ε_c^F(r_s(n_α)) − n_β ε_c^F(r_s(n_β)) without the cancellation of that difference near full polarization,
+# from the energies per particle `ga` and `gb` of the channels, both positive. With m the larger channel, o the smaller,
+# u = 2n_o/n and l = log(n_m/n) it is n·D + n_o·[ε_c^F(r_s(n_m)) − ε_c^F(r_s(n_o))], where
+#     D = ε_c(r_s, ζ) − ε_c^F(r_s(n_m)) = [ε_c^F(r_s) − ε_c^F(r_s(n_m))] + (ε_c^P − ε_c^F)(1 − f ζ⁴) + α_c f (1 − ζ⁴)/f''(0),
+# with 1 − f and 1 − ζ⁴ from u as in `_pw92_major_difference`.
+@inline function _ueg_opposite(f::VWNCorrelation, na, nb, εζ, ga, gb)
+    z = zero(na + nb)
+    a, b = na + z, nb + z
+    R = typeof(value(z))
+    alarger = value(a) >= value(b)
+    nm, no = ifelse(alarger, a, b), ifelse(alarger, b, a)
+    gm, go = ifelse(alarger, ga + z, gb + z), ifelse(alarger, gb + z, ga + z)
+    n = nm + no
+    u = 2 * no / n
+    l = fast_log1p(u * -inv(convert(R, 2)))
+    x, xm = fast_sqrt(_seitz_radius(n)), fast_sqrt(_seitz_radius(nm))
+    εP, αc = _vwn_G(x, f.sets[1]), _vwn_G(x, f.sets[3])
+    # r_s = r_s(n_m)·(1 + w).
+    w = fast_expm1(l * inv(convert(R, 3)))
+    dF = _vwn_G_difference(x, xm, (xm * xm) * w * inv(x + xm), l * inv(convert(R, 3)), f.sets[2])
+    εF = gm + dF
+    c43 = _pw92_c43(R)
+    omf = (-c43 * (w * (2 + w)) * (1 + (1 + w)^2) - _zeta_pow43(u, convert(R, εζ))) * inv(c43 - 2)
+    fz, ζ = 1 - omf, 1 - u
+    omz4 = (u * (2 - u)) * (1 + ζ * ζ)
+    return n * (dF + (εP - εF) * (omf + fz * omz4) + (αc * fz) * omz4 * inv(f.fz20)) + no * (gm - go)
+end
+
 # (E2) and (E4) of `lda/lda_c_vwn_rpa.md`: ε_RPA^P + (ε_RPA^F − ε_RPA^P) f(ζ), [VWN] Eq. [3.1] in
 # Eq. [2.4].
 @inline _eps_c(f::VWNRPACorrelation, rs) = _vwn_G(fast_sqrt(rs), f.sets[1], _vwn_y_series(f, typeof(value(rs))))

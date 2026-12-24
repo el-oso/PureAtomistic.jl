@@ -24,18 +24,20 @@ end
     (; css, gamma_ss) = _f.params
     n_s = _s.n
     sigma_s = _s.sigma
-    _v1 = _component_channel(_c.lda_c_vwn, _s)
-    _v3 = _math_through(
+    _v2 = _math_through(@inline((_u1) -> (_component_same(_c.lda_c_vwn, _u1), _math_rpow(_u1, Val(-8), Val(3)))), n_s)
+    _v3 = _v2[1]
+    _v4 = _v2[2]
+    _v6 = _math_through(
         @inline(
-            function (_u2)
-                local _wss_s_ = fast_div(_u2, 1 + gamma_ss * _u2)
+            function (_u5)
+                local _wss_s_ = fast_div(_u5, 1 + gamma_ss * _u5)
                 local wss_s = gamma_ss * _wss_s_
                 return _math_poly(wss_s, css)
             end
-        ), sigma_s * _math_rpow(n_s, Val(-8), Val(3))
+        ), sigma_s * _v4
     )
-    Epar_s = _v1 * _v3
-    return (; energy = nothing, Epar = Epar_s, lda_c_vwn = _v1)
+    Epar_s = _component_channel_of(_s, _v3) * _v6
+    return (; energy = nothing, Epar = Epar_s, _same_lda_c_vwn = _v3)
 end
 
 @inline function _math_total(_f::MathGGA{:hcth_a_c}, _p::MathPoint, _a, _b)
@@ -43,9 +45,8 @@ end
     (; _q1, copp) = _f.params
     Epar_a = _a.Epar
     Epar_b = _b.Epar
-    lda_c_vwn_a = _a.lda_c_vwn
-    lda_c_vwn_b = _b.lda_c_vwn
-    n = _p.n
+    _same_lda_c_vwn_a = _a._same_lda_c_vwn
+    _same_lda_c_vwn_b = _b._same_lda_c_vwn
     n_a = _p.a.n
     n_b = _p.b.n
     sigma_a = _p.a.sigma
@@ -60,7 +61,7 @@ end
             end
         ), _xav2_
     )
-    Eopp = (n * _component_per_particle(_c.lda_c_vwn, _p) - lda_c_vwn_a - lda_c_vwn_b) * _v2
+    Eopp = _component_opposite(_c.lda_c_vwn, _p, _same_lda_c_vwn_a, _same_lda_c_vwn_b) * _v2
     return Epar_a + Epar_b + Eopp
 end
 
@@ -68,21 +69,20 @@ end
     _c = _f.components
     (; _q2, copp) = _f.params
     Epar_a = _a.Epar
-    lda_c_vwn_a = _a.lda_c_vwn
+    _same_lda_c_vwn_a = _a._same_lda_c_vwn
     n = _p.n
     sigma = _p.sigma
-    _v1 = -lda_c_vwn_a
     _xav2_ = sigma * _math_rpow(n, Val(-8), Val(3))
-    _v3 = _math_through(
+    _v2 = _math_through(
         @inline(
-            function (_u2)
-                local _wos_ = fast_div(_u2, 1 + _q2 * _u2)
+            function (_u1)
+                local _wos_ = fast_div(_u1, 1 + _q2 * _u1)
                 local wos = _q2 * _wos_
                 return _math_poly(wos, copp)
             end
         ), _xav2_
     )
-    Eopp = (n * _component_per_particle(_c.lda_c_vwn, _p) + _v1 + _v1) * _v3
+    Eopp = _component_opposite(_c.lda_c_vwn, _p, _same_lda_c_vwn_a, _same_lda_c_vwn_a) * _v2
     return 2 * Epar_a + Eopp
 end
 

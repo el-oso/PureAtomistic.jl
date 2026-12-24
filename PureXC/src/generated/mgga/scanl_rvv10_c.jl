@@ -13,14 +13,12 @@ end
 
 @inline function _math_total(_f::MathLaplacian{:scanl_rvv10_c}, _p::MathPoint, _a, _b)
     _c = _f.components
-    _n = _p.n
-    return _n * _component_per_particle(_c.scanl_c, _p)
+    return _component_energy(_c.scanl_c, _p)
 end
 
 @inline function _math_total(_f::MathLaplacian{:scanl_rvv10_c}, _p::_MathRestricted, _a, _b)
     _c = _f.components
-    _n = _p.n
-    return _n * _component_per_particle(_c.scanl_c, _p)
+    return _component_energy(_c.scanl_c, _p)
 end
 
 _math_shape(::MathLaplacian{:scanl_rvv10_c}) = _JointTotal()

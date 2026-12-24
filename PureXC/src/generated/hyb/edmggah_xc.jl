@@ -16,15 +16,13 @@ end
 @inline function _math_total(_f::MathLaplacian{:edmggah_xc}, _p::MathPoint, _a, _b)
     _c = _f.components
     (; _q1) = _f.params
-    _n = _p.n
-    return _n * (_q1 * _component_per_particle(_c.edmgga_x, _p) + _component_per_particle(_c.cs_c, _p))
+    return _q1 * _component_energy(_c.edmgga_x, _p) + _component_energy(_c.cs_c, _p)
 end
 
 @inline function _math_total(_f::MathLaplacian{:edmggah_xc}, _p::_MathRestricted, _a, _b)
     _c = _f.components
     (; _q1) = _f.params
-    _n = _p.n
-    return _n * (_q1 * _component_per_particle(_c.edmgga_x, _p) + _component_per_particle(_c.cs_c, _p))
+    return _q1 * _component_energy(_c.edmgga_x, _p) + _component_energy(_c.cs_c, _p)
 end
 
 _math_shape(::MathLaplacian{:edmggah_xc}) = _JointTotal()

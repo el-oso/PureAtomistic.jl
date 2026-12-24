@@ -699,3 +699,59 @@ end
         end
     end
 end
+
+# n·ε_c − n_α·ε_c^F(n_α) − n_β·ε_c^F(n_β) of VWN, formed without that difference: at order 2 each entry within 1e-10 of itself
+# against the plain difference in 512 bits, to channels of 1e-15 of the density.
+@testitem "opposite-spin part of VWN without cancellation" tags = [:generated] begin
+    using StrictModeTest
+    using PureTaylor: variable
+    P = PureXC
+    function plain(g, a, b)
+        n = a + b
+        ε = P._eps_c(g, P._seitz_radius(n), (a - b) / n, P.value(2a / n), P.value(2b / n), big(0))
+        return n * ε - a * P._ueg_g1(g, a) - b * P._ueg_g1(g, b)
+    end
+    series(::Type{T}, a, b) where {T} = (variable(Val(2), Val(2), Val(1), T(a)), variable(Val(2), Val(2), Val(2), T(b)))
+    εζ = eps()
+    f = lda_c_vwn()
+    for n in (1.0e-6, 0.1, 1.0e3), u in (1.0e-15, 1.0e-9, 1.0e-3, 0.4, 1.0)
+        for (na, nb) in ((n, u * n), (u * n, n))
+            a, b = series(Float64, na, nb)
+            x = P._ueg_opposite(f, a, b, εζ, P._ueg_g1(f, a), P._ueg_g1(f, b))
+            y = setprecision(BigFloat, 512) do
+                g, (c, d) = lda_c_vwn(BigFloat), series(BigFloat, na, nb)
+                plain(g, c, d)
+            end
+            @test all(i -> isapprox(x.c[i], y.c[i]; rtol = 1.0e-10), eachindex(x.c))
+        end
+    end
+    V = typeof(series(Float64, 0.1, 0.1)[1])
+    fs = test_signatures(Any[(P._ueg_opposite, (typeof(f), V, V, Float64, V, V)), (P._ueg_g1, (typeof(f), V))]; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+# ε_c of PW92 less the energy per particle of the larger channel alone, formed without that difference: at order 2 each entry
+# within 1e-10 of itself against the plain difference in 512 bits, to channels of 1e-15 of the density.
+@testitem "PW92 less its larger channel without cancellation" tags = [:generated] begin
+    using StrictModeTest
+    using PureTaylor: variable
+    P = PureXC
+    series(::Type{T}, a, b) where {T} = (variable(Val(2), Val(2), Val(1), T(a)), variable(Val(2), Val(2), Val(2), T(b)))
+    f = lda_c_pw_mod()
+    for n in (1.0e-6, 0.1, 1.0e3), u in (1.0e-15, 1.0e-9, 1.0e-3, 0.4, 1.0)
+        for (na, nb) in ((n, u * n), (u * n, n))
+            a, b = series(Float64, na, nb)
+            x = P._component_major_difference(f, P._math_reduced(f.thresholds, a, b, nothing, nothing), P._ueg_g1(f, a), P._ueg_g1(f, b))
+            y = setprecision(BigFloat, 512) do
+                g, (c, d) = lda_c_pw_mod(BigFloat), series(BigFloat, na, nb)
+                m = c + d
+                P._eps_c(g, P._seitz_radius(m), (c - d) / m, P.value(2c / m), P.value(2d / m), big(0)) - P._ueg_g1(g, na >= nb ? c : d)
+            end
+            @test all(i -> isapprox(x.c[i], y.c[i]; rtol = 1.0e-10), eachindex(x.c))
+        end
+    end
+    a, b = series(Float64, 0.1, 0.1)
+    V, p = typeof(a), P._math_reduced(f.thresholds, a, b, nothing, nothing)
+    fs = test_signatures(Any[(P._component_major_difference, (typeof(f), typeof(p), V, V))]; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end

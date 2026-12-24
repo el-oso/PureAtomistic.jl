@@ -263,8 +263,9 @@ function component_text(e::Emitter, n::Node, over::Union{Text, Nothing} = nothin
         return call_text("_component_value", appended([c], String[argument(e, a) for a in n.args]))
     end
     use!(e, :_p)
-    if n.op === :opposite
-        return call_text("_component_opposite", appended([c, "_p"], String[ref(e, a).s for a in n.args]))
+    n.op === :energy && return call_text("_component_energy", [c, "_p"])
+    if n.op === :opposite || n.op === :major
+        return call_text(n.op === :major ? "_component_major_difference" : "_component_opposite", appended([c, "_p"], String[ref(e, a).s for a in n.args]))
     elseif isempty(n.args)
         return call_text("_component_per_particle", [c, "_p"])
     end
@@ -324,7 +325,7 @@ function variable!(e::Emitter, i::Int)::Int
     elseif n.op === :leaf && n.name in ZETA_LEAVES
         # At ζ = 0, `_z` holds no series.
         is_restricted(e.c) ? 0 : ZETA
-    elseif n.op in (:leaf, :bound, :particle, :channel, :opposite)
+    elseif n.op in (:leaf, :bound, :particle, :energy, :channel, :opposite, :major)
         i
     else
         common_variable!(e, i)
@@ -779,9 +780,11 @@ function total_energy!(st::State, c::Context)::Int
         terms = Int[]
         for k in st.file.components
             w = lower_text!(st, c, weights[String(k.alias)], true)
-            push!(terms, multiply!(st.g, w, component_particle!(st, c, k.alias)))
+            # Energies per volume: division by n and multiplication with it leave a rounding error of the size of the largest
+            # component in the derivatives of the sum, also in those another component alone has.
+            push!(terms, multiply!(st.g, w, component_energy!(st, c, k.alias)))
         end
-        return multiply!(st.g, input!(st, c, :n), add!(st.g, terms))
+        return add!(st.g, terms)
     end
     (frame === :lda_c || frame === :gga_c || frame === :general) || return 0
     return result_sum!(st, c, [("energy_per_particle", :n), ("energy_per_volume", :none)])

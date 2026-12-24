@@ -18,25 +18,25 @@ _math_constants(::Val{:s12g_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491
 @inline function _math_construct(::Val{:s12g_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:s12g_x), _R)
-    (; A, Fmax, a0) = _q
-    _B_p = Fmax - A
+    (; A, E, Fmax, a0) = _q
+    _q1 = (Fmax - A) * E
     _q2 = _c1 * (1 - a0)
-    return MathGGA{:s12g_x, _T, _P}((; _q..., _B_p, _q2), (;), _math_thresholds(_T, _d))
+    return MathGGA{:s12g_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:s12g_x}, _s::MathChannel)
-    (; A, C, D, E, _B_p, _q2) = _f.params
+    (; A, C, D, E, _q1, _q2) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    _v3 = _math_through(
+    _v2 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = (1 - fast_inv(1 + C * _u1 + D * _u1^2)) * (1 - fast_inv(1 + E * _u1))
-                return _v2
+                local P = C * _u1 + D * _u1^2
+                return fast_div(P, 1 + P) * fast_div(_u1, 1 + E * _u1)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )
-    F = A + _B_p * _v3
+    F = A + _q1 * _v2
     return (; energy = _q2 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

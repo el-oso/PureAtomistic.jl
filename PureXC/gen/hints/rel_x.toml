@@ -1,6 +1,9 @@
 [define]
 B = "sqrt(1 + bF^2) / bF - asinh(bF) / bF^2"
 R = "1 - 3 * B^2 / 2"
+[result]
+energy_per_volume = "(ex_a + ex_b) * R"
+
 [limit.B]
 variable = "bF"
 switch = "1//20"

@@ -1,0 +1,2 @@
+[result]
+enhancement = "-c1 * expm1(-a1 * s^2) - c2 * expm1(-a2 * s^4)"

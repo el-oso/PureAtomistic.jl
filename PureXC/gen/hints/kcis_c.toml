@@ -1,0 +1,8 @@
+[define]
+L0 = "beta * log1p(tsq / abs(e0))"
+w = "abs(c3) * g^2 / (1 + abs(c2) * g)"
+
+[limit.unp]
+variable = "w"
+switch = "1"
+series = "e0 + (d1 * g - e0 * (L0 / (1 + L0) + c3 * g^2)) / (1 + c2 * g + c3 * g^2)"

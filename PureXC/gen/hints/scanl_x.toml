@@ -1,0 +1,18 @@
+use = ["scan_x"]
+
+[constants]
+pa = "1.784720"
+pb = "0.258304"
+
+[spin]
+fw_s = "5 * s_s^2 / 3"
+fourth_s = "8 * q_s^2 / 81 - s_s^2 * q_s / 9 + 8 * s_s^4 / 243"
+ge4m_s = "(1 + 5 * s_s^2 / 27 + 20 * q_s / 9 + fourth_s) / sqrt(1 + (fourth_s / (1 + fw_s))^2)"
+d_s = "ge4m_s - fw_s"
+dc_s = "min(max(d_s, pa / 40), 39 * pa / 40)"
+inner_s = "((1 + exp(-pa / (pa - dc_s))) / (1 + exp(pa / dc_s - pa / (pa - dc_s))))^pb"
+al_s = "d_s * ifelse(d_s <= pa / 40, 0, ifelse(d_s >= 39 * pa / 40, 1, inner_s))"
+F_s = "scan_x(s_s, al_s)"
+
+[result]
+energy_per_particle = "(ex_a * F_a + ex_b * F_b) / n"

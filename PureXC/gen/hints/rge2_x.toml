@@ -1,0 +1,4 @@
+[limit.F]
+variable = "v"
+switch = "1"
+series = "1 + kappa * (v - v^3 / (1 + v + v^2))"

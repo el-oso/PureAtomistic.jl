@@ -235,29 +235,47 @@ end
     end
 end
 
-# Each entry of orders 0 to 2 within 1e-6 of itself against 256 bits, at low density and at small gradients, where the plain
-# formulas of these functionals subtract terms that agree to all digits: attenuation times enhancement factor
-# (`attenuation_erf_scaled`), the short-range correlation, and factors that start with s⁴.
-@testitem "generated functionals with attenuation: low density and small gradient" tags = [:generated] setup = [GeneratedSupport] begin
+# Each entry of orders 0 to 2 within 1e-6 of itself against 256 bits, at points where the plain formulas of these functionals
+# subtract terms that agree to all digits. In turn: attenuation times enhancement factor at low density, the short-range
+# correlation, and factors that start with s⁴; enhancement factors and iso-orbital indicators at zero gradient; an empty
+# channel, whose energy is what remains of two terms of the full one; the gap interpolation at low density; and sums in which
+# one component is much larger.
+@testitem "generated functionals at extreme densities and small gradients" tags = [:generated] setup = [GeneratedSupport] begin
     c = 4 * cbrt(6 * π^2)^2
-    channel(n, s) = (c * n^(8 / 3) * s^2, c / 4 * cbrt(n)^5 * (s^2 / 2 + 0.6))
-    function point(n, s, ζ)
+    channel(n, s, l, t) = (c * n^(8 / 3) * s^2, l * c * cbrt(n)^5, c / 4 * cbrt(n)^5 * (s^2 / 2 + t))
+    function point(n, s, ζ, l, t)
         a, b = n * (1 + ζ) / 2, n * (1 - ζ) / 2
-        (σa, τa), (σb, τb) = channel(a, s), channel(b, s)
-        return ((a, b), (σa, 0.9 * sqrt(σa) * sqrt(σb), σb), (0.0, 0.0), (τa, τb))
+        (σa, la, τa), (σb, lb, τb) = channel(a, s, l, t), channel(b, s, l, t)
+        return ((a, b), (σa, 0.9 * sqrt(σa) * sqrt(σb), σb), (la, lb), (τa, τb))
     end
-    names = (:ityh_x, :ityh_pbe_x, :ityh_optx_x, :sfat_x, :sfat_pbe_x, :pjs18_x, :js18_x, :lc_blyp_xc, :cam_s12g_x, :hjs_b88_v2_x, :pw_erf_c, :pbe_erf_gws_c)
-    for r in MATH_FUNCTIONALS
-        r.name in names || continue
+    cases = [
+        (
+            names = (:ityh_x, :ityh_pbe_x, :ityh_optx_x, :sfat_x, :sfat_pbe_x, :pjs18_x, :js18_x, :lc_blyp_xc, :cam_s12g_x, :hjs_b88_v2_x, :pw_erf_c, :pbe_erf_gws_c),
+            n = (1.0e-10, 1.0e-8, 1.0e-3), s = (0.0, 1.0e-3, 0.3), ζ = (0.0, 0.9), l = 0.0, t = 0.6,
+        ),
+        (
+            names = (:ak13_x, :cap_x, :ncap_x, :ncapr_x, :case21_xc, :chachiyo_x, :rge2_x, :s12g_x, :exp4_k, :scanl_x, :r2scanl_x, :regtpss_x),
+            n = (1.0e-10, 1.0e-3, 1.0e3), s = (0.0, 1.0e-4), ζ = (0.0, 0.95), l = -1.0, t = 3.0,
+        ),
+        (
+            names = (:tpss_c, :tpssloc_c, :revtpss_c, :tm_c, :revtm_c, :scanl_c, :r2scanl_c, :hcth_a_c, :lm_c, :rel_x),
+            n = (1.0e-10, 1.0e-3, 1.0e3), s = (0.0, 1.0, 10.0), ζ = (1.0,), l = -1.0, t = 0.003,
+        ),
+        (names = (:kcis_c, :kcisk_c, :gaploc_c), n = (1.0e-10, 1.0e-8), s = (0.0, 0.01), ζ = (0.0, 0.95), l = 0.0, t = 3.0),
+        (names = (:b0kcis_xc, :edmggah_xc, :br3p86_xc), n = (1.0e-3, 1.0e3), s = (0.0, 10.0), ζ = (1.0,), l = -1.0, t = 0.003),
+    ]
+    for case in cases, r in MATH_FUNCTIONALS
+        r.name in case.names || continue
         f, g = GeneratedSupport.functional(r, Float64), GeneratedSupport.functional(r, BigFloat)
-        for n in (1.0e-10, 1.0e-8, 1.0e-3), s in (0.0, 1.0e-3, 0.3), ζ in (0.0, 0.9)
-            x = GeneratedSupport.inputs(r, point(n, s, ζ))
+        for n in case.n, s in case.s, ζ in case.ζ
+            x = GeneratedSupport.inputs(r, point(n, s, ζ, case.l, case.t))
             a, b = xc_derivatives(f, Val(2), x...), xc_derivatives(g, Val(2), map(v -> big.(v), x)...)
             for k in keys(a)
                 m = maximum(abs, GeneratedSupport.entries(b[k]))
                 close = all(zip(GeneratedSupport.entries(a[k]), GeneratedSupport.entries(b[k]))) do (u, v)
-                    # An entry that is zero, as those of both spins of an exchange, has the rounding error of 256 bits.
-                    abs(u - v) <= 1.0e-6 * (abs(v) <= big"1e-50" * m ? m : abs(v))
+                    # An entry that is zero, as those of both spins of an exchange, has the rounding error of 256 bits. Below the
+                    # normal numbers of Float64 it has no digits.
+                    abs(u - v) <= max(1.0e-6 * (abs(v) <= big"1e-50" * m ? m : abs(v)), floatmin(Float64))
                 end
                 close || println(r.name, " ", k, " at n = ", n, ", s = ", s, ", zeta = ", ζ)
                 @test close

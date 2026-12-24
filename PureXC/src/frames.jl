@@ -605,25 +605,38 @@ end
 @inline _math_single_energy(::_ChannelSum, c, s::MathChannel) = _math_channel(c, s).energy
 @inline _math_single_energy(::Any, c, s::MathChannel) = _math_energy(c, _math_single(c.thresholds, _math_tau_threshold(c), s))
 
-# The energy per particle of PW92 in the fully polarized gas of density n, and the energy per volume of the channel s
+# The energy per particle of PW92 or VWN in the fully polarized gas of density n, and the energy per volume of the channel s
 # from it, zero for a cut channel. A generated file forms the first once per channel, for its channel energy and
 # for `_component_opposite`.
-@inline _component_same(c::PW92Correlation, n) = _ueg_g1(c, n)
+const _OppositeLDA = Union{PW92Correlation, VWNCorrelation}
+@inline _component_same(c::_OppositeLDA, n) = _ueg_g1(c, n)
 @inline _component_channel_of(s::MathChannel, g) = _math_uncut(s.n * g, s.cut)
 
-# n·ε_c − e_α − e_β of PW92, the opposite-spin part, from the energies per particle `ga` and `gb` of the two channels
+# n·ε_c − e_α − e_β of PW92 or VWN, the opposite-spin part, from the energies per particle `ga` and `gb` of the two channels
 # (`_component_same`, also where a channel is cut). It is formed without that difference (`_ueg_opposite`), which cancels
 # near full polarization; a cut channel, whose channel energy is zero, has its own energy added back.
-@inline function _component_opposite(c::PW92Correlation, p::MathPoint, ga, gb)
+@inline function _component_opposite(c::_OppositeLDA, p::MathPoint, ga, gb)
     e = _ueg_opposite(c, p.a.n, p.b.n, p.z.threshold, ga, gb)
     z = zero(e)
     return e + (ifelse(p.a.cut, z + p.a.n * ga, z) + ifelse(p.b.cut, z + p.b.n * gb, z))
 end
 # At ζ = 0 (`_ueg_restricted`).
-@inline function _component_opposite(c::PW92Correlation, p::_MathRestricted, ga, gb)
+@inline function _component_opposite(c::_OppositeLDA, p::_MathRestricted, ga, gb)
     e = p.n * (_component_per_particle(c, p) - ga)
     return e + ifelse(p.a.cut, p.n * ga, zero(e))
 end
+
+# ε_c of PW92 less the energy per particle of the larger channel alone, formed without that difference
+# (`_pw92_major_difference_given`), from `ga` and `gb` as above.
+@inline function _component_major_difference(c::PW92Correlation, p::MathPoint, ga, gb)
+    z = zero(p.a.n + p.b.n)
+    a, b = p.a.n + z, p.b.n + z
+    alarger = value(a) >= value(b)
+    nm, no, gm = ifelse(alarger, a, b), ifelse(alarger, b, a), ifelse(alarger, ga + z, gb + z)
+    return _pw92_major_difference_given(c, nm, no, nm + no, convert(typeof(value(z)), p.z.threshold), gm)[1]
+end
+# At ζ = 0.
+@inline _component_major_difference(c::PW92Correlation, p::_MathRestricted, ga, gb) = _component_per_particle(c, p) - ga
 
 # --- seeds ----------------------------------------------------------------------------------------------
 

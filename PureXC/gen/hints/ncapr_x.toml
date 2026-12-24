@@ -1,0 +1,4 @@
+[limit.g]
+variable = "s"
+switch = "1//10000"
+series = "s^2 * poly(s^2, 1, -1//2)"

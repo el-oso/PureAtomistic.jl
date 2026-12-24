@@ -247,6 +247,31 @@ Entries that the `Float32` inputs do not determine, counted but not held to a bo
 
 `lyp_c` uses σαα, σαβ and σββ separately, and none of its entries is affected at these points.
 
+## The ends of the density range
+
+`PureXC/gen/check_generated.jl` compares every generated functional with 256 bits at 54 points at the ends of the density
+range (`EXTREME`): densities of 1e-10, 1e-3 and 1e3, reduced gradients s of 0, 1 and 10, slow and fast kinetic energy densities,
+and polarizations of 0, 0.95 and 1. The entries of orders 0 to 2 that differ by more than 1e-6 of themselves are listed with
+their size and cause in `PureXC/test/known_differences.toml`, as kind `extreme`. The formulas of the following do not
+determine these entries in Float64:
+
+- `wpbeh_x` and the functionals that contain it (`hse03_xc`, `hse06_xc`, `hse12_xc`, `hse12s_xc`, `lc_wpbe_xc`) jump at s = 1,
+  where the published hole changes from s to a rescaled s: in `wpbeh_x` by 1e-4 of the energy and up to 3e-3 of a derivative. At s = 1
+  the rounding of s decides the side. PureXC keeps the jump of the published formula.
+- `br89_explicit_1_x` uses two published fits of the hole parameter, one for each sign of the curvature of the hole. They
+  do not meet where the curvature is zero: the first derivatives jump by 1e-4 and the second by 7e-3 there.
+- The derivatives of `tfvw_k` and `absp4_k` with respect to the density pass through zero (see "Entries near their own
+  zeros"): rounding the inputs changes the exact entry by more than the entry. `mbeefvdw_x` has such a zero in `vrho` at s = 10.
+- The σ derivatives of exchange and correlation of `cap0_xc` cancel at zero gradient by construction: the exact entry is zero up
+  to the rounding of the parameters.
+
+Two functionals lose digits at zero gradient although their formulas determine the entries: `am05_x`, whose forms without that
+loss miss the speed target against Libxc, and `ol2_x`, whose energy has a term in √σ that does not depend on the density.
+
+The TPSS-like correlations (`tpss_c`, `tpssloc_c`, `revtpss_c`, `tm_c`, `revtm_c`) take PBE correlation of each channel alone at
+ζ = 1, where the published formula has (1 − ζ)^(2/3) = 0: PureXC uses that zero, while clipping 1 − ζ at ε_ζ gives 3.7e-11 instead
+and changes the energy by about 1e-11 of itself.
+
 ## Higher orders
 
 The main test suite compares every functional with the exact value at orders 0 to 4, over

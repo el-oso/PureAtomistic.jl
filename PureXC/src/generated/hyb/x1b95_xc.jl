@@ -22,15 +22,13 @@ end
 @inline function _math_total(_f::MathMGGA{:x1b95_xc}, _p::MathPoint, _a, _b)
     _c = _f.components
     (; _q1, _q2) = _f.params
-    _n = _p.n
-    return _n * (_q1 * _component_per_particle(_c.b88_x, _p) + _q2 * _component_per_particle(_c.pw91_x, _p) + _component_per_particle(_c.bc95_c, _p))
+    return _q1 * _component_energy(_c.b88_x, _p) + _q2 * _component_energy(_c.pw91_x, _p) + _component_energy(_c.bc95_c, _p)
 end
 
 @inline function _math_total(_f::MathMGGA{:x1b95_xc}, _p::_MathRestricted, _a, _b)
     _c = _f.components
     (; _q1, _q2) = _f.params
-    _n = _p.n
-    return _n * (_q1 * _component_per_particle(_c.b88_x, _p) + _q2 * _component_per_particle(_c.pw91_x, _p) + _component_per_particle(_c.bc95_c, _p))
+    return _q1 * _component_energy(_c.b88_x, _p) + _q2 * _component_energy(_c.pw91_x, _p) + _component_energy(_c.bc95_c, _p)
 end
 
 _math_shape(::MathMGGA{:x1b95_xc}) = _JointTotal()

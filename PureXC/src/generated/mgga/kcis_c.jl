@@ -7,23 +7,24 @@ _math_external(::Val{:kcis_c}) = ()
 _math_defaults(::Val{:kcis_c}, ::Type{Float64}) = (; beta = 0.066725, g1 = 0.04953, g2 = 1.07924, g3 = 0.07928, r1 = 0.7, r2 = 1.5, r3 = 2.59, gseries = (-0.02504, 0.007026, -0.001268, 0.0001136, -3.841e-6))
 _math_defaults(::Val{:kcis_c}, ::Type{Float32}) = (; beta = 0.066725f0, g1 = 0.04953f0, g2 = 1.07924f0, g3 = 0.07928f0, r1 = 0.7f0, r2 = 1.5f0, r3 = 2.59f0, gseries = (-0.02504f0, 0.007026f0, -0.001268f0, 0.0001136f0, -3.841f-6))
 _math_defaults(::Val{:kcis_c}, ::Type{BigFloat}) = (; beta = big"0.066725", g1 = big"0.04953", g2 = big"1.07924", g3 = big"0.07928", r1 = big"0.7", r2 = big"1.5", r3 = big"2.59", gseries = (big"-0.02504", big"0.007026", big"-0.001268", big"0.0001136", big"-0.000003841"))
-_math_constants(::Val{:kcis_c}, ::Type{Float64}) = (; _c1 = 0.6203504908994, _c2 = 0.7876233178997433, _c3 = 0.238732414637843, _c4 = 0.14812729021695872, _c5 = 0.050374748563014674, _c6 = 0.0634682060977037, _c7 = 0.038779633895146735, _r1_16 = 0.0625, _r1_128 = 0.0078125, _c8 = 1.9236610509315364, _r1_8 = 0.125, _rm1_16 = -0.0625, _c9 = 0.4886025119029199, _c10 = 0.30316522450950895, _c11 = 0.9772050238058398)
-_math_constants(::Val{:kcis_c}, ::Type{Float32}) = (; _c1 = 0.6203505f0, _c2 = 0.78762335f0, _c3 = 0.23873241f0, _c4 = 0.14812729f0, _c5 = 0.05037475f0, _c6 = 0.0634682f0, _c7 = 0.038779635f0, _r1_16 = 0.0625f0, _r1_128 = 0.0078125f0, _c8 = 1.923661f0, _r1_8 = 0.125f0, _rm1_16 = -0.0625f0, _c9 = 0.48860252f0, _c10 = 0.30316523f0, _c11 = 0.97720504f0)
-_math_constants(::Val{:kcis_c}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"7.876233178997432505280115362411661790364128683798459141582596470206836937300677e-01", _c3 = big"2.387324146378430036533256450587715430516894686106846731215010160883451964513407e-01", _c4 = big"1.481272902169587359799866665807684708000207288804134668472289261734612182290146e-01", _c5 = big"5.037474856301467627240521395747765434201918976012067361538412735559221765803559e-02", _c6 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02", _c7 = big"3.877963389514673459672073273967707472233532933335207410426183220703401493063408e-02", _r1_16 = big"6.25e-02", _r1_128 = big"7.8125e-03", _c8 = big"1.92366105093153631975945812327526830548087239630068049494513043699025809106909e+00", _r1_8 = big"1.25e-01", _rm1_16 = big"-6.25e-02", _c9 = big"4.886025119029199215863846228383470045758856081942277021382431574458410003616367e-01", _c10 = big"3.031652245095089477306066442121595906946746402881359522457411396854255831680228e-01", _c11 = big"9.772050238058398431727692456766940091517712163884554042764863148916820007232733e-01")
+_math_constants(::Val{:kcis_c}, ::Type{Float64}) = (; _c1 = 0.6203504908994, _c2 = 0.7876233178997433, _c3 = 0.238732414637843, _c4 = 0.14812729021695872, _c5 = 0.050374748563014674, _r1_2 = 0.5, _r1_8 = 0.125, _r1_64 = 0.015625, _c6 = 0.0634682060977037, _r1_128 = 0.0078125, _r1_16 = 0.0625, _c7 = 0.038779633895146735, _c8 = 1.9236610509315364, _rm1_16 = -0.0625, _c9 = 0.4886025119029199, _c10 = 0.30316522450950895, _c11 = 0.9772050238058398, _c12 = 0.06107531398786499)
+_math_constants(::Val{:kcis_c}, ::Type{Float32}) = (; _c1 = 0.6203505f0, _c2 = 0.78762335f0, _c3 = 0.23873241f0, _c4 = 0.14812729f0, _c5 = 0.05037475f0, _r1_2 = 0.5f0, _r1_8 = 0.125f0, _r1_64 = 0.015625f0, _c6 = 0.0634682f0, _r1_128 = 0.0078125f0, _r1_16 = 0.0625f0, _c7 = 0.038779635f0, _c8 = 1.923661f0, _rm1_16 = -0.0625f0, _c9 = 0.48860252f0, _c10 = 0.30316523f0, _c11 = 0.97720504f0, _c12 = 0.061075315f0)
+_math_constants(::Val{:kcis_c}, ::Type{BigFloat}) = (; _c1 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c2 = big"7.876233178997432505280115362411661790364128683798459141582596470206836937300677e-01", _c3 = big"2.387324146378430036533256450587715430516894686106846731215010160883451964513407e-01", _c4 = big"1.481272902169587359799866665807684708000207288804134668472289261734612182290146e-01", _c5 = big"5.037474856301467627240521395747765434201918976012067361538412735559221765803559e-02", _r1_2 = big"5e-01", _r1_8 = big"1.25e-01", _r1_64 = big"1.5625e-02", _c6 = big"6.346820609770370420246162509321621809282043244840840805430262659272008406501258e-02", _r1_128 = big"7.8125e-03", _r1_16 = big"6.25e-02", _c7 = big"3.877963389514673459672073273967707472233532933335207410426183220703401493063408e-02", _c8 = big"1.92366105093153631975945812327526830548087239630068049494513043699025809106909e+00", _rm1_16 = big"-6.25e-02", _c9 = big"4.886025119029199215863846228383470045758856081942277021382431574458410003616367e-01", _c10 = big"3.031652245095089477306066442121595906946746402881359522457411396854255831680228e-01", _c11 = big"9.772050238058398431727692456766940091517712163884554042764863148916820007232733e-01", _c12 = big"6.107531398786499019829807785479337557198570102427846276728039468073012504520458e-02")
 
 @inline function _math_construct(::Val{:kcis_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
-    (; _c1, _c10, _c11, _c2, _c7, _c9, _r1_128, _r1_16) = _math_constants(Val(:kcis_c), _R)
+    (; _c1, _c10, _c11, _c12, _c2, _c7, _c9, _r1_128, _r1_16) = _math_constants(Val(:kcis_c), _R)
     (; g1, g3, r1, r2, r3) = _q
     _q1 = _c2 * g3
     _q2 = _c1 * g1
     _q4 = 2 * (_c9 * g1)^2
     _q3 = _c10 * g1
     _q5 = _c11 * g1
+    _q9 = _c12 * g1
     _q7 = _r1_16 * r2
     _q8 = _r1_128 * r3
     _q6 = _c7 * r1
-    return MathMGGA{:kcis_c, _T, _P}((; _q..., _q1, _q2, _q4, _q3, _q5, _q7, _q8, _q6), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    return MathMGGA{:kcis_c, _T, _P}((; _q..., _q1, _q2, _q4, _q3, _q5, _q9, _q7, _q8, _q6), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:kcis_c}, _s::MathChannel)
@@ -71,11 +72,82 @@ end
     return (; energy = nothing, pol = pol_s)
 end
 
+@inline function _kcis_c_polarized_part1(n, _c1, _c, _eps, gseries, _c2, g2, _q1, _q2, _q3, _c3, _q4, _r1_2, _q5, _c4, sigma, _r1_8, _r1_64, _c6, beta, _r1_128)
+    _v8 = _math_through(
+        @inline(
+            function (_u1)
+                local _R = _math_type(_u1)
+                local _v2 = fast_invcbrt(_u1)
+                local _v3 = _c1 * _v2
+                local e0 = _component_value(_c.lda_c_pw, _v3, _math_zeta(convert(_R, 0), _eps))
+                local _v4 = fast_inv(_u1)
+                local _v5 = _math_poly(_v3, gseries)
+                local _d2_ = _v4 * _v5
+                local _v6 = _math_rpow(_u1, Val(-1), Val(6))
+                local _v7 = 1 + _c2 * (_v6 * (g2 + _q1 * _v6 + _q2 * _v2))
+                local _gp_ = _math_rpow(_u1, Val(2), Val(3))
+                local _d1_ = fast_div(_math_rpow(_u1, Val(-1), Val(2)), _v7)
+                local _den_ = _q3 * (_gp_ * _d1_) - e0^2
+                local _c3_ = fast_div(_c3 * (e0 * _d2_) - _q4 * fast_div(_v4, _v7^2), _den_)
+                local c3 = _r1_2 * _c3_
+                local _c2_ = fast_div(_q5 * (e0 * _d1_) - _c4 * (_v2 * _v5), _den_)
+                local c2 = _r1_2 * _c2_
+                local _c1_ = _gp_ * _c3_
+                local e1 = _component_value(_c.lda_c_pw, _v3, _math_zeta(convert(_R, 1), _eps))
+                return (_math_abs(c3), _math_abs(c2), e0, _d1_, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), _math_abs(e0), _c3_, _c2_, _c1_, e1, _math_abs(e1))
+            end
+        ), n
+    )
+    _v9 = _v8[1]
+    _v10 = _v8[2]
+    e0 = _v8[3]
+    _d1_ = _v8[4]
+    _v11 = _v8[5]
+    _v12 = _v8[6]
+    _v13 = _v8[7]
+    _c3_ = _v8[8]
+    _c2_ = _v8[9]
+    _c1_ = _v8[10]
+    e1 = _v8[11]
+    _v14 = _v8[12]
+    _g_ = fast_div(fast_div(sigma, n), n)
+    _v15 = _g_^2
+    _w_ = fast_div(_v9 * _v15, 1 + _r1_8 * (_v10 * _g_))
+    w = _r1_64 * _w_
+    _tsq_ = (sigma * _v11) * _v12
+    _L0_ = fast_log1p(_c6 * fast_div(_tsq_, _v13))
+    L0 = beta * _L0_
+    _v16 = 1 + L0
+    _v17 = _c3_ * _v15
+    _v18 = _r1_128 * _v17
+    _v19 = _c2_ * _g_
+    return (e0, _d1_, _c1_, e1, _v14, _g_, w, _tsq_, _L0_, _v16, _v17, _v18, _v19)
+end
+@inline function _kcis_c_polarized_part2(_r1_16, _v19, _v18, e0, _q9, _d1_, _g_, beta, _L0_, _v16, _c1_, w, _c7, _z, e1, _c5, _tsq_, _v14, _q6, _q7, _q8, _v17, n, _c8, _r1_8, sigma_a, n_a, tau_a, pol_a)
+    _v20 = 1 + _r1_16 * _v19 + _v18
+    _v21 = e0 + fast_div(_q9 * (_d1_ * _g_) - e0 * (beta * fast_div(_L0_, _v16) + _v18), _v20)
+    _v22 = _c1_ * _g_
+    unp = _math_select(_math_lt(w, 1), _v21, fast_div(fast_div(e0, _v16) - _c7 * _v22, _v20))
+    _v24 = _math_through(
+        @inline(
+            function (_u23)
+                local _u23_upf = _u23.upf
+                local _u23_umf = _u23.umf
+                return _math_rpow(_u23_upf, Val(4), Val(3)) + _math_rpow(_u23_umf, Val(4), Val(3))
+            end
+        ), _z
+    )
+    _fz_ = -2 + _v24
+    h1 = fast_div(e1, 1 + beta * fast_log1p(_c5 * fast_div(_tsq_, _v14)))
+    pol = fast_div(h1 - _q6 * _v22, 1 + _q7 * _v19 + _q8 * _v17)
+    _v25 = n * (unp + _c8 * (_fz_ * (pol - unp))) - _r1_8 * ((fast_div(fast_div(sigma_a, n_a), tau_a) * n_a) * pol_a)
+    return _v25
+end
 @inline function _math_total(_f::MathMGGA{:kcis_c}, _p::MathPoint, _a, _b)
     _c = _f.components
     _R = _math_type(_p.n)
-    (; _c1, _c2, _c3, _c4, _c5, _c6, _c7, _c8, _r1_128, _r1_16, _r1_8) = _math_constants(Val(:kcis_c), _R)
-    (; _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8, beta, g2, gseries) = _f.params
+    (; _c1, _c2, _c3, _c4, _c5, _c6, _c7, _c8, _r1_128, _r1_16, _r1_2, _r1_64, _r1_8) = _math_constants(Val(:kcis_c), _R)
+    (; _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8, _q9, beta, g2, gseries) = _f.params
     _eps = _p.z.threshold
     _z = _p.z
     n = _p.n
@@ -88,106 +160,77 @@ end
     sigma_b = _p.b.sigma
     tau_a = _p.a.tau
     tau_b = _p.b.tau
-    _v8 = _math_through(
-        @inline(
-            function (_u1)
-                local _R = _math_type(_u1)
-                local _v2 = fast_invcbrt(_u1)
-                local _v3 = _c1 * _v2
-                local e0 = _component_value(_c.lda_c_pw, _v3, _math_zeta(convert(_R, 0), _eps))
-                local _gp_ = _math_rpow(_u1, Val(2), Val(3))
-                local _v4 = fast_inv(_u1)
-                local _v5 = _math_poly(_v3, gseries)
-                local _d2_ = _v4 * _v5
-                local _v6 = _math_rpow(_u1, Val(-1), Val(6))
-                local _v7 = 1 + _c2 * (_v6 * (g2 + _q1 * _v6 + _q2 * _v2))
-                local _d1_ = fast_div(_math_rpow(_u1, Val(-1), Val(2)), _v7)
-                local _den_ = _q3 * (_gp_ * _d1_) - e0^2
-                local _c3_ = fast_div(_c3 * (e0 * _d2_) - _q4 * fast_div(_v4, _v7^2), _den_)
-                local _c1_ = _gp_ * _c3_
-                local _c2_ = fast_div(_q5 * (e0 * _d1_) - _c4 * (_v2 * _v5), _den_)
-                local e1 = _component_value(_c.lda_c_pw, _v3, _math_zeta(convert(_R, 1), _eps))
-                return (e0, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), _math_abs(e0), _c1_, _c2_, _c3_, e1, _math_abs(e1))
-            end
-        ), n
-    )
-    e0 = _v8[1]
-    _v9 = _v8[2]
-    _v10 = _v8[3]
-    _v11 = _v8[4]
-    _c1_ = _v8[5]
-    _c2_ = _v8[6]
-    _c3_ = _v8[7]
-    e1 = _v8[8]
-    _v12 = _v8[9]
-    _tsq_ = (sigma * _v9) * _v10
-    h0 = fast_div(e0, 1 + beta * fast_log1p(_c6 * fast_div(_tsq_, _v11)))
-    _g_ = fast_div(fast_div(sigma, n), n)
-    _v13 = _c1_ * _g_
-    _v14 = _c2_ * _g_
-    _v15 = _c3_ * _g_^2
-    unp = fast_div(h0 - _c7 * _v13, 1 + _r1_16 * _v14 + _r1_128 * _v15)
-    _v17 = _math_through(
-        @inline(
-            function (_u16)
-                local _u16_upf = _u16.upf
-                local _u16_umf = _u16.umf
-                return _math_rpow(_u16_upf, Val(4), Val(3)) + _math_rpow(_u16_umf, Val(4), Val(3))
-            end
-        ), _z
-    )
-    _fz_ = -2 + _v17
-    h1 = fast_div(e1, 1 + beta * fast_log1p(_c5 * fast_div(_tsq_, _v12)))
-    pol = fast_div(h1 - _q6 * _v13, 1 + _q7 * _v14 + _q8 * _v15)
-    _v18 = n * (unp + _c8 * (_fz_ * (pol - unp))) - _r1_8 * ((fast_div(fast_div(sigma_a, n_a), tau_a) * n_a) * pol_a)
-    return _v18 - _r1_8 * ((fast_div(fast_div(sigma_b, n_b), tau_b) * n_b) * pol_b)
+    (e0, _d1_, _c1_, e1, _v14, _g_, w, _tsq_, _L0_, _v16, _v17, _v18, _v19) = _kcis_c_polarized_part1(n, _c1, _c, _eps, gseries, _c2, g2, _q1, _q2, _q3, _c3, _q4, _r1_2, _q5, _c4, sigma, _r1_8, _r1_64, _c6, beta, _r1_128)
+    _v25 = _kcis_c_polarized_part2(_r1_16, _v19, _v18, e0, _q9, _d1_, _g_, beta, _L0_, _v16, _c1_, w, _c7, _z, e1, _c5, _tsq_, _v14, _q6, _q7, _q8, _v17, n, _c8, _r1_8, sigma_a, n_a, tau_a, pol_a)
+    return _v25 - _r1_8 * ((fast_div(fast_div(sigma_b, n_b), tau_b) * n_b) * pol_b)
 end
 
-@inline function _math_total(_f::MathMGGA{:kcis_c}, _p::_MathRestricted, _a, _b)
-    _c = _f.components
-    _R = _math_type(_p.n)
-    (; _c1, _c2, _c3, _c4, _c6, _c7, _r1_128, _r1_16, _rm1_16) = _math_constants(Val(:kcis_c), _R)
-    (; _q1, _q2, _q3, _q4, _q5, beta, g2, gseries) = _f.params
-    _z = _p.z
-    n = _p.n
-    pol_a = _a.pol
-    sigma = _p.sigma
-    tau = _p.tau
+@inline function _kcis_c_restricted_part1(n, _c1, _c, _z, gseries, _c2, g2, _q1, _q2, _q3, _c3, _q4, _r1_2, _q5, _c4, sigma, _r1_8, _r1_64, _c6, beta, _r1_128, _r1_16, _q9, _c7)
     _v8 = _math_through(
         @inline(
             function (_u1)
                 local _v2 = fast_invcbrt(_u1)
                 local _v3 = _c1 * _v2
                 local e0 = _component_value(_c.lda_c_pw, _v3, _z)
-                local _gp_ = _math_rpow(_u1, Val(2), Val(3))
                 local _v4 = fast_inv(_u1)
                 local _v5 = _math_poly(_v3, gseries)
                 local _d2_ = _v4 * _v5
                 local _v6 = _math_rpow(_u1, Val(-1), Val(6))
                 local _v7 = 1 + _c2 * (_v6 * (g2 + _q1 * _v6 + _q2 * _v2))
+                local _gp_ = _math_rpow(_u1, Val(2), Val(3))
                 local _d1_ = fast_div(_math_rpow(_u1, Val(-1), Val(2)), _v7)
                 local _den_ = _q3 * (_gp_ * _d1_) - e0^2
                 local _c3_ = fast_div(_c3 * (e0 * _d2_) - _q4 * fast_div(_v4, _v7^2), _den_)
-                local _c1_ = _gp_ * _c3_
+                local c3 = _r1_2 * _c3_
                 local _c2_ = fast_div(_q5 * (e0 * _d1_) - _c4 * (_v2 * _v5), _den_)
-                return (e0, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), _math_abs(e0), _c1_, _c2_, _c3_)
+                local c2 = _r1_2 * _c2_
+                local _c1_ = _gp_ * _c3_
+                return (_math_abs(c3), _math_abs(c2), e0, _d1_, _math_rpow(_u1, Val(-8), Val(3)), fast_cbrt(_u1), _math_abs(e0), _c3_, _c2_, _c1_)
             end
         ), n
     )
-    e0 = _v8[1]
-    _v9 = _v8[2]
-    _v10 = _v8[3]
-    _v11 = _v8[4]
-    _c1_ = _v8[5]
-    _c2_ = _v8[6]
-    _c3_ = _v8[7]
-    _tsq_ = (sigma * _v9) * _v10
-    h0 = fast_div(e0, 1 + beta * fast_log1p(_c6 * fast_div(_tsq_, _v11)))
-    _v12 = fast_div(sigma, n)
-    _g_ = fast_div(_v12, n)
-    unp = fast_div(h0 - _c7 * (_c1_ * _g_), 1 + _r1_16 * (_c2_ * _g_) + _r1_128 * (_c3_ * _g_^2))
-    _v13 = _rm1_16 * ((fast_div(_v12, tau) * n) * pol_a)
-    return n * unp + _v13 + _v13
+    _v9 = _v8[1]
+    _v10 = _v8[2]
+    e0 = _v8[3]
+    _d1_ = _v8[4]
+    _v11 = _v8[5]
+    _v12 = _v8[6]
+    _v13 = _v8[7]
+    _c3_ = _v8[8]
+    _c2_ = _v8[9]
+    _c1_ = _v8[10]
+    _v14 = fast_div(sigma, n)
+    _g_ = fast_div(_v14, n)
+    _v15 = _g_^2
+    _w_ = fast_div(_v9 * _v15, 1 + _r1_8 * (_v10 * _g_))
+    w = _r1_64 * _w_
+    _tsq_ = (sigma * _v11) * _v12
+    _L0_ = fast_log1p(_c6 * fast_div(_tsq_, _v13))
+    L0 = beta * _L0_
+    _v16 = 1 + L0
+    _v17 = _r1_128 * (_c3_ * _v15)
+    _v18 = 1 + _r1_16 * (_c2_ * _g_) + _v17
+    _v19 = e0 + fast_div(_q9 * (_d1_ * _g_) - e0 * (beta * fast_div(_L0_, _v16) + _v17), _v18)
+    unp = _math_select(_math_lt(w, 1), _v19, fast_div(fast_div(e0, _v16) - _c7 * (_c1_ * _g_), _v18))
+    return (_v14, unp)
+end
+@inline function _kcis_c_restricted_part2(_rm1_16, _v14, tau, n, pol_a)
+    _v20 = _rm1_16 * ((fast_div(_v14, tau) * n) * pol_a)
+    return _v20
+end
+@inline function _math_total(_f::MathMGGA{:kcis_c}, _p::_MathRestricted, _a, _b)
+    _c = _f.components
+    _R = _math_type(_p.n)
+    (; _c1, _c2, _c3, _c4, _c6, _c7, _r1_128, _r1_16, _r1_2, _r1_64, _r1_8, _rm1_16) = _math_constants(Val(:kcis_c), _R)
+    (; _q1, _q2, _q3, _q4, _q5, _q9, beta, g2, gseries) = _f.params
+    _z = _p.z
+    n = _p.n
+    pol_a = _a.pol
+    sigma = _p.sigma
+    tau = _p.tau
+    (_v14, unp) = _kcis_c_restricted_part1(n, _c1, _c, _z, gseries, _c2, g2, _q1, _q2, _q3, _c3, _q4, _r1_2, _q5, _c4, sigma, _r1_8, _r1_64, _c6, beta, _r1_128, _r1_16, _q9, _c7)
+    _v20 = _kcis_c_restricted_part2(_rm1_16, _v14, tau, n, pol_a)
+    return n * unp + _v20 + _v20
 end
 
 _math_shape(::MathMGGA{:kcis_c}) = _ChannelsAndTotal()

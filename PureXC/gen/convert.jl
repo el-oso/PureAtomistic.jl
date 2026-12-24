@@ -88,7 +88,10 @@ module ConvertMath
     const ZETA_KERNELS = ("lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "lda_c_pz")
     # Those whose opposite-spin part has a form without cancellation (`_component_opposite`), from the energies per
     # particle of the two channels, each the fully polarized gas (`_component_same`).
-    const OPPOSITE_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
+    const OPPOSITE_KERNELS = ("lda_c_pw", "lda_c_pw_mod", "lda_c_vwn")
+    # Those of them whose difference from the energy per particle of the larger channel has such a form too
+    # (`_component_major_difference`).
+    const MAJOR_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
     # Those without an energy at a polarized point, only derivatives: they serve as terms of a sum (`MathMix`) alone.
     const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
     # The functions of `src/attenuation.jl`, those of the exponential integral and `lambertw1p` in `src/special.jl`, and `number(x)`, the
@@ -129,7 +132,9 @@ module ConvertMath
         isempty(errs) || throw(NotGenerated(path, joined(errs, "; ")))
         for t in sorted_keys(hints)
             if isempty(t)
-                continue
+                # A hint may use further components.
+                more = top_list(hints, "use")
+                isempty(more) || (doc[""]["use"] = Item(:strings, "", 0, appended(top_list(doc, "use"), more)))
             elseif t in ("constants", "spin", "define", "result")
                 # The energy of a hint takes the place of the file's, whichever of the two keys each uses: both together are a sum.
                 energies = ("energy_per_particle", "energy_per_volume")
@@ -220,7 +225,7 @@ module ConvertMath
     #   :select    `name`(args[1], args[2]) ? args[3] : args[4]
     #   :poly :horner :poly2 :legendre :legendre2    the array functions; :horner has its coefficients in args[2:end]
     #   :sum       args = (summand, arrays...); :root, :integral, args = (expression, lower end, upper end, variable)
-    #   :particle :channel :value :opposite          the forms of the component `name`
+    #   :particle :energy :channel :value :opposite :major   the forms of the component `name`
     #   :same      the energy per particle of the component `name` in the gas of one spin, args = (its density,)
     # `level` is 0 for a number, 1 where only parameters enter, 2 where an input does. `sign` is ±2 for a node known to
     # be positive or negative, ±1 where it may also be zero, 0 where nothing is known. `bound` holds the bound
@@ -1123,6 +1128,13 @@ module ConvertMath
         end
         return node!(st.g, :particle, name, args, 0; least = 2)
     end
+    # The energy per volume of the component `name`.
+    function component_energy!(st::State, c::Context, name::Symbol)::Int
+        x = component_particle!(st, c, name)
+        n = st.g.nodes[x]
+        n.op === :particle && isempty(n.args) && return node!(st.g, :energy, name, Int[], 0; least = 2)
+        return multiply!(st.g, input!(st, c, :n), x)
+    end
 
     # The component `name` called with the arguments of its frame.
     function component_value!(st::State, c::Context, name::Symbol, args::Vector{Int})::Int
@@ -1178,6 +1190,19 @@ module ConvertMath
         k = component(st, name)
         iszero(k) && return :none
         return has_opposite(st.file.components[k]) ? name : :none
+    end
+    # The component c where x is c - min(c_a / n_a, c_b / n_b), the energy per particle less that of the larger channel, and c has
+    # a form of that without cancellation, else :none.
+    function major_component(st::State, c::Context, x::Tree)::Symbol
+        is_point(c) && is_call(x, :-, 2) && x.args[1].kind === :name && is_call(x.args[2], :min, 2) || return :none
+        name = x.args[1].name
+        for (q, tail) in zip(x.args[2].args, (:_a, :_b))
+            is_call(q, :/, 2) && all(t -> t.kind === :name, q.args) || return :none
+            q.args[1].name === symbol(name, tail) && q.args[2].name === symbol(:n, tail) || return :none
+        end
+        k = component(st, name)
+        iszero(k) && return :none
+        return has_opposite(st.file.components[k]) && st.file.components[k].of in MAJOR_KERNELS ? name : :none
     end
 
     # --- expressions ------------------------------------------------------------------------------------------------
@@ -1251,11 +1276,13 @@ module ConvertMath
     function difference!(st::State, c::Context, x::Tree, own::Bool)::Int
         isone(length(x.args)) && return negate!(st.g, lower!(st, c, x.args[1], own))
         o = own ? opposite_component(st, c, x) : :none
+        op = o === :none ? :major : :opposite
+        own && o === :none && (o = major_component(st, c, x))
         if o !== :none
             need_component!(st, c, component(st, o))
             c.kind === :polarized && (st.joint[] = true)
             b = c.kind === :polarized ? :_b : :_a
-            return node!(st.g, :opposite, o, [same_spin_of!(st, o, :_a), same_spin_of!(st, o, b)], 0; least = 2)
+            return node!(st.g, op, o, [same_spin_of!(st, o, :_a), same_spin_of!(st, o, b)], 0; least = 2)
         end
         a = lower!(st, c, x.args[1], own)
         return add!(st.g, [a, negate!(st.g, lower!(st, c, x.args[2], own))])

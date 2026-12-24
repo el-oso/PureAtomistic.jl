@@ -1,0 +1,40 @@
+use = ["scan_e0_c"]
+
+[constants]
+b1c = "0.0285764"
+b2c = "0.0889"
+b3c = "0.125541"
+chi = "0.12802585262625815"
+Gz = "2.363"
+c1c = "0.64"
+c2c = "1.5"
+dc = "0.7"
+pa = "1.784720"
+pb = "0.258304"
+
+[spin]
+fw_s = "5 * s_s^2 / 3"
+fourth_s = "8 * q_s^2 / 81 - s_s^2 * q_s / 9 + 8 * s_s^4 / 243"
+ge4m_s = "(1 + 5 * s_s^2 / 27 + 20 * q_s / 9 + fourth_s) / sqrt(1 + (fourth_s / (1 + fw_s))^2)"
+d_s = "ge4m_s - fw_s"
+dc_s = "min(max(d_s, pa / 40), 39 * pa / 40)"
+inner_s = "((1 + exp(-pa / (pa - dc_s))) / (1 + exp(pa / dc_s - pa / (pa - dc_s))))^pb"
+tq_s = "tau_tf_s * d_s * ifelse(d_s <= pa / 40, 0, ifelse(d_s >= 39 * pa / 40, 1, inner_s))"
+
+[define]
+apart = "(n_b / n_a * sigma_a + n_a / n_b * sigma_b - 2 * sigma_ab) / (8 * n)"
+al = "(tq_a + tq_b + apart) / (tau_tf_a + tau_tf_b)"
+lo = "min(al, 999//1000)"
+hi = "max(al, 1001//1000)"
+f = "ifelse(al < 1, exp(-c1c * lo / (1 - lo)), -dc * exp(c2c / (1 - hi)))"
+g = "ifelse(al < 1, -expm1(-c1c * lo / (1 - lo)), 1 + dc * exp(c2c / (1 - hi)))"
+e0lda = "-b1c / (1 + b2c * sqrt(rs) + b3c * rs)"
+Gc = "(1 - Gz * (((1 + zeta)^(4//3) + (1 - zeta)^(4//3)) / 2 - 1)) * (1 - zeta^12)"
+w0 = "expm1(-e0lda / b1c)"
+ginf = "exp(-log1p(4 * chi * s^2) / 4)"
+om0 = "-expm1(-log1p(4 * chi * s^2) / 4)"
+H0 = "b1c * log1p(w0 * om0)"
+e0 = "ifelse(ginf < 1//2, b1c * log1p(ginf * expm1(e0lda / b1c)), e0lda + H0) * Gc"
+
+[result]
+energy_per_particle = "scan_e0_c * g + f * e0"

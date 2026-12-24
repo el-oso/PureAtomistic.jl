@@ -475,6 +475,46 @@ end
     end
     # Those of a file: the csk kinetic energies also beyond their cutoff, d_s < -dmax.
     points(frame::Symbol, name::String) = startswith(name, "csk") ? [points(frame); raw(0.3, 0.1, 0.02, 0.05, -1.0e18, -1.0e18, 4.0, 5.0)] : points(frame)
+    # The files whose hints write a component with another formula, or its difference from its own channels: with the numbers
+    # that stand for the components in `result_value` that is another value, and the energies are compared instead.
+    const OF_COMPONENTS = ("rel_x", "scanl_x", "r2scanl_x", "scanl_c", "r2scanl_c")
+    # Of the TPSS-like correlations: β of PBE from r_s and t², the coefficients of C(ζ, 0), and d.
+    const TPSS_LIKE = Dict(
+        "tpss_c" => ((rs, t2) -> big"0.06672455060314922", parse.(BigFloat, ("0.53", "0.87", "0.50", "2.26")), big"2.8"),
+        "tm_c" => ((rs, t2) -> big"0.06672455060314922", parse.(BigFloat, ("0", "0.1", "0.32", "0")), big"2.8"),
+        "revtpss_c" => ((rs, t2) -> big"0.066724550603149220" * (1 + big"0.1" * rs) / (1 + big"0.1778" * rs), parse.(BigFloat, ("0.59", "0.9269", "0.6225", "2.1540")), big"2.8"),
+        "revtm_c" => ((rs, t2) -> big"0.066724550603149220" * (1 + big"0.1" * rs) / (1 + big"0.1778" * rs), parse.(BigFloat, ("0", "0.1", "0.32", "0")), big"2.8"),
+        "tpssloc_c" => ((rs, t2) -> big"0.0375" - big"0.08" * t2 * expm1(-rs^2), parse.(BigFloat, ("0.35", "0.87", "0.50", "2.26")), big"4.5"),
+    )
+    # PBE correlation per particle with that β on PW92, each as published, with 1 - ζ = 0 exactly where nb = 0.
+    function pbe(β, na, nb, σ)
+        n = na + nb
+        rs, ζ, γ = cbrt(3 / (4 * big(π) * n)), (na - nb) / n, (1 - log(big(2))) / big(π)^2
+        G(A, α₁, β₁, β₂, β₃, β₄) = -2A * (1 + α₁ * rs) * log1p(1 / (2A * (β₁ * sqrt(rs) + β₂ * rs + β₃ * rs * sqrt(rs) + β₄ * rs^2)))
+        ε₀ = G(parse.(BigFloat, ("0.0310907", "0.2137", "7.5957", "3.5876", "1.6382", "0.49294"))...)
+        ε₁ = G(parse.(BigFloat, ("0.01554535", "0.20548", "14.1189", "6.1977", "3.3662", "0.62517"))...)
+        α = -G(parse.(BigFloat, ("0.0168869", "0.11125", "10.357", "3.6231", "0.88026", "0.49671"))...)
+        p, m = 2na / n, 2nb / n
+        f = (cbrt(p)^4 + cbrt(m)^4 - 2) / (2 * cbrt(big(2)) - 2)
+        ε = ε₀ + α * f * 9 * (cbrt(big(2)) - 1) / 4 * (1 - ζ^4) + (ε₁ - ε₀) * f * ζ^4
+        φ = (cbrt(p)^2 + cbrt(m)^2) / 2
+        t2 = cbrt(big(π) / 3) * σ / (16 * φ^2 * cbrt(n)^7)
+        b = β(rs, t2) / γ
+        At2 = b * t2 / expm1(-ε / (γ * φ^3))
+        return ε + γ * φ^3 * log1p(b * t2 * (1 + At2) / (1 + At2 + At2^2))
+    end
+    # The energy per volume of a TPSS-like correlation as published (the references are in its math file).
+    function tpss_like(name, x)
+        β, c, d = TPSS_LIKE[name]
+        na, nb, n, σa, σb, ζ = x[:n_a], x[:n_b], x[:n], x[:sigma_a], x[:sigma_b], x[:zeta]
+        z = min(x[:sigma] / (8 * n * x[:tau]), 1)
+        ξ2 = ((1 - ζ)^2 * σa + (1 + ζ)^2 * σb - 2 * (1 - ζ^2) * x[:sigma_ab]) / (4 * cbrt(3 * big(π)^2)^2 * cbrt(n)^8)
+        C = evalpoly(ζ^2, c) / (1 + ξ2 * (1 / cbrt(1 + ζ)^4 + 1 / cbrt(1 - ζ)^4) / 2)^4
+        P = pbe(β, na, nb, x[:sigma])
+        ea, eb = max(pbe(β, na, zero(na), σa), P), max(pbe(β, nb, zero(nb), σb), P)
+        ε = P * (1 + C * z^2) - (1 + C) * z^2 * (na * ea + nb * eb) / n
+        return n * ε * (1 + d * ε * z^3)
+    end
 end
 
 # A hinted formula has the value of the formula in the math file, both evaluated from the expressions in 512 bits, for
@@ -497,6 +537,7 @@ end
         end
         for file in readdir(joinpath(gen, "hints"))
             name = String(chop(file; tail = 5))
+            (name in HintSupport.OF_COMPONENTS || haskey(HintSupport.TPSS_LIKE, name)) && continue
             @test haskey(plain.files, name) && haskey(hinted.files, name) || (println(name, " has hints and no math file"); false)
             haskey(plain.files, name) && haskey(hinted.files, name) || continue
             f, g = plain.files[name], hinted.files[name]
@@ -511,6 +552,44 @@ end
                 close || println(name, ".", key, ": ", Float64(a), " against ", Float64(b), " at ", Dict(k => Float64(v) for (k, v) in x))
                 @test close
             end
+        end
+    end
+end
+
+# The same for the files of `HintSupport.OF_COMPONENTS`, by their energies in 256 bits: those of a copy of the math file, which
+# has no hints, and those of the functional. The TPSS-like correlations take PBE at ζ = 1 from a component, which holds (1 - ζ)^(2/3)
+# at ε_ζ^(2/3) = 3.7e-11 there: they are compared with the published formula instead, which has the exact zero.
+@testitem "hints that write a component anew keep the energy" tags = [:generated] setup = [ConvertSupport, HintSupport] begin
+    using .ConvertSupport: ConvertMath, get_functional, energy_of
+    gen, math = joinpath(pkgdir(PureXC), "gen"), joinpath(pkgdir(PureXC), "math")
+    names = HintSupport.OF_COMPONENTS
+    out, failures = mktempdir() do dir
+        root = joinpath(dir, "math")
+        cp(math, root)
+        for name in names
+            family = only(d for d in ("lda", "gga", "mgga") if isfile(joinpath(math, d, name * ".toml")))
+            text = first(split(read(joinpath(math, family, name * ".toml"), String), "\n[variant."))
+            write(joinpath(root, family, "t_$name.toml"), replace(text, "name = \"$name\"" => "name = \"t_$name\"", r"libxc = \"(\w+)\"" => s"libxc = \"\1_t\"") * "\n")
+        end
+        ConvertMath.convert_all(root, joinpath(gen, "hints"), ["t_$name" for name in names])
+    end
+    foreach(println, failures)
+    @test isempty(failures)
+    for p in keys(out)
+        startswith(basename(p), "t_") && Base.include_string(PureXC, out[p], p)
+    end
+    for name in (names..., keys(HintSupport.TPSS_LIKE)...)
+        r = only(r for r in MATH_FUNCTIONALS if string(r.name) == name)
+        published = haskey(HintSupport.TPSS_LIKE, name)
+        hinted, plain = get_functional(Symbol(name), BigFloat), published ? nothing : get_functional(Symbol("t_", name), BigFloat)
+        # Beside the points of the other hints, two near full polarization, on either side of the switch.
+        for x in [HintSupport.points(:general); HintSupport.raw(1.0, 0.007, 0.9, 2.0, -3.0, 1.0, 2.0, 0.6); HintSupport.raw(1.0, 1.0e-9, 0.9, 2.0, -3.0, 1.0, 2.0, 0.6)]
+            all_ = ((x[:n_a], x[:n_b]), (x[:sigma_a], x[:sigma_ab], x[:sigma_b]), (x[:lapl_a], x[:lapl_b]), (x[:tau_a], x[:tau_b]))
+            args = r.inputs === :lda ? all_[1:1] : r.inputs === :gga ? all_[1:2] : r.inputs === :mgga ? all_[[1, 2, 4]] : all_
+            a, b = energy_of(hinted, args...), published ? HintSupport.tpss_like(name, x) : energy_of(plain, args...)
+            close = abs(a - b) <= 1.0e-14 * abs(b)
+            close || println(name, ": ", Float64(a), " against ", Float64(b), " at ", map(v -> Float64.(v), args))
+            @test close
         end
     end
 end

@@ -6,39 +6,38 @@ _math_external(::Val{:ncapr_x}) = ()
 _math_defaults(::Val{:ncapr_x}, ::Type{Float64}) = (; al = 0.3431510377915187, be = 0.017982946634292535, mu = 0.2195149727645171, ze = 0.5)
 _math_defaults(::Val{:ncapr_x}, ::Type{Float32}) = (; al = 0.34315103f0, be = 0.017982947f0, mu = 0.21951497f0, ze = 0.5f0)
 _math_defaults(::Val{:ncapr_x}, ::Type{BigFloat}) = (; al = big"0.3431510377915187", be = big"0.017982946634292535", mu = big"0.2195149727645171", ze = big"0.5")
-_math_constants(::Val{:ncapr_x}, ::Type{Float64}) = (; _c1 = 0.1282782438530422, _c2 = 0.016455307846020558, _c3 = -0.9305257363491001)
-_math_constants(::Val{:ncapr_x}, ::Type{Float32}) = (; _c1 = 0.12827824f0, _c2 = 0.016455308f0, _c3 = -0.9305257f0)
-_math_constants(::Val{:ncapr_x}, ::Type{BigFloat}) = (; _c1 = big"1.282782438530421943003109254455883701295729654143265303235955781047127363146449e-01", _c2 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c3 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
+_math_constants(::Val{:ncapr_x}, ::Type{Float64}) = (; _c1 = 0.1282782438530422, _r1_10000 = 0.0001, _c2 = 0.016455307846020558, _c3 = 0.008227653923010279, _c4 = -0.9305257363491001)
+_math_constants(::Val{:ncapr_x}, ::Type{Float32}) = (; _c1 = 0.12827824f0, _r1_10000 = 0.0001f0, _c2 = 0.016455308f0, _c3 = 0.008227654f0, _c4 = -0.9305257f0)
+_math_constants(::Val{:ncapr_x}, ::Type{BigFloat}) = (; _c1 = big"1.282782438530421943003109254455883701295729654143265303235955781047127363146449e-01", _r1_10000 = big"1.000000000000000000000000000000000000000000000000000000000000000000000000000005e-04", _c2 = big"1.645530784602055750709798499641755398164751838171485848089841911484677357251551e-02", _c3 = big"8.227653923010278753548992498208776990823759190857429240449209557423386786257756e-03", _c4 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01")
 
 @inline function _math_construct(::Val{:ncapr_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c1) = _math_constants(Val(:ncapr_x), _R)
-    (; be, mu, ze) = _q
+    (; ze) = _q
     _q1 = _c1 * (1 - ze)
     _q2 = _c1 * ze
-    _q4 = _c1 * mu
-    _q3 = _c1 * be
-    return MathGGA{:ncapr_x, _T, _P}((; _q..., _q1, _q2, _q4, _q3), (;), _math_thresholds(_T, _d))
+    return MathGGA{:ncapr_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:ncapr_x}, _s::MathChannel)
     _R = _math_type(_s.n)
-    (; _c1, _c2, _c3) = _math_constants(Val(:ncapr_x), _R)
-    (; _q1, _q2, _q3, _q4, al) = _f.params
+    (; _c1, _c2, _c3, _c4, _r1_10000) = _math_constants(Val(:ncapr_x), _R)
+    (; _q1, _q2, al, be, mu) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    _v4 = _math_through(
+    _v5 = _math_through(
         @inline(
             function (_u1)
                 local _v2 = fast_sqrt(_u1)
                 local _v3 = _c1 * _v2
-                local _g_ = _math_tanh(_v3) * (_v2 * _b88_h(_c2 * _u1))
+                local _v4 = _math_max(_v3, _r1_10000)
+                local g = _math_select(_math_lt(_v3, _r1_10000), _c2 * (_u1 * (1 - _c3 * _u1)), _math_tanh(_v4) * fast_asinh(_v4))
                 local tail = _q1 * (_v2 * fast_log1p(_v3)) + _q2 * _v2
-                return fast_div(_g_ * (1 + al * tail), 1 + _q3 * _g_)
+                return fast_div(g * (1 + al * tail), 1 + be * g)
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )
-    return (; energy = _c3 * (_math_rpow(_n_s, Val(4), Val(3)) * (1 + _q4 * _v4)))
+    return (; energy = _c4 * (_math_rpow(_n_s, Val(4), Val(3)) * (1 + mu * _v5)))
 end
 
 _math_shape(::MathGGA{:ncapr_x}) = _ChannelSum()

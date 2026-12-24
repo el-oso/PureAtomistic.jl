@@ -17,15 +17,13 @@ end
 @inline function _math_total(_f::MathLaplacian{:b94_hyb_xc}, _p::MathPoint, _a, _b)
     _c = _f.components
     (; _q1) = _f.params
-    _n = _p.n
-    return _n * (_q1 * _component_per_particle(_c.br89_1_x, _p) + _component_per_particle(_c.dyn, _p))
+    return _q1 * _component_energy(_c.br89_1_x, _p) + _component_energy(_c.dyn, _p)
 end
 
 @inline function _math_total(_f::MathLaplacian{:b94_hyb_xc}, _p::_MathRestricted, _a, _b)
     _c = _f.components
     (; _q1) = _f.params
-    _n = _p.n
-    return _n * (_q1 * _component_per_particle(_c.br89_1_x, _p) + _component_per_particle(_c.dyn, _p))
+    return _q1 * _component_energy(_c.br89_1_x, _p) + _component_energy(_c.dyn, _p)
 end
 
 _math_shape(::MathLaplacian{:b94_hyb_xc}) = _JointTotal()

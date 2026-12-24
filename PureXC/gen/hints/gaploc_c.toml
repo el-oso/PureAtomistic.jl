@@ -9,3 +9,15 @@ Dp = "2 * (gp * dp - ep^2)"
 b2p = "2 * ep * dp - gp * ddp"
 b3p = "ep * ddp - 2 * dp^2"
 epsp = "(ep * Dp - gp * b3p * Gp) / (Dp + b2p * Gp + b3p * Gp^2)"
+wu = "abs(b3u) * Gu^2 / (abs(Du) + abs(b2u) * Gu)"
+wp = "abs(b3p) * Gp^2 / (abs(Dp) + abs(b2p) * Gp)"
+
+[limit.epsu]
+variable = "wu"
+switch = "1"
+series = "eu + (du * Du * Gu - eu * b3u * Gu^2) / (Du + b2u * Gu + b3u * Gu^2)"
+
+[limit.epsp]
+variable = "wp"
+switch = "1"
+series = "ep + (dp * Dp * Gp - ep * b3p * Gp^2) / (Dp + b2p * Gp + b3p * Gp^2)"

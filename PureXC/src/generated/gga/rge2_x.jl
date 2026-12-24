@@ -15,26 +15,28 @@ _math_constants(::Val{:rge2_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491
     (; _c2) = _math_constants(Val(:rge2_x), _R)
     (; kappa, mu) = _q
     _q1 = _c2 * mu / kappa
-    _q2 = _q1^2
-    return MathGGA{:rge2_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
+    _q2 = _q1^3
+    _q3 = _q1^2
+    return MathGGA{:rge2_x, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:rge2_x}, _s::MathChannel)
     _R = _math_type(_s.n)
     (; _c1) = _math_constants(Val(:rge2_x), _R)
-    (; _q1, _q2, kappa) = _f.params
+    (; _q1, _q2, _q3, kappa) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
     _v_ = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    _v2 = _math_through(
+    F = _math_through(
         @inline(
             function (_u1)
                 local v = _q1 * _u1
-                return fast_inv(1 + v + _q2 * _u1^2)
+                local _v2 = _math_max(v, 1)
+                local F = _math_select(_math_lt(v, 1), 1 + kappa * (v - _q2 * fast_div(_u1^3, 1 + v + _q3 * _u1^2)), 1 + kappa * (1 - fast_inv(1 + _v2 + _v2^2)))
+                return F
             end
         ), _v_
     )
-    F = 1 + kappa * (1 - _v2)
     return (; energy = _c1 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 
