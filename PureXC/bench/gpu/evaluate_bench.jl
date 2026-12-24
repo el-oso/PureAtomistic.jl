@@ -17,6 +17,7 @@ module EvaluateBench
 
     # The functionals, by default all of them: a list separated by commas in PUREXC_BENCH_NAMES.
     const NAMES = split(get(ENV, "PUREXC_BENCH_NAMES", "pbe_x,pbe_c,scan_x,tpss_x"), ',')
+    const EXT = Base.get_extension(PureXC, :PureXCGPUExt)
     const SPINS = (:restricted, :polarized)
 
     upload(backend, A) = (D = KernelAbstractions.allocate(backend, eltype(A), size(A)); copyto!(D, A); KernelAbstractions.synchronize(backend); D)
@@ -27,7 +28,7 @@ module EvaluateBench
 
     # The largest, and the 99.9 % quantile, of |a - b| in eps of b, an entry below floatmin counted in eps of floatmin.
     function deviation(a, b, ::Type{T}) where {T}
-        d = sort!([isequal(x, y) ? 0.0 : Float64(abs(Float64(x) - Float64(y)) / eps(max(abs(T(y)), floatmin(T)))) for (x, y) in zip(vec(a), vec(b))])
+        d = sort!([isequal(x, T(y)) ? 0.0 : Float64(abs(Float64(x) - Float64(y)) / eps(max(abs(T(y)), floatmin(T)))) for (x, y) in zip(vec(a), vec(b))])
         return (; max = last(d), q999 = d[ceil(Int, 0.999 * length(d))], differing = count(!iszero, d) / length(d))
     end
 
@@ -42,14 +43,25 @@ module EvaluateBench
             end
             pops = population(name, spin)
             x = draw(T === Float64 ? pops.f64 : pops.f32, 100_000, T, spin)
+            # σαβ of parallel gradients, rounded to Float32, can exceed the bound that Float64 checks.
+            spin === :polarized && T === Float32 && length(x) > 1 && (x[2][2, :] .*= 0.999f0)
             host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
             dev = map(a -> upload(backend, fill!(similar(a), T(NaN))), host)
-            t_first = @elapsed xc_evaluate!(backend, dev, f, k, map(a -> upload(backend, a), x)...)
+            xd = map(a -> upload(backend, a), x)
+            t_first = @elapsed xc_evaluate!(backend, dev, f, k, xd...)
+            # The values compared are those of the kernel alone, before the host evaluates the marked points again.
+            foreach(a -> fill!(a, T(NaN)), values(dev))
+            marks = upload(backend, fill(0xff, 100_000))
+            fk = f isa PureXC.MathMix ? f.semilocal : f
+            R, fe = PureXC._loop_functional(fk, k, x...)
+            EXT.Launch.evaluate_kernel!(backend)(dev, marks, Val(R), fk, fe, k, xd; ndrange = 100_000)
+            KernelAbstractions.synchronize(backend)
+            marked = count(!iszero, Array(marks))
             d = map(Array, dev)
             f64, x64 = functional(name, Float64), map(a -> Float64.(a), x)
             exact = T === Float32 ? xc_evaluate!(xc_outputs(f64, k, x64...), f64, k, x64...) : host
             for n in keys(host)
-                fields = (; name, spin, T = string(T), K, field = n, t_first, device_cpu = deviation(d[n], host[n], T))
+                fields = (; name, spin, T = string(T), K, field = n, t_first, marked, device_cpu = deviation(d[n], host[n], T))
                 push!(rows, T === Float32 ? (; fields..., device_exact = deviation(d[n], exact[n], T), cpu_exact = deviation(host[n], exact[n], T)) : fields)
                 println(last(rows))
             end
