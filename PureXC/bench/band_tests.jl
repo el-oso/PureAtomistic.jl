@@ -120,6 +120,24 @@ end
     @test !share_float64!(r, cs[k32]) && !haskey(r.results, k32) && isempty(r.shared)
 end
 
+@testset "the samples of a cell" begin
+    # The first call is not among the samples, whose median is the time of the cell.
+    calls = Float64[]
+    run() = (t = time(); sleep(isempty(calls) ? 0.05 : 0.002); push!(calls, time() - t); nothing)
+    t, cal0, cal1, samples = time_cell(run)
+    @test length(calls) > length(samples) >= 1 && t == median(samples)
+    @test maximum(samples) < 0.05 && cal0 > 0 && cal1 > 0
+    # With outputs, which are zeroed first, a call above LONG_CALL is itself the one sample; a shorter one is not.
+    empty!(calls)
+    o = (; zk = ones(3))
+    slow() = (push!(calls, sum(o.zk)); sleep(LONG_CALL + 0.05); nothing)
+    t, cal0, cal1, samples = time_cell(slow, o)
+    @test calls == [0.0] && samples == [t] && t > LONG_CALL && cal0 > 0 && cal1 > 0
+    empty!(calls)
+    t, _, _, samples = time_cell(run, o)
+    @test length(calls) > length(samples) >= 1 && t == median(samples) && maximum(samples) < 0.05
+end
+
 @testset "a slow cell of a reference is timed once" begin
     @test ONCE_ABOVE == 3.0
     long = Dict("a" => [10.0, 5.0], "b" => [6.0])

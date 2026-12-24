@@ -354,7 +354,6 @@ function time_cell(run, o = nothing)
     if !isnothing(o) && first_call > LONG_CALL
         return first_call, cal0, calibrate(), [first_call]
     end
-    cal0 = calibrate()
     samples = (@be run() seconds = SECONDS).samples
     cal1 = calibrate()
     return median([s.time for s in samples]), cal0, cal1, [s.time for s in samples]
