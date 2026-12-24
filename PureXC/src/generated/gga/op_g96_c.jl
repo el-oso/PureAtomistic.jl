@@ -42,7 +42,7 @@ end
         @inline(
             function (_u1)
                 local _bab_ = fast_inv(_u1)
-                return (_bab_, _q1 * fast_inv(_u1^4) + _q2 * fast_inv(_u1^3) + _q3 * fast_inv(_u1^2))
+                return (_bab_, _q1 * fast_inv(_math_ipow(_u1, Val(4))) + _q2 * fast_inv(_u1^3) + _q3 * fast_inv(_u1^2))
             end
         ), inv_a + inv_b
     )
@@ -62,7 +62,7 @@ end
             function (_u1)
                 local _v2 = _u1 + _u1
                 local _bab_ = fast_inv(_v2)
-                return (_bab_, _q1 * fast_inv(_v2^4) + _q2 * fast_inv(_v2^3) + _q3 * fast_inv(_v2^2))
+                return (_bab_, _q1 * fast_inv(_math_ipow(_v2, Val(4))) + _q2 * fast_inv(_v2^3) + _q3 * fast_inv(_v2^2))
             end
         ), inv_a
     )

@@ -83,8 +83,8 @@ end
                 local _v18 = _v17^3
                 local _ds_ = _math_rpow(_u16_upf, Val(5), Val(3)) + _math_rpow(_u16_umf, Val(5), Val(3))
                 local _v19 = _math_rpow(_u16_upf, Val(4), Val(3)) + _math_rpow(_u16_umf, Val(4), Val(3))
-                local _v20 = _u16_zeta^4
-                local Gc = (1 - Gz * (-1 + _r1_2 * _v19)) * (((_u16_up * _u16_um) * (1 + _u16_zeta^2 + _v20)) * (1 + _u16_zeta^6))
+                local _v20 = _math_ipow(_u16_zeta, Val(4))
+                local Gc = (1 - Gz * (-1 + _r1_2 * _v19)) * (((_u16_up * _u16_um) * (1 + _u16_zeta^2 + _v20)) * (1 + _math_ipow(_u16_zeta, Val(6))))
                 return (_v17^2, _v18, _ds_ * _v18, Gc, _v19, _v20)
             end
         ), _z

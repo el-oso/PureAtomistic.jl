@@ -148,6 +148,10 @@ erfc(x) = t·exp(−x² + g(2t − 1)) with t = 2/(2 + x) for x ≥ 0, where g i
 axis (30 terms in Float64, 14 in Float32), and erf(x) = x·q(x²) below 1 and 1 − erfc(|x|) above. The 256-bit
 context keeps the functions of PureTaylor.
 
+**The exponential integral.** `expint_e1x(x)` = exp(x)·E₁(x) is `_math_expint_e1x` in Float64 (`src/special.jl`), also without a
+loop and without a branch: three ranges with a Chebyshev series each, and the recurrence of the E_n for the derivatives. Hints may call
+`expint_e2x(x)` = exp(x)·E₂(x) = 1 − x·exp(x)·E₁(x), which has no cancellation at large x: `ft97_c` needs no expansion with it.
+
 ## Hints
 
 `gen/hints/<name>.toml` changes the form of a formula, never its value. Tables `[constants]`, `[spin]`, `[define]` and
@@ -172,6 +176,8 @@ has a slope at s = 0 that is a difference of two equal terms, and the derivative
 a series in s². In `bpccac_x` and `pbetrans_x` a weight has a slope at s = 0 that multiplies a factor of order s² or s⁴ known
 only to a rounding error; below s = 1e-5 the weight is held at its value for s = 0. In `mvsb_x` β is infinite in the uniform
 gas, and the hint multiplies the denominator of β out.
+
+A hint may also save operations. In `meyer_k` f(1/y) = 1 − f(y), so that one logarithm at min(y, 1/y) serves both ends.
 
 ## Not generated
 

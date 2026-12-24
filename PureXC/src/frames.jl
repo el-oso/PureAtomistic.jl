@@ -587,6 +587,8 @@ end
 # x/e_σ with that energy: zero where the channel is cut, whose energy is zero.
 @inline _component_over_channel(x, c, s::MathChannel) = _math_uncut(x / _component_single(c, s), s.cut)
 @inline _component_single(c::PW92Correlation, s::MathChannel) = _ueg_same(c, s.n)
+# At ζ = 1, where f(ζ) = ζ⁴ = 1, the interpolation of VWN is its fit of the fully polarized gas.
+@inline _component_single(c::VWNCorrelation, s::MathChannel) = s.n * _vwn_G(fast_sqrt(_seitz_radius(s.n)), c.sets[2])
 @inline _component_single(c::_ZetaLDA, s::MathChannel) = _component_energy(c, _math_single(c.thresholds, nothing, MathChannel(s.n, nothing, nothing, nothing, s.cut)))
 @inline _component_single(c::AbstractLDA, s::MathChannel) = _energy_density(c, (s.n, zero(s.n)))
 for F in (:MathLDA, :MathGGA, :MathMGGA, :MathLaplacian)
@@ -1070,18 +1072,20 @@ end
     return muladd(t, b1, c[1] - b2)
 end
 
+# The coefficients c_0/2, c_1, …, c_{N−1} of a function g on [−1, 1] from its values at the N zeros of T_N, in the
+# precision of BigFloat.
+function _chebyshev_fit(g::G, N::Int) where {G}
+    v = BigFloat[g(cospi(BigFloat(2 * j - 1) / (2 * N))) for j in 1:N]
+    return BigFloat[(isone(k) ? 1 : 2) * sum(v[j] * cospi(BigFloat((k - 1) * (2 * j - 1)) / (2 * N)) for j in 1:N) / N for k in 1:N]
+end
+
 # erfc(x) = t·exp(−x² + g(2t − 1)) for x ≥ 0, with t = 2/(2 + x) in (0, 1]: g is smooth on the whole interval, up to
 # t = 0, where erfc(x)·exp(x²)/t tends to 1/(2√π). One Chebyshev series then serves every x ≥ 0. erf(x)/x is a series
-# in x² on [0, 1], at x² = (τ + 1)/2. The coefficients c_0/2, c_1, …, c_{N−1} of a function on [−1, 1] follow from
-# its values at the N zeros of T_N, in 256 bits.
+# in x² on [0, 1], at x² = (τ + 1)/2.
 const _ERFC_64, _ERFC_32, _ERF_64, _ERF_32 = setprecision(BigFloat, 256) do
-    fit = function (g, N)
-        v = BigFloat[g(cospi(BigFloat(2 * j - 1) / (2 * N))) for j in 1:N]
-        return BigFloat[(isone(k) ? 1 : 2) * sum(v[j] * cospi(BigFloat((k - 1) * (2 * j - 1)) / (2 * N)) for j in 1:N) / N for k in 1:N]
-    end
     shape = τ -> log(PureTaylor.erfcx(2 * (1 - τ) / (1 + τ)) * 2 / (1 + τ))
     ratio = τ -> PureTaylor.erf(sqrt((τ + 1) / 2)) / sqrt((τ + 1) / 2)
-    (Tuple(Float64.(fit(shape, 30))), Tuple(Float32.(fit(shape, 14))), Tuple(Float64.(fit(ratio, 16))), Tuple(Float32.(fit(ratio, 9))))
+    (Tuple(Float64.(_chebyshev_fit(shape, 30))), Tuple(Float32.(_chebyshev_fit(shape, 14))), Tuple(Float64.(_chebyshev_fit(ratio, 16))), Tuple(Float32.(_chebyshev_fit(ratio, 9))))
 end
 @inline _erfc_table(::Type{Float64}) = _ERFC_64
 @inline _erfc_table(::Type{Float32}) = _ERFC_32
@@ -1161,6 +1165,9 @@ end
     w = _math_product(_math_root_part(v, q), Val(abs(P)))
     return P < 0 ? inv(w) : w
 end
+# x^P, P > 3: `^` of a number is the out-of-line call, that of a series is a power series.
+@inline _math_ipow(x::Real, p::Val) = _math_product(x, p)
+@inline _math_ipow(x::Taylor, p::Val) = Base.literal_pow(^, x, p)
 # The powers of n^(1/3) all from r = v^(−1/3), which the powers of one point share: v^(−8/3) = r⁸, v^(5/3) = v²·r.
 @inline function _math_rational_power(v, ::Val{P}, ::Val{3}) where {P}
     r = fast_invcbrt(v)

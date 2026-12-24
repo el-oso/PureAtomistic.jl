@@ -41,7 +41,7 @@ end
                 local _v2 = _vp_s_ * (1 + c_ss * ((_vp_s_ * (1 + c_ss * _vp_s_)) * _math_poly(_q2 * _vp_s_^2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23))))
                 local _v3 = _math_max(zp_s, _r1_2)
                 local lp_s = _math_select(_math_lt(zp_s, _r1_2), _q1 * _v2, 1 - 2 * fast_div(fast_log1p(_r1_2 * _v3), _v3))
-                return (_u1^4, lp_s)
+                return (_math_ipow(_u1, Val(4)), lp_s)
             end
         ), _R_s_
     )

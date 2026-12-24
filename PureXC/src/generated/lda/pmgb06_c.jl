@@ -49,7 +49,7 @@ end
                 local _v9 = fast_cbrt(_u3)
                 local D3 = (-_c7 * _v7 + _c8 * _v9) * _math_exp(_c9 * _b0_)
                 local D2 = (u2 - _c11 * _v9) * _math_exp(_c12 * _b0_)
-                return (_b0_, _math_rpow(_u3, Val(-1), Val(6)), _math_rpow(_u3, Val(-2), Val(1)), _gap_, _math_rpow(_u3, Val(-8), Val(3)), _v7, _v8, D3, _v5 * _math_expm1(_v6), _b0_ * _math_poly(_v4, (_c2, g2, g3, g4)), D2, _v9, _math_rpow(_u3, Val(-4), Val(3)), (1 + _q1 * _v8)^4)
+                return (_b0_, _math_rpow(_u3, Val(-1), Val(6)), _math_rpow(_u3, Val(-2), Val(1)), _gap_, _math_rpow(_u3, Val(-8), Val(3)), _v7, _v8, D3, _v5 * _math_expm1(_v6), _b0_ * _math_poly(_v4, (_c2, g2, g3, g4)), D2, _v9, _math_rpow(_u3, Val(-4), Val(3)), _math_ipow(1 + _q1 * _v8, Val(4)))
             end
         ), _n
     )
@@ -160,7 +160,7 @@ end
                 local dropu = _c25 * _dropu_
                 local _C4_ = (D2 - _c26 * ((dropu + dropu) * _v11)) * _u1
                 local _A3_ = _v6 * _C3_
-                return (_Q_, A1, _v2 * _C2_, _v6 * _C4_, _math_rpow(_u1, Val(-4), Val(3)), _A3_, _v6 * _C2_, _v2, _v6, (1 + _q1 * _v8)^4)
+                return (_Q_, A1, _v2 * _C2_, _v6 * _C4_, _math_rpow(_u1, Val(-4), Val(3)), _A3_, _v6 * _C2_, _v2, _v6, _math_ipow(1 + _q1 * _v8, Val(4)))
             end
         ), _n
     )

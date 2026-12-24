@@ -34,7 +34,7 @@ end
                 local _v2 = fast_sqrt(_u1)
                 local _v3 = _c1 * _v2
                 local S_s = _math_select(_math_lt(_v3, 1), -_math_log1p(_c2 * _math_expm1(_c3 * _v2)), _c4 - fast_log(xi + _math_exp(-_math_max(_v3, 1))))
-                local sH_s = _math_max(fast_div(S_s^4 * _math_poly(S_s, a), 1 + S_s * _math_poly(S_s, b)), floor)
+                local sH_s = _math_max(fast_div(_math_ipow(S_s, Val(4)) * _math_poly(S_s, a), 1 + S_s * _math_poly(S_s, b)), floor)
                 local _v4 = S_s^2
                 local CF_s = -_c7 - _r1_27 * fast_div(_v4, 1 + _r1_4 * _v4) - _r1_2 * sH_s
                 local lam_s = hD + sH_s

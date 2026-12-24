@@ -35,7 +35,7 @@ end
                 local _u2_um = _u2.um
                 local _u2_zeta = _u2.zeta
                 local _ds_ = _math_rpow(_u2_upf, Val(5), Val(3)) + _math_rpow(_u2_umf, Val(5), Val(3))
-                local Gc = (1 - Gz * (-1 + _r1_2 * (_math_rpow(_u2_upf, Val(4), Val(3)) + _math_rpow(_u2_umf, Val(4), Val(3))))) * (((_u2_up * _u2_um) * (1 + _u2_zeta^2 + _u2_zeta^4)) * (1 + _u2_zeta^6))
+                local Gc = (1 - Gz * (-1 + _r1_2 * (_math_rpow(_u2_upf, Val(4), Val(3)) + _math_rpow(_u2_umf, Val(4), Val(3))))) * (((_u2_up * _u2_um) * (1 + _u2_zeta^2 + _math_ipow(_u2_zeta, Val(4)))) * (1 + _math_ipow(_u2_zeta, Val(6))))
                 return (_ds_, Gc)
             end
         ), _z

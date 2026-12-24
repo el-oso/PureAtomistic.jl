@@ -71,7 +71,7 @@ end
     al1 = a1 + _v10
     _v14 = zeta^2
     al2 = a2 + _v11
-    _v15 = zeta^4
+    _v15 = _math_ipow(zeta, Val(4))
     _ex_ = _v13 * (_math_rpow(_upf, Val(3), Val(2)) + _math_rpow(_umf, Val(3), Val(2)))
     ex = _c1 * _ex_
     ex6 = ex + _c2 * (_v13 * (1 + _r3_8 * _v14 + _r3_128 * _v15))
@@ -129,7 +129,7 @@ end
     al1 = a1 + _v9
     _v13 = zeta^2
     al2 = a2 + _v10
-    _v14 = zeta^4
+    _v14 = _math_ipow(zeta, Val(4))
     _ex_ = _v12 * (_math_rpow(_upf, Val(3), Val(2)) + _math_rpow(_umf, Val(3), Val(2)))
     ex = _c4 * _ex_
     ex6 = ex + _c5 * (_v12 * (1 + _r3_8 * _v13 + _r3_128 * _v14))

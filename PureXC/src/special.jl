@@ -1,0 +1,94 @@
+# Functions of a series in Float64, without a loop that depends on the argument and without a branch, so that a loop over
+# points can vectorize.
+
+# --- exp(x)·E₁(x) and exp(x)·E₂(x) ---------------------------------------------------------------------------------
+#
+# With G_n(x) = exp(x)·E_n(x) (DLMF 8.19), the Taylor coefficients of G_1 at x are (−1)^k·G_{k+1}(x)/x^k, and
+# n·G_{n+1} = 1 − x·G_n (DLMF 8.19.12). All G_n are positive. Upward in n the difference loses the factor (x + n)/n per
+# step, downward the factor about n/x, so each range of x starts the recurrence from another G_n:
+#   x < 1:      G_1 = b(x) − a(x)·log(x) with a = exp and b entire, then upward;
+#   1 ≤ x < 6:  x·G_m as a Chebyshev series in 1/x for the middle index m of the order, then upward and downward;
+#   x ≥ 6:      x·G_{K+1} as a Chebyshev series in 6/x, then downward.
+# All three are evaluated and one is selected.
+#
+# G_1(0) = Inf, G_1(Inf) = 0, and NaN for x < 0; G_n(0) for n > 1 is NaN. The largest error of G_1 is 2.5 eps, that of G_n
+# up to n = 6 is 6 eps (`test/special_tests.jl`).
+
+# G_n(x) by the recurrence from G_1, whose loss of a factor of about x^(n − 1) the 256 bits hold for the x of the tables.
+_scaled_expint(n::Int, x::BigFloat) = foldl((g, m) -> (1 - x * g) / m, 1:(n - 1); init = PureTaylor.expint_e1x(x))
+# The Chebyshev coefficients of a and b on (0, 1), of x·G_m, m = 1 to 4, in 1/x on [1/6, 1], and of x·G_n, n = 1 to 6,
+# in 6/x on (0, 1].
+_e1x_table(g::G, N::Int) where {G} = Tuple(Float64.(setprecision(() -> _chebyshev_fit(g, N), BigFloat, 256)))
+_x_scaled_expint(n::Int, x::BigFloat) = x * _scaled_expint(n, x)
+const _E1X_A = _e1x_table(τ -> exp((τ + 1) / 2), 15)
+const _E1X_B = _e1x_table(τ -> PureTaylor.expint_e1x((τ + 1) / 2) + exp((τ + 1) / 2) * log((τ + 1) / 2), 15)
+const _E1X_MIDDLE = ntuple(m -> _e1x_table(τ -> _x_scaled_expint(m, 12 / (5 * τ + 7)), 31), 4)
+const _E1X_LARGE = ntuple(n -> _e1x_table(τ -> _x_scaled_expint(n, 12 / (τ + 1)), 31), 6)
+
+# (G_{n+1}, …, G_{n+S}) from G_n = g, and (G_{n+1−S}, …, G_n) from G_{n+1} = g with r = 1/x.
+@inline _e1x_upward(x, n::Int, g, ::Val{0}) = ()
+@inline function _e1x_upward(x, n::Int, g, ::Val{S}) where {S}
+    h = (1 - x * g) / n
+    return (h, _e1x_upward(x, n + 1, h, Val(S - 1))...)
+end
+@inline _e1x_downward(r, n::Int, g, ::Val{0}) = ()
+@inline function _e1x_downward(r, n::Int, g, ::Val{S}) where {S}
+    h = (1 - n * g) * r
+    return (_e1x_downward(r, n - 1, h, Val(S - 1))..., h)
+end
+# (G_1, …, G_{K+1}) at x, K ≤ 5. Each start is evaluated at an argument held inside its own range.
+@inline function _math_e1x_all(x::Float64, ::Val{K}) where {K}
+    r, m = inv(x), (K + 1) ÷ 2 + 1
+    τ, u = 2 * min(x, 1.0) - 1, clamp(r, 1 / 6, 1.0)
+    a = _math_chebyshev_sum(τ, _E1X_B) - _math_chebyshev_sum(τ, _E1X_A) * _math_log(x)
+    b = u * _math_chebyshev_sum((12 * u - 7) / 5, _E1X_MIDDLE[m])
+    c = r * _math_chebyshev_sum(2 * min(6 * r, 1.0) - 1, _E1X_LARGE[K + 1])
+    s = (a, _e1x_upward(x, 1, a, Val(K))...)
+    t = (_e1x_downward(r, m - 1, b, Val(m - 1))..., b, _e1x_upward(x, m, b, Val(K + 1 - m))...)
+    w = (_e1x_downward(r, K, c, Val(K))..., c)
+    return ntuple(@inline(i -> ifelse(x < 1, s[i], ifelse(x < 6, t[i], w[i]))), Val(K + 1))
+end
+# (g_1·p, g_2·p·q, g_3·p·q², …).
+@inline _e1x_weighted(::Tuple{}, q, p) = ()
+@inline _e1x_weighted(g::Tuple, q, p) = (g[1] * p, _e1x_weighted(Base.tail(g), q, p * q)...)
+
+# (D_1, …, D_K), D_k = G_k − G_{k+1}, from g = (G_1, …, G_{K+1}). For large x the difference keeps only about eps·x of
+# its accuracy; there one step of x·D_k = G_{k+1} − (k + 1)·D_{k+1} from the last difference restores it.
+@inline function _e1x_differences(x, g::NTuple{L, Float64}) where {L}
+    r, d = inv(x), ntuple(@inline(k -> g[k] - g[k + 1]), Val(L - 1))
+    return ntuple(@inline(k -> k == L - 1 ? d[k] : ifelse(x < 6, d[k], (g[k + 1] - (k + 1) * d[k + 1]) * r)), Val(L - 1))
+end
+
+# exp(x)·E₁(x), and exp(x)·E₂(x) = 1 − x·exp(x)·E₁(x) without its cancellation for large x. The coefficients of the second
+# are G_2 and (−1)^k·D_k/x^(k−1). Both start from G_1 to G_{K+2} at the order K, so that a formula with
+# both evaluates them once. Orders above 4, numbers and other series take PureTaylor's function.
+@inline _math_expint_e1x(a::Taylor{N, K, M, Float64}) where {N, K, M} =
+    K > 4 ? PureTaylor.expint_e1x(a) : PureTaylor.compose(a, _e1x_weighted(Base.front(_math_e1x_all(value(a), Val(K + 1))), -inv(value(a)), 1.0), 1.0)
+@inline function _math_expint_e2x(a::Taylor{N, K, M, Float64}) where {N, K, M}
+    K > 4 && return 1 - a * PureTaylor.expint_e1x(a)
+    g = _math_e1x_all(value(a), Val(K + 1))
+    d = _e1x_weighted(Base.front(_e1x_differences(value(a), g)), -inv(value(a)), -1.0)
+    return PureTaylor.compose(a, (g[2], d...), 1.0)
+end
+@inline _math_expint_e1x(x::Real) = PureTaylor.expint_e1x(x)
+@inline _math_expint_e2x(x::Real) = 1 - x * PureTaylor.expint_e1x(x)
+
+# --- sin -----------------------------------------------------------------------------------------------------------
+
+# (sin(x), cos(x)) of a Float64 with an absolute error of 2 eps for |x| ≤ 2^50: x = k·π/2 + r with |r| ≤ π/4 up to
+# rounding, π/2 in two parts, and the Taylor polynomials of r. Beyond 2^50 the values lose their accuracy.
+@inline function _math_sincos(x::Float64)
+    k = round(x * 0.6366197723675814)
+    r = fma(-k, 6.123233995736766e-17, fma(-k, 1.5707963267948966, x))
+    u, q = r * r, unsafe_trunc(Int64, k)
+    s = r * evalpoly(u, ntuple(@inline(i -> (-1.0)^(i - 1) / factorial(2 * i - 1)), Val(9)))
+    c = evalpoly(u, ntuple(@inline(i -> (-1.0)^(i - 1) / factorial(2 * i - 2)), Val(9)))
+    a, b = ifelse(iszero(q & 1), s, c), ifelse(iszero(q & 1), c, s)
+    return ifelse(iszero(q & 2), a, -a), ifelse(iszero((q + 1) & 2), b, -b)
+end
+# sin; the coefficient k of its series is the k-th derivative over k!, one of sin, cos, −sin and −cos.
+@inline function _math_sin(a::Taylor{N, K, M, Float64}) where {N, K, M}
+    s, c = _math_sincos(value(a))
+    return PureTaylor.compose(a, ntuple(@inline(i -> (isodd(i) ? s : c) * ((-1.0)^((i - 1) ÷ 2) / factorial(i - 1))), Val(K + 1)), 1.0)
+end
+@inline _math_sin(x::Real) = sin(x)

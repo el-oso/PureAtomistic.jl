@@ -39,7 +39,7 @@ end
     f = _math_through(
         @inline(
             function (_u1)
-                local f = fast_div((1 - _c1 * _u1^2)^3, 1 + _c2 * _u1^3 + _q3 * _u1^6)
+                local f = fast_div((1 - _c1 * _u1^2)^3, 1 + _c2 * _u1^3 + _q3 * _math_ipow(_u1, Val(6)))
                 return f
             end
         ), _ar_

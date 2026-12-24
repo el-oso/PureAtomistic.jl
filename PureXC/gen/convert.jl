@@ -91,9 +91,9 @@ module ConvertMath
     const OPPOSITE_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
     # Those without an energy at a polarized point, only derivatives: they serve as terms of a sum (`MathMix`) alone.
     const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
-    # The functions of `src/attenuation.jl`, and `number(x)`, the value of x with no derivative: only hints may call
-    # them.
-    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :number)
+    # The functions of `src/attenuation.jl`, exp(x)·E₂(x), and `number(x)`, the value of x with no derivative: only hints
+    # may call them.
+    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :number)
 
     table(doc::Doc, name::String)::Table = get(doc, name, Table())
     texts(doc::Doc, name::String)::Dict{String, String} = Dict{String, String}(k => v.text for (k, v) in table(doc, name) if v.kind === :string)
@@ -554,6 +554,7 @@ module ConvertMath
         x > 0 || return BigFloat(NaN)
         f === :expint_e1 && return expint_e1(x)
         f === :expint_e1x && return expint_e1x(x)
+        f === :expint_e2x && return 1 - x * expint_e1x(x)
         f === :besselk0 && return besselk0(x)
         f === :besselk1 && return besselk1(x)
         f === :attenuation_yukawa && return 1 - 8 * x / 3 * (atan(1 / x) + x / 4 * (1 - (x^2 + 3) * log1p(1 / x^2)))
@@ -566,7 +567,7 @@ module ConvertMath
     end
 
     # The functions that are positive everywhere, and those that are zero at 0 only and have the sign of x there.
-    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa)
+    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa)
     const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :erf, :lambertw, :dilog, :besseli1)
 
     function call!(g::Graph, f::Symbol, x::Int)::Int

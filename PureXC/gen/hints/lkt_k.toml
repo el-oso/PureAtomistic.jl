@@ -1,5 +1,7 @@
 [define]
 as2 = "(a * s)^2"
+e = "exp(-a * s)"
+sech = "2 * e / (1 + e^2)"
 
 [limit.sech]
 variable = "as2"

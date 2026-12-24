@@ -51,7 +51,7 @@ end
                 local _v6 = _c2 * _u5
                 local w = fast_div(-1 + _v6, 1 + _v6)
                 local _v7 = w^2
-                local f = b0 + b1 * w + b2 * (-1 + 2 * _v7) + b3 * (4 * w^3 - 3 * w) + b4 * (1 + (8 * w^4 - 8 * _v7))
+                local f = b0 + b1 * w + b2 * (-1 + 2 * _v7) + b3 * (4 * w^3 - 3 * w) + b4 * (1 + (8 * _math_ipow(w, Val(4)) - 8 * _v7))
                 return f
             end
         ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))

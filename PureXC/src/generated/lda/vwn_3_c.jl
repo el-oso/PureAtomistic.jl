@@ -62,7 +62,7 @@ end
                 local _u7_up = _u7.up
                 local _u7_um = _u7.um
                 local _u7_zeta = _u7.zeta
-                return (_math_rpow(_u7_upf, Val(4), Val(3)) + _math_rpow(_u7_umf, Val(4), Val(3)), (_u7_up * _u7_um) * (1 + _u7_zeta^2), _u7_zeta^4)
+                return (_math_rpow(_u7_upf, Val(4), Val(3)) + _math_rpow(_u7_umf, Val(4), Val(3)), (_u7_up * _u7_um) * (1 + _u7_zeta^2), _math_ipow(_u7_zeta, Val(4)))
             end
         ), _z
     )

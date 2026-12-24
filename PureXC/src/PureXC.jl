@@ -97,6 +97,7 @@ include("nlc/vdw_kernel.jl")
 include("nlc/vdw_df.jl")
 include("nlc/vdw_q0.jl")
 include("frames.jl")
+include("special.jl")
 include("generated/generated.jl")
 include("contracts.jl")
 

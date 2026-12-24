@@ -1,19 +1,5 @@
 [spin]
-topp_s = "mopp_s / (mopp_s + 2 - 2 / (mopp_s + 4 - 6 / (mopp_s + 6 - 12 / (mopp_s + 8 - 20 / (mopp_s + 10 - 30 / (mopp_s + 12 - 42 / (mopp_s + 14 - 56 / (mopp_s + 16 - 72 / (mopp_s + 18 - 90 / (mopp_s + 20 - 110 / (mopp_s + 22 - 132 / (mopp_s + 24 - 156 / (mopp_s + 26 - 182 / (mopp_s + 28 - 210 / (mopp_s + 30 - 240 / (mopp_s + 32 - 272 / (mopp_s + 34)))))))))))))))))"
-tpar_s = "mpar_s / (mpar_s + 2 - 2 / (mpar_s + 4 - 6 / (mpar_s + 6 - 12 / (mpar_s + 8 - 20 / (mpar_s + 10 - 30 / (mpar_s + 12 - 42 / (mpar_s + 14 - 56 / (mpar_s + 16 - 72 / (mpar_s + 18 - 90 / (mpar_s + 20 - 110 / (mpar_s + 22 - 132 / (mpar_s + 24 - 156 / (mpar_s + 26 - 182 / (mpar_s + 28 - 210 / (mpar_s + 30 - 240 / (mpar_s + 32 - 272 / (mpar_s + 34)))))))))))))))))"
-hopp_s = "2 * qopp_s - expint_e1x(mopp_s) * (1 + 2 * mopp_s * qopp_s)"
-hpar_s = "2 * qpar_s - expint_e1x(mpar_s) * (1 + 2 * mpar_s * qpar_s)"
+hopp_s = "2 * qopp_s * expint_e2x(mopp_s) - expint_e1x(mopp_s)"
+hpar_s = "2 * qpar_s * expint_e2x(mpar_s) - expint_e1x(mpar_s)"
 eopp_s = "ifelse(mopp_s < mu_max, C0 * hopp_s, 0)"
 epar_s = "ifelse(mpar_s < mu_max, C0 * hpar_s, 0) * damp_s"
-
-[limit.hopp_s]
-variable = "mopp_s"
-switch = "10"
-side = "above"
-series = "(2 * qopp_s * topp_s - 1 + topp_s / mopp_s) / mopp_s"
-
-[limit.hpar_s]
-variable = "mpar_s"
-switch = "10"
-side = "above"
-series = "(2 * qpar_s * tpar_s - 1 + tpar_s / mpar_s) / mpar_s"

@@ -54,7 +54,7 @@ end
                 local _u11_up = _u11.up
                 local _u11_um = _u11.um
                 local _u11_zeta = _u11.zeta
-                local Gc = (1 - Gz * (-1 + _r1_2 * (_math_rpow(_u11_upf, Val(4), Val(3)) + _math_rpow(_u11_umf, Val(4), Val(3))))) * (((_u11_up * _u11_um) * (1 + _u11_zeta^2 + _u11_zeta^4)) * (1 + _u11_zeta^6))
+                local Gc = (1 - Gz * (-1 + _r1_2 * (_math_rpow(_u11_upf, Val(4), Val(3)) + _math_rpow(_u11_umf, Val(4), Val(3))))) * (((_u11_up * _u11_um) * (1 + _u11_zeta^2 + _math_ipow(_u11_zeta, Val(4)))) * (1 + _math_ipow(_u11_zeta, Val(6))))
                 local _v12 = _math_rpow(_u11_upf, Val(2), Val(3)) + _math_rpow(_u11_umf, Val(2), Val(3))
                 return (Gc, _v12^3, _v12^2)
             end
@@ -71,7 +71,7 @@ end
         @inline(
             function (_u16)
                 local _v17 = _u16^3
-                local _f2_ = fast_div(_v17, 1 + _c10 * _v17 + _c11 * _u16^6)
+                local _f2_ = fast_div(_v17, 1 + _c10 * _v17 + _c11 * _math_ipow(_u16, Val(6)))
                 return _f2_
             end
         ), _g_
@@ -162,7 +162,7 @@ end
         @inline(
             function (_u11)
                 local _v12 = _u11^3
-                local _f2_ = fast_div(_v12, 1 + _c10 * _v12 + _c11 * _u11^6)
+                local _f2_ = fast_div(_v12, 1 + _c10 * _v12 + _c11 * _math_ipow(_u11, Val(6)))
                 return _f2_
             end
         ), _g_

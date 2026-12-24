@@ -92,7 +92,7 @@ end
                 local _u8_up = _u8.up
                 local _u8_um = _u8.um
                 local _u8_zeta = _u8.zeta
-                return (_math_rpow(_u8_upf, Val(4), Val(3)) + _math_rpow(_u8_umf, Val(4), Val(3)), (_u8_up * _u8_um) * (1 + _u8_zeta^2), _u8_zeta^4)
+                return (_math_rpow(_u8_upf, Val(4), Val(3)) + _math_rpow(_u8_umf, Val(4), Val(3)), (_u8_up * _u8_um) * (1 + _u8_zeta^2), _math_ipow(_u8_zeta, Val(4)))
             end
         ), _z
     )

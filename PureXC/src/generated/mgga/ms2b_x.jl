@@ -41,7 +41,7 @@ end
     f = _math_through(
         @inline(
             function (_u4)
-                local f = fast_div((1 - _c4 * _u4^2)^3, 1 + _c5 * _u4^3 + _q3 * _u4^6)
+                local f = fast_div((1 - _c4 * _u4^2)^3, 1 + _c5 * _u4^3 + _q3 * _math_ipow(_u4, Val(6)))
                 return f
             end
         ), _beta_

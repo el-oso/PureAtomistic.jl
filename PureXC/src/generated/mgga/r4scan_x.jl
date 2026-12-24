@@ -63,7 +63,7 @@ end
                 local lo = _math_min(ar, 0)
                 local hi = _math_max(ar, _r5_2)
                 local f = _math_select(_math_le(ar, 0), _math_exp(_q6 * fast_div(lo, 1 - lo)), _math_select(_math_le(ar, _r5_2), _math_poly(_math_min(ar, _r5_2), cf), _q7 * _math_exp(fast_div(c2x, 1 - hi))))
-                return (f, (1 - ar)^2, fast_div(_u6^2, 1 + _c4 * _u6^4))
+                return (f, (1 - ar)^2, fast_div(_u6^2, 1 + _c4 * _math_ipow(_u6, Val(4))))
             end
         ), _ar_
     )

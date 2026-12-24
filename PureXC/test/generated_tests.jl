@@ -76,7 +76,7 @@ end
 @testitem "generated functionals: one of each kind against its reference values" setup = [GeneratedSupport] begin
     using .GeneratedSupport: distance_from_rows
     rows = Dict(r.name => r for r in MATH_FUNCTIONALS)
-    for name in (:ksdt_xc, :beefvdw_x, :b97_xc, :r2scan_x, :gea2_k, :cs_c, :bj06_x, :w94_c, :cc_c)
+    for name in (:ksdt_xc, :beefvdw_x, :r2scan_x, :w94_c, :cs_c, :bj06_x, :cc_c, :ft97_c, :revtca_c)
         @test distance_from_rows(rows[name]) <= 1.0e-6
     end
 end

@@ -60,7 +60,7 @@ end
     _v7 = _v3[4]
     _v8 = _v3[5]
     _xi2_ = (_v5 * sigma_a + _v6 * sigma_b - 2 * (_v7 * sigma_ab)) * _math_rpow(n, Val(-8), Val(3))
-    C = fast_div(_v4, (1 + _c1 * (_xi2_ * _v8))^4)
+    C = fast_div(_v4, _math_ipow(1 + _c1 * (_xi2_ * _v8), Val(4)))
     z = _math_min(_r1_8 * fast_div(fast_div(sigma, n), tau), 1)
     _v9 = z^2
     e_a = _math_max(pbe_a, n_a * _v1)
@@ -82,7 +82,7 @@ end
     _v2 = _r1_4 * sigma
     _xi2_ = (_v2 + _v2 - _r1_2 * sigma) * _math_rpow(n, Val(-8), Val(3))
     xi2 = _c2 * _xi2_
-    _C_ = fast_inv((1 + xi2)^4)
+    _C_ = fast_inv(_math_ipow(1 + xi2, Val(4)))
     z = _math_min(_r1_8 * fast_div(fast_div(sigma, n), tau), 1)
     _v3 = z^2
     C = c0 * _C_

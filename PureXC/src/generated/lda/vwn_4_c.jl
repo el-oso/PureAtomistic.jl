@@ -58,7 +58,7 @@ end
                 local _u5_up = _u5.up
                 local _u5_um = _u5.um
                 local _u5_zeta = _u5.zeta
-                return (_math_rpow(_u5_upf, Val(4), Val(3)) + _math_rpow(_u5_umf, Val(4), Val(3)), (_u5_up * _u5_um) * (1 + _u5_zeta^2), _u5_zeta^4)
+                return (_math_rpow(_u5_upf, Val(4), Val(3)) + _math_rpow(_u5_umf, Val(4), Val(3)), (_u5_up * _u5_um) * (1 + _u5_zeta^2), _math_ipow(_u5_zeta, Val(4)))
             end
         ), _z
     )

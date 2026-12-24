@@ -159,8 +159,9 @@ function power_text(e::Emitter, i::Int)::Text
         return call_text("_math_low_power", [x.s, concat(p), concat(q)])
     elseif isone(q)
         p == -1 && return call_text("fast_inv", [x.s])
-        p > 0 && return Text(concat(parens(x, 4), '^', p), 3)
-        return positive ? call_text("_math_rpow", [x.s, concat("Val(", p, ")"), "Val(1)"]) : call_text("fast_inv", [concat(parens(x, 4), '^', -p)])
+        w = abs(p) > 3 ? call_text("_math_ipow", [x.s, concat("Val(", abs(p), ")")]) : Text(concat(parens(x, 4), '^', abs(p)), 3)
+        p > 0 && return w
+        return positive ? call_text("_math_rpow", [x.s, concat("Val(", p, ")"), "Val(1)"]) : call_text("fast_inv", [w.s])
     elseif q == 2 && p == 1
         return call_text("fast_sqrt", [x.s])
     elseif q == 3 && p == 1
@@ -174,6 +175,7 @@ end
 # The Julia function for the function `f` of the format at the node x.
 function function_name(e::Emitter, f::Symbol, x::Int)::String
     f === :number && return "_math_number"
+    f === :expint_e2x && return "_math_expint_e2x"
     f in HINT_CALLS && return String(f)
     f === :asinh_ratio && return "_b88_h"
     e.low && return String(f)
@@ -181,7 +183,7 @@ function function_name(e::Emitter, f::Symbol, x::Int)::String
     f === :log && return s == 2 ? "fast_log" : "_math_log"
     f === :log1p && return s >= 1 ? "fast_log1p" : "_math_log1p"
     f === :tanh && return "_math_tanh"
-    f in (:exp, :expm1, :abs, :max, :min, :erf, :erfc) && return concat("_math_", f)
+    f in (:exp, :expm1, :abs, :max, :min, :erf, :erfc, :expint_e1x, :sin) && return concat("_math_", f)
     f in (:atan, :asinh) && return concat("fast_", f)
     f in (:airyai, :airyaiprime, :airybi, :airybiprime) && return fail(e.st, concat("the function `", f, "` has no implementation"))
     return String(f)
@@ -453,7 +455,7 @@ end
 
 # The functions of PureTaylor and the closed nodes whose evaluation has a loop or a branch on its data: a loop over
 # points that holds one does not vectorize.
-const LOOP_CALLS = (:erfcx, :expint_e1, :expint_e1x, :lambertw, :dilog, :besseli0, :besseli1, :besselk0, :besselk1)
+const LOOP_CALLS = (:erfcx, :expint_e1, :lambertw, :dilog, :besseli0, :besseli1, :besselk0, :besselk1)
 # A root with a start value: a fixed number of Newton steps, no loop.
 is_started(n::Node)::Bool = n.op === :root && length(n.args) == 5
 is_loop(n::Node)::Bool = (n.op === :root && !is_started(n)) || n.op === :integral || (n.op === :call && n.name in LOOP_CALLS)

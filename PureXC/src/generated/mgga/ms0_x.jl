@@ -54,7 +54,7 @@ end
     f = _math_through(
         @inline(
             function (_u2)
-                local f = fast_div((1 - _c2 * _u2^2)^3, 1 + _c3 * _u2^3 + _q3 * _u2^6)
+                local f = fast_div((1 - _c2 * _u2^2)^3, 1 + _c3 * _u2^3 + _q3 * _math_ipow(_u2, Val(6)))
                 return f
             end
         ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))

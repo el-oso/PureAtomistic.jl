@@ -30,7 +30,7 @@ end
                 local _u2_upf = _u2.upf
                 local _u2_umf = _u2.umf
                 local _g_ = _math_rpow(_u2_upf, Val(2), Val(3)) + _math_rpow(_u2_umf, Val(2), Val(3))
-                return (_g_^3, _g_^2, _g_^4)
+                return (_g_^3, _g_^2, _math_ipow(_g_, Val(4)))
             end
         ), _z
     )

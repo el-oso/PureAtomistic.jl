@@ -24,7 +24,7 @@ end
     n_a = _p.a.n
     n_b = _p.b.n
     w = fast_cbrt(n_a) + fast_cbrt(n_b)
-    _v2 = _math_through(@inline((_u1) -> a - b * _u1^3 + c * _u1^6), w)
+    _v2 = _math_through(@inline((_u1) -> a - b * _u1^3 + c * _math_ipow(_u1, Val(6))), w)
     return -fast_div(n_a * n_b, _v2)
 end
 
@@ -38,7 +38,7 @@ end
             function (_u1)
                 local _v2 = _c1 * fast_cbrt(_u1)
                 local w = _v2 + _v2
-                return fast_div(_u1^2, a - b * w^3 + c * w^6)
+                return fast_div(_u1^2, a - b * w^3 + c * _math_ipow(w, Val(6)))
             end
         ), n
     )

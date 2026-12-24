@@ -67,7 +67,7 @@ end
                 local D3 = (_q2 * _v9 + _c2 * _v10) * _math_exp(_q3 * _b0_)
                 local _g0m_ = _v6 * _math_expm1(_v7) + _c1 * (_b0_ * _math_poly(_v5, (g01, g02, g03, g04)))
                 local D2 = (d22 + _q4 * _v10) * _math_exp(_q5 * _b0_)
-                return (_b0_, _math_rpow(_u4, Val(-1), Val(6)), _math_rpow(_u4, Val(-2), Val(1)), _g0_, _math_rpow(_u4, Val(-8), Val(3)), _v8, _v9, D3, _g0m_, D2, _v10, _math_rpow(_u4, Val(-4), Val(3)), (1 + _q6 * _v8)^4)
+                return (_b0_, _math_rpow(_u4, Val(-1), Val(6)), _math_rpow(_u4, Val(-2), Val(1)), _g0_, _math_rpow(_u4, Val(-8), Val(3)), _v8, _v9, D3, _g0m_, D2, _v10, _math_rpow(_u4, Val(-4), Val(3)), _math_ipow(1 + _q6 * _v8, Val(4)))
             end
         ), _n
     )
@@ -180,7 +180,7 @@ end
                 local drop_up = _c8 * _drop_up_
                 local _C4_ = (D2 - _c9 * ((drop_up + drop_up) * _v11)) * _u2
                 local _a3_ = _v7 * _C3_
-                return (_Q_, a1, _v3 * _C2_, _v7 * _C4_, _math_rpow(_u2, Val(-4), Val(3)), _a3_, _v7 * _C2_, _v3, _v7, (1 + _q6 * _v8)^4)
+                return (_Q_, a1, _v3 * _C2_, _v7 * _C4_, _math_rpow(_u2, Val(-4), Val(3)), _a3_, _v7 * _C2_, _v3, _v7, _math_ipow(1 + _q6 * _v8, Val(4)))
             end
         ), _n
     )

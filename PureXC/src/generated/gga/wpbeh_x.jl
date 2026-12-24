@@ -32,9 +32,9 @@ end
                 local _v2 = _c1 * fast_sqrt(_u1)
                 local _v3 = _math_min(_v2, 15)
                 local S_s = _math_max(_math_select(_math_lt(_v2, 1), _v2, _math_select(_math_lt(15, _v2), s_max, _v3 - fast_log1p(_math_exp(-s_max + _v3)))), s_min)
-                local _v4 = S_s^4
+                local _v4 = _math_ipow(S_s, Val(4))
                 local _v5 = S_s^2
-                local hr_s = fast_div(H1 + H2 * _v5, 1 + H3 * _v4 + H4 * S_s^5 + H5 * S_s^6)
+                local hr_s = fast_div(H1 + H2 * _v5, 1 + H3 * _v4 + H4 * _math_ipow(S_s, Val(5)) + H5 * _math_ipow(S_s, Val(6)))
                 local sH_s = _v4 * hr_s
                 return (
                     sH_s, _v5 * (F2 + F1 * (_v5 * hr_s)), _v5 * _math_branch(
@@ -61,7 +61,7 @@ end
     _core2_s_ = _math_through(
         @inline(
             function (_u11)
-                local _core2_s_ = fast_log(fast_div(_u11, hD + _u11)) + expint_e1x(_c25 * _u11)
+                local _core2_s_ = fast_log(fast_div(_u11, hD + _u11)) + _math_expint_e1x(_c25 * _u11)
                 return _core2_s_
             end
         ), et2_s
@@ -70,86 +70,77 @@ end
     nm_s = _math_min(nu_s, 14)
     _v12 = nm_s^2
     et1_s = sH_s + b1 * _v12
-    _v33 = _math_through(
+    _v34 = _math_through(
         @inline(
             function (_u13)
                 local za_s = _c25 * _u13
-                local lg_s = _math_branch(
-                    _math_lt(za_s, _r1_2), @inline(
-                        function ()
-                            local _v14 = -_c27 - fast_log(hD + _u13) - _math_expm1(za_s) * fast_log(za_s) + _math_exp(za_s) * (-gE + _c25 * (_u13 * _math_poly(za_s, (1, _rm1_4, _r1_18, _rm1_96, _r1_600, _rm1_4320, _r1_35280, _rm1_322560, _r1_3265920, _rm1_36288000, _r1_439084800, _c29, _c30, _c31, _c32, _c33, _c34))))
-                            return _v14
-                        end
-                    ), @inline(
-                        function ()
-                            local _v15 = _math_max(za_s, _r1_2)
-                            return fast_log(c * fast_div(_v15, hD + c * _v15)) + expint_e1x(_v15)
-                        end
-                    ), zero(_u13)
-                )
-                local _v16 = fast_sqrt(_u13)
-                local _v17 = fast_inv(_r63_2 + za_s - fast_div(_r525_2, _r67_2 + za_s - fast_div(296, _r71_2 + za_s)))
-                local _v18 = _r51_2 + za_s - fast_div(174, _r55_2 + za_s - fast_div(_r403_2, _r59_2 + za_s - 231 * _v17))
-                local _v19 = fast_div(_rm207_2, _r43_2 + za_s - fast_div(125, _r47_2 + za_s - fast_div(_r297_2, _v18)))
-                local _v20 = _r31_2 + za_s - fast_div(_r133_2, _r35_2 + za_s - fast_div(84, _r39_2 + za_s + _v19))
-                local _v21 = fast_div(-26, _r23_2 + za_s - fast_div(_r75_2, _r27_2 + za_s - fast_div(51, _v20)))
-                local _v22 = _r11_2 + za_s - fast_div(9, _r15_2 + za_s - fast_div(_r33_2, _r19_2 + za_s + _v21))
-                local _R7_s_ = fast_div(_u13, _r7_2 + za_s - fast_div(_r7_2, _v22))
-                local _v23 = fast_div(_R7_s_, _u13)
-                local R5_s = 1 - _c36 * _v23
-                local _v24 = fast_div(R5_s, _u13)
-                local R3_s = 1 - _c37 * _v24
-                local _v25 = fast_inv(32 + za_s - fast_div(270, 34 + za_s - fast_div(304, 36 + za_s)))
-                local _v26 = 26 + za_s - fast_div(180, 28 + za_s - fast_div(208, 30 + za_s - 238 * _v25))
-                local _v27 = fast_div(-108, 22 + za_s - fast_div(130, 24 + za_s - fast_div(154, _v26)))
-                local _v28 = 16 + za_s - fast_div(70, 18 + za_s - fast_div(88, 20 + za_s + _v27))
-                local _v29 = fast_div(-28, 12 + za_s - fast_div(40, 14 + za_s - fast_div(54, _v28)))
-                local _v30 = 6 + za_s - fast_div(10, 8 + za_s - fast_div(18, 10 + za_s + _v29))
-                local _R8_s_ = fast_div(_u13, 4 + za_s - fast_div(4, _v30))
-                local _v31 = fast_div(_R8_s_, _u13)
-                local R6_s = 1 - 3 * _v31
-                local _v32 = fast_div(R6_s, _u13)
-                local R4_s = 1 - _c38 * _v32
-                return (lg_s, fast_sqrt(hD + _u13), _v16, fast_div(R3_s, _u13), fast_div(R4_s, _u13), _v24, _v32, _v23, _v31, _R7_s_, _R8_s_, erfcx(_c19 * _v16), expint_e1x(za_s))
+                local _v14 = hD + _u13
+                local _v15 = -_c27 - fast_log(_v14) - _math_expm1(za_s) * fast_log(za_s) + _math_exp(za_s) * (-gE + _c25 * (_u13 * _math_poly(za_s, (1, _rm1_4, _r1_18, _rm1_96, _r1_600, _rm1_4320, _r1_35280, _rm1_322560, _r1_3265920, _rm1_36288000, _r1_439084800, _c29, _c30, _c31, _c32, _c33, _c34))))
+                local _v16 = _math_max(za_s, _r1_2)
+                local lg_s = _math_select(_math_lt(za_s, _r1_2), _v15, fast_log(c * fast_div(_v16, hD + c * _v16)) + _math_expint_e1x(_v16))
+                local _v17 = fast_sqrt(_u13)
+                local _v18 = fast_inv(_r63_2 + za_s - fast_div(_r525_2, _r67_2 + za_s - fast_div(296, _r71_2 + za_s)))
+                local _v19 = _r51_2 + za_s - fast_div(174, _r55_2 + za_s - fast_div(_r403_2, _r59_2 + za_s - 231 * _v18))
+                local _v20 = fast_div(_rm207_2, _r43_2 + za_s - fast_div(125, _r47_2 + za_s - fast_div(_r297_2, _v19)))
+                local _v21 = _r31_2 + za_s - fast_div(_r133_2, _r35_2 + za_s - fast_div(84, _r39_2 + za_s + _v20))
+                local _v22 = fast_div(-26, _r23_2 + za_s - fast_div(_r75_2, _r27_2 + za_s - fast_div(51, _v21)))
+                local _v23 = _r11_2 + za_s - fast_div(9, _r15_2 + za_s - fast_div(_r33_2, _r19_2 + za_s + _v22))
+                local _R7_s_ = fast_div(_u13, _r7_2 + za_s - fast_div(_r7_2, _v23))
+                local _v24 = fast_div(_R7_s_, _u13)
+                local R5_s = 1 - _c36 * _v24
+                local _v25 = fast_div(R5_s, _u13)
+                local R3_s = 1 - _c37 * _v25
+                local _v26 = fast_inv(32 + za_s - fast_div(270, 34 + za_s - fast_div(304, 36 + za_s)))
+                local _v27 = 26 + za_s - fast_div(180, 28 + za_s - fast_div(208, 30 + za_s - 238 * _v26))
+                local _v28 = fast_div(-108, 22 + za_s - fast_div(130, 24 + za_s - fast_div(154, _v27)))
+                local _v29 = 16 + za_s - fast_div(70, 18 + za_s - fast_div(88, 20 + za_s + _v28))
+                local _v30 = fast_div(-28, 12 + za_s - fast_div(40, 14 + za_s - fast_div(54, _v29)))
+                local _v31 = 6 + za_s - fast_div(10, 8 + za_s - fast_div(18, 10 + za_s + _v30))
+                local _R8_s_ = fast_div(_u13, 4 + za_s - fast_div(4, _v31))
+                local _v32 = fast_div(_R8_s_, _u13)
+                local R6_s = 1 - 3 * _v32
+                local _v33 = fast_div(R6_s, _u13)
+                local R4_s = 1 - _c38 * _v33
+                return (lg_s, fast_sqrt(_v14), _v17, fast_div(R3_s, _u13), fast_div(R4_s, _u13), _v25, _v33, _v24, _v32, _R7_s_, _R8_s_, erfcx(_c19 * _v17), _math_expint_e1x(za_s))
             end
         ), et1_s
     )
-    lg_s = _v33[1]
-    _v34 = _v33[2]
-    _v35 = _v33[3]
-    _v36 = _v33[4]
-    _v37 = _v33[5]
-    _v38 = _v33[6]
-    _v39 = _v33[7]
-    _v40 = _v33[8]
-    _v41 = _v33[9]
-    _R7_s_ = _v33[10]
-    return (_nu_s_, nu_s, sH_s, _v8, _v9, _v10, core2_s, nm_s, _v12, et1_s, _v33, lg_s, _v34, _v35, _v36, _v37, _v38, _v39, _v40, _v41, _R7_s_)
+    lg_s = _v34[1]
+    _v35 = _v34[2]
+    _v36 = _v34[3]
+    _v37 = _v34[4]
+    _v38 = _v34[5]
+    _v39 = _v34[6]
+    _v40 = _v34[7]
+    _v41 = _v34[8]
+    _v42 = _v34[9]
+    _R7_s_ = _v34[10]
+    return (_nu_s_, nu_s, sH_s, _v8, _v9, _v10, core2_s, nm_s, _v12, et1_s, _v34, lg_s, _v35, _v36, _v37, _v38, _v39, _v40, _v41, _v42, _R7_s_)
 end
-@inline function _wpbeh_x_channel_part2(_v33, nm_s, _v34, _c39, _c40, _c41, _c42, _c43, e6, _c45, _c46, _c25, et1_s, _v35, _c47, _v36, _c48, _v37, _c37, _v38, _c38, _v39, _c36, _v40, _v41, _v12, _c49, _c50, _r1_2, _c51, _c52, _c53, _c54, _c55, _c56, _c57, _c58, _c59, _c60, _c61, _c62, _R7_s_, _c63, lg_s)
-    _R8_s_ = _v33[11]
-    _v42 = _v33[12]
-    _v43 = _v33[13]
-    p_s = fast_div(nm_s, _v34)
+@inline function _wpbeh_x_channel_part2(_v34, nm_s, _v35, _c39, _c40, _c41, _c42, _c43, e6, _c45, _c46, _c25, et1_s, _v36, _c47, _v37, _c48, _v38, _c37, _v39, _c38, _v40, _c36, _v41, _v42, _v12, _c49, _c50, _r1_2, _c51, _c52, _c53, _c54, _c55, _c56, _c57, _c58, _c59, _c60, _c61, _c62, _R7_s_, _c63, lg_s)
+    _R8_s_ = _v34[11]
+    _v43 = _v34[12]
+    _v44 = _v34[13]
+    p_s = fast_div(nm_s, _v35)
     psum_s = _math_poly(p_s, (0, _c39, _c40, _c41, _c42, _c43, e6, _c45, _c46))
     za_s = _c25 * et1_s
-    g_s = fast_div(nm_s, _v35)
-    R1_s = 1 - _c47 * _v36
-    R2_s = 1 - _c48 * _v37
-    R3_s = 1 - _c37 * _v38
-    R4_s = 1 - _c38 * _v39
-    R5_s = 1 - _c36 * _v40
-    R6_s = 1 - 3 * _v41
-    _v44 = nm_s * _v42
-    _v45 = _v12 * _v43
-    _v46 = _v12 * (_c49 * g_s - _c50 * _v44)
-    _v47 = fast_div(_v12, et1_s)
-    _v48 = _v12 * (_r1_2 * _v47 - _c51 * _v45)
-    _v49 = _v12 * (_c52 * (_v47 * g_s) - _c25 * _v46)
-    _v50 = _v47^2
-    _v51 = _v12 * (_r1_2 * _v50 - _c25 * _v48)
-    _v52 = -_c53 * _v44 + _c54 * _v45 - _c55 * _v46 + _c56 * _v48 - _c57 * _v49 + _c58 * _v51 - _c59 * (_v12 * (_c60 * (_v50 * g_s) - _c25 * _v49)) + _c61 * (_v12 * (_v47^3 - _c25 * _v51))
-    lsum_s = _math_select(_math_lt(10, za_s), _m06_poly((0, _c39 * R1_s, _c40 * R2_s, _c41 * R3_s, _c42 * R4_s, _c43 * R5_s, e6 * R6_s, _c62 * _R7_s_, _c63 * _R8_s_), g_s), _v52)
+    g_s = fast_div(nm_s, _v36)
+    R1_s = 1 - _c47 * _v37
+    R2_s = 1 - _c48 * _v38
+    R3_s = 1 - _c37 * _v39
+    R4_s = 1 - _c38 * _v40
+    R5_s = 1 - _c36 * _v41
+    R6_s = 1 - 3 * _v42
+    _v45 = nm_s * _v43
+    _v46 = _v12 * _v44
+    _v47 = _v12 * (_c49 * g_s - _c50 * _v45)
+    _v48 = fast_div(_v12, et1_s)
+    _v49 = _v12 * (_r1_2 * _v48 - _c51 * _v46)
+    _v50 = _v12 * (_c52 * (_v48 * g_s) - _c25 * _v47)
+    _v51 = _v48^2
+    _v52 = _v12 * (_r1_2 * _v51 - _c25 * _v49)
+    _v53 = -_c53 * _v45 + _c54 * _v46 - _c55 * _v47 + _c56 * _v49 - _c57 * _v50 + _c58 * _v52 - _c59 * (_v12 * (_c60 * (_v51 * g_s) - _c25 * _v50)) + _c61 * (_v12 * (_v48^3 - _c25 * _v52))
+    lsum_s = _math_select(_math_lt(10, za_s), _m06_poly((0, _c39 * R1_s, _c40 * R2_s, _c41 * R3_s, _c42 * R4_s, _c43 * R5_s, e6 * R6_s, _c62 * _R7_s_, _c63 * _R8_s_), g_s), _v53)
     core1_s = _r1_2 * lg_s + psum_s - lsum_s
     return core1_s
 end
@@ -157,15 +148,15 @@ end
     _core_s_ = _math_select(_math_lt(14, nu_s), core2_s, core1_s)
     core_s = hA * _core_s_
     lam_s = hD + sH_s
-    _v53 = lam_s + _q3 * _v10
-    rl_s = fast_sqrt(_v53)
-    _v54 = rl_s * (rl_s + nu_s)
-    w_s = fast_inv(_v54)
+    _v54 = lam_s + _q3 * _v10
+    rl_s = fast_sqrt(_v54)
+    _v55 = rl_s * (rl_s + nu_s)
+    w_s = fast_inv(_v55)
     _CF_s_ = 1 + _v8
     _chi_s_ = fast_div(_nu_s_, rl_s)
     chi_s = _q1 * _chi_s_
     EG_s = -_c65 + _v9
-    gauss_s = -_c66 * w_s - _c67 * ((_CF_s_ * fast_inv(_v54^2)) * (2 + chi_s)) + _r1_8 * ((EG_s * fast_inv(_v54^3)) * (8 + _q4 * _chi_s_ + _q5 * fast_div(_v10, _v53)))
+    gauss_s = -_c66 * w_s - _c67 * ((_CF_s_ * fast_inv(_v55^2)) * (2 + chi_s)) + _r1_8 * ((EG_s * fast_inv(_v55^3)) * (8 + _q4 * _chi_s_ + _q5 * fast_div(_v10, _v54)))
     return (core_s, gauss_s)
 end
 @inline function _math_channel(_f::MathGGA{:wpbeh_x}, _s::MathChannel)
@@ -174,8 +165,8 @@ end
     (; _q1, _q2, _q3, _q4, _q5) = _f.params
     n_s = _s.n
     sigma_s = _s.sigma
-    (_nu_s_, nu_s, sH_s, _v8, _v9, _v10, core2_s, nm_s, _v12, et1_s, _v33, lg_s, _v34, _v35, _v36, _v37, _v38, _v39, _v40, _v41, _R7_s_) = _wpbeh_x_channel_part1(n_s, _q1, sigma_s, F2, F1, s_small, _c20, _c21, hD, _c13, _c14, _c15, _c16, _c17, _c18, _c19, _c22, _c23, G2, _c1, s_max, s_min, H1, H2, H3, H4, H5, _q2, _c25, _r1_2, b1, _c27, gE, _rm1_4, _r1_18, _rm1_96, _r1_600, _rm1_4320, _r1_35280, _rm1_322560, _r1_3265920, _rm1_36288000, _r1_439084800, _c29, _c30, _c31, _c32, _c33, _c34, c, _r63_2, _r525_2, _r67_2, _r71_2, _r51_2, _r55_2, _r403_2, _r59_2, _rm207_2, _r43_2, _r47_2, _r297_2, _r31_2, _r133_2, _r35_2, _r39_2, _r23_2, _r75_2, _r27_2, _r11_2, _r15_2, _r33_2, _r19_2, _r7_2, _c36, _c37, _c38)
-    core1_s = _wpbeh_x_channel_part2(_v33, nm_s, _v34, _c39, _c40, _c41, _c42, _c43, e6, _c45, _c46, _c25, et1_s, _v35, _c47, _v36, _c48, _v37, _c37, _v38, _c38, _v39, _c36, _v40, _v41, _v12, _c49, _c50, _r1_2, _c51, _c52, _c53, _c54, _c55, _c56, _c57, _c58, _c59, _c60, _c61, _c62, _R7_s_, _c63, lg_s)
+    (_nu_s_, nu_s, sH_s, _v8, _v9, _v10, core2_s, nm_s, _v12, et1_s, _v34, lg_s, _v35, _v36, _v37, _v38, _v39, _v40, _v41, _v42, _R7_s_) = _wpbeh_x_channel_part1(n_s, _q1, sigma_s, F2, F1, s_small, _c20, _c21, hD, _c13, _c14, _c15, _c16, _c17, _c18, _c19, _c22, _c23, G2, _c1, s_max, s_min, H1, H2, H3, H4, H5, _q2, _c25, _r1_2, b1, _c27, gE, _rm1_4, _r1_18, _rm1_96, _r1_600, _rm1_4320, _r1_35280, _rm1_322560, _r1_3265920, _rm1_36288000, _r1_439084800, _c29, _c30, _c31, _c32, _c33, _c34, c, _r63_2, _r525_2, _r67_2, _r71_2, _r51_2, _r55_2, _r403_2, _r59_2, _rm207_2, _r43_2, _r47_2, _r297_2, _r31_2, _r133_2, _r35_2, _r39_2, _r23_2, _r75_2, _r27_2, _r11_2, _r15_2, _r33_2, _r19_2, _r7_2, _c36, _c37, _c38)
+    core1_s = _wpbeh_x_channel_part2(_v34, nm_s, _v35, _c39, _c40, _c41, _c42, _c43, e6, _c45, _c46, _c25, et1_s, _v36, _c47, _v37, _c48, _v38, _c37, _v39, _c38, _v40, _c36, _v41, _v42, _v12, _c49, _c50, _r1_2, _c51, _c52, _c53, _c54, _c55, _c56, _c57, _c58, _c59, _c60, _c61, _c62, _R7_s_, _c63, lg_s)
     (core_s, gauss_s) = _wpbeh_x_channel_part3(nu_s, core2_s, core1_s, hA, hD, sH_s, _q3, _v10, _v8, _nu_s_, _q1, _c65, _v9, _c66, _c67, _r1_8, _q4, _q5)
     return (; energy = _c68 * (_math_rpow(n_s, Val(4), Val(3)) * (core_s + gauss_s)))
 end

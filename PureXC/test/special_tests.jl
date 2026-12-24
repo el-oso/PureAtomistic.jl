@@ -1,0 +1,64 @@
+# exp(x)·E₁(x) and exp(x)·E₂(x) without a loop (`_math_expint_e1x`, `_math_expint_e2x`) against 256 bits over the whole
+# range of the argument, with the series of orders 1 to 4.
+
+@testitem "scaled exponential integral without a loop against 256 bits" tags = [:generated] begin
+    using PureTaylor: variable
+    P = PureXC
+    # m·2^e from the smallest to the largest numbers, steps of 1/64 through the three ranges, and their ends.
+    xs = vcat(
+        [m * 2.0^e for e in -1020:7:1015 for m in (1.0, 1.3, 1.7)], collect((1 / 64):(1 / 64):12),
+        [nextfloat(0.0), prevfloat(1.0), prevfloat(6.0), floatmax()],
+    )
+    # G_n by the continued fraction DLMF 8.19.17 from 2 on, and below by the upward recurrence, which 256 bits hold there.
+    function exact(n, x)
+        x < 2 && return foldl((g, m) -> (1 - x * g) / m, 1:(n - 1); init = P.PureTaylor.expint_e1x(x))
+        return inv(foldl((f, k) -> x + (n + k - 1) / (1 + k / f), 400:-1:1; init = x))
+    end
+    references = setprecision(() -> [ntuple(n -> exact(n, big(x)), 6) for x in xs], BigFloat, 256)
+    # Every G_n that an order forms, relative to its exact value.
+    for K in 0:5
+        errors = [maximum(abs((P._math_e1x_all(x, Val(K))[i] - g[i]) / g[i]) for i in 1:(K + 1)) for (x, g) in zip(xs, references)]
+        @test maximum(errors) <= 6 * eps()
+    end
+    @test maximum(abs((P._math_e1x_all(x, Val(1))[1] - g[1]) / g[1]) for (x, g) in zip(xs, references)) <= 2.5 * eps()
+    @test P._math_e1x_all(0.0, Val(1))[1] == Inf && iszero(P._math_e1x_all(Inf, Val(1))[1]) && isnan(P._math_e1x_all(-1.0, Val(1))[1])
+    @test P._math_expint_e1x(big(0.3)) == P.PureTaylor.expint_e1x(big(0.3))
+    for x in (0.01, 0.9, 1.0, 3.7, 6.0, 40.0, 1.0e6), f in (P._math_expint_e1x, P._math_expint_e2x)
+        a = f(variable(Val(1), Val(4), Val(1), x)).c
+        b = setprecision(() -> f(variable(Val(1), Val(4), Val(1), big(x))).c, BigFloat, 256)
+        # A power of 1/x multiplies each coefficient, and below 6 those of the second are differences of two of the first.
+        @test all(k -> abs(a[k] - b[k]) <= 40 * eps() * abs(b[k]), 1:5)
+    end
+end
+
+@testitem "scaled exponential integral without a loop is type stable and unboxed" tags = [:generated] begin
+    using StrictModeTest
+    using PureTaylor: variable
+    P = PureXC
+    sigs = Any[]
+    for K in 0:4
+        V = typeof(variable(Val(1), Val(K), Val(1), 1.0))
+        push!(sigs, (P._math_e1x_all, (Float64, Val{K + 1})), (P._math_expint_e1x, (V,)), (P._math_expint_e2x, (V,)))
+        push!(sigs, (P._e1x_differences, (Float64, NTuple{K + 2, Float64})))
+    end
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+@testitem "sine without a branch" tags = [:generated] begin
+    using StrictModeTest
+    using PureTaylor: variable
+    P = PureXC
+    # Up to 2^50, with the multiples of π/2 and their neighbors.
+    xs = vcat(collect(-20:(1 / 16):20), [m * 2.0^e for e in 5:49 for m in (1.0, 1.3, 1.7)], [n * π / 2 for n in 1:40], [0.0, 1.0e-300])
+    @test maximum(abs(big(P._math_sincos(x)[1]) - sin(big(x))) for x in xs) <= 2 * eps()
+    @test maximum(abs(big(P._math_sincos(x)[2]) - cos(big(x))) for x in xs) <= 2 * eps()
+    @test P._math_sin(big(0.3)) == sin(big(0.3)) && isnan(P._math_sincos(NaN)[1])
+    V = typeof(variable(Val(1), Val(4), Val(1), 1.0))
+    for x in (-7.0, 0.4, 1.0, 2.5, 100.0)
+        a, b = P._math_sin(variable(Val(1), Val(4), Val(1), x)).c, sin(variable(Val(1), Val(4), Val(1), big(x))).c
+        @test all(k -> abs(a[k] - b[k]) <= 2 * eps(), 1:5)
+    end
+    fs = test_signatures(Any[(P._math_sincos, (Float64,)), (P._math_sin, (V,))]; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 4 && iszero(StrictModeTest.StrictMode.nfailures(fs))
+end

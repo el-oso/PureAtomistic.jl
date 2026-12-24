@@ -35,7 +35,7 @@ end
                 local _v2 = _c1 * fast_sqrt(_u1)
                 local _y_ = fast_div(_u1, kappa + _q1 * _u1)
                 local _v3 = -_math_expm1(100 * _math_log1p(fast_div(_q2, kappa + _q3 * _math_max(_v2, _r1_100)^2)))
-                local rest = _math_select(_math_lt(_v2, _r1_100), 1 - _q4 * _y_^100, _v3)
+                local rest = _math_select(_math_lt(_v2, _r1_100), 1 - _q4 * _math_ipow(_y_, Val(100)), _v3)
                 return _u1 * rest
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

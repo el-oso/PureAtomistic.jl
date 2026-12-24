@@ -40,7 +40,7 @@ end
                 local _v2 = _q2 * _bF_ - _q3 * _u1 + _q4 * _math_rpow(_u1, Val(5), Val(3)) - _q5 * _math_rpow(_u1, Val(7), Val(3)) + _q6 * _u1^3
                 local _v3 = _math_max(bF, _r1_20)
                 local _v4 = _v3^2
-                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)) + _q8 * _math_rpow(_u1, Val(13), Val(3)) - _q9 * _u1^5, fast_div(fast_sqrt(1 + _v4), _v3) - fast_div(fast_asinh(_v3), _v4))
+                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)) + _q8 * _math_rpow(_u1, Val(13), Val(3)) - _q9 * _math_ipow(_u1, Val(5)), fast_div(fast_sqrt(1 + _v4), _v3) - fast_div(fast_asinh(_v3), _v4))
                 return B^2
             end
         ), n
@@ -63,7 +63,7 @@ end
                 local _v2 = _q2 * _bF_ - _q3 * _u1 + _q4 * _math_rpow(_u1, Val(5), Val(3)) - _q5 * _math_rpow(_u1, Val(7), Val(3)) + _q6 * _u1^3
                 local _v3 = _math_max(bF, _r1_20)
                 local _v4 = _v3^2
-                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)) + _q8 * _math_rpow(_u1, Val(13), Val(3)) - _q9 * _u1^5, fast_div(fast_sqrt(1 + _v4), _v3) - fast_div(fast_asinh(_v3), _v4))
+                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)) + _q8 * _math_rpow(_u1, Val(13), Val(3)) - _q9 * _math_ipow(_u1, Val(5)), fast_div(fast_sqrt(1 + _v4), _v3) - fast_div(fast_asinh(_v3), _v4))
                 return B^2
             end
         ), n

@@ -31,7 +31,7 @@ end
     _ta_ = _math_through(
         @inline(
             function (_u1)
-                local _ta_ = fast_div((1 - _c1 * _u1^2)^3, 1 + _c2 * _u1^3 + _c3 * _u1^6)
+                local _ta_ = fast_div((1 - _c1 * _u1^2)^3, 1 + _c2 * _u1^3 + _c3 * _math_ipow(_u1, Val(6)))
                 return _ta_
             end
         ), (_tau_s - _r1_8 * fast_div(_sigma_s, _n_s)) * _math_rpow(_n_s, Val(-5), Val(3))

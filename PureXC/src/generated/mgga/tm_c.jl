@@ -51,7 +51,7 @@ end
     _v4 = _v3[1]
     _v5 = _v3[2]
     _xi2_ = (n_b^2 * sigma_a - 2 * ((n_a * n_b) * sigma_ab) + n_a^2 * sigma_b) * _math_rpow(n, Val(-14), Val(3))
-    C0 = fast_div(_v4, (1 + _c1 * (_xi2_ * _v5))^4)
+    C0 = fast_div(_v4, _math_ipow(1 + _c1 * (_xi2_ * _v5), Val(4)))
     zw = _math_min(_r1_8 * fast_div(fast_div(sigma, n), tau), 1)
     _v6 = zw^2
     epar = fast_div(_math_max(pbe_c_a, n_a * _v1) + _math_max(pbe_c_b, n_b * _v1), n)
@@ -73,7 +73,7 @@ end
     _v3 = _r1_16 * _v2
     _xi2_ = (_v3 - _r1_8 * _v2 + _v3) * _math_rpow(n, Val(-14), Val(3))
     xi2 = _c2 * _xi2_
-    _C0_ = fast_inv((1 + xi2)^4)
+    _C0_ = fast_inv(_math_ipow(1 + xi2, Val(4)))
     zw = _math_min(_r1_8 * fast_div(fast_div(sigma, n), tau), 1)
     _v4 = zw^2
     C0 = _q1 * _C0_

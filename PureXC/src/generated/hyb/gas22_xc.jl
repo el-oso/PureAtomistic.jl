@@ -53,8 +53,8 @@ end
     w_s = fast_div(_v8 - tau_s, _v8 + tau_s)
     Fx_s = att_s * (cx00 + _q2 * _ux_s_ + cx10 * w_s)
     _uc_s_ = fast_div(_v7, 1 + gs * _v7)
-    _v9 = _uc_s_^6
-    Fc_s = _q3 * _uc_s_ + cs10 * w_s + cs20 * w_s^2 + _q4 * _v9 + _q5 * (w_s^4 * _v9)
+    _v9 = _math_ipow(_uc_s_, Val(6))
+    Fc_s = _q3 * _uc_s_ + cs10 * w_s + cs20 * w_s^2 + _q4 * _v9 + _q5 * (_math_ipow(w_s, Val(4)) * _v9)
     ess_s = _component_channel_of(_s, _v6) * Fc_s
     return (; energy = _c2 * (_v3 * Fx_s), ess = ess_s, _same_lda_c_pw_mod = _v6)
 end
@@ -79,7 +79,7 @@ end
     tr = _r1_2 * _tr_
     wo = fast_div(-1 + tr, 1 + tr)
     _v1 = wo^2
-    _v2 = wo^6
+    _v2 = _math_ipow(wo, Val(6))
     _xo_ = fast_cbrt(sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3)))
     Fo = co00 + co20 * _v1 + co60 * _v2 + _c3 * ((co6x * _v2 + co2x * _v1) * _xo_)
     return ess_a + ess_b + eos * Fo
@@ -101,7 +101,7 @@ end
     tr = _r1_2 * _tr_
     wo = fast_div(-1 + tr, 1 + tr)
     _v2 = wo^2
-    _v3 = wo^6
+    _v3 = _math_ipow(wo, Val(6))
     _v4 = _c5 * (sigma * _math_rpow(n, Val(-8), Val(3)))
     _xo_ = fast_cbrt(_v4 + _v4)
     Fo = co00 + co20 * _v2 + co60 * _v3 + _c3 * ((co6x * _v3 + co2x * _v2) * _xo_)
