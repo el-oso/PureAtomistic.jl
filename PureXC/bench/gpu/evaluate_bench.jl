@@ -27,7 +27,7 @@ module EvaluateBench
 
     # The largest, and the 99.9 % quantile, of |a - b| in eps of b, an entry below floatmin counted in eps of floatmin.
     function deviation(a, b, ::Type{T}) where {T}
-        d = sort!([isequal(x, y) ? 0.0 : Float64(abs(Float64(x) - Float64(y)) / eps(max(abs(T(y)), floatmin(T)))) for (x, y) in zip(a, b)])
+        d = sort!([isequal(x, y) ? 0.0 : Float64(abs(Float64(x) - Float64(y)) / eps(max(abs(T(y)), floatmin(T)))) for (x, y) in zip(vec(a), vec(b))])
         return (; max = last(d), q999 = d[ceil(Int, 0.999 * length(d))], differing = count(!iszero, d) / length(d))
     end
 
