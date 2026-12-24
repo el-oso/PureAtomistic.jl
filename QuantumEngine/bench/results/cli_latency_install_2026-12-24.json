@@ -1,0 +1,1 @@
+{"julia": "1.13.5", "cpu": "AMD Ryzen 9 5900X 12-Core Processor", "cpu_threads": 24, "commit": "926625603b942d770b84d80169b3d7910807bd28", "samples": 1, "load_before": [1.53, 1.05, 1.39], "load_after": [5.54, 2.43, 1.81], "result": {"compile_s": 227.206653434, "image_bytes": 478557896, "peak_bytes": 8934629376}}
