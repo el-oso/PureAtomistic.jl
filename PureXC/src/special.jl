@@ -73,6 +73,35 @@ end
 @inline _math_expint_e1x(x::Real) = PureTaylor.expint_e1x(x)
 @inline _math_expint_e2x(x::Real) = 1 - x * PureTaylor.expint_e1x(x)
 
+# exp(x)·E₄(x) and exp(x)·E_{7/2}(x) for x ≥ 1: x times each is a Chebyshev series in (x − 4)/(x + 3). It holds from 1/2 on,
+# so that x = 1 is no end of its range, where the derivatives of a series lose the most digits. For 0 ≤ x ≤ 1:
+# exp(x)·(E₁(x) + log x) and √π·exp(x)·erf(√x)/√x, two entire functions. With the recurrence of the G_n they give every
+# G_n of whole and half order: downward from the first two for x ≥ 1, where no step amplifies an error, and upward below 1.
+# In other number types they hold for every x > 0, from E₁, erf and erfcx.
+_math_expint_regular(x::Real) = PureTaylor.expint_e1x(x) + exp(x) * log(x)
+_math_expint_entire(x::Real) = (s = sqrt(x); sqrt(convert(typeof(value(x)), π)) * exp(x) * PureTaylor.erf(s) / s)
+_scaled_expint_half(x) = foldl((g, m) -> (1 - x * g) * 2 / m, (1, 3, 5); init = sqrt(convert(typeof(value(x)), π) / x) * PureTaylor.erfcx(sqrt(x)))
+_e4x_argument(τ) = (4 + 3 * τ) / (1 - τ)
+const _E4X = _e1x_table(τ -> _x_scaled_expint(4, _e4x_argument(τ)), 32)
+const _E72X = _e1x_table(τ -> _e4x_argument(τ) * _scaled_expint_half(_e4x_argument(τ)), 32)
+const _E1X_C = _e1x_table(τ -> _math_expint_entire((τ + 1) / 2), 16)
+@inline _math_expint_e4x(a::Taylor{N, K, M, Float64}) where {N, K, M} = _e1x_outer(a, _E4X)
+@inline _math_expint_e72x(a::Taylor{N, K, M, Float64}) where {N, K, M} = _e1x_outer(a, _E72X)
+@inline _math_expint_regular(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(2 * a - 1, _E1X_B)
+@inline _math_expint_entire(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(2 * a - 1, _E1X_C)
+@inline _e1x_outer(a, c) = fast_div(_math_chebyshev_sum(1 - fast_div(7, a + 3), c), a)
+_math_expint_e4x(x::Real) = foldl((g, m) -> (1 - x * g) / m, 1:3; init = PureTaylor.expint_e1x(x))
+_math_expint_e72x(x::Real) = _scaled_expint_half(x)
+
+# --- erfcx ---------------------------------------------------------------------------------------------------------
+
+# exp(x²)·erfc(x) for x ≥ 0, by the series of `_erfc_positive`.
+@inline function _math_erfcx(a::Taylor{N, K, M, Float64}) where {N, K, M}
+    t = fast_div(2, 2 + a)
+    return t * _math_exp(_math_chebyshev_sum(2 * t - 1, _ERFC_64))
+end
+@inline _math_erfcx(x::Real) = PureTaylor.erfcx(x)
+
 # --- sin -----------------------------------------------------------------------------------------------------------
 
 # (sin(x), cos(x)) of a Float64 with an absolute error of 2 eps for |x| ≤ 2^50: x = k·π/2 + r with |r| ≤ π/4 up to

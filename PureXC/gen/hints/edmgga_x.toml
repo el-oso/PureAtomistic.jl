@@ -1,0 +1,4 @@
+[spin]
+yq_s = "a * Q_s"
+wq_s = "abs(yq_s) + sqrt(1 + yq_s^2)"
+X_s = "ifelse(yq_s < 0, 1 / wq_s, wq_s)"

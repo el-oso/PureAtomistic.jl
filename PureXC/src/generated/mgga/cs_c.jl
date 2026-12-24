@@ -33,7 +33,7 @@ end
     tau_a = _p.a.tau
     tau_b = _p.b.tau
     v = fast_invcbrt(n)
-    kin = n_a * tau_a + n_b * tau_b - _r1_8 * (n * fast_div(sigma, n)) + _r1_8 * (n_b * lapl_a + n_a * lapl_b)
+    kin = n_a * tau_a + n_b * tau_b - _r1_8 * sigma + _r1_8 * (n_b * lapl_a + n_a * lapl_b)
     _v1 = fast_div(_up * _um, 1 + d * v) * (1 + _q1 * ((_math_exp(_q2 * v) * kin) * _math_rpow(n, Val(-8), Val(3))))
     return _q3 * (n * _v1)
 end
@@ -59,7 +59,7 @@ end
     _v5 = _v2[3]
     _v6 = _r1_4 * (n * tau)
     _v7 = _r1_4 * (n * lapl)
-    kin = _v6 + _v6 - _r1_8 * (n * fast_div(sigma, n)) + _r1_8 * (_v7 + _v7)
+    kin = _v6 + _v6 - _r1_8 * sigma + _r1_8 * (_v7 + _v7)
     return _q3 * (n * (_v3 * (1 + _q1 * ((_v4 * kin) * _v5))))
 end
 

@@ -155,7 +155,7 @@ loop and without a branch: three ranges with a Chebyshev series each, and the re
 ## Hints
 
 `gen/hints/<name>.toml` changes the form of a formula, never its value. Tables `[constants]`, `[spin]`, `[define]` and
-`[result]` replace or add entries. In the frame `lda_x` a hint may give `energy_per_volume`, n·ε(n), in place of
+`[result]` replace or add entries. The energy of a hint, `energy_per_volume` or `energy_per_particle`, takes the place of the file's under either key. In the frame `lda_x` a hint may give `energy_per_volume`, n·ε(n), in place of
 `energy_per_particle`: a constant part of n·ε(n) then has no second derivative, not one made of rounding errors. `[limit.<entry>]` gives an expansion:
 
 ```toml

@@ -559,6 +559,10 @@ end
 @inline _component_energy(c::AbstractLDA, p::MathPoint) = _energy_density(c, _math_pair(p.a.n, p.b.n))
 @inline _component_energy(c::AbstractGGA, p::_MathRestricted) = _energy_density(c, p.n, p.sigma)
 @inline _component_energy(c::AbstractGGA, p::MathPoint) = _energy_density(c, _math_pair(p.a.n, p.b.n), _math_sigmas(p))
+# LYP without the scaling of exp(−c·n^(−1/3)) below the smallest numbers (`_lyp_exponential`): in Float64 its term is
+# there below 1e-250 of the rest of the energy.
+@inline _component_energy(c::LYPCorrelation, p::_MathRestricted) = _lyp_restricted(c, p.n, p.sigma, Val(false))
+@inline _component_energy(c::LYPCorrelation, p::MathPoint) = _lyp_polarized(c, _math_pair(p.a.n, p.b.n), _math_sigmas(p), Val(true), false, Val(false))[1]
 @inline _component_energy(c::AbstractMGGA, p::_MathRestricted) = _energy_density(c, p.n, p.sigma, p.tau)
 @inline _component_energy(c::AbstractMGGA, p::MathPoint) = _energy_density(c, _math_pair(p.a.n, p.b.n), _math_sigmas(p), _math_pair(p.a.tau, p.b.tau))
 # A generated functional is evaluated at the point itself. The methods name each type and both kinds of
@@ -1071,6 +1075,19 @@ end
     b1, b2 = _math_chebyshev_tail(2 * t, Base.tail(c))
     return muladd(t, b1, c[1] - b2)
 end
+# The same at a series t, a function of one variable: the scheme runs on the coefficients in y = 2t about the value of y, where a
+# term costs one product per order, and the result is composed into the variables of t once.
+@inline function _math_chebyshev_sum(t::Taylor{N, K, M, T}, c::NTuple{L, T}) where {N, K, M, T <: Union{Float32, Float64}, L}
+    y = 2 * t
+    b1, b2 = _math_chebyshev_series(value(y), Base.tail(c), Val(K + 1))
+    s = ntuple(@inline(i -> isone(i) ? muladd(value(t), b1[1], c[1] - b2[1]) : muladd(value(t), b1[i], b1[i - 1] / 2 - b2[i])), Val(K + 1))
+    return compose(y, s, one(T))
+end
+@inline _math_chebyshev_series(y::T, c::Tuple{}, ::Val{D}) where {T, D} = (ntuple(@inline(i -> zero(T)), Val(D)), ntuple(@inline(i -> zero(T)), Val(D)))
+@inline function _math_chebyshev_series(y::T, c::Tuple, d::Val{D}) where {T, D}
+    b1, b2 = _math_chebyshev_series(y, Base.tail(c), d)
+    return (ntuple(@inline(i -> isone(i) ? muladd(y, b1[1], c[1] - b2[1]) : muladd(y, b1[i], b1[i - 1] - b2[i])), d), b1)
+end
 
 # The coefficients c_0/2, c_1, …, c_{N−1} of a function g on [−1, 1] from its values at the N zeros of T_N, in the
 # precision of BigFloat.
@@ -1153,6 +1170,8 @@ end
 @inline _math_root_part(v, ::Val{6}) = fast_sqrt(fast_cbrt(v))
 @inline _math_root_part(v, ::Val{8}) = fast_sqrt(fast_sqrt(fast_sqrt(v)))
 @inline _math_root_part(v, ::Val{12}) = fast_sqrt(fast_sqrt(fast_cbrt(v)))
+@inline _math_root_part(v, ::Val{16}) = fast_sqrt(_math_root_part(v, Val(8)))
+@inline _math_root_part(v, ::Val{32}) = fast_sqrt(_math_root_part(v, Val(16)))
 @inline _math_root_part(v, ::Val{Q}) where {Q} = _math_exp(fast_log(v) / Q)
 # v^P, P ≥ 1, by squarings: Base's integer power is an out-of-line call that keeps a loop over points from
 # vectorizing (as `_pow8`).

@@ -1,0 +1,2 @@
+[result]
+energy_per_volume = "2 * sqrt(n_a * n_b) * (a + b * x) / (c + d * (x_a + x_b) + rs)"

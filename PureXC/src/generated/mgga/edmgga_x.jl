@@ -15,15 +15,16 @@ _math_constants(::Val{:edmgga_x}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", 
     _R = _P
     (; _c6, _c7, _c8, c2, kap) = _math_constants(Val(:edmgga_x), _R)
     (; a, mu) = _q
+    _q1 = a^2
     _c3_p = c2 * sqrt(2 * a) / _c6
     _c4_p = (_c7 * a / _c8 - kap * mu) / ((_c7 * a / _c8) * _c3_p)
-    return MathLaplacian{:edmgga_x, _T, _P}((; _q..., _c3_p, _c4_p), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
+    return MathLaplacian{:edmgga_x, _T, _P}((; _q..., _q1, _c3_p, _c4_p), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:edmgga_x}, _s::MathChannel)
     _R = _math_type(_s.n)
     (; _c1, _r1_4, _r1_8) = _math_constants(Val(:edmgga_x), _R)
-    (; a) = _f.params
+    (; _q1, a) = _f.params
     lapl_s = _s.lapl
     n_s = _s.n
     sigma_s = _s.sigma
@@ -32,7 +33,9 @@ end
         @inline(
             function (_u1)
                 local Q_s = 1 - _c1 * _u1
-                local X_s = _math_exp(fast_asinh(a * Q_s))
+                local yq_s = a * Q_s
+                local wq_s = _math_abs(yq_s) + fast_sqrt(1 + _q1 * Q_s^2)
+                local X_s = _math_select(_math_lt(yq_s, 0), fast_inv(wq_s), wq_s)
                 return X_s
             end
         ), (tau_s - _r1_8 * fast_div(sigma_s, n_s) - _r1_4 * lapl_s) * _math_rpow(n_s, Val(-5), Val(3))

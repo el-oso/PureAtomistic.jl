@@ -1,7 +1,10 @@
-[spin]
-red_s = "gamma * sigma_s / (n_s^(8//3) + gamma * sigma_s)"
-same_s = "n_s / (1 + d * n_s^(-1//3)) * (c1 + c2 * red_s^2)"
-
 [define]
+red_a = "gamma * sigma_a / (n_a^(8//3) + gamma * sigma_a)"
+red_b = "gamma * sigma_b / (n_b^(8//3) + gamma * sigma_b)"
 red = "gamma * sigma / (n^(8//3) + gamma * sigma)"
+par_a = "n_a / (1 + d * n_a^(-1//3)) * (c1 + c2 * red_a^2)"
+par_b = "n_b / (1 + d * n_b^(-1//3)) * (c1 + c2 * red_b^2)"
 opposite = "n_a * n_b / (n * (1 + d * n^(-1//3))) * (c3 + c4 * red^2)"
+
+[result]
+energy_per_volume = "par_a + par_b + opposite"
