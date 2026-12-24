@@ -144,6 +144,23 @@ function SCFState(
     return _checked_state(ref, mol, bs, _by_value(T, method), options, start, S, H, logger, boys, boys_eri)
 end
 
+# On macOS, the advice to load AppleAccelerate, which has the matrix products computed by the library of the system. It is given once per
+# process and at the first run, not when the package is loaded, so that AppleAccelerate can be loaded after it. Elsewhere it does not exist.
+@static if Sys.isapple()
+    const _advise_accelerate = Base.OncePerProcess{Nothing}() do
+        if !Base.generating_output() && isnothing(Base.get_extension(parentmodule(@__MODULE__), :QuantumEngineAppleAccelerateExt))
+            @info """
+            QuantumEngine computes faster on a Mac with Accelerate. Add the package AppleAccelerate to your environment and load it before the calculation:
+                import Pkg; Pkg.add("AppleAccelerate")
+                using AppleAccelerate
+            For the program `quantum_engine`, add it to the default environment of Julia, write the line
+                push!(LOAD_PATH, "@v#.#"); using AppleAccelerate
+            to a file, here accelerate.jl, and run `quantum_engine -L accelerate.jl -- run FILE`."""
+        end
+        return nothing
+    end
+end
+
 # `SCFState` after the guess has become a `StartGuess`: the checks, then the state.
 function _checked_state(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, start::StartGuess,
@@ -164,6 +181,7 @@ function _checked_state(
     # A configuration the builder refuses is refused before any integral is computed.
     maxocc = _max_occupied(bs, mol, options, start)
     _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, maxocc)
+    @static Sys.isapple() && _advise_accelerate()
     return _new_state(ref, mol, bs, method, options, start, _SphericalAtom{T}(), maxocc, S, H, logger, boys, boys_eri)
 end
 

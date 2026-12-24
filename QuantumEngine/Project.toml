@@ -20,9 +20,11 @@ StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
 TypeContracts = "c7a3f1e2-84b5-4d69-9e0a-1f2b3c4d5e6f"
 
 [weakdeps]
+AppleAccelerate = "13e28ba4-7ad8-5781-acae-3021b1ed3924"
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 
 [extensions]
+QuantumEngineAppleAccelerateExt = "AppleAccelerate"
 QuantumEngineGPUExt = "KernelAbstractions"
 
 [apps]
@@ -32,6 +34,7 @@ quantum_engine = { submodule = "CLI", julia_flags = ["--threads=auto"] }
 banner = false
 
 [compat]
+AppleAccelerate = "0.9"
 KernelAbstractions = "0.10"
 LinearAlgebra = "1.13"
 Parsers = "3"

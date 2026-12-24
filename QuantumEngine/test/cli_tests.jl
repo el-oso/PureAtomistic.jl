@@ -340,7 +340,42 @@ end
         version, missing_file, (code, out, err) = asyncmap(process, (["version"], ["run", "none.inp"], ["h2.inp"]))
         @test version == (0, "quantum_engine $(pkgversion(QuantumEngine))\n", "")
         @test missing_file == (1, "", "io: opening file \"none.inp\": $(Libc.strerror(Libc.ENOENT))\n")
-        @test (code, err) == (0, "") && startswith(out, "quantum_engine ") && endswith(out, read("h2.log", String))
+        @test iszero(code) && startswith(out, "quantum_engine ") && endswith(out, read("h2.log", String))
+        # On macOS a run advises to load AppleAccelerate.
+        @test Sys.isapple() ? startswith(err, "┌ Info: QuantumEngine computes faster on a Mac with Accelerate.") : isempty(err)
+    end
+end
+
+# On macOS a process whose first run finds AppleAccelerate not loaded advises it, once; loaded before that run, also after QuantumEngine, it
+# serves the matrix products and there is no advice. Elsewhere there is none.
+@testitem "advice to load AppleAccelerate" tags = [:checks] begin
+    using QuantumEngine: SCF
+    using StrictModeTest: test_signatures
+    environment = mktempdir()
+    sep = Sys.iswindows() ? ";" : ":"
+    # Two energies after the line `load`: the number of advices, the library of the products and the energies.
+    function process(load)
+        script = """
+        using QuantumEngine, LinearAlgebra
+        using QuantumEngine.SCF: run_scf, HartreeFock, PackedJK
+        $load
+        mol = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.4])])
+        run() = run_scf(RestrictedReference(), mol, build_basis(mol, "sto-3g"), HartreeFock(PackedJK())).energy
+        println(basename(BLAS.lbt_find_backing_library("dgemm_", :ilp64).libname), " ", all(e -> abs(e + 1.116714) < 1.0e-6, (run(), run())))
+        """
+        cmd = `$(Base.julia_cmd()) --code-coverage=none --startup-file=no --project=$(Base.active_project()) -e $script`
+        err = IOBuffer()
+        out = read(pipeline(addenv(cmd, "JULIA_LOAD_PATH" => join([LOAD_PATH; environment], sep)); stderr = err), String)
+        return count("Pkg.add(\"AppleAccelerate\")", String(take!(err))), split(out)
+    end
+    advices, (library, right) = process("")
+    @test (advices, right) == (Sys.isapple() ? 1 : 0, "true") && startswith(library, "libopenblas")
+    if Sys.isapple()
+        @test all(f -> f.status === :pass, test_signatures(Any[(SCF._advise_accelerate, ())]; guarantees = (:typestable, :noboxing)))
+        run(pipeline(`$(Base.julia_cmd()) --startup-file=no --project=$environment -e "using Pkg; Pkg.add(\"AppleAccelerate\")"`; stdout = devnull, stderr = devnull))
+        @test process("using AppleAccelerate") == (0, ["Accelerate", "true"])
+    else
+        @test !isdefined(SCF, :_advise_accelerate)
     end
 end
 

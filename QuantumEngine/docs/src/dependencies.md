@@ -26,6 +26,10 @@ libraries, each with an `Artifacts.toml`: Hwloc, LLVMExtra, LLVMOpenMP, LMDB, Li
 SPIRV_LLVM_Backend, SPIRV_Tools, XML2, Xorg_libpciaccess, pocl_standalone, tree_sitter_gcn, tree_sitter_llvm,
 tree_sitter_ptx and tree_sitter_spirv. Metal, CUDA and AMDGPU are only in the environments of `test/gpu/`.
 
+AppleAccelerate (`0.9`) is a weak dependency too, the trigger of the extension `QuantumEngineAppleAccelerateExt`. When a user loads it on macOS, it has the BLAS and
+LAPACK calls of the process served by Accelerate, the library of the system ([The library of the matrix products](@ref)); the extension holds no code and only
+shows that it is loaded. AppleAccelerate 0.9.0 depends on Libdl, LinearAlgebra and SparseArrays, so it brings no `_jll` package outside the standard libraries.
+
 Parsers 3.0.6 comes from the General registry. It reads the exact-exchange fraction of a Libxc
 hybrid method. Its exact decimal path, the one that places a value the 64-bit paths cannot,
 allocates a digit buffer, so `method_word` and `_fraction` allocate on that path; their names

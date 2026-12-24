@@ -8,6 +8,9 @@ println("CPU: ", Sys.cpu_info()[1].model, " (", Sys.CPU_NAME, "), ", Threads.nth
 
 include(joinpath(@__DIR__, "item_budget.jl"))
 
+# On macOS the first SCF of a process writes an advice to standard error, which some items compare: it is given here, unseen.
+Sys.isapple() && Base.CoreLogging.with_logger(QuantumEngine.SCF._advise_accelerate, Base.CoreLogging.NullLogger())
+
 # Each item's wall time is the lifetime of its test set, created through `item_testset`. With
 # TEST_ITEM_BUDGET=<seconds> set, an item over budget that is not listed in test/item_budget.toml
 # fails the run; without it the slowest items are only printed.

@@ -72,6 +72,44 @@ julia --project=<checkout>/QuantumEngine --threads=6 -m QuantumEngine.CLI run h2
 
 `--memory-limit MB` is the memory of the stored arrays, 512 MB without it.
 
+## The library of the matrix products
+
+Julia computes matrix products and eigenvalues with OpenBLAS. On macOS 13.4 or later, the package AppleAccelerate has Accelerate, the library of the system, compute them, for the
+whole process. QuantumEngine does not load it: the first SCF of a process on a Mac without it writes an advice to standard error. In a Julia program, add the package once and load it before the
+calculation, before or after QuantumEngine:
+
+```julia
+import Pkg; Pkg.add("AppleAccelerate")
+using AppleAccelerate
+```
+
+The command `quantum_engine` runs in the environment of QuantumEngine, which does not hold AppleAccelerate. Add the package to the default environment of Julia with the first line above, write this line to a
+file, here `accelerate.jl` in the home directory,
+
+```julia
+push!(LOAD_PATH, "@v#.#"); using AppleAccelerate
+```
+
+and have Julia load that file before each command; the words before `--` go to Julia. An alias in the startup file of the shell saves the typing:
+
+```sh
+alias quantum_engine='quantum_engine -L "$HOME/accelerate.jl" --'
+quantum_engine run water.inp
+```
+
+Whole SCF runs in 6-31G with fitted J and K on the grid of level 1, energy threshold 1e-8 Ha, 4 worker threads, on an Apple M6 with macOS 27, Julia 1.13.5, OpenBLAS 0.3.30 and
+AppleAccelerate 0.9.0: the median of 5 runs, of 3 for tetraglycine, the libraries in turn in one warm process, each with the threads it starts with (6 for OpenBLAS).
+
+| | iterations | OpenBLAS | Accelerate | speed-up |
+|:--|--:|--:|--:|--:|
+| benzene, PBE | 14 | 1.69 s | 1.32 s | 1.28 |
+| benzene, B3LYP | 15 | 2.00 s | 1.54 s | 1.30 |
+| tetraglycine, PBE | 71 | 37.4 s | 24.7 s | 1.51 |
+
+The energies of water and benzene agree within 5e-12 Ha and the gradients within 2e-9 Ha/bohr. A basis set with one shell twice, which
+only `--lenient` accepts, amplifies the rounding of the products, so that an SCF can fail to converge with Accelerate that converges with OpenBLAS: 36 of 40 runs of water in 6-31G converged within
+50 iterations, against 40 of 40.
+
 ## Commands and options
 
 The command line is `[COMMAND] [OPTIONS] FILE`. Without a command the file is run. `--help` lists the commands, and `COMMAND --help` the
