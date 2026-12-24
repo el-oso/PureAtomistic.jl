@@ -1,0 +1,6 @@
+[define]
+ci = "1 / cbrt(n)"
+whole = "n^2 * ci * (ci - k * log1p(ci / k))"
+
+[result]
+energy_per_volume = "-c * whole - whole * ci^8 * d / 8 * sigma + whole * ci^5 * d / 8 * lapl"

@@ -12,18 +12,17 @@ _math_constants(::Val{:cs_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r1_
 
 @inline function _math_construct(::Val{:cs_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a, b, c) = _q
-    _q3 = -a
-    _q2 = -c
-    _q1 = 2 * b
-    return MathLaplacian{:cs_c, _T, _P}((; _q..., _q3, _q2, _q1), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
+    _q1 = -c
+    _q3 = 2 * b
+    _q2 = (-4) * a
+    _q4 = -a
+    return MathLaplacian{:cs_c, _T, _P}((; _q..., _q1, _q3, _q2, _q4), (;), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_total(_f::MathLaplacian{:cs_c}, _p::MathPoint, _a, _b)
     _R = _math_type(_p.n)
     (; _r1_8) = _math_constants(Val(:cs_c), _R)
     (; _q1, _q2, _q3, d) = _f.params
-    _um = _p.z.um
-    _up = _p.z.up
     lapl_a = _p.a.lapl
     lapl_b = _p.b.lapl
     n = _p.n
@@ -32,16 +31,26 @@ end
     sigma = _p.sigma
     tau_a = _p.a.tau
     tau_b = _p.b.tau
-    v = fast_invcbrt(n)
-    kin = n_a * tau_a + n_b * tau_b - _r1_8 * sigma + _r1_8 * (n_b * lapl_a + n_a * lapl_b)
-    _v1 = fast_div(_up * _um, 1 + d * v) * (1 + _q1 * ((_math_exp(_q2 * v) * kin) * _math_rpow(n, Val(-8), Val(3))))
-    return _q3 * (n * _v1)
+    _v2 = _math_through(
+        @inline(
+            function (_u1)
+                local ci = fast_invcbrt(_u1)
+                local whole = fast_div(fast_inv(_u1), 1 + d * ci)
+                local part = (whole * _math_exp(_q1 * ci)) * _math_rpow(_u1, Val(-8), Val(3))
+                return (whole, part)
+            end
+        ), n
+    )
+    whole = _v2[1]
+    part = _v2[2]
+    kin = n_a * (tau_a + _r1_8 * lapl_b) + n_b * (tau_b + _r1_8 * lapl_a) - _r1_8 * sigma
+    return _q2 * ((n_a * n_b) * (whole + _q3 * (part * kin)))
 end
 
 @inline function _math_total(_f::MathLaplacian{:cs_c}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
     (; _r1_16, _r1_2, _r1_8) = _math_constants(Val(:cs_c), _R)
-    (; _q1, _q2, _q3, d) = _f.params
+    (; _q1, _q3, _q4, d) = _f.params
     lapl = _p.lapl
     n = _p.n
     sigma = _p.sigma
@@ -49,16 +58,18 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local v = fast_invcbrt(_u1)
-                return (fast_inv(1 + d * v), _math_exp(_q2 * v), _math_rpow(_u1, Val(-8), Val(3)))
+                local ci = fast_invcbrt(_u1)
+                local whole = fast_div(fast_inv(_u1), 1 + d * ci)
+                local part = (whole * _math_exp(_q1 * ci)) * _math_rpow(_u1, Val(-8), Val(3))
+                return (_u1^2, whole, part)
             end
         ), n
     )
     _v3 = _v2[1]
-    _v4 = _v2[2]
-    _v5 = _v2[3]
-    kin = _r1_2 * (n * tau) - _r1_8 * sigma + _r1_16 * (n * lapl)
-    return _q3 * (n * (_v3 * (1 + _q1 * ((_v4 * kin) * _v5))))
+    whole = _v2[2]
+    part = _v2[3]
+    kin = n * (_r1_2 * tau + _r1_16 * lapl) - _r1_8 * sigma
+    return _q4 * (_v3 * (whole + _q3 * (part * kin)))
 end
 
 _math_shape(::MathLaplacian{:cs_c}) = _JointTotal()

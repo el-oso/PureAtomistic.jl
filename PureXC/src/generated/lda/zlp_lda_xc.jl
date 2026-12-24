@@ -20,8 +20,9 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local g = fast_cbrt(_u1)
-                return _math_rpow(_u1, Val(4), Val(3)) * (1 - k * (g * fast_log1p(_q1 * fast_invcbrt(_u1))))
+                local t = fast_invcbrt(_u1)
+                local _eps_ = (t - k * fast_log1p(_q1 * t)) * _math_rpow(_u1, Val(2), Val(3))
+                return _u1 * _eps_
             end
         ), _n
     )
@@ -34,8 +35,9 @@ end
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local g = fast_cbrt(_u1)
-                return _math_rpow(_u1, Val(4), Val(3)) * (1 - k * (g * fast_log1p(_q1 * fast_invcbrt(_u1))))
+                local t = fast_invcbrt(_u1)
+                local _eps_ = (t - k * fast_log1p(_q1 * t)) * _math_rpow(_u1, Val(2), Val(3))
+                return _u1 * _eps_
             end
         ), _n
     )

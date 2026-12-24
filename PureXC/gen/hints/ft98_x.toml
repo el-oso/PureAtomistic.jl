@@ -1,0 +1,9 @@
+[constants]
+cm = "cbrt(2) - 1"
+
+[spin]
+arg_s = "xi_s^2 - u_s^2 - b2"
+w_s = "sqrt(arg_s^2 + 1) + abs(arg_s)"
+k_s = "1 / (sqrt(b2^2 + 1) + b2)"
+r_s = "ifelse(arg_s < 0, 1 / (k_s * w_s), k_s / w_s)"
+f2_s = "(1 + a2 * q1_s) * ifelse(arg_s < 0, r_s^2, 1) * (1 + r_s) / ifelse(arg_s < 0, r_s + cm, 1 + cm * r_s)^3"

@@ -1,2 +1,8 @@
 [define]
-kin = "n_a * tau_a + n_b * tau_b - sigma / 8 + (n_b * lapl_a + n_a * lapl_b) / 8"
+ci = "1 / cbrt(n)"
+kin = "n_a * (tau_a + lapl_b / 8) + n_b * (tau_b + lapl_a / 8) - sigma / 8"
+whole = "ci^3 / (1 + d * ci)"
+part = "whole * exp(-c * ci) * ci^8"
+
+[result]
+energy_per_volume = "-4 * a * (n_a * n_b) * (whole + 2 * b * part * kin)"
