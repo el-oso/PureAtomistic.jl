@@ -4,6 +4,7 @@
 #   julia --project=PureXC/bench PureXC/bench/band_tests.jl
 ENV["PUREXC_SPEED_ONLY"] = "lda_x"
 ENV["PUREXC_RUSTXC_LIB"] = "unused"
+ENV["PUREXC_SPEED_ONCE_ABOVE"] = "3"
 ENV["PUREXC_RUSTXC_COMMIT"] = "unused"
 using Test
 include(joinpath(@__DIR__, "libxc_speed.jl"))
@@ -115,6 +116,15 @@ end
     @test !share_float64!(r, cs["lda_x polarized k=2 Float32"])
     r = results([100, 50, 10])
     @test !share_float64!(r, cs[k32]) && !haskey(r.results, k32) && isempty(r.shared)
+end
+
+@testset "a slow cell of a reference is timed once" begin
+    @test ONCE_ABOVE == 3.0
+    k = "lda_x polarized k=1 Float64"
+    round(t) = (r = no_results(); r.results[k] = (t, 0.1, 0.1); (; res = Dict("libxc" => r, "rustxc" => no_results())))
+    @test !once_is_enough([], "libxc", k)
+    @test !once_is_enough([round(3.0)], "libxc", k)
+    @test once_is_enough([round(3.1)], "libxc", k) && !once_is_enough([round(3.1)], "rustxc", k)
 end
 
 @testset "the cache keeps the mark of a shared time and takes records without it" begin

@@ -97,6 +97,8 @@
 #                        reference-time cache lacks (`time_references`); the Float64 time of a cell
 #                        serves its Float32 cell, whose entry names it in `shared_with` (`shares_reference`); the records go into the cache by
 #                        `update_reference_cache.jl` and are not speed records
+#   PUREXC_SPEED_ONCE_ABOVE  with PUREXC_SPEED_REFERENCES_ONLY or PUREXC_SPEED_SCREEN, seconds: a reference whose first round of a cell
+#                        takes longer is not timed on that cell in the further rounds (default: no limit)
 #   PUREXC_SPEED_SCREEN  "1", with PUREXC_SPEED_SPLIT: per functional the references (`time_references`) and then PureXC's rounds
 #                        against them, with PureXC's compilation of PUREXC_SPEED_WORKERS (default 6) functionals at a time
 #                        in as many children side by side, before any of them is timed (`time_screen`). It reads and
@@ -197,6 +199,9 @@ const SPLIT = get(ENV, "PUREXC_SPEED_SPLIT", "") == "1"
 # The rounds of `time_references` that time an arm; empty: every round.
 const REFERENCE_ROUNDS = Dict(arm => parse.(Int, split(get(ENV, "PUREXC_SPEED_" * uppercase(arm) * "_ROUNDS", ""), ','; keepempty = false)) for arm in REFERENCES)
 timed_in(arm, round) = isempty(REFERENCE_ROUNDS[arm]) || round in REFERENCE_ROUNDS[arm]
+# A cell of a reference that took longer than this in the first round of `time_references` is not timed again.
+const ONCE_ABOVE = parse(Float64, get(ENV, "PUREXC_SPEED_ONCE_ABOVE", "Inf"))
+once_is_enough(rounds, arm, key) = any(r -> haskey(r.res[arm].results, key) && r.res[arm].results[key][1] > ONCE_ABOVE, rounds)
 const SCREEN = get(ENV, "PUREXC_SPEED_SCREEN", "") == "1"
 const WORKERS = parse(Int, get(ENV, "PUREXC_SPEED_WORKERS", "6"))
 const ONLY_CELLS = Set(String.(split(get(ENV, "PUREXC_SPEED_CELLS", ""), ';'; keepempty = false)))
@@ -1342,6 +1347,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         res = Dict(arm => no_results() for arm in REFERENCES)
         for c in cells(), arm in order
             cell_key(c.functional, c.spin, c.order, c.precision) in plan[arm] || continue
+            once_is_enough(rounds, arm, cell_key(c.functional, c.spin, c.order, c.precision)) && continue
             share_float64!(res[arm], c) && continue
             println(procs[arm], join((c.functional, c.spin, c.order, c.precision), '\t'))
             flush(procs[arm])
@@ -1357,7 +1363,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         push!(rounds, (; order = join(order, ','), load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, res))
     end
     function reference(arm, key)
-        timed = [r.res[arm] for (i, r) in enumerate(rounds) if timed_in(arm, i)]
+        timed = [r.res[arm] for r in rounds if haskey(r.res[arm].results, key)]
         forms = [r.forms[key] for r in timed]
         available = all(!=("not available"), forms)
         return (;
