@@ -258,6 +258,19 @@ end
     end
 end
 
+# The runner prints its progress lines (QE_PROGRESS=1) from a task of its own; a command that redirects the streams of the process, as `command`
+# does, must not capture them as its standard error.
+@testitem "cli: a redirect of the streams does not capture the progress lines" tags = [:checks] begin
+    captured = mktemp() do path, io
+        redirect_stdio(; stdout = devnull, stderr = io) do
+            wait(Threads.@spawn Main.progress_line("RUNNING cli: a progress line during a redirect"))
+        end
+        flush(io)
+        read(path, String)
+    end
+    @test isempty(captured)
+end
+
 # The oracle's example gives its stored energy, read from standard output by the extractor of the oracle's outputs.
 @testitem "cli: energy line" tags = [:checks] setup = [CommandLine, OracleHarness] begin
     using .CommandLine: command

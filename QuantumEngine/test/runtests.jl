@@ -82,6 +82,10 @@ deadline > 0 && stop_at_deadline(deadline)
 
 # QE_PROGRESS=1 prints each item's seconds when it ends (`ITEM`) and, the first time it is seen running, its name
 # (`RUNNING`), so that a run stopped from outside still shows which items were slow and which one was running.
+# The lines go to the stream that was standard error when the run started: a test that redirects the streams of the process (`redirect_stdio`) must not
+# capture them.
+const PROGRESS_IO = stderr
+progress_line(args...) = println(PROGRESS_IO, args...)
 function print_progress()
     return Threads.@spawn begin
         ended = Set{Int}()
@@ -93,10 +97,10 @@ function print_progress()
                 if ts.time_end isa Float64
                     i in ended && continue
                     push!(ended, i)
-                    println(stderr, "ITEM ", rpad(round(ts.time_end - ts.time_start; digits = 1), 8), ts.description)
+                    progress_line("ITEM ", rpad(round(ts.time_end - ts.time_start; digits = 1), 8), ts.description)
                 elseif !(i in started)
                     push!(started, i)
-                    println(stderr, "RUNNING ", ts.description)
+                    progress_line("RUNNING ", ts.description)
                 end
             end
         end
@@ -113,7 +117,8 @@ include(joinpath(@__DIR__, "shards.jl"))
 # QUANTUMENGINE_PUREXC_BLOCKED=1, :checks items (the StrictMode, TrimCheck, Aqua, layer and other
 # gate checks) only with QUANTUMENGINE_CHECKS=1, which CI sets, and :gpu items never in this suite.
 # :scan items (the whole-package StrictMode scan, about an hour) run only with QUANTUMENGINE_SCAN=1, and then
-# only they run, unless an item, file or ONLY selection names them.
+# only they run, unless an item, file or ONLY selection names them. Items tagged :reference (they write a stored reference file) run only when
+# QUANTUMENGINE_TEST_ITEMS names them.
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
 # comma-separated list of test file names, runs only the items of those files, and
 # QUANTUMENGINE_TEST_ITEMS, a newline-separated list of item names, only the items of those names (the
@@ -160,6 +165,7 @@ function selected(ti)
     (:oracle in ti.tags) && !ORACLE && return false
     (:oracle_src in ti.tags) && !ORACLE_SRC && return false
     (:slow in ti.tags) && !SLOW && return false
+    (:reference in ti.tags) && isempty(ITEMS) && return false
     (:checks in ti.tags) && !CHECKS && return false
     (:blocked_on_purexc in ti.tags) && !PUREXC_BLOCKED && return false
     (:gpu in ti.tags) && return false
