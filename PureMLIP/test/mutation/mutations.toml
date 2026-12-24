@@ -632,17 +632,17 @@ name = "chunk-workers-without-in-use-guard"
 file = "src/model/workers.jl"
 find = """
     _acquire!(w)
-    pool.job[][1] = job
+    (@atomic pool.job.jobs)[1] = job
 """
 replace = """
-    pool.job[][1] = job
+    (@atomic pool.job.jobs)[1] = job
 """
 expect = "one loop at a time|during a loop"
 
 [[mutation]]
 name = "chunk-workers-keep-the-first-job"
 file = "src/model/workers.jl"
-find = "    pool.job[] = Vector{J}(undef, 1)"
+find = "    @atomic pool.job.jobs = Vector{J}(undef, 1)"
 replace = "    nothing"
 expect = "threaded chunks"
 

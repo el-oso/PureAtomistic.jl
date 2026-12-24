@@ -109,8 +109,14 @@ const _POOL_OPEN = 0
 const _POOL_FAILED = 1
 const _POOL_CLOSED = 2
 
+# The vector of one element that holds the job of the workers. Dropping the job replaces the vector, and the task that does so may
+# be one that a finalizer started, so the field is atomic.
+mutable struct _JobSlot{J}
+    @atomic jobs::Vector{J}
+end
+
 # The state the workers share. Worker `k` waits on `start[k]` for a new loop number, runs chunk `k`
-# of phase `phase` of `job[][1]` and counts itself on `done`; loop number -1 stops it. A worker whose
+# of phase `phase` of `job.jobs[1]` and counts itself on `done`; loop number -1 stops it. A worker whose
 # chunk throws sets `failed[k]`, counts itself and ends with that error. `job` holds the job of the
 # running loop, and of the last one until the next loop or `close`. `started` counts the workers
 # that are waiting for their first loop.
@@ -120,7 +126,7 @@ struct _WorkerPool{J}
     started::_OSGate
     tasks::Vector{Task}
     failed::Vector{Bool}
-    job::Base.RefValue{Vector{J}}       # one element
+    job::_JobSlot{J}
     phase::Base.RefValue{Int}
     loop::Base.RefValue{Int}
 end
@@ -139,7 +145,7 @@ mutable struct ChunkWorkers{J}
         nw = Int(nchunks) - 1
         nw > 0 && _check_threads(nw)
         pool = _WorkerPool{J}(
-            [_OSGate() for _ in 1:nw], _OSGate(), _OSGate(), Task[], fill(false, nw), Ref(Vector{J}(undef, 1)), Ref(0), Ref(0),
+            [_OSGate() for _ in 1:nw], _OSGate(), _OSGate(), Task[], fill(false, nw), _JobSlot{J}(Vector{J}(undef, 1)), Ref(0), Ref(0),
         )
         w = new{J}(pool, false, _POOL_OPEN)
         Threads.atomic_add!(_HELD_THREADS, nw)
@@ -223,7 +229,7 @@ function _stop_pool(pool::_WorkerPool{J}) where {J}
     _os_destroy(pool.done)
     _os_destroy(pool.started)
     Threads.atomic_sub!(_HELD_THREADS, length(pool.start))
-    pool.job[] = Vector{J}(undef, 1)
+    @atomic pool.job.jobs = Vector{J}(undef, 1)
     return nothing
 end
 
@@ -248,7 +254,7 @@ end
 
 # Out of line, so that no variable of the waiting loop still refers to the job.
 @noinline function _worker_chunk!(pool::_WorkerPool, k::Int)
-    _chunk!(pool.job[][1], pool.phase[], k)
+    _chunk!((@atomic pool.job.jobs)[1], pool.phase[], k)
     return nothing
 end
 
@@ -264,7 +270,7 @@ function _run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
     n == length(pool.start) + 1 ||
         throw(ArgumentError(lazy"model: the chunk workers run $(length(pool.start) + 1) chunks, not $n"))
     _acquire!(w)
-    pool.job[][1] = job
+    (@atomic pool.job.jobs)[1] = job
     pool.phase[] = phase
     pool.loop[] += 1
     # No worker counts on `done` until it has been posted the new loop number.

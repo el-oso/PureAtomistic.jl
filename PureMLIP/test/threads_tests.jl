@@ -99,11 +99,11 @@ end
         return w.pool
     end
     pool = start_and_drop()
-    job = pool.job[]
+    job = (@atomic pool.job.jobs)
     deadline = time() + 30
-    while pool.job[] === job && time() < deadline
+    while (@atomic pool.job.jobs) === job && time() < deadline
         GC.gc(true)
         sleep(0.05)
     end
-    @test pool.job[] !== job
+    @test (@atomic pool.job.jobs) !== job
 end
