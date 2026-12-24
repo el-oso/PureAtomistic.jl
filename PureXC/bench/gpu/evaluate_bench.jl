@@ -69,12 +69,12 @@ module EvaluateBench
         return rows
     end
 
-    # The relative errors of the device and of the CPU in Float64 at order 1 at every point of the oracle grid: per output the largest of each,
-    # how many are above 1e-10, and at how many entries each is the closer one.
+    # The relative errors of the device and of the CPU in Float64 at the orders 1 and 2 at every point of the oracle grid: per output the largest of each,
+    # how many are above 1e-10, at how many entries each is the closer one, and the value and input of the entry where each is worst.
     function exact(backend, population, arrays, functional)
-        device, rows, k = xc_device(backend), Any[], Val(1)
-        for name in NAMES, spin in SPINS
-            f, big_f, pop = functional(name, Float64), functional(name, BigFloat), population(name, spin).f64
+        device, rows = xc_device(backend), Any[]
+        for name in NAMES, spin in SPINS, K in 1:2
+            k, f, big_f, pop = Val(K), functional(name, Float64), functional(name, BigFloat), population(name, spin).f64
             x = arrays(pop, eachindex(pop), Float64, spin)
             host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
             dev = map(Array, xc_evaluate!(device, map(a -> upload(backend, a), host), f, k, map(a -> upload(backend, a), x)...))
@@ -83,7 +83,8 @@ module EvaluateBench
                 reference = reduce(hcat, [collect(BigFloat, v[n]) for v in values_big])
                 relative(a) = [iszero(r) ? Float64(abs(v)) : Float64(abs((v - r) / r)) for (v, r) in zip(vec(a), vec(reference))]
                 d, c = relative(dev[n]), relative(host[n])
-                push!(rows, (; name, spin, field = n, entries = length(d), device = maximum(d), cpu = maximum(c), device_above = count(>(1.0e-10), d), cpu_above = count(>(1.0e-10), c), device_closer = count(d .< c), cpu_closer = count(c .< d)))
+                worst(e) = (i = argmax(e); (Float64(vec(reference)[i]), string(pop[cld(i, size(reference, 1))])))
+                push!(rows, (; name, spin, K, field = n, entries = length(d), device = maximum(d), cpu = maximum(c), device_above = count(>(1.0e-10), d), cpu_above = count(>(1.0e-10), c), device_closer = count(d .< c), cpu_closer = count(c .< d), device_worst = worst(d), cpu_worst = worst(c)))
                 println(last(rows))
             end
             flush(stdout)

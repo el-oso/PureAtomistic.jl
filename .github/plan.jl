@@ -24,6 +24,7 @@
 #   unlisted              JSON array, a package and a shard per element, of the jobs that run the items off the per-push lists of PureMLIP,
 #                         PureAtomistic and PureXC (a scheduled run only)
 #   taylor_exhaustive     `true` when the PureTaylor exhaustive job runs
+#   purexc_gpu            `true` when the job of the PureXC extension runs
 #   quantumengine_gpu     `true` when the job of the QuantumEngine extension runs
 #   quantumengine_full    `true` when the QuantumEngine full-suite coverage job runs (a scheduled run only)
 #   quantumengine_full_shards  JSON array of the shards of the QuantumEngine full-suite job that run (a scheduled run only)
@@ -42,6 +43,7 @@ const MERGES = (("PureXC", PUREXC_SHARDS), ("QuantumEngine", QE_SHARDS))
 
 shard_job(pkg, k) = "Coverage ($pkg shard $k)"
 merge_job(pkg) = "Coverage ($pkg)"
+const PUREXC_GPU_JOB = "PureXC GPU kernels (CPU backend)"
 const QE_GPU_JOB = "QuantumEngine GPU kernels (CPU backend)"
 const QE_FULL_PICK_JOB = "QuantumEngine full-suite pick (nightly)"
 const QE_FULL_SHARDS = 1:2
@@ -76,6 +78,7 @@ function job_table()
         end
         push!(t, merge_job(pkg) => pkg)
     end
+    push!(t, PUREXC_GPU_JOB => "PureXC")
     push!(t, QE_GPU_JOB => "QuantumEngine")
     push!(t, TAYLOR_JOB => :nightly)
     return t
@@ -157,6 +160,7 @@ function outputs(run)
         "purexc_generated=" * string(PUREXC_GENERATED_JOBS ⊆ run),
         "unlisted=[" * join(("{\"package\":\"$p\",\"shard\":\"$k\"}" for (p, k) in UNLISTED if unlisted_job((p, k)) in run), ",") * "]",
         "taylor_exhaustive=" * string(TAYLOR_JOB in run),
+        "purexc_gpu=" * string(PUREXC_GPU_JOB in run),
         "quantumengine_gpu=" * string(QE_GPU_JOB in run),
         "quantumengine_full=" * string(QE_FULL_JOB in run),
         "quantumengine_full_shards=" * json([k for k in QE_FULL_SHARDS if full_shard_job(k) in run]),
