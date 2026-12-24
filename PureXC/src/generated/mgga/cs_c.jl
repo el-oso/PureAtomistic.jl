@@ -6,9 +6,9 @@ _math_external(::Val{:cs_c}) = ()
 _math_defaults(::Val{:cs_c}, ::Type{Float64}) = (; a = 0.04918, b = 0.132, c = 0.2533, d = 0.349)
 _math_defaults(::Val{:cs_c}, ::Type{Float32}) = (; a = 0.04918f0, b = 0.132f0, c = 0.2533f0, d = 0.349f0)
 _math_defaults(::Val{:cs_c}, ::Type{BigFloat}) = (; a = big"0.04918", b = big"0.132", c = big"0.2533", d = big"0.349")
-_math_constants(::Val{:cs_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _r1_4 = 0.25)
-_math_constants(::Val{:cs_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _r1_4 = 0.25f0)
-_math_constants(::Val{:cs_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r1_4 = big"2.5e-01")
+_math_constants(::Val{:cs_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _r1_2 = 0.5, _r1_16 = 0.0625)
+_math_constants(::Val{:cs_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _r1_2 = 0.5f0, _r1_16 = 0.0625f0)
+_math_constants(::Val{:cs_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r1_2 = big"5e-01", _r1_16 = big"6.25e-02")
 
 @inline function _math_construct(::Val{:cs_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; a, b, c) = _q
@@ -40,7 +40,7 @@ end
 
 @inline function _math_total(_f::MathLaplacian{:cs_c}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
-    (; _r1_4, _r1_8) = _math_constants(Val(:cs_c), _R)
+    (; _r1_16, _r1_2, _r1_8) = _math_constants(Val(:cs_c), _R)
     (; _q1, _q2, _q3, d) = _f.params
     lapl = _p.lapl
     n = _p.n
@@ -57,9 +57,7 @@ end
     _v3 = _v2[1]
     _v4 = _v2[2]
     _v5 = _v2[3]
-    _v6 = _r1_4 * (n * tau)
-    _v7 = _r1_4 * (n * lapl)
-    kin = _v6 + _v6 - _r1_8 * sigma + _r1_8 * (_v7 + _v7)
+    kin = _r1_2 * (n * tau) - _r1_8 * sigma + _r1_16 * (n * lapl)
     return _q3 * (n * (_v3 * (1 + _q1 * ((_v4 * kin) * _v5))))
 end
 

@@ -70,23 +70,26 @@ end
     ones_up = vcat(collect(1:(1 / 32):12), [m * 2.0^e for e in 4:3:60 for m in (1.0, 1.3, 1.7)])
     below = vcat([m * 2.0^e for e in -300:9:-6 for m in (1.0, 1.37)], collect((1 / 32):(1 / 32):1))
     for (f, xs, bound) in (
-            (P._math_expint_e4x, ones_up, 8), (P._math_expint_e72x, ones_up, 8), (P._math_expint_regular, below, 8), (P._math_expint_entire, below, 8),
+            (P._math_expint_e4x, ones_up, 8), (P._math_expint_e72x, ones_up, 8), (P._math_expint_regular, below, 8), (P._math_expint_entire, below, 8), (P._math_expint_tail, vcat(1:0.25:8, 20.0, 1.0e3), 8),
+            (P._math_besselk_tail, vcat(2:0.25:8, 20.0, 700.0), 8),
             (P._math_erfcx, vcat(0.0, below, ones_up), 8),
         )
         at(x, K) = f(variable(Val(1), K, Val(1), x)).c
         exact = setprecision(() -> [at(big(x), Val(0))[1] for x in xs], BigFloat, 512)
         # The entire part has a zero in between: its error is absolute.
         scale(y) = f === P._math_expint_regular ? max(abs(y), 0.5) : abs(y)
+        # The two tails tend to a constant: the error of their k-th derivative is measured against value/x^k where that is the larger one.
+        floor_of(x, y, k) = f in (P._math_expint_tail, P._math_besselk_tail) ? abs(y) / x^(k - 1) : zero(y)
         worst = maximum(abs(at(x, Val(0))[1] - y) / scale(y) for (x, y) in zip(xs, exact))
         println("    ", f, ": ", Float64(worst) / eps(), " eps")
         @test worst <= bound * eps()
         # The derivatives of a Chebyshev series lose digits with the order.
-        for x in (f in (P._math_expint_regular, P._math_expint_entire) ? (0.01, 0.4, 1.0) : (1.0, 2.7, 40.0, 700.0))
+        for x in (f in (P._math_expint_regular, P._math_expint_entire) ? (0.01, 0.4, 1.0) : f === P._math_besselk_tail ? (2.0, 2.7, 40.0, 700.0) : (1.0, 2.7, 40.0, 700.0))
             a, b = at(x, Val(4)), setprecision(() -> at(big(x), Val(4)), BigFloat, 512)
-            @test all(k -> abs(a[k] - b[k]) <= (100, 1.0e3, 1.0e5, 1.0e6, 1.0e8)[k] * eps() * scale(b[k]), 1:5)
+            @test all(k -> abs(a[k] - b[k]) <= (100, 1.0e3, 1.0e5, 1.0e6, 1.0e8)[k] * eps() * max(scale(b[k]), floor_of(x, b[1], k)), 1:5)
         end
     end
     V(K) = typeof(variable(Val(1), Val(K), Val(1), 1.0))
-    fs = test_signatures(Any[(f, (V(K),)) for f in (P._math_expint_e4x, P._math_expint_e72x, P._math_expint_regular, P._math_expint_entire, P._math_erfcx) for K in 0:2]; guarantees = (:typestable, :noboxing))
-    @test length(fs) == 30 && iszero(StrictModeTest.StrictMode.nfailures(fs))
+    fs = test_signatures(Any[(f, (V(K),)) for f in (P._math_expint_e4x, P._math_expint_e72x, P._math_expint_regular, P._math_expint_entire, P._math_expint_tail, P._math_besselk_tail, P._math_erfcx) for K in 0:2]; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 42 && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end

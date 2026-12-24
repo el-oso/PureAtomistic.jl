@@ -37,14 +37,17 @@ _math_external(::Val{:revm06_l_c}) = ()
 _math_defaults(::Val{:revm06_l_c}, ::Type{Float64}) = (; al_opp = 0.00304966, al_par = 0.00515088, g_opp = 0.0031, g_par = 0.06, y_cut = 1.0e-10, I = (0, 1, 0, 2, 1, 0), J = (0, 0, 1, 0, 1, 2), K = (1, 2, 2, 3, 3, 3), c_opp = (0.344360696, -0.557080242, -2.009821162, -1.857641887, -1.076639864), c_par = (1.227659748, 0.855201283, -3.113346677, -2.239678026, 0.354638962), d_opp = (0.4007146, 0.015796569, -0.032680984, 0.0, 0.0, 0.001260132), d_par = (-0.538821292, -0.02829603, 0.023889696, 0.0, 0.0, -0.002437902))
 _math_defaults(::Val{:revm06_l_c}, ::Type{Float32}) = (; al_opp = 0.00304966f0, al_par = 0.00515088f0, g_opp = 0.0031f0, g_par = 0.06f0, y_cut = 1.0f-10, I = (0, 1, 0, 2, 1, 0), J = (0, 0, 1, 0, 1, 2), K = (1, 2, 2, 3, 3, 3), c_opp = (0.3443607f0, -0.55708027f0, -2.0098212f0, -1.8576419f0, -1.0766399f0), c_par = (1.2276597f0, 0.8552013f0, -3.1133466f0, -2.2396781f0, 0.35463896f0), d_opp = (0.4007146f0, 0.015796568f0, -0.032680985f0, 0.0f0, 0.0f0, 0.001260132f0), d_par = (-0.5388213f0, -0.02829603f0, 0.023889696f0, 0.0f0, 0.0f0, -0.002437902f0))
 _math_defaults(::Val{:revm06_l_c}, ::Type{BigFloat}) = (; al_opp = big"0.00304966", al_par = big"0.00515088", g_opp = big"0.0031", g_par = big"0.06", y_cut = big"1e-10", I = (0, 1, 0, 2, 1, 0), J = (0, 0, 1, 0, 1, 2), K = (1, 2, 2, 3, 3, 3), c_opp = (big"0.344360696", big"-0.557080242", big"-2.009821162", big"-1.857641887", big"-1.076639864"), c_par = (big"1.227659748", big"0.855201283", big"-3.113346677", big"-2.239678026", big"0.354638962"), d_opp = (big"0.400714600", big"0.015796569", big"-0.032680984", big"0.0", big"0.0", big"0.001260132"), d_par = (big"-0.538821292", big"-0.028296030", big"0.023889696", big"0.0", big"0.0", big"-0.002437902"))
-_math_constants(::Val{:m06l_c}, ::Type{Float64}) = (; _r1_8 = 0.125, cf = 4.557799872345597, _c2 = 1.5874010519681996)
-_math_constants(::Val{:m06l_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, cf = 4.5578f0, _c2 = 1.587401f0)
-_math_constants(::Val{:m06l_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", cf = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
+_math_constants(::Val{:m06l_c}, ::Type{Float64}) = (; _r1_8 = 0.125, cf = 4.557799872345597, _c2 = 3.174802103936399)
+_math_constants(::Val{:m06l_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, cf = 4.5578f0, _c2 = 3.174802f0)
+_math_constants(::Val{:m06l_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", cf = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _c2 = big"3.174802103936398949503411278544616520782986655799706019616571523650433011248446e+00")
 
 @inline function _math_construct(::Val{:m06l_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
-    (; y_cut) = _q
+    _R = _P
+    (; _c2) = _math_constants(Val(:m06l_c), _R)
+    (; g_opp, y_cut) = _q
     _q1 = (-4) * (1 / y_cut)^2
-    return MathMGGA{:m06l_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    _q2 = _c2 * g_opp
+    return MathMGGA{:m06l_c, _T, _P}((; _q..., _q1, _q2), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:m06l_c}, _s::MathChannel)
@@ -121,21 +124,28 @@ end
     _c = _f.components
     _R = _math_type(_p.n)
     (; _c2) = _math_constants(Val(:m06l_c), _R)
-    (; I, J, K, al_opp, c_opp, d_opp, g_opp) = _f.params
+    (; I, J, K, _q2, al_opp, c_opp, d_opp) = _f.params
     Epar_a = _a.Epar
     _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
     dy_a = _a.dy
     n = _p.n
     sigma = _p.sigma
-    _v1 = _c2 * (sigma * _math_rpow(n, Val(-8), Val(3)))
-    X2 = _v1 + _v1
-    _vopp_ = fast_div(X2, 1 + g_opp * X2)
-    vopp = g_opp * _vopp_
-    DY = dy_a + dy_a
+    _X2_ = sigma * _math_rpow(n, Val(-8), Val(3))
+    _v2 = _math_through(
+        @inline(
+            function (_u1)
+                local _vopp_ = fast_div(_u1, 1 + _q2 * _u1)
+                local vopp = _q2 * _vopp_
+                return _math_poly(vopp, c_opp)
+            end
+        ), _X2_
+    )
+    X2 = _c2 * _X2_
+    DY = 2 * dy_a
     gopp = 1 + al_opp * (X2 + DY)
     hopp = _math_sum(@inline((d_opp, I, J, K) -> fast_div((d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J), _math_ipow(gopp, K))), d_opp, I, J, K)
-    Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) * (_math_poly(vopp, c_opp) + hopp)
-    return Epar_a + Epar_a + Eopp
+    Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) * (_v2 + hopp)
+    return 2 * Epar_a + Eopp
 end
 
 _math_shape(::MathMGGA{:m06l_c}) = _ChannelsAndTotal()

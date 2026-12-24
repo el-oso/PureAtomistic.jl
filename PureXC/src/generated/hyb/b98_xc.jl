@@ -17,8 +17,9 @@ _math_constants(::Val{:b98_xc}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r
     _q1 = g_ex^2
     _q2 = g_par^2
     _q3 = _r1_2 * g_opp
-    _q4 = _r1_4 * g_opp^2
-    return MathLaplacian{:b98_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    _q5 = g_opp^2
+    _q4 = _r1_4 * _q5
+    return MathLaplacian{:b98_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q5, _q4), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathLaplacian{:b98_xc}, _s::MathChannel)
@@ -71,20 +72,13 @@ end
 
 @inline function _math_total(_f::MathLaplacian{:b98_xc}, _p::_MathRestricted, _a, _b)
     _c = _f.components
-    (; _q3, _q4, c_opp) = _f.params
+    (; _q5, c_opp, g_opp) = _f.params
     _same_lda_c_pw_a = _a._same_lda_c_pw
     curv_a = _a.curv
     epar_a = _a.epar
     eopp = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_a)
-    _v2 = _math_through(
-        @inline(
-            function (_u1)
-                local _qav_ = _u1 + _u1
-                return _math_poly(_q3 * fast_div(_qav_, fast_sqrt(1 + _q4 * _qav_^2)), c_opp)
-            end
-        ), curv_a
-    )
-    return epar_a + epar_a + eopp * _v2
+    _v2 = _math_through(@inline((_u1) -> _math_poly(g_opp * fast_div(_u1, fast_sqrt(1 + _q5 * _u1^2)), c_opp)), curv_a)
+    return 2 * epar_a + eopp * _v2
 end
 
 _math_shape(::MathLaplacian{:b98_xc}) = _ChannelsAndTotal()

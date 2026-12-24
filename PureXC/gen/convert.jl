@@ -93,7 +93,7 @@ module ConvertMath
     const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
     # The functions of `src/attenuation.jl`, those of the exponential integral in `src/special.jl`, and `number(x)`, the
     # value of x with no derivative: only hints may call them.
-    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :number)
+    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :number)
 
     table(doc::Doc, name::String)::Table = get(doc, name, Table())
     texts(doc::Doc, name::String)::Dict{String, String} = Dict{String, String}(k => v.text for (k, v) in table(doc, name) if v.kind === :string)
@@ -501,15 +501,23 @@ module ConvertMath
         return node!(g, :add, :none, [a, b], add_sign(node_sign(g, a), node_sign(g, b)))
     end
 
-    # The sum of the nodes `xs`: the terms of parameters alone are one term, the first.
+    # The sum of the nodes `xs`: the terms of parameters alone are one term, the first, and terms that differ by such a factor
+    # are one term.
     function add!(g::Graph, xs::Vector{Int})::Int
         low = zero!(g)
         args = Int[]
         for x in xs
             if is_low(g, x)
                 low = low_add!(g, low, x)
-            else
+                continue
+            end
+            c, y = split_scaled(g, x)
+            j = findfirst(a -> split_scaled(g, a)[2] == y, args)
+            if isnothing(j)
                 push!(args, x)
+            else
+                c = low_add!(g, split_scaled(g, args[j])[1], c)
+                is_exact(g, c, 0) ? deleteat!(args, j) : (args[j] = scaled!(g, c, y))
             end
         end
         isempty(args) && return low
@@ -525,6 +533,30 @@ module ConvertMath
             s = add_sign(s, node_sign(g, a))
         end
         return node!(g, :add, :none, args, s)
+    end
+
+    # `_math_expint_tail` of `src/special.jl` in the precision in force, by the trapezoidal rule in t with w = exp((π/2)·sinh t).
+    function big_tail(u::BigFloat)::BigFloat
+        bits = precision(BigFloat)
+        h = BigFloat(4) / bits
+        s = zero(u)
+        for k in -(2 * bits):(2 * bits)
+            w = exp(BigFloat(pi) / 2 * sinh(k * h))
+            s += exp(-w^2) * atan(w / u) * cosh(k * h) * w
+        end
+        return BigFloat(pi) * u * h * s + (expint_e1x(u^2) - log1p(4 / u^2)) / 2
+    end
+
+    # `_math_besselk_tail` of `src/special.jl` in the precision in force, by the same trapezoidal rule.
+    function big_besselk_tail(x::BigFloat)::BigFloat
+        l = precision(BigFloat) * log(BigFloat(2))
+        h = BigFloat(pi)^2 / (l + x)
+        s = BigFloat(1) / 2
+        for k in 1:ceil(Int, acosh(1 + l / x) / h)
+            c = cosh(k * h)
+            s += exp(-x * (c - 1)) / c^2
+        end
+        return sqrt(x + 1) * h * s
     end
 
     # f(x) in the precision in force; NaN where f has no value at x or no method here. The functions of hints have their
@@ -562,6 +594,8 @@ module ConvertMath
         f === :expint_e4x && return foldl((g, m) -> (1 - x * g) / m, 1:3; init = expint_e1x(x))
         f === :expint_e72x && return foldl((g, m) -> (1 - x * g) * 2 / m, (1, 3, 5); init = sqrt(BigFloat(pi) / x) * erfcx(sqrt(x)))
         f === :expint_regular && return expint_e1x(x) + exp(x) * log(x)
+        f === :besselk_tail && return big_besselk_tail(x)
+        f === :expint_tail && return big_tail(x)
         f === :expint_entire && return sqrt(BigFloat(pi)) * exp(x) * erf(sqrt(x)) / sqrt(x)
         f === :besselk0 && return besselk0(x)
         f === :besselk1 && return besselk1(x)
@@ -575,7 +609,7 @@ module ConvertMath
     end
 
     # The functions that are positive everywhere, and those that are zero at 0 only and have the sign of x there.
-    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :expint_e4x, :expint_e72x, :expint_entire, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa)
+    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :expint_e4x, :expint_e72x, :expint_entire, :expint_tail, :besselk_tail, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa)
     const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :erf, :lambertw, :dilog, :besseli1)
 
     function call!(g::Graph, f::Symbol, x::Int)::Int

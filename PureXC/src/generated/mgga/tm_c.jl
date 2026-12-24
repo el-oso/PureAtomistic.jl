@@ -6,14 +6,15 @@ _math_external(::Val{:tm_c}) = ()
 _math_defaults(::Val{:tm_c}, ::Type{Float64}) = (; d = 2.8, c = (0.0, 0.1, 0.32, 0.0))
 _math_defaults(::Val{:tm_c}, ::Type{Float32}) = (; d = 2.8f0, c = (0.0f0, 0.1f0, 0.32f0, 0.0f0))
 _math_defaults(::Val{:tm_c}, ::Type{BigFloat}) = (; d = big"2.8", c = (big"0.0", big"0.1", big"0.32", big"0.0"))
-_math_constants(::Val{:tm_c}, ::Type{Float64}) = (; _c1 = 0.0522423459704672, _r1_8 = 0.125, _r1_16 = 0.0625, _c2 = 0.1044846919409344, _r1_2 = 0.5)
-_math_constants(::Val{:tm_c}, ::Type{Float32}) = (; _c1 = 0.052242346f0, _r1_8 = 0.125f0, _r1_16 = 0.0625f0, _c2 = 0.10448469f0, _r1_2 = 0.5f0)
-_math_constants(::Val{:tm_c}, ::Type{BigFloat}) = (; _c1 = big"5.224234597046719913553601163733997961414712011332225723472019642135741702738118e-02", _r1_8 = big"1.25e-01", _r1_16 = big"6.25e-02", _c2 = big"1.044846919409343982710720232746799592282942402266445144694403928427148340547624e-01", _r1_2 = big"5e-01")
+_math_constants(::Val{:tm_c}, ::Type{Float64}) = (; _c1 = 0.0522423459704672, _r1_8 = 0.125, _r1_2 = 0.5)
+_math_constants(::Val{:tm_c}, ::Type{Float32}) = (; _c1 = 0.052242346f0, _r1_8 = 0.125f0, _r1_2 = 0.5f0)
+_math_constants(::Val{:tm_c}, ::Type{BigFloat}) = (; _c1 = big"5.224234597046719913553601163733997961414712011332225723472019642135741702738118e-02", _r1_8 = big"1.25e-01", _r1_2 = big"5e-01")
 
 @inline function _math_construct(::Val{:tm_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c) = _q
-    _q1 = _math_poly(0, c)
-    return MathMGGA{:tm_c, _T, _P}((; _q..., _q1), (; pbe_c = _math_build(Val(:pbe_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    _C0_p = _math_poly(0, c)
+    _q2 = 2 * (1 + _C0_p)
+    return MathMGGA{:tm_c, _T, _P}((; _q..., _C0_p, _q2), (; pbe_c = _math_build(Val(:pbe_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:tm_c}, _s::MathChannel)
@@ -62,24 +63,17 @@ end
 @inline function _math_total(_f::MathMGGA{:tm_c}, _p::_MathRestricted, _a, _b)
     _c = _f.components
     _R = _math_type(_p.n)
-    (; _c2, _r1_16, _r1_2, _r1_8) = _math_constants(Val(:tm_c), _R)
-    (; _q1, d) = _f.params
+    (; _r1_2, _r1_8) = _math_constants(Val(:tm_c), _R)
+    (; _C0_p, _q2, d) = _f.params
     n = _p.n
     pbe_c_a = _a.pbe_c
     sigma = _p.sigma
     tau = _p.tau
     _v1 = _component_per_particle(_c.pbe_c, _p)
-    _v2 = n^2 * sigma
-    _v3 = _r1_16 * _v2
-    _xi2_ = (_v3 - _r1_8 * _v2 + _v3) * _math_rpow(n, Val(-14), Val(3))
-    xi2 = _c2 * _xi2_
-    _C0_ = fast_inv(_math_ipow(1 + xi2, Val(4)))
     zw = _math_min(_r1_8 * fast_div(fast_div(sigma, n), tau), 1)
-    _v4 = zw^2
-    C0 = _q1 * _C0_
-    _v5 = _math_max(pbe_c_a, _r1_2 * (n * _v1))
-    epar = fast_div(_v5 + _v5, n)
-    erev = _v1 * (1 + _q1 * (_C0_ * _v4)) - ((1 + C0) * _v4) * epar
+    _v2 = zw^2
+    _epar_ = fast_div(_math_max(pbe_c_a, _r1_2 * (n * _v1)), n)
+    erev = _v1 * (1 + _C0_p * _v2) - _q2 * (_v2 * _epar_)
     return n * (erev * (1 + d * (erev * zw^3)))
 end
 

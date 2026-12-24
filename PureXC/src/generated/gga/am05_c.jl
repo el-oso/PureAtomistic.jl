@@ -43,12 +43,9 @@ end
 
 @inline function _math_total(_f::MathGGA{:am05_c}, _p::_MathRestricted, _a, _b)
     _c = _f.components
-    _R = _math_type(_p.n)
-    (; _r1_2) = _math_constants(Val(:am05_c), _R)
     H_a = _a.H
     n = _p.n
-    _Hav_ = H_a + H_a
-    return _r1_2 * (n * (_component_per_particle(_c.lda_c_pw_mod, _p) * _Hav_))
+    return n * (_component_per_particle(_c.lda_c_pw_mod, _p) * H_a)
 end
 
 _math_shape(::MathGGA{:am05_c}) = _ChannelsAndTotal()

@@ -7,12 +7,16 @@ _math_external(::Val{:bc95_c}) = ()
 _math_defaults(::Val{:bc95_c}, ::Type{Float64}) = (; c_os = 0.0031, c_ss = 0.038)
 _math_defaults(::Val{:bc95_c}, ::Type{Float32}) = (; c_os = 0.0031f0, c_ss = 0.038f0)
 _math_defaults(::Val{:bc95_c}, ::Type{BigFloat}) = (; c_os = big"0.0031", c_ss = big"0.038")
-_math_constants(::Val{:bc95_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 0.21940410461360743, _c2 = 1.5874010519681996)
-_math_constants(::Val{:bc95_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.2194041f0, _c2 = 1.587401f0)
-_math_constants(::Val{:bc95_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
+_math_constants(::Val{:bc95_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 0.21940410461360743, _c2 = 3.174802103936399)
+_math_constants(::Val{:bc95_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 0.2194041f0, _c2 = 3.174802f0)
+_math_constants(::Val{:bc95_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _c2 = big"3.174802103936398949503411278544616520782986655799706019616571523650433011248446e+00")
 
 @inline function _math_construct(::Val{:bc95_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
-    return MathMGGA{:bc95_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    _R = _P
+    (; _c2) = _math_constants(Val(:bc95_c), _R)
+    (; c_os) = _q
+    _q1 = _c2 * c_os
+    return MathMGGA{:bc95_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:bc95_c}, _s::MathChannel)
@@ -49,16 +53,13 @@ end
 
 @inline function _math_total(_f::MathMGGA{:bc95_c}, _p::_MathRestricted, _a, _b)
     _c = _f.components
-    _R = _math_type(_p.n)
-    (; _c2) = _math_constants(Val(:bc95_c), _R)
-    (; c_os) = _f.params
+    (; _q1) = _f.params
     _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
     epar_a = _a.epar
     n = _p.n
     sigma = _p.sigma
-    _v1 = _c2 * (sigma * _math_rpow(n, Val(-8), Val(3)))
-    eopp = fast_div(_component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a), 1 + c_os * (_v1 + _v1))
-    return epar_a + epar_a + eopp
+    eopp = fast_div(_component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a), 1 + _q1 * (sigma * _math_rpow(n, Val(-8), Val(3))))
+    return 2 * epar_a + eopp
 end
 
 _math_shape(::MathMGGA{:bc95_c}) = _ChannelsAndTotal()

@@ -6,12 +6,20 @@ _math_external(::Val{:vsxc_c}) = ()
 _math_defaults(::Val{:vsxc_c}, ::Type{Float64}) = (; alpha_opp = 0.00304966, alpha_par = 0.00515088, o0 = 0.703501, o1 = 0.007694574, o2 = 0.05152765, o3 = 3.394308e-5, o4 = -0.00126942, o5 = 0.001296118, p0 = 0.3270912, p1 = -0.03228915, p2 = -0.02942406, p3 = 0.002134222, p4 = -0.005451559, p5 = 0.01577575)
 _math_defaults(::Val{:vsxc_c}, ::Type{Float32}) = (; alpha_opp = 0.00304966f0, alpha_par = 0.00515088f0, o0 = 0.703501f0, o1 = 0.007694574f0, o2 = 0.05152765f0, o3 = 3.394308f-5, o4 = -0.00126942f0, o5 = 0.001296118f0, p0 = 0.3270912f0, p1 = -0.03228915f0, p2 = -0.02942406f0, p3 = 0.002134222f0, p4 = -0.005451559f0, p5 = 0.01577575f0)
 _math_defaults(::Val{:vsxc_c}, ::Type{BigFloat}) = (; alpha_opp = big"0.00304966", alpha_par = big"0.00515088", o0 = big"7.035010e-01", o1 = big"7.694574e-03", o2 = big"5.152765e-02", o3 = big"3.394308e-05", o4 = big"-1.269420e-03", o5 = big"1.296118e-03", p0 = big"3.270912e-01", p1 = big"-3.228915e-02", p2 = big"-2.942406e-02", p3 = big"2.134222e-03", p4 = big"-5.451559e-03", p5 = big"1.577575e-02")
-_math_constants(::Val{:vsxc_c}, ::Type{Float64}) = (; CF = 9.115599744691194, _r1_8 = 0.125, _c2 = 1.5874010519681996)
-_math_constants(::Val{:vsxc_c}, ::Type{Float32}) = (; CF = 9.1156f0, _r1_8 = 0.125f0, _c2 = 1.587401f0)
-_math_constants(::Val{:vsxc_c}, ::Type{BigFloat}) = (; CF = big"9.115599744691194274576327519198610717030962763800148189452065747488365005961193e+00", _r1_8 = big"1.25e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
+_math_constants(::Val{:vsxc_c}, ::Type{Float64}) = (; CF = 9.115599744691194, _r1_8 = 0.125, _c2 = 3.174802103936399, _c3 = 10.079368399158986, _c4 = 6.349604207872798)
+_math_constants(::Val{:vsxc_c}, ::Type{Float32}) = (; CF = 9.1156f0, _r1_8 = 0.125f0, _c2 = 3.174802f0, _c3 = 10.079369f0, _c4 = 6.349604f0)
+_math_constants(::Val{:vsxc_c}, ::Type{BigFloat}) = (; CF = big"9.115599744691194274576327519198610717030962763800148189452065747488365005961193e+00", _r1_8 = big"1.25e-01", _c2 = big"3.174802103936398949503411278544616520782986655799706019616571523650433011248446e+00", _c3 = big"1.007936839915898531813768485822582680456201171761206384065580089724239741211165e+01", _c4 = big"6.349604207872797899006822557089233041565973311599412039233143047300866022496893e+00")
 
 @inline function _math_construct(::Val{:vsxc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
-    return MathMGGA{:vsxc_c, _T, _P}(_q, (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    _R = _P
+    (; _c2, _c3, _c4) = _math_constants(Val(:vsxc_c), _R)
+    (; o1, o2, o3, o4, o5) = _q
+    _q1 = _c2 * o1
+    _q2 = 2 * o2
+    _q3 = _c3 * o3
+    _q4 = _c4 * o4
+    _q5 = 4 * o5
+    return MathMGGA{:vsxc_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:vsxc_c}, _s::MathChannel)
@@ -59,19 +67,19 @@ end
     _c = _f.components
     _R = _math_type(_p.n)
     (; _c2) = _math_constants(Val(:vsxc_c), _R)
-    (; alpha_opp, o0, o1, o2, o3, o4, o5) = _f.params
+    (; _q1, _q2, _q3, _q4, _q5, alpha_opp, o0) = _f.params
     _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
     n = _p.n
     parallel_a = _a.parallel
     sigma = _p.sigma
     w_a = _a.w
-    _v1 = _c2 * (sigma * _math_rpow(n, Val(-8), Val(3)))
-    xo2 = _v1 + _v1
-    wo = w_a + w_a
+    _xo2_ = sigma * _math_rpow(n, Val(-8), Val(3))
+    xo2 = _c2 * _xo2_
+    wo = 2 * w_a
     g = 1 + alpha_opp * (xo2 + wo)
-    h = fast_div(o0, g) + fast_div(o1 * xo2 + o2 * wo, g^2) + fast_div(o3 * xo2^2 + o4 * (xo2 * wo) + o5 * wo^2, g^3)
+    h = fast_div(o0, g) + fast_div(_q1 * _xo2_ + _q2 * w_a, g^2) + fast_div(_q3 * _xo2_^2 + _q4 * (_xo2_ * w_a) + _q5 * w_a^2, g^3)
     opposite = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) * h
-    return parallel_a + parallel_a + opposite
+    return 2 * parallel_a + opposite
 end
 
 _math_shape(::MathMGGA{:vsxc_c}) = _ChannelsAndTotal()

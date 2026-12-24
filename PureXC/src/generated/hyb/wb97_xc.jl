@@ -19,18 +19,19 @@ _math_external(::Val{:wb97x_xc}) = ()
 _math_defaults(::Val{:wb97x_xc}, ::Type{Float64}) = (; gamma_os = 0.006, gamma_ss = 0.2, gamma_x = 0.004, hf_sr = 0.157706, omega = 0.3, copp = (1.0, 2.37031, -11.3995, 6.58405, -3.78132), css = (1.0, -4.33879, 18.2308, -31.743, 17.2901), cx = (0.842294, 0.726479, 1.0476, -5.70635, 13.2794))
 _math_defaults(::Val{:wb97x_xc}, ::Type{Float32}) = (; gamma_os = 0.006f0, gamma_ss = 0.2f0, gamma_x = 0.004f0, hf_sr = 0.157706f0, omega = 0.3f0, copp = (1.0f0, 2.37031f0, -11.3995f0, 6.58405f0, -3.78132f0), css = (1.0f0, -4.33879f0, 18.2308f0, -31.743f0, 17.2901f0), cx = (0.842294f0, 0.726479f0, 1.0476f0, -5.70635f0, 13.2794f0))
 _math_defaults(::Val{:wb97x_xc}, ::Type{BigFloat}) = (; gamma_os = big"0.006", gamma_ss = big"0.2", gamma_x = big"0.004", hf_sr = big"0.157706", omega = big"0.3", copp = (big"1.00000", big"2.37031", big"-11.3995", big"6.58405", big"-3.78132"), css = (big"1.00000", big"-4.33879", big"18.2308", big"-31.7430", big"17.2901"), cx = (big"0.842294", big"0.726479", big"1.04760", big"-5.70635", big"13.2794"))
-_math_constants(::Val{:wb97_xc}, ::Type{Float64}) = (; _c1 = -0.9305257363491001, _c2 = 1.5874010519681996, _c3 = 7.795554179441508, _r1_2 = 0.5)
-_math_constants(::Val{:wb97_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 1.587401f0, _c3 = 7.795554f0, _r1_2 = 0.5f0)
-_math_constants(::Val{:wb97_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _c3 = big"7.795554179441507917926941835599713488031224591678111889624624951577321034719946e+00", _r1_2 = big"5e-01")
+_math_constants(::Val{:wb97_xc}, ::Type{Float64}) = (; _c1 = -0.9305257363491001, _c2 = 7.795554179441508, _r1_2 = 0.5, _c3 = 1.5874010519681996)
+_math_constants(::Val{:wb97_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 7.795554f0, _r1_2 = 0.5f0, _c3 = 1.587401f0)
+_math_constants(::Val{:wb97_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"7.795554179441507917926941835599713488031224591678111889624624951577321034719946e+00", _r1_2 = big"5e-01", _c3 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
 
 @inline function _math_construct(::Val{:wb97_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
-    (; _c3, _r1_2) = _math_constants(Val(:wb97_xc), _R)
+    (; _c2, _c3, _r1_2) = _math_constants(Val(:wb97_xc), _R)
     (; gamma_os, hf_sr, omega) = _q
-    _q1 = omega / _c3
+    _q1 = omega / _c2
     _q2 = _r1_2 * gamma_os
-    _q3 = hf_sr - 1
-    return MathGGA{:wb97_xc, _T, _P}((; _q..., _q1, _q2, _q3), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
+    _q3 = _c3 * gamma_os
+    _q4 = hf_sr - 1
+    return MathGGA{:wb97_xc, _T, _P}((; _q..., _q1, _q2, _q3, _q4), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:wb97_xc}, _s::MathChannel)
@@ -98,32 +99,29 @@ end
 
 @inline function _math_total(_f::MathGGA{:wb97_xc}, _p::_MathRestricted, _a, _b)
     _c = _f.components
-    _R = _math_type(_p.n)
-    (; _c2) = _math_constants(Val(:wb97_xc), _R)
-    (; _q2, copp) = _f.params
+    (; _q3, copp) = _f.params
     Epar_a = _a.Epar
     _same_lda_c_pw_a = _a._same_lda_c_pw
     n = _p.n
     sigma = _p.sigma
-    _v3 = _math_through(
+    _xav2_ = sigma * _math_rpow(n, Val(-8), Val(3))
+    _v2 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = _c2 * _u1
-                local _xav2_ = _v2 + _v2
-                local _wos_ = fast_div(_xav2_, 1 + _q2 * _xav2_)
-                local wos = _q2 * _wos_
+                local _wos_ = fast_div(_u1, 1 + _q3 * _u1)
+                local wos = _q3 * _wos_
                 return _math_poly(wos, copp)
             end
-        ), sigma * _math_rpow(n, Val(-8), Val(3))
+        ), _xav2_
     )
-    Eopp = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_a) * _v3
-    return Epar_a + Epar_a + Eopp
+    Eopp = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_a) * _v2
+    return 2 * Epar_a + Eopp
 end
 
 _math_shape(::MathGGA{:wb97_xc}) = _ChannelsAndTotal()
 kind(::MathGGA{:wb97_xc}) = :exchange_correlation
 
 @inline function _math_exchange_terms(_f::MathGGA{:wb97_xc, _T, _P}) where {_T, _P}
-    (; _q3, omega) = _f.params
-    return (AttenuatedExchange{:erf, _T}(1, _q3, omega),)
+    (; _q4, omega) = _f.params
+    return (AttenuatedExchange{:erf, _T}(1, _q4, omega),)
 end

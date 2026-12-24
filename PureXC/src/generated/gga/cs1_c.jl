@@ -6,9 +6,9 @@ _math_external(::Val{:cs1_c}) = ()
 _math_defaults(::Val{:cs1_c}, ::Type{Float64}) = (; c1 = -0.018897, c2 = 0.15524, c3 = -0.159068, c4 = 0.007953, d = 0.349, gamma = 0.006)
 _math_defaults(::Val{:cs1_c}, ::Type{Float32}) = (; c1 = -0.018897f0, c2 = 0.15524f0, c3 = -0.159068f0, c4 = 0.007953f0, d = 0.349f0, gamma = 0.006f0)
 _math_defaults(::Val{:cs1_c}, ::Type{BigFloat}) = (; c1 = big"-0.018897", c2 = big"0.155240", c3 = big"-0.159068", c4 = big"0.007953", d = big"0.349", gamma = big"0.006")
-_math_constants(::Val{:cs1_c}, ::Type{Float64}) = (; _c1 = 0.15749013123685915, _r1_2 = 0.5, _r1_4 = 0.25, _c2 = 1.2599210498948732)
-_math_constants(::Val{:cs1_c}, ::Type{Float32}) = (; _c1 = 0.15749013f0, _r1_2 = 0.5f0, _r1_4 = 0.25f0, _c2 = 1.2599211f0)
-_math_constants(::Val{:cs1_c}, ::Type{BigFloat}) = (; _c1 = big"1.574901312368591455959013259097785438212814330876884975102468890194124595642445e-01", _r1_2 = big"5e-01", _r1_4 = big"2.5e-01", _c2 = big"1.259921049894873164767210607278228350570251464701507980081975112155299676513956e+00")
+_math_constants(::Val{:cs1_c}, ::Type{Float64}) = (; _c1 = 0.15749013123685915, _r1_4 = 0.25, _c2 = 1.2599210498948732)
+_math_constants(::Val{:cs1_c}, ::Type{Float32}) = (; _c1 = 0.15749013f0, _r1_4 = 0.25f0, _c2 = 1.2599211f0)
+_math_constants(::Val{:cs1_c}, ::Type{BigFloat}) = (; _c1 = big"1.574901312368591455959013259097785438212814330876884975102468890194124595642445e-01", _r1_4 = big"2.5e-01", _c2 = big"1.259921049894873164767210607278228350570251464701507980081975112155299676513956e+00")
 
 @inline function _math_construct(::Val{:cs1_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
@@ -50,7 +50,7 @@ end
 
 @inline function _math_total(_f::MathGGA{:cs1_c}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
-    (; _c1, _r1_2, _r1_4) = _math_constants(Val(:cs1_c), _R)
+    (; _c1, _r1_4) = _math_constants(Val(:cs1_c), _R)
     (; _q2, _q3, _q4, _q5, c1, c3, d, gamma) = _f.params
     n = _p.n
     sigma = _p.sigma
@@ -67,11 +67,10 @@ end
     _v6 = _v3[3]
     _red_a_ = fast_div(sigma, _c1 * _v5 + _q4 * sigma)
     _par_a_ = _v4 * (c1 + _q5 * _red_a_^2)
-    par_a = _r1_2 * _par_a_
     _red_ = fast_div(sigma, _v5 + gamma * sigma)
     _opposite_ = _v6 * (c3 + _q2 * _red_^2)
     opposite = _r1_4 * _opposite_
-    return par_a + par_a + opposite
+    return _par_a_ + opposite
 end
 
 _math_shape(::MathGGA{:cs1_c}) = _JointTotal()

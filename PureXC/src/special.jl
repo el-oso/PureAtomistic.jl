@@ -89,6 +89,29 @@ const _E1X_C = _e1x_table(τ -> _math_expint_entire((τ + 1) / 2), 16)
 @inline _math_expint_e72x(a::Taylor{N, K, M, Float64}) where {N, K, M} = _e1x_outer(a, _E72X)
 @inline _math_expint_regular(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(2 * a - 1, _E1X_B)
 @inline _math_expint_entire(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(2 * a - 1, _E1X_C)
+# u·∫ G_1(v²) dv from u to infinity + G_1(u²)/2 − log(1 + 4/u²)/2 for u ≥ 1. The integral is 2·∫ exp(−w²)·atan(w/u) dw from 0
+# to infinity, since G_1(v²) = ∫ exp(−s)/(s + v²) ds. The logarithm takes out that of G_1 at u = 0, which would slow the series
+# in (u − 4)/(u + 3) down.
+_math_expint_tail(u::Real) =
+    2 * u * _math_integral(w -> exp(-w^2) * atan(w / u), zero(value(u)), convert(typeof(value(u)), Inf)) + (PureTaylor.expint_e1x(u^2) - log1p(4 / u^2)) / 2
+const _E1X_TAIL = _e1x_table(τ -> _math_expint_tail(_e4x_argument(τ)), 32)
+@inline _math_expint_tail(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(1 - fast_div(7, a + 3), _E1X_TAIL)
+# exp(x)·√(x + 1)·∫ (v − x)·K₀(v) dv from x to infinity for x ≥ 2. The integral is ∫ exp(−x·cosh t)/cosh(t)² dt from 0 to
+# infinity. The trapezoidal rule with the step h leaves out exp(x − π²/h), from the poles at t = ±iπ/2. The series, in
+# (x − 6)/(x + 3), holds from 3/2 on.
+function _math_besselk_tail(x::Real)
+    T = float(typeof(value(x)))
+    l = precision(T) * log(convert(T, 2))
+    h = convert(T, π)^2 / (l + value(x))
+    s = zero(x) + one(T) / 2
+    for k in 1:ceil(Int, acosh(1 + l / value(x)) / h)
+        c = cosh(k * h)
+        s += exp(-x * (c - 1)) / c^2
+    end
+    return sqrt(x + 1) * h * s
+end
+const _BESSELK_TAIL = _e1x_table(τ -> _math_besselk_tail((6 + 3 * τ) / (1 - τ)), 32)
+@inline _math_besselk_tail(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(1 - fast_div(9, a + 3), _BESSELK_TAIL)
 @inline _e1x_outer(a, c) = fast_div(_math_chebyshev_sum(1 - fast_div(7, a + 3), c), a)
 _math_expint_e4x(x::Real) = foldl((g, m) -> (1 - x * g) / m, 1:3; init = PureTaylor.expint_e1x(x))
 _math_expint_e72x(x::Real) = _scaled_expint_half(x)

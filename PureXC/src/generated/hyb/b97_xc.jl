@@ -133,16 +133,17 @@ _math_external(::Val{:sb98_2c_xc}) = ()
 _math_defaults(::Val{:sb98_2c_xc}, ::Type{Float64}) = (; a0 = 0.219847, gamma_os = 0.006, gamma_ss = 0.2, gamma_x = 0.004, copp = (0.934715, 1.14105, -5.33398, 0.0, 0.0), css = (-0.120163, 2.82332, -2.59412, 0.0, 0.0), cx = (0.790194, 0.400271, 0.832857, 0.0, 0.0))
 _math_defaults(::Val{:sb98_2c_xc}, ::Type{Float32}) = (; a0 = 0.219847f0, gamma_os = 0.006f0, gamma_ss = 0.2f0, gamma_x = 0.004f0, copp = (0.934715f0, 1.14105f0, -5.33398f0, 0.0f0, 0.0f0), css = (-0.120163f0, 2.82332f0, -2.59412f0, 0.0f0, 0.0f0), cx = (0.790194f0, 0.400271f0, 0.832857f0, 0.0f0, 0.0f0))
 _math_defaults(::Val{:sb98_2c_xc}, ::Type{BigFloat}) = (; a0 = big"0.219847", gamma_os = big"0.006", gamma_ss = big"0.2", gamma_x = big"0.004", copp = (big"0.934715", big"1.14105", big"-5.33398", big"0.0", big"0.0"), css = (big"-0.120163", big"2.82332", big"-2.59412", big"0.0", big"0.0"), cx = (big"0.790194", big"0.400271", big"0.832857", big"0.0", big"0.0"))
-_math_constants(::Val{:b97_xc}, ::Type{Float64}) = (; _c1 = -0.9305257363491001, _c2 = 1.5874010519681996, _r1_2 = 0.5)
-_math_constants(::Val{:b97_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _c2 = 1.587401f0, _r1_2 = 0.5f0)
-_math_constants(::Val{:b97_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00", _r1_2 = big"5e-01")
+_math_constants(::Val{:b97_xc}, ::Type{Float64}) = (; _c1 = -0.9305257363491001, _r1_2 = 0.5, _c2 = 1.5874010519681996)
+_math_constants(::Val{:b97_xc}, ::Type{Float32}) = (; _c1 = -0.9305257f0, _r1_2 = 0.5f0, _c2 = 1.587401f0)
+_math_constants(::Val{:b97_xc}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363491000250020102180716672510261793002790024301484353348697203590900482e-01", _r1_2 = big"5e-01", _c2 = big"1.587401051968199474751705639272308260391493327899853009808285761825216505624223e+00")
 
 @inline function _math_construct(::Val{:b97_xc}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
-    (; _r1_2) = _math_constants(Val(:b97_xc), _R)
+    (; _c2, _r1_2) = _math_constants(Val(:b97_xc), _R)
     (; gamma_os) = _q
     _q1 = _r1_2 * gamma_os
-    return MathGGA{:b97_xc, _T, _P}((; _q..., _q1), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
+    _q2 = _c2 * gamma_os
+    return MathGGA{:b97_xc, _T, _P}((; _q..., _q1, _q2), (; lda_c_pw = lda_c_pw(_P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:b97_xc}, _s::MathChannel)
@@ -200,26 +201,23 @@ end
 
 @inline function _math_total(_f::MathGGA{:b97_xc}, _p::_MathRestricted, _a, _b)
     _c = _f.components
-    _R = _math_type(_p.n)
-    (; _c2) = _math_constants(Val(:b97_xc), _R)
-    (; _q1, copp) = _f.params
+    (; _q2, copp) = _f.params
     Epar_a = _a.Epar
     _same_lda_c_pw_a = _a._same_lda_c_pw
     n = _p.n
     sigma = _p.sigma
-    _v3 = _math_through(
+    _xav2_ = sigma * _math_rpow(n, Val(-8), Val(3))
+    _v2 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = _c2 * _u1
-                local _xav2_ = _v2 + _v2
-                local _wos_ = fast_div(_xav2_, 1 + _q1 * _xav2_)
-                local wos = _q1 * _wos_
+                local _wos_ = fast_div(_u1, 1 + _q2 * _u1)
+                local wos = _q2 * _wos_
                 return _math_poly(wos, copp)
             end
-        ), sigma * _math_rpow(n, Val(-8), Val(3))
+        ), _xav2_
     )
-    Eopp = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_a) * _v3
-    return Epar_a + Epar_a + Eopp
+    Eopp = _component_opposite(_c.lda_c_pw, _p, _same_lda_c_pw_a, _same_lda_c_pw_a) * _v2
+    return 2 * Epar_a + Eopp
 end
 
 _math_shape(::MathGGA{:b97_xc}) = _ChannelsAndTotal()

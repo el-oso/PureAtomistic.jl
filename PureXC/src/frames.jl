@@ -1187,6 +1187,8 @@ end
 # x^P, P > 3: `^` of a number is the out-of-line call, that of a series is a power series.
 @inline _math_ipow(x::Real, p::Val) = _math_product(x, p)
 @inline _math_ipow(x::Taylor, p::Val) = Base.literal_pow(^, x, p)
+# A whole negative power from the inverse, which a quotient by the same v shares.
+@inline _math_rational_power(v, ::Val{P}, ::Val{1}) where {P} = _math_product(P < 0 ? fast_inv(v) : v, Val(abs(P)))
 # The powers of n^(1/3) all from r = v^(−1/3), which the powers of one point share: v^(−8/3) = r⁸, v^(5/3) = v²·r.
 @inline function _math_rational_power(v, ::Val{P}, ::Val{3}) where {P}
     r = fast_invcbrt(v)

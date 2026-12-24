@@ -6,9 +6,9 @@ _math_external(::Val{:scan_c}) = ()
 _math_defaults(::Val{:scan_c}, ::Type{Float64}) = (; c1c = 0.64, c2c = 1.5, dc = 0.7)
 _math_defaults(::Val{:scan_c}, ::Type{Float32}) = (; c1c = 0.64f0, c2c = 1.5f0, dc = 0.7f0)
 _math_defaults(::Val{:scan_c}, ::Type{BigFloat}) = (; c1c = big"0.64", c2c = big"1.5", dc = big"0.7")
-_math_constants(::Val{:scan_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 4.557799872345597, _r999_1000 = 0.999, _r1001_1000 = 1.001, _c2 = 0.07001971296128717, _c3 = 0.07787942097800157, _rm1_4 = -0.25, _c4 = 0.01337674177213005, _c5 = -0.0285764, b1c = 0.0285764, Gz = 2.363, _r1_2 = 0.5, _c8 = 1.435617000094096)
-_math_constants(::Val{:scan_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 4.5578f0, _r999_1000 = 0.999f0, _r1001_1000 = 1.001f0, _c2 = 0.070019715f0, _c3 = 0.07787942f0, _rm1_4 = -0.25f0, _c4 = 0.013376742f0, _c5 = -0.0285764f0, b1c = 0.0285764f0, Gz = 2.363f0, _r1_2 = 0.5f0, _c8 = 1.435617f0)
-_math_constants(::Val{:scan_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _r999_1000 = big"9.989999999999999999999999999999999999999999999999999999999999999999999999999994e-01", _r1001_1000 = big"1.001000000000000000000000000000000000000000000000000000000000000000000000000001e+00", _c2 = big"7.001971296128717497194022557183967331633710399896830176866928262013878037260264e-02", _c3 = big"7.787942097800157749251824319129011890738505035755082938884314691658637573368226e-02", _rm1_4 = big"-2.5e-01", _c4 = big"1.337674177213004989301080826570949562028564572009581560607040859618324057985144e-02", _c5 = big"-2.857639999999999999999999999999999999999999999999999999999999999999999999999991e-02", b1c = big"0.0285764", Gz = big"2.363", _r1_2 = big"5e-01", _c8 = big"1.435617000094095907971248329726859836115811192502957853904228765750460616602151e+00")
+_math_constants(::Val{:scan_c}, ::Type{Float64}) = (; _r1_8 = 0.125, _c1 = 4.557799872345597, _r999_1000 = 0.999, _r1001_1000 = 1.001, _c2 = 0.07001971296128717, _c3 = 0.07787942097800157, _rm1_4 = -0.25, _c4 = 0.01337674177213005, _c5 = -0.0285764, b1c = 0.0285764, Gz = 2.363, _r1_2 = 0.5, _c8 = 0.3482823064697813)
+_math_constants(::Val{:scan_c}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _c1 = 4.5578f0, _r999_1000 = 0.999f0, _r1001_1000 = 1.001f0, _c2 = 0.070019715f0, _c3 = 0.07787942f0, _rm1_4 = -0.25f0, _c4 = 0.013376742f0, _c5 = -0.0285764f0, b1c = 0.0285764f0, Gz = 2.363f0, _r1_2 = 0.5f0, _c8 = 0.3482823f0)
+_math_constants(::Val{:scan_c}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _c1 = big"4.557799872345597137288163759599305358515481381900074094726032873744182502980597e+00", _r999_1000 = big"9.989999999999999999999999999999999999999999999999999999999999999999999999999994e-01", _r1001_1000 = big"1.001000000000000000000000000000000000000000000000000000000000000000000000000001e+00", _c2 = big"7.001971296128717497194022557183967331633710399896830176866928262013878037260264e-02", _c3 = big"7.787942097800157749251824319129011890738505035755082938884314691658637573368226e-02", _rm1_4 = big"-2.5e-01", _c4 = big"1.337674177213004989301080826570949562028564572009581560607040859618324057985144e-02", _c5 = big"-2.857639999999999999999999999999999999999999999999999999999999999999999999999991e-02", b1c = big"0.0285764", Gz = big"2.363", _r1_2 = big"5e-01", _c8 = big"3.482823064697813275702400775822665307609808007554817148981346428090494468492078e-01")
 
 @inline function _math_construct(::Val{:scan_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c1c, dc) = _q
@@ -95,49 +95,49 @@ end
     sigma = _p.sigma
     tau = _p.tau
     _v1 = _component_per_particle(_c.scan_e0_c, _p)
-    _v4 = _math_through(
+    _v3 = _math_through(
         @inline(
             function (_u2)
-                local _v3 = _c8 * _math_rpow(_u2, Val(5), Val(3))
                 local _e0lda_ = fast_inv(1 + _c2 * _math_rpow(_u2, Val(-1), Val(6)) + _c3 * fast_invcbrt(_u2))
                 local w0 = _math_expm1(_e0lda_)
-                return (_v3 + _v3, _math_rpow(_u2, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0)
+                return (_math_rpow(_u2, Val(-5), Val(3)), _math_rpow(_u2, Val(-8), Val(3)), _math_expm1(-_e0lda_), _e0lda_, w0)
             end
         ), n
     )
-    _v5 = _v4[1]
-    _v6 = _v4[2]
-    _v7 = _v4[3]
-    _e0lda_ = _v4[4]
-    w0 = _v4[5]
-    al = fast_div(tau - _r1_8 * fast_div(sigma, n), _v5)
+    _v4 = _v3[1]
+    _v5 = _v3[2]
+    _v6 = _v3[3]
+    _e0lda_ = _v3[4]
+    w0 = _v3[5]
+    _al_ = (tau - _r1_8 * fast_div(sigma, n)) * _v4
     f = _math_through(
         @inline(
-            function (_u8)
-                local lo = _math_min(_u8, _r999_1000)
-                local hi = _math_max(_u8, _r1001_1000)
-                local _v9 = _math_exp(_math_select(_math_lt(_u8, 1), _q1 * fast_div(lo, 1 - lo), fast_div(c2c, 1 - hi)))
-                local f = _math_select(_math_lt(_u8, 1), 1, _q2) * _v9
+            function (_u7)
+                local al = _c8 * _u7
+                local lo = _math_min(al, _r999_1000)
+                local hi = _math_max(al, _r1001_1000)
+                local _v8 = _math_exp(_math_select(_math_lt(al, 1), _q1 * fast_div(lo, 1 - lo), fast_div(c2c, 1 - hi)))
+                local f = _math_select(_math_lt(al, 1), 1, _q2) * _v8
                 return f
             end
-        ), al
+        ), _al_
     )
-    _v12 = _math_through(
+    _v11 = _math_through(
         @inline(
-            function (_u10)
-                local _v11 = _rm1_4 * fast_log1p(_c4 * _u10)
-                local ginf = _math_exp(_v11)
-                local _om0_ = _math_expm1(_v11)
+            function (_u9)
+                local _v10 = _rm1_4 * fast_log1p(_c4 * _u9)
+                local ginf = _math_exp(_v10)
+                local _om0_ = _math_expm1(_v10)
                 return (ginf, _om0_)
             end
-        ), sigma * _v6
+        ), sigma * _v5
     )
-    ginf = _v12[1]
-    _om0_ = _v12[2]
+    ginf = _v11[1]
+    _om0_ = _v11[2]
     e0lda = _c5 * _e0lda_
     _H0_ = fast_log1p(-w0 * _om0_)
     H0 = b1c * _H0_
-    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v7), e0lda + H0)
+    e0 = _math_select(_math_lt(ginf, _r1_2), b1c * _math_log1p(ginf * _v6), e0lda + H0)
     return n * (_v1 + f * (e0 - _v1))
 end
 

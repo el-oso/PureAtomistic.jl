@@ -6,9 +6,9 @@ _math_external(::Val{:hltapw_c}) = ()
 _math_defaults(::Val{:hltapw_c}, ::Type{Float64}) = (; nu = 0.5)
 _math_defaults(::Val{:hltapw_c}, ::Type{Float32}) = (; nu = 0.5f0)
 _math_defaults(::Val{:hltapw_c}, ::Type{BigFloat}) = (; nu = big"0.5")
-_math_constants(::Val{:hltapw_c}, ::Type{Float64}) = (; _c1 = 0.21940410461360743, _c2 = 0.6203504908994)
-_math_constants(::Val{:hltapw_c}, ::Type{Float32}) = (; _c1 = 0.2194041f0, _c2 = 0.6203505f0)
-_math_constants(::Val{:hltapw_c}, ::Type{BigFloat}) = (; _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _c2 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01")
+_math_constants(::Val{:hltapw_c}, ::Type{Float64}) = (; _c1 = 0.21940410461360743, _c2 = 0.6203504908994, _c3 = 0.49237251092134826)
+_math_constants(::Val{:hltapw_c}, ::Type{Float32}) = (; _c1 = 0.2194041f0, _c2 = 0.6203505f0, _c3 = 0.4923725f0)
+_math_constants(::Val{:hltapw_c}, ::Type{BigFloat}) = (; _c1 = big"2.194041046136074334279731332855673864219669117561981130786455881979569809668721e-01", _c2 = big"6.203504908994000166680068120477781673507862001860016200989568899131469060600321e-01", _c3 = big"4.923725109213482705894866884538908451882134137926740247079838404555666377409313e-01")
 
 @inline function _math_construct(::Val{:hltapw_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; nu) = _q
@@ -44,22 +44,20 @@ end
 @inline function _math_total(_f::MathMGGA{:hltapw_c}, _p::_MathRestricted, _a, _b)
     _c = _f.components
     _R = _math_type(_p.n)
-    (; _c2) = _math_constants(Val(:hltapw_c), _R)
-    _eps = _p.z.threshold
+    (; _c3) = _math_constants(Val(:hltapw_c), _R)
+    _z = _p.z
     m_a = _a.m
     n = _p.n
-    _v3 = _math_through(
+    _v2 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = _u1 + _u1
-                local _rm_ = fast_invcbrt(_v2)
-                local rm = _c2 * _rm_
-                local zm = fast_div(_u1 - _u1, _v2)
-                return _component_value(_c.lda_c_pw, rm, _math_zeta(zm, _eps))
+                local _rm_ = fast_invcbrt(_u1)
+                local rm = _c3 * _rm_
+                return _component_value(_c.lda_c_pw, rm, _z)
             end
         ), m_a
     )
-    return n * _v3
+    return n * _v2
 end
 
 _math_shape(::MathMGGA{:hltapw_c}) = _ChannelsAndTotal()

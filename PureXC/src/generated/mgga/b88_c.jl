@@ -19,8 +19,11 @@ _math_constants(::Val{:b88_c}, ::Type{BigFloat}) = (; _rm1_2 = big"-5e-01", _r1_
     _q1 = -c_ss
     _q2 = _q1^2
     _q3 = (-_q1^4) / 50
-    _q7 = (-c_os) / 5
-    return MathMGGA{:b88_c, _T, _P}((; _q..., _q5, _q4, _q6, _q1, _q2, _q3, _q7), (; b86_mgc_x = _math_build(Val(:b86_mgc_x), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    _q7 = 2 * c_os
+    _q9 = _q7^2
+    _q8 = 2 * _q9
+    _q10 = (-2) * c_os / 5
+    return MathMGGA{:b88_c, _T, _P}((; _q..., _q5, _q4, _q6, _q1, _q2, _q3, _q7, _q9, _q8, _q10), (; b86_mgc_x = _math_build(Val(:b86_mgc_x), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:b88_c}, _s::MathChannel)
@@ -84,29 +87,26 @@ end
 @inline function _math_total(_f::MathMGGA{:b88_c}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
     (; _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23, _r1_3, _r1_4, _r1_5, _r1_7, _r1_9) = _math_constants(Val(:b88_c), _R)
-    (; _q4, _q5, _q7, c_os) = _f.params
+    (; _q10, _q7, _q8, _q9) = _f.params
     R_a = _a.R
     epar_a = _a.epar
     n = _p.n
-    _v5 = _math_through(
+    lo = _math_through(
         @inline(
             function (_u1)
-                local _zo_ = _u1 + _u1
-                local zo = c_os * _zo_
-                local _vo_ = fast_div(_zo_, 2 + zo)
+                local zo = _q7 * _u1
+                local _vo_ = fast_div(_u1, 2 + zo)
                 local _v2 = _vo_^2
-                local _v3 = _q4 * (_v2 * (fast_inv(1 - c_os * _vo_) - c_os * (_vo_ * _math_poly(_q5 * _v2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23)))))
+                local _v3 = _q8 * (_v2 * (fast_inv(1 - _q7 * _vo_) - _q7 * (_vo_ * _math_poly(_q9 * _v2, (_r1_3, _r1_5, _r1_7, _r1_9, _r1_11, _r1_13, _r1_15, _r1_17, _r1_19, _r1_21, _r1_23)))))
                 local _v4 = _math_max(zo, _r1_4)
                 local lo = _math_select(_math_lt(zo, _r1_4), _v3, _v4 - fast_log1p(_v4))
-                return (_zo_, lo)
+                return lo
             end
         ), R_a
     )
-    _zo_ = _v5[1]
-    lo = _v5[2]
-    _eopp_ = (n^2 * _zo_) * lo
-    eopp = _q7 * _eopp_
-    return eopp + epar_a + epar_a
+    _eopp_ = (n^2 * R_a) * lo
+    eopp = _q10 * _eopp_
+    return eopp + 2 * epar_a
 end
 
 _math_shape(::MathMGGA{:b88_c}) = _ChannelsAndTotal()

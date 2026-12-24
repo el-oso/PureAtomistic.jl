@@ -17,7 +17,11 @@ _math_constants(::Val{:op_pw91_c}, ::Type{BigFloat}) = (; _c1 = big"1.6455307846
     _q1 = qab^4
     _q2 = b1 * qab^3
     _q3 = b2 * qab^2
-    return MathGGA{:op_pw91_c, _T, _P}((; _q..., _q4, _q1, _q2, _q3), (; pw91_x = _math_build(Val(:pw91_x), _P, _P)), _math_thresholds(_T, _d))
+    _q8 = a1 * (qab / 2)
+    _q5 = (qab / 2)^4
+    _q6 = b1 * (qab / 2)^3
+    _q7 = b2 * (qab / 2)^2
+    return MathGGA{:op_pw91_c, _T, _P}((; _q..., _q4, _q1, _q2, _q3, _q8, _q5, _q6, _q7), (; pw91_x = _math_build(Val(:pw91_x), _P, _P)), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:op_pw91_c}, _s::MathChannel)
@@ -54,21 +58,20 @@ end
 @inline function _math_total(_f::MathGGA{:op_pw91_c}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
     (; _rm1_4) = _math_constants(Val(:op_pw91_c), _R)
-    (; _q1, _q2, _q3, _q4, a2) = _f.params
+    (; _q5, _q6, _q7, _q8, a2) = _f.params
     inv_a = _a.inv
     n = _p.n
-    _v3 = _math_through(
+    _v2 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = _u1 + _u1
-                local _bab_ = fast_inv(_v2)
-                return (_bab_, _q1 * fast_inv(_math_ipow(_v2, Val(4))) + _q2 * fast_inv(_v2^3) + _q3 * fast_inv(_v2^2))
+                local _bab_ = fast_inv(_u1)
+                return (_bab_, _q5 * fast_inv(_math_ipow(_u1, Val(4))) + _q6 * fast_inv(_u1^3) + _q7 * fast_inv(_u1^2))
             end
         ), inv_a
     )
-    _bab_ = _v3[1]
-    _v4 = _v3[2]
-    return _rm1_4 * fast_div(n^2 * (a2 + _q4 * _bab_), _v4)
+    _bab_ = _v2[1]
+    _v3 = _v2[2]
+    return _rm1_4 * fast_div(n^2 * (a2 + _q8 * _bab_), _v3)
 end
 
 _math_shape(::MathGGA{:op_pw91_c}) = _ChannelsAndTotal()

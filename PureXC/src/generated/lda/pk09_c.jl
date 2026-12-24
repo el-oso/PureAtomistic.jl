@@ -162,31 +162,30 @@ end
 
 @inline function _math_total(_f::MathLDA{:pk09_c}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
-    (; _c10, _c11, _c2, _c3, _c4, _r1_4, _r1_8, d0, d1, d2) = _math_constants(Val(:pk09_c), _R)
-    (; _q1, _q10, _q11, _q12, _q13, _q14, _q15, _q16, _q17, _q2, _q26, _q27, _q28, _q29, _q3, _q30, _q31, _q32, _q33, _q4, _q5, _q6, _q7, _q8, _q9, a12, a3, c1, c10, c11, c15, c19, c20, c22, c24, c3, c4, c8, c9, eta1, eta6, p1, p2, p3, p4, p5, p6, p7, p8) = _f.params
+    (; _c10, _c11, _c2, _r1_4, d0, d1, d2) = _math_constants(Val(:pk09_c), _R)
+    (; _q1, _q15, _q2, _q26, _q27, _q28, _q29, _q3, _q30, _q31, _q32, _q33, _q4, _q5, _q6, _q7, _q8, a12, a3, c1, c10, c11, c15, c19, c20, c22, c24, c3, c4, c8, c9, eta1, eta6, p1, p2, p3, p4, p5, p6, p7, p8) = _f.params
     _n = _p.n
-    _v13 = _math_through(
+    _v12 = _math_through(
         @inline(
             function (_u1)
                 local _cr_ = _math_rpow(_u1, Val(-1), Val(9))
                 local beta_r = eta1 + _q1 * (_math_exp(_q2 * _cr_) * _math_rpow(_u1, Val(-1), Val(12))) + _q3 * (_math_exp(_q4 * _cr_) * _cr_)
                 local _kF_ = fast_cbrt(_u1)
-                local kF = _c2 * _kF_
-                local _k_ud_ = fast_div((beta_r * _kF_) * _kF_, kF + kF)
-                local at_ud = fast_atan(a3 + _q9 * _k_ud_)
-                local k_ud = _c3 * _k_ud_
+                local _k_ud_ = ((beta_r * _kF_) * _kF_) * fast_invcbrt(_u1)
+                local at_ud = fast_atan(a3 + _q26 * _k_ud_)
+                local k_ud = _c2 * _k_ud_
                 local P1_ud = _math_poly(k_ud, p1)
                 local _v2 = _math_log(k_ud)
                 local _v3 = -at_ud * _math_poly(k_ud, p2) - _math_log(P1_ud) * _math_poly(k_ud, p3) + _v2 * _math_poly(k_ud, p4)
                 local _v4 = fast_inv(_k_ud_)
-                local Q1_ud = fast_div(a12 + (_c4 * fast_div(_v3, _k_ud_) - _q10 * _k_ud_) + _q11 * _v4 + _q12 * fast_inv(_k_ud_^2), P1_ud)
-                local _v5 = -c1 - _q13 * _v4 - c3 * _v2 + c4 * _math_log(_math_poly(k_ud, p5)) + c8 * at_ud + c9 * _math_log(c10 + k_ud)
+                local Q1_ud = fast_div(a12 + (_c11 * fast_div(_v3, _k_ud_) - _q27 * _k_ud_) + _q28 * _v4 + _q29 * fast_inv(_k_ud_^2), P1_ud)
+                local _v5 = -c1 - _q30 * _v4 - c3 * _v2 + c4 * _math_log(_math_poly(k_ud, p5)) + c8 * at_ud + c9 * _math_log(c10 + k_ud)
                 local _Q2_ud_ = fast_div(_v5 - c11 * _math_log(_math_poly(k_ud, p6)), _k_ud_)
-                local Q2_ud = _c4 * _Q2_ud_
+                local Q2_ud = _c11 * _Q2_ud_
                 local r8_ud = fast_sqrt(_math_poly(k_ud, p8))
-                local _v6 = c19 * fast_atan(fast_div(c20, c22 + _q14 * _k_ud_)) - _q15 * _math_log(fast_div((c24 + r8_ud + _q16 * _k_ud_)^2, _math_poly(k_ud, (d0, d1, d2))))
-                local _Q3_ud_ = fast_div(_v6 - c15 * _math_log(_math_poly(k_ud, p7)) - _q17 * fast_div(r8_ud, _k_ud_), _k_ud_)
-                local Q3_ud = _c4 * _Q3_ud_
+                local _v6 = c19 * fast_atan(fast_div(c20, c22 + _q31 * _k_ud_)) - _q15 * _math_log(fast_div((c24 + r8_ud + _q32 * _k_ud_)^2, _math_poly(k_ud, (d0, d1, d2))))
+                local _Q3_ud_ = fast_div(_v6 - c15 * _math_log(_math_poly(k_ud, p7)) - _q33 * fast_div(r8_ud, _k_ud_), _k_ud_)
+                local Q3_ud = _c11 * _Q3_ud_
                 local _opposite_ = Q1_ud + Q2_ud + Q3_ud
                 local opposite = _r1_4 * _opposite_
                 local alpha_r = eta6 + _q5 * (_math_exp(_q6 * _cr_) * _math_rpow(_u1, Val(-2), Val(9))) + _q7 * (_math_exp(_q8 * _cr_) * _cr_)
@@ -205,13 +204,13 @@ end
                 local _v11 = c19 * fast_atan(fast_div(c20, c22 + _q31 * _k_uu_)) - _q15 * _math_log(fast_div((c24 + r8_uu + _q32 * _k_uu_)^2, _math_poly(k_uu, (d0, d1, d2))))
                 local _Q3_uu_ = fast_div(_v11 - c15 * _math_log(_math_poly(k_uu, p7)) - _q33 * fast_div(r8_uu, _k_uu_), _k_uu_)
                 local Q3_uu = _c11 * _Q3_uu_
-                local _v12 = _r1_8 * (Q1_uu + Q2_uu + Q3_uu)
-                local parallel = _v12 + _v12
+                local _parallel_ = Q1_uu + Q2_uu + Q3_uu
+                local parallel = _r1_4 * _parallel_
                 return _u1^2 * (opposite + parallel)
             end
         ), _n
     )
-    return _c10 * _v13
+    return _c10 * _v12
 end
 
 _math_shape(::MathLDA{:pk09_c}) = _JointTotal()
