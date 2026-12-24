@@ -18,7 +18,7 @@
 # order). Rounding depends on the BLAS library, the CPU, the Julia version, bounds checking,
 # coverage instrumentation (both change the compiled arithmetic: measured, each changes forces,
 # virial and stress in the last bits) and the BLAS thread count, so the record names them; the
-# BLAS thread count is set to 1.
+# BLAS thread count is set to 1. The entry of the Julia version is a list: every version that gave these bits.
 
 using LinearAlgebra
 
@@ -141,7 +141,7 @@ function main(ref)
         println(io, "    \"blas_libraries\": ", json_list(plat["blas_libraries"]), ",")
         println(io, "    \"blas_versions\": ", json_list(plat["blas_versions"]), ",")
         println(io, "    \"cpu\": ", one("cpu"), ",")
-        println(io, "    \"julia_version\": ", one("julia_version"), ",")
+        println(io, "    \"julia_version\": ", json_list(plat["julia_version"]), ",")
         println(io, "    \"check_bounds\": ", one("check_bounds"), ",")
         println(io, "    \"code_coverage\": ", one("code_coverage"), ",")
         println(io, "    \"blas_threads\": ", one("blas_threads"))

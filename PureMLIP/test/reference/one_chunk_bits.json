@@ -6,7 +6,7 @@
     "blas_libraries": ["libopenblas64_.0.3.30.dylib"],
     "blas_versions": ["OpenBLAS 0.3.30  USE64BITINT DYNAMIC_ARCH NO_AFFINITY neoversen1 MAX_THREADS=512"],
     "cpu": "Apple M6",
-    "julia_version": "1.13.3",
+    "julia_version": ["1.13.3", "1.13.5"],
     "check_bounds": "default",
     "code_coverage": "off",
     "blas_threads": "1"

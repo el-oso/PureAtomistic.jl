@@ -339,7 +339,8 @@ end
 # record (`pureMLIP_commit`), stored by `test/reference/one_chunk_bits.jl` with the platform they
 # depend on. One chunk must reproduce every bit, so a change to the serial arithmetic shows here
 # and needs a regenerated record. Rounding differs between BLAS libraries, CPUs, Julia versions and
-# bounds-checking modes, so on another platform the item records a skip that names the differences.
+# bounds-checking modes, so on another platform the item prints the differences and compares the
+# values, with the bound that the items on receiver chunks above use.
 @testitem "forces: one chunk reproduces the stored reference bits" setup = [Checkpoints] begin
     using JSON, LinearAlgebra
     include(pkgdir(PureMLIP, "test", "reference", "structures.jl"))
@@ -349,19 +350,21 @@ end
     BLAS.set_num_threads(1)
     try
         here = platform()
-        differ = sort([k for (k, v) in ref["platform"] if here[k] != v])
+        differ = sort([k for (k, v) in ref["platform"] if !(k == "julia_version" ? here[k] in v : here[k] == v)])
         shown(v) = v isa AbstractVector ? join(v, "; ") : v
-        if isempty(differ)
-            bits = reference_bits(PureMLIP, cu_bench(2), load_mace_checkpoint(Checkpoints.fetch(:mpa0)))
-            for (T, qs) in ref["bits"], (q, v) in qs
-                @test bits[T][q] == v
+        bits = reference_bits(PureMLIP, cu_bench(2), load_mace_checkpoint(Checkpoints.fetch(:mpa0)))
+        isempty(differ) || println(
+            "\"forces: one chunk reproduces the stored reference bits\" compares values with a tolerance, not bits: this platform differs from the record in ",
+            join((string(k, " (record ", shown(ref["platform"][k]), ", here ", shown(here[k]), ")") for k in differ), ", ")
+        )
+        for (T, U) in ((Float64, UInt64), (Float32, UInt32)), (q, v) in ref["bits"][string(T)]
+            if isempty(differ)
+                @test bits[string(T)][q] == v
+            else
+                x, y = (reinterpret.(T, parse.(U, h; base = 16)) for h in (bits[string(T)][q], v))
+                @test length(x) == length(y)
+                @test maximum(abs, x - y) <= 10 * eps(T) * 1280 * maximum(abs, y)
             end
-        else
-            println(
-                "SKIPPED \"forces: one chunk reproduces the stored reference bits\": this platform differs from the record in ",
-                join((string(k, " (record ", shown(ref["platform"][k]), ", here ", shown(here[k]), ")") for k in differ), ", ")
-            )
-            @test_skip isempty(differ)
         end
     finally
         BLAS.set_num_threads(threads)
