@@ -18,7 +18,7 @@ end
     _c = _f.components
     _R = _math_type(_s.n)
     (; _c1, _c3, cf) = _math_constants(Val(:m06_sx_x), _R)
-    (; I, J, K, a, al, d) = _f.params
+    (; a, al, d) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
     _tau_s = _s.tau
@@ -36,7 +36,8 @@ end
     _dy_ = -cf + _v4
     dy = 2 * _dy_
     gam = 1 + al * (_v1 + dy)
-    h = _math_sum(@inline((d, I, J, K) -> fast_div((d * _math_ipow(_v1, I)) * _math_ipow(dy, J), _math_ipow(gam, K))), d, I, J, K)
+    ig = fast_inv(gam)
+    h = _math_sum(@inline((d, I, J, K) -> ((d * _math_ipow(_v1, I)) * _math_ipow(dy, J)) * _math_ipow(ig, K)), d, (Val(0), Val(1), Val(0), Val(2), Val(1), Val(0)), (Val(0), Val(0), Val(1), Val(0), Val(1), Val(2)), (Val(1), Val(2), Val(2), Val(3), Val(3), Val(3)))
     return (; energy = _c3 * (_math_rpow(_n_s, Val(4), Val(3)) * (_v3 * _v6 + h)))
 end
 

@@ -400,11 +400,11 @@ end
     )
 end
 
-# The point of n_α, n_β, σ and τ alone (`_ReducedTotal`): the channels hold their densities only.
-@inline function _math_reduced(t::Thresholds, na, nb, σ, τ)
+# The point of n_α, n_β, σ, τ and ∇²n alone (`_ReducedTotal`): the channels hold their densities only.
+@inline function _math_reduced(t::Thresholds, na, nb, σ, τ, l = nothing)
     n = na + nb
     a, b = MathChannel(na, nothing, nothing, nothing, false), MathChannel(nb, nothing, nothing, nothing, false)
-    return MathPoint(a, b, n, _math_zeta(na, nb, _math_epsilon(t, n)), σ, nothing, nothing, τ)
+    return MathPoint(a, b, n, _math_zeta(na, nb, _math_epsilon(t, n)), σ, nothing, l, τ)
 end
 
 # The constant ε where the value of y is below it, else y.
@@ -721,7 +721,8 @@ end
 @inline _math_inputs(::MathLDA, v) = (v[1], nothing, nothing, nothing)
 @inline _math_inputs(::MathGGA, v) = (v[1], v[2], nothing, nothing)
 @inline _math_inputs(::MathMGGA, v) = (v[1], v[2], nothing, v[3])
-@inline _math_inputs(f::MathLaplacian, v) = (v[1], v[2], v[3], _math_formula_tau(f, v[4]))
+@inline _math_inputs(::MathLaplacian, v::NTuple{4, Any}) = v
+@inline _math_inputs(::MathLaplacian, v::NTuple{3, Any}) = (v[1], v[2], v[3], nothing)
 
 # Polarized: a sum over the channels is differentiated channel by channel and the derivatives merged (as
 # `pbe_x` and `tpss_x`), a function of the total σ and τ in those variables (as `p86_c` and `scan_c`), any
@@ -797,12 +798,25 @@ end
     return CodeGen._laplacian_merge(K)
 end
 
+# The derivatives d in the M variables of a series in those of all inputs (`CodeGen._expanded`).
+@generated function _math_expanded(::Val{K}, ::Val{sources}, ::Val{M}, d::NTuple{L}) where {K, sources, M, L}
+    return CodeGen._expanded(K, sources, M, L)
+end
+# A τ that the formula does not take is no variable of the series: at order 2 that leaves 10 of 15 coefficients restricted
+# and 36 of 55 polarized. Its derivatives are zero.
+@inline _math_with_tau(::Val{true}, ::Val, d) = d
+@inline _math_with_tau(::Val{false}, k::Val, d) = _math_expanded(k, Val(((1, 1), (2, 1), (3, 1), (0, 1))), Val(3), d)
+@inline _math_with_taus(::Val{true}, ::Val, d) = d
+@inline _math_with_taus(::Val{false}, k::Val, d) = _math_expanded(k, Val(((1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (0, 1), (0, 1))), Val(7), d)
+@inline _math_tau_entries(::Val{true}, v) = (v[8], v[9])
+@inline _math_tau_entries(::Val{false}, v) = nothing
+
 @inline function _derivatives_at(f::MathLaplacian, ::Val{K}, ρ::Real, σ::Real, l::Real, τ::Real) where {K}
     R = _result_type(f, ρ, σ, l, τ)
-    x = (convert(R, ρ), convert(R, σ), convert(R, l), convert(R, _given_tau(f, τ)))
-    s = _math_seeds_at(Val(K), _math_seeds(f, x...))
-    d = derivatives(_energy_density(f, _seed(Val(K), x, s)...), _inverse_scales(f, s))
-    return _outputs_laplacian(Val(K), Val(1), Val(1), Val(1), Val(1), _math_cut_all(d, _math_cutoff(f, x[1])))
+    x = map(v -> convert(R, v), _math_present((ρ, σ, l, _math_formula_tau(f, τ))))
+    s = _math_seeds_at(Val(K), _math_seeds(f, _math_inputs(f, x)...))
+    d = derivatives(_energy_density(f, _math_inputs(f, _seed(Val(K), x, s))...), _inverse_scales(f, s))
+    return _outputs_laplacian(Val(K), Val(1), Val(1), Val(1), Val(1), _math_cut_all(_math_with_tau(_math_uses_tau(f), Val(K), d), _math_cutoff(f, x[1])))
 end
 @inline function _derivatives_at(f::MathLaplacian, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real})
     R = _result_type(f, ρ, σ, l, τ)
@@ -810,16 +824,33 @@ end
     return _math_derivatives(_math_shape(f), f, k, r, g, (convert(R, l[1]), convert(R, l[2])), t)
 end
 @inline function _math_derivatives(::_ChannelSum, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
-    s = _math_seeds_at(Val(K), _math_seeds(f, r, g, l, t))
-    a = _math_channel_derivatives(f, Val(K), (r[1], g[1], l[1], t[1]), (s[1], s[3], s[6], s[8]))
-    b = _math_channel_derivatives(f, Val(K), (r[2], g[3], l[2], t[2]), (s[2], s[5], s[7], s[9]))
+    u = _math_formula_tau(f, t)
+    s = _math_seeds_at(Val(K), _math_seeds(f, r, g, l, u))
+    ta, tb = _math_uses_tau(f) === Val(true) ? ((s[8],), (s[9],)) : ((), ())
+    a = _math_channel_derivatives(f, Val(K), _math_present((r[1], g[1], l[1], _math_entry(u, Val(1)))), (s[1], s[3], s[6], ta...))
+    b = _math_channel_derivatives(f, Val(K), _math_present((r[2], g[3], l[2], _math_entry(u, Val(2)))), (s[2], s[5], s[7], tb...))
+    a, b = _math_with_tau(_math_uses_tau(f), Val(K), a), _math_with_tau(_math_uses_tau(f), Val(K), b)
     return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(_laplacian_merge(Val(K), a, b), _math_cutoff(f, r)))
 end
 @inline function _math_derivatives(::Any, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
-    s = _math_seeds_at(Val(K), _math_seeds(f, r, g, l, t))
-    v = _seed(Val(K), (r..., g..., l..., t...), s)
-    e = _energy_density(f, (v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7]), (v[8], v[9]))
-    return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(derivatives(e, _inverse_scales(f, s)), _math_cutoff(f, r)))
+    u = _math_formula_tau(f, t)
+    s = _math_seeds_at(Val(K), _math_seeds(f, r, g, l, u))
+    v = _seed(Val(K), (r..., g..., l..., (isnothing(u) ? () : u)...), s)
+    e = _energy_density(f, (v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7]), _math_tau_entries(_math_uses_tau(f), v))
+    d = _math_with_taus(_math_uses_tau(f), Val(K), derivatives(e, _inverse_scales(f, s)))
+    return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(d, _math_cutoff(f, r)))
+end
+# A function of n_α, n_β, the total σ and the total ∇²n, without τ.
+@inline function _math_derivatives(::_ReducedTotal, f::MathLaplacian, ::Val{K}, r, g, l, t) where {K}
+    p = _math_polarized(f.thresholds, f.tau_threshold, r, g, l, nothing)
+    sa, sb, n = _math_density_seeds(f, r)
+    m = _seed_minimum(typeof(n))
+    s = _math_seeds_at(Val(K), (sa, sb, _math_sigma_seed(p.sigma, n, m), _math_lapl_seed(p.lapl, n, m)))
+    v = _seed(Val(K), (p.a.n, p.b.n, p.sigma, p.lapl), s)
+    e = _math_total(f, _math_reduced(f.thresholds, v[1], v[2], v[3], nothing, v[4]), nothing, nothing)
+    c = derivatives(_wb97_caller_density(e, r[1] + r[2], p.n), _inverse_scales(f, s))
+    d = _math_expanded(Val(K), Val(((1, 1), (2, 1), (3, 1), (3, 2), (3, 1), (4, 1), (4, 1), (0, 1), (0, 1))), Val(4), c)
+    return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(d, _math_cutoff(f, r)))
 end
 
 @inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) =
@@ -1185,6 +1216,10 @@ end
     return P < 0 ? inv(w) : w
 end
 # x^P, P > 3: `^` of a number is the out-of-line call, that of a series is a power series.
+# x^0 is `true`, which a product drops.
+@inline _math_ipow(x::Real, ::Val{0}) = true
+@inline _math_ipow(x::Taylor, ::Val{0}) = true
+@inline _math_ipow(x::Taylor, ::Val{1}) = x
 @inline _math_ipow(x::Real, p::Val) = _math_product(x, p)
 @inline _math_ipow(x::Taylor, p::Val) = Base.literal_pow(^, x, p)
 # A whole negative power from the inverse, which a quotient by the same v shares.
@@ -1276,12 +1311,9 @@ end
 @inline _math_legendre2(x, y, c::NTuple{N, Tuple}) where {N} = _math_legendre_sum(x, ntuple(@inline(i -> _math_legendre(y, c[i])), Val(N)))
 
 # Σ_k g(a_k, b_k, …) over tuples of one length.
-@inline function _math_sum(g::G, a::NTuple{N, Any}, rest::Vararg{NTuple{N, Any}, M}) where {G, N, M}
-    s = g(a[1], map(first, rest)...)
-    for k in 2:N
-        s += g(a[k], map(b -> b[k], rest)...)
-    end
-    return s
+# The terms are written out: an array of exponents is a tuple of `Val`s, each of its own type, and a term is a number or a series.
+@generated function _math_sum(g::G, a::NTuple{N, Any}, rest::Vararg{NTuple{N, Any}, M}) where {G, N, M}
+    return CodeGen._math_sum(N, M)
 end
 
 # --- implicit and integral quantities ---------------------------------------------------------------------------
@@ -1406,4 +1438,62 @@ end
         q = p / 2 * sinh(t)
         return g(zero(lo) + zero(hi) + sinh(q)) * ((p / 2 * cosh(t)) * cosh(q))
     end
+end
+
+# --- polarized LDAs, block by block ----------------------------------------------------------------------
+
+# In a block where both channels of every point lie above n_thr and below half of n_max, no threshold rule and no input
+# test changes anything: the channels are not raised, nothing is cut off and every input is valid. One test per block
+# finds this, and the points are then evaluated without the rules, to the same bits. In a short formula the rules take
+# as many instructions as the formula. Above order 2 they are a small part, and the loop is not compiled twice.
+const _INTERIOR_BLOCK = 1024
+
+@inline function _interior_derivatives(f::MathLDA, ::Val{K}, ρ::NTuple{2, Real}) where {K}
+    R = _result_type(f, ρ)
+    x = (convert(R, ρ[1]), convert(R, ρ[2]))
+    s = _seed_scales(f, Val(K), x)
+    v = _seed(Val(K), x, s)
+    e = _math_energy(f, _math_point(f.thresholds, map(n -> MathChannel(n, nothing, nothing, nothing, false), v)..., nothing))
+    return _outputs(Val(K), Val(2), Val(0), derivatives(e, _inverse_scales(f, s)))
+end
+
+# Whether lo < x ≤ hi for the l numbers behind the first c at p.
+@inline function _interior_block(p::Ptr, c::Int, l::Int, lo::S, hi::S) where {S}
+    ok = true
+    @simd for i in Base.OneTo(l)
+        x = convert(S, unsafe_load(p, c + i))
+        ok &= (lo < x) & (x <= hi)
+    end
+    return ok
+end
+
+@inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, f::MathLDA, fe::MathLDA, k::Union{Val{0}, Val{1}, Val{2}}, fs::Tuple{}, ρ::Matrix{I}) where {R, I <: Base.IEEEFloat}
+    n = size(ρ, 2)
+    z = _zero_inputs((ρ,))
+    U = _merged_type(_inputs_excess(f, k, z...), _inputs_key(f, k, z...))
+    limits = _merged_limits(U, _inputs_key_limit(f, k, z...))
+    test = zero(U)
+    S = _result_type(fe, z[1])
+    lo = convert(S, fe.thresholds.density)
+    hi = convert(S, _lda_density_max(_domain_type(f, z[1]), k) / 2)
+    GC.@preserve out ρ begin
+        po = _pointers(_fields(out))
+        px = (pointer(ρ),)
+        for a in 0:_INTERIOR_BLOCK:(n - 1)
+            l = min(_INTERIOR_BLOCK, n - a)
+            if _interior_block(px[1], 2 * a, 2 * l, lo, hi)
+                @interleave _interleave_count(fe, k, ρ) @simd ivdep for i in Base.OneTo(l)
+                    x = _dense_inputs(px, (ρ,), a + i)
+                    _store_all_dense!(fe, po, _outputs_in(R, _interior_derivatives(fe, k, x...)), a + i)
+                end
+            else
+                @interleave _interleave_count(fe, k, ρ) @simd ivdep for i in Base.OneTo(l)
+                    x = _dense_inputs(px, (ρ,), a + i)
+                    _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), a + i)
+                    test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits))
+                end
+            end
+        end
+    end
+    return test, limits[1], UInt64(0)
 end

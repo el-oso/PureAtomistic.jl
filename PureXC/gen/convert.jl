@@ -852,7 +852,7 @@ module ConvertMath
             startswith(s, "sigma") && (st.needs[] |= SIGMA)
             startswith(s, "lapl") && (st.needs[] |= LAPL)
             startswith(s, "tau") && (st.needs[] |= TAU)
-            c.kind === :polarized && (startswith(s, "sigma_") || startswith(s, "lapl") || startswith(s, "tau_")) && (st.joint[] = true)
+            c.kind === :polarized && (startswith(s, "sigma_") || startswith(s, "lapl_") || startswith(s, "tau_")) && (st.joint[] = true)
         end
         return leaf!(st.g, :leaf, name === :zeta || name in st.visible ? name : symbol('_', name), 2, raw_sign(name))
     end
@@ -1302,6 +1302,9 @@ module ConvertMath
         end
         return all(e -> occursin(CheckMath.DECIMAL, e) || exponent_only(read_tree(e), name, false), all_texts(st.file))
     end
+    # Whether the exponent array `name` has the same numbers in every variant and for every caller.
+    is_fixed_exponents(st::State, name::Symbol)::Bool =
+        is_exponent_array(st, name) && allequal(array_lists(st.file, String(name))) && !(String(name) in top_list(st.file.doc, "external"))
     # Whether `name` occurs in `x` only as the exponent of `^` or in the list of arrays of a `sum`, or not at all.
     function exponent_only(x::Tree, name::Symbol, allowed::Bool)::Bool
         x.kind === :name && x.name === name && return allowed

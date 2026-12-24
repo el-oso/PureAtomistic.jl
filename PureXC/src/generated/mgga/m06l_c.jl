@@ -54,7 +54,7 @@ end
     _c = _f.components
     _R = _math_type(_s.n)
     (; _r1_8, cf) = _math_constants(Val(:m06l_c), _R)
-    (; I, J, K, _q1, al_par, c_par, d_par, g_par) = _f.params
+    (; _q1, al_par, c_par, d_par, g_par) = _f.params
     n_s = _s.n
     sigma_s = _s.sigma
     tau_s = _s.tau
@@ -85,14 +85,15 @@ end
     _dy_s_ = -cf + _v6
     dy_s = 2 * _dy_s_
     gam_s = 1 + al_par * (_v8 + dy_s)
-    h_s = _math_sum(@inline((d_par, I, J, K) -> fast_div((d_par * _math_ipow(_v8, I)) * _math_ipow(dy_s, J), _math_ipow(gam_s, K))), d_par, I, J, K)
+    ig_s = fast_inv(gam_s)
+    h_s = _math_sum(@inline((d_par, I, J, K) -> ((d_par * _math_ipow(_v8, I)) * _math_ipow(dy_s, J)) * _math_ipow(ig_s, K)), d_par, (Val(0), Val(1), Val(0), Val(2), Val(1), Val(0)), (Val(0), Val(0), Val(1), Val(0), Val(1), Val(2)), (Val(1), Val(2), Val(2), Val(3), Val(3), Val(3)))
     Epar_s = (_component_channel_of(_s, _v3) * hole_s) * (-_reg_s_ * _v10 + h_s)
     return (; energy = nothing, Epar = Epar_s, _same_lda_c_pw_mod = _v3, dy = dy_s)
 end
 
 @inline function _math_total(_f::MathMGGA{:m06l_c}, _p::MathPoint, _a, _b)
     _c = _f.components
-    (; I, J, K, al_opp, c_opp, d_opp, g_opp) = _f.params
+    (; al_opp, c_opp, d_opp, g_opp) = _f.params
     Epar_a = _a.Epar
     Epar_b = _b.Epar
     _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
@@ -115,7 +116,8 @@ end
     )
     DY = dy_a + dy_b
     gopp = 1 + al_opp * (X2 + DY)
-    hopp = _math_sum(@inline((d_opp, I, J, K) -> fast_div((d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J), _math_ipow(gopp, K))), d_opp, I, J, K)
+    igopp = fast_inv(gopp)
+    hopp = _math_sum(@inline((d_opp, I, J, K) -> ((d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J)) * _math_ipow(igopp, K)), d_opp, (Val(0), Val(1), Val(0), Val(2), Val(1), Val(0)), (Val(0), Val(0), Val(1), Val(0), Val(1), Val(2)), (Val(1), Val(2), Val(2), Val(3), Val(3), Val(3)))
     Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_b) * (_v2 + hopp)
     return Epar_a + Epar_b + Eopp
 end
@@ -124,7 +126,7 @@ end
     _c = _f.components
     _R = _math_type(_p.n)
     (; _c2) = _math_constants(Val(:m06l_c), _R)
-    (; I, J, K, _q2, al_opp, c_opp, d_opp) = _f.params
+    (; _q2, al_opp, c_opp, d_opp) = _f.params
     Epar_a = _a.Epar
     _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
     dy_a = _a.dy
@@ -143,7 +145,8 @@ end
     X2 = _c2 * _X2_
     DY = 2 * dy_a
     gopp = 1 + al_opp * (X2 + DY)
-    hopp = _math_sum(@inline((d_opp, I, J, K) -> fast_div((d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J), _math_ipow(gopp, K))), d_opp, I, J, K)
+    igopp = fast_inv(gopp)
+    hopp = _math_sum(@inline((d_opp, I, J, K) -> ((d_opp * _math_ipow(X2, I)) * _math_ipow(DY, J)) * _math_ipow(igopp, K)), d_opp, (Val(0), Val(1), Val(0), Val(2), Val(1), Val(0)), (Val(0), Val(0), Val(1), Val(0), Val(1), Val(2)), (Val(1), Val(2), Val(2), Val(3), Val(3), Val(3)))
     Eopp = _component_opposite(_c.lda_c_pw_mod, _p, _same_lda_c_pw_mod_a, _same_lda_c_pw_mod_a) * (_v2 + hopp)
     return 2 * Epar_a + Eopp
 end

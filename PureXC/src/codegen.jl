@@ -13,7 +13,7 @@ using StrictMode: @strict_policy
 
 # The entry points PureXC's generators and macros call, qualified as `CodeGen._name`. They are not
 # part of PureXC's API.
-public _seed, _outputs, _outputs_laplacian, _laplacian_merge, _outputs_in, _mirrored, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
+public _seed, _outputs, _outputs_laplacian, _laplacian_merge, _expanded, _math_sum, _outputs_in, _mirrored, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
     _store_all_dense, _store_round_robin_dense, _outputs_like, _math_in, _interleave, _marked,
     _tpss_c_chain, _m06_c_scaled, _scan_c_merge, _tpss_x_merge, _p86_expand,
     _p86_shifted_derivatives, _pbe_x_merge, _pbe_x_embed, _pbe_c_mu_series, _lyp_finite,
@@ -88,6 +88,34 @@ end
 
 # The derivatives over (ρα, ρβ, σαα, σαβ, σββ, lα, lβ, τα, τβ) of a sum of two channel terms, from those of the
 # α term over (ρα, σαα, lα, τα), `a`, and of the β term over (ρβ, σββ, lβ, τβ), `b`.
+# The derivatives to order K in all inputs from those d in M variables: input i enters as c times the variable j of
+# `sources[i]` = (j, c), or not at all for j = 0.
+function _expanded(K, sources, M, L)
+    pos = positions(M, K)
+    length(pos) == L || error("PureXC: $L derivatives given for $M variables at order $K")
+    terms = map(PureTaylor.multi_indices(Val(length(sources)), Val(K))) do α
+        any(i -> α[i] > 0 && iszero(sources[i][1]), eachindex(α)) && return :(zero(d[1]))
+        j = pos[ntuple(m -> sum(Int[α[i] for i in eachindex(α) if sources[i][1] == m]), M)]
+        c = prod(sources[i][2]^α[i] for i in eachindex(α))
+        return isone(c) ? :(d[$j]) : :($c * d[$j])
+    end
+    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+end
+# g(a[1], rest[1][1], …, rest[M][1]) + … + g(a[N], rest[1][N], …, rest[M][N]).
+function _math_sum(N::Int, M::Int)
+    s = _math_term(1, M)
+    for k in 2:N
+        s = Expr(:call, :+, s, _math_term(k, M))
+    end
+    return Expr(:block, Expr(:meta, :inline), s)
+end
+function _math_term(k::Int, M::Int)
+    x = Expr(:call, :g, :(a[$k]))
+    for m in 1:M
+        push!(x.args, :(rest[$m][$k]))
+    end
+    return x
+end
 function _laplacian_merge(K)
     pos = positions(4, K)
     terms = map(PureTaylor.multi_indices(Val(9), Val(K))) do α

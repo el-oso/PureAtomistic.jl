@@ -1,0 +1,3 @@
+[define]
+ig = "1 / gam"
+h = "sum(d * (x_s^2)^I * dy^J * ig^K, d, I, J, K)"

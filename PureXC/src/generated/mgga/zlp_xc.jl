@@ -63,7 +63,7 @@ end
     return -n * _eps_
 end
 
-_math_shape(::MathLaplacian{:zlp_xc}) = _JointTotal()
+_math_shape(::MathLaplacian{:zlp_xc}) = _ReducedTotal()
 kind(::MathLaplacian{:zlp_xc}) = :exchange_correlation
 
 # The formula takes the Laplacian and no τ: the τ of the caller is ignored completely, σ is not bounded by 8nτ.

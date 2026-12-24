@@ -23,7 +23,7 @@ end
     _c = _f.components
     _R = _math_type(_s.n)
     (; _c2, ctf) = _math_constants(Val(:b97m_v_xc), _R)
-    (; css, cx, gss, gx, iss, ix, jss, jx) = _f.params
+    (; css, cx, gss, gx) = _f.params
     n_s = _s.n
     sigma_s = _s.sigma
     tau_s = _s.tau
@@ -37,10 +37,10 @@ end
     _v8 = sigma_s * _v5
     _ux_s_ = fast_div(_v8, 1 + gx * _v8)
     ux_s = gx * _ux_s_
-    _v9 = _math_sum(@inline((cx, ix, jx) -> (cx * _math_ipow(w_s, ix)) * _math_ipow(ux_s, jx)), cx, ix, jx)
+    _v9 = _math_sum(@inline((cx, ix, jx) -> (cx * _math_ipow(w_s, ix)) * _math_ipow(ux_s, jx)), cx, (Val(0), Val(0), Val(0), Val(1), Val(1)), (Val(0), Val(1), Val(2), Val(0), Val(1)))
     _uc_s_ = fast_div(_v8, 1 + gss * _v8)
     uc_s = gss * _uc_s_
-    _v10 = _math_sum(@inline((css, iss, jss) -> (css * _math_ipow(w_s, iss)) * _math_ipow(uc_s, jss)), css, iss, jss)
+    _v10 = _math_sum(@inline((css, iss, jss) -> (css * _math_ipow(w_s, iss)) * _math_ipow(uc_s, jss)), css, (Val(0), Val(0), Val(1), Val(3), Val(4)), (Val(0), Val(2), Val(0), Val(2), Val(2)))
     ess_s = _component_channel_of(_s, _v6) * _v10
     return (; energy = _c2 * (_v3 * _v9), ess = ess_s, _same_lda_c_pw_mod = _v6)
 end
@@ -49,7 +49,7 @@ end
     _c = _f.components
     _R = _math_type(_p.n)
     (; ctf) = _math_constants(Val(:b97m_v_xc), _R)
-    (; _q1, cop, iop, jop) = _f.params
+    (; _q1, cop) = _f.params
     _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
     _same_lda_c_pw_mod_b = _b._same_lda_c_pw_mod
     ess_a = _a.ess
@@ -69,7 +69,7 @@ end
     _xav2_ = sigma_a * _math_rpow(n_a, Val(-8), Val(3)) + sigma_b * _math_rpow(n_b, Val(-8), Val(3))
     _uop_ = fast_div(_xav2_, 1 + _q1 * _xav2_)
     uop = _q1 * _uop_
-    _v5 = _math_sum(@inline((cop, iop, jop) -> (cop * _math_ipow(wop, iop)) * _math_ipow(uop, jop)), cop, iop, jop)
+    _v5 = _math_sum(@inline((cop, iop, jop) -> (cop * _math_ipow(wop, iop)) * _math_ipow(uop, jop)), cop, (Val(0), Val(0), Val(0), Val(1), Val(3)), (Val(0), Val(1), Val(3), Val(0), Val(2)))
     return ess_a + ess_b + eos * _v5
 end
 
@@ -77,7 +77,7 @@ end
     _c = _f.components
     _R = _math_type(_p.n)
     (; _c3, _c4) = _math_constants(Val(:b97m_v_xc), _R)
-    (; _q2, cop, iop, jop) = _f.params
+    (; _q2, cop) = _f.params
     _same_lda_c_pw_mod_a = _a._same_lda_c_pw_mod
     ess_a = _a.ess
     n = _p.n
@@ -97,7 +97,7 @@ end
     _xav2_ = sigma * _math_rpow(n, Val(-8), Val(3))
     _uop_ = fast_div(_xav2_, 1 + _q2 * _xav2_)
     uop = _q2 * _uop_
-    _v4 = _math_sum(@inline((cop, iop, jop) -> (cop * _math_ipow(wop, iop)) * _math_ipow(uop, jop)), cop, iop, jop)
+    _v4 = _math_sum(@inline((cop, iop, jop) -> (cop * _math_ipow(wop, iop)) * _math_ipow(uop, jop)), cop, (Val(0), Val(0), Val(0), Val(1), Val(3)), (Val(0), Val(1), Val(3), Val(0), Val(2)))
     return 2 * ess_a + eos * _v4
 end
 

@@ -589,13 +589,17 @@ function lambda_text(e::Emitter, f::Emitter, inner::Vector{Int}, params::Vector{
     return concat("@inline(\n    ", indented(String(take!(io))), "\n)")
 end
 
+# The exponents of `is_fixed_exponents` as a tuple of `Val`s: a power whose exponent is known at compile time has no loop.
+fixed_exponents_text(st::State, name::Symbol)::String =
+    tuple_text(String[concat("Val(", Int(number_value(st, text)), ')') for text in first(array_lists(st.file, String(name)))])
+
 function bound_text(e::Emitter, i::Int)::Text
     g = e.st.g
     n = g.nodes[i]
     if n.op === :sum
         arrays = Symbol[g.nodes[a].name for a in n.args[2:end]]
         f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], arrays, Statement[], "")
-        return call_text("_math_sum", appended([f], String[use!(e, a).s for a in arrays]))
+        return call_text("_math_sum", appended([f], String[is_fixed_exponents(e.st, a) ? fixed_exponents_text(e.st, a) : use!(e, a).s for a in arrays]))
     end
     v = g.nodes[n.args[4]].name
     n.op === :integral && return call_text("_math_integral", [lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], concat("_math_type(", v, ')')), argument(e, n.args[2]), argument(e, n.args[3])])
@@ -1027,7 +1031,8 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
         push!(functions, value_function(st, restricted, concat("_math_total(_f::", type, "{:", name, "}, _p::_MathRestricted, _a, _b)"), total_restricted, "_p.n"))
     end
     name in library.called && append!(functions, value_functions(st, type))
-    reduced = !has_channel && !st.joint[] && !has_input(st.needs[], LAPL)
+    # With both ∇²n and τ the bound σ ≤ 8nτ of each channel keeps the inputs apart.
+    reduced = !has_channel && !st.joint[] && !(has_input(st.needs[], LAPL) && has_input(st.needs[], TAU))
     shape = iszero(total) ? "_ChannelSum" : has_channel ? "_ChannelsAndTotal" : reduced && st.needs[] > 0 ? "_ReducedTotal" : "_JointTotal"
     push!(functions, concat("_math_shape(::", type, "{:", name, "}) = ", shape, "()\nkind(::", type, "{:", name, "}) = :", kind_name(st), "\n"))
     if type == "MathLaplacian"

@@ -36,7 +36,7 @@ end
     return -n * fast_div(c0 + _q1 * (_tw_ * _math_rpow(n, Val(-5), Val(3))), k + fast_invcbrt(n))
 end
 
-_math_shape(::MathLaplacian{:lp90_xc}) = _JointTotal()
+_math_shape(::MathLaplacian{:lp90_xc}) = _ReducedTotal()
 kind(::MathLaplacian{:lp90_xc}) = :exchange_correlation
 
 # The formula takes the Laplacian and no τ: the τ of the caller is ignored completely, σ is not bounded by 8nτ.

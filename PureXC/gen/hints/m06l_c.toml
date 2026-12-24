@@ -1,0 +1,7 @@
+[spin]
+ig_s = "1 / gam_s"
+h_s = "sum(d_par * (x_s^2)^I * dy_s^J * ig_s^K, d_par, I, J, K)"
+
+[define]
+igopp = "1 / gopp"
+hopp = "sum(d_opp * X2^I * DY^J * igopp^K, d_opp, I, J, K)"

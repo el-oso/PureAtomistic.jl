@@ -78,7 +78,9 @@ end
         exact = setprecision(() -> [at(big(x), Val(0))[1] for x in xs], BigFloat, 512)
         # The entire part has a zero in between: its error is absolute.
         scale(y) = f === P._math_expint_regular ? max(abs(y), 0.5) : abs(y)
-        # The two tails tend to a constant: the error of their k-th derivative is measured against value/x^k where that is the larger one.
+        # The two tails tend to a constant, and their derivatives fall off faster than value/x^k. An energy adds them to the derivatives
+        # of log x and x, which are of that size, so that an error below eps·value/x^k is lost there; the item below checks the
+        # derivatives of the energies themselves.
         floor_of(x, y, k) = f in (P._math_expint_tail, P._math_besselk_tail) ? abs(y) / x^(k - 1) : zero(y)
         worst = maximum(abs(at(x, Val(0))[1] - y) / scale(y) for (x, y) in zip(xs, exact))
         println("    ", f, ": ", Float64(worst) / eps(), " eps")
@@ -92,4 +94,29 @@ end
     V(K) = typeof(variable(Val(1), Val(K), Val(1), 1.0))
     fs = test_signatures(Any[(f, (V(K),)) for f in (P._math_expint_e4x, P._math_expint_e72x, P._math_expint_regular, P._math_expint_entire, P._math_expint_tail, P._math_besselk_tail, P._math_erfcx) for K in 0:2]; guarantees = (:typestable, :noboxing))
     @test length(fs) == 42 && iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+# F(u) = ∫ (u − v)·g(v) dv from 0 to u has F″ = g and F′ = ∫ g, so that the derivatives of both energies are known without the
+# series that evaluate them: soft_1d_x is −F/(πb)² with g = K₀, exponential_1d_x is −F/(2(πb)²) with g(v) = exp(v²)·E₁(v²).
+@testitem "1D exchange energies: orders 1 and 2 against exact derivatives" tags = [:generated] begin
+    using PureTaylor: besselk0, expint_e1x
+    P = PureXC
+    for (name, g, w) in ((:soft_1d_x, besselk0, 1), (:exponential_1d_x, v -> expint_e1x(v^2), 2))
+        f = P.math_functional(Val(name))
+        worst = [0.0, 0.0]
+        # From deep in the series below the switch (u = 1 or 2) over the switch to the elementary part alone.
+        for u in vcat(exp10.(-6:0.5:-1), 0.2:0.2:4.0, exp10.(0.75:0.25:2.75))
+            n = u / π
+            d = P.xc_derivatives(f, Val(2), n)
+            exact = setprecision(BigFloat, 128) do
+                x = big(π) * big(n)
+                (-P._math_integral(g, zero(x), x) / (w * big(π)), -g(x) / w)
+            end
+            for (k, a) in enumerate((d.vrho, d.v2rho2))
+                worst[k] = max(worst[k], Float64(abs(only(a) - exact[k]) / abs(exact[k])) / eps())
+            end
+        end
+        println("    ", name, ": order 1 ", worst[1], " eps, order 2 ", worst[2], " eps")
+        @test worst[1] <= 32 && worst[2] <= 256
+    end
 end
