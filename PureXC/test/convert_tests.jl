@@ -153,8 +153,9 @@ end
 # at n_thr by a hand-written functional, would leave 1 − |ζ| = 2n_thr/n.
 @testitem "converter: one channel of a hand-written functional at low density" tags = [:generated] setup = [ConvertSupport] begin
     using .ConvertSupport: header, loaded, get_functional, energy_of
-    pbe = read(joinpath(pkgdir(PureXC), "math", "gga", "pbe_c.toml"), String)
-    loaded([("gga", "pbe_c", pbe), ("mgga", "t_one_c", header("t_one_c", "mgga_c_t", "general", "use = [\"pbe_c\"]\n") * "[result]\nenergy_per_volume = \"pbe_c_a * z_a^2\"\n")])
+    # Under a name of its own: the methods are defined in PureXC, whose pbe_c the functionals built on it go on using.
+    pbe = replace(read(joinpath(pkgdir(PureXC), "math", "gga", "pbe_c.toml"), String), "name = \"pbe_c\"" => "name = \"t_pbe_c\"", r"^\[variant.*"ms => "")
+    loaded([("gga", "t_pbe_c", pbe), ("mgga", "t_one_c", header("t_one_c", "mgga_c_t", "general", "use = [\"t_pbe_c\"]\n") * "[result]\nenergy_per_volume = \"t_pbe_c_a * z_a^2\"\n")])
     n, s, t = 6.0e-7, 2.0e-12, 6.0e-7
     # PBE correlation at ζ = 1, with 1 − ζ at its threshold ε_ζ in φ. At this σ the two terms of the energy cancel, so
     # that ε_ζ^(2/3) = 4e-11 shows.
