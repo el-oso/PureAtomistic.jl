@@ -848,6 +848,13 @@ find = 'const _INLINE_MAX = 21'
 replace = 'const _INLINE_MAX = 5'
 expect = "array loop vectorizes"
 
+[[mutation]]
+name = "laplacian-dense-store-order"
+file = "src/frames.jl"
+find = '_round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _math_channel_zeros(_math_shape(f))'
+replace = '_round_robin_stores(f::MathLaplacian) = _math_channel_zeros(_math_shape(f))'
+expect = "array loop vectorizes"
+
 # Constants of section 5 of `specs/lda/lda_c_vwn.md` and `specs/lda/lda_c_vwn_rpa.md`, the derived Q
 # and b·x₀/X(x₀), and the choice of f''(0) and of the sets.
 

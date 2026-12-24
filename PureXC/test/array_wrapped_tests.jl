@@ -12,13 +12,15 @@
     # The point loops of xc_evaluate!: the dense loop of `Array`s, restricted and polarized, and the
     # loop with checked loads that other arrays (here a view) take, for pbe_x at order 1; the dense
     # restricted loop at order 2 of lda_c_pw, pbe_x and pbe_c; and the dense polarized loop at order 2
-    # of pbe_x, b88_x, wb97x_d, wb97m_v and mpw91_x.
+    # of pbe_x, b88_x, wb97x_d, wb97m_v and mpw91_x; and the polarized loop at order 1 of zlp_xc, which has
+    # Laplacian inputs and does not depend on τ.
     for (loop, f, k, x) in (
             (PureXC._evaluate_points!, pbe_x(), Val(1), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(1), (ρp, σp)),
             (PureXC._evaluate_points_checked!, pbe_x(), Val(1), (view(ρ, :), σ)),
             (PureXC._evaluate_points!, lda_c_pw(), Val(2), (ρ,)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρ, σ)),
             (PureXC._evaluate_points!, pbe_c(), Val(2), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρp, σp)),
             (PureXC._evaluate_points!, b88_x(), Val(2), (ρp, σp)),
+            (PureXC._laplacian_points!, math_functional(Val(:zlp_xc)), Val(1), (ρp, σp, copy(τp), τp)),
             (PureXC._evaluate_points!, wb97x_d(), Val(2), (ρp, σp)), (PureXC._evaluate_points!, wb97m_v(), Val(2), (ρp, σp, τp)),
             (PureXC._evaluate_points!, mpw91_x(), Val(2), (ρp, σp)),
         )
@@ -28,7 +30,7 @@
     end
     """
     out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
-    irs = split(out, "END OF LOOP")[1:11]
+    irs = split(out, "END OF LOOP")[1:12]
     # `vector.body` is the block the loop vectorizer emits; a vector of doubles (`<2 x double>` on
     # 128-bit SIMD, `<4 x double>` on AVX2) alone also appears when only the SLP vectorizer has
     # combined scalar operations. At order 2 the Taylor operations of
@@ -36,12 +38,14 @@
     # scalar. mpw91_x (the last loop) tests its points for another form inside the loop: the one call
     # in its function is to `_any_raised`, which runs after the loop, and only where the loop has
     # reported such a point.
+    # The two components of vτ of zlp_xc are zero: stored one after the other they become a memset, which keeps the loop scalar.
     for (i, ir) in enumerate(irs)
         @test occursin("vector.body", ir)
         @test occursin(r"<\d+ x double>", ir)
         calls = [m.match for m in eachmatch(r"call [^@\n]*@j_[^(\s]*", ir)]
         @test i == length(irs) ? all(c -> occursin(r"@j__any_raised_\d+$", c), calls) : isempty(calls)
     end
+    @test !occursin("llvm.memset", irs[9])
 end
 
 @testitem "dense loop: interleave hint leaves results bit-identical" setup = [ArrayFixtures] begin

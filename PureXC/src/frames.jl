@@ -797,6 +797,8 @@ _round_robin_stores(f::_MathFunctional) = _math_channel_zeros(_math_shape(f))
 _round_robin_in_xc(f::_MathFunctional) = _math_channel_zeros(_math_shape(f))
 _math_channel_zeros(::Union{_ChannelSum, _ChannelsAndTotal}) = true
 _math_channel_zeros(::Union{_ReducedTotal, _JointTotal}) = false
+# A functional with Laplacian inputs has them as well when its formula does not depend on τ: both components of vtau are zero.
+_round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _math_channel_zeros(_math_shape(f))
 
 # A generated meta-GGA raises no seed: the loop at the default seeds evaluates `_derivatives_at`.
 @inline _derivatives_default(f::MathMGGA, k::Val, ρ::Real, σ::Real, τ::Real) = (_derivatives_at(f, k, ρ, σ, τ), false)
