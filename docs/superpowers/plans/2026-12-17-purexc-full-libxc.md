@@ -206,6 +206,14 @@ Order: A0 (tracer) can run beside the first fan-out batches because it touches d
 
 Two numbers, never combined: Track B "methods X of 15" (unchanged) and "N of 678". After every batch record (B.5) both appear in `docs/src/progress.md` and the dashboard artifact. The coordinator reports N and the open reasons at every status check, and keeps at least one batch in write phase while others are in measurement phase (queue-aware parallelism, per DP1).
 
+## Open speed points of the generated functionals
+
+Measured on the Mac, not the record; each entry has its measured cause or says that there is none.
+
+- `r2scan_x`, polarized, order 2: 6 % slower than with the seeds scaled by the inputs themselves (alternating rounds against a control). The cause is the commit "Scale the seeds of generated functionals by powers of two"; why this functional loses where other meta-GGAs gain or stay is not measured. The cell is at 4.1 times the speed of Libxc and far above that of rustxc, and order 1 gains 10 to 14 %.
+- `ksdt_xc`, restricted, orders 0 and 1: below 1.05 times the speed of rustxc (about 0.8 to 0.9 and 0.5 to 0.6). All arms take the same time with the temperature set to 0, 0.01, 1 and 100, which speaks against the temperature as the cause, but it is not checked that the setting reached all three. The cause is not found.
+- `pbe_erf_gws_x`, polarized, orders 0 and 1: 1.54 and 1.58 times the speed of Libxc.
+
 ## Self-review checklist for the coordinator at each batch
 
 - [ ] Every explicit requirement of the batch's spec is implemented as worded, not re-interpreted; a deviation is a stop and a question.
