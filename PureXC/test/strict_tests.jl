@@ -22,12 +22,14 @@
     const OTHER = ("interface_trait", "_contract_specs", "_contract_desc")
 end
 
-# Budget exception: the package run takes about 415 s and peaks at 6.0 GB. One process holds about 2.4 GB
-# after the workload of about 24k specializations, almost all of it native code that the garbage collector
-# cannot reclaim, and the judging adds the rest. The other items stay within 5 minutes and 2 GB.
+# Budget exception: the package run takes about 24 minutes on a laptop CPU and peaks at 5.3 GB, so it runs in a nightly job
+# and not per push. After the workload one process holds about 2.4 GB, almost all of it native code that the garbage
+# collector cannot reclaim, and the judging adds the rest. The other items stay within 5 minutes and 2 GB.
 @testitem "StrictMode policy holds in PureXC" tags = [:checks] setup = [StrictRun] begin
     using .StrictRun: package_run, checked, GATES, OTHER
     out = package_run()
+    # The seconds and the peak memory in MiB at the end of each phase.
+    foreach(println, filter(startswith("PHASE "), split(out, "\n")))
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)

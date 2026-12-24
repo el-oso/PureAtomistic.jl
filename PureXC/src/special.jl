@@ -16,14 +16,13 @@
 
 # G_n(x) by the recurrence from G_1, whose loss of a factor of about x^(n − 1) the 256 bits hold for the x of the tables.
 _scaled_expint(n::Int, x::BigFloat) = foldl((g, m) -> (1 - x * g) / m, 1:(n - 1); init = PureTaylor.expint_e1x(x))
+_x_scaled_expint(n::Int, x::BigFloat) = x * _scaled_expint(n, x)
 # The Chebyshev coefficients of a and b on (0, 1), of x·G_m, m = 1 to 4, in 1/x on [1/6, 1], and of x·G_n, n = 1 to 6,
 # in 6/x on (0, 1].
-_e1x_table(g::G, N::Int) where {G} = Tuple(Float64.(setprecision(() -> _chebyshev_fit(g, N), BigFloat, 256)))
-_x_scaled_expint(n::Int, x::BigFloat) = x * _scaled_expint(n, x)
-const _E1X_A = _e1x_table(τ -> exp((τ + 1) / 2), 15)
-const _E1X_B = _e1x_table(τ -> PureTaylor.expint_e1x((τ + 1) / 2) + exp((τ + 1) / 2) * log((τ + 1) / 2), 15)
-const _E1X_MIDDLE = ntuple(m -> _e1x_table(τ -> _x_scaled_expint(m, 12 / (5 * τ + 7)), 31), 4)
-const _E1X_LARGE = ntuple(n -> _e1x_table(τ -> _x_scaled_expint(n, 12 / (τ + 1)), 31), 6)
+const _E1X_A = setprecision(() -> _chebyshev_table(Float64, τ -> exp((τ + 1) / 2), Val(15)), BigFloat, 256)
+const _E1X_B = setprecision(() -> _chebyshev_table(Float64, τ -> PureTaylor.expint_e1x((τ + 1) / 2) + exp((τ + 1) / 2) * log((τ + 1) / 2), Val(15)), BigFloat, 256)
+const _E1X_MIDDLE = setprecision(() -> ntuple(m -> _chebyshev_table(Float64, τ -> _x_scaled_expint(m, 12 / (5 * τ + 7)), Val(31)), 4), BigFloat, 256)
+const _E1X_LARGE = setprecision(() -> ntuple(n -> _chebyshev_table(Float64, τ -> _x_scaled_expint(n, 12 / (τ + 1)), Val(31)), 6), BigFloat, 256)
 
 # (G_{n+1}, …, G_{n+S}) from G_n = g, and (G_{n+1−S}, …, G_n) from G_{n+1} = g with r = 1/x.
 @inline _e1x_upward(x, n::Int, g, ::Val{0}) = ()
@@ -82,9 +81,9 @@ _math_expint_regular(x::Real) = PureTaylor.expint_e1x(x) + exp(x) * log(x)
 _math_expint_entire(x::Real) = (s = sqrt(x); sqrt(convert(typeof(value(x)), π)) * exp(x) * PureTaylor.erf(s) / s)
 _scaled_expint_half(x) = foldl((g, m) -> (1 - x * g) * 2 / m, (1, 3, 5); init = sqrt(convert(typeof(value(x)), π) / x) * PureTaylor.erfcx(sqrt(x)))
 _e4x_argument(τ) = (4 + 3 * τ) / (1 - τ)
-const _E4X = _e1x_table(τ -> _x_scaled_expint(4, _e4x_argument(τ)), 32)
-const _E72X = _e1x_table(τ -> _e4x_argument(τ) * _scaled_expint_half(_e4x_argument(τ)), 32)
-const _E1X_C = _e1x_table(τ -> _math_expint_entire((τ + 1) / 2), 16)
+const _E4X = setprecision(() -> _chebyshev_table(Float64, τ -> _x_scaled_expint(4, _e4x_argument(τ)), Val(32)), BigFloat, 256)
+const _E72X = setprecision(() -> _chebyshev_table(Float64, τ -> _e4x_argument(τ) * _scaled_expint_half(_e4x_argument(τ)), Val(32)), BigFloat, 256)
+const _E1X_C = setprecision(() -> _chebyshev_table(Float64, τ -> _math_expint_entire((τ + 1) / 2), Val(16)), BigFloat, 256)
 @inline _math_expint_e4x(a::Taylor{N, K, M, Float64}) where {N, K, M} = _e1x_outer(a, _E4X)
 @inline _math_expint_e72x(a::Taylor{N, K, M, Float64}) where {N, K, M} = _e1x_outer(a, _E72X)
 @inline _math_expint_regular(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(2 * a - 1, _E1X_B)
@@ -94,7 +93,7 @@ const _E1X_C = _e1x_table(τ -> _math_expint_entire((τ + 1) / 2), 16)
 # in (u − 4)/(u + 3) down.
 _math_expint_tail(u::Real) =
     2 * u * _math_integral(w -> exp(-w^2) * atan(w / u), zero(value(u)), convert(typeof(value(u)), Inf)) + (PureTaylor.expint_e1x(u^2) - log1p(4 / u^2)) / 2
-const _E1X_TAIL = _e1x_table(τ -> _math_expint_tail(_e4x_argument(τ)), 32)
+const _E1X_TAIL = setprecision(() -> _chebyshev_table(Float64, τ -> _math_expint_tail(_e4x_argument(τ)), Val(32)), BigFloat, 256)
 @inline _math_expint_tail(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(1 - fast_div(7, a + 3), _E1X_TAIL)
 # exp(x)·√(x + 1)·∫ (v − x)·K₀(v) dv from x to infinity for x ≥ 2. The integral is ∫ exp(−x·cosh t)/cosh(t)² dt from 0 to
 # infinity. The trapezoidal rule with the step h leaves out exp(x − π²/h), from the poles at t = ±iπ/2. The series, in
@@ -110,7 +109,7 @@ function _math_besselk_tail(x::Real)
     end
     return sqrt(x + 1) * h * s
 end
-const _BESSELK_TAIL = _e1x_table(τ -> _math_besselk_tail((6 + 3 * τ) / (1 - τ)), 32)
+const _BESSELK_TAIL = setprecision(() -> _chebyshev_table(Float64, τ -> _math_besselk_tail((6 + 3 * τ) / (1 - τ)), Val(32)), BigFloat, 256)
 @inline _math_besselk_tail(a::Taylor{N, K, M, Float64}) where {N, K, M} = _math_chebyshev_sum(1 - fast_div(9, a + 3), _BESSELK_TAIL)
 @inline _e1x_outer(a, c) = fast_div(_math_chebyshev_sum(1 - fast_div(7, a + 3), c), a)
 _math_expint_e4x(x::Real) = foldl((g, m) -> (1 - x * g) / m, 1:3; init = PureTaylor.expint_e1x(x))
@@ -127,7 +126,7 @@ function _lambertw1p_scaled(u::BigFloat)
     p = u / (1 - u)
     return _math_lambertw1p(p^2) / p
 end
-const _LAMBERTW1P = _e1x_table(τ -> _lambertw1p_scaled((τ + 1) / 2 * (2 - sqrt(big(2)))), 22)
+const _LAMBERTW1P = setprecision(() -> _chebyshev_table(Float64, τ -> _lambertw1p_scaled((τ + 1) / 2 * (2 - sqrt(big(2)))), Val(22)), BigFloat, 256)
 @inline function _lambertw_step(z::Float64, w::Float64)
     r = fast_log(z / w) - w
     q = 2 * (1 + w) * (1 + w + 2 * r / 3)
@@ -241,7 +240,7 @@ const _LB94_WEIGHTS = (
 # 8/x above.
 _math_besseli0(x::Real) = PureTaylor.besseli0(x)
 const _BESSELI0_SMALL = ntuple(k -> Float64(1 / big(factorial(k - 1))^2), 19)
-const _BESSELI0_LARGE = _e1x_table(τ -> (x = 8 / (1 - τ); sqrt(x) * exp(-x) * PureTaylor.besseli0(x)), 32)
+const _BESSELI0_LARGE = setprecision(() -> _chebyshev_table(Float64, τ -> (x = 8 / (1 - τ); sqrt(x) * exp(-x) * PureTaylor.besseli0(x)), Val(32)), BigFloat, 256)
 @inline function _math_besseli0(a::Taylor{N, K, M, Float64}) where {N, K, M}
     b = _math_max(a, 4.0)
     large = _math_exp(b) * _math_rpow(b, Val(-1), Val(2)) * _math_chebyshev_sum(1 - fast_div(8, b), _BESSELI0_LARGE)

@@ -97,6 +97,10 @@ end
     V(K) = typeof(variable(Val(1), Val(K), Val(1), 1.0))
     fs = test_signatures(Any[(f, (V(K),)) for f in (P._math_expint_e4x, P._math_expint_e72x, P._math_expint_regular, P._math_expint_entire, P._math_expint_tail, P._math_besselk_tail, P._math_erfcx, P._math_lambertw1p, P._math_asinh_product, P._math_besseli0) for K in 0:2]; guarantees = (:typestable, :noboxing))
     @test length(fs) == 60 && iszero(StrictModeTest.StrictMode.nfailures(fs))
+    # The proof of :noboxing (AllocCheck) rejects every BigFloat operation, so the scan judges it.
+    table = (P._chebyshev_table, (Type{Float64}, typeof(P._math_expint_entire), Val{16}))
+    fs = [test_signatures(Any[table]; guarantees = (:typestable,)); StrictModeTest.StrictMode.findings(table...; guarantees = (:noboxing,))]
+    @test length(fs) == 2 && all(f -> f.status === :pass, fs)
 end
 
 # F(u) = ∫ (u − v)·g(v) dv from 0 to u has F″ = g and F′ = ∫ g, so that the derivatives of both energies are known without the
@@ -174,8 +178,8 @@ end
     @test P._math_erf(0.4f0) ≈ PureTaylor.erf(0.4f0) && P._math_erfc(1.3f0) ≈ PureTaylor.erfc(1.3f0)
     @test P._math_lb94_start(0.25) ≈ 1.6259475848286287 rtol = 4 * eps()
     # The tables are the fits that the comments of the source name.
-    @test P._E4X === P._e1x_table(τ -> P._x_scaled_expint(4, P._e4x_argument(τ)), 32)
-    @test P._LAMBERTW1P === P._e1x_table(τ -> P._lambertw1p_scaled((τ + 1) / 2 * (2 - sqrt(big(2)))), 22)
+    @test P._E4X === setprecision(() -> P._chebyshev_table(Float64, τ -> P._x_scaled_expint(4, P._e4x_argument(τ)), Val(32)), BigFloat, 256)
+    @test P._LAMBERTW1P === setprecision(() -> P._chebyshev_table(Float64, τ -> P._lambertw1p_scaled((τ + 1) / 2 * (2 - sqrt(big(2)))), Val(22)), BigFloat, 256)
 
     # Powers and roots of x = 0.4, with the first derivative.
     x = variable(Val(1), Val(1), Val(1), 0.4)

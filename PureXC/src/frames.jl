@@ -1291,6 +1291,12 @@ function _chebyshev_fit(g::G, N::Int) where {G}
     v = BigFloat[g(cospi(BigFloat(2 * j - 1) / (2 * N))) for j in 1:N]
     return BigFloat[(isone(k) ? 1 : 2) * sum(v[j] * cospi(BigFloat((k - 1) * (2 * j - 1)) / (2 * N)) for j in 1:N) / N for k in 1:N]
 end
+# The same as a tuple of numbers of type T. The caller sets the precision: with `setprecision` inside, the function would make
+# dynamic calls.
+function _chebyshev_table(::Type{T}, g::G, ::Val{N}) where {T, G, N}
+    c = _chebyshev_fit(g, N)
+    return ntuple(i -> T(c[i]), Val(N))
+end
 
 # erfc(x) = t·exp(−x² + g(2t − 1)) for x ≥ 0, with t = 2/(2 + x) in (0, 1]: g is smooth on the whole interval, up to
 # t = 0, where erfc(x)·exp(x²)/t tends to 1/(2√π). One Chebyshev series then serves every x ≥ 0. erf(x)/x is a series
@@ -1298,7 +1304,7 @@ end
 const _ERFC_64, _ERFC_32, _ERF_64, _ERF_32 = setprecision(BigFloat, 256) do
     shape = τ -> log(PureTaylor.erfcx(2 * (1 - τ) / (1 + τ)) * 2 / (1 + τ))
     ratio = τ -> PureTaylor.erf(sqrt((τ + 1) / 2)) / sqrt((τ + 1) / 2)
-    (Tuple(Float64.(_chebyshev_fit(shape, 30))), Tuple(Float32.(_chebyshev_fit(shape, 14))), Tuple(Float64.(_chebyshev_fit(ratio, 16))), Tuple(Float32.(_chebyshev_fit(ratio, 9))))
+    (_chebyshev_table(Float64, shape, Val(30)), _chebyshev_table(Float32, shape, Val(14)), _chebyshev_table(Float64, ratio, Val(16)), _chebyshev_table(Float32, ratio, Val(9)))
 end
 @inline _erfc_table(::Type{Float64}) = _ERFC_64
 @inline _erfc_table(::Type{Float32}) = _ERFC_32
