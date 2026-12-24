@@ -10,7 +10,9 @@
 #   - `EVALUATOR_FUNCTIONS` of `Geometry` allocate by construction when they hold a
 #     `Gradients.Evaluator`, which builds the basis, the SCF and the gradient workspaces on every call.
 #     `:noalloc` is judged on them over the allocation-free model evaluators; the skipped findings are
-#     printed as `SKIPPED`. `exempt` names functions, not signatures, so the rule filters findings.
+#     printed as `SKIPPED`. The functions that call the evaluator, `EVALUATOR_CALLERS`, are also skipped
+#     when the optimizer holds the layers of an ONIOM input (`Embedding._LayerEvaluator`), whose SCF runs
+#     allocate the same. `exempt` names functions, not signatures, so the rule filters findings.
 # Then the failing control is defined in `Errors`: a type-unstable, boxing and allocating function and
 # `showerror` method, the same allocating on a `!` name, and a `!` function the scan flags wrongly; its
 # workload runs, the line `CONTROL` is printed and `Errors` is judged again. The scan job
@@ -54,6 +56,8 @@ const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
 const BANG = r"!$"
 const EVALUATOR_FUNCTIONS = (:_accept!, :_constrained_internal_step!, :_evaluate!, :_followed_mode!, :_line_search!, :_load_gradient!, :_refresh!, :_set_atoms!, :_step!, :_step_pair!, :step!)
+# The functions among them that call the evaluator, directly or through one another.
+const EVALUATOR_CALLERS = (:_evaluate!, :_line_search!, :_step!, :step!)
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
 # `(module, function name)` of the `!` functions proved instead of scanned.
@@ -81,7 +85,10 @@ function judge(M)
     fs = scan(M, (:typestable, :noboxing))
     names = [n for (m, n) in PROOFS if m === M]
     gs = has_bang(M) ? scan(M, (:noalloc,); only = BANG, exempt = f -> f isa Function && nameof(f) in names) : StrictMode.StrictFinding[]
-    skip(f) = M === P.Geometry && Symbol(f.func) in EVALUATOR_FUNCTIONS && occursin("Gradients.Evaluator", f.signature)
+    skip(f) = M === P.Geometry && (
+        (Symbol(f.func) in EVALUATOR_FUNCTIONS && occursin("Gradients.Evaluator", f.signature)) ||
+            (Symbol(f.func) in EVALUATOR_CALLERS && occursin("Embedding._LayerEvaluator", f.signature))
+    )
     append!(SKIPPED, filter(skip, gs))
     append!(fs, filter(!skip, gs))
     for f in fs

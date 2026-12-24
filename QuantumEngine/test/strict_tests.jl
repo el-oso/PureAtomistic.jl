@@ -32,7 +32,7 @@ end
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
     @test occursin(r"^UNJUDGED 0$"m, out)
-    # The findings skipped for the optimizers over a `Gradients.Evaluator` are exactly these functions.
+    # The findings skipped for the optimizers over evaluators that run an SCF are exactly these functions.
     @test match(r"^SKIPPED noalloc \d+ (\S+)$"m, out)[1] == join(EVALUATOR_FUNCTIONS, ",")
     for M in MODULES
         @test occursin(Regex("^POLICY $M typestable,noboxing\$", "m"), out)

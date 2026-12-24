@@ -245,7 +245,7 @@ Task 5: complete (2026-12-22, `7fa62e728`). First calls on the Mac: energy 41.9 
 
 Task 6: complete (2026-12-22). Ten cells timed at `e58ffdc70`, no guard failure, the smallest speed-up 37 (`oniom_total` at 4 threads). Last source commit `e58ffdc70`: CI run 51157774403 and Documentation run 51157773828 green on it, runic clean on `QuantumEngine/`. All 15 mutation entries the step adds are killed. The review against spec 14 found stale numbers of the copper chloride ion and gaps in the text on solvents and a U in counterpoise, corrected in `920678e44`. Open: no item runs counterpoise in a field or with a U, or ONIOM with charges, a field or a U.
 
-Open (2026-12-23): the item `"StrictMode policy holds in QuantumEngine"` reports `:noalloc` (SM0002) on `step!`, `_step!`, `_evaluate!` and `_line_search!` of `RICOptimizer` over `Embedding._Recorded{ONIOMEvaluator{…}}`. The rule of `test/strict/check.jl` that skips optimizers over a `Gradients.Evaluator` does not match `_LayerEvaluator`. Whether that rule is widened is a decision of the user; until then the item stays red.
+Decided (user, 2026-12-24): `test/strict/check.jl` skips the `:noalloc` findings (SM0002) of `step!`, `_step!`, `_evaluate!` and `_line_search!` of an optimizer that holds the layers of an ONIOM input (`Embedding._LayerEvaluator`), as it does over a `Gradients.Evaluator`: the evaluator allocates, about 1.93 MB per evaluation of water with HF:HF/STO-3G layers, and the four functions pass the AllocCheck proof over an evaluator that allocates nothing. No other function is skipped for these layers.
 
 **Files:** `test/embedding_oracle_tests.jl`, `test/oracle/tolerances.toml`, `bench/oracle_gate.jl`, `docs/src/{embedding,parity}.md`.
 

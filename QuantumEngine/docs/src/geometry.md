@@ -74,9 +74,13 @@ Where it differs from the oracle's `ric_bfgs.rs` and `optimizer.rs`:
   [`OptimizationStepError`](@ref QuantumEngine.Geometry.OptimizationStepError) holding an
   `OptimizationFailed("failed at step n")` and the error itself.
 
-`step!` allocates nothing: the evaluator and a template molecule are bound into the optimizer by
-`optimize`, and the atoms of that molecule are moved in place for each evaluation. The evaluator
-may reuse the gradient matrix it returns; `optimize` copies it.
+`step!` allocates nothing of its own: the evaluator and a template molecule are bound into the
+optimizer by `optimize`, and the atoms of that molecule are moved in place for each evaluation. So
+`step!` allocates nothing over an evaluator that allocates nothing, and what the evaluator allocates
+otherwise: a [`Gradients.Evaluator`](@ref QuantumEngine.Gradients.Evaluator) and an
+[`ONIOMEvaluator`](@ref QuantumEngine.Embedding.ONIOMEvaluator) over such layers build the basis, the
+SCF and the gradient workspaces on every call. The evaluator may reuse the gradient matrix it returns;
+`optimize` copies it.
 
 ## Cartesian optimizers
 
@@ -98,7 +102,8 @@ reproduces the oracle's `h2_opt` run: 5 evaluations, final bond length 1.3460107
 A bound `CartesianBFGS` holds `2 (3N)² + 8 (3N)` entries without constraints (benzene, `N = 12`:
 23 040 bytes in `Float64`; `N = 100`: 1.46 MB) and a bound `CartesianLBFGS` `6 N m + 2 m + 15 N`
 (benzene, `m = 10`: 7 360 bytes; `N = 100`: 60 160 bytes); `optimize` checks them against
-`memory_limit_bytes`. `step!` of both allocates nothing.
+`memory_limit_bytes`. `step!` of both allocates nothing over an evaluator that
+allocates nothing.
 
 ## Constraints
 
