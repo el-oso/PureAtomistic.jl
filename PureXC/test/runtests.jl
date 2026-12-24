@@ -3,6 +3,7 @@ using PureXC
 using Test, TOML
 
 include(joinpath(@__DIR__, "item_budget.jl"))
+include(joinpath(@__DIR__, "shards.jl"))
 
 # Each item's wall time is the lifetime of its test set, created through `item_testset`. With
 # TEST_ITEM_BUDGET=<seconds> set, an item over budget that is not listed in test/item_budget.toml
@@ -36,7 +37,9 @@ end
 #
 # The per-push suite runs only the items listed in test/enabled.toml. An item runs regardless of the
 # list when PUREXC_TEST_ITEMS names it, and every item runs (subject to the tags above) with
-# PUREXC_EXHAUSTIVE=1, PUREXC_GENERATED=1 or PUREXC_ALL_TESTS=1. A listed name that no test item has, or such a name
+# PUREXC_EXHAUSTIVE=1, PUREXC_GENERATED=1 or PUREXC_ALL_TESTS=1. PUREXC_NOT_ENABLED=1 runs exactly the items the
+# per-push suite leaves out (subject to the tags above), and with PUREXC_NIGHT_SHARD=k those of the files of shard k of test/shards.jl:
+# the nightly jobs set both. A listed name that no test item has, or such a name
 # in PUREXC_TEST_ITEMS, fails the run.
 #
 # With PUREXC_SWEEP=1 the :sweep items run first, in a second Julia process with this process's
@@ -59,6 +62,9 @@ const SWEEP_ONLY = get(ENV, "PUREXC_SWEEP", "") == "only"
 const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 const ALL_TESTS = get(ENV, "PUREXC_ALL_TESTS", "") == "1"
+const NOT_ENABLED = get(ENV, "PUREXC_NOT_ENABLED", "") == "1"
+const NIGHT_SHARD = parse(Int, get(ENV, "PUREXC_NIGHT_SHARD", "0"))
+0 <= NIGHT_SHARD <= length(NIGHT_SHARDS) || error("PUREXC_NIGHT_SHARD=$NIGHT_SHARD is not a shard: 0 (all) or 1 to $(length(NIGHT_SHARDS))")
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const ALL_ITEM_NAMES = Set{String}()
 
@@ -70,8 +76,11 @@ const SLOW_UNDER_COVERAGE = ("vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_te
 
 function selected(ti)
     f = basename(ti.filename)
+    # Throws for a file in no shard, also in a run that sets no shard, so that a new test file cannot drop out of the nightly jobs.
+    in_shard = night_shard_of(f) == NIGHT_SHARD || iszero(NIGHT_SHARD)
     push!(ALL_ITEM_NAMES, ti.name)
-    isempty(ITEMS) && !ALL_TESTS && !EXHAUSTIVE && !GENERATED && !(ti.name in ENABLED) && return false
+    NOT_ENABLED && (!in_shard || ti.name in ENABLED) && return false
+    isempty(ITEMS) && !ALL_TESTS && !NOT_ENABLED && !EXHAUSTIVE && !GENERATED && !(ti.name in ENABLED) && return false
     slow = f in SLOW_UNDER_COVERAGE
     slow && COVERAGE && return false
     (:generated in ti.tags) == GENERATED || return false
@@ -118,7 +127,7 @@ isempty(unknown_items) || error("PUREXC_TEST_ITEMS names no test item: ", join(u
 # A process that only selects the :sweep items (PUREXC_SWEEP=1 or only) may legitimately select none here.
 SWEEP || SWEEP_ONLY || !isempty(ITEM_NAMES) || error(
     "no test item ran; the selection was ", isempty(ITEMS) ? "" : "PUREXC_TEST_ITEMS=$(join(ITEMS, "; ")) ", isempty(FILES) ? "" : "PUREXC_TEST_FILES=$(join(FILES, ",")) ",
-    ALL_TESTS ? "PUREXC_ALL_TESTS=1 " : "", EXHAUSTIVE ? "PUREXC_EXHAUSTIVE=1 " : "", GENERATED ? "PUREXC_GENERATED=1 " : "", "(the tags :checks, :juliac and :sweep and the enabled list also select)",
+    ALL_TESTS ? "PUREXC_ALL_TESTS=1 " : "", NOT_ENABLED ? "PUREXC_NOT_ENABLED=1 " : "", EXHAUSTIVE ? "PUREXC_EXHAUSTIVE=1 " : "", GENERATED ? "PUREXC_GENERATED=1 " : "", "(the tags :checks, :juliac and :sweep and the enabled list also select)",
 )
 isnothing(late_failure) || throw(late_failure)
 sweep_passed || error("the :sweep items failed; their test summary is above")

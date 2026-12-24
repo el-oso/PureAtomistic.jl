@@ -24,14 +24,14 @@ function check_item_budget()
     return nothing
 end
 
-# The items tagged :exhaustive (every Float32, 10^7 Float64 samples, the largest series) run only with
-# PURETAYLOR_EXHAUSTIVE=1, and are then the only items that run.
+# The items tagged :exhaustive (every Float32, 10^7 Float64 samples, the largest series) are skipped unless
+# PURETAYLOR_EXHAUSTIVE=1, which runs them and every other item that test/enabled.toml does not name: the nightly job sets it.
 const EXHAUSTIVE = get(ENV, "PURETAYLOR_EXHAUSTIVE", "") == "1"
 # Otherwise only the items named in test/enabled.toml run, unless PURETAYLOR_ALL_TESTS=1.
-const ALL_TESTS = EXHAUSTIVE || get(ENV, "PURETAYLOR_ALL_TESTS", "") == "1"
+const ALL_TESTS = get(ENV, "PURETAYLOR_ALL_TESTS", "") == "1"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const SEEN = Set{String}()
-const FILTER = ti -> (push!(SEEN, ti.name); (:exhaustive in ti.tags) == EXHAUSTIVE && (ALL_TESTS || ti.name in ENABLED))
+const FILTER = ti -> (push!(SEEN, ti.name); EXHAUSTIVE ? ti.name ∉ ENABLED : :exhaustive ∉ ti.tags && (ALL_TESTS || ti.name in ENABLED))
 
 failure = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = named(FILTER), testset = item_testset)
@@ -43,5 +43,5 @@ end
 check_item_budget()
 unseen = setdiff(ENABLED, SEEN)
 isempty(unseen) || error("test/enabled.toml names no test item: ", join(sort!(collect(unseen)), "; "))
-isempty(ITEM_NAMES) && error("no test item ran; the selection was ", EXHAUSTIVE ? "the :exhaustive items (PURETAYLOR_EXHAUSTIVE=1)" : ALL_TESTS ? "PURETAYLOR_ALL_TESTS=1" : "the $(length(ENABLED)) items of test/enabled.toml")
+isempty(ITEM_NAMES) && error("no test item ran; the selection was ", EXHAUSTIVE ? "PURETAYLOR_EXHAUSTIVE=1" : ALL_TESTS ? "PURETAYLOR_ALL_TESTS=1" : "the $(length(ENABLED)) items of test/enabled.toml")
 isnothing(failure) || throw(failure)

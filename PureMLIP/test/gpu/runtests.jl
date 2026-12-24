@@ -17,13 +17,15 @@ ENV["JULIA_REVISE"] = "manual"
 
 # An item runs only if test/gpu/enabled.toml lists it, unless PUREMLIP_ALL_TESTS=1 (the mutation
 # runner sets it). A listed name that no :gpu item carries fails the run.
+# PUREMLIP_NOT_ENABLED=1 runs exactly the items that are not on the list: the nightly job sets it.
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const ALL_TESTS = get(ENV, "PUREMLIP_ALL_TESTS", "") == "1"
+const NOT_ENABLED = get(ENV, "PUREMLIP_NOT_ENABLED", "") == "1"
 const SEEN = Set{String}()
 function selected(ti)
-    keep = :gpu in ti.tags && (ALL_TESTS || ti.name in ENABLED)
-    keep && push!(SEEN, ti.name)
-    return keep
+    :gpu in ti.tags || return false
+    push!(SEEN, ti.name)
+    return NOT_ENABLED ? ti.name ∉ ENABLED : ALL_TESTS || ti.name in ENABLED
 end
 TestItemRunner.run_tests(joinpath(@__DIR__, "..", ".."); filter = selected)
 unseen = sort!(collect(setdiff(ENABLED, SEEN)))

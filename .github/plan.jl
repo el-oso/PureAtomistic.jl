@@ -21,6 +21,8 @@
 #   quantumengine_merge   the same for QuantumEngine
 #   purexc_exhaustive     `true` when the PureXC exhaustive job runs
 #   purexc_generated      `true` when the jobs of the generated PureXC functionals run (a scheduled run only)
+#   unlisted              JSON array, a package and a shard per element, of the jobs that run the items off the per-push lists of PureMLIP,
+#                         PureAtomistic and PureXC (a scheduled run only)
 #   taylor_exhaustive     `true` when the PureTaylor exhaustive job runs
 #   quantumengine_gpu     `true` when the job of the QuantumEngine extension runs
 #   quantumengine_full    `true` when the QuantumEngine full-suite coverage job runs (a scheduled run only)
@@ -49,6 +51,9 @@ const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
 # The parts of the check of the generated functionals, and the test items tagged :generated.
 const PUREXC_GENERATED_JOBS = ["PureXC generated functionals $k (nightly)" for k in ("1/4", "2/4", "3/4", "4/4", "items")]
 const TAYLOR_JOB = "PureTaylor exhaustive items (Julia 1.13)"
+# The jobs of the items that no per-push list names, `(package, shard)`; the shards of PureXC are those of PureXC/test/shards.jl.
+const UNLISTED = [("PureMLIP", 1), ("PureAtomistic", 1), (("PureXC", k) for k in 1:5)...]
+unlisted_job((pkg, k)) = "$pkg items off the per-push list, shard $k (nightly)"
 
 # Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
 # package, or `:nightly` (only the nightly run).
@@ -59,6 +64,7 @@ function job_table()
     end
     push!(t, "PureXC exhaustive items (Julia 1.13)" => :nightly)
     append!(t, [job => :nightly for job in PUREXC_GENERATED_JOBS])
+    append!(t, [unlisted_job(j) => :nightly for j in UNLISTED])
     push!(t, QE_FULL_PICK_JOB => :nightly)
     append!(t, [full_shard_job(k) => :nightly for k in QE_FULL_SHARDS])
     push!(t, QE_FULL_JOB => :nightly)
@@ -144,6 +150,7 @@ function outputs(run)
         "quantumengine_merge=" * string(merge_job("QuantumEngine") in run),
         "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
         "purexc_generated=" * string(PUREXC_GENERATED_JOBS ⊆ run),
+        "unlisted=[" * join(("{\"package\":\"$p\",\"shard\":\"$k\"}" for (p, k) in UNLISTED if unlisted_job((p, k)) in run), ",") * "]",
         "taylor_exhaustive=" * string(TAYLOR_JOB in run),
         "quantumengine_gpu=" * string(QE_GPU_JOB in run),
         "quantumengine_full=" * string(QE_FULL_JOB in run),

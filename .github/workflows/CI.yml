@@ -38,6 +38,7 @@ jobs:
       quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
       purexc_generated: ${{ steps.plan.outputs.purexc_generated }}
+      unlisted: ${{ steps.plan.outputs.unlisted }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
@@ -106,7 +107,7 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureTaylor
-      # Runs only the items tagged :exhaustive.
+      # Runs the items tagged :exhaustive and any other item that the per-push list does not name.
       - uses: julia-actions/julia-runtest@v1
         env:
           PURETAYLOR_EXHAUSTIVE: '1'
@@ -200,6 +201,60 @@ jobs:
         run: |
           julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
           julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl --report src/generated
+  # The items of PureMLIP, PureAtomistic and PureXC that are not on the per-push lists (test/enabled.toml and test/gpu/enabled.toml),
+  # with the juliac builds and the :gpu items on the CPU backend, without coverage. Every item runs here or in another job, which the
+  # item "every test item runs in a CI job" of each package checks. They run every night and not on a push.
+  unlisted:
+    name: ${{ matrix.job.package }} items off the per-push list, shard ${{ matrix.job.shard }} (nightly)
+    needs: plan
+    if: needs.plan.outputs.unlisted != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.unlisted) }}
+    env:
+      PUREMLIP_NOT_ENABLED: '1'
+      PUREMLIP_JULIAC_BUILD: '1'
+      PUREATOMISTIC_NOT_ENABLED: '1'
+      PUREATOMISTIC_JULIAC_BUILD: '1'
+      PUREXC_NOT_ENABLED: '1'
+      PUREXC_JULIAC_BUILD: '1'
+      PUREXC_CHECKS: '1'
+      PUREXC_SWEEP: '1'
+      PUREXC_NIGHT_SHARD: ${{ matrix.job.shard }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set the checkpoint cache
+        run: echo "PUREMLIP_CHECKPOINT_DIR=$RUNNER_TEMP/checkpoints" >> "$GITHUB_ENV"
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: ${{ matrix.job.package }}
+      # One thread: an item that needs more starts a child process with them.
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          JULIA_NUM_THREADS: '1'
+        with:
+          project: ${{ matrix.job.package }}
+          check_bounds: 'yes'
+          coverage: 'false'
+      - name: Run the :gpu items on the CPU backend
+        if: matrix.job.package != 'PureXC' && !cancelled()
+        env:
+          PUREMLIP_GPU_BACKEND: CPU
+        run: |
+          julia --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
+          julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu ${{ matrix.job.package }}/test/gpu/runtests.jl
   # The whole-package StrictMode scan (the items tagged :scan, one scan of about an hour that they share), without
   # coverage and apart from the full-suite job. It runs every night and not on a push.
   quantumengine-scan:
