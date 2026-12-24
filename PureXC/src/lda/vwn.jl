@@ -349,7 +349,8 @@ end
 @inline function _vwn_G_difference(x, y, dxy, lnx, (A, x₀, b, c, Q, r₀))
     X = fast_log1p(dxy * (x + y + b) * inv(y * (y + b) + c))
     v, w = inv(2x + b), inv(2y + b)
-    t = fast_atan(-2Q * dxy * (v * w) * inv(1 + (Q * v) * (Q * w)))
+    # Grouped: a product of four arguments is a call of `Base.afoldl`, which is not inlined for series and keeps the point loop scalar.
+    t = fast_atan((-2Q * dxy) * (v * w) * inv(1 + (Q * v) * (Q * w)))
     return A * (lnx - X + 2b / Q * t - r₀ * (2 * fast_log1p(dxy * inv(y - x₀)) - X + 2 * (b + 2x₀) / Q * t))
 end
 
