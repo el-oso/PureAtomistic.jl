@@ -543,7 +543,6 @@ end
 
 @testitem "attenuation functions: series and closed forms" begin
     using PureTaylor: erf, variable
-    using StrictModeTest
     setprecision(BigFloat, 256) do
         R(a) = sqrt(big(π)) * erf(1 / (2a))
         B(a) = exp(-1 / (4a^2))
@@ -586,6 +585,11 @@ end
             @test PureXC._erfc_large(x) ≈ e rtol = big"1e-70"
         end
     end
+end
+
+@testitem "attenuation functions: type-stable and free of boxing" tags = [:generated] begin
+    using PureTaylor: variable
+    using StrictModeTest
     V(K) = typeof(variable(Val(1), Val(K), Val(1), 1.0))
     over = (PureXC._attenuation_over_square, PureXC._attenuation_forms, PureXC._attenuation_yukawa_over_square, PureXC._yukawa_forms, PureXC.attenuation_erf_scaled, PureXC.attenuation_yukawa_scaled)
     fs = test_signatures(Any[(f, (V(K),)) for f in over for K in 1:2]; guarantees = (:typestable, :noboxing))

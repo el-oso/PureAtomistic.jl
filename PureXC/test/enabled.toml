@@ -50,6 +50,7 @@ items = [
     "generated functionals: exact exchange, nonlocal terms and arrays",
     "generated functionals: number types, replaced inputs and errors",
     "attenuation functions: series and closed forms",
+    "series functions: stored values on both sides of each switch",
 
     # Shared machinery, once each.
     "polarized layout",
@@ -68,7 +69,6 @@ items = [
     "core closure is binary-free",
     "Libxc is not a dependency",
     "tpss_c reference rows",
-    "tpss_c σ_αβ above its bound",
     "m06l_c reference rows",
     "m062x_c reference rows",
     "array layer on OffsetArray and view inputs",

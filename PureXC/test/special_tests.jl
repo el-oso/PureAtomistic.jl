@@ -126,3 +126,73 @@ end
         @test worst[1] <= 128 && worst[2] <= 2048
     end
 end
+
+# The functions that stand for a loop, on both sides of each of their switches: the Taylor coefficients of orders 0 to 2 against those
+# at 512 bits, and the method for other number types against the first of them. The items above check whole ranges at night.
+@testitem "series functions: stored values on both sides of each switch" begin
+    using PureTaylor: PureTaylor, variable
+    P = PureXC
+    for (f, x, want) in (
+            (PureXC._math_expint_e1x, 0.4, (1.0478280084560063, -1.4521719915439935, 2.398914004228003)),
+            (PureXC._math_expint_e1x, 2.7, (0.2854211067605018, -0.08494926360986856, 0.026112473819208372)),
+            (PureXC._math_expint_e1x, 9.0, (0.10086195558064093, -0.010249155530470183, 0.0010482617409377484)),
+            (PureXC._math_expint_e2x, 0.4, (0.5808687966175974, -0.466959211838409, 0.49260638985279226)),
+            (PureXC._math_expint_e2x, 2.7, (0.2293630117466451, -0.05605809501385666, 0.014445584298005949)),
+            (PureXC._math_expint_e2x, 9.0, (0.09224239977423164, -0.008619555806409291, 0.0008147998620304457)),
+            (PureXC._math_expint_e4x, 1.5, (0.20618895685681793, -0.0480997960962129, 0.012613223506690922)),
+            (PureXC._math_expint_e4x, 40.0, (0.022772483961853118, -0.0005195797410078983, 1.1876685494017369e-5)),
+            (PureXC._math_expint_e72x, 1.5, (0.22791665976364597, -0.05888890729694404, 0.017083312624271284)),
+            (PureXC._math_expint_e72x, 40.0, (0.02302940122586147, -0.0005312611975221886, 1.2275769108633042e-5)),
+            (PureXC._math_expint_regular, 0.4, (-0.31911713557365323, 0.9104446085295226, 0.7830509961873795)),
+            (PureXC._math_expint_entire, 0.4, (2.629353068438805, 1.8426617328902988, 0.7530314528243449)),
+            (PureXC._math_expint_tail, 1.5, (0.5502247804789738, 0.3574291472028197, -0.18730668344073495)),
+            (PureXC._math_besselk_tail, 2.7, (1.1145474107028208, 0.025384082935908162, -0.0047162979902197555)),
+            (PureXC._math_besselk_tail, 40.0, (1.23516730279395, 0.0004208321965163719, -9.768821638152403e-6)),
+            (PureXC._math_erfcx, 0.7, (0.525930337349441, -0.39207669480629526, 0.2514766509850343)),
+            (PureXC._math_erfcx, 8.0, (0.06998516620088092, -0.008616507881417731, 0.001053103149539085)),
+            (PureXC._math_lambertw1p, 0.3, (0.6255068659805018, 0.8552906779333462, -0.9505045683504988)),
+            (PureXC._math_lambertw1p, 3.0, (1.463055513365549, 0.1582494680261162, -0.02107986945655508)),
+            (PureXC._math_besseli0, 1.5, (1.646723189772891, 0.9816664285779075, 0.4961394520271429)),
+            (PureXC._math_besseli0, 6.0, (67.23440697647797, 61.341936777640235, 28.505375423435634)),
+            (PureXC._math_erf, 0.4, (0.42839235504666845, 0.9615412988393077, -0.3846165195357231)),
+            (PureXC._math_erf, -2.0, (-0.9953222650189527, 0.020666985354092053, 0.041333970708184106)),
+            (PureXC._math_erfc, 1.3, (0.06599205505934755, -0.20820798679606967, 0.27067038283489053)),
+            (PureXC._math_erfc, -0.4, (1.4283923550466684, -0.9615412988393077, -0.3846165195357231)),
+            (PureXC._math_sin, 0.7, (0.644217687237691, 0.7648421872844885, -0.3221088436188455)),
+            (PureXC._math_sin, 100.0, (-0.5063656411097588, 0.8623188722876839, 0.2531828205548794)),
+            (PureXC._math_tanh, -0.7, (-0.6043677771171635, 0.6347395899824586, 0.38361615504595825)),
+            (PureXC._math_tanh, 2.0, (0.9640275800758169, 0.07065082485316447, -0.06810934371355652)),
+            (PureXC._math_log1p, 0.4, (0.33647223662121295, 0.7142857142857143, -0.25510204081632654)),
+        )
+        got = f(variable(Val(1), Val(2), Val(1), x)).c
+        @test all(k -> abs(got[k] - want[k]) <= (100, 1.0e3, 1.0e5)[k] * eps() * abs(want[k]), 1:3)
+        @test Float64(f(big(x))) ≈ want[1] rtol = 4 * eps()
+    end
+    @test P._math_erf(0.4f0) ≈ PureTaylor.erf(0.4f0) && P._math_erfc(1.3f0) ≈ PureTaylor.erfc(1.3f0)
+    # The tables are the fits that the comments of the source name.
+    @test P._E4X === P._e1x_table(τ -> P._x_scaled_expint(4, P._e4x_argument(τ)), 32)
+    @test P._LAMBERTW1P === P._e1x_table(τ -> P._lambertw1p_scaled((τ + 1) / 2 * (2 - sqrt(big(2)))), 22)
+
+    # Powers and roots of x = 0.4, with the first derivative.
+    x = variable(Val(1), Val(1), Val(1), 0.4)
+    for (y, p) in (
+            (P._math_cbrt(x), 1 / 3), (P._math_rpow(x, Val(5), Val(12)), 5 / 12), (P._math_rpow(x, Val(-3), Val(7)), -3 / 7),
+            (P._math_rpow0(x, Val(2), Val(3)), 2 / 3), (P._math_pow0(x, 1.75), 1.75), (P._math_ipow(x, 3), 3), (P._math_ipow(x, Val(1)), 1),
+        )
+        @test all(isapprox.(y.c, (0.4^p, p * 0.4^(p - 1)); rtol = 1.0e-14))
+    end
+    @test all(P._math_log(x).c .≈ (log(0.4), 2.5))
+
+    # v·exp(v) = 0.4, with bounds or with one or none of them, and by Newton steps in three number types.
+    w, h = PureTaylor.lambertw(0.4), (v, a) -> v * exp(v) - a
+    @test all(P._math_root(h, 0.0, 1.0, x).c .≈ (w, w / (0.4 * (1 + w))))
+    @test all(b -> P._math_root(h, b..., 0.4) ≈ w, ((0.0, 1.0), (0.0, Inf), (-0.5, Inf), (-Inf, 3.0)))
+    @test isnan(P._math_root(h, 1.0, 2.0, 0.4))
+    @test all(a -> P._math_newton(h, oftype(a, 0.3), Val(5), Val(4), a) ≈ PureTaylor.lambertw(a), (0.4, 0.4f0, big(0.4)))
+
+    # Integrals between finite and infinite bounds.
+    @test P._math_integral(v -> v^2, 0.0, 3.0) ≈ 9
+    @test P._math_integral(v -> exp(-v), 0.0, Inf) ≈ 1
+    @test P._math_integral(exp, -Inf, 0.0) ≈ 1
+    @test P._math_integral(v -> exp(-v^2), -Inf, Inf) ≈ sqrt(π)
+end

@@ -75,23 +75,10 @@ end
 # floor of the package (`docs/src/accuracy.md`).
 @testitem "generated functionals: one of each kind against its reference values" setup = [GeneratedSupport] begin
     using .GeneratedSupport: distance_from_rows
-    using PureTaylor: PureTaylor, variable
     rows = Dict(r.name => r for r in MATH_FUNCTIONALS)
     for name in (:ksdt_xc, :beefvdw_x, :r2scan_x, :w94_c, :cs_c, :bj06_x, :cc_c, :revtca_c)
         @test distance_from_rows(rows[name]) <= 1.0e-6
     end
-    # The series functions that replace a loop, against their forms for other number types.
-    for (f, x) in (
-            (PureXC._math_expint_e1x, 0.4), (PureXC._math_expint_e2x, 9.0), (PureXC._math_expint_e4x, 2.7), (PureXC._math_expint_e72x, 2.7),
-            (PureXC._math_expint_regular, 0.4), (PureXC._math_expint_entire, 0.4), (PureXC._math_erfcx, 0.7),
-            (PureXC._math_erf, 0.4), (PureXC._math_erfc, 1.3),
-        )
-        a, b = (f(variable(Val(1), Val(1), Val(1), y)).c for y in (x, big(x)))
-        @test all(isapprox.(a, b; rtol = 1.0e-12))
-    end
-    @test PureXC._math_erf(0.4f0) ≈ PureTaylor.erf(0.4f0) && PureXC._math_erfc(1.3f0) ≈ PureTaylor.erfc(1.3f0)
-    root, logarithm = (f(variable(Val(1), Val(1), Val(1), 0.4)).c for f in (PureXC._math_cbrt, PureXC._math_log))
-    @test all(root .≈ (cbrt(0.4), cbrt(0.4) / 1.2)) && all(logarithm .≈ (log(0.4), 2.5))
 end
 
 # What a caller adds to a generated mix, from the parameters of its math file, and the evaluation of a mix and of a
@@ -145,6 +132,23 @@ end
     out, p = xc_evaluate!(xc_outputs(g, Val(1), x...), g, Val(1), x...), xc_derivatives(g, Val(1), map(v -> Tuple(v[:, 2]), x)...)
     for k in keys(p)
         @test [selectdim(out[k], ndims(out[k]), 2)...] ≈ [p[k]...] rtol = 1.0e-15
+    end
+    # Views go through the loop for any array. An invalid input at the last point gives the error of the point call.
+    @test xc_evaluate!(deepcopy(out), g, Val(1), map(v -> view(v, :, 1:2), x)...) == out
+    for (i, v, message) in ((1, -0.1, "ρ"), (3, NaN, "is not finite"))
+        y = map(copy, x)
+        y[i][end] = v
+        @test_throws message xc_evaluate!(out, g, Val(1), y...)
+        @test_throws message xc_evaluate!(xc_outputs(g, Val(1), map(v -> v[1, :], y)...), g, Val(1), map(v -> v[end, :], y)...)
+    end
+    # Two equal channels have the energy and the potential of the restricted gas, also where the energy takes the totals alone.
+    for (name, r, p) in (
+            (:lp90_xc, (0.3, 0.1, 0.05, 0.3), ((0.15, 0.15), (0.025, 0.025, 0.025), (0.025, 0.025), (0.15, 0.15))),
+            (:wl_c, (0.3, 0.1), ((0.15, 0.15), (0.025, 0.025, 0.025))),
+        )
+        a, b = (xc_derivatives(math_functional(Val(name)), Val(1), q...) for q in (r, p))
+        @test a.e ≈ b.e rtol = 1.0e-14
+        @test all(isapprox.(b.vrho, a.vrho; rtol = 1.0e-13))
     end
     @test_throws "xc: ρ, σ, lapl and τ must all be vectors (restricted) or all be matrices (polarized)" xc_outputs(g, Val(1), ρ, x[2], l, τ)
     @test_throws "xc: this functional takes (ρ, σ, lapl, τ)" xc_derivatives(g, Val(1), 0.3, 0.1, 0.3)

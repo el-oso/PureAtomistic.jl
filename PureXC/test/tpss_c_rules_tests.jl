@@ -571,7 +571,7 @@ end
 # for real gradients. At the point x the polynomial v²σ_αα − 2uvσ_αβ + u²σ_ββ is negative, which would give
 # h = −0.73 evaluated in Float64 (order 2) and −23 in Float32 (order 0), where h is 5.62. The reference
 # values are those of the formula in 300-bit BigFloat.
-@testitem "tpss_c σ_αβ above its bound" begin
+@testitem "tpss_c σ_αβ above its bound" tags = [:exhaustive] begin
     f = tpss_c(Float32)
     x = ((1.5985694f-14, 1.8971581f-15), (9.1645816f-27, 1.0878016f-27, 1.2911799f-28), (7.166237f-14, 8.5073296f-15))
     @test big(x[2][2])^2 > big(x[2][1]) * big(x[2][3])
