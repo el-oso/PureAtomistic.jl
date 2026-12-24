@@ -543,6 +543,7 @@ end
 
 @testitem "attenuation functions: series and closed forms" begin
     using PureTaylor: erf, variable
+    using StrictModeTest
     setprecision(BigFloat, 256) do
         R(a) = sqrt(big(π)) * erf(1 / (2a))
         B(a) = exp(-1 / (4a^2))
@@ -559,6 +560,17 @@ end
             end
             @test isone(f(0.0))
         end
+        # The factors over k²/ω² = 1/(4a²), and their limits at small k.
+        for (f, g) in ((PureXC.attenuation_erf_scaled, j1), (PureXC.attenuation_yukawa_scaled, y))
+            for a in (0.01, 0.2, 0.299, 0.301, 1.0, 1.92, 1.93, 5.0, 100.0)
+                @test f(a) ≈ 4 * big(a)^2 * g(big(a)) rtol = 1.0e-10
+                u, z = f(variable(Val(1), Val(4), Val(1), a)), variable(Val(1), Val(4), Val(1), big(a))
+                v = 4 * z^2 * g(z)
+                @test all(i -> isapprox(u.c[i], v.c[i]; rtol = 1.0e-7), 1:5)
+            end
+        end
+        @test PureXC.attenuation_erf_scaled(1.0e30) ≈ 1 / 9 rtol = 4 * eps()
+        @test PureXC.attenuation_yukawa_scaled(1.0e30) ≈ 4 / 9 rtol = 4 * eps()
         # In BigFloat each function has the precision in force on both sides of its switch: 256 bits against the
         # closed form in 1024.
         for (f, g) in ((PureXC.attenuation_erf, j1), (PureXC.attenuation_j2, j2), (PureXC.attenuation_j3, j3), (PureXC.attenuation_yukawa, y))
@@ -574,4 +586,8 @@ end
             @test PureXC._erfc_large(x) ≈ e rtol = big"1e-70"
         end
     end
+    V(K) = typeof(variable(Val(1), Val(K), Val(1), 1.0))
+    over = (PureXC._attenuation_over_square, PureXC._attenuation_forms, PureXC._attenuation_yukawa_over_square, PureXC._yukawa_forms, PureXC.attenuation_erf_scaled, PureXC.attenuation_yukawa_scaled)
+    fs = test_signatures(Any[(f, (V(K),)) for f in over for K in 1:2]; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 24 && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end

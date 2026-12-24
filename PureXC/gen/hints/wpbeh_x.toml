@@ -1,4 +1,11 @@
 [spin]
+S2_s = "ifelse(s_s < 1, max(s_s^2, s_min^2), S_s^2)"
+hr_s = "(H1 + H2 * S2_s) / (1 + H3 * S2_s^2 + H4 * S2_s^2 * S_s + H5 * S2_s^3)"
+sH_s = "S2_s^2 * hr_s"
+CF_s = "hC * (1 + S2_s * (F1 * S2_s * hr_s + F2))"
+ga_s = "sqrt(pi) * (15 * hE + 6 * CF_s * lam_s + 4 * hB * lam_s^2 + 8 * hA * lam_s^3) / (16 * lam_s^(7//2)) - (3 * pi / 4) * sqrt(hA) * erfcx((3//2) * S2_s * sqrt(hr_s / hA))"
+gb_s = "15 * sqrt(pi) * max(S2_s, s_small^2) / (16 * lam_s^(7//2))"
+EG_s = "hE + S2_s * ifelse(S_s > s_small, -(3 * pi / 4 + ga_s) / gb_s, G0 + G1 * S2_s + G2 * S2_s^2)"
 rl_s = "sqrt(lam_s + nu_s^2)"
 w_s = "1 / (rl_s * (rl_s + nu_s))"
 gauss_s = "hB * w_s / 2 + CF_s * w_s^2 * (2 + chi_s) / 4 + EG_s * w_s^3 * (8 + 9 * chi_s + 3 * chi_s^2) / 8"

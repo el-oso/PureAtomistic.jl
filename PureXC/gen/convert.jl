@@ -93,7 +93,7 @@ module ConvertMath
     const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
     # The functions of `src/attenuation.jl`, those of the exponential integral and `lambertw1p` in `src/special.jl`, and `number(x)`, the
     # value of x with no derivative: only hints may call them.
-    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :number)
+    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :number, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
 
     table(doc::Doc, name::String)::Table = get(doc, name, Table())
     texts(doc::Doc, name::String)::Dict{String, String} = Dict{String, String}(k => v.text for (k, v) in table(doc, name) if v.kind === :string)
@@ -600,6 +600,8 @@ module ConvertMath
         f === :expint_entire && return sqrt(BigFloat(pi)) * exp(x) * erf(sqrt(x)) / sqrt(x)
         f === :besselk0 && return besselk0(x)
         f === :besselk1 && return besselk1(x)
+        f === :attenuation_erf_scaled && return 4 * x^2 * big_call(:attenuation_erf, x)
+        f === :attenuation_yukawa_scaled && return 4 * x^2 * big_call(:attenuation_yukawa, x)
         f === :attenuation_yukawa && return 1 - 8 * x / 3 * (atan(1 / x) + x / 4 * (1 - (x^2 + 3) * log1p(1 / x^2)))
         r, b = sqrt(BigFloat(pi)) * erf(1 / (2 * x)), exp(-1 / (4 * x^2))
         f === :attenuation_erf && return 1 - 8 * x / 3 * (r + (2 * x - 4 * x^3) * b - 3 * x + 4 * x^3)
@@ -610,7 +612,7 @@ module ConvertMath
     end
 
     # The functions that are positive everywhere, and those that are zero at 0 only and have the sign of x there.
-    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :expint_e4x, :expint_e72x, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa)
+    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :expint_e4x, :expint_e72x, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
     const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :erf, :lambertw, :dilog, :besseli1)
 
     function call!(g::Graph, f::Symbol, x::Int)::Int

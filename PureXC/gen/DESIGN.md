@@ -168,7 +168,10 @@ series = "1 + mu * s^2 - alpha * s^4"
 The entry is the series for s < switch (`side = "above"`: for s > switch) and its own expression elsewhere, evaluated
 with the variable held at the switch, so that the branch not taken stays finite. Hints may call `attenuation_erf(a)`,
 `attenuation_yukawa(a)`, `attenuation_j2(a)` and `attenuation_j3(a)` of `src/attenuation.jl`, a = ω/(2k), which hold
-the series at large a. The converter tests compare the hinted with the plain result of every hint file in 512 bits
+the series at large a, and `attenuation_erf_scaled(a)` and `attenuation_yukawa_scaled(a)`, the first two times 4a². Where
+k² = c·n^(2/3)/F depends on the gradient through the enhancement F, att·F is written as the scaled function times
+c·n^(2/3)/ω²: at low density att·F no longer depends on the gradient, and the product rule for its derivatives with respect
+to σ would subtract equal terms. ω is held at 1e-60 or more there, so that ω = 0 gives F. The converter tests compare the hinted with the plain result of every hint file in 512 bits
 (`result_value`), at points on both sides of the switches.
 
 Hints also keep the derivatives finite and accurate in the uniform gas. An even function of s formed from exponentials (`lkt_k`)

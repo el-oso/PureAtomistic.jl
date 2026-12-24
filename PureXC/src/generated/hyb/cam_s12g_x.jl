@@ -18,8 +18,8 @@ _math_constants(::Val{:cam_s12g_x}, ::Type{BigFloat}) = (; _c1 = big"-9.30525736
 @inline function _math_construct(::Val{:cam_s12g_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2) = _math_constants(Val(:cam_s12g_x), _R)
-    (; A, Fmax, a0, aw, omega) = _q
-    _q1 = Fmax - A
+    (; A, E, Fmax, a0, aw, omega) = _q
+    _q1 = (Fmax - A) * E
     _q5 = -aw
     _q3 = 1 - a0 + _q5
     _q2 = omega / _c2
@@ -36,7 +36,8 @@ end
     _v3 = _math_through(
         @inline(
             function (_u1)
-                local _v2 = (1 - fast_inv(1 + C * _u1 + D * _u1^2)) * (1 - fast_inv(1 + E * _u1))
+                local P_s = C * _u1 + D * _u1^2
+                local _v2 = fast_div(P_s, 1 + P_s) * fast_div(_u1, 1 + E * _u1)
                 local F_s = A + _q1 * _v2
                 return (_v2, fast_sqrt(fast_inv(F_s)))
             end

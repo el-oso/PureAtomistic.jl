@@ -1,2 +1,4 @@
 [spin]
 att_s = "attenuation_erf(r_s)"
+P_s = "C * x_s^2 + D * x_s^4"
+F_s = "A + (Fmax - A) * (P_s / (1 + P_s)) * (E * x_s^2 / (1 + E * x_s^2))"

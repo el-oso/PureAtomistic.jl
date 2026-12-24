@@ -1,4 +1,12 @@
+[constants]
+xr = "1 / exp(20)"
+
 [spin]
+r_s = "(log1p(xi) - log(exp(-s_s) + xi)) / s_s"
+S_s = "s_s * r_s"
+S2_s = "s_s^2 * r_s^2"
+sH_s = "max(S2_s^2 * poly(S_s, a) / (1 + S_s * poly(S_s, b)), floor)"
+CF_s = "hC - S2_s / (27 * (1 + S2_s / 4)) - sH_s / 2"
 rz_s = "sqrt(sH_s + nu_s^2)"
 re_s = "sqrt(eta_s + nu_s^2)"
 rl_s = "sqrt(lam_s + nu_s^2)"
@@ -6,7 +14,7 @@ w_s = "1 / (rl_s * (rl_s + nu_s))"
 hole_s = "-(4//9) * hB * w_s - (2//9) * CF_s * w_s^2 * (2 + chi_s) - (1//9) * EG_s * w_s^3 * (8 + 9 * chi_s + 3 * chi_s^2)"
 tail_s = "hA * (sH_s / (rz_s + nu_s) + eta_s / (re_s + nu_s)) / (rz_s + re_s) + 2 * sH_s * log1p(-hD / ((rz_s + rl_s) * (nu_s + rl_s))) - 2 * eta_s * log1p((hA - hD) / ((re_s + rl_s) * (nu_s + rl_s)))"
 
-[limit.S_s]
+[limit.r_s]
 variable = "s_s"
 switch = "1"
-series = "-log1p(expm1(-s_s) / (1 + xi))"
+series = "1 - xr * poly(s_s, 1, 1//2, 1//6, 1//24, 1//120, 1//720, 1//5040, 1//40320, 1//362880, 1//3628800, 1//39916800)"

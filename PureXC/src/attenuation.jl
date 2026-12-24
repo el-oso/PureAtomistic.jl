@@ -69,6 +69,16 @@ end
 # The Yukawa factor at x = 1/a, y = x²: 1 − (8/3)·[atan(x)/x + (1 − (1/y + 3)·ln(1 + y))/(4y)] for x > 13/25, the
 # series below, whose terms decrease at least like 0.27ⁿ there.
 @inline function _attenuation_yukawa(x)
+    big, closed, _, y, s = _yukawa_forms(x)
+    return ifelse(big, closed, y * s)
+end
+# The same divided by x².
+@inline function _attenuation_yukawa_over_square(x)
+    big, closed, i, _, s = _yukawa_forms(x)
+    return ifelse(big, closed * i, s)
+end
+# Whether x is above the switch, the closed form and 1/x² there, and x² and the sum of the series below it.
+@inline function _yukawa_forms(x)
     R = typeof(value(x))
     switch = convert(R, 13) / 25
     big = value(x) > switch
@@ -78,14 +88,15 @@ end
     closed = 1 - (fast_atan(xe) * ix + (i / 4) * (1 - (i + 3) * fast_log1p(xe * xe))) * (convert(R, 8) / 3)
     xs = ifelse(big, zero(x), x)
     y = xs * xs
-    return ifelse(big, closed, y * _attenuation_sum(_yukawa_table, _yukawa_coefficient, y, R))
+    return big, closed, i, y, _attenuation_sum(_yukawa_table, _yukawa_coefficient, y, R)
 end
 
+# x = c/a for a ≥ 0, c where a = 0. The functions of one a share it, and what follows from it.
+@inline _attenuation_argument(a, c) = c * inv(ifelse(iszero(value(a)), one(a), a))
 # g(c/a) for a ≥ 0, and 1 with every derivative zero at a = 0 (ω = 0, no attenuation).
 @inline function _attenuated(g::G, a, c) where {G}
-    none = iszero(value(a))
-    f = _math_through(g, c * inv(ifelse(none, one(a), a)))
-    return ifelse(none, one(f), f)
+    f = _math_through(g, _attenuation_argument(a, c))
+    return ifelse(iszero(value(a)), one(f), f)
 end
 
 @inline attenuation_erf(a) = _attenuated(_attenuation, a, inv(convert(typeof(value(a)), 2)))
@@ -93,8 +104,16 @@ end
 @inline attenuation_j3(a) = _attenuated(_attenuation_j3, a, inv(convert(typeof(value(a)), 2)))
 @inline attenuation_yukawa(a) = _attenuated(_attenuation_yukawa, a, one(value(a)))
 
+# The factors of the LDA exchange divided by k²/ω² = 1/(4a²), for a > 0. In a gradient-corrected exchange with an effective k,
+# k² = c·n^(2/3)/F, the energy att·F·n^(4/3) goes to a function of n alone at small k: the derivatives of att and F with
+# respect to σ cancel but for a part of order k²/ω². Written as (4a²·att)·(c·n^(2/3)/ω²) it has no such difference.
+@inline attenuation_erf_scaled(a) = _math_through(_attenuation_over_square, _attenuation_argument(a, inv(convert(typeof(value(a)), 2))))
+@inline attenuation_yukawa_scaled(a) = 4 * _math_through(_attenuation_yukawa_over_square, _attenuation_argument(a, one(value(a))))
+
 # The instantiations the StrictMode policy checks, those of `_attenuation`.
 @strict_function signatures = _ATTENUATION_SIGNATURES.x _attenuation_j2
 @strict_function signatures = _ATTENUATION_SIGNATURES.x _attenuation_j3
 @strict_function signatures = _ATTENUATION_SIGNATURES.x _attenuation_yukawa
+@strict_function signatures = _ATTENUATION_SIGNATURES.x _attenuation_yukawa_over_square
+@strict_function signatures = _ATTENUATION_SIGNATURES.x _yukawa_forms
 @strict_function signatures = [(Type{Float64},), (Type{Float32},)] _attenuation_series

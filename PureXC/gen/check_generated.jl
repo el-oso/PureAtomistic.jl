@@ -21,6 +21,7 @@
 #
 # Without stored values of their own: the uniform gas and the gas with one empty channel are compared with 256 bits (`UNIFORM`),
 # and the density of the hydrogen atom with `test/one_electron.toml` (points `atom`).
+# The points `EXTREME`, at the ends of the density range, are compared with 256 bits at orders 0 to 2, each entry with itself.
 #
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
 # differences of the 256-bit first derivatives at two points of each spin case.
@@ -63,7 +64,8 @@ module CheckGenerated
     function extreme_point(n, s, α, ζ)
         ρ = (n * (1 + ζ) / 2, n * (1 - ζ) / 2)
         a, b = extreme_channel(ρ[1], s, α), extreme_channel(ρ[2], s, α)
-        return (ρ, (a[1], sqrt(a[1]) * sqrt(b[1]), b[1]), (a[2], b[2]), (a[3], b[3]))
+        # σ_αβ a few ulps below its bound √(σ_αα·σ_ββ), which 256 bits would find exceeded by its rounding.
+        return (ρ, (a[1], sqrt(a[1]) * sqrt(b[1]) * (1 - 4 * eps()), b[1]), (a[2], b[2]), (a[3], b[3]))
     end
     const EXTREME = Any[]
     for n in (1.0e-10, 1.0e-3, 1.0e3), s in (0.0, 1.0, 10.0), α in (0.01, 10.0)
@@ -143,16 +145,29 @@ module CheckGenerated
             return nothing
         end
     end
-    # The entries at `EXTREME` that are not finite, except where 256 bits have an infinite value or one beyond Float64.
-    function not_finite_at_extremes(r, f, big_f)
+    # The entries at `EXTREME` that are not finite, except where 256 bits have an infinite value or one beyond Float64; and in `seen`,
+    # as kind "extreme", those that differ from 256 bits by more than `TOL` of themselves. An entry that is zero has a rounding
+    # error of 256 bits instead, which 512 bits change.
+    function check_extremes!(seen, r, f, big_f)
         out = String[]
+        ins = which_inputs(r)
         for (j, p) in enumerate(EXTREME)
+            # Points that differ only in inputs f does not take are one point.
+            any(i -> length(EXTREME[i]) == length(p) && all(k -> EXTREME[i][k] == p[k], ins), 1:(j - 1)) && continue
             o = outputs_or_nothing(r, f, p)
-            (isnothing(o) || all(v -> all(isfinite, v), values(o))) && continue
+            isnothing(o) && continue
             b = outputs_or_nothing(r, big_f, widen(p))
+            more = nothing
             for key in sort!(collect(keys(o)); by = field_order), i in eachindex(o[key])
-                isfinite(o[key][i]) && continue
-                (isnothing(b) || !(abs(b[key][i]) > floatmax(Float64))) && push!(out, "$key[$i] at extreme $j")
+                if !isfinite(o[key][i])
+                    (isnothing(b) || !(abs(b[key][i]) > floatmax(Float64))) && push!(out, "$key[$i] at extreme $j")
+                    continue
+                end
+                (isnothing(b) || abs(b[key][i]) > floatmax(Float64)) && continue
+                e = relative(o[key][i], b[key][i], largest(b, key))
+                e <= TOL && continue
+                isnothing(more) && (more = setprecision(() -> outputs_or_nothing(r, big_f, widen(p)), BigFloat, 512))
+                isnothing(more) || abs(more[key][i] - b[key][i]) > big"1e-20" * abs(b[key][i]) || observe!(seen, "extreme", key, "extreme $j", e)
             end
         end
         return out
@@ -424,8 +439,8 @@ module CheckGenerated
                 el <= TOL || observe!(seen, "atom", key, "atom $j", el)
             end
         end
+        extremes = check_extremes!(seen, r, f, big_f)
         bad = disagreements(string(r.name), seen, io_unlisted)
-        extremes = not_finite_at_extremes(r, f, big_f)
         if !isempty(extremes)
             finite = false
             push!(bad, "not finite: $(join(extremes, ", "))")

@@ -53,10 +53,11 @@ end
     _v7 = fast_div(_sigma * _math_rpow(_n, Val(-7), Val(3)), _v5)
     _y_ = _A_ * _v7
     y = _q2 * _y_
-    _v8 = 1 + y + _q3 * _y_^2
-    _whole_ = _g3_ * _math_log1p(fast_div(_math_expm1(_q4 * _v6), _v8))
+    _v8 = _y_^2
+    _v9 = 1 + y + _q3 * _v8
+    _whole_ = _g3_ * _math_log1p(fast_div(_math_expm1(_q4 * _v6), _v9))
     whole = _q5 * _whole_
-    _H_ = _g3_ * _math_log1p(_q2 * fast_div((_beta_sr_ * _v7) * (1 + y), _v8))
+    _H_ = _g3_ * _math_log1p(_q2 * ((_beta_sr_ * _v7) * (1 - _q3 * fast_div(_v8, _v9))))
     H = _q5 * _H_
     return _n * _math_select(_math_lt(1, y), whole, _v1 + H)
 end
@@ -72,10 +73,11 @@ end
     _v2 = _sigma * _math_rpow(_n, Val(-7), Val(3))
     _y_ = _A_ * _v2
     y = _q7 * _y_
-    _v3 = 1 + y + _q8 * _y_^2
-    _whole_ = _math_log1p(fast_div(_math_expm1(_q9 * _v1), _v3))
+    _v3 = _y_^2
+    _v4 = 1 + y + _q8 * _v3
+    _whole_ = _math_log1p(fast_div(_math_expm1(_q9 * _v1), _v4))
     whole = gamma * _whole_
-    _H_ = _math_log1p(_q7 * fast_div((_beta_sr_ * _v2) * (1 + y), _v3))
+    _H_ = _math_log1p(_q7 * ((_beta_sr_ * _v2) * (1 - _q8 * fast_div(_v3, _v4))))
     H = gamma * _H_
     return _n * _math_select(_math_lt(1, y), whole, _v1 + H)
 end

@@ -231,6 +231,37 @@ end
     end
 end
 
+# Each entry of orders 0 to 2 within 1e-6 of itself against 256 bits, at low density and at small gradients, where the plain
+# formulas of these functionals subtract terms that agree to all digits: attenuation times enhancement factor
+# (`attenuation_erf_scaled`), the short-range correlation, and factors that start with s⁴.
+@testitem "generated functionals with attenuation: low density and small gradient" tags = [:generated] setup = [GeneratedSupport] begin
+    c = 4 * cbrt(6 * π^2)^2
+    channel(n, s) = (c * n^(8 / 3) * s^2, c / 4 * cbrt(n)^5 * (s^2 / 2 + 0.6))
+    function point(n, s, ζ)
+        a, b = n * (1 + ζ) / 2, n * (1 - ζ) / 2
+        (σa, τa), (σb, τb) = channel(a, s), channel(b, s)
+        return ((a, b), (σa, 0.9 * sqrt(σa) * sqrt(σb), σb), (0.0, 0.0), (τa, τb))
+    end
+    names = (:ityh_x, :ityh_pbe_x, :ityh_optx_x, :sfat_x, :sfat_pbe_x, :pjs18_x, :js18_x, :lc_blyp_xc, :cam_s12g_x, :hjs_b88_v2_x, :pw_erf_c, :pbe_erf_gws_c)
+    for r in MATH_FUNCTIONALS
+        r.name in names || continue
+        f, g = GeneratedSupport.functional(r, Float64), GeneratedSupport.functional(r, BigFloat)
+        for n in (1.0e-10, 1.0e-8, 1.0e-3), s in (0.0, 1.0e-3, 0.3), ζ in (0.0, 0.9)
+            x = GeneratedSupport.inputs(r, point(n, s, ζ))
+            a, b = xc_derivatives(f, Val(2), x...), xc_derivatives(g, Val(2), map(v -> big.(v), x)...)
+            for k in keys(a)
+                m = maximum(abs, GeneratedSupport.entries(b[k]))
+                close = all(zip(GeneratedSupport.entries(a[k]), GeneratedSupport.entries(b[k]))) do (u, v)
+                    # An entry that is zero, as those of both spins of an exchange, has the rounding error of 256 bits.
+                    abs(u - v) <= 1.0e-6 * (abs(v) <= big"1e-50" * m ? m : abs(v))
+                end
+                close || println(r.name, " ", k, " at n = ", n, ", s = ", s, ", zeta = ", ζ)
+                @test close
+            end
+        end
+    end
+end
+
 # The two math files with a hand-written counterpart in every order.
 @testitem "generated slater_x and pbe_x against the hand kernels" tags = [:generated] setup = [GeneratedSupport] begin
     using .GeneratedSupport: POINTS, distance

@@ -1,8 +1,14 @@
 [define]
 qbd = "3 * pi * al / (4 * (1 - log(2)))"
 Q = "-2 * (1 - log(2)) / pi^2 * log1p(v^2 * (qbd + qc * v) / poly(v, 1, qa, qd))"
-g0m = "(poly(rs, 1, g01, g02, g03, g04) * expm1(-g0d * rs) + rs * poly(rs, g01, g02, g03, g04)) / 2"
+g0m = "ifelse(rs < 5, (poly(rs, 1, g01, g02, g03, g04) * expm1(-g0d * rs) + rs * poly(rs, g01, g02, g03, g04)) / 2, g0 - 1//2)"
 drop_up = "up^8 * ((h1 + h2) * up + h3 * rs) / (up^2 + h2 * rs * up + h3 * rs^2)"
 drop_dn = "dn^8 * ((h1 + h2) * dn + h3 * rs) / (dn^2 + h2 * rs * dn + h3 * rs^2)"
 C2 = "-3 * (1 - zeta^2) * g0m / (8 * rs^3)"
 C4 = "-9 * ((1 - zeta^2) * D2 - 2^(5//3) * (drop_up + drop_dn) / (5 * al^2 * rs)) / (64 * rs^3)"
+B = "b0^2 * omega^2"
+a2 = "4 * b0^6 * C2 + b0^8 * C4"
+a4 = "b0^8 * C2"
+
+[result]
+energy_per_particle = "(lda_c_pw * (1 + 4 * B) - phi2^3 * Q - a1 * omega^3 - a2 * omega^4 - a3 * omega^5 - a4 * omega^6) / (1 + B)^4"

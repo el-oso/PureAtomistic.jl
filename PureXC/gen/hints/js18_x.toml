@@ -1,5 +1,11 @@
+[constants]
+tiny = "1e-60"
+
 [spin]
+om_s = "max(omega, tiny)"
+a_loc_s = "om_s / (2 * cbrt(6 * pi^2 * n_s))"
 jloc_s = "attenuation_erf(a_loc_s)"
-j1_s = "attenuation_erf(a_dme_s)"
+j1_s = "attenuation_erf_scaled(a_dme_s)"
 j2_s = "attenuation_j2(a_dme_s)"
 j3_s = "attenuation_j3(a_dme_s)"
+dme_s = "cbrt(6 * pi^2 * n_s)^2 / om_s^2 * j1_s + 7 * G_s * j2_s / (9 * f0_s^4) + 245 * yl_s * j3_s / (54 * f0_s^4)"

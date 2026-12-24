@@ -1,2 +1,10 @@
+[constants]
+tiny = "1e-60"
+
 [spin]
-att_s = "attenuation_erf(a_s)"
+w_s = "max(omega, tiny)"
+a_s = "w_s / (2 * k_s)"
+att_s = "attenuation_erf_scaled(a_s)"
+
+[result]
+spin_enhancement_x = "9 * pi / (2 * cx * w_s^2) * cbrt(n_s)^2 * att_s"

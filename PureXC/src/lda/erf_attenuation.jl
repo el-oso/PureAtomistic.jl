@@ -130,6 +130,16 @@ end
 # for x > 5/3 and the series Σ d_j x^(2j) after it. The branch not taken is evaluated at a point
 # where it is finite, and its value discarded.
 @inline function _attenuation(x)
+    big, closed, _, y, s = _attenuation_forms(x)
+    return ifelse(big, closed, y * s)
+end
+# F(x)/x², which goes to d_1 at small x.
+@inline function _attenuation_over_square(x)
+    big, closed, ix, _, s = _attenuation_forms(x)
+    return ifelse(big, closed * (ix * ix), s)
+end
+# Whether x is above the switch, the closed form and 1/x there, and x² and the sum Σ d_j x^(2j − 2) below it.
+@inline function _attenuation_forms(x)
     R = typeof(value(x))
     big = value(x) > _attenuation_switch(R)
     xe = _raise(x, _attenuation_switch(R))
@@ -139,7 +149,7 @@ end
     bracket = sqrt(convert(R, π)) * _erf_large(xe) - convert(R, 3) / 2 * ix + half * ix3 + (ix - half * ix3) * _gauss_series(xe)
     closed = 1 - (convert(R, 4) / 3) * ix * bracket
     y = ifelse(big, zero(x), x) * ifelse(big, zero(x), x)
-    return ifelse(big, closed, y * _attenuation_sum(_attenuation_d, _attenuation_coefficient, y, R))
+    return big, closed, ix, y, _attenuation_sum(_attenuation_d, _attenuation_coefficient, y, R)
 end
 
 # exp(−x²) of a number or series.
@@ -159,6 +169,8 @@ const _ATTENUATION_SIGNATURES = let s = (x = Any[],)
     s
 end
 @strict_function signatures = _ATTENUATION_SIGNATURES.x _attenuation
+@strict_function signatures = _ATTENUATION_SIGNATURES.x _attenuation_over_square
+@strict_function signatures = _ATTENUATION_SIGNATURES.x _attenuation_forms
 @strict_function signatures = _ATTENUATION_SIGNATURES.x _erf_large
 @strict_function signatures = _ATTENUATION_SIGNATURES.x _gauss_series
 @strict_function signatures = [(Type{Float64},), (Type{Float32},)] _attenuation_d
