@@ -100,7 +100,9 @@
 #   PUREXC_SPEED_ONCE_ABOVE  with PUREXC_SPEED_REFERENCES_ONLY or PUREXC_SPEED_SCREEN, seconds: a reference whose first round of a cell
 #                        takes longer is not timed on that cell in the further rounds (default: no limit)
 #   PUREXC_SPEED_ONE_ROUND_ABOVE  seconds: a record of PureXC against stored reference times keeps its first round alone where
-#                        all rounds would take longer (default: no limit)
+#                        all rounds would take longer (default: no limit), or where a sample is above PUREXC_SPEED_ONCE_ABOVE
+#   PUREXC_SPEED_FUNCTIONAL_LIMIT  with PUREXC_SPEED_SCREEN, seconds (default: no limit): a functional that takes longer gets no
+#                        further round, and where not even one round is complete, <name>.failed says so and holds what was measured
 #   PUREXC_SPEED_SCREEN  "1", with PUREXC_SPEED_SPLIT: per functional the references (`time_references`) and then PureXC's rounds
 #                        against them, with PureXC's compilation of PUREXC_SPEED_WORKERS (default 6) functionals at a time
 #                        in as many children side by side, before any of them is timed (`time_screen`). It reads and
@@ -206,11 +208,26 @@ const ONCE_ABOVE = parse(Float64, get(ENV, "PUREXC_SPEED_ONCE_ABOVE", "Inf"))
 once_is_enough(rounds, arm, key) = any(r -> haskey(r.res[arm].results, key) && r.res[arm].results[key][1] > ONCE_ABOVE, rounds)
 # The rounds to keep after a first round with the samples `samples` of PureXC; `stored`: every reference time is a stored one.
 const ONE_ROUND_ABOVE = parse(Float64, get(ENV, "PUREXC_SPEED_ONE_ROUND_ABOVE", "Inf"))
-rounds_to_keep(nrounds, stored, samples) = stored && nrounds * sum(sum, values(samples)) > ONE_ROUND_ABOVE ? 1 : nrounds
+rounds_to_keep(nrounds, stored, samples) = stored && (nrounds * sum(sum, values(samples)) > ONE_ROUND_ABOVE || any(s -> any(>(ONCE_ABOVE), s), values(samples))) ? 1 : nrounds
 const SCREEN = get(ENV, "PUREXC_SPEED_SCREEN", "") == "1"
 const WORKERS = parse(Int, get(ENV, "PUREXC_SPEED_WORKERS", "6"))
 const ONLY_CELLS = Set(String.(split(get(ENV, "PUREXC_SPEED_CELLS", ""), ';'; keepempty = false)))
 const SELFCHECKS_PASSED = get(ENV, "PUREXC_SPEED_SELFCHECKS_PASSED", "")
+# The time at which the functional under way has used up its limit, and the exception that then ends its first round. It
+# carries the results so far, per arm.
+const FUNCTIONAL_LIMIT = parse(Float64, get(ENV, "PUREXC_SPEED_FUNCTIONAL_LIMIT", "Inf"))
+const DEADLINE = Ref(Inf)
+struct TooSlow <: Exception
+    res::Dict{String, Any}
+end
+in_time(res) = time() > DEADLINE[] && throw(TooSlow(res))
+function Base.showerror(io::IO, err::TooSlow)
+    println(io, "too slow, one round: over ", FUNCTIONAL_LIMIT, " s before its end; measured, in seconds:")
+    for arm in sort!(collect(keys(err.res))), key in sort!(collect(keys(err.res[arm].results)))
+        println(io, arm, "\t", key, "\t", err.res[arm].results[key][1])
+    end
+    return
+end
 const STOP_AFTER = parse(Float64, get(ENV, "PUREXC_SPEED_STOP_AFTER", "Inf"))
 const RETIME = get(ENV, "PUREXC_SPEED_RETIME", "") == "1"
 const CHECK_CELLS = (("lda_x", :restricted, 0, "Float64"), ("pbe", :polarized, 1, "Float64"), ("b3lyp", :polarized, 2, "Float64"))
@@ -509,7 +526,10 @@ function child_main(PX, LX, arm, npoints)
             end
             out = PX.xc_outputs(f, Val(k), x...)
             if warm
-                PX.xc_evaluate!(out, f, Val(k), x...)
+                # Compiles the cell: from 1024 points on, the loops with Laplacian inputs take a second path. All points take a
+                # slow functional minutes.
+                few = draw(pop, min(npoints, 2048), typeof(first(first(x))), spin, cell_seed(fi, si, prec))
+                PX.xc_evaluate!(PX.xc_outputs(f, Val(k), few...), f, Val(k), few...)
                 println("WARMED\t", key)
             else
                 r = time_cell(() -> PX.xc_evaluate!(out, f, Val(k), x...))
@@ -1006,7 +1026,7 @@ end
 # the same machine state. `modes[cell]` is "back to back" where the references were timed beside
 # PureXC in the round because of the band, and "plan" otherwise. PureXC runs the cells once untimed
 # (`warm_child!`) before the first round that includes them; a reference compiles nothing but the call.
-function run_round(order, npoints, plan, cache, procs, warmed)
+function run_round(order, npoints, plan, cache, procs, warmed; limited = false)
     for arm in order
         haskey(procs, arm) || (procs[arm] = start_child(arm, npoints))
     end
@@ -1018,6 +1038,7 @@ function run_round(order, npoints, plan, cache, procs, warmed)
     t0 = time()
     refs = filter(!=("purexc"), order)
     for c in cells()
+        limited && in_time(res)
         key = cell_key(c.functional, c.spin, c.order, c.precision)
         line = join((c.functional, c.spin, c.order, c.precision), '\t')
         println(procs["purexc"], line)
@@ -1361,13 +1382,21 @@ function time_screen(out, t0, procs, warmed, setup)
             t = time()
             procs["purexc"] = procs[worker(j)]
             part, refs = joinpath(out, name * ".part"), joinpath(out, name * ".refs.part")
+            DEADLINE[] = t + FUNCTIONAL_LIMIT
             try
                 time_references(refs, procs, setup)
                 cache, _ = merged_cache(nothing, JSON.parsefile(refs))
                 time_rounds(part, procs, warmed, merge(setup, (; cache)))
             catch err
-                open(io -> showerror(io, err, catch_backtrace()), joinpath(out, name * ".failed"), "w")
-                rethrow()
+                open(joinpath(out, name * ".failed"), "w") do io
+                    err isa TooSlow ? showerror(io, err) : showerror(io, err, catch_backtrace())
+                end
+                err isa TooSlow || rethrow()
+                isfile(refs) && mv(refs, joinpath(out, name * ".refs.json"))
+                done += 1
+                @printf("functional %s too slow, stopped after %.1f s\n", name, time() - t)
+                flush(stdout)
+                continue
             end
             mv(refs, joinpath(out, name * ".refs.json"))
             mv(part, joinpath(out, name * ".json"))
@@ -1416,6 +1445,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
             cell_key(c.functional, c.spin, c.order, c.precision) in plan[arm] || continue
             once_is_enough(rounds, arm, cell_key(c.functional, c.spin, c.order, c.precision)) && continue
             share_float64!(res[arm], c) && continue
+            isempty(rounds) && in_time(res)
             println(procs[arm], join((c.functional, c.spin, c.order, c.precision), '\t'))
             flush(procs[arm])
             read_child!(res[arm], procs[arm], arm, true)
@@ -1513,7 +1543,7 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
             order = [a for a in circshift(collect(ARMS), length(kept)) if a == "purexc" || BAND || !isempty(plan[a])]
             l = wait_for_load()
             sw0 = swap_used_mb()
-            r = Dict{String, Any}(run_round(order, npoints, plan, cache, procs, warmed))
+            r = Dict{String, Any}(run_round(order, npoints, plan, cache, procs, warmed; limited = isempty(kept)))
             for arm in ARMS
                 haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = no_results())
             end
@@ -1539,6 +1569,7 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
             end
             push!(kept, (; round = attempt, order = orderstr, load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, (Symbol(arm) => r[arm] for arm in ARMS)...))
             isone(length(kept)) && (nrounds = rounds_to_keep(nrounds, all(isempty, values(plan)), r["purexc"].samples))
+            time() > DEADLINE[] && (nrounds = length(kept))
             @printf("round %d kept (%s)\n", length(kept), orderstr)
             flush(stdout)
             write_doc(swap_used_mb())

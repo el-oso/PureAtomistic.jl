@@ -142,12 +142,29 @@ end
     @test ONCE_ABOVE == 3.0
     long = Dict("a" => [10.0, 5.0], "b" => [6.0])
     @test isone(rounds_to_keep(3, true, long)) && rounds_to_keep(3, false, long) == 3
-    @test rounds_to_keep(3, true, Dict("a" => [19.0])) == 3
+    @test rounds_to_keep(3, true, Dict("a" => fill(1.9, 10))) == 3
+    @test isone(rounds_to_keep(3, true, Dict("a" => [0.1], "b" => [3.1]))) && rounds_to_keep(3, true, Dict("a" => [3.0])) == 3
     k = "lda_x polarized k=1 Float64"
     round(t) = (r = no_results(); r.results[k] = (t, 0.1, 0.1); (; res = Dict("libxc" => r, "rustxc" => no_results())))
     @test !once_is_enough([], "libxc", k)
     @test !once_is_enough([round(3.0)], "libxc", k)
     @test once_is_enough([round(3.1)], "libxc", k) && !once_is_enough([round(3.1)], "rustxc", k)
+end
+
+@testset "a functional past its time limit" begin
+    r = no_results()
+    r.results["lda_x polarized k=1 Float64"] = (12.5, 0.1, 0.1)
+    res = Dict{String, Any}("purexc" => r)
+    @test !in_time(res)
+    DEADLINE[] = time() - 1
+    err = try
+        in_time(res)
+    catch e
+        e
+    end
+    DEADLINE[] = Inf
+    @test err isa TooSlow
+    @test occursin("too slow, one round", sprint(showerror, err)) && occursin("purexc\tlda_x polarized k=1 Float64\t12.5", sprint(showerror, err))
 end
 
 @testset "the cache keeps the mark of a shared time and takes records without it" begin
