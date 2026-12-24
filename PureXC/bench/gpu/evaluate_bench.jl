@@ -18,6 +18,8 @@ module EvaluateBench
 
     # The functionals, by default all of them: a list separated by commas in PUREXC_BENCH_NAMES.
     const NAMES = split(get(ENV, "PUREXC_BENCH_NAMES", "pbe_x,pbe_c,scan_x,tpss_x"), ',')
+    # The numbers of points of `time`.
+    const SIZES = parse.(Int, split(get(ENV, "PUREXC_BENCH_SIZES", "100000,1000000"), ','))
     # The orders that `time` measures.
     const ORDERS = parse.(Int, split(get(ENV, "PUREXC_BENCH_ORDERS", "0,1,2"), ','))
     const EXT = Base.get_extension(PureXC, :PureXCGPUExt)
@@ -130,7 +132,7 @@ module EvaluateBench
             f, k = functional(name, T), Val(K)
             supported(f, k, T, backend) || continue
             pops = population(name, spin)
-            for n in (100_000, 1_000_000)
+            for n in SIZES
                 x = draw(T === Float64 ? pops.f64 : pops.f32, n, T, spin)
                 host = xc_outputs(f, k, x...)
                 xd, dev = map(a -> upload(backend, a), x), map(a -> upload(backend, a), host)

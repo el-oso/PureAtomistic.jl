@@ -9,14 +9,21 @@ module PureXCCUDAExt
 
 using CUDA: CUDABackend
 using KernelAbstractions: KernelAbstractions, Kernel
+using KernelAbstractions.NDIteration: DynamicSize, StaticSize
 using PureXC: PureXC
 using StrictMode: @strict_function, @strict_policy
 
-const _KernelFunction = Base.get_extension(PureXC, :PureXCGPUExt).Launch.KernelFunction
+const _LAUNCH = Base.get_extension(PureXC, :PureXCGPUExt).Launch
+# The bounds that `Kernel` states: without them the method below is not more specific than the one of CUDA.
+const _Size = Union{DynamicSize, StaticSize}
 
 # `CUDA.cufunction` passes the option on to the target of GPUCompiler, which rejects a name it does not know.
-KernelAbstractions.compiler_options(::Kernel{CUDABackend, WS, ND, F}) where {WS, ND, F <: _KernelFunction} = (; fma_contraction = false)
+exact_options() = (; fma_contraction = false)
+KernelAbstractions.compiler_options(::Kernel{CUDABackend, WS, ND, F}) where {WS <: _Size, ND <: _Size, F <: _LAUNCH.KernelFunction} = exact_options()
 
+@strict_function guarantees = (:typestable, :noboxing) signatures = [(typeof(_LAUNCH.evaluate_kernel!(CUDABackend())),), (typeof(_LAUNCH.potential_kernel!(CUDABackend())),)] KernelAbstractions.compiler_options
+
+# Last statement: the policy checks the method defined above it.
 @strict_policy (:typestable, :noboxing)
 
 end

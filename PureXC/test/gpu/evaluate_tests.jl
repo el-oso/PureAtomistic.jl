@@ -141,23 +141,25 @@ end
         @test all(((d, h),) -> isapprox(Array(d), h; rtol = 1.0e4 * eps(T)), zip(out, host))
     end
     # The two energies of hl_c, at ζ = 0 and 1, are equal, and the second derivative of the factor beside their difference is 6e9 here.
-    T in precisions || return
-    f, x = math_functional(Val(:hl_c), T), (reshape([1.3976879784595914e-14, 125.89254117941674], 2, 1),)
-    host = xc_evaluate!(xc_outputs(f, Val(2), x...), f, Val(2), x...)
-    out = xc_evaluate!(device, map(blank, host), f, Val(2), map(upload, x)...)
-    @test all(((d, h),) -> Array(d) == h, zip(out, host))
-    @test isapprox(host.v2rho2[1], -5.922553610220482e-5; rtol = 1.0e-13)
+    if T in precisions
+        f, x = math_functional(Val(:hl_c), T), (reshape([1.3976879784595914e-14, 125.89254117941674], 2, 1),)
+        host = xc_evaluate!(xc_outputs(f, Val(2), x...), f, Val(2), x...)
+        out = xc_evaluate!(device, map(blank, host), f, Val(2), map(upload, x)...)
+        @test all(((d, h),) -> Array(d) == h, zip(out, host))
+        @test isapprox(host.v2rho2[1], -5.922553610220482e-5; rtol = 1.0e-13)
+    end
 end
 
-# The extension on CUDA, which no other backend loads. Without it the item above fails on CUDA at hl_c.
+# The extension on CUDA, which no other backend loads. Without it the values above differ on CUDA.
 @testitem "gpu: compiler options of CUDA" tags = [:gpu] setup = [GPUBackend] begin
     using KernelAbstractions, StrictMode, StrictModeTest
     ext = Base.get_extension(PureXC, :PureXCCUDAExt)
     @test isnothing(ext) == (nameof(typeof(backend)) !== :CUDABackend)
-    isnothing(ext) && return
-    launch = Base.get_extension(PureXC, :PureXCGPUExt).Launch
-    for kernel in (launch.evaluate_kernel!(backend), launch.potential_kernel!(backend))
-        @test KernelAbstractions.compiler_options(kernel) == (; fma_contraction = false)
-        @test iszero(StrictMode.nfailures(test_signatures([(KernelAbstractions.compiler_options, (typeof(kernel),))]; guarantees = (:typestable, :noboxing))))
+    if !isnothing(ext)
+        launch = Base.get_extension(PureXC, :PureXCGPUExt).Launch
+        for kernel in (launch.evaluate_kernel!(backend), launch.potential_kernel!(backend))
+            @test KernelAbstractions.compiler_options(kernel) == (; fma_contraction = false)
+            @test iszero(StrictMode.nfailures(test_signatures([(KernelAbstractions.compiler_options, (typeof(kernel),))]; guarantees = (:typestable, :noboxing))))
+        end
     end
 end
