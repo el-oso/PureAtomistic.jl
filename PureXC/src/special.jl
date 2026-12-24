@@ -116,6 +116,52 @@ const _BESSELK_TAIL = _e1x_table(τ -> _math_besselk_tail((6 + 3 * τ) / (1 - τ
 _math_expint_e4x(x::Real) = foldl((g, m) -> (1 - x * g) / m, 1:3; init = PureTaylor.expint_e1x(x))
 _math_expint_e72x(x::Real) = _scaled_expint_half(x)
 
+# --- Lambert W near its branch point, I₀ ---------------------------------------------------------------------------
+
+# h(d) = 1 + W₀((d − 1)/e) for d > 0: the root h > 0 of (h − 1)·exp(h) = d − 1. For d < 2 it is √d times a Chebyshev series in
+# √d/(1 + √d), which moves the singularity at √d = −1 to infinity; there d keeps the digits that 1 + W₀ would cancel. Above,
+# two steps of fourth order for w + log(w) = log(z) (Fritsch, Shafer, Crowley, Commun. ACM 16, 123, 1973) reach the
+# rounding level from a start that is right to a few percent. The derivatives follow from h′ = exp(−h)/h.
+_math_lambertw1p(d::Real) = 1 + PureTaylor.lambertw((d - 1) * exp(-one(value(d))))
+function _lambertw1p_scaled(u::BigFloat)
+    p = u / (1 - u)
+    return _math_lambertw1p(p^2) / p
+end
+const _LAMBERTW1P = _e1x_table(τ -> _lambertw1p_scaled((τ + 1) / 2 * (2 - sqrt(big(2)))), 22)
+@inline function _lambertw_step(z::Float64, w::Float64)
+    r = fast_log(z / w) - w
+    q = 2 * (1 + w) * (1 + w + 2 * r / 3)
+    return w * (1 + r / (1 + w) * (q - r) / (q - 2 * r))
+end
+@inline function _math_lambertw1p(d::Taylor{N, K, M, Float64}) where {N, K, M}
+    v = value(d)
+    s = fast_sqrt(min(v, 2.0))
+    z = (max(v, 2.0) - 1) * 0.36787944117144233
+    l = fast_log1p(z)
+    w = _lambertw_step(z, _lambertw_step(z, l * (1 - fast_log1p(l) / (2 + l))))
+    h = ifelse(v < 2, s * _math_chebyshev_sum(s / (1 + s) * (2 + sqrt(2.0)) - 1, _LAMBERTW1P), 1 + w)
+    return compose(d, _lambertw1p_coefficients(h, Val(K)), 1.0)
+end
+# (h, h′, h″/2, …) at the value h: order k + 1 from the series of h′ to order k.
+@inline _lambertw1p_coefficients(h::Float64, ::Val{0}) = (h,)
+@inline function _lambertw1p_coefficients(h::Float64, ::Val{K}) where {K}
+    x = variable(Val(1), Val(K - 1), Val(1), 0.0)
+    g = compose(x, _lambertw1p_coefficients(h, Val(K - 1)), 1.0)
+    c = fast_div(_math_exp(-g), g).c
+    return (h, ntuple(@inline(k -> c[k] / k), Val(K))...)
+end
+
+# I₀(x) for x ≥ 0: its power series in x²/4 below 4, whose terms are all positive, and √x·exp(−x)·I₀(x) as a Chebyshev series in
+# 8/x above.
+_math_besseli0(x::Real) = PureTaylor.besseli0(x)
+const _BESSELI0_SMALL = ntuple(k -> Float64(1 / big(factorial(k - 1))^2), 19)
+const _BESSELI0_LARGE = _e1x_table(τ -> (x = 8 / (1 - τ); sqrt(x) * exp(-x) * PureTaylor.besseli0(x)), 32)
+@inline function _math_besseli0(a::Taylor{N, K, M, Float64}) where {N, K, M}
+    b = _math_max(a, 4.0)
+    large = _math_exp(b) * _math_rpow(b, Val(-1), Val(2)) * _math_chebyshev_sum(1 - fast_div(8, b), _BESSELI0_LARGE)
+    return _math_select(value(a) < 4, _math_poly(a * a / 4, _BESSELI0_SMALL), large)
+end
+
 # --- erfcx ---------------------------------------------------------------------------------------------------------
 
 # exp(x²)·erfc(x) for x ≥ 0, by the series of `_erfc_positive`.

@@ -1,8 +1,8 @@
 # Written by gen/convert.jl: the generated functionals, one file per math file, and their table. Not to be edited.
-# Digest of the inputs: 086f03075612c8e5
-# Digest of the other files: fd31d22cdd1ef61a
+# Digest of the inputs: 91e63aa9c22e4d7b
+# Digest of the other files: 179c0b34fcc19ca3
 
-using PureTaylor: besseli0, fast_asinh, lambertw
+using PureTaylor: fast_asinh
 
 include("gga/absp1_k.jl")
 include("gga/absp3_k.jl")

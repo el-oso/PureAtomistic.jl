@@ -175,7 +175,7 @@ end
 # The Julia function for the function `f` of the format at the node x.
 function function_name(e::Emitter, f::Symbol, x::Int)::String
     f === :number && return "_math_number"
-    f in (:expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail) && return concat("_math_", f)
+    f in (:expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :besseli0) && return concat("_math_", f)
     f in HINT_CALLS && return String(f)
     f === :asinh_ratio && return "_b88_h"
     e.low && return String(f)
