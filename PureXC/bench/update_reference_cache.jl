@@ -98,6 +98,7 @@ function update_reference_cache(recpath)
             "status" => ref["status"], "seconds" => available ? ref["seconds"] : [],
             "forms" => ref["forms"], "calibration_s" => median(cal), "source" => source,
         )
+        isnothing(get(ref, "shared_with", nothing)) || (cache["cells"][arm][key]["shared_with"] = ref["shared_with"])
         written[arm] += 1
     end
     open(io -> (JSON.json(io, ordered(cache); pretty = true); println(io)), path, "w")

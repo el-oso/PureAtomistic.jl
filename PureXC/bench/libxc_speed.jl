@@ -94,7 +94,8 @@
 #   PUREXC_SPEED_SPLIT   "1": run the functionals one after the other and write a complete record of each,
 #                        `<name>.json` in the directory PUREXC_SPEED_OUT; those that have one are left out
 #   PUREXC_SPEED_REFERENCES_ONLY  "1", with PUREXC_SPEED_SPLIT: time the references alone, on the cells the
-#                        reference-time cache lacks (`time_references`); the records go into the cache by
+#                        reference-time cache lacks (`time_references`); the Float64 time of a cell
+#                        serves its Float32 cell, whose entry names it in `shared_with` (`shares_reference`); the records go into the cache by
 #                        `update_reference_cache.jl` and are not speed records
 #   PUREXC_SPEED_LIBXC_ROUNDS, PUREXC_SPEED_RUSTXC_ROUNDS  with PUREXC_SPEED_REFERENCES_ONLY, the rounds in which
 #                        the reference is timed, comma-separated (default: every round; "0": none)
@@ -238,7 +239,16 @@ function scalar_loop(x, n)
     return x
 end
 
-calibrate() = median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) seconds = 0.02).samples)
+# The seconds this child has spent per kind of work since its last answer, for the `SPENT` lines.
+const SPENT = Dict{String, Float64}()
+function spent(run, what)
+    t = time()
+    r = run()
+    SPENT[what] = get(SPENT, what, 0.0) + time() - t
+    return r
+end
+
+calibrate() = spent(() -> median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) seconds = 0.02).samples), "calibration")
 
 constructor(PX, name) = T -> bench_functional(PX, name, T)
 
@@ -447,7 +457,7 @@ function child_main(PX, LX, arm, npoints)
         # The seed does not depend on the other functionals of the run (`functional_index`).
         fi = functional_index(PX, name)
         si = findfirst(==(spin), spins())
-        pops = get!(() -> populations(PX, name, spin), pops_of, (name, spin))
+        pops = get!(() -> spent(() -> populations(PX, name, spin), "populations"), pops_of, (name, spin))
         # Printed with every cell, so that each round's record has the populations.
         println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32))
         pop = prec == "Float64" ? pops.f64 : pops.f32
@@ -466,8 +476,8 @@ function child_main(PX, LX, arm, npoints)
                 print_result(key, r, "purexc")
             end
         else
-            x = get!(() -> draw(pop, npoints, Float64, spin, cell_seed(fi, si, prec)), inputs, (name, spin, prec))
-            forms = reference_forms(PX, LX, L, name, spin, k, x)
+            x = get!(() -> spent(() -> draw(pop, npoints, Float64, spin, cell_seed(fi, si, prec)), "points"), inputs, (name, spin, prec))
+            forms = spent(() -> reference_forms(PX, LX, L, name, spin, k, x), "outputs")
             if warm
                 for (_, run, _) in forms
                     run()
@@ -479,10 +489,12 @@ function child_main(PX, LX, arm, npoints)
                     # Not timed; the calibration still runs, so the calibration of this child is recorded.
                     label, r = "not available", (NaN, calibrate(), calibrate(), Float64[])
                 else
-                    timed = [(label, time_cell(run, o)) for (label, run, o) in forms]
+                    timed = [(label, spent(() -> time_cell(run, o), "cells")) for (label, run, o) in forms]
                     length(x) == 4 || check_lapl_zero(arm, L, forms)
                     label, r = timed[argmin([t[2][1] for t in timed])]
                 end
+                foreach(((what, s),) -> println("SPENT\t", what, "\t", s), SPENT)
+                empty!(SPENT)
                 print_result(key, r, label)
             end
         end
@@ -803,6 +815,8 @@ function child_line!(res, line)
         return true
     elseif f[1] == "WARMED"
         return true
+    elseif f[1] == "SPENT"
+        res.spent[f[2]] = get(res.spent, f[2], 0.0) + parse(Float64, f[3])
     elseif f[1] == "POPULATION"
         res.pops[f[2]] = parse.(Int, f[3:5])
     elseif f[1] == "PKG"
@@ -883,7 +897,7 @@ end
 # What `read_child!` collects from a child in a round.
 no_results() = (;
     results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(),
-    pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(),
+    pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(), spent = Dict{String, Float64}(), shared = Dict{String, String}(),
 )
 
 # One round. The child of each arm (`procs`, started on first use and kept alive for all rounds)
@@ -1017,7 +1031,7 @@ function summarize(kept, cache, plan, retimed)
             e = cached(arm, key)
             if !(key in plan[arm])
                 isnothing(e) && error(key, ": ", ARM_NAMES[arm], " is neither timed in this run nor in the cache")
-                reuse = (; reused = true, source = e["source"]["record"] * " " * e["source"]["purexc_commit"], cache_update = false)
+                reuse = (; reused = true, source = e["source"]["record"] * " " * e["source"]["purexc_commit"], cache_update = false, shared_with = get(e, "shared_with", nothing))
                 e["status"] == "not available" &&
                     return arm => (; status = "not available", forms = fill("not available", length(kept)), target = target(arm), pass = nothing, reuse...)
                 t = Float64.(e["seconds"])
@@ -1196,6 +1210,25 @@ function time_split(out, t0, procs, warmed, setup)
     return
 end
 
+# Whether a reference's Float64 time serves the Float32 cell too. A reference has no Float32 form: both cells call the same
+# Float64 kernel, on draws from the two populations of the functional and spin case. `pop` is the numbers of points of the
+# grid, the Float64 and the Float32 population; the times are taken apart where the Float32 population lacks more than a tenth of the
+# other's points, because the remaining points could then take other branches.
+shares_reference(pop) = 10 * pop[3] >= 9 * pop[2]
+
+# Takes the results of the Float64 cell of `c` in `r` for its Float32 cell, if the populations allow it and `r` has them.
+function share_float64!(r, c)
+    c.precision == "Float32" || return false
+    from = cell_key(c.functional, c.spin, c.order, "Float64")
+    haskey(r.results, from) && shares_reference(r.pops[c.functional * " " * c.spin]) || return false
+    key = cell_key(c.functional, c.spin, c.order, c.precision)
+    for d in (r.results, r.forms, r.samples)
+        d[key] = d[from]
+    end
+    r.shared[key] = from
+    return true
+end
+
 # The references alone on the cells of the selected functionals that the cache lacks, back to back in `nrounds` rounds in
 # an order that rotates; a round in which swap use grew is run again. The record at `out` has the fields that
 # `update_reference_cache.jl` reads.
@@ -1211,6 +1244,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         res = Dict(arm => no_results() for arm in REFERENCES)
         for c in cells(), arm in order
             cell_key(c.functional, c.spin, c.order, c.precision) in plan[arm] || continue
+            share_float64!(res[arm], c) && continue
             println(procs[arm], join((c.functional, c.spin, c.order, c.precision), '\t'))
             flush(procs[arm])
             read_child!(res[arm], procs[arm], arm, true)
@@ -1231,6 +1265,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         return (;
             status = available ? "available" : "not available", seconds = available ? [r.results[key][1] for r in timed] : Float64[],
             forms, samples = [r.samples[key] for r in timed], rounds = length(timed), reused = false, cache_update = true,
+            shared_with = get(first(timed).shared, key, nothing),
         )
     end
     doc = (;
@@ -1238,7 +1273,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         purexc_commit = head, libxc_version = libxc.version, libxc_build = libxc.build, rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
         points = npoints, seed = SEED, seconds_per_cell = SECONDS, rounds_requested = nrounds, complete = true,
         rounds = [
-            (; r.order, r.load_at_start, r.swap_before_mb, r.swap_after_mb, calibration_s = Dict(arm => calibrations(r.res[arm].results) for arm in REFERENCES))
+            (; r.order, r.load_at_start, r.swap_before_mb, r.swap_after_mb, calibration_s = Dict(arm => calibrations(r.res[arm].results) for arm in REFERENCES), spent_s = Dict(arm => r.res[arm].spent for arm in REFERENCES))
                 for r in rounds
         ],
         cells = map(cells()) do c
