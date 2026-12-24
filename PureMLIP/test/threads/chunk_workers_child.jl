@@ -20,7 +20,8 @@ TestJob(seen, failing, delay) = TestJob(seen, failing, delay, () -> nothing)
 function W._chunk!(job::TestJob, phase::Int, c::Int)
     c == job.failing && error("chunk $c failed")
     c == length(job.seen) && job.inside()
-    sleep(job.delay)
+    # Not `sleep`: its timer needs the event loop, which runs on the calling thread, and that thread waits in the OS for this chunk.
+    Libc.systemsleep(job.delay)
     job.seen[c] = phase
     return nothing
 end

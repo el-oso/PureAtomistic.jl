@@ -480,6 +480,13 @@ end
     rejects(merge(xc_outputs(f, Val(1), x), (; e = WrapM(reshape(x, 1, n)))), x)
     o = fill(42.0, 1, n)
     rejects((; e = WrapM(o), vrho = o), fill(42.0, n))
+    # The method with the Laplacian makes the same checks, for the Laplacian too.
+    g = math_functional(Val(:gea2_k))
+    ρ, σ, l, τ = (fill(42.0, n) for _ in 1:4)
+    for shared in ((; vrho = WrapM(reshape(ρ, 1, n))), (; vlapl = reshape(l, 1, n)))
+        @test_throws msg xc_evaluate!(merge(xc_outputs(g, Val(1), ρ, σ, l, τ), shared), g, Val(1), ρ, σ, Wrap(l), τ)
+    end
+    @test all(==(42.0), ρ) && all(==(42.0), l)
     # SparseArrays defines Base.dataids of a SparseVector: its index and value arrays.
     s = sparsevec(collect(1:n), fill(42.0, n))
     rejects(merge(xc_outputs(f, Val(1), x), (; e = reshape(nonzeros(s), 1, n))), s)
@@ -499,7 +506,11 @@ end
     Base.parent(w::BoxMat) = w.b
     Base.dataids(w::BoxMat{true}) = Base.dataids(w.b.v)
     docs = Base.Docs.meta(PureXC)[Base.Docs.Binding(PureXC, :xc_evaluate!)].docs
-    doc = replace(join(only(values(docs)).text), r"\s+" => " ")
+    # The method for arrays states how memory is compared; the method with the Laplacian refers to it.
+    texts = [replace(join(d.text), r"\s+" => " ") for d in values(docs)]
+    @test length(texts) == 2
+    doc = only(filter(t -> !occursin("lapl", t), texts))
+    @test occursin("Outputs, axes and errors are those of the other functionals", only(filter(t -> occursin("lapl", t), texts)))
     @test occursin("the last `AbstractArray` of the chain when a `parent` returns something that is not an `AbstractArray`", doc)
     @test occursin("(a `parent` that returns something other than an `AbstractArray` counts as none)", doc)
     y = fill(42.0, n)
