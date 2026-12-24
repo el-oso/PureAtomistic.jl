@@ -1,9 +1,11 @@
 """
     DefaultGuess()
 
-The default starting guess: [`GWHGuess`](@ref) for every reference. From the core guess, aufbau
-can put an open-shell molecule in a symmetry-constrained saddle point of the UHF energy: OH, NH2 and
-H2O+ in 6-31G (`docs/src/scf.md`, "Unrestricted runs").
+The default starting guess. A restricted run starts from the superposition of atomic densities, `SADGuess()`, where it is
+defined for the molecule: no element above Kr, and on every atom the functions that its ground-state configuration
+occupies. Any other run starts from [`GWHGuess`](@ref). From the GWH guess the SCF of a large closed-shell molecule can
+diverge (`docs/src/scf.md`, "The default guess"); from the core guess aufbau can put an open-shell molecule in a
+symmetry-constrained saddle point of the UHF energy ("Unrestricted runs").
 """
 struct DefaultGuess end
 
@@ -198,4 +200,3 @@ _check_guess_spins(::StartGuess{N}, ref::AbstractReference) where {N} =
     throw(ArgumentError(@msg("scf: a StartGuess of $(N) spin channels for a reference of $(nspin(ref))")))
 _check_guess_atoms(g::StartGuess, ref::AbstractReference, mol::Molecule) =
     g.kind === SAD_GUESS ? _check_guess_atoms(SADGuess(g.charges, g.spins), ref, mol) : nothing
-_guess_occupied(g::StartGuess, mol::Molecule) = g.kind === SAD_GUESS ? _guess_occupied(SADGuess(g.charges, g.spins), mol) : 0

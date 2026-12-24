@@ -98,7 +98,7 @@ quantum_engine run water.inp
 ```
 
 Whole SCF runs in 6-31G with fitted J and K on the grid of level 1, energy threshold 1e-8 Ha, 4 worker threads, on an Apple M6 with macOS 27, Julia 1.13.5, OpenBLAS 0.3.30 and
-AppleAccelerate 0.9.0: the median of 5 runs, of 3 for tetraglycine, the libraries in turn in one warm process, each with the threads it starts with (6 for OpenBLAS).
+AppleAccelerate 0.9.0, from `GWHGuess()`: the median of 5 runs, of 3 for tetraglycine, the libraries in turn in one warm process, each with the threads it starts with (6 for OpenBLAS).
 
 | | iterations | OpenBLAS | Accelerate | speed-up |
 |:--|--:|--:|--:|--:|

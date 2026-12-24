@@ -112,7 +112,7 @@
 "src/scf/sad.jl" = ["scf_sad_tests.jl"]
 "src/scf/stability.jl" = ["scf_stability_tests.jl"]
 "src/scf/stabilize.jl" = ["scf_restart_tests.jl", "scf_stabilize_tests.jl"]
-"src/scf/state.jl" = ["scf_device_tests.jl", "scf_rhf_tests.jl", "scf_restart_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
+"src/scf/state.jl" = ["scf_device_tests.jl", "scf_rhf_tests.jl", "scf_restart_tests.jl", "scf_roks_tests.jl", "scf_sad_tests.jl", "scf_uhf_tests.jl"]
 "src/scf/solvation.jl" = ["solvation_fock_tests.jl", "solvation_smd_tests.jl"]
 "src/solvation/cavity.jl" = ["solvation_cavity_tests.jl", "solvation_cpcm_tests.jl"]
 "src/solvation/cpcm.jl" = ["solvation_cpcm_tests.jl"]
@@ -3192,9 +3192,30 @@ expect = "path: h2"
 [[mutation]]
 name = "scf-restart-startup-schedule"
 file = "src/scf/state.jl"
-find = 'st.restart ? st.iter + STARTUP_ITERATIONS : st.iter'
+find = '_skips_startup(st) ? st.iter + STARTUP_ITERATIONS : st.iter'
 replace = 'st.iter'
 expect = "scf restart: water trajectory"
+
+[[mutation]]
+name = "scf-atomic-densities-take-startup"
+file = "src/scf/state.jl"
+find = 'k !== SAD_GUESS'
+replace = 'true'
+expect = "sad: default guess"
+
+[[mutation]]
+name = "scf-default-guess-ignores-the-basis"
+file = "src/scf/sad.jl"
+find = 'have >= cld(c[l + 1], 2(2l + 1)) || return false'
+replace = 'have >= 0 || return false'
+expect = "sad: default guess"
+
+[[mutation]]
+name = "scf-atomic-run-keeps-thresholds-below-its-floor"
+file = "src/scf/state.jl"
+find = "tol < floor ? T(FLOOR_MULTIPLE) * floor : tol"
+replace = "tol"
+expect = "sad: default guess"
 
 [[mutation]]
 name = "scf-diis-limit-never-raised"

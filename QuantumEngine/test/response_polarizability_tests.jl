@@ -3,26 +3,47 @@
 
 @testmodule PolarRef begin
     using QuantumEngine
-    using QuantumEngine.SCF: SCFOptions, WithField, run_scf, dipole_moment
+    using QuantumEngine.SCF: DensityGuess, SCFOptions, WithField, run_scf, dipole_moment
     using QuantumEngine.Integrals: dipole
     using StaticArrays: SVector
 
     export fd_polarizability
 
     """
-        fd_polarizability(fd, ref, mol, bs, method; h = 2e-3, along = 1:3, fields = unit vectors of along) -> (R, bound)
+        fd_polarizability(fd, r0, mol, bs, method; h = 2e-3, along = 1:3, fields = unit vectors of along) -> (R, bound)
 
     The product of `∂μ_i/∂E_j` with each field direction of `fields` (default: the columns `along`) by central differences of the converged dipole moment in the fields `±h`, `±2h` and `±4h`, with `fd = (fd_reference, rounding_scale)` and
-    the run-to-run spread of the dipole moment between two self-consistent field tolerances as its error.
+    the run-to-run spread of the dipole moment between two self-consistent field tolerances as its error. The runs of the differences are
+    converged further than both, and start from the density without a field, that of `r0`, and what the runs before them say about its change.
     """
-    function fd_polarizability(fd, ref, mol, bs, method; h = 2.0e-3, along = 1:3, fields = [Float64.(1:3 .== j) for j in along])
+    function fd_polarizability(fd, r0, mol, bs, method; h = 2.0e-3, along = 1:3, fields = [Float64.(1:3 .== j) for j in along])
         fd_reference, rounding_scale = fd
         D = dipole(bs)
-        opts(e) = SCFOptions(; energy_tol = e, commutator_tol = 100e, density_tol = 100e, max_iterations = 300)
-        μ(f, e) = collect(dipole_moment(run_scf(ref, mol, bs, WithField(method, SVector{3}(f)); options = opts(e)), D, mol))
+        opts(e, k = 100e) = SCFOptions(; energy_tol = e, commutator_tol = k, density_tol = k, max_iterations = 300)
+        run(f, o; kw...) = run_scf(r0.reference, mol, bs, WithField(method, SVector{3}(f)); options = o, kw...)
+        μ(f, o) = collect(dipole_moment(run(f, o), D, mol))
+        tight = opts(1.0e-12, 1.0e-11)
+        # The dipole moments in the fields s F for s = h, −h, 2h, −2h, 4h and −4h. Each density is predicted by the parabola through those at 0, h and −h.
+        function along_field(F)
+            P0 = r0.density
+            slope, curvature = zero.(P0), zero.(P0)
+            values = Dict{Float64, Vector{Float64}}()
+            for s in (h, -h, 2h, -2h, 4h, -4h)
+                x = s / h
+                r = run(s * F, tight; guess = DensityGuess(P0 .+ x .* slope .+ x^2 .* curvature, r0.mo_coefficients, r0.occupations))
+                values[s] = collect(dipole_moment(r, D, mol))
+                if s == h
+                    slope = r.density .- P0
+                elseif s == -h
+                    slope, curvature = (slope .- (r.density .- P0)) ./ 2, (slope .+ (r.density .- P0)) ./ 2
+                end
+            end
+            return values
+        end
+        values = along_field.(fields)
         unit(j) = Float64.(1:3 .== j)
-        diff(s) = reduce(hcat, [(μ(s * F, 1.0e-11) - μ(-s * F, 1.0e-11)) / 2s for F in fields])
-        δ = maximum(maximum(abs, μ(h * unit(j), 1.0e-11) - μ(h * unit(j), 1.0e-12)) for j in along)
+        diff(s) = reduce(hcat, [(v[s] - v[-s]) / 2s for v in values])
+        δ = maximum(maximum(abs, μ(h * unit(j), opts(1.0e-11)) - μ(h * unit(j), opts(1.0e-12))) for j in along)
         return fd_reference(diff(h), diff(2h), diff(4h), max(δ, rounding_scale(mol, bs.nao)[2] * eps()), h)
     end
 end
@@ -48,7 +69,7 @@ end
         )
         r, b, _, bs = run = converged(mol; basis, xc, ref)
         method = isnothing(xc) ? HartreeFock(PackedJK()) : KohnSham(resolve_functional(Val(xc), Float64), PackedJK(); grid = grid_level_spec(1))
-        ref_α, bound = fd_polarizability(fd, ref, mol, bs, method; along)
+        ref_α, bound = fd_polarizability(fd, r, mol, bs, method; along)
         # The unsymmetrized matrix of the response.
         α = _polarizability(cphf_electric(run...; tol = 1.0e-10), dipole(bs))
         println("polarizability: ", ref, " ", xc, " ", basis, ", largest difference ", maximum(abs, α[:, along] - ref_α), ", bound ", maximum(bound))
@@ -113,7 +134,7 @@ end
     m = KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK(); grid = grid_level_spec(1))
     # One field direction with an unequal nonzero component on every axis: a wrong element of any column of α moves α n.
     n = [1.0, 2.0, 3.0] / sqrt(14)
-    R, bound = fd_polarizability((FDHessian.fd_reference, FDHessian.rounding_scale), RestrictedReference(), mol, bs, m; fields = [n])
+    R, bound = fd_polarizability((FDHessian.fd_reference, FDHessian.rounding_scale), r, mol, bs, m; fields = [n])
     println("polarizability: oracle, pbe: largest difference to finite fields ", maximum(abs, α * n - vec(R)), ", bound ", maximum(bound))
     @test all(abs.(α * n - vec(R)) .<= vec(bound))
     ref = reshape(reference_vector(case, "polarizability"), 3, 3)

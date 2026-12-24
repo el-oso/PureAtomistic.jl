@@ -243,7 +243,8 @@ end
     @test bound <= 1.0e-6
 end
 
-# Each low-level evaluator restarts from its own last density, so the later steps take fewer iterations than the first.
+# Each low-level evaluator restarts from its own last density: at the same geometry it takes the two iterations that every run takes at least, on the
+# way no step takes more than the first run, and the last step, near the minimum, takes fewer.
 @testitem "oniom: optimization" tags = [:checks] setup = [GeometryModels, OniomModels, FDHessian, OniomRuns] begin
     using QuantumEngine.Embedding: ONIOMPartition, ONIOMEvaluator
     using QuantumEngine.Geometry: optimize
@@ -258,8 +259,9 @@ end
     println("oniom: optimization, $(length(warm)) evaluations, E $(E0) to $(res.energy), iterations cold $(cold), last $(warm[end])")
     @test res.converged
     @test res.energy < E0
-    # Every step after the first evaluation, which has the density of `ev(mol)` itself.
-    @test all(w -> all(w .< cold), warm)
+    @test all(first(warm) .<= 2)
+    @test all(w -> all(w .<= cold), warm)
+    @test all(last(warm) .< cold)
 end
 
 # A cache entry with made-up values, in the form `oracle_gate.jl` writes: `capture_oniom!` finds the entry by the

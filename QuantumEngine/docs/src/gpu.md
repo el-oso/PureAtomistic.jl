@@ -53,8 +53,8 @@ one they take 0.99 and 22.3 s.
 
 | run | iterations | CPU | device | speed-up |
 |---|---|---|---|---|
-| benzene, `compute_mode hybrid`, exact J | 14 | 2.63 s | 0.97 s | 2.7 |
-| tetraglycine, `compute_mode gpu`, fitted J (PBE forms no K) | 71 | 63.3 s | 21.6 s | 2.9 |
+| benzene, `compute_mode hybrid`, exact J, from `GWHGuess()` | 14 | 2.63 s | 0.97 s | 2.7 |
+| tetraglycine, `compute_mode gpu`, fitted J (PBE forms no K), from `GWHGuess()` | 71 | 63.3 s | 21.6 s | 2.9 |
 
 The iterations are the same on both sides, and the energies differ by less than 1e-11 Ha. Beside 4 workers, BLAS with Julia's own number of threads slows the run on the CPU: set
 `LinearAlgebra.BLAS.set_num_threads(1)` there. Of the exchange-correlation potential alone, benzene gains a factor of 3.0, tetraglycine 2.5 and C32H66 (420 functions) 2.3; for water the device is not faster.

@@ -3,9 +3,9 @@
 
 @testitem "scf restart: water trajectory" setup = [Fixtures] begin
     using QuantumEngine.Gradients: Evaluator
-    using QuantumEngine.SCF: HartreeFock, PackedJK, SCFOptions
+    using QuantumEngine.SCF: HartreeFock, PackedJK, SCFOptions, GWHGuess
     using StaticArrays: SVector
-    evaluator() = Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = SCFOptions(; energy_tol = 1.0e-10))
+    evaluator() = Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = SCFOptions(; energy_tol = 1.0e-10), guess = GWHGuess())
     # The iterations of `nsteps` steps of velocity Verlet from rest and the last geometry, in atomic
     # units, 0.5 fs a step: 1 fs is 41.341373335 atomic units of time, 1 amu 1822.888486 electron masses.
     function trajectory(ev, atoms, nsteps)

@@ -60,8 +60,8 @@
 end
 
 # `∂²P/∂F_i∂F_j` against second differences of the converged density in a field, extrapolated from the steps h, 2h and 4h. Each density
-# has the error δ, its change between two tolerances, and a second difference at the step s at most `4δ/s²`, which `fd_reference` takes as
-# `(4δ/h)/s`.
+# has the error δ, the largest change between two tolerances over the three field directions, and a second difference at the step s at most
+# `4δ/s²`, which `fd_reference` takes as `(4δ/h)/s`.
 @testitem "field response: second order" tags = [:checks] setup = [Fixtures, FDHessian, TDARef] begin
     using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK, WithField, ResponseWorkspace, SCFOptions
     using QuantumEngine.Response: cphf_electric, field_second_order, FIELD_PAIRS
@@ -74,12 +74,14 @@ end
         second = field_second_order(rws, cphf_electric(run...; tol = 1.0e-10), r; tol = 1.0e-10)
         close(rws)
         o(e) = SCFOptions(; energy_tol = e, commutator_tol = 50e, density_tol = 50e, max_iterations = 300)
-        P(F, e = 2.0e-12) = reduce(vcat, run_scf(ref, mol, bs, WithField(HartreeFock(PackedJK()), SVector{3}(F)); options = o(e)).density)
+        # The runs of the error estimate at the smallest step are among those of the differences.
+        densities = Dict{Any, Matrix{Float64}}()
+        P(F, e = 2.0e-12) = get!(() -> reduce(vcat, run_scf(ref, mol, bs, WithField(HartreeFock(PackedJK()), SVector{3}(F)); options = o(e)).density), densities, (F, e))
         u(i) = Float64.(1:3 .== i)
         P0 = reduce(vcat, r.density)
         h = 4.0e-3
         # Two runs that stop at the same iteration differ by nothing; the rounding of a density of `nao` functions is left.
-        δ = max(maximum(abs, P(h * u(1)) - P(h * u(1), 1.0e-10)), bs.nao * eps() * maximum(abs, P0))
+        δ = max(maximum(maximum(abs, P(h * u(i)) - P(h * u(i), 1.0e-11)) for i in 1:3), bs.nao * eps() * maximum(abs, P0))
         for (k, (i, j)) in enumerate(FIELD_PAIRS)
             D(s) = i == j ? (P(s * u(i)) - 2P0 + P(-s * u(i))) / s^2 :
                 (P(s * (u(i) + u(j))) - P(s * (u(i) - u(j))) - P(s * (u(j) - u(i))) + P(-s * (u(i) + u(j)))) / 4s^2

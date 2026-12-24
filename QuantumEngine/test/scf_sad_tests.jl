@@ -342,7 +342,7 @@ end
     st = SCFState(RestrictedReference(), mol, bs, m; options = o, guess = SADGuess())
     occ, C, P, κ = copy(st.occ[1]), copy(st.C[1]), copy(st.P[1]), cond(st.S)
     r = try
-        @test size(st.builder.Cs[1], 2) == 7
+        @test size(st.builder.Cs[1], 2) == 5
         resume_scf(st)
     finally
         close(st)
@@ -496,4 +496,72 @@ end
     @test maximum(abs, P[1] .- atomic_density("O", "6-31g")[1]) <= 1.0e-9
     xe = Molecule([Atom("Xe", [0.0, 0, 0])])
     @test_throws "scf: no ground-state configuration for Z = 54" atomic_densities(xe, build_basis(Fixtures.h2(), "sto-3g"))
+end
+
+# The default guess of a restricted run is the superposition of atomic densities where every atom has a configuration and
+# the functions for it, else GWH; an open-shell run starts from GWH. The restricted run from atomic densities leaves out the
+# start-up iterations: the energy of water then rises by 0.05 Ha at most above its first value, and with them by 1.7 Ha.
+@testitem "sad: default guess" setup = [Fixtures] begin
+    using QuantumEngine: Gradients
+    using QuantumEngine.Basis: BasisSet, Shell
+    using QuantumEngine.SCF: SCF, SCFOptions, SCFState, scf_step!, run_scf, HartreeFock, PackedJK, SADGuess, GWHGuess, RestrictedReference,
+        UnrestrictedReference, RestrictedOpenReference, StartGuess, GuessKind, DEFAULT_GUESS, GWH_GUESS, SAD_GUESS, CORE_GUESS
+    using StrictModeTest: test_signatures
+    water = Fixtures.water()
+    bs = build_basis(water, "6-31g")
+    kind(ref, mol, b) = SCF._resolve_default(StartGuess{SCF.nspin(ref), Float64}(DEFAULT_GUESS), ref, mol, b).kind
+    refs = (RestrictedReference(), UnrestrictedReference(), RestrictedOpenReference())
+    @test map(r -> kind(r, water, bs), refs) === (SAD_GUESS, GWH_GUESS, GWH_GUESS)
+    hydrogen = bs.shells[end]
+    small = BasisSet{Float64}([Shell{Float64}(hydrogen.center, a, 0, hydrogen.exponents, hydrogen.coefficients, a - 1) for a in 1:3], 3, "one s function per atom")
+    @test kind(RestrictedReference(), water, small) === GWH_GUESS
+    xenon = Molecule([Atom("Xe", [0.0, 0.0, 0.0])])
+    @test kind(RestrictedReference(), xenon, BasisSet{Float64}(Shell{Float64}[], 0, "none")) === GWH_GUESS
+    # The atoms run on stored integrals, or without room for them on one worker without; the densities agree.
+    limits = (512_000_000, 5_000)
+    runs = map(m -> SCFOptions(energy_tol = 1.0e-10, nworkers = 2, memory_limit_bytes = m), limits)
+    @test map(o -> (p = SCF._atomic_path(SCF._atom_basis(bs, 1)[1], o); (p[1].kind, p[2].nworkers)), runs) === ((SCF.PACKED_JK, 2), (SCF.DIRECT_JK, 1))
+    P1, P2 = map(o -> SCF.atomic_densities(water, bs; options = o)[1], runs)
+    @test maximum(abs, P1 - P2) <= 1.0e-9
+    # Thresholds below what an atom resolves are the molecule's to refuse: its error names the molecule, and the atoms converge.
+    low = SCFOptions(energy_tol = 1.0e-15, commutator_tol = 1.0e-15, density_tol = 1.0e-15, memory_limit_bytes = first(limits))
+    @test maximum(abs, SCF.atomic_densities(water, bs; options = low)[1] - P1) <= 1.0e-6
+    @test_throws "for this system (32 eps |E|, |E| = 75." run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); options = low)
+    # The commutator floor of the neutral potassium atom, 3.3e-9, is above that of the ion, 1.9e-10, whose run holds the threshold between them.
+    potassium = Molecule([Atom("K", [0.0, 0.0, 0.0])]; charge = 1)
+    between = SCFOptions(energy_tol = 1.0e-10, commutator_tol = 1.0e-9)
+    ion(guess) = run_scf(RestrictedReference(), potassium, build_basis(potassium, "6-31g"), HartreeFock(PackedJK()); options = between, guess).energy
+    @test ion(SADGuess()) ≈ ion(GWHGuess()) atol = 1.0e-9
+    given = StartGuess{1, Float64}(CORE_GUESS)
+    @test SCF._resolve_default(given, RestrictedReference(), water, bs) === given
+    options = SCFOptions(energy_tol = 1.0e-10)
+    run(; kw...) = run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); options, kw...)
+    r, rs, rg = run(), run(; guess = SADGuess()), run(; guess = GWHGuess())
+    @test (r.energy, r.iterations) == (rs.energy, rs.iterations)
+    @test r.energy ≈ rg.energy atol = 1.0e-9
+    rise = maximum(h -> h.energy, r.history) - first(r.history).energy
+    println("sad: default guess, the energy rises by $(rise) Ha; $(r.iterations) iterations, GWH $(rg.iterations)")
+    @test rise < 0.1
+    st = SCFState(RestrictedReference(), water, bs, HartreeFock(PackedJK()); options)
+    close(st)
+    M, B = typeof(water), BasisSet{Float64}
+    sigs = [
+        [(SCF._resolve_default, (StartGuess{SCF.nspin(r), Float64}, typeof(r), M, B)) for r in refs];
+        [(SCF._takes_startup, (typeof(r), GuessKind)) for r in refs];
+        [(SCF._has_atomic_densities, (M, B)), (SCF._atomic_options, (SCFOptions{Float64},)), (SCF._atomic_path, (B, SCFOptions{Float64}))];
+        [(f, (typeof(st),)) for f in (SCF._skips_startup, SCF._schedule_position, SCF._set_tolerances!, scf_step!)]
+    ]
+    # The exchange of an RI-K builder and the matrices the gradient reads from its storage.
+    aux = build_basis(water, "def2-universal-jkfit")
+    fitted = SCF.fock_builder(HartreeFock(SCF.RIJK(aux)), RestrictedReference(), bs, water, st.S, st.H; nworkers = 1, memory_limit_bytes = 10^8)
+    HF, D, V = typeof(fitted), Matrix{Float64}, Vector{Float64}
+    close(fitted)
+    append!(
+        sigs, [
+            (SCF._exchange!, (D, HF, D, D, D, V, Int)), (SCF._fitted_exchange!, (D, HF, D, Int)), (SCF._occupied_columns!, (D, D, V, Int, Int)),
+            (SCF._max_occupied, (B, M, SCFOptions{Float64})), (Gradients._slice, (V, Int, Int, Int)),
+            (Gradients._product!, (D, Char, typeof(view(zeros(1, 1), :, 1:1)), Char, D, Float64, Float64)),
+        ]
+    )
+    @test (test_signatures(sigs; guarantees = (:typestable, :noboxing)); true)
 end

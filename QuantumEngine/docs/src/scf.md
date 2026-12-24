@@ -183,8 +183,8 @@ is exactly symmetric and every occupation and array type takes the same arithmet
 
 ## Starting guesses
 
-[`DefaultGuess`](@ref QuantumEngine.SCF.DefaultGuess) is the generalized Wolfsberg–Helmholz guess
-for every reference. The oracle starts an unrestricted run from the core guess (`parity.md`; the
+[`DefaultGuess`](@ref QuantumEngine.SCF.DefaultGuess) is the superposition of atomic densities for a restricted
+run, where it is defined, and the generalized Wolfsberg–Helmholz guess otherwise (see "The default guess"). The oracle starts an unrestricted run from the core guess (`parity.md`; the
 reason is in "Unrestricted runs").
 [`GWHGuess`](@ref QuantumEngine.SCF.GWHGuess) and [`CoreGuess`](@ref QuantumEngine.SCF.CoreGuess)
 force either; [`DensityGuess`](@ref QuantumEngine.SCF.DensityGuess) starts from given densities,
@@ -210,16 +210,32 @@ the block-diagonal sum of the atomic densities; an unrestricted reference takes
 `P_α,β = ½P_A ± ½ m_A D_A` per atom, `m_A` the requested unpaired electrons (a sign pattern gives a
 broken-symmetry start) and `D_A` the atom's open-subshell density with one electron in all. The
 guess orbitals are the natural orbitals of each channel's density, with occupations in `[0, g]`,
-which an `RIJK` or `RIK` builder reads in the first iteration; such a run holds
-`max(nalpha(mol), occupied count of the guess)` occupied orbitals.
+which an `RIJK` or `RIK` builder reads in the first iteration, `nalpha(mol)` at a time.
 
 The atomic runs grow with the number of distinct atoms, not with the molecule: Cu has 36
-functions in def2-SVP (52 in def2-TZVP), so its atomic Fock build is on
+functions in def2-SVP (52 in def2-TZVP), so its atomic run has
 `36^4 ≈ 1.7e6` function quartets, against `102^4 ≈ 1.1e8` for benzene in 6-31G* (`120^4 ≈ 2.1e8`
 in def2-SVP) and `1000^4 = 1e12` at 1000 functions. The guess holds one atomic density and one
-open-subshell density per atom and three `nao × nao` work matrices. On a small molecule the atomic
-runs are a large part of the run: on one thread, water/6-31G (RHF) spends 59% and the O2 triplet
-in 6-31G (UHF) 30% of the whole SCF from `SADGuess` in them (medians).
+open-subshell density per atom and three `nao × nao` work matrices. The atomic runs store
+their integrals where the memory limit allows it, so each computes them once.
+
+### The default guess
+
+The first iterations of the restricted mixing schedule lead a rough guess towards the solution. Iteration 0 solves `½F + ½H`,
+which has half of the electron repulsion. For C32H66 (PBE, 6-31G) from the GWH guess this turns a density 8.1 Ha above the
+solution, with atomic charges up to 0.6, into one 114 Ha above it with charges up to 2.1 and no gap, and DIIS diverges
+from there. Without the start-up iterations the same guess converges in 14 iterations. Over random geometries of twelve
+small molecules, however, the GWH guess fails more often without them, so it keeps them, and a restricted run starts from
+the atomic densities and leaves them out (400 geometries of each set, RHF/6-31G, `energy_tol = 1e-8`, 50 iterations at most,
+`bench/survey/startup_states.jl`):
+
+| geometries | GWH: failed | GWH without the start-up: failed | atomic densities without the start-up: failed |
+|---|---|---|---|
+| coordinates moved by up to 0.4 bohr | 6 | 16 | 3 |
+| the same, and stretched by up to 2 | 111 | 116 | 76 |
+
+Where both converge, the atomic densities reach a lower energy than the GWH guess in 2 geometries and a higher one in 2, all
+stretched. An unrestricted run keeps the GWH guess, from which H3 (UHF/STO-3G) ends in a higher state less often.
 
 ## DIIS
 
@@ -327,8 +343,9 @@ K by `ri_exchange!`, and [`RIK`](@ref QuantumEngine.SCF.RIK) J by the exact `cou
 `ri_exchange!` (beyond the oracle, `parity.md`). Two densities take one J of `P_α + P_β`. RI-K reads
 the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` of the builder's
 `nao × max_occupied` buffer (`g` = 2 restricted, 1 unrestricted), the other columns are zero, and
-`ri_exchange!` of the whole buffer is the exchange of `P/2` (restricted, so K is twice it) or of
-`P_σ`. In an iteration whose input density is mixed (`½P_new + ½P`), RI-K reads the orbitals of
+`ri_exchange!` of the occupied columns is the exchange of `P/2` (restricted, so K is twice it) or of
+`P_σ`. More occupied orbitals than columns go through the buffer in batches, whose exchange matrices are added; only the first
+iteration from atomic densities has more. In an iteration whose input density is mixed (`½P_new + ½P`), RI-K reads the orbitals of
 `P_new` while J and the energy take the mixed density, as the oracle does (`scf_cycle.rs:437`,
 `:641-646`); at convergence the two agree. `max_occupied` is `nalpha(mol)`, or `nao` with smearing; the builder refuses a
 `memory_limit_bytes` below the exchange scratch of its context before building it. The tests
@@ -484,8 +501,8 @@ Fock matrix of the input density and its energy, the DIIS error `FPS − SPF`, t
 from iteration `diis_start` (0-based; a restart counts from 3, see below), the extrapolation, the mixing (for a restricted run the
 oracle's RHF schedule, [`mix!`](@ref QuantumEngine.SCF.mix!): `½F + ½H` at iteration 0,
 `0.7F + 0.3F_prev` at 1 and 2, `½F + ½F_prev` after them, a used extrapolation as it is, and a
-failed one mixed twice; for an unrestricted run none, see "Unrestricted runs"; a restart takes the
-schedule as it is from iteration 3 on, see below), the Roothaan
+failed one mixed twice; for an unrestricted run none, see "Unrestricted runs"; a restart and a restricted
+run from atomic densities take the schedule as it is from iteration 3 on, see below and "The default guess"), the Roothaan
 solve of the mixed Fock matrix, the occupations, the density and the three criteria. The
 next input density is `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and the extrapolation was
 not used. The sign flips of ΔE are counted in the [`Stabilizer`](@ref QuantumEngine.SCF.Stabilizer)
@@ -498,7 +515,7 @@ and the schedule would throw the density away: at step 41 of a water trajectory 
 norm is 5.7e-3 and the second, after `½F + ½H`, 0.88. A run from a given density whose first commutator norm is below 1 is a restart: it starts at iteration 3 of
 the schedule (also for `diis_start`), with the first Fock matrix itself in the place of `F_prev`; leaving out only the mixing with
 `H` is not enough (water/STO-3G then fails at the first restart). Over 200 steps of 0.5 fs, water/STO-3G
-takes 10.4 iterations per step on average and at most 12, against 16 from the default guess.
+takes 10.4 iterations per step on average and at most 12, against 16 from the GWH guess.
 
 How far the given density may be from the solution, measured on the 120 H3 geometries of "DIIS near
 convergence" (UHF/STO-3G), each restarted from the density of a displaced copy and compared with the

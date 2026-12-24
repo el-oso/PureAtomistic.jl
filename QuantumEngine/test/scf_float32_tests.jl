@@ -247,18 +247,22 @@ end
 end
 
 
-# The floor check after the first iteration: water/6-31G in Float32 has |E_1| ≈ 74, so its energy
-# floor 8 eps(Float32) |E_1| ≈ 7.1e-5 is above 1e-8. The message prints the Float32 values converted
+# The floor check after the first iteration: water/6-31G in Float32 has |E_1| ≈ 76, so its energy
+# floor 8 eps(Float32) |E_1| ≈ 7.2e-5 is above 1e-8. The message prints the Float32 values converted
 # to Float64.
 @testitem "float32: below floor" setup = [Fixtures] begin
     using QuantumEngine.SCF: run_scf, SCFOptions, RestrictedReference, HartreeFock, DirectJK
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g", Float32)
     o = SCFOptions{Float32}(energy_tol = 1.0f-8, commutator_tol = 1.0f-3, density_tol = 1.0f-3)
-    run() = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = o)
-    @test_throws ArgumentError run()
-    @test_throws "scf: energy_tol = $(Float64(1.0f-8)) is below the resolvable floor " run()
-    @test_throws "of Float32 for this system (8 eps |E|, |E| = 74." run()
+    refused = try
+        run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = o)
+    catch e
+        e
+    end
+    @test refused isa ArgumentError
+    @test occursin("scf: energy_tol = $(Float64(1.0f-8)) is below the resolvable floor ", refused.msg)
+    @test occursin("of Float32 for this system (8 eps |E|, |E| = 75.", refused.msg)
 end
 
 # Density fitting in Float32 on the H atom with 6-31G and the placeholder of def2-SVP-JKFIT, the

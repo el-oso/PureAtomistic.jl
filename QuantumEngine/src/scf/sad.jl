@@ -93,8 +93,8 @@ ranges.
   are zero. The superposition is not idempotent, so an eigenvalue can exceed `g` (2 restricted, 1
   unrestricted): such an orbital takes the occupation `g` and its column is scaled by
   `√(eigenvalue / g)`, so that `C diag(occ) Cᵀ = P_σ` with every occupation in `[0, g]`. These
-  orbitals are read only by the exchange of an `RIJK` or `RIK` builder in the first iteration;
-  such a run holds `max(nalpha(mol), occupied count)` occupied orbitals.
+  orbitals are read only by the exchange of an `RIJK` or `RIK` builder in the first iteration, which takes them
+  `nalpha(mol)` at a time.
 
 `charges` and `spins` default to zero on every atom; given, each holds one integer per atom in the
 order of `mol.atoms` (copied in iteration order). The sum of `charges` need not equal the molecular
@@ -145,6 +145,29 @@ function _check_guess_atoms(g::SADGuess, ref::AbstractReference, mol::Molecule)
         )
     end
     return nothing
+end
+
+# The guess that `DefaultGuess` stands for: the atomic densities for a restricted run where they are defined, else GWH.
+# Any other guess is returned as it is.
+function _resolve_default(g::StartGuess{N, T}, ref::AbstractReference, mol::Molecule, bs::BasisSet) where {N, T}
+    g.kind === DEFAULT_GUESS || return g
+    atomic = ref isa RestrictedReference && _has_atomic_densities(mol, bs)
+    return StartGuess{N, T}(atomic ? SAD_GUESS : GWH_GUESS)
+end
+
+# Whether every atom has a configuration in the table and the functions that it occupies.
+function _has_atomic_densities(mol::Molecule, bs::BasisSet)
+    for (k, a) in enumerate(mol.atoms)
+        iszero(a.Z) && continue
+        a.Z <= length(_NEUTRAL_CONFIGURATIONS) || return false
+        c = _NEUTRAL_CONFIGURATIONS[a.Z]
+        for l in 0:3
+            # A Cartesian shell of angular momentum L has one component of each l = L, L - 2, ….
+            have = count(s -> s.atom == k && s.l >= l && iseven(s.l - l), bs.shells)
+            have >= cld(c[l + 1], 2(2l + 1)) || return false
+        end
+    end
+    return true
 end
 
 # The occupied orbitals of the guess: those of nonzero occupation of the atomic runs, summed.
@@ -313,10 +336,11 @@ function _same_shells(a::BasisSet, b::BasisSet)
     return true
 end
 
-# The options of an atomic run: those of the molecule without smearing.
+# The options of an atomic run: those of the molecule without smearing and with at least 100 iterations, so that a
+# small limit for the molecule does not end the run of an atom.
 function _atomic_options(o::SCFOptions{T}) where {T}
     return SCFOptions{T}(
-        o.max_iterations, o.energy_tol, o.commutator_tol, o.density_tol, o.auto_tolerances, o.converge_all, o.diis,
+        max(o.max_iterations, 100), o.energy_tol, o.commutator_tol, o.density_tol, o.auto_tolerances, o.converge_all, o.diis,
         o.diis_subspace, o.diis_start, o.damping, o.level_shift, o.auto_stabilize, o.robust, o.diis_reset_threshold,
         o.beta_break, :none, zero(T), o.nworkers, o.memory_limit_bytes, o.lenient, o.rohf_canonicalization,
         zero(T),
@@ -378,6 +402,14 @@ function _prepare_sad(
     return _SADStart{T}(atoms_P, open_D, ranges, spins, _guess_occupied(g, mol), Shalf, zeros(T, n, n), zeros(T, n, n))
 end
 
+# The J/K path of an atomic run and its options with the workers that pay there: the stored integrals, which take the time of about one
+# integral-direct Fock build, or, where the memory limit does not hold them, that build with the buffers of one worker.
+function _atomic_path(bsa::BasisSet{T}, o::SCFOptions{T}) where {T}
+    w = run_workers(HartreeFock(JKPath{T}(PackedJK())), bsa, o.nworkers)
+    fits = _packed_fits(T, bsa, w, o.memory_limit_bytes)
+    return JKPath{T}(fits ? PackedJK() : DirectJK()), _with_resources(o, fits ? w : 1, o.memory_limit_bytes)
+end
+
 # The spherically averaged restricted run of atom `a` with charge `q` in its basis `bsa`: its
 # density and the density of its partly filled subshells with one electron in all.
 function _sad_atom(a::Atom, q::Int, bsa::BasisSet{T}, o::SCFOptions{T}, boys::F, boys_eri::G) where {T, F, G}
@@ -388,8 +420,9 @@ function _sad_atom(a::Atom, q::Int, bsa::BasisSet{T}, o::SCFOptions{T}, boys::F,
     # directly, so it never prepares a guess of its own.
     mol = Molecule([a]; charge = q, multiplicity = isodd(ne) ? 2 : 1)
     rule = _SphericalAtom{T}(bsa, c)
+    path, options = _atomic_path(bsa, o)
     st = _new_state(
-        RestrictedReference(), mol, bsa, HartreeFock(JKPath{T}(DirectJK())), o, StartGuess{1, T}(SPHERICAL_GUESS), rule, nalpha(mol), nothing, nothing,
+        RestrictedReference(), mol, bsa, HartreeFock(path), options, StartGuess{1, T}(SPHERICAL_GUESS), rule, nalpha(mol), nothing, nothing,
         Logger(devnull, devnull; verbosity = Silent), boys, boys_eri,
     )
     r = try

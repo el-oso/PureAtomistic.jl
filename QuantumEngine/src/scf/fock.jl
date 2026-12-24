@@ -201,6 +201,7 @@ keeps its workers' threads, so with `w = nworkers` the context takes `w_ri = cld
 and the workspace `w + 1 − w_ri`, which keep `w − 1` threads together (`w = 4`: 3 and 2). `boys`
 is the Boys function of the context's engine, so of the three-center, two-center and exact
 four-center integrals alike; `boys_eri` is not read. `Cs` is `nao × max_occupied` per density, `nao × 0` on `RIJ`.
+`max_occupied` sets the memory and not the orbitals that `fock!` takes: it forms K for `max_occupied` orbitals at a time.
 
 With a KernelAbstractions `backend` a density-fitted path forms its fitted matrices on that device
 ([`ri_device`](@ref QuantumEngine.Integrals.ri_device), with `device_memory_limit_bytes`), which keeps one more thread until `close`; an exact matrix stays on the
@@ -673,11 +674,19 @@ end
 
 function _exchange!(K::Matrix, b::HFBuilder, P::Matrix, Cs::Matrix, C, occ, g::Int)
     if _fits_k(b.path)
-        nocc = _occupied_columns!(Cs, C, occ, g)
-        # Only the occupied columns go to `ri_exchange!`, so its products are the same BLAS calls for every
-        # buffer width: a BLAS column of a product can differ in the last bits with the width of the call.
-        occupied = view(Cs, :, 1:nocc)
-        isempty(b.device) ? ri_exchange!(K, b.ctx[1], occupied) : ri_exchange!(K, b.device[1], occupied)
+        m = size(Cs, 2)
+        nocc = _occupied_columns!(Cs, C, occ, g, 0)
+        _fitted_exchange!(K, b, Cs, min(nocc, m))
+        # K is a sum over the orbitals: those past the width of the buffer, which a superposition of atomic densities can
+        # occupy, are added `m` at a time. No density on a fitted path uses `b.J[2]`.
+        Kb = b.J[2]
+        for skip in m:max(m, 1):(nocc - 1)
+            _occupied_columns!(Cs, C, occ, g, skip)
+            _fitted_exchange!(Kb, b, Cs, min(nocc - skip, m))
+            for k in eachindex(K, Kb)
+                K[k] += Kb[k]
+            end
+        end
     else
         ws = b.half[1]
         exchange!(K, ws, ws.eng, P)
@@ -685,22 +694,32 @@ function _exchange!(K::Matrix, b::HFBuilder, P::Matrix, Cs::Matrix, C, occ, g::I
     return nothing
 end
 
-# `Cs` column by column: the orbitals of `C` with positive occupation, each scaled by `√(occ / g)`,
-# then zeros; returns the count of occupied orbitals, which `_check_orbitals` has checked along with
+# The fitted K of the first `nocc` columns of `Cs`. Only these go to `ri_exchange!`, so its products are the same BLAS calls for
+# every buffer width: a BLAS column of a product can differ in the last bits with the width of the call.
+function _fitted_exchange!(K::Matrix, b::HFBuilder, Cs::Matrix, nocc::Int)
+    occupied = view(Cs, :, 1:nocc)
+    isempty(b.device) ? ri_exchange!(K, b.ctx[1], occupied) : ri_exchange!(K, b.device[1], occupied)
+    return nothing
+end
+
+# `Cs` column by column: the orbitals of `C` with positive occupation after the first `skip` of them, each scaled by `√(occ / g)`,
+# as many as there are columns, then zeros; returns the count of all occupied orbitals. `_check_orbitals` has checked
 # the sizes and the values.
-function _occupied_columns!(Cs::Matrix{T}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T}
+function _occupied_columns!(Cs::Matrix{T}, C::AbstractMatrix, occ::AbstractVector, g::Int, skip::Int) where {T}
     fill!(Cs, zero(T))
-    col = 0
+    count = 0
     for (j, k) in zip(axes(C, 2), eachindex(occ))
         o = T(occ[k])
         o > 0 || continue
-        col += 1
+        count += 1
+        col = count - skip
+        1 <= col <= size(Cs, 2) || continue
         s = sqrt(o / T(g))
         for (μ, i) in zip(axes(Cs, 1), axes(C, 1))
             Cs[μ, col] = T(C[i, j]) * s
         end
     end
-    return col
+    return count
 end
 
 # The orbitals and occupations a builder with a fitted K reads; the others read none.
@@ -726,7 +745,7 @@ function _check_orbitals(b::HFBuilder{T}, C::AbstractMatrix, occ::AbstractVector
         zero(T) <= o <= g || throw(ArgumentError(@msg("scf: fock! needs occupations in [0, $(g)], got $(Float64(o))")))
         nocc += o > 0
     end
-    nocc <= m || throw(ArgumentError(@msg("scf: fock! has $(nocc) occupied orbitals, above max_occupied = $(m) of the builder")))
+    (m > 0 || iszero(nocc)) || throw(ArgumentError(@msg("scf: fock! has $(nocc) occupied orbitals, but the builder was made with max_occupied = 0")))
     return nothing
 end
 

@@ -23,11 +23,40 @@ The user answered the plan's open questions on 2026-12-18.
 | # | Question | Decision | Tasks |
 |---|---|---|---|
 | O1 | Independent ROHF reference (Q-REFS) | Direct minimization in the Fermi.jl test environment on libcint integrals; gradients by PureTaylor, not ForwardDiff; minimizer Optim, added to that environment only after its closure is checked for `_jll` and binary packages (any found is reported). ForwardDiff is added nowhere. | 0, 2, 7 |
-| O2 | SAD as default | Opt-in only; `DefaultGuess` unchanged. Step 06's evaluator uses `SADGuess` for metal clusters. | 3, 10 |
+| O2 | SAD as default | Opt-in only; `DefaultGuess` unchanged. Step 06's evaluator uses `SADGuess` for metal clusters. **Reversed for restricted runs by the user on 2026-12-24 (A1).** | 3, 10 |
 | O3 | ROKS | Built here: the ROKS effective Fock with the XC potential (Russo, Martin, Hay, J. Chem. Phys. 101, 7729 (1994)), its SCF run, and tests (identities, the ROKS → RKS closed-shell limit, an independent reference by the same PureTaylor + Optim method with the XC energy). Starts after step 05 Task 8. ROKS stability goes to step 10 with UKS stability. | 6, 7 |
 | O4 | UKS stability | Step 10. | 4a |
 | O5 | Cluster-size runs | Cu2(HCOO)4 and Zn4O(HCOO)6 are acceptance runs outside the suite. | 8 |
 | O6 | No small failing case | Then the target tests assert convergence to the intended state, no new aid is built, and the survey is the evidence. | 0, 5 |
+
+## Amendment A1 (2026-12-24): atomic densities as the default of restricted runs
+
+The user reversed O2 and D7 for restricted references on 2026-12-24: `DefaultGuess` starts a restricted run from `SADGuess()`, without the
+start-up iterations of the mixing schedule. Where the superposition is not defined (an element above Kr, or a basis without the functions
+that the ground-state configuration occupies) it stays the GWH guess, as it does for unrestricted and restricted open-shell runs.
+
+Reason: from the GWH guess C32H66 (PBE, 6-31G) does not converge and tetraglycine takes 71 iterations. The divergence starts with the first
+Roothaan step, on `½F + ½H`, and not with the guess: without the start-up iterations the same guess converges in 14 (`docs/src/scf.md`, "The default guess").
+
+SCF iterations (6-31G, def2-SVP for the chloride; grid level 1; `energy_tol = 1e-8`; NC: not converged; `bench/survey/guess_survey.jl`):
+
+| case | GWH, HF / PBE | default now, HF / PBE |
+|---|---|---|
+| H2 | 8 / 10 | 6 / 6 |
+| water | 14 / 10 | 12 / 10 |
+| benzene | 14 / 14 | 11 / 11 |
+| tetraglycine | 24 / 71 | 20 / 22 |
+| C32H66 | NC / NC | 13 / 15 |
+| [ZnCl4]2− | 20 / 23 | 14 / 15 |
+
+The converged energies agree. Over 400 random geometries of twelve small molecules (RHF) 3 runs fail against 6 from the GWH guess, and of
+400 stretched ones 76 against 111. Leaving out the start-up iterations with the GWH guess fails in 16 and 116, so that smaller change was not taken.
+For unrestricted runs the superposition ends in a higher state more often than in a lower one (42 against 22 of 384 H3 geometries), so they keep GWH.
+
+D8 changes with it: the RI-K builder holds `nalpha` orbitals whatever the guess, and its one Fock build of the superposition takes the orbitals
+in batches of that size. So a run needs no more memory than from the GWH guess, and none that was accepted is refused.
+An atomic run refuses no threshold: where one lies below the floor of the atom, it takes a multiple of that floor, and the run of the molecule judges what the user gave. K+ in
+6-31G with a commutator threshold of 1e-9 needs this: the floor of the neutral atom is 3.3e-9 and that of the ion 1.9e-10.
 
 ## Spec 04b changes (made with this plan on 2026-12-18; the coordinator records them in the step summary)
 
@@ -76,8 +105,8 @@ Progress measure (PLAN.md): this plan has 12 tasks (0, 1, 2, 3, 4a, 4b, 5, 6, 7,
 | D4 | ROHF DIIS error | the antisymmetrized off-diagonal blocks of `R`, in the orthonormal basis (`Xᵀ`-transformed is not needed: `R` is already orthonormal); its Frobenius norm is the commutator criterion; one `DIIS{T}` | 2 |
 | D5 | ROHF level shift | in `R`: `+s` on the v–v diagonal, `+s/2` on the o–o diagonal; the configured, oscillation and stabilizer shifts add as in step 04 | 2 |
 | D6 | ROHF and smearing | `smearing ≠ :none` with `RestrictedOpenReference` throws `ArgumentError` (`scf:`) in `SCFState` | 2 |
-| D7 | `DefaultGuess` | unchanged (the oracle's starting points, spec 04); `SADGuess` is opt-in only (O2); step 06's evaluator passes it for metal clusters | 3 |
-| D8 | SAD natural orbitals and RI-K | the guess's channels as natural orbitals of `S^{1/2} P S^{1/2}` with fractional occupations; `SCFState` passes `max_occupied = max(nalpha, guess's occupied count)` to `fock_builder` before any pool opens | 3 |
+| D7 | `DefaultGuess` | unchanged (the oracle's starting points, spec 04); `SADGuess` is opt-in only (O2); step 06's evaluator passes it for metal clusters. **Amended on 2026-12-24 (A1)** | 3 |
+| D8 | SAD natural orbitals and RI-K | the guess's channels as natural orbitals of `S^{1/2} P S^{1/2}` with fractional occupations; `SCFState` passes `max_occupied = max(nalpha, guess's occupied count)` to `fock_builder` before any pool opens. **Amended on 2026-12-24 (A1): `max_occupied` stays `nalpha`** | 3 |
 | D9 | Hessian–vector products | exact by linearity: J/K of the symmetric first-order density with the result's builder; FD only in tests | 4a, 4b |
 | D10 | Fixes for convergence | only those a Task 0 Step 2 failure needs, in spec 04b's order (a)–(d); a fix whose failure case is absent is not built | 5 |
 | D11 | Unsupported combinations fail fast | `stability` on a Kohn–Sham result (UKS, RKS or ROKS) throws `NotImplemented("10 §KS stability", …)` (O3, O4); a double hybrid with `RestrictedOpenReference` throws `NotImplemented` naming step 09 (the open-shell PT2 term); smearing with ROKS throws as with ROHF | 4a, 6 |

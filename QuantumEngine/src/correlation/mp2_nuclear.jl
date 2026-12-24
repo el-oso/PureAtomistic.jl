@@ -27,7 +27,7 @@ function _mp2_nuclear_buffers(ctx::RIContext{T}, builder, Γ::NTuple{2, Array{T,
     np = bs.nao * (bs.nao + 1) ÷ 2
     if ctx.eng.pairs.deriv_order == 0
         z, z3 = zeros(T, 0, 0), zeros(T, 0, 0, 0)
-        cross = TwoElectronCrossWorkspace{T}(z, (z, z), T[], T[], T[], (z3, z3), (z, z), (z3, z3), (z, z), z)
+        cross = TwoElectronCrossWorkspace{T}(z, (z, z), T[], T[], T[], (T[], T[]), (T[], T[]))
         return _MP2NuclearBuffers{T}(cross, (z3, z3), (z, z), (z, z), (z, z), z, UnitRange{Int}[], UnitRange{Int}[], z, z, z, z, (z, z))
     end
     n, naux = bs.nao, aux.nao

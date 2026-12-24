@@ -402,6 +402,31 @@ end
     end
 end
 
+# The gradient of the fitted terms does not depend on the number of occupied orbitals the builder has room for: the products take the
+# number of the result. With the zero columns of a wider buffer in them their rounding differs, and the inverse of the fitting metric
+# (condition number up to 1e10) turned that into 1.6e-11 Ha/bohr on water in STO-3G.
+@testitem "two-electron gradient: room for occupied orbitals" setup = [Fixtures, TwoElectron] begin
+    using QuantumEngine.SCF: HartreeFock, RestrictedReference, UnrestrictedReference, fock_builder
+    using QuantumEngine.Gradients: TwoElectronGradientWorkspace, TwoElectronCrossWorkspace, two_electron_gradient!, two_electron_cross_gradient!
+    for (mol, ref) in ((Fixtures.water(), RestrictedReference()), (TwoElectron.oh_radical(), UnrestrictedReference())), name in (:rijk, :rik)
+        scf, b, bs = TwoElectron.converged(mol, name; ref, basis = "sto-3g")
+        n, nat = bs.nao, length(mol.atoms)
+        z = zeros(n, n)
+        D = map(P -> P * P, scf.density)
+        gradients = map((nalpha(mol), nalpha(mol) + 1, n)) do room
+            wide = fock_builder(HartreeFock(b.path), ref, bs, mol, z, z; nworkers = 1, memory_limit_bytes = 512_000_000, max_occupied = room)
+            ws = TwoElectronGradientWorkspace(wide, bs)
+            G, X = zeros(nat, 3), zeros(nat, 3)
+            two_electron_gradient!(G, ws, scf, 1.0)
+            two_electron_cross_gradient!(X, TwoElectronCrossWorkspace(wide, bs, nat, length(D)), ws, scf, D, 1.0)
+            close(ws)
+            close(wide)
+            (G, X)
+        end
+        @test gradients[1] == gradients[2] == gradients[3]
+    end
+end
+
 # The blocked form differentiates the same fitted energy: in-core, in-core read in blocks, and a direct
 # context (its three-center integrals recomputed per block) agree.
 @testitem "two-electron gradient: ri blocked" setup = [Fixtures, TwoElectron] begin

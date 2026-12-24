@@ -12,11 +12,12 @@ Hamiltonian `H`, the orthogonalizer `X = S^{-1/2}` and `Shalf = S^{1/2}`, the nu
 per channel the input density `P` of the next iteration, the output density `Pnew`, the Fock
 matrix `F` of the last input density (unmixed), the DIIS extrapolation `Fx`, the mixed Fock matrix
 `Fp` (the previous mixed Fock matrix of the mixing schedule; before the first iteration `H`, or the
-first Fock matrix itself in a restart), the DIIS error `err`, the orbitals `C`, energies `ε` and
+first Fock matrix itself in a run without the start-up iterations), the DIIS error `err`, the orbitals `C`, energies `ε` and
 occupations `occ`. `history` holds one
 [`IterationRecord`](@ref) per iteration of [`resume_scf`](@ref); `iter` is the number of
 iterations taken, `restart` whether the run starts from a given [`DensityGuess`](@ref) near its solution
-(judged in the first iteration by [`scf_step!`](@ref)), `energy_old` the energy of the last one,
+(judged in the first iteration by [`scf_step!`](@ref)), `startup` whether a run that is no restart takes the start-up
+iterations of the mixing schedule, `energy_old` the energy of the last one,
 `entropy` the entropy term of the occupations of `P`, `components` the energy terms of the last
 iteration, and `energy_tol`,
 `commutator_tol` and `density_tol` the thresholds in effect: the options' values, or with
@@ -56,6 +57,7 @@ mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: Abst
     const occ::NTuple{N, Vector{T}}
     const spherical::_SphericalAtom{T}
     restart::Bool
+    const startup::Bool
     const history::Vector{IterationRecord{T}}
     iter::Int
     energy_old::T
@@ -99,8 +101,8 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 3. `Vnn = T(nuclear_repulsion(mol))`; `X` and `Shalf` by `lowdin_orthogonalizer!` with
    `options.lenient`. When eigenvalues of `S` were raised to the threshold, a warning naming their
    count, the threshold and the smallest eigenvalue is logged on `logger`.
-4. The guess: `GWHGuess()` and `DefaultGuess()` take the orbitals of `gwh_guess!` in every
-   channel; `CoreGuess()` those of `core_guess!`, with column 1 of the β orbitals multiplied by
+4. The guess: [`DefaultGuess`](@ref) stands for `SADGuess()` or `GWHGuess()`.
+   `GWHGuess()` takes the orbitals of `gwh_guess!` in every channel; `CoreGuess()` those of `core_guess!`, with column 1 of the β orbitals multiplied by
    `options.beta_break` when `n_α ≠ n_β`; each channel then takes the occupations of `occupations!`
    (at most 2 electrons per orbital restricted, 1 unrestricted; fractional with smearing), whose
    entropy terms are summed into `entropy`, and the density of `density!`. `DensityGuess(P, C, occ)` is
@@ -116,8 +118,8 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    opens a pool and closes the pools it opened when a later one throws (`fock_builder`), and the
    state closes the builder when logging its split throws, so a throw of the constructor leaves no
    pool open. An `RIJK` or `RIK`
-   builder also takes `max_occupied = nalpha(mol)`, raised to the occupied count of a `SADGuess`
-   when that is larger, or `bs.nao` when `options.smearing ≠ :none`.
+   builder also takes `max_occupied = nalpha(mol)`, or `bs.nao` when `options.smearing ≠ :none`; the more numerous orbitals
+   of a `SADGuess` go through it in batches.
    For `RIJ` and `RIK` with a direct context (the packed three-center tensor above
    `memory_limit_bytes`) and `nworkers > 1`, the split of the workers between the context and the
    `JKWorkspace` is read from the built builder and logged at `Normal` on `logger` as
@@ -177,9 +179,10 @@ function _checked_state(
     _check_given(H, n, "H")
     isnothing(H) || _check_finite_H(T, H)
     _check_guess(start, ref, n)
+    start = _resolve_default(start, ref, mol, bs)
     _check_guess_atoms(start, ref, mol)
     # A configuration the builder refuses is refused before any integral is computed.
-    maxocc = _max_occupied(bs, mol, options, start)
+    maxocc = _max_occupied(bs, mol, options)
     _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, maxocc)
     @static Sys.isapple() && _advise_accelerate()
     return _new_state(ref, mol, bs, method, options, start, _SphericalAtom{T}(), maxocc, S, H, logger, boys, boys_eri)
@@ -192,9 +195,7 @@ function _start_state!(
         S, H, X, ws::EigenWorkspace{T}, nelec, o::SCFOptions{T},
     ) where {N, T}
     k = start.kind
-    if k === DEFAULT_GUESS
-        return _start!(ref, P, C, ε, occ, _guess_kind(DefaultGuess(), ref), S, H, X, ws, nelec, o)
-    elseif k === GWH_GUESS
+    if k === GWH_GUESS
         return _start!(ref, P, C, ε, occ, GWHGuess(), S, H, X, ws, nelec, o)
     elseif k === CORE_GUESS
         return _start!(ref, P, C, ε, occ, CoreGuess(), S, H, X, ws, nelec, o)
@@ -251,7 +252,7 @@ function _new_state(
     builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, maxocc, boys, boys_eri, logger)
     return _assemble_state(
         builder, ref, options, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, R, SC,
-        C, ε, occ, spherical, start.kind === DENSITY_GUESS, history, 0, z, entropy, comps, tols[1], tols[2], tols[3], (z, z, z, z), false,
+        C, ε, occ, spherical, start.kind === DENSITY_GUESS, _takes_startup(ref, start.kind), history, 0, z, entropy, comps, tols[1], tols[2], tols[3], (z, z, z, z), false,
     )
 end
 
@@ -260,11 +261,11 @@ end
 # the caller is not a single type; dispatching on the builder here makes each type its own call.
 function _assemble_state(
         builder::B, ref::R, options::SCFOptions{T}, na, nb, nelec::NTuple{N, Int}, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx,
-        Fp, err, FP, FPS, FR, Rm, SC, C, ε, occ, spherical, restart, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
+        Fp, err, FP, FPS, FR, Rm, SC, C, ε, occ, spherical, restart, startup, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
     ) where {T, R, N, B}
     return SCFState{T, R, N, B}(
         ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, Rm, SC,
-        C, ε, occ, spherical, restart, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
+        C, ε, occ, spherical, restart, startup, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
     )
 end
 
@@ -283,10 +284,9 @@ end
 _state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger) where {F, G} =
     fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, max_occupied = maxocc, boys, boys_eri)
 
-# The occupied orbitals an RI-K builder holds per channel: `nalpha(mol)`, or the guess's occupied
-# count when larger, or every orbital (`nao`) when smearing occupies more than the electron count.
-_max_occupied(bs::BasisSet, mol::Molecule, o::SCFOptions, guess) =
-    o.smearing === :none ? max(nalpha(mol), _guess_occupied(guess, mol)) : bs.nao
+# The occupied orbitals an RI-K builder holds per channel: `nalpha(mol)`, or every orbital (`nao`) when smearing occupies more
+# than the electron count. A guess that occupies more does not count: its one Fock build takes them in batches.
+_max_occupied(bs::BasisSet, mol::Molecule, o::SCFOptions) = o.smearing === :none ? nalpha(mol) : bs.nao
 
 # The split of the workers of a built RIJ or RIK builder with a direct context, read from its pools
 # and logged at `Normal`. When the log throws, the builder is closed before the error propagates.
@@ -431,9 +431,6 @@ function _log_floored(logger::Logger, ws::EigenWorkspace{T}, n::Int) where {T}
     return nothing
 end
 
-# The guess `DefaultGuess` stands for: GWH for every reference.
-_guess_kind(::DefaultGuess, ::AbstractReference) = GWHGuess()
-
 # The guess orbitals, occupations and density into the state's buffers; returns the entropy term.
 function _guess!(P, C, ε, occ, ::GWHGuess, S, H, X, ws::EigenWorkspace{T}, nelec, o) where {T}
     for σ in eachindex(C)
@@ -497,7 +494,15 @@ end
 # The position of the 0-based iteration `st.iter` in that schedule. The schedule leads a rough guess
 # towards the solution by mixing in the core Hamiltonian and earlier matrices; a restart is close to its
 # solution and would lose it, so it starts after the start-up iterations.
-_schedule_position(st::SCFState) = st.restart ? st.iter + STARTUP_ITERATIONS : st.iter
+_schedule_position(st::SCFState) = _skips_startup(st) ? st.iter + STARTUP_ITERATIONS : st.iter
+_skips_startup(st::SCFState) = st.restart || !st.startup
+
+# Whether a run from a guess of kind `k` takes the start-up iterations. A restricted run from superposed atomic densities
+# leaves them out: the mean `½F + ½H` of iteration 0 has half of the electron repulsion and moves whole electrons between
+# the atoms of a large molecule. The other guesses keep them: from the GWH guess more small molecules fail without them
+# (docs/src/scf.md, "The default guess").
+_takes_startup(::AbstractReference, ::GuessKind) = true
+_takes_startup(::RestrictedReference, k::GuessKind) = k !== SAD_GUESS
 
 # When the plain iteration shrinks the error by a factor ρ per step, the DIIS solution of two pairs has
 # `Σ|c_i| = (1 + ρ)/(1 − ρ)`, above the limit of 4 for ρ > 0.6: a slowly converging run then never
@@ -540,7 +545,8 @@ of an unrestricted one (`N = 2`, 1 electron per orbital).
 
 A restart (`st.restart`: a run from a given `DensityGuess` whose first commutator norm is below 1) takes the start rule of step 3 and the
 mixing rules of steps 4 and 5 as they are at iteration `iter + 3`, after the start-up: its input
-density is close to the solution, and mixing in `H` would lose it.
+density is close to the solution, and mixing in `H` would lose it. A restricted run from a [`SADGuess`](@ref) takes the same rules,
+without the raised limit of step 3 before iteration 24.
 
 Then for each channel σ in turn:
 
@@ -594,8 +600,8 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
     end
     _judge_restart!(st, sqrt(err2))
     pos = _schedule_position(st)
-    # The matrix before the first of a restart is that first one, not the core Hamiltonian.
-    iter == 0 && st.restart && foreach(copyto!, st.Fp, st.F)
+    # Without the start-up iterations the matrix before the first is that first one, not the core Hamiltonian.
+    iter == 0 && _skips_startup(st) && foreach(copyto!, st.Fp, st.F)
     attempted, used = false, false
     if o.diis === :cdiis
         push!(st.diis, st.F, st.err)
@@ -667,8 +673,8 @@ function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
         end
     end
     Fx, Fp = st.Fx[1], st.Fp[1]
-    # The matrix before the first of a restart is that first one, not the core Hamiltonian.
-    iter == 0 && st.restart && copyto!(Fp, FR)
+    # Without the start-up iterations the matrix before the first is that first one, not the core Hamiltonian.
+    iter == 0 && _skips_startup(st) && copyto!(Fp, FR)
     _mix!(st.reference, Fp, used ? Fx : FR, st.H, pos, attempted, used, d)
     # The shift of the effective Fock matrix, +s on the virtual and +s/2 on the open orbitals, is
     # s/2 times the virtual projector of each spin: `Pnew` still holds the densities of `C`.
@@ -859,7 +865,8 @@ function _log_iteration(logger::Logger, r::IterationRecord)
 end
 
 # The thresholds from the floors of the first iteration's quantities; `floors_checked` is set once
-# they pass.
+# they pass. A run of an atom for the start guess refuses nothing, since the run of the molecule judges the thresholds that the user gave: one
+# below the floor of the atom becomes the multiple of that floor which automatic thresholds have.
 function _set_tolerances!(st::SCFState{T}) where {T}
     o = st.options
     n = size(st.S, 1)
@@ -870,6 +877,12 @@ function _set_tolerances!(st::SCFState{T}) where {T}
     if o.auto_tolerances
         m = T(FLOOR_MULTIPLE)
         st.energy_tol, st.commutator_tol, st.density_tol = m * fE, m * fC, m * fP
+        st.floors_checked = true
+        return st
+    end
+    if !isempty(st.spherical.counts)
+        raised(tol, floor) = tol < floor ? T(FLOOR_MULTIPLE) * floor : tol
+        st.energy_tol, st.commutator_tol, st.density_tol = raised(o.energy_tol, fE), raised(o.commutator_tol, fC), raised(o.density_tol, fP)
         st.floors_checked = true
         return st
     end

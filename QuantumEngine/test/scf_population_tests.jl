@@ -5,7 +5,7 @@
 
 @testmodule PopRef begin
     using QuantumEngine
-    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, EigenWorkspace,
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, EigenWorkspace, GWHGuess,
         lowdin_orthogonalizer!
 
     export water_states, shalf, MULLIKEN_LOG, LOWDIN_LOG, DIPOLE_LOG, DDAPC_HARNESS
@@ -31,14 +31,14 @@
         water_states(mol) -> (; mol, bs, r, ro)
 
     Water RHF/6-31G on `DirectJK` at `energy_tol = 1e-10`: `r` at the default criteria, and `ro`,
-    the oracle's state: its stopping rule `|ΔE| < energy_tol` alone (`converge_all = false`), which
+    the oracle's state: its GWH guess and its stopping rule `|ΔE| < energy_tol` alone (`converge_all = false`), which
     stops after the oracle's 12 iterations.
     """
     function water_states(mol)
         bs = build_basis(mol, "6-31g")
         m = HartreeFock(DirectJK())
         r = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10))
-        ro = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10, converge_all = false))
+        ro = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10, converge_all = false), guess = GWHGuess())
         return (; mol, bs, r, ro)
     end
 

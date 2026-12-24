@@ -87,7 +87,7 @@ pbe(T) = resolve_functional(Val(:pbe), T)
 gate_options() = SCFOptions(energy_tol = 1.0e-8, max_iterations = 300, memory_limit_bytes = HOST_LIMIT, nworkers = WORKERS)
 
 # The checkpoint of a case, converged first where it is missing. One of another molecule or basis is an error. The run starts from atomic
-# densities: from the default guess the SCF of C32H66 diverges.
+# densities: from the GWH guess the SCF of C32H66 diverges.
 function prepare(case, basis)
     mol = gate_molecule(case)
     bs = build_basis(mol, basis)

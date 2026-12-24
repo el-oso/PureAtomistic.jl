@@ -84,9 +84,7 @@ end
 @testitem "uhf: default guess reaches the ground state" setup = [UHFRef] begin
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
-    using QuantumEngine.SCF: DefaultGuess, SADGuess, HartreeFock, DirectJK, stability, RestrictedReference,
-        UnrestrictedReference, RestrictedOpenReference, _guess_kind
-    using StrictModeTest: test_signatures
+    using QuantumEngine.SCF: SADGuess, HartreeFock, DirectJK, stability
     A = ANGSTROM_TO_BOHR
     oh(δ) = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 0.9697A + δ])]; multiplicity = 2)
     nh2 = Molecule([Atom("N", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.806A, 0.6A]), Atom("H", [0.0, -0.806A, 0.6A])]; multiplicity = 2)
@@ -103,8 +101,6 @@ end
     for k in 1:5
         @test abs(uhf(oh(k * 1.0e-10), "6-31g").energy - E0) <= 1.0e-8
     end
-    sigs = [(_guess_kind, (DefaultGuess, R)) for R in (RestrictedReference, UnrestrictedReference, RestrictedOpenReference)]
-    @test (test_signatures(sigs; guarantees = (:typestable, :noboxing)); true)
 end
 
 # Class (a): 1e-8 Ha, the tolerance of the oracle's test (`tests/posthf_pw/integration_tests.rs`),

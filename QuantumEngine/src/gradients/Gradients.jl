@@ -14,7 +14,7 @@ derivative kernels of `Integrals`.
 module Gradients
 
 using StrictMode: @strict_policy
-using LinearAlgebra: mul!
+using LinearAlgebra: BLAS, mul!
 using ..Errors: @msg, NotImplemented
 import ..Input
 using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_EV

@@ -5,7 +5,7 @@
 
 The buffers of [`two_electron_cross_gradient!`](@ref) for the J/K path of the Fock builder `builder` (an `HFBuilder` or a
 `KSBuilder`) and results of `nspin` spin channels, beside those of its [`TwoElectronGradientWorkspace`](@ref): two densities per spin channel, one `natom × 3` matrix and, on a density-fitted path, the packed second density with its fit
-vectors and, for a fitted exchange, two `nao × nocc × naux` arrays per spin channel.
+vectors and, for a fitted exchange, two arrays of `nao × nocc × naux` numbers per spin channel, of which a result of fewer occupied orbitals takes the first.
 """
 struct TwoElectronCrossWorkspace{T <: AbstractFloat}
     G::Matrix{T}
@@ -13,11 +13,8 @@ struct TwoElectronCrossWorkspace{T <: AbstractFloat}
     pp::Vector{T}
     gamma::Vector{T}
     d::Vector{T}
-    Y::NTuple{2, Array{T, 3}}
-    Ym::NTuple{2, Matrix{T}}
-    Z::NTuple{2, Array{T, 3}}
-    Zm::NTuple{2, Matrix{T}}
-    X::Matrix{T}
+    Y::NTuple{2, Vector{T}}
+    Z::NTuple{2, Vector{T}}
 end
 
 function TwoElectronCrossWorkspace(builder::AbstractFockBuilder{T}, bs::BasisSet{T}, natom::Integer, nspin::Integer) where {T <: AbstractFloat}
@@ -25,12 +22,10 @@ function TwoElectronCrossWorkspace(builder::AbstractFockBuilder{T}, bs::BasisSet
     nspin in 1:2 || throw(ArgumentError(@msg("gradients: a result has 1 or 2 spin channels, got $(nspin)")))
     n = bs.nao
     naux, npair, no = _cross_sizes(builder, n)
-    y() = ntuple(σ -> zeros(T, n, σ <= nspin ? no : 0, naux), Val(2))
-    Y, Z = y(), y()
-    flat(A) = reshape(A, n * size(A, 2), naux)
+    y() = ntuple(σ -> zeros(T, σ <= nspin ? n * no * naux : 0), Val(2))
     return TwoElectronCrossWorkspace{T}(
         zeros(T, Int(natom), 3), (zeros(T, n, n), zeros(T, n, n)), zeros(T, npair), zeros(T, naux), zeros(T, naux),
-        Y, map(flat, Y), Z, map(flat, Z), zeros(T, n, no),
+        y(), y(),
     )
 end
 
@@ -115,6 +110,7 @@ function _fitted_cross!(
     ) where {T, R, N}
     ri = two.ri[1]
     ctx = ri.ctx
+    n = size(ri.M, 1)
     # `Cs Csᵀ` is the density of one spin channel, for a restricted result half the total.
     g = _channel_weight(scf.reference, T)[1]
     no = ntuple(σ -> do_k ? _scaled_orbitals!(ri.Cs[σ], scf.mo_coefficients[σ], scf.occupations[σ], g) : 0, Val(N))
@@ -130,9 +126,10 @@ function _fitted_cross!(
         end
         for σ in 1:N
             iszero(no[σ]) && continue
+            Cs = view(ri.Cs[σ], :, 1:no[σ])
             for (k, A) in enumerate(cols)
                 _unpack_pair_column!(ri.M, B, k)
-                mul!(view(ws.Y[σ], :, :, A), ri.M, ri.Cs[σ])
+                _product!(_slice(ws.Y[σ], n, no[σ], A), 'N', ri.M, 'N', Cs)
             end
         end
     end
@@ -148,11 +145,12 @@ function _fitted_cross!(
     do_k && mul!(ri.Vm, ctx.Vinvhalf, ctx.Vinvhalf)
     for σ in 1:N
         iszero(no[σ]) && continue
-        mul!(ws.Zm[σ], ws.Ym[σ], ri.Vm)
-        for A in axes(ws.Y[σ], 3)
-            mul!(view(ws.Y[σ], :, :, A), D[σ], view(ws.Z[σ], :, :, A))
+        Y, Z = _slice(ws.Y[σ], n * no[σ], length(ri.d)), _slice(ws.Z[σ], n * no[σ], length(ri.d))
+        _product!(Z, 'N', Y, 'N', ri.Vm)
+        for A in eachindex(ri.d)
+            _product!(_slice(ws.Y[σ], n, no[σ], A), 'N', D[σ], 'N', _slice(ws.Z[σ], n, no[σ], A))
         end
-        mul!(Γ2, transpose(ws.Zm[σ]), ws.Ym[σ], a_x, one(T))
+        _product!(Γ2, 'T', Z, 'N', Y, a_x, one(T))
     end
     for b in eachindex(ri.blocks)
         cols = ri.cols[b]
@@ -165,8 +163,9 @@ function _fitted_cross!(
         end
         for σ in 1:N
             iszero(no[σ]) && continue
+            Cs = view(ri.Cs[σ], :, 1:no[σ])
             for (k, A) in enumerate(cols)
-                mul!(ri.M, view(ws.Y[σ], :, :, A), transpose(ri.Cs[σ]))
+                _product!(ri.M, 'N', _slice(ws.Y[σ], n, no[σ], A), 'T', Cs)
                 _add_packed_weight!(view(Γ, :, k), ri.M, -2 * a_x)
             end
         end

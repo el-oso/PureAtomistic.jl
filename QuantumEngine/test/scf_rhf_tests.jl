@@ -140,16 +140,20 @@ end
 @testitem "rhf: floor" setup = [Fixtures, RHFRef] begin
     using QuantumEngine.SCF: SCFOptions
     mol = Fixtures.water()
-    @test_throws ArgumentError rhf(mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-15))
-    @test_throws "scf: energy_tol = 1.0e-15 is below the resolvable floor" rhf(mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-15))
-    @test_throws "of Float64 for this system (32 eps |E|, |E| = 74." rhf(mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-15))
+    refused = try
+        rhf(mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-15))
+    catch e
+        e
+    end
+    @test refused isa ArgumentError
+    @test occursin("scf: energy_tol = 1.0e-15 is below the resolvable floor", refused.msg)
+    @test occursin("of Float64 for this system (32 eps |E|, |E| = 75.", refused.msg)
     @test_throws "scf: commutator_tol = 1.0e-15 is below the resolvable floor" rhf(
         mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-10, commutator_tol = 1.0e-15, density_tol = 1.0e-15)
     )
-    @test_throws "scf: density_tol = 1.0e-15 is below the resolvable floor" rhf(
+    @test_throws r"^ArgumentError: scf: density_tol = 1\.0e-15 is below the resolvable floor .*\(16 n eps max\|P\|, n = 13\)" rhf(
         mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-10, density_tol = 1.0e-15)
     )
-    @test_throws "(16 n eps max|P|, n = 13)" rhf(mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-10, density_tol = 1.0e-15))
     # A state never iterates on below a floor: resumed after the floor error, it throws the same error
     # before another iteration; iterated by `scf_step!` alone, it throws before `resume_scf` iterates,
     # with the floors of its first iteration.
@@ -245,10 +249,9 @@ end
     end
 end
 
-# The other guesses converge to the same answer. Class (c): measured |ΔE| 2.8e-14 (core guess) and
-# 1.4e-14 (restart from the converged result); bound 1e-12, about 35 times the larger. The restart
-# takes fewer iterations than the GWH start (measured 6 and 16; the schedule mixes the first Fock
-# matrix with H, which moves the density away from convergence). Without DIIS H2 converges to the
+# The default guess is the superposition of atomic densities, and the other guesses converge to the same answer. Class (c): measured |ΔE| 0
+# (GWH), 2.8e-14 (core guess) and 1.4e-14 (restart from the converged result); bound 1e-12, about 35 times the largest. The restart
+# takes fewer iterations than the default start (measured 2 and 11). Without DIIS H2 converges to the
 # same energy, class (c) as above (measured ΔE 0).
 @testitem "rhf: guesses" setup = [Fixtures, RHFRef] begin
     using QuantumEngine.SCF: CoreGuess, GWHGuess, DensityGuess, SCFOptions
@@ -257,8 +260,8 @@ end
     rc = rhf(mol, "sto-3g"; guess = CoreGuess())
     rg = rhf(mol, "sto-3g"; guess = GWHGuess())
     rd = rhf(mol, "sto-3g"; guess = DensityGuess(r0.density, r0.mo_coefficients, r0.occupations))
-    println("rhf: guesses, core ΔE = $(rc.energy - r0.energy) ($(rc.iterations) iterations), restart ΔE = $(rd.energy - r0.energy) ($(rd.iterations) iterations)")
-    @test rg.energy == r0.energy
+    println("rhf: guesses, $(r0.iterations) iterations, GWH ΔE = $(rg.energy - r0.energy) ($(rg.iterations) iterations), core ΔE = $(rc.energy - r0.energy) ($(rc.iterations) iterations), restart ΔE = $(rd.energy - r0.energy) ($(rd.iterations) iterations)")
+    @test abs(rg.energy - r0.energy) <= 1.0e-12
     @test abs(rc.energy - r0.energy) <= 1.0e-12
     @test abs(rd.energy - r0.energy) <= 1.0e-12
     @test rd.iterations < r0.iterations

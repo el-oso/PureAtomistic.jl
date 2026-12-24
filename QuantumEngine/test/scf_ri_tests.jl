@@ -202,6 +202,28 @@ end
         close(b0)
         close(b1)
     end
+    # More occupied orbitals than the builder holds: seven of occupations 2, 2, 2, 1.5, 1.5, 0.5 and 0.5, in batches of three, of two
+    # with an odd one left, and at once. K is a sum over the orbitals; the bound counts its terms, 8 eps n max|K|.
+    occ7 = [k <= 3 ? 2.0 : k <= 5 ? 1.5 : k <= 7 ? 0.5 : 0.0 for k in 1:n]
+    P7 = C * (occ7 .* C')
+    for (ref, N) in ((RestrictedReference(), 1), (UnrestrictedReference(), 2)), path in (RIJK(aux), RIK(aux))
+        occs, Ps = ntuple(_ -> occ7 ./ N, N), ntuple(_ -> P7 ./ N, N)
+        build(m) = begin
+            b = fock_builder(HartreeFock(path), ref, bs, mol, S, H; max_occupied = m, kw...)
+            F = ntuple(_ -> zeros(n, n), N)
+            e = fock!(F, b, Ps, ntuple(_ -> C, N), occs)
+            close(b)
+            (; F, e, K = copy(b.K[N]))
+        end
+        whole = build(n)
+        for m in (3, 2)
+            r = build(m)
+            bound = 8 * eps() * n * maximum(abs, whole.K)
+            @test maximum(abs, r.K - whole.K) <= bound
+            @test all(maximum(abs, a - b) <= 2 * bound for (a, b) in zip(r.F, whole.F))
+            @test r.e.exchange ≈ whole.e.exchange rtol = 1.0e-13
+        end
+    end
     # RI-J reads no orbitals: its context and buffers hold none.
     bj = fock_builder(HartreeFock(RIJ(aux)), RestrictedReference(), bs, mol, S, H; kw...)
     @test size(bj.Cs[1], 2) == 0 && bj.ctx[1].max_occupied == 0
@@ -372,10 +394,12 @@ end
         m = HartreeFock(path)
         @test_throws "scf: fock_builder needs max_occupied ≥ 0, got -1" fock_builder(m, RestrictedReference(), bs, mol, S, H; max_occupied = -1, kw...)
         b = fock_builder(m, RestrictedReference(), bs, mol, S, H; kw...)
-        # The orbitals and occupations: matching sizes, at most `max_occupied` occupied, finite, and
+        # The orbitals and occupations: matching sizes, room for occupied ones, finite, and
         # no memory shared with the builder.
         @test_throws "scf: fock! needs orbitals with 13 rows and one column per occupation, got 13 × 12 and 13" fock!((F,), b, (P,), (C[:, 1:12],), (occ,))
-        @test_throws "scf: fock! has 6 occupied orbitals, above max_occupied = 5 of the builder" fock!((F,), b, (P,), (C,), ([k <= 6 ? 2.0 : 0.0 for k in 1:n],))
+        b0 = fock_builder(m, RestrictedReference(), bs, mol, S, H; max_occupied = 0, kw...)
+        @test_throws "scf: fock! has 5 occupied orbitals, but the builder was made with max_occupied = 0" fock!((F,), b0, (P,), (C,), (occ,))
+        close(b0)
         Cn = copy(C)
         Cn[2, 3] = NaN
         @test_throws NumericalError fock!((F,), b, (P,), (Cn,), (occ,))

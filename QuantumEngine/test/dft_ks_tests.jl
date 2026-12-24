@@ -309,12 +309,12 @@ end
     # `:noalloc` in three parts. A builder may hold a device, and the wait for one runs Julia's event loop, whose callbacks may
     # allocate, so AllocCheck cannot prove a function that has the branch to it. It proves every other `!` function that these call,
     # and the scan and the counted bytes below judge the functions with the branch.
-    branch = (:fock!, :_xc!, :_fock!, :_two_electron!, :_fitted_two_electron!, :_coulomb!, :_exchange!)
+    branch = (:fock!, :_xc!, :_fock!, :_two_electron!, :_fitted_two_electron!, :_coulomb!, :_exchange!, :_fitted_exchange!)
     E = MDEngine{Float64, typeof(boys!)}
     proven = Any[
         (SCF._add_xc!, (M, X, Int)), (SCF._add_xc!, (M, Nothing, Int)), (SCF._mirror_lower!, (M,)),
         (SCF._exact_jk!, (HF, T1, T1, T1, Bool)), (SCF._exact_jk!, (HF, T2, T2, T2, Bool)),
-        (SCF._density_sum!, (HF, Val{1})), (SCF._density_sum!, (HF, Val{2})), (SCF._occupied_columns!, (M, M, V, Int)),
+        (SCF._density_sum!, (HF, Val{1})), (SCF._density_sum!, (HF, Val{2})), (SCF._occupied_columns!, (M, M, V, Int, Int)),
         (ri_coulomb!, (M, RIContext{Float64, E}, M)), (ri_exchange!, (M, RIContext{Float64, E}, typeof(view(zeros(1, 1), :, 1:1)))),
         (coulomb!, (M, JKWorkspace{Float64, E}, E, M)), (exchange!, (M, JKWorkspace{Float64, E}, E, M)),
     ]

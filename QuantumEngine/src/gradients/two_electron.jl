@@ -9,14 +9,14 @@ The buffers of the density-fitted two-electron gradient on the context `ctx`, wh
 with `deriv_order = 1`: the packed density and the fit vectors `γ` and `d`, the two-center weight
 `Γ2`, the exchange metric `V^{-1}` (`Vinvhalf²`, the pseudo-inverse of the exchange fit) and, for each
 of two spin channels, the orbital pair integrals `R` and the fitted pairs `D = R V^{-1}`
-(`nocc_max² × naux`), the scaled occupied orbitals (`nao × nocc_max`) and the weight block
+(`nocc_max² × naux`; a result of fewer orbitals `n` takes the first `n² naux` numbers), the scaled occupied orbitals (`nao × nocc_max`) and the weight block
 of the three-center derivative, which runs on `nworkers` workers (at most 24). `close` stops them and closes the context.
 
 The weight block holds the columns of a block of consecutive auxiliary shells, the widest blocks that
 fit `memory_limit_bytes` together with the other buffers (and with the packed three-center tensor of
 an in-core `ctx`). A direct `ctx` computes the three-center integrals of each block twice, in the
 fitting pass and in the derivative pass; an in-core one reads its tensor. The gradient does not
-depend on the block widths except through summation order.
+depend on the block widths except through summation order, nor on `nocc_max` while the blocks stay the same.
 
 Throws an `ArgumentError` for a `ctx` with `deriv_order = 0`, `nocc_max < 0`, and a
 `memory_limit_bytes` that cannot hold the buffers and one auxiliary shell, naming the bytes needed.
@@ -36,10 +36,8 @@ struct RIGradientWorkspace{T <: AbstractFloat, C <: RIContext{T}, W <: ThreeCent
     t::Vector{T}
     Gamma2::Matrix{T}
     Vm::Matrix{T}
-    R3::NTuple{2, Array{T, 3}}
-    R2::NTuple{2, Matrix{T}}
-    D3::NTuple{2, Array{T, 3}}
-    D2::NTuple{2, Matrix{T}}
+    R::NTuple{2, Vector{T}}
+    D::NTuple{2, Vector{T}}
     Cs::NTuple{2, Matrix{T}}
     Tmp::Matrix{T}
     M::Matrix{T}
@@ -97,16 +95,13 @@ function RIGradientWorkspace(ctx::RIContext{T}, nocc_max::Integer; nworkers::Int
     maxcols = Int(min((memory_limit_bytes - fixed) ÷ percol, naux))
     blocks, cols = _ri_blocks(aux, maxcols)
     wmax = maximum(length, cols; init = 0)
-    n2 = nocc * nocc
-    r3() = zeros(T, nocc, nocc, naux)
-    R3 = (r3(), r3())
-    D3 = (r3(), r3())
+    pairs() = zeros(T, nocc * nocc * naux)
     three = ThreeCenterGradientWorkspace(ctx; nworkers = min(Int(nworkers), _GRAD_CHUNKS))
     return RIGradientWorkspace{T, typeof(ctx), typeof(three)}(
         ctx, three, ERIWorkspace(ctx.eng, aux), nocc, blocks, cols,
         ctx.in_core ? zeros(T, 0, 0) : zeros(T, np, wmax), zeros(T, np, wmax), zeros(T, np), zeros(T, naux), zeros(T, naux),
         zeros(T, naux), zeros(T, naux, naux), nocc > 0 ? zeros(T, naux, naux) : zeros(T, 0, 0),
-        R3, map(x -> reshape(x, n2, naux), R3), D3, map(x -> reshape(x, n2, naux), D3),
+        (pairs(), pairs()), (pairs(), pairs()),
         (zeros(T, nao, nocc), zeros(T, nao, nocc)), zeros(T, nao, nocc), zeros(T, nao, nao),
     )
 end
@@ -299,6 +294,15 @@ function _unpack_pair_column!(M::Matrix{T}, B::AbstractMatrix{T}, k::Int) where 
     return M
 end
 
+# The `k`-th `m × n` matrix of the storage `v`. The buffers of the orbitals take the number of the result at hand and not the largest one
+# they have room for: the inverse fitting metric amplifies the rounding of the products, which depends on their sizes.
+_slice(v::Vector, m::Int, n::Int, k::Int = 1) = reshape(view(v, ((k - 1) * m * n + 1):(k * m * n)), m, n)
+
+# `C = α op(A) op(B) + β C` where one of them is a `_slice`. For such a type `mul!` finds out at run time that BLAS can take it, and its
+# other branch does not compile into a trimmed program.
+_product!(C::AbstractMatrix{T}, tA::Char, A::AbstractMatrix{T}, tB::Char, B::AbstractMatrix{T}, α::T = one(T), β::T = zero(T)) where {T} =
+    BLAS.gemm!(tA, tB, α, A, B, β, C)
+
 # γ = Bᵀ P_packed (J) and the orbital pair integrals `R_A = Csᵀ B_A Cs` (K) over every block.
 function _fit_pass!(ws::RIGradientWorkspace{T}, do_j::Bool, nk::NTuple{2, Int}) where {T}
     (do_j || nk[1] > 0 || nk[2] > 0) || return nothing
@@ -307,11 +311,13 @@ function _fit_pass!(ws::RIGradientWorkspace{T}, do_j::Bool, nk::NTuple{2, Int}) 
         cols = ws.cols[b]
         do_j && mul!(view(ws.gamma, cols), transpose(Bb), ws.pp)
         for σ in 1:2
-            nk[σ] > 0 || continue
+            n = nk[σ]
+            n > 0 || continue
+            Cs, Tmp = view(ws.Cs[σ], :, 1:n), view(ws.Tmp, :, 1:n)
             for (k, A) in enumerate(cols)
                 _unpack_pair_column!(ws.M, Bb, k)
-                mul!(ws.Tmp, ws.M, ws.Cs[σ])
-                mul!(view(ws.R3[σ], :, :, A), transpose(ws.Cs[σ]), ws.Tmp)
+                mul!(Tmp, ws.M, Cs)
+                _product!(_slice(ws.R[σ], n, n, A), 'T', Cs, 'N', Tmp)
             end
         end
     end
@@ -335,9 +341,14 @@ function _fit_solve!(ws::RIGradientWorkspace{T}, do_j::Bool, nk::NTuple{2, Int},
     if nk[1] > 0 || nk[2] > 0
         mul!(ws.Vm, ctx.Vinvhalf, ctx.Vinvhalf)
         for σ in 1:2
-            nk[σ] > 0 || continue
-            mul!(ws.D2[σ], ws.R2[σ], ws.Vm)
-            mul!(Γ2, transpose(ws.D2[σ]), ws.D2[σ], wK, one(T))
+            n2, naux = nk[σ]^2, length(ws.d)
+            n2 > 0 || continue
+            D = _slice(ws.D[σ], n2, naux)
+            _product!(D, 'N', _slice(ws.R[σ], n2, naux), 'N', ws.Vm)
+            BLAS.syrk!('U', 'T', wK, D, one(T), Γ2)
+        end
+        for B in axes(Γ2, 2), A in 1:(B - 1)
+            Γ2[B, A] = Γ2[A, B]
         end
     end
     return nothing
@@ -360,10 +371,12 @@ function _weight_pass!(G::AbstractMatrix{T}, ws::RIGradientWorkspace{T}, do_j::B
             end
         end
         for σ in 1:2
-            nk[σ] > 0 || continue
+            m = nk[σ]
+            m > 0 || continue
+            Cs, Tmp = view(ws.Cs[σ], :, 1:m), view(ws.Tmp, :, 1:m)
             for (k, A) in enumerate(cols)
-                mul!(ws.Tmp, ws.Cs[σ], view(ws.D3[σ], :, :, A))
-                mul!(ws.M, ws.Tmp, transpose(ws.Cs[σ]))
+                _product!(Tmp, 'N', Cs, 'N', _slice(ws.D[σ], m, m, A))
+                mul!(ws.M, Tmp, transpose(Cs))
                 p = 0
                 for μ in 1:n, ν in 1:μ
                     p += 1
