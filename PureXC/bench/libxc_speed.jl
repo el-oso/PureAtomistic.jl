@@ -97,7 +97,14 @@
 #                        reference-time cache lacks (`time_references`); the Float64 time of a cell
 #                        serves its Float32 cell, whose entry names it in `shared_with` (`shares_reference`); the records go into the cache by
 #                        `update_reference_cache.jl` and are not speed records
-#   PUREXC_SPEED_LIBXC_ROUNDS, PUREXC_SPEED_RUSTXC_ROUNDS  with PUREXC_SPEED_REFERENCES_ONLY, the rounds in which
+#   PUREXC_SPEED_SCREEN  "1", with PUREXC_SPEED_SPLIT: per functional the references (`time_references`) and then PureXC's rounds
+#                        against them, with PureXC's compilation of PUREXC_SPEED_WORKERS (default 6) functionals at a time
+#                        in as many children side by side, before any of them is timed (`time_screen`). It reads and
+#                        writes no reference-time cache; the reference record is kept as <name>.refs.json
+#   PUREXC_SPEED_CELLS   semicolon-separated cell keys ("pbe_x polarized k=1 Float64"): only these cells
+#   PUREXC_SPEED_SELFCHECKS_PASSED  a note where the self-checks have passed before, for a further part of one run: they are
+#                        left out and the record holds the note
+#   PUREXC_SPEED_LIBXC_ROUNDS, PUREXC_SPEED_RUSTXC_ROUNDS  with PUREXC_SPEED_REFERENCES_ONLY or PUREXC_SPEED_SCREEN, the rounds in which
 #                        the reference is timed, comma-separated (default: every round; "0": none)
 #   PUREXC_SPEED_STOP_AFTER  with PUREXC_SPEED_SPLIT, the seconds after which no further functional starts
 #   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
@@ -190,6 +197,10 @@ const SPLIT = get(ENV, "PUREXC_SPEED_SPLIT", "") == "1"
 # The rounds of `time_references` that time an arm; empty: every round.
 const REFERENCE_ROUNDS = Dict(arm => parse.(Int, split(get(ENV, "PUREXC_SPEED_" * uppercase(arm) * "_ROUNDS", ""), ','; keepempty = false)) for arm in REFERENCES)
 timed_in(arm, round) = isempty(REFERENCE_ROUNDS[arm]) || round in REFERENCE_ROUNDS[arm]
+const SCREEN = get(ENV, "PUREXC_SPEED_SCREEN", "") == "1"
+const WORKERS = parse(Int, get(ENV, "PUREXC_SPEED_WORKERS", "6"))
+const ONLY_CELLS = Set(String.(split(get(ENV, "PUREXC_SPEED_CELLS", ""), ';'; keepempty = false)))
+const SELFCHECKS_PASSED = get(ENV, "PUREXC_SPEED_SELFCHECKS_PASSED", "")
 const STOP_AFTER = parse(Float64, get(ENV, "PUREXC_SPEED_STOP_AFTER", "Inf"))
 const RETIME = get(ENV, "PUREXC_SPEED_RETIME", "") == "1"
 const CHECK_CELLS = (("lda_x", :restricted, 0, "Float64"), ("pbe", :polarized, 1, "Float64"), ("b3lyp", :polarized, 2, "Float64"))
@@ -440,6 +451,7 @@ function child_main(PX, LX, arm, npoints)
     L = arm_library(arm)
     pops_of = Dict{Tuple{String, Symbol}, Any}()
     inputs = Dict{Tuple{String, Symbol, String}, Any}()
+    prepared = String[]
     println("READY")
     flush(stdout)
     for line in eachline(stdin)
@@ -448,12 +460,24 @@ function child_main(PX, LX, arm, npoints)
             print_packages()
             continue
         end
+        if startswith(line, "PREP\t")
+            prepared = String.(split(line[6:end], ','))
+            filter!(kv -> first(first(kv)) in prepared, pops_of)
+            for name in prepared, spin in spins()
+                get!(() -> spent(() -> populations(PX, name, spin), "populations"), pops_of, (name, spin))
+            end
+            println("WARMED\t", line)
+            flush(stdout)
+            continue
+        end
         warm = startswith(line, "WARM\t")
         warm && (line = line[6:end])
         name, spin_s, k_s, prec = split(line, '\t')
         name, spin, k = String(name), Symbol(spin_s), parse(Int, k_s)
-        # The cells of a functional arrive together, so the inputs of the previous one are dropped.
-        all(kk -> first(kk) == name, keys(pops_of)) || (empty!(pops_of); empty!(inputs))
+        # The cells of a functional arrive together, so the inputs of the previous one are dropped, and its populations
+        # unless a PREP line names it.
+        filter!(kv -> first(first(kv)) == name, inputs)
+        filter!(kv -> first(first(kv)) == name || first(first(kv)) in prepared, pops_of)
         # The seed does not depend on the other functionals of the run (`functional_index`).
         fi = functional_index(PX, name)
         si = findfirst(==(spin), spins())
@@ -862,11 +886,15 @@ function cell_plan(cache, plan, key, tp, refs; band = BAND)
     return b ? "back to back" : "plan", [arm for arm in refs if b || key in plan[arm]]
 end
 
-# Starts the child of `arm` and waits for its READY line.
+# Starts the child of `arm` and waits for its READY line; `spawn_child` and `await_child` are the two halves.
 function start_child(arm, npoints)
-    p = withenv("OMP_NUM_THREADS" => "1") do
-        open(`$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --child $arm $npoints`, "r+")
-    end
+    p = spawn_child(arm, npoints)
+    return await_child(p, arm)
+end
+
+spawn_child(arm, npoints) = open(addenv(`$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --child $arm $npoints`, "OMP_NUM_THREADS" => "1"), "r+")
+
+function await_child(p, arm)
     try
         ready = false
         while !ready && !eof(p)
@@ -1005,6 +1033,7 @@ function cells()
     return [
         (; functional = n, spin = string(s), order = k, precision = p)
             for n in selected_functionals() for s in spins() for p in ("Float64", "Float32") for k in ORDERS
+            if isempty(ONLY_CELLS) || cell_key(n, string(s), k, p) in ONLY_CELLS
     ]
 end
 
@@ -1013,7 +1042,7 @@ target(arm) = arm == "libxc" ? LIBXC_TARGET : RUSTXC_TARGET
 # Every cell is gated: against each reference that evaluates it, its median speed-up over the kept
 # rounds must reach the reference's target. A cell that is not available against rustxc has no
 # speed-up there and is gated against Libxc only.
-function summarize(kept, cache, plan, retimed)
+function summarize(kept, cache, plan, retimed; points = nothing)
     cached(arm, key) = isnothing(cache) ? nothing : get(get(cache["cells"], arm, Dict{String, Any}()), key, nothing)
     # The speed-ups of one round each, from reference seconds `t` (one per round, or the cached
     # median repeated).
@@ -1050,7 +1079,8 @@ function summarize(kept, cache, plan, retimed)
             t = [getfield(r, Symbol(arm)).results[key][1] for r in kept]
             arm => (; available(arm, t ./ tp, t, forms)..., timed...)
         end
-        (; c..., gated = true, purexc_s = tp, purexc_samples = [r.purexc.samples[key] for r in kept], modes = [r.purexc.modes[key] for r in kept], references = Dict(refs), pass = all(last(x).pass !== false for x in refs))
+        rounds = Dict{String, Int}("purexc" => length(tp), (arm => r.status == "available" ? length(get(r, :cached_seconds, r.seconds)) : 0 for (arm, r) in refs)...)
+        (; c..., points, rounds, gated = true, purexc_s = tp, purexc_samples = [r.purexc.samples[key] for r in kept], modes = [r.purexc.modes[key] for r in kept], references = Dict(refs), pass = all(last(x).pass !== false for x in refs))
     end
 end
 
@@ -1160,6 +1190,7 @@ function driver_run(procs)
     root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
     nrounds = parse(Int, get(ENV, "PUREXC_SPEED_ROUNDS", string(length(ARMS) * cld(7, length(ARMS)))))
     REFERENCES_ONLY && !SPLIT && error("PUREXC_SPEED_REFERENCES_ONLY needs PUREXC_SPEED_SPLIT")
+    SCREEN && (!SPLIT || REFERENCES_ONLY) && error("PUREXC_SPEED_SCREEN needs PUREXC_SPEED_SPLIT and excludes PUREXC_SPEED_REFERENCES_ONLY")
     nrounds > 0 && nrounds % length(ARMS) == 0 ||
         error("PUREXC_SPEED_ROUNDS must be a multiple of the number of arms (", length(ARMS), "), got ", nrounds)
     npoints = parse(Int, get(ENV, "PUREXC_SPEED_POINTS", "1000000"))
@@ -1171,13 +1202,13 @@ function driver_run(procs)
     deps = Dict(v.name => string(v.version) for (_, v) in Pkg.dependencies() if !isnothing(v.version))
     libxc = libxc_identity(deps)
     println("Libxc arm: ", isempty(LIBXC_LIB) ? "Libxc.jl with Libxc_jll" : LIBXC_LIB, ", version ", libxc.version, ", build ", libxc.build)
-    cache = RETIME ? nothing : load_reference_cache(npoints, libxc)
+    cache = RETIME || SCREEN ? nothing : load_reference_cache(npoints, libxc)
     RETIME && println("reference-time cache ignored: every cell of every arm is timed")
     isnothing(cache) || println("reference-time cache: ", length(cache["cells"]["libxc"]), " Libxc and ", length(cache["cells"]["rustxc"]), " rustxc cells")
-    run_selfchecks()
+    isempty(SELFCHECKS_PASSED) ? run_selfchecks() : println("self-checks left out: ", SELFCHECKS_PASSED)
     @printf("self-checks done after %.1f s\n", time() - t0)
     setup = (; nrounds, npoints, head, deps, libxc, cache)
-    SPLIT ? time_split(out, t0, procs, warmed, setup) : time_rounds(out, procs, warmed, setup)
+    SCREEN ? time_screen(out, t0, procs, warmed, setup) : SPLIT ? time_split(out, t0, procs, warmed, setup) : time_rounds(out, procs, warmed, setup)
     return
 end
 
@@ -1205,6 +1236,73 @@ function time_split(out, t0, procs, warmed, setup)
         mv(part, joinpath(out, name * ".json"))
         @printf("functional %s took %.1f s\n", name, time() - t)
         flush(stdout)
+    end
+    println("nothing left")
+    return
+end
+
+# With PUREXC_SPEED_SCREEN: the functionals in batches of WORKERS. PureXC's child of each functional of a batch compiles and
+# runs its cells once, side by side with the others and with the references' populations; when all have answered, the
+# functionals are timed one after the other, with the machine to themselves: the references first (`time_references`),
+# then PureXC's rounds, whose speed-ups are against those times. Files and errors as in `time_split`.
+function time_screen(out, t0, procs, warmed, setup)
+    mkpath(out)
+    recorded(name) = isfile(joinpath(out, name * ".json")) || isfile(joinpath(out, name * ".failed"))
+    left = filter(!recorded, run_functionals())
+    worker(j) = "purexc $j"
+    done = 0
+    for batch in Iterators.partition(left, WORKERS)
+        if time() - t0 > STOP_AFTER
+            println("stopped after ", round(Int, time() - t0), " s; ", length(left) - done, " functionals left")
+            return
+        end
+        t = time()
+        started = [worker(j) => "purexc" for j in eachindex(batch)]
+        append!(started, arm => arm for arm in REFERENCES)
+        filter!(s -> !haskey(procs, first(s)), started)
+        for (key, arm) in started
+            procs[key] = spawn_child(arm, setup.npoints)
+        end
+        foreach(((key, arm),) -> await_child(procs[key], arm), started)
+        asked = map(enumerate(batch)) do (j, name)
+            CURRENT[] = name
+            keys = [cell_key(c.functional, c.spin, c.order, c.precision) for c in cells()]
+            for c in cells()
+                println(procs[worker(j)], "WARM\t", join((c.functional, c.spin, c.order, c.precision), '\t'))
+            end
+            flush(procs[worker(j)])
+            keys
+        end
+        for arm in REFERENCES
+            println(procs[arm], "PREP\t", join(batch, ','))
+            flush(procs[arm])
+        end
+        for (j, keys) in enumerate(asked)
+            res = no_results()
+            foreach(_ -> read_child!(res, procs[worker(j)], "purexc", true), keys)
+            union!(warmed["purexc"], keys)
+        end
+        foreach(arm -> read_child!(no_results(), procs[arm], arm, true), REFERENCES)
+        @printf("prepared %s in %.1f s\n", join(batch, ", "), time() - t)
+        for (j, name) in enumerate(batch)
+            CURRENT[] = name
+            t = time()
+            procs["purexc"] = procs[worker(j)]
+            part, refs = joinpath(out, name * ".part"), joinpath(out, name * ".refs.part")
+            try
+                time_references(refs, procs, setup)
+                cache, _ = merged_cache(nothing, JSON.parsefile(refs))
+                time_rounds(part, procs, warmed, merge(setup, (; cache)))
+            catch err
+                open(io -> showerror(io, err, catch_backtrace()), joinpath(out, name * ".failed"), "w")
+                rethrow()
+            end
+            mv(refs, joinpath(out, name * ".refs.json"))
+            mv(part, joinpath(out, name * ".json"))
+            done += 1
+            @printf("functional %s took %.1f s\n", name, time() - t)
+            flush(stdout)
+        end
     end
     println("nothing left")
     return
@@ -1304,7 +1402,7 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
             rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
-            self_checks = "passed before the rounds: " * (isempty(LIBXC_LIB) ? "" : "the configured Libxc's outputs at the same points within $SELFCHECK_RTOL of Libxc.jl's; ") * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; the meta-GGA self-check points have τ ≥ τ^W and the Libxc arm leaves the Laplacian outputs of mgga_x_tpss and mgga_c_tpss at 0; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
+            self_checks = (isempty(SELFCHECKS_PASSED) ? "passed before the rounds: " : "left out in this part (" * SELFCHECKS_PASSED * "); they are: ") * (isempty(LIBXC_LIB) ? "" : "the configured Libxc's outputs at the same points within $SELFCHECK_RTOL of Libxc.jl's; ") * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; the meta-GGA self-check points have τ ≥ τ^W and the Libxc arm leaves the Laplacian outputs of mgga_x_tpss and mgga_c_tpss at 0; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
@@ -1325,7 +1423,7 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
             ],
             discarded_rounds = discarded,
             reference_cache = (; used = !isnothing(cache), retime_override = RETIME, retimed_arms = sort!(collect(retimed)), check_cells = [cell_key(c...) for c in CHECK_CELLS]),
-            cells = isempty(kept) ? [] : summarize(kept, cache, plan, retimed),
+            cells = isempty(kept) ? [] : summarize(kept, cache, plan, retimed; points = npoints),
         )
         open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
         return doc

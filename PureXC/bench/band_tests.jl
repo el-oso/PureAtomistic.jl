@@ -87,6 +87,12 @@ include(joinpath(@__DIR__, "libxc_speed.jl"))
     @test other.references["libxc"].speedups ≈ [2.1875 / 0.5, 2.1875 / 0.5]
     @test cellsum[chk].references["libxc"].reused == false
     @test cellsum[chk].references["libxc"].speedups ≈ [1.5 / 0.5, 1.5 / 0.5]
+
+    # Each cell says its points and how many rounds of each arm its times come from: one round of a reference in the cache is one.
+    cache["cells"]["rustxc"][keys12[end]] = merge(entry(100.0), Dict{String, Any}("seconds" => [100.0], "forms" => ["native"]))
+    other = last(summarize(rounds, cache, plan, Set{String}(); points = 1000))
+    @test other.points == 1000 && other.rounds == Dict("purexc" => 2, "libxc" => 2, "rustxc" => 1)
+    @test other.references["rustxc"].speedups ≈ [100.0 / 0.5, 100.0 / 0.5]
 end
 
 @testset "a reference's Float64 time serves the Float32 cell" begin

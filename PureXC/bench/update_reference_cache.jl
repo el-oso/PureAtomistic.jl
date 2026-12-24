@@ -65,12 +65,19 @@ function update_reference_cache(recpath)
     get(rec, "complete", false) === true && length(rec["rounds"]) == rec["rounds_requested"] && get(rec, "bench_exit_status", 0) == 0 ||
         error(basename(recpath), " is not a complete record of every requested round with bench exit status 0; only such a record updates the cache")
     path = reference_cache_path(rec["hardware"])
+    cache, written = merged_cache(isfile(path) ? JSON.parsefile(path) : nothing, rec; path, recpath)
+    open(io -> (JSON.json(io, ordered(cache); pretty = true); println(io)), path, "w")
+    println(basename(path), ": wrote ", written["libxc"], " Libxc and ", written["rustxc"], " rustxc cells from ", basename(recpath))
+    return path
+end
+
+# The cache `old` (or nothing) with the reference cells of the record `rec`, and the number of cells written per arm.
+function merged_cache(old, rec; path = "the cache", recpath = "the run")
     override = get(get(rec, "reference_cache", Dict()), "retime_override", false) === true
     cur = (;
         points = rec["points"], seed = rec["seed"], population = rec["population"],
         libxc = (rec["libxc_version"], rec["libxc_build"]), rustxc = rec["rustxc_commit"],
     )
-    old = isfile(path) ? JSON.parsefile(path) : nothing
     # A re-timed record may replace a cache whose pinned values it differs from; any other must match.
     override && !isnothing(old) && !isnothing(cache_mismatch(old, path; cur...)) && (old = nothing)
     cache = Dict{String, Any}()
@@ -101,9 +108,7 @@ function update_reference_cache(recpath)
         isnothing(get(ref, "shared_with", nothing)) || (cache["cells"][arm][key]["shared_with"] = ref["shared_with"])
         written[arm] += 1
     end
-    open(io -> (JSON.json(io, ordered(cache); pretty = true); println(io)), path, "w")
-    println(basename(path), ": wrote ", written["libxc"], " Libxc and ", written["rustxc"], " rustxc cells from ", basename(recpath))
-    return path
+    return cache, written
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
