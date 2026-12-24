@@ -1383,7 +1383,8 @@ end
     return isodd(P) ? (w * w) * v : w * w
 end
 @inline function _math_rational_power(v, ::Val{P}, q::Val) where {P}
-    w = _math_product(_math_root_part(v, q), Val(abs(P)))
+    # Not `abs`: for the CPU backend of KernelAbstractions it is a builtin call, which inference does not evaluate in a type.
+    w = _math_product(_math_root_part(v, q), Val(P < 0 ? -P : P))
     return P < 0 ? inv(w) : w
 end
 # x^P, P > 3: `^` of a number is the out-of-line call, that of a series is a power series.
