@@ -74,6 +74,28 @@ function _write_band(file::AbstractString, mol::Molecule, res::NEBResult)
     return nothing
 end
 
+# The end of the log of a band: the energies of the images, counted from 0 as in the oracle, the barrier above the first one and the results of the highest image. Every
+# interior image has its own evaluator, whose last call is that image of the final band. Those of the first and last images run on the evaluators of their neighbors.
+function _log_band_end(logger::Logger, evaluators::Vector, res::NEBResult, mol::Molecule, inp::Input.InputFile, band::String, nworkers::Int)
+    log_section(logger, "Final NEB Energy Profile")
+    for (k, E) in enumerate(res.energies)
+        log_print(logger, Normal, "  Image " * fmt_int(k - 1, 2) * ": E = " * fmt_fixed(E, 14, 6) * " Hartree")
+    end
+    top = res.climbing
+    E = res.energies[top]
+    barrier = E - res.energies[1]
+    log_box(logger, "Barrier: " * fmt_fixed(barrier, 10, 6) * " Ha (" * fmt_fixed(barrier * HARTREE_TO_EV, 8, 4) * " eV)")
+    log_heading(logger, "Saddle Point Analysis (Image " * fmt_int(top - 1, 0) * ")")
+    at = _with_positions(mol, res.images[top])
+    if 1 < top < length(res.images)
+        Gradients.log_final_point(logger, evaluators[top - 1], E, at, inp, [band], nworkers)
+    else
+        log_print(logger, Normal, "The highest image is an end point of the band: its orbital energies, charges and dipole moment are not printed, since they would need a further SCF run.")
+        log_final_results(logger, E, at.atoms, [band], nworkers)
+    end
+    return nothing
+end
+
 """
     optimize_from_input(path; output = nothing, optimizer = RICOptimizer{Float64}(),
                         options = OptimizationOptions{Float64}(), echo = false, nworkers = 1,
@@ -87,9 +109,10 @@ for, whose SCF starts from the density of the previous step. The inputs the grad
 differentiate throw `NotImplemented` before any SCF, as for [`gradient_from_input`](@ref
 QuantumEngine.Gradients.gradient_from_input).
 
-The log, one [`write_opt_line`](@ref) per step, goes to the file named by the input's `output` setting or
+The log, the summary of the input and one [`write_opt_line`](@ref) per step, goes to the file named by the input's `output` setting or
 `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with the extension
-`.xyz`; the oracle writes the same log and no trajectory. The final energy, the final coordinates and the name of the trajectory end the log. A run
+`.xyz`; the oracle writes no trajectory. The final energy, the tables of the final results ([`write_results`](@ref QuantumEngine.SCF.write_results)) from the last step and the
+name of the trajectory end the log. A run
 whose log or trajectory would overwrite the input file throws an `ArgumentError` before it starts.
 
 An input that is parsed already is given before its path, `optimize_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
@@ -110,13 +133,16 @@ function optimize_from_input(
     check_outputs(path, (logfile, trajectory))
     mem = Int(memory_limit_bytes)
     return with_run_log(logfile; echo) do log
-        res = open(trajectory, "w") do traj
-            run(make) = optimize(make(), mol; optimizer, constraints, options, log, trajectory = traj, memory_limit_bytes = mem)
-            Gradients._has_mp2(inp) && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
-            return _with_input_evaluator(run, inp, Int(nworkers), mem, 0.0)
+        logger = Input.run_logger(log, inp, mol, Input.Optimization)
+        function run(make)
+            ev = make()
+            res = open(traj -> optimize(ev, mol; optimizer, constraints, options, log, trajectory = traj, memory_limit_bytes = mem), trajectory, "w")
+            # The last evaluation of `optimize` is that of its last point.
+            Gradients.log_final_point(logger, ev, res.energy, _with_positions(mol, res.geometry), inp, [trajectory], Int(nworkers))
+            return res
         end
-        log_final_results(Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity)), res.energy, _moved_atoms(mol, res.geometry), [trajectory], Int(nworkers))
-        return res
+        Gradients._has_mp2(inp) && return _with_mp2_evaluator(run, inp, Int(nworkers), mem)
+        return _with_input_evaluator(run, inp, Int(nworkers), mem, 0.0)
     end
 end
 
@@ -130,7 +156,8 @@ the method, basis set and SCF settings of the input. Each interior image has its
 starts from the density of its image's previous step; an open-shell band turns the SCF's Newton-CG switch on
 (`newton_below = 1e-2`). Throws an `ArgumentError` when the input has no `product_geometry` block.
 
-The log, one line per step ([`neb`](@ref)) and then the energy of the highest image, goes to the file named by the input's `output` setting or `output`
+The log, the summary of the input, one line per step ([`neb`](@ref)), the energies of the images, the barrier and then the energy and the tables of the
+final results ([`write_results`](@ref QuantumEngine.SCF.write_results)) of the highest image, goes to the file named by the input's `output` setting or `output`
 (`<input>.log` by default), and the final band to the same name with the extension `.neb.xyz`, one frame per image
 with the comment `NEB Image E=<energy>`, as the oracle writes it. A log or a band file that would overwrite the input
 file throws an `ArgumentError` before the run.
@@ -156,11 +183,11 @@ function neb_from_input(
     return _with_input_evaluator(inp, Int(nworkers), mem, newton) do make
         evaluators = [make() for _ in 1:(nimages - 2)]
         with_run_log(logfile; echo) do log
-            logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+            logger = Input.run_logger(log, inp, reactant, Input.NEB)
             log_heading(logger, "Nudged Elastic Band (NEB)")
             res = neb(evaluators, reactant, product; nimages, k = inp.neb_k, climbing = inp.climbing_image, memory_limit_bytes = mem, logger)
             _write_band(band, reactant, res)
-            log_final_results(logger, res.energies[res.climbing], [band], Int(nworkers))
+            _log_band_end(logger, evaluators, res, reactant, inp, band, Int(nworkers))
             return res
         end
     end

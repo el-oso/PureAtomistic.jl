@@ -25,6 +25,7 @@ using ..Errors: @msg, InputError, InputWarning, JSONSyntaxError
 using ..Units: ANGSTROM_TO_BOHR, ascii_lowercase
 using ..System: Atom, PointCharge, Molecule, nalpha, nelectrons, element_number
 using ..IO: input_line, is_decimal_int, reject_or_warn, parse_coordinate, read_xyz, read_pdb, read_cif, is_path_separator
+using ..IO: Logger, Normal, verbosity_from_input, fmt_exp, fmt_int, fmt_str, log_heading, log_print, log_section, print_atom_table
 using ..IO: JSONValue, JSONNull, JSONBool, JSONInt, JSONBigInt, JSONFloat, JSONString, JSONArray, parse_json_value
 
 include("solvents.jl")
@@ -36,6 +37,7 @@ include("structured.jl")
 include("json.jl")
 include("dict.jl")
 include("dispatch.jl")
+include("summary.jl")
 
 export RunMode, SinglePoint, Optimization, TransitionState, NEB, Frequency, TDDFT, Spectroscopy,
     OptFreq, BSSE, NBO, Bands, DOS, NMR, QTAIM, IRC, MolecularDynamics
@@ -63,7 +65,7 @@ export accepted_run_modes, accepted_methods, accepted_solvation_models, accepted
     accepted_compute_modes, accepted_diis_methods, accepted_populations, accepted_surfaces, accepted_switchings, accepted_hubbard_projections
 export Solvent, SolventRow, solvent_index, shipped_solvents, solvent_table, parse_solvents, check_solvents
 export parse_inp, molecule, accepted_keywords
-public modified, overridden
+public modified, overridden, log_summary, run_logger
 export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, MapNode, Node
 export parse_structured, json_node, parse_json, node, parse_dict
 export input_format, parse_input

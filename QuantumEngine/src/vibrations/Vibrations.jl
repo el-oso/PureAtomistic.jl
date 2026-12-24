@@ -27,14 +27,14 @@ using ..SCF: AbstractMethod, WithSolvation, HartreeFock, _exact_path, _exact_sha
     resume_scf, ResponseWorkspace, response_rhs!, solve_response!, perturbed_density!, energy_weighted_derivative!
 using ..SCF: SCF, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, HFBuilder, KSBuilder, SolvationBuilder, XCTerm, XCSumTerm, XCSecondSum, exact_exchange
 using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
-using ..Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
+using ..Gradients: Gradients, Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _first_guess, _method_for, _runs_unrestricted, _with_dispersion, _with_workers
 using ..Dispersion: D3Workspace, check_elements, dispersion_hessian!
 using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives, _add_surface_hessian!
 using ..Solvation: solvation_hessian!, solvation_fock_derivative!
-using ..Geometry: Geometry, Constraint, IRCResult, NEB_NEWTON_BELOW, OptimizationOptions, _moved_atoms, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_xyz
+using ..Geometry: Geometry, Constraint, IRCResult, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_table, write_irc_xyz
 using ..Input: Input
-using ..IO: Logger, check_outputs, fmt_fixed, fmt_int, fmt_str, log_final_results, log_heading, log_path, output_base, verbosity_from_input, with_run_log
+using ..IO: Logger, check_outputs, fmt_fixed, fmt_int, fmt_str, log_final_results, log_heading, log_path, log_print, Normal, output_base, verbosity_from_input, with_run_log
 using ..Errors: OptimizationFailed
 using ..SCF: SCF, SCFOptions, run_workers
 

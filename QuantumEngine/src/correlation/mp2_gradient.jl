@@ -149,6 +149,7 @@ _pt2_scales(m::KohnShamWord) = _word_fractions(m.word)
 _pt2_scales(m::WithSolvation) = m.options.model === :none ? _pt2_scales(m.method) : throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
 
 Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux_basis)
+Gradients._scf_evaluator(mev::MP2Evaluator) = mev.ev
 
 function (mev::MP2Evaluator{T})(mol::Molecule) where {T}
     ev = mev.ev

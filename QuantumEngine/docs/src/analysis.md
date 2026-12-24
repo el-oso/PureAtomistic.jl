@@ -23,7 +23,7 @@ r = analysis_from_input("water.inp")   # writes water.log, water.ext, water.int,
 | `(:qtaim,)`, the default | the two above, the summary `.sum`, and `.sumviz`, a JSON file for viewers | `aimqb` |
 | `()` | none | `run sp` |
 
-For every `what` the log ends with the tables of the final results ([`write_results`](@ref QuantumEngine.Analysis.write_results)): the coordinates, the orbital energies, the atomic
+For every `what` the log begins with the summary of the input and ends with the tables of the final results ([`write_results`](@ref QuantumEngine.SCF.write_results)): the coordinates, the orbital energies, the atomic
 charges that `population` names, the spin populations and the dipole moment, then the number of worker threads and the names of the files written. For a method with a
 correlation energy one line says that the tables, the Molden file and the checkpoint hold the orbitals of the reference. Settings of the input add files:
 

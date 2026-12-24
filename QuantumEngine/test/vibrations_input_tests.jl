@@ -116,7 +116,7 @@ end
         @test QuantumEngine.Vibrations._frequency_options(QuantumEngine.SCF.SCFOptions(), nothing).energy_tol == 1.0e-10
         @test all(isapprox.(r.analysis.masses, QuantumEngine.Vibrations.masses(QuantumEngine.Input.molecule(QuantumEngine.Input.parse_input(path).input); average = true); rtol = 8eps()))
         written = frequencies(log)
-        @test length(written) == 1 && abs(written[1] - ref[1]) <= tol
+        @test length(written) == 1 && abs(written[1] - ref[1]) <= tol && occursin("\nRun Mode:     Frequency\n", log)
         @test count("│ T/R ", log) == 5 && count("│ Vib ", log) == 1
         # The conditions of the thermochemistry section are the captured ones, the values its report.
         lines = split(log, '\n')
@@ -224,13 +224,13 @@ end
         write(path, stretched)
         r2 = freq_from_input(path; output = joinpath(dir, "opt.log"))
         opt = read(joinpath(dir, "opt.log"), String)
-        @test startswith(opt, "[OPT] Step   1:") && occursin("VIBRATIONAL FREQUENCIES", opt) && occursin("THERMOCHEMICAL ANALYSIS", opt)
+        @test occursin("\nRun Mode:     OptFreq\n", opt) && count("CALCULATION SUMMARY", opt) == 1 && occursin("\n[OPT] Step   1:", opt) && occursin("VIBRATIONAL FREQUENCIES", opt) && occursin("THERMOCHEMICAL ANALYSIS", opt)
         # Measured 0.024 cm⁻¹.
         @test abs(r2.analysis.frequencies_cm[1] - ref[1]) <= 0.05
         # An optimization that runs out of steps stops the run after its log.
-        write(path, replace(case_input(case), "run_mode freq" => "run_mode optfreq", "max_iterations 100" => "max_iterations 4", "-0.67300538" => "-0.9", "0.67300538" => "0.9"))
+        write(path, replace(case_input(case), "run_mode freq" => "run_mode optfreq", "max_iterations 100" => "max_iterations 3", "-0.67300538" => "-0.9", "0.67300538" => "0.9"))
         @test_throws "geometry: the optimization of optfreq did not converge in" freq_from_input(path)
         log = read(joinpath(dir, "h2.log"), String)
-        @test startswith(log, "[OPT] Step   1:") && !occursin("VIBRATIONAL", log)
+        @test occursin("\n[OPT] Step   1:", log) && !occursin("VIBRATIONAL", log)
     end
 end

@@ -17,27 +17,27 @@ frontier orbitals per atom, `condensed_fukui`, and their difference on a grid, `
 `write_dual_files`; and the aromaticity of rings, `homa`. `analyze_density` runs the critical points, the
 partition into atoms and its integrals in one call, whose `DensityAnalysis` `write_reports` writes to the files of the oracle
 (`write_ext`, `write_int`, `write_sum`, `write_sumviz`) and `report` prints; `analysis_from_input` does so for an input file
-and writes its single point: the orbitals as a Molden file, `molden_data`, and the tables of the final results, `write_results`.
+and writes its single point: the orbitals as a Molden file, `molden_data`, and the tables of the final results (`SCF.write_results`).
 """
 module Analysis
 
 using StaticArrays: SMatrix, SVector, setindex
 using StrictMode: @strict_policy
 import ..Integrals: chunk!
-using ..Integrals: ChunkWorkers, dipole, overlap, run_chunks!
+using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, InputError, NotImplemented, NumericalError
-using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, AU_TO_DEBYE, BOHR_TO_ANGSTROM, HARTREE_TO_EV, HARTREE_TO_KCAL
+using ..Units: element, nelements, covalent_radius, ANGSTROM_TO_BOHR, AU_TO_DEBYE, BOHR_TO_ANGSTROM, HARTREE_TO_KCAL
 using LinearAlgebra: Symmetric, dot, eigen, eigvals, mul!, norm
 using Printf: Printf
 using ..System: Atom, Molecule, nelectrons
-using ..IO: Logger, Normal, MoldenData, MoldenOrbitals, MoldenShell, log_heading, log_print, log_run_end, log_section, log_warning, print_atom_table, print_total_energy, verbosity_from_input, log_path, output_base, check_outputs, is_path_separator, with_run_log, write_molden
+using ..IO: Logger, Normal, MoldenData, MoldenOrbitals, MoldenShell, log_heading, log_print, log_run_end, log_warning, print_total_energy, verbosity_from_input, log_path, output_base, check_outputs, is_path_separator, with_run_log, write_molden
 using ..IO: fmt_exp, fmt_fixed, fmt_int, fmt_str, input_line, is_decimal_int, parse_coordinate
 using ..IO: JSONValue, JSONNull, JSONBool, JSONInt, JSONFloat, JSONString, JSONArray, JSONObject, write_json
 import ..Input
 using ..Basis: BasisSet, ao_range, build_basis
 using ..DFT: AOBatch, AtomicGridSpec, MolecularGrid, build_grid, evaluate_aos!, density_fields!, grid_level_spec, shell_extents, _shell_list!
 import ..SCF
-using ..SCF: EigenWorkspace, SCFResult, atomic_densities, lowdin_orthogonalizer!, scf_from_input, write_checkpoint, _atom_basis, _dispersion_energy, _input_dispersion
+using ..SCF: EigenWorkspace, SCFResult, atomic_densities, lowdin_orthogonalizer!, scf_from_input, write_checkpoint, write_results, _atom_basis, _dispersion_energy, _input_dispersion
 
 include("grid.jl")
 include("density.jl")
@@ -65,7 +65,7 @@ export nci, NCIClass, NCIResult, promolecular_density, write_nci_files
 export FreeAtoms, hirshfeld_weights!, hirshfeld_charges
 export igmh, IGMHResult, write_igmh_files
 export DensityAnalysis, analyze_density, write_ext, write_int, write_sum, write_sumviz, write_reports, report
-export analysis_from_input, molden_data, write_results
+export analysis_from_input, molden_data
 # The checks of a single point, which the command line also makes before a run that ends with one.
 public _checked_input
 

@@ -39,7 +39,7 @@ function bsse_from_input(
     logfile = _log_file(path, inp, output)
     check_outputs(path, (logfile,))
     return with_run_log(logfile; echo) do io
-        logger = Logger(devnull, io; verbosity = verbosity_from_input(inp.verbosity))
+        logger = Input.run_logger(io, inp, Input.molecule(inp), Input.BSSE)
         res = counterpoise(inp, fragments; logger, nworkers, memory_limit_bytes)
         log_print(logger, Normal, "\nBSSE Summary:")
         _energy_line(logger, "  Dimer Energy (E_AB):      ", res.complex, "Hartree")
@@ -159,7 +159,7 @@ function oniom_from_input(
     s = _oniom_setup(inp, path, output, nworkers, Input.SinglePoint, "oniom_from_input", "oniom_optimize_from_input runs Optimization")
     check_outputs(path, (s.logfile,))
     return with_run_log(s.logfile; echo) do io
-        logger = Logger(devnull, io; verbosity = verbosity_from_input(inp.verbosity))
+        logger = Input.run_logger(io, inp, s.mol, Input.SinglePoint)
         _log_partition(logger, s.spec, s.p, s.notes)
         res = _oniom_point(s.high, s.real, s.low, logger, Int(nworkers), Int(memory_limit_bytes))
         log_run_end(logger, String[], Int(nworkers))
@@ -192,7 +192,7 @@ function oniom_optimize_from_input(
     ev = _Recorded(ONIOMEvaluator(_layer_evaluator(s.high, nw, mem), _layer_evaluator(s.low, nw, mem), _layer_evaluator(s.real, nw, mem), s.p))
     constraints = Constraint{Float64}[Constraint(c, s.mol) for c in inp.constraints]
     return with_run_log(s.logfile; echo) do io
-        logger = Logger(devnull, io; verbosity = verbosity_from_input(inp.verbosity))
+        logger = Input.run_logger(io, inp, s.mol, Input.Optimization)
         _log_partition(logger, s.spec, s.p, s.notes)
         final = open(trajectory, "w") do traj
             res = optimize(ev, s.mol; optimizer, constraints, options, log = io, trajectory = traj, memory_limit_bytes = mem)

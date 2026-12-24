@@ -439,10 +439,14 @@ checkpoint; the other jobs throw an `ArgumentError` for `load_checkpoint`. `opti
 (`RICOptimizer` by default, the oracle's `CartesianBFGS` with `OptimizationOptions(; require_all = false)` for its
 criteria).
 
+The logs of the runs of an input begin with the oracle's summary of the input and its table of the start geometry ([`log_summary`](@ref QuantumEngine.Input.log_summary)).
 The oracle names its files from the log: `<name>.log` holds the `[OPT] Step` lines (`optimize_from_input` writes the same lines to
 the input's `output` or `<input>.log`) and the band is `<name>.neb.xyz`, one frame per image with the comment
 `NEB Image E=<energy>`. The log of `neb_from_input` holds one line per step, `NEB step`, with the highest energy of the band and the largest force
-component. The logs of these runs end, at verbosity 1 and above, with the total energy (of the highest image, of the transition state), the number of worker threads and the names of the other files. The oracle's optimization writes no trajectory; `optimize_from_input` writes its frames to
+component, then the energies of the images and the barrier. The logs of these runs end, at verbosity 1 and above, with the total energy (of the highest image, of the transition state), the number of worker threads and the names of the other files.
+After `opt`, `ts` and `neb` the tables of a single point stand below the energy: the coordinates, the orbital energies, the charges, the spin populations and the dipole moment
+([`write_results`](@ref QuantumEngine.SCF.write_results)). They come from the self-consistent field of the last evaluation at that geometry, which the evaluator keeps; no further one runs. When an end point of a band is its highest image, only its coordinates
+are printed: its evaluator has gone on to the next image. The oracle's optimization writes no trajectory; `optimize_from_input` writes its frames to
 `<name>.xyz` as `write_trajectory_frame` does.
 
 [`ts_from_input`](@ref QuantumEngine.Vibrations.ts_from_input) and
@@ -451,7 +455,7 @@ component. The logs of these runs end, at verbosity 1 and above, with the total 
 method throws `NotImplemented` before any SCF unless `hessian = :model` is asked for. `ts_from_input` takes the input's
 `max_iterations` as the number of steps, as the oracle does, and writes the log and the frames `optimize_from_input` writes.
 `irc_from_input` takes `irc_step_size`, `irc_max_points` and `irc_direction` and writes the oracle's `<name>_irc_path.xyz` and
-`<name>_irc_profile.csv`, and a log with one line per point: the branch, the coordinate `s` and the energy; it refuses an input with constraints. Both turn the SCF's Newton-CG switch on for an open-shell molecule,
+`<name>_irc_profile.csv`, and a log with the settings of the path, one line per point (the branch, the coordinate `s` and the energy) and the table of the profile; it refuses an input with constraints. Both turn the SCF's Newton-CG switch on for an open-shell molecule,
 as the band does.
 
 The oracle captures `h2_opt` and `water_pbe_631g_opt_1e10` are optimizations by Cartesian BFGS at the oracle's criteria, and

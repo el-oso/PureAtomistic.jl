@@ -3,10 +3,13 @@
 
 @testmodule GeometryInput begin
     using QuantumEngine
+    using QuantumEngine: Geometry, Gradients
+    using QuantumEngine.Input: molecule, parse_input
+    using QuantumEngine.IO: Logger
     using QuantumEngine.Units: BOHR_TO_ANGSTROM
     using TOML
 
-    export write_case, band_file, captured_band, printed_digits
+    export write_case, band_file, captured_band, printed_digits, table_difference, tables, tables_at, open_shell_differences
 
     const ORACLE = joinpath(pkgdir(QuantumEngine), "test", "oracle")
 
@@ -31,6 +34,42 @@
     end
 
     captured_band() = band_file(joinpath(ORACLE, "captured", "h3_neb_sto3g.neb.xyz"))
+
+    # The lines with every number replaced by `#`, the spaces before it included.
+    shape(line) = replace(line, r" *-?\d+\.\d+" => "#")
+    numbers(lines) = [parse(Float64, m.match) for line in lines for m in eachmatch(r"-?\d+\.\d+", line)]
+
+    "The largest difference between the numbers of `ours` and `theirs`, two tables whose lines agree in everything else; `Inf` when they do not."
+    table_difference(ours, theirs) = shape.(ours) == shape.(theirs) ? maximum(abs, numbers(ours) - numbers(theirs)) : Inf
+
+    "The lines of `log` from the last `Final Coordinates` to the dipole moment, without the table of Blöchl's charges, which only the oracle prints."
+    function tables(log)
+        lines = split(log, '\n')
+        first, last = findlast(==("Final Coordinates (Bohr/Angstrom)"), lines), findlast(startswith("  Total:  "), lines)
+        out = lines[first:last]
+        bloechl = findfirst(==("BLOECHL LOCALIZED CHARGES"), out)
+        return isnothing(bloechl) ? out : [out[1:(bloechl - 1)]; out[findfirst(==("DIPOLE MOMENT"), out):end]]
+    end
+
+    "The energy (Ha) and the `tables` of one self-consistent field of the input `path` with its atoms at `X`, `3 × natom` in bohr."
+    function tables_at(path, X)
+        inp = parse_input(path).input
+        mol = Geometry._with_positions(molecule(inp), X)
+        ev = Geometry._with_input_evaluator(make -> make(), inp, 1, 512_000_000, inp.multiplicity > 1 ? Geometry.NEB_NEWTON_BELOW : 0.0)
+        E, _ = ev(mol)
+        return E, tables(sprint(log -> Gradients.log_final_point(Logger(devnull, log), ev, E, mol, inp, String[], 1)))
+    end
+
+    # The numbers in the columns `columns` of the table under the heading `title`.
+    function columns(lines, title, columns)
+        rows = lines[(findnext(startswith("  ─"), lines, findfirst(==(title), lines)) + 1):end]
+        return [parse(Float64, split(row)[c]) for row in rows[1:(findfirst(isempty, rows) - 1)] for c in columns]
+    end
+
+    "The largest differences between the orbital energies (Ha), the charges and the spin populations of two `tables` of an open shell. The oracle's one table of orbitals is compared with that of α."
+    open_shell_differences(ours, theirs) = map((("ORBITAL ENERGIES", 2:2), ("POPULATION ANALYSIS (Atomic Charges)", 3:4), ("ATOMIC SPIN POPULATION (UHF Mulliken)", 3:3))) do (title, c)
+        maximum(abs, columns(ours, title, c) - columns(theirs, title, c))
+    end
 
     "The `|grad|` of each `[OPT]` line of `log` as the printed text, `1.411e-1`."
     printed_digits(log) = [m.captures[1] for m in eachmatch(r"\|grad\| = (\S+)", log)]
@@ -130,6 +169,12 @@ end
         final(text) = (l = split(text, '\n'); i = findlast(startswith("  Total Energy:"), l); l[(i + 1):(i + 7)])
         @test final(log) == final(read(OracleHarness.captured("h2_opt.log"), String))
         @test all(abs.(OracleHarness.final_geometry(log) .- vec(res.geometry) .* QuantumEngine.Units.BOHR_TO_ANGSTROM) .<= 5.01e-9)
+        # The tables are those of the result geometry, and at the oracle's final geometry they are the oracle's.
+        oracle = read(OracleHarness.captured("h2_opt.log"), String)
+        captured = reshape(OracleHarness.final_geometry(oracle), 3, :) ./ QuantumEngine.Units.BOHR_TO_ANGSTROM
+        # One unit of the last digit of an energy in eV.
+        @test table_difference(tables(log), last(tables_at(path, res.geometry))) < 1.5e-4
+        @test table_difference(last(tables_at(path, captured)), tables(oracle)) < 1.5e-4
         # The trajectory has one frame per step, the last at the result geometry.
         lines = readlines(joinpath(dir, "h2_opt.xyz"))
         @test length(lines) == 4 * res.steps
@@ -211,7 +256,9 @@ end
 end
 
 @testitem "neb from input" setup = [GeometryInput, OracleHarness] begin
-    using QuantumEngine.Geometry: neb_from_input
+    using QuantumEngine.Geometry: Geometry, NEBResult, neb_from_input
+    using QuantumEngine.Input: molecule, parse_input
+    using QuantumEngine.IO: Logger
     mktempdir() do dir
         path = write_case(dir, "h3_neb_sto3g")
         res = neb_from_input(path)
@@ -230,10 +277,35 @@ end
         # The log: the heading, one line for each step, the energy of the highest image and the name of the band file.
         log = readlines(joinpath(dir, "h3_neb_sto3g.log"))
         steps = [m for m in match.(r"^NEB step +(\d+): E_max = +(\S+) \|F\|_max = (\S+)$", log) if !isnothing(m)]
-        @test occursin("NUDGED ELASTIC BAND (NEB)", log[3]) && [parse(Int, m[1]) for m in steps] == 1:30
+        @test "║  NUDGED ELASTIC BAND (NEB)  ║" in log && [parse(Int, m[1]) for m in steps] == 1:30
         # The highest energy of the start band, which the oracle prints for its first step.
         @test parse(Float64, steps[1][2]) ≈ -1.4562511569943606 atol = 1.0e-6
         @test OracleHarness.total_energy(join(log, '\n')) ≈ maximum(res.energies) atol = 1.0e-12
-        @test last(log, 2) == ["  Worker threads: 1", "✓ Wrote $file"]
+        @test last(log, 2) == ["  Worker threads: 1", "✓ Wrote $file"] && "Run Mode:     NudgedElasticBand" in log
+        # The profile of the band, the barrier and the tables of the highest image.
+        oracle = readlines(OracleHarness.captured("h3_neb_sto3g.log"))
+        profile(lines) = lines[findfirst(==("Final NEB Energy Profile"), lines):findfirst(contains("FINAL RESULTS"), lines)]
+        # The bound of the energies above in eV, and one unit of the last digit.
+        @test table_difference(profile(log), profile(oracle)) < 5.0e-5 * QuantumEngine.Units.HARTREE_TO_EV + 1.5e-4
+        # The tables are those of the highest image, and at the oracle's final geometry, here and in the search from this band, they are the oracle's.
+        # The bounds are above the measured differences: 1.0e-4 between the two runs here; for the band 2.3e-4 Ha, 2.1e-5 and 1.5e-3, for the search 6.0e-6 Ha, 1.1e-5 and 6.2e-5.
+        # The oracle's field of the band is not converged (docs/src/parity.md, "The command line against the oracle").
+        @test table_difference(tables(join(log, '\n')), last(tables_at(path, res.images[res.climbing]))) < 2.0e-4
+        for (input, text, bounds) in (
+                (path, join(oracle, '\n'), (3.0e-4, 3.0e-5, 2.0e-3)), (write_case(dir, "h3_ts_sto3g"), read(OracleHarness.captured("h3_ts_sto3g.log"), String), (1.0e-5, 2.0e-5, 1.0e-4)),
+            )
+            captured = reshape(OracleHarness.final_geometry(text), 3, :) ./ QuantumEngine.Units.BOHR_TO_ANGSTROM
+            E, ours = tables_at(input, captured)
+            # The oracle's energy is above the converged one: 4.3e-7 Ha for the band and 7.3e-10 Ha for the search. The lower bound is for the 8 decimals of its positions.
+            @test -1.0e-8 < OracleHarness.total_energy(text) - E < 1.0e-6
+            @test all(open_shell_differences(ours, tables(text)) .< bounds)
+        end
+        # An end point that is the highest image has its coordinates and no other table.
+        inp = parse_input(path).input
+        falling = NEBResult{Float64}(res.images, reverse(sort(res.energies)), 1, false, 30)
+        text = sprint(log -> Geometry._log_band_end(Logger(devnull, log), Geometry.Evaluator[], falling, molecule(inp), inp, "a.neb.xyz", 1))
+        @test occursin("║  Barrier:   0.000000 Ha (  0.0000 eV)  ║", text) && occursin("SADDLE POINT ANALYSIS (IMAGE 0)", text)
+        @test occursin("The highest image is an end point of the band", text) && !occursin("ORBITAL ENERGIES", text)
+        @test OracleHarness.final_geometry(text) ≈ vec(res.images[1]) .* QuantumEngine.Units.BOHR_TO_ANGSTROM atol = 1.0e-7
     end
 end

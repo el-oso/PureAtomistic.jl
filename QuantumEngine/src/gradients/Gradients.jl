@@ -18,7 +18,7 @@ using LinearAlgebra: mul!
 using ..Errors: @msg, NotImplemented
 import ..Input
 using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_EV
-using ..IO: Logger, Silent, check_outputs
+using ..IO: Logger, Normal, Silent, check_outputs, log_heading, log_print, log_run_end, print_total_energy
 using ..System: Molecule, nalpha
 using ..Basis: BasisFile, BasisSet, ncart, build_basis
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!
@@ -30,7 +30,7 @@ using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
 using ..Solvation: CPCM, SMDSurface, smd_surface_gradient!, solvation_gradient!
 using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, HFBuilder, JKPath, KSBuilder, XCTerm, _exact_path, _exact_share, _fits_j, _fits_k, _path_cutoff, _path_kind, RestrictedReference,
     SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, AbstractReference, DefaultGuess, GWHGuess, CoreGuess, SADGuess, StartGuess, DensityGuess, HartreeFock, KohnSham,
-    SCFOptions, SCFState, SolvationBuilder, WithSolvation, _with_continuum, _with_resources, fock_builder, run_workers, nspin, resume_scf, scf_from_input
+    SCFOptions, SCFState, SolvationBuilder, WithSolvation, _with_continuum, _with_resources, fock_builder, run_workers, nspin, resume_scf, scf_from_input, write_results
 import ..SCF
 
 include("result.jl")
@@ -48,11 +48,11 @@ export RIGradientWorkspace, TwoElectronGradientWorkspace, two_electron_gradient!
 export TwoElectronCrossWorkspace, two_electron_cross_gradient!
 export GradientWorkspace, gradient!, gradient
 export Evaluator, gradient_from_input
-public mp2_evaluator, mp2_energy_gradient, cross_workspace_bytes
+public mp2_evaluator, mp2_energy_gradient, cross_workspace_bytes, log_final_point
 
 # The refusals of `gradient_from_input` for inputs whose energy it does not differentiate, repeated by the
 # input paths of `Geometry`, and whether the method of an input has an MP2 energy.
-public _check_gradient_input, _fitted_cross!, _has_mp2
+public _check_gradient_input, _fitted_cross!, _has_mp2, _scf_evaluator
 
 # The D3(BJ) term of an evaluator, added by the evaluators of other modules.
 public _with_dispersion

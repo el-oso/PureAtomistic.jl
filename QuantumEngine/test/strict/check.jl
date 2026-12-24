@@ -79,7 +79,9 @@ function scan(M, guarantees; kwargs...)
 end
 
 # The functions whose judged signatures are printed, so that a test can name what the scan covers.
-const WATCHED = (:optimize_from_input, :neb_from_input, :ts_from_input)
+const WATCHED = (:optimize_from_input, :neb_from_input, :ts_from_input, :log_box, :log_summary, :run_logger, :write_results, :log_final_point, :_remember, :_log_band_end, :write_irc_table, :_log_irc_settings)
+# The body of a function with keywords is judged under the name `#function#number`; a function that is only called with keywords has no other row.
+const KEYWORD_BODY = r"^#(.+)#\d+$"
 
 function judge(M)
     fs = scan(M, (:typestable, :noboxing))
@@ -92,7 +94,8 @@ function judge(M)
     append!(SKIPPED, filter(skip, gs))
     append!(fs, filter(!skip, gs))
     for f in fs
-        Symbol(f.func) in WATCHED && println("JUDGED ", f.guarantee, " ", f.status, " ", f.func, f.signature)
+        name = replace(f.func, KEYWORD_BODY => s"\1")
+        Symbol(name) in WATCHED && println("JUDGED ", f.guarantee, " ", f.status, " ", name, f.signature)
         f.status === :fail && println("FAIL scan ", f.guarantee, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
     end
     for n in names

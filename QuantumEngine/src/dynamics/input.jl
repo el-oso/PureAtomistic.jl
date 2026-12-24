@@ -41,7 +41,7 @@ function md_from_input(
     mol = Input.molecule(inp)
     return _with_input_evaluator(inp, Int(nworkers), Int(memory_limit_bytes), 0.0, MD_MIN_ITERATIONS) do make
         with_run_log(logfile; echo) do log
-            logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
+            logger = Input.run_logger(log, inp, mol, Input.MolecularDynamics)
             result = run_md(make(), mol; options, logger)
             _write_spectrum(last(files), result.frames, masses(mol))
             log_final_results(logger, last(result.frames).energy / HARTREE_TO_EV, files, Int(nworkers))

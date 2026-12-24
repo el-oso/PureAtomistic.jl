@@ -20,7 +20,7 @@ using StrictMode: @strict_policy
 using ..Errors: @msg, NotImplemented, NumericalError
 using ..Units: AU_TO_DEBYE, BOHR_TO_ANGSTROM, BOHR_TO_METER, HARTREE_TO_EV, HARTREE_TO_JOULE, PLANCK_H, SPEED_OF_LIGHT
 using ..System: Molecule
-using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, fmt_int, fmt_str, log_final_results, log_path, log_print, log_warning, output_base, verbosity_from_input, with_run_log
+using ..IO: Logger, Normal, Silent, check_outputs, fmt_fixed, fmt_int, fmt_str, log_final_results, log_path, log_print, log_warning, output_base, with_run_log
 using ..Input: Input
 using ..Basis: BasisSet, build_basis
 using ..Integrals: FieldGradientWorkspace, MDEngine, OneElectronWorkspace, PerturbedWorkspace, angular_momentum, dipole, dipole_derivative!, overlap,

@@ -6,7 +6,7 @@
                         backend = nothing) -> (; summary, analysis, files)
 
 Run the self-consistent field calculation of the input file `path` ([`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input)) and
-analyze its density ([`analyze_density`](@ref) with `resolution` and `margin` in bohr). The run mode of the input is not read.
+analyze its density ([`analyze_density`](@ref) with `resolution` and `margin` in bohr), whatever the run mode of the input.
 
 `what` names the reports to write: `:ext`, `:int`, `:sum` and `:sumviz`, as in [`write_reports`](@ref), or `:qtaim` for all four. So
 `(:ext,)` is the oracle's program `aimext`, `(:int,)` is `aimint`, and `(:qtaim,)` is `aimqb`. With `what = ()` the density is not analyzed.
@@ -20,8 +20,8 @@ those of its reference, without the correlation, and the log says so.
 `partition` is `:near_grid` or `:grid_bader` ([`basins`](@ref)); by default it is that of the input's keyword `bader_method`, `near_grid`
 or `grid`, which is `near_grid` when the input does not give it.
 
-The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): the lines of the calculation, warnings, the
-tables of the final results ([`write_results`](@ref)) with the charges that the input's `population` names, and the names of the files written. The reports, the cube file
+The log goes to the file named by the input's `output` setting or `output` (`<input>.log` by default): the summary of the input, the lines of the calculation, warnings, the
+tables of the final results ([`write_results`](@ref QuantumEngine.SCF.write_results)) with the charges that the input's `population` names, and the names of the files written. The reports, the cube file
 and the Molden file have the name of the log with the extensions `.ext`, `.int`, `.sum`, `.sumviz`, `.cube` and `.molden`, and the reports the title `<name of the log>` without its extension.
 
 The result has the `summary` of the calculation (an [`SCFSummary`](@ref QuantumEngine.SCF.SCFSummary)), `analysis`, a vector of the one
@@ -35,7 +35,8 @@ too small for the free atom) and a `smearing`, since the localization index need
 correlation energy, whose density is not that of its orbitals.
 
 An input that is parsed already is given before its path, `analysis_from_input(inp::InputFile, path; ...)`: `path` then only names the outputs.
-With `echo` the log also goes to standard output, and with `append` it continues the log file, for a single point after another run.
+With `echo` the log also goes to standard output, and with `append` it continues the log file, for a single point after another run; after an optimization or a
+transition-state search, by the run mode of the input, it leaves out the tables, which that log holds.
 
 With a KernelAbstractions `backend` a device evaluates the density of the reports and of the cube file ([`evaluate_density`](@ref)). It also takes the parts of the
 calculation that the `compute_mode` of the input names, as in `scf_from_input`; `gpu` and `hybrid` without a `backend` are an `ArgumentError`. The rest runs on the CPU.
@@ -56,7 +57,9 @@ function analysis_from_input(
     tables = IOBuffer()
     summary = with_run_log(logfile; echo, append) do log
         logger = Logger(devnull, log; verbosity = verbosity_from_input(inp.verbosity))
-        append && log_heading(logger, "Single Point at the Final Geometry")
+        # The log of an optimization and of a transition-state search holds the tables of its final geometry already.
+        printed = append && inp.run_mode in (Input.Optimization, Input.TransitionState)
+        append ? log_heading(logger, "Single Point at the Final Geometry") : Input.log_summary(logger, inp, mol, Input.SinglePoint)
         function report(scf)
             if !isempty(reports)
                 dispersion_energy = _dispersion_energy(_input_dispersion(inp, Float64), mol)
@@ -79,7 +82,7 @@ function analysis_from_input(
                 write_checkpoint(checkpoint, scf, mol, bs)
                 push!(files, checkpoint)
             end
-            logger.verbosity >= Normal && write_results(tables, scf, bs, mol; inp.population)
+            logger.verbosity >= Normal && !printed && write_results(tables, scf, bs, mol; inp.population)
             return nothing
         end
         # A backend without a compute mode serves the density alone.
@@ -91,7 +94,7 @@ function analysis_from_input(
         log_heading(logger, "Final Results")
         print_total_energy(logger, s.energy)
         SCF._is_correlated(inp) &&
-            log_print(logger, Normal, "  The tables below, the Molden file and the checkpoint hold the orbitals of the reference, without the correlation.")
+            log_print(logger, Normal, (printed ? "  The Molden file" : "  The tables below, the Molden file") * " and the checkpoint hold the orbitals of the reference, without the correlation.")
         log_print(logger, Normal, "")
         write(log, take!(tables))
         log_run_end(logger, files, nw)

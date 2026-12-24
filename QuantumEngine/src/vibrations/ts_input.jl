@@ -18,6 +18,7 @@ _run_logger(log::IO, inp::Input.InputFile) = Logger(devnull, log; verbosity = ve
 function _write_path(logger::Logger, res::IRCResult, mol::Molecule, xyz::String, csv::String, nworkers::Int)
     open(io -> write_irc_xyz(io, res, mol), xyz, "w")
     open(io -> write_irc_csv(io, res), csv, "w")
+    write_irc_table(logger, res)
     log_final_results(logger, res.energies[res.ts_index], [xyz, csv], nworkers)
     return nothing
 end
@@ -25,6 +26,13 @@ end
 # The settings of `irc` that the input holds.
 _irc_settings(inp::Input.InputFile) = (; step = inp.irc_step_size, max_points = inp.irc_max_points, direction = _irc_direction(inp.irc_direction))
 _irc_direction(d::Input.IRCDirection) = d === Input.Forward ? :forward : d === Input.Backward ? :backward : :both
+
+function _log_irc_settings(logger::Logger, inp::Input.InputFile)
+    log_print(logger, Normal, "Step size (mass-weighted): " * fmt_fixed(inp.irc_step_size, 0, 4) * " amu^1/2 Bohr")
+    log_print(logger, Normal, "Max points per direction:  " * fmt_int(inp.irc_max_points, 0))
+    log_print(logger, Normal, "Direction:                " * String(Symbol(inp.irc_direction)) * "\n")
+    return nothing
+end
 
 """
     ts_from_input(path; output = nothing, hessian = :exact, options = nothing, echo = false, nworkers = 1,
@@ -40,9 +48,10 @@ simplified Lindh model, for every method that has a gradient. `options = nothing
 as in the oracle. The SCF of each step starts from the density of the previous one; for an open-shell molecule its
 Newton-CG switch is on (`newton_below = 1e-2`).
 
-The log, one [`write_opt_line`](@ref QuantumEngine.Geometry.write_opt_line) per step, goes to the file named by the
+The log, the summary of the input and one [`write_opt_line`](@ref QuantumEngine.Geometry.write_opt_line) per step, goes to the file named by the
 input's `output` setting or `output` (`<input>.log` by default), and the xyz frames of the steps to the same name with
-the extension `.xyz`; the oracle writes no trajectory. The final energy, the final coordinates and the name of the trajectory end the log.
+the extension `.xyz`; the oracle writes no trajectory. The final energy, the tables of the final results
+([`write_results`](@ref QuantumEngine.SCF.write_results)) from the last step and the name of the trajectory end the log.
 
 Throws an `ArgumentError` before the run for another run mode, for another `hessian` and when an output is the input file.
 
@@ -69,10 +78,12 @@ function ts_from_input(
         ev = make()
         hessian === :exact && _check_scf_hessian(ev, mol)
         with_run_log(logfile; echo) do log
+            logger = Input.run_logger(log, inp, mol, inp.run_mode)
             res = open(trajectory, "w") do traj
                 saddle_point(ev, _exact_hessian_of(ev), mol; hessian, constraints, options = opts, log, trajectory = traj, memory_limit_bytes = mem)
             end
-            log_final_results(_run_logger(log, inp), res.energy, _moved_atoms(mol, res.geometry), [trajectory], Int(nworkers))
+            # The last evaluation of `saddle_point` is that of its last point.
+            Gradients.log_final_point(logger, ev, res.energy, _moved(mol, res.geometry), inp, [trajectory], Int(nworkers))
             return res
         end
     end
@@ -87,7 +98,8 @@ The intrinsic reaction coordinate ([`irc`](@ref QuantumEngine.Geometry.irc)) of 
 `irc_direction` and its method, basis set and SCF settings. `rule` is the step rule of `irc`, `:euler` the oracle's. `hessian` is as for [`ts_from_input`](@ref). Each branch has
 its own evaluator, so no SCF state is shared between branches.
 
-The log, one line per point and then the energy of the transition state, goes to the file named by the input's `output` setting or `output`
+The log, the summary and the path settings of the input, one line per point, the table of the profile ([`write_irc_table`](@ref QuantumEngine.Geometry.write_irc_table))
+and then the energy of the transition state, goes to the file named by the input's `output` setting or `output`
 (`<input>.log` by default). The path goes to `<name>_irc_path.xyz` and its profile to `<name>_irc_profile.csv`, `<name>` the log's name
 without its extension, in the oracle's formats.
 
@@ -116,8 +128,9 @@ function irc_from_input(
         ev = make()
         hessian === :exact && _check_scf_hessian(ev, mol)
         with_run_log(logfile; echo) do log
-            logger = _run_logger(log, inp)
+            logger = Input.run_logger(log, inp, mol, inp.run_mode)
             log_heading(logger, "Intrinsic Reaction Coordinate (IRC)")
+            _log_irc_settings(logger, inp)
             res = irc(
                 ev, _exact_hessian_of(ev), mol; rule, hessian, branch_evaluator = make, logger, _irc_settings(inp)...
             )

@@ -13,6 +13,7 @@
 "src/analysis/hirshfeld.jl" = ["analysis_hirshfeld_tests.jl"]
 "src/analysis/igmh.jl" = ["analysis_igmh_tests.jl"]
 "src/analysis/export.jl" = ["analysis_export_tests.jl"]
+"src/scf/tables.jl" = ["analysis_export_tests.jl"]
 "src/analysis/input.jl" = ["scf_device_tests.jl", "analysis_input_tests.jl", "analysis_export_tests.jl"]
 "src/analysis/nci.jl" = ["analysis_nci_tests.jl"]
 "src/analysis/reactivity.jl" = ["analysis_reactivity_tests.jl"]
@@ -52,6 +53,8 @@
 "src/geometry/prfo.jl" = ["geometry_prfo_tests.jl"]
 "src/geometry/reduced.jl" = ["geometry_saddle_tests.jl"]
 "src/geometry/saddle.jl" = ["geometry_saddle_tests.jl"]
+"src/geometry/input.jl" = ["geometry_oracle_tests.jl"]
+"src/input/summary.jl" = ["logger_tests.jl"]
 "src/geometry/irc.jl" = ["geometry_irc_tests.jl"]
 "src/geometry/irc_quadratic.jl" = ["geometry_irc_tests.jl"]
 "src/geometry/ric.jl" = ["geometry_ric_tests.jl"]
@@ -4143,8 +4146,36 @@ replace = "MoldenShell(s.atom, s.l, s.exponents, 2 .* s.coefficients)"
 expect = "single point: molden"
 
 [[mutation]]
+name = "log-summary-reference-of-a-triplet"
+file = "src/input/summary.jl"
+find = "(reference === AutoReference && inp.multiplicity != 1)"
+replace = "false"
+expect = "oracle output lines: atom table"
+
+[[mutation]]
+name = "neb-tables-of-the-next-image"
+file = "src/geometry/input.jl"
+find = "evaluators[top - 1], E, at"
+replace = "evaluators[min(top, length(evaluators))], E, at"
+expect = "neb from input"
+
+[[mutation]]
+name = "neb-barrier-from-the-last-image"
+file = "src/geometry/input.jl"
+find = "barrier = E - res.energies[1]"
+replace = "barrier = E"
+expect = "neb from input"
+
+[[mutation]]
+name = "irc-table-number-from-one"
+file = "src/geometry/irc.jl"
+find = "\"║ \" * fmt_int(k - 1, 4)"
+replace = "\"║ \" * fmt_int(k, 4)"
+expect = "irc: files"
+
+[[mutation]]
 name = "write-results-spin-populations-sign"
-file = "src/analysis/export.jl"
+file = "src/scf/tables.jl"
 find = "(scf.density[1][ν, μ] - scf.density[2][ν, μ])"
 replace = "(scf.density[1][ν, μ] + scf.density[2][ν, μ])"
 expect = "single point: final tables"

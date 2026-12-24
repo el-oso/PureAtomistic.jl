@@ -263,6 +263,8 @@ end
     for (word, direction) in (("forward", :forward), ("backward", :backward), ("both", :both))
         inp = parse_inp("run irc\nirc_step 0.05\nirc_points 3\nirc_direction $word\nbasis sto-3g\nmethod hf\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nend\n"; source = "a.inp").input
         @test Vibrations._irc_settings(inp) == (; step = 0.05, max_points = 3, direction)
+        @test sprint(log -> Vibrations._log_irc_settings(Vibrations._run_logger(log, inp), inp)) ==
+            "Step size (mass-weighted): 0.0500 amu^1/2 Bohr\nMax points per direction:  3\nDirection:                $(titlecase(word))\n\n"
     end
     # The end of `irc_from_input`: both files, then the energy of the transition state and their names in the log.
     cd(mktempdir()) do
@@ -272,6 +274,9 @@ end
         text = String(take!(log))
         @test occursin("FINAL RESULTS", text) && endswith(text, "\n  Worker threads: 3\n✓ Wrote a.xyz\n✓ Wrote a.csv\n")
         @test parse(Float64, match(r"^  Total Energy: +(\S+) Hartree$"m, text)[1]) == r.energies[r.ts_index]
+        # The table of the profile is the oracle's, line by line.
+        profile(lines) = (i = findfirst(contains("COORDINATE PROFILE"), lines); lines[(i - 1):(i + 11)])
+        @test profile(split(text, '\n')) == profile(readlines(joinpath(CAPTURED, "h3_irc_sto3g.log")))
     end
     @test_throws "geometry: the path point 1 must be 3 × 2 for 2 atoms" write_irc_xyz(IOBuffer(), r, Molecule(mol.atoms[1:2]; multiplicity = 2))
     short = IRCResult{Float64}(r.s, r.energies[1:6], r.gnorms, r.geometries, r.ts_index, r.reasons, r.eigenvalues)

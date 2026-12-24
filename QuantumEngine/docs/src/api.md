@@ -183,6 +183,8 @@ QuantumEngine.Input.accepted_switchings
 QuantumEngine.Input.accepted_hubbard_projections
 QuantumEngine.Input.modified
 QuantumEngine.Input.overridden
+QuantumEngine.Input.log_summary
+QuantumEngine.Input.run_logger
 ```
 
 ## Modules
@@ -305,6 +307,7 @@ QuantumEngine.IO.High
 QuantumEngine.IO.verbosity_from_input
 QuantumEngine.IO.log_print
 QuantumEngine.IO.log_heading
+QuantumEngine.IO.log_box
 QuantumEngine.IO.log_section
 QuantumEngine.IO.log_success
 QuantumEngine.IO.log_warning
@@ -686,6 +689,7 @@ QuantumEngine.Geometry.IRCResult
 QuantumEngine.Geometry.irc
 QuantumEngine.Geometry.write_irc_xyz
 QuantumEngine.Geometry.write_irc_csv
+QuantumEngine.Geometry.write_irc_table
 QuantumEngine.Geometry.NEBOptions
 QuantumEngine.Geometry.NEBResult
 QuantumEngine.Geometry.interpolate_images
@@ -776,7 +780,7 @@ QuantumEngine.Analysis.write_sumviz
 QuantumEngine.Analysis.report
 QuantumEngine.Analysis.analysis_from_input
 QuantumEngine.Analysis.molden_data
-QuantumEngine.Analysis.write_results
+QuantumEngine.SCF.write_results
 QuantumEngine.SCF.check_unused
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
@@ -837,6 +841,7 @@ QuantumEngine.Gradients.two_electron_gradient!
 QuantumEngine.Gradients.TwoElectronCrossWorkspace
 QuantumEngine.Gradients.two_electron_cross_gradient!
 QuantumEngine.Gradients.mp2_evaluator
+QuantumEngine.Gradients.log_final_point
 QuantumEngine.Gradients.mp2_energy_gradient
 QuantumEngine.Gradients.cross_workspace_bytes
 ```

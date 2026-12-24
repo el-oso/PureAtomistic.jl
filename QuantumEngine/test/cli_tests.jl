@@ -229,17 +229,20 @@ end
         last_lines(file, n) = last(readlines(file), n)
         threads = "  Worker threads: $(Threads.nthreads())"
         @test command("sp.inp", "-M", "opt") == (0, banner("sp.inp") * read("sp.log", String), "")
-        @test startswith(read("sp.log", String), "[OPT] Step") && isfile("sp.xyz")
+        @test occursin("Run Mode:     Optimization\n", read("sp.log", String)) && occursin("\n[OPT] Step   1:", read("sp.log", String)) && isfile("sp.xyz")
         @test occursin("\n  Total Energy: ", read("sp.log", String)) && last_lines("sp.log", 2) == [threads, "✓ Wrote sp.xyz"]
         @test command("sp.inp", "-M", "freq") == (0, banner("sp.inp") * read("sp.log", String), "")
         @test occursin("THERMOCHEMI", read("sp.log", String)) && last_lines("sp.log", 1) == [threads]
-        @test command("aimext", "sp.inp", "-r", "0.3", "-o", "report.ext") == (0, banner("sp.inp") * read("report.log", String), "")
+        @test command("aimext", "sp.inp", "-r", "0.4", "-o", "report.ext") == (0, banner("sp.inp") * read("report.log", String), "")
         @test isfile("report.ext") && !isfile("report.int")
         # The exports of an optimization are those of its final geometry, and the single point that writes them continues the log.
         write("opt.inp", h2("opt", "export_molden true\nexport_cube true\n"))
         @test command("opt.inp") == (0, banner("opt.inp") * read("opt.log", String), "")
         log = read("opt.log", String)
-        @test startswith(log, "[OPT] Step") && occursin("SINGLE POINT AT THE FINAL GEOMETRY", log)
+        @test occursin("\n[OPT] Step   1:", log) && occursin("SINGLE POINT AT THE FINAL GEOMETRY", log)
+        # The summary and the tables stand in it once, the tables above the single point.
+        @test count("CALCULATION SUMMARY", log) == count("\nORBITAL ENERGIES\n", log) == count("\nDIPOLE MOMENT\n", log) == 1
+        @test findfirst("ORBITAL ENERGIES", log) < findfirst("SINGLE POINT", log)
         @test last_lines("opt.log", 2) == ["✓ Wrote opt.cube", "✓ Wrote opt.molden"]
         distance(atoms) = abs(atoms[1].position[3] - atoms[2].position[3])
         frame = [parse(Float64, split(l)[4]) for l in last_lines("opt.xyz", 2)]

@@ -159,7 +159,8 @@ The options of the oracle that are refused give the exit code 3, as its commands
 `run` and `md`; the reports take `--lenient`, `--memory-limit` and `--help` of these.
 
 The standard output of a run begins with a line that is not in the log: the version, the file and the number of threads;
-`--verbosity 0` leaves it out. The log ends with the energy, after `ts` and an `opt` without an `oniom` block the final coordinates, the number of worker threads and the names of the files written.
+`--verbosity 0` leaves it out. The log begins with a summary of the input and the table of the start geometry. It ends with the energy, the number of worker threads and the names of the files written; between them stand the final coordinates, the orbital energies, the
+charges and the dipole moment after `sp`, `opt`, `ts` and `neb`, but not with an `oniom` block. Of a band whose highest image is an end point the coordinates alone are printed.
 
 An option that changes a setting of the input file replaces the value in the file; a setting without an option keeps it. `--hubbard` replaces the U of the elements it
 names and leaves the others. The changed input passes the checks of an input file, so `--method rhf` on a triplet is an error.
@@ -185,7 +186,7 @@ fit the input is one in the log of a single point, which then starts from the gu
 
 Each function writes its files beside the input file and a log, which is also written to standard output; with `--output` the log
 is beside the report. A single point and the reports also write the [Molden and cube files and the checkpoint](analysis.md) that the input asks for. When the input of `opt`, `ts`,
-`freq`, `optfreq`, `tddft` or `spectroscopy` has `export_molden` or `export_cube`, a single point at the final geometry follows a converged run, writes these files and continues the log. `neb`, `irc`,
+`freq`, `optfreq`, `tddft` or `spectroscopy` has `export_molden` or `export_cube`, a single point at the final geometry follows a converged run, writes these files and continues the log; after `opt` and `ts` it does not repeat the tables of the final results. `neb`, `irc`,
 `md`, `bsse` and an input with an `oniom` block refuse both with exit code 3, and every run mode refuses the [settings that no run acts on](input.md#Settings-without-effect).
 
 ## Settings of the input file

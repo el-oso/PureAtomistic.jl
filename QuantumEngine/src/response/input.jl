@@ -194,7 +194,7 @@ end
 function _tddft_run(ref::Union{RestrictedReference, UnrestrictedReference}, ev::Evaluator{Float64}, method, inp::Input.InputFile, mol::Molecule{Float64}, bs::BasisSet{Float64}, logfile::String, echo::Bool)
     scf, builder = _converged_run(ref, ev, method, mol, bs)
     text = IOBuffer()
-    logger = Logger(devnull, text; verbosity = verbosity_from_input(inp.verbosity))
+    logger = Input.run_logger(text, inp, mol, inp.run_mode)
     log_print(logger, Normal, "  Ground State Energy: " * fmt_fixed(scf.energy, 18, 10) * " Hartree")
     inp.tddft_method === Input.SpinFlip && return _spin_flip_states(text, logger, scf, builder, ev, inp, mol, bs, logfile, echo)
     return _input_states(text, logger, scf, builder, ev, inp, mol, bs, logfile, echo)

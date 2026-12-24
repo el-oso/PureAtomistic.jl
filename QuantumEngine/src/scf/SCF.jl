@@ -41,8 +41,8 @@ using ..Errors: @msg, NumericalError, NotImplemented, FunctionalUnavailable, SCF
 using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
 import ..Integrals: park!, unpark!
-using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, HARTREE_TO_KCAL, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM, element, nelements
-using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int, fmt_str
+using ..Units: AU_TO_DEBYE, BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, HARTREE_TO_KCAL, ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM, element, nelements
+using ..IO: Logger, Silent, Normal, log_print, log_section, log_warning, print_atom_table, fmt_fixed, fmt_exp, fmt_int, fmt_str
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
@@ -52,7 +52,7 @@ using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, _kernel_rows, xc_kernel_con
 using ..Input: Solvent, WATER
 using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives,
     SMDSurface, smd_has_radius, smd_surface_term, smd_surface_hessian!, _molecule64
-using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
+using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap, overlap!,
     dipole, hermite_E!, hermite_index, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
@@ -81,6 +81,7 @@ include("stability.jl")
 include("newton.jl")
 include("population.jl")
 include("esp.jl")
+include("tables.jl")
 include("checkpoint.jl")
 include("input.jl")
 
@@ -138,7 +139,7 @@ export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_s
 export davidson, products!
 export StabilityReport, StabilityWorkspace, ROHFStabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
 export ResponseWorkspace, orbital_sum_product!, orbital_difference_product!, response_apply!, solve_response!, response_rhs!, perturbed_density!, energy_weighted_derivative!
-export spin_contamination, Mulliken, Lowdin, OracleDDAPC, Bloechl, DDAPC, population, dipole_moment
+export spin_contamination, Mulliken, Lowdin, OracleDDAPC, Bloechl, DDAPC, population, dipole_moment, write_results
 export CHELPG, MerzKollman, esp_points, esp_charges, ESPFit
 export BasisRecord, write_checkpoint, read_checkpoint, compatible
 export scf_from_input

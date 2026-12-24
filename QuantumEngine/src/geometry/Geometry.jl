@@ -34,8 +34,8 @@ using TypeContracts: @contract, Self
 using ..Errors: @msg, NotImplemented, OptimizationFailed
 using ..Input: Input, ConstraintKind, FreezeAtom, FreezeBond, FreezeAngle
 using ..System: Atom, Molecule, basis_element
-using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_KCAL
-using ..IO: Logger, Normal, Silent, check_outputs, fmt_exp, fmt_fixed, fmt_int, fmt_str, log_final_results, log_heading, log_path, log_print, output_base, verbosity_from_input, write_xyz, with_run_log
+using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_EV, HARTREE_TO_KCAL
+using ..IO: Logger, Normal, Silent, check_outputs, fmt_exp, fmt_fixed, fmt_int, fmt_str, log_box, log_final_results, log_heading, log_path, log_print, log_section, output_base, write_xyz, with_run_log
 using ..SCF: SCF, EigenWorkspace, HartreeFock, KohnShamWord, StartGuess, WithSolvation, symmetric_eigen!
 using ..Gradients: Gradients, Evaluator
 using ..Basis: build_basis
@@ -66,7 +66,7 @@ export Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!
 export ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_space_step!
 export PRFOWorkspace, prfo_step!, bofill_update!
 export SaddleResult, saddle_point, lst_maximum
-export IRCWorkspace, irc_step!, IRCQuadraticWorkspace, irc_quadratic_step!, IRCResult, irc, write_irc_xyz, write_irc_csv
+export IRCWorkspace, irc_step!, IRCQuadraticWorkspace, irc_quadratic_step!, IRCResult, irc, write_irc_xyz, write_irc_csv, write_irc_table
 public _with_input_evaluator, _with_mp2_evaluator, _moved_atoms
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.

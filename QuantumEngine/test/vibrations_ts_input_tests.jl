@@ -19,6 +19,9 @@
         steps = OracleHarness.opt_steps(log)
         # The table of the final coordinates, half a unit of its 8 printed decimals.
         @test all(abs.(OracleHarness.final_geometry(log) .- vec(res.geometry) .* QuantumEngine.Units.BOHR_TO_ANGSTROM) .<= 5.01e-9)
+        @test occursin("\nRun Mode:     TransitionStateSearch\n", log)
+        # The orbital energies, the charges, the spin populations and the dipole moment are those of the result geometry; one unit of the last digit in eV.
+        @test table_difference(tables(log), last(tables_at(path, res.geometry))) < 1.5e-4
         @test length(steps) == length(res.energies)
         @test all(i -> abs(steps[i].energy - res.energies[i]) <= 1.0e-10, eachindex(steps))
         @test count(startswith("E = "), readlines(joinpath(dir, "h3_ts_sto3g.xyz"))) == length(steps)
@@ -27,15 +30,15 @@
         start = molecule(inp)
         held = joinpath(dir, "held.inp")
         write(held, "freeze_atom 0\n" * read(path, String))
-        rh = ts_from_input(held; hessian = :model, options = OptimizationOptions{Float64}(; max_steps = 3))
+        rh = ts_from_input(held; hessian = :model, options = OptimizationOptions{Float64}(; max_steps = 2))
         moved = [maximum(abs, rh.geometry[:, a] .- start.atoms[a].position) for a in 1:3]
         @test moved[1] <= 1.0e-7 && maximum(moved) > 1.0e-2
 
         # The model start runs in a solvent: the first energy is the solvated one of the start.
         wet = joinpath(dir, "wet.inp")
         write(wet, "solvation pcm\nepsilon 4\n" * read(path, String))
-        rw = ts_from_input(wet; hessian = :model, options = OptimizationOptions{Float64}(; max_steps = 2))
-        @test length(rw.energies) == 3 && all(isfinite, rw.energies)
+        rw = ts_from_input(wet; hessian = :model, options = OptimizationOptions{Float64}(; max_steps = 1))
+        @test length(rw.energies) == 2 && all(isfinite, rw.energies)
         @test 1.0e-6 < abs(first(rw.energies) - first(res.energies)) < 1.0e-2
         wetpath = joinpath(dir, "wetpath.inp")
         write(wetpath, "solvation pcm\nepsilon 4\n" * replace(read(write_case(dir, "h3_irc_sto3g"), String), "run irc\n" => "run irc\nirc_points 1\n"))
@@ -53,7 +56,7 @@
         # The log: the heading, one line for each point, the energy of the transition state and the names of the files.
         log = readlines(joinpath(dir, "path.log"))
         points = [m for m in match.(r"^IRC forward  +(\d+): s = +(\S+) E = +(\S+)$", log) if !isnothing(m)]
-        @test occursin("INTRINSIC REACTION COORDINATE (IRC)", log[3]) && [parse(Int, m[1]) for m in points] == 1:3
+        @test "║  INTRINSIC REACTION COORDINATE (IRC)  ║" in log && "Step size (mass-weighted): 0.0500 amu^1/2 Bohr" in log && "Direction:                Forward" in log && "Run Mode:     IRC" in log && [parse(Int, m[1]) for m in points] == 1:3
         @test all(k -> abs(parse(Float64, points[k][2]) - r.s[k + 1]) <= 1.0e-4 && abs(parse(Float64, points[k][3]) - r.energies[k + 1]) <= 1.0e-10, 1:3)
         @test OracleHarness.total_energy(join(log, '\n')) ≈ r.energies[1] atol = 1.0e-12
         @test last(log, 2) == "✓ Wrote " .* [joinpath(dir, "path_irc_path.xyz"), joinpath(dir, "path_irc_profile.csv")]

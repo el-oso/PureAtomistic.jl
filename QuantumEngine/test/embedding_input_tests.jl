@@ -123,6 +123,7 @@ end
         @test all(isapprox.((res.complex, res.raw, res.corrected), (lib.complex, lib.raw, lib.corrected); rtol = 8eps()))
         log = read(logfile(path), String)
         value(label) = parse(Float64, match(Regex("^  " * label * ":\\s+(\\S+) Hartree\$", "m"), log)[1])
+        @test occursin("\nRun Mode:     BSSE\n", log)
         @test abs(value("Raw Binding Energy") - res.raw) <= 5.0e-13
         @test abs(value("Corrected Binding Energy") - res.corrected) <= 5.0e-13
         @test endswith(log, "\n  Worker threads: 1\n")
@@ -158,7 +159,7 @@ end
         # Four runs, each converged to 1e-9 Ha.
         @test abs(res.energy - E) <= 4.0e-9
         log = read(logfile(path), String)
-        @test occursin("Model Atoms: [1, 2]", log)
+        @test occursin("\nMethod:       ONIOM\n", log) && occursin("\nRun Mode:     SinglePoint\n", log) && occursin("Model Atoms: [1, 2]", log)
         @test occursin("--- ONIOM Energy Components ---", log) && endswith(log, "\n  Worker threads: 1\n")
         @test abs(parse(Float64, match(r"^Final ONIOM Energy:\s+(\S+) Ha$"m, log)[1]) - res.energy) <= 5.0e-13
         @test sort(readdir(dirname(path))) == ["run.inp", "run.log"]

@@ -145,6 +145,12 @@ end
     (E1, G1), (E4, G4) = one(h2), four(h2)
     @test EvalRef.same(E4, E1) && EvalRef.same(G4, G1) && four.workers == 1 && four.nworkers == 4
     @test EvalRef.same(hessian(four, h2).hessian, hessian(one, h2).hessian)
+    # The result of a call is kept until the next one, which starts from its arrays and does not write to them.
+    kept = only(four.last1)
+    arrays(r) = map(copy, (r.density..., r.mo_coefficients..., r.occupations..., r.mo_energies...))
+    before = arrays(kept)
+    four(Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.5])]))
+    @test arrays(kept) == before && only(four.last1) !== kept
     # The unrestricted reference and another guess reach the same H2.
     u = Evaluator(hf, "sto-3g"; unrestricted = true, guess = CoreGuess())
     E, G = u(h2)

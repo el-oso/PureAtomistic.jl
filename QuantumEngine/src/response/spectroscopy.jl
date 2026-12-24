@@ -84,7 +84,7 @@ function _spectroscopy_run(ref::Union{RestrictedReference, UnrestrictedReference
     options = TDOptions{Float64}(; nstates = inp.tddft_states)
     base = output_base(logfile)
     text = IOBuffer()
-    logger = Logger(devnull, text; verbosity = verbosity_from_input(inp.verbosity))
+    logger = Input.run_logger(text, inp, mol, inp.run_mode)
     log_print(logger, Normal, "  Ground State Energy: " * fmt_fixed(E, 18, 10) * " Hartree")
     states = tddft(scf, builder, mol, bs; options, logger, nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
     write_pes_table(text, lines)

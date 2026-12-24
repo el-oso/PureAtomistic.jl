@@ -88,11 +88,18 @@ Writes `title` in upper case in a double-lined box, with a blank line before and
 `Normal`. The box is `ncodeunits(title) + 4` characters wide inside: the oracle counts the bytes
 of the title.
 """
-function log_heading(lg::Logger, title::AbstractString)
-    line = "═"^(ncodeunits(title) + 4)
+log_heading(lg::Logger, title::AbstractString) = (log_box(lg, uppercase(title)); log_print(lg, Normal, ""))
+
+"""
+    log_box(lg::Logger, text::AbstractString) -> nothing
+
+Writes a blank line and `text` as it is in the box of [`log_heading`](@ref) at level `Normal`.
+"""
+function log_box(lg::Logger, text::AbstractString)
+    line = "═"^(ncodeunits(text) + 4)
     log_print(lg, Normal, "\n╔" * line * "╗")
-    log_print(lg, Normal, "║  " * uppercase(title) * "  ║")
-    log_print(lg, Normal, "╚" * line * "╝\n")
+    log_print(lg, Normal, "║  " * text * "  ║")
+    log_print(lg, Normal, "╚" * line * "╝")
     return nothing
 end
 

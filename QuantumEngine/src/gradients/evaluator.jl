@@ -24,7 +24,7 @@ gradient are built on every call; the gradient result is allocated per call. `nw
 
 `ev.path` is the J/K path of the last call (a density-fitted path states whether its three-center
 tensor was held in core or computed in blocks within `memory_limit_bytes`, for the SCF and for the
-gradient), and `ev.iterations` its SCF iteration count. A run that does not converge throws
+gradient), and `ev.iterations` its SCF iteration count. The converged result of the last call is kept for [`log_final_point`](@ref). A run that does not converge throws
 `SCFNotConverged` and leaves the starting guess of the next call unchanged.
 
 Throws `NotImplemented` for a method with a field or Hubbard term, whose gradient
@@ -48,6 +48,8 @@ mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
     workers::Int
     const unrestricted::Bool
     const start::StartGuess{1, T}
+    last1::Vector{SCFResult{RestrictedReference, 1, T}}       # the result of the last call: one element in one of the two vectors
+    last2::Vector{SCFResult{UnrestrictedReference, 2, T}}
     const published::Bool       # whether `dispersion` was asked for by `true`, with the published parameters of the method
 end
 
@@ -73,16 +75,17 @@ function Evaluator(
     placed = _method_for(method, BasisSet{T}[])
     return Evaluator{T, typeof(placed)}(
         placed, BasisFile(basis_name), _aux_files(method, aux_basis), _dispersion_choice(T, method, dispersion), options, Int(nworkers), Int(memory_limit_bytes),
-        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0, unrestricted, SCF._start_guess(guess, RestrictedReference(), T), dispersion === true,
+        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0, 0, unrestricted, SCF._start_guess(guess, RestrictedReference(), T),
+        SCFResult{RestrictedReference, 1, T}[], SCFResult{UnrestrictedReference, 2, T}[], dispersion === true,
     )
 end
 
-# `ev` with `n` workers; the two share the density of the previous call.
+# `ev` with `n` workers; the two share the density and the result of the previous call.
 function _with_workers(ev::Evaluator{T, M}, n::Int) where {T, M}
     n == ev.nworkers && return ev
     return Evaluator{T, M}(
         ev.method, ev.basis, ev.aux, ev.dispersion, _with_resources(ev.options, n, ev.memory_limit_bytes), n, ev.memory_limit_bytes, ev.symbols, ev.charge,
-        ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n, ev.unrestricted, ev.start, ev.published,
+        ev.multiplicity, ev.guess1, ev.guess2, ev.path, ev.iterations, n, ev.unrestricted, ev.start, ev.last1, ev.last2, ev.published,
     )
 end
 
@@ -153,7 +156,8 @@ function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N,
     end
 end
 
-# Records the converged run of `mol`: its J/K path and iterations, and its density as the starting guess of the next call.
+# Records the converged run of `mol`: its J/K path, iterations and result, and its density as the starting guess of the next call, which reads
+# the arrays of the result and writes to none.
 function _remember(ev::Evaluator{T}, mol::Molecule, path::String, scf::SCFResult{R, N, T}, store) where {T, R, N}
     ev.path = path
     ev.iterations = scf.iterations
@@ -164,7 +168,39 @@ function _remember(ev::Evaluator{T}, mol::Molecule, path::String, scf::SCFResult
     ev.charge = mol.charge
     ev.multiplicity = mol.multiplicity
     empty!(store)
-    push!(store, DensityGuess{N, T}(map(copy, scf.density), map(copy, scf.mo_coefficients), map(copy, scf.occupations)))
+    push!(store, DensityGuess{N, T}(scf.density, scf.mo_coefficients, scf.occupations))
+    empty!(ev.last1)
+    empty!(ev.last2)
+    _keep(ev, scf)
+    return nothing
+end
+_keep(ev::Evaluator{T}, scf::SCFResult{RestrictedReference, 1, T}) where {T} = (push!(ev.last1, scf); nothing)
+_keep(ev::Evaluator{T}, scf::SCFResult{UnrestrictedReference, 2, T}) where {T} = (push!(ev.last2, scf); nothing)
+
+# The evaluator that runs the self-consistent field of an evaluator; `Correlation` has the method of MP2.
+_scf_evaluator(ev::Evaluator) = ev
+
+"""
+    log_final_point(lg::Logger, evaluator, e::Real, mol::Molecule, inp::InputFile, files::Vector{String}, nworkers::Int) -> nothing
+
+Write the last lines of the log of a run of `inp` that ends at `mol` with the energy `e` (Ha): the energy, the tables of the final results
+([`write_results`](@ref QuantumEngine.SCF.write_results)) with the charges that the `population` of `inp` names, and the names of the `files`
+([`log_run_end`](@ref QuantumEngine.IO.log_run_end)). `mol` must be the molecule of the last call of `evaluator`, whose converged result the tables show, so that
+no self-consistent field runs again. For a method with a correlation energy they are those of its reference, and a line says so.
+"""
+function log_final_point(lg::Logger, evaluator, e::Real, mol::Molecule, inp::Input.InputFile, files::Vector{String}, nworkers::Int)
+    log_heading(lg, "Final Results")
+    print_total_energy(lg, e)
+    SCF._is_correlated(inp) && log_print(lg, Normal, "  The tables below hold the orbitals of the reference, without the correlation.")
+    log_print(lg, Normal, "")
+    lg.verbosity >= Normal && _write_last_result(lg.log, _scf_evaluator(evaluator), mol, inp.population)
+    log_run_end(lg, files, nworkers)
+    return nothing
+end
+function _write_last_result(io::Base.IO, ev::Evaluator{T}, mol::Molecule, population::Vector{Input.PopulationKind}) where {T}
+    bs = build_basis(mol, ev.basis, T)
+    foreach(scf -> write_results(io, scf, bs, mol; population), ev.last1)
+    foreach(scf -> write_results(io, scf, bs, mol; population), ev.last2)
     return nothing
 end
 

@@ -115,11 +115,18 @@ end
         f = parse.(Float64, split(lines[3])[5:7])
         @test maximum(abs, f .+ res.total[:, 1] .* (HARTREE_TO_EV / BOHR_TO_ANGSTROM)) < 1.0e-10
 
-        h2 = file("h2.inp", "geometry angstrom\nH 0 0 0\nH 0 0 0.75\nend\nbasis 6-31g\nmethod mp2\nrun_mode opt\nscf_convergence 1e-9\n")
+        h2 = file("h2.inp", "geometry angstrom\nH 0 0 0\nH 0 0 0.735\nend\nbasis 6-31g\nmethod mp2\nrun_mode opt\nscf_convergence 1e-9\n")
         r = optimize_from_input(h2)
         # Spec 09: the bond near 1.39 bohr.
         @test r.converged && abs(sqrt(sum(abs2, r.geometry[:, 1] - r.geometry[:, 2])) - 1.39) < 0.02
-        @test isfile(joinpath(dir, "h2.log"))
+        log = read(joinpath(dir, "h2.log"), String)
+        @test occursin("\nMethod:       RI-MP2 (on RHF)\n", log) && count("  The tables below hold the orbitals of the reference, without the correlation.\n", log) == 1
+        # The orbital energies are those of the reference at the final geometry.
+        mol = QuantumEngine.Geometry._with_positions(QuantumEngine.Input.molecule(QuantumEngine.Input.parse_input(h2).input), r.geometry)
+        e = QuantumEngine.SCF.run_scf(QuantumEngine.SCF.RestrictedReference(), mol, QuantumEngine.Basis.build_basis(mol, "6-31g"), HartreeFock(PackedJK())).mo_energies[1]
+        lines = split(log, '\n')
+        first_row = findfirst(==("ORBITAL ENERGIES"), lines) + 5
+        @test all(k -> abs(parse(Float64, split(lines[first_row + k - 1])[2]) - e[k]) <= 2.0e-6, eachindex(e))
 
         for word in ("ccsd", "bws2", "rpa")
             p = file("$word.inp", "geometry angstrom\nH 0 0 0\nH 0 0 0.75\nend\nbasis sto-3g\nmethod $word\n")

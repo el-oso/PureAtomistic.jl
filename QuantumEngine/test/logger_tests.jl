@@ -17,6 +17,7 @@ end
 # and the three rows.
 @testitem "oracle output lines: atom table" setup = [Fixtures, OracleHarness] begin
     using QuantumEngine.IO: Logger, print_atom_table
+    using QuantumEngine.Input: log_summary, molecule, parse_inp
     out = IOBuffer(); lg = Logger(out, devnull)
     print_atom_table(lg, Fixtures.water().atoms)
     ours = split(String(take!(out)), "\n")[1:5]
@@ -24,6 +25,18 @@ end
     i = findfirst(==(first(ours)), log)
     @test i !== nothing
     @test log[i:(i + 4)] == ours
+    # The summary and the start geometry of every capture. The oracle writes RHF for every Hartree–Fock reference, where the log here names it, and keeps the quotes of a title.
+    head(lines) = (i = findfirst(==("║  CALCULATION SUMMARY  ║"), lines); lines[(i - 1):findnext(isempty, lines, findnext(startswith("   1 "), lines, i))])
+    refs = OracleHarness.references()["case"]
+    for case in sort!(collect(keys(refs)))
+        file = OracleHarness.captured(case * ".log")
+        isfile(file) || continue
+        inp = parse_inp(refs[case]["input"]; source = case * ".inp").input
+        log_summary(Logger(devnull, out), inp, molecule(inp), inp.run_mode)
+        theirs = head(readlines(file))
+        named(l) = startswith(l, "Title:") ? replace(l, '"' => "") : startswith(l, "Method:") && inp.multiplicity != 1 ? replace(l, r"\bRHF\b" => "UHF") : l
+        @test head(split(String(take!(out)), "\n")) == named.(theirs)
+    end
 end
 
 # The header, rule and rows of the `Initial Geometry (Bohr)` table of `captured/water_pbe_631g.log`

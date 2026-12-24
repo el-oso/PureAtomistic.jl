@@ -41,6 +41,10 @@ end
     for f in ("optimize_from_input", "neb_from_input", "ts_from_input"), g in ("typestable", "noboxing"), sig in ("String", "InputFile, String")
         @test occursin(Regex("^JUDGED $g pass $f\\($sig\\)\$", "m"), out)
     end
+    # It judges what writes the head and the tables of their logs.
+    for f in ("log_box", "log_summary", "run_logger", "write_results", "log_final_point", "_remember", "_log_band_end", "write_irc_table", "_log_irc_settings"), g in ("typestable", "noboxing")
+        @test occursin(Regex("^JUDGED $g pass $f\\(", "m"), out)
+    end
     @test !occursin(r"^JUDGED \w+ fail"m, out)
     n = checked(out)
     for gate in GATES

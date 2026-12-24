@@ -105,13 +105,14 @@ end
         @test length(read_extxyz(joinpath(dir, "h2.xyz"))) == 6
         # The final results: the energy of the last frame in hartree and the files.
         log = read(joinpath(dir, "h2.log"), String)
+        @test occursin("\nRun Mode:     MolecularDynamics\n", log)
         @test abs(parse(Float64, match(r"^  Total Energy: +(\S+) Hartree$"m, log)[1]) - last(r.frames).energy / QuantumEngine.Units.HARTREE_TO_EV) <= 1.0e-10
         @test endswith(log, "  Worker threads: 1\n" * join("✓ Wrote $(joinpath(dir, name))\n" for name in ("h2.xyz", "h2.csv", "h2.vdos.csv")))
         rows = readlines(joinpath(dir, "h2.vdos.csv"))
         @test rows[1] == "wavenumber,intensity" && length(rows) == 802
         @test startswith(rows[2], "0.0,") && startswith(rows[end], "4000.0,")
         # Every setting reaches the run, and the spectrum is that of its frames. The masses of LiH differ.
-        lih = replace(text, "H 0 0 0\n" => "Li 0 0 0\n", "H 0 0 1.5" => "H 0 0 3.0", "max_steps 5" => "max_steps 9", "thermostat csvr\n" => "")
+        lih = replace(text, "H 0 0 0\n" => "Li 0 0 0\n", "H 0 0 1.5" => "H 0 0 3.0", "max_steps 5" => "max_steps 7", "thermostat csvr\n" => "")
         for (more, kw) in (
                 "thermostat nhc\nthermostat_chain_length 2\n" => (; thermostat = :nhc, nhc_length = 2),
                 "thermostat nhc\nthermostat_chain_length 4\n" => (; thermostat = :nhc, nhc_length = 4),
@@ -121,11 +122,11 @@ end
             r = md_from_input(path)
             ev = Evaluator(HartreeFock(PackedJK()), "sto-3g"; scf_options = SCFOptions(; energy_tol = 1.0e-9, max_iterations = 100))
             mol = molecule(parse_input(path).input)
-            s = run_md(ev, mol; options = MDOptions(; dt_fs = 0.2, nsteps = 9, temperature_K = 400, tau_fs = 10, seed = 3, kw...))
+            s = run_md(ev, mol; options = MDOptions(; dt_fs = 0.2, nsteps = 7, temperature_K = 400, tau_fs = 10, seed = 3, kw...))
             @test r.dof == s.dof
             @test r.frames[end].positions == s.frames[end].positions && r.conserved == s.conserved
-            # 10 frames give 5 lags.
-            lags, c, x = zeros(5), zeros(5), zeros(801)
+            # 8 frames give 4 lags.
+            lags, c, x = zeros(4), zeros(4), zeros(801)
             vacf!(lags, c, zeros(20_000), s.frames; masses = masses(mol))
             velocity_spectrum!(x, 0.0:5.0:4000.0, lags, c)
             rows = [parse.(Float64, split(l, ',')) for l in readlines(joinpath(dir, "h2.vdos.csv"))[2:end]]

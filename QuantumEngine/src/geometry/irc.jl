@@ -368,8 +368,11 @@ function _check_path_point(X::AbstractMatrix, n::Int, i::Int)
     return nothing
 end
 
-# `x` in fixed notation with `prec` digits and an explicit sign for a non-negative value, as Rust's `{:+.prec}`.
-_signed(x::Real, prec::Int) = (x >= 0 ? "+" : "") * fmt_fixed(Float64(x), 0, prec)
+# `x` in fixed notation with `prec` digits and an explicit sign for a non-negative value, right-aligned in `width` characters, as Rust's `{:+width.prec}`.
+function _signed(x::Real, prec::Int, width::Int = 0)
+    s = (x >= 0 ? "+" : "") * fmt_fixed(Float64(x), 0, prec)
+    return " "^max(0, width - length(s)) * s
+end
 
 # The energy of point `i` above the transition state, in kcal/mol.
 _irc_relative(r::IRCResult, i::Int) = (Float64(r.energies[i]) - Float64(r.energies[r.ts_index])) * HARTREE_TO_KCAL
@@ -403,6 +406,30 @@ function write_irc_xyz(io::Base.IO, r::IRCResult, mol::Molecule)
             )
         end
     end
+    return nothing
+end
+
+"""
+    write_irc_table(lg::Logger, r::IRCResult)
+
+Write the profile of `r` at level `Normal` as the oracle's table: for each point its number, counted from 0 at the first point of the path, `s`, the energy, the energy
+above the transition state in kcal/mol and the norm of the mass-weighted gradient, with `[TS]` behind that of the transition state.
+"""
+function write_irc_table(lg::Logger, r::IRCResult)
+    _check_path(r)
+    log_print(lg, Normal, "\n╔" * "═"^83 * "╗")
+    log_print(lg, Normal, "║                        INTRINSIC REACTION COORDINATE PROFILE                      ║")
+    log_print(lg, Normal, "╠══════╦════════════════╦══════════════════╦═════════════════╦══════════════════════╣")
+    log_print(lg, Normal, "║ Step ║ s (amu½·Bohr)  ║ Energy (Hartree) ║ ΔE (kcal/mol)   ║ |g_q| (Eh/amu½·Bohr) ║")
+    log_print(lg, Normal, "╠══════╬════════════════╬══════════════════╬═════════════════╬══════════════════════╣")
+    for (k, i) in enumerate(eachindex(r.s))
+        log_print(
+            lg, Normal,
+            "║ " * fmt_int(k - 1, 4) * " ║ " * _signed(r.s[i], 3, 13) * "  ║ " * fmt_fixed(Float64(r.energies[i]), 0, 10) * "  ║ " *
+                _signed(_irc_relative(r, i), 3, 11) * "     ║ " * fmt_exp(Float64(r.gnorms[i]), 6) * (i == r.ts_index ? " [TS] ║" : " ║"),
+        )
+    end
+    log_print(lg, Normal, "╚══════╩════════════════╩══════════════════╩═════════════════╩══════════════════════╝\n")
     return nothing
 end
 
