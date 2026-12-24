@@ -1043,6 +1043,80 @@ end
 @inline _math_log(x::Taylor) = _series_with_value(fast_log(x), _math_log(value(x)))
 @inline _math_log1p(x::R) where {R <: Real} = ifelse(x > -1, fast_log1p(x), ifelse(x == -1, convert(R, -Inf), convert(R, NaN)))
 @inline _math_log1p(x::Taylor) = _series_with_value(fast_log1p(x), _math_log1p(value(x)))
+
+# --- erf and erfc without a loop ----------------------------------------------------------------------------------
+
+# c[1] + Σ c[k + 1]·T_k(t) by Clenshaw's scheme: b_k = c_k + 2t·b_{k+1} − b_{k+2}, and the sum is
+# c_0 + t·b_1 − b_2. Unrolled over the tuple, with no loop. The tuple has at most 32 entries: beyond that `Base.tail`
+# is not inferred.
+@inline _math_chebyshev_tail(y, c::Tuple{}) = (zero(y), zero(y))
+@inline function _math_chebyshev_tail(y, c::Tuple)
+    b1, b2 = _math_chebyshev_tail(y, Base.tail(c))
+    return (muladd(y, b1, c[1] - b2), b1)
+end
+@inline function _math_chebyshev_sum(t, c::NTuple{N, Any}) where {N}
+    b1, b2 = _math_chebyshev_tail(2 * t, Base.tail(c))
+    return muladd(t, b1, c[1] - b2)
+end
+
+# erfc(x) = t·exp(−x² + g(2t − 1)) for x ≥ 0, with t = 2/(2 + x) in (0, 1]: g is smooth on the whole interval, up to
+# t = 0, where erfc(x)·exp(x²)/t tends to 1/(2√π). One Chebyshev series then serves every x ≥ 0. erf(x)/x is a series
+# in x² on [0, 1], at x² = (τ + 1)/2. The coefficients c_0/2, c_1, …, c_{N−1} of a function on [−1, 1] follow from
+# its values at the N zeros of T_N, in 256 bits.
+const _ERFC_64, _ERFC_32, _ERF_64, _ERF_32 = setprecision(BigFloat, 256) do
+    fit = function (g, N)
+        v = BigFloat[g(cospi(BigFloat(2 * j - 1) / (2 * N))) for j in 1:N]
+        return BigFloat[(isone(k) ? 1 : 2) * sum(v[j] * cospi(BigFloat((k - 1) * (2 * j - 1)) / (2 * N)) for j in 1:N) / N for k in 1:N]
+    end
+    shape = τ -> log(PureTaylor.erfcx(2 * (1 - τ) / (1 + τ)) * 2 / (1 + τ))
+    ratio = τ -> PureTaylor.erf(sqrt((τ + 1) / 2)) / sqrt((τ + 1) / 2)
+    (Tuple(Float64.(fit(shape, 30))), Tuple(Float32.(fit(shape, 14))), Tuple(Float64.(fit(ratio, 16))), Tuple(Float32.(fit(ratio, 9))))
+end
+@inline _erfc_table(::Type{Float64}) = _ERFC_64
+@inline _erfc_table(::Type{Float32}) = _ERFC_32
+@inline _erf_table(::Type{Float64}) = _ERF_64
+@inline _erf_table(::Type{Float32}) = _ERF_32
+# Beyond this x, erfc(x) is below half the smallest number of the type and rounds to 0.
+@inline _erfc_end(::Type{Float64}) = 27.3
+@inline _erfc_end(::Type{Float32}) = 10.1f0
+
+# erfc(a) for 0 ≤ a ≤ `_erfc_end`. x² enters as its rounded value and the rest of the product, so that its rounding
+# error, which the exponential would multiply by x², does not reach the result. exp(−x²) is the square of exp(−x²/2),
+# which stays in the range of `_math_exp` down to the smallest numbers.
+@inline function _erfc_positive(a::R) where {R <: Union{Float32, Float64}}
+    t = 2 / (2 + a)
+    g = _math_chebyshev_sum(2 * t - 1, _erfc_table(R))
+    hi = a * a
+    lo = fma(a, a, -hi)
+    e = _math_exp(-hi / 2)
+    return t * fast_exp(g - lo) * e * e
+end
+# erfc and erf of Float64 and Float32 on every argument, without a loop and without a branch. Other numbers take
+# PureTaylor's; a series takes its value from the numbers.
+@inline function _math_erfc(x::R) where {R <: Union{Float32, Float64}}
+    p = _erfc_positive(min(abs(x), _erfc_end(R)))
+    return ifelse(x < 0, 2 - p, p)
+end
+@inline function _math_erf(x::R) where {R <: Union{Float32, Float64}}
+    a = min(abs(x), _erfc_end(R))
+    small = x * _math_chebyshev_sum(2 * min(a * a, one(R)) - 1, _erf_table(R))
+    return ifelse(a < 1, small, copysign(1 - _erfc_positive(a), x))
+end
+@inline _math_erfc(x::Real) = PureTaylor.erfc(x)
+@inline _math_erf(x::Real) = PureTaylor.erf(x)
+# The series of v + s·erf at a: the derivative s·(2/√π)·exp(−x²) has the coefficients u_k with k·u_k = −2(x·u_{k−1} + u_{k−2}).
+# The exponential is `_math_exp`, so that the series has no branch either; x² enters as its rounded value and the rest.
+@inline function _math_gauss_series(a::Taylor{N, K, M, T}, v::T, s::T) where {N, K, M, T <: Union{Float32, Float64}}
+    x = value(a)
+    hi = x * x
+    e = _math_exp(-hi / 2)
+    g = s * 2 * (1 - fma(x, x, -hi)) / sqrt(convert(T, π)) * e * e
+    u = PureTaylor._recurrence((w, k) -> (w[2], -2 * (x * w[2] + w[1]) / T(k)), (zero(T), g), Val(K))
+    return PureTaylor.compose(a, ntuple(i -> isone(i) ? v : u[i - 1][2] / T(i - 1), Val(K + 1)), one(T))
+end
+@inline _math_gauss_series(a::Taylor, v, s) = PureTaylor._gauss_antiderivative(a, v, s)
+@inline _math_erfc(a::Taylor{N, K, M, T}) where {N, K, M, T} = _math_gauss_series(a, _math_erfc(value(a)), -one(T))
+@inline _math_erf(a::Taylor{N, K, M, T}) where {N, K, M, T} = _math_gauss_series(a, _math_erf(value(a)), one(T))
 @inline function _math_cbrt(x::R) where {R <: Real}
     m = floatmin(R)
     return ifelse(iszero(x), x, copysign(fast_cbrt(max(abs(x), m)), x))

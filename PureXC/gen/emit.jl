@@ -181,7 +181,7 @@ function function_name(e::Emitter, f::Symbol, x::Int)::String
     f === :log && return s == 2 ? "fast_log" : "_math_log"
     f === :log1p && return s >= 1 ? "fast_log1p" : "_math_log1p"
     f === :tanh && return "_math_tanh"
-    f in (:exp, :expm1, :abs, :max, :min) && return concat("_math_", f)
+    f in (:exp, :expm1, :abs, :max, :min, :erf, :erfc) && return concat("_math_", f)
     f in (:atan, :asinh) && return concat("fast_", f)
     f in (:airyai, :airyaiprime, :airybi, :airybiprime) && return fail(e.st, concat("the function `", f, "` has no implementation"))
     return String(f)
@@ -453,7 +453,7 @@ end
 
 # The functions of PureTaylor and the closed nodes whose evaluation has a loop or a branch on its data: a loop over
 # points that holds one does not vectorize.
-const LOOP_CALLS = (:erf, :erfc, :erfcx, :expint_e1, :expint_e1x, :lambertw, :dilog, :besseli0, :besseli1, :besselk0, :besselk1)
+const LOOP_CALLS = (:erfcx, :expint_e1, :expint_e1x, :lambertw, :dilog, :besseli0, :besseli1, :besselk0, :besselk1)
 # A root with a start value: a fixed number of Newton steps, no loop.
 is_started(n::Node)::Bool = n.op === :root && length(n.args) == 5
 is_loop(n::Node)::Bool = (n.op === :root && !is_started(n)) || n.op === :integral || (n.op === :call && n.name in LOOP_CALLS)
