@@ -4,12 +4,12 @@
 
 @testmodule RamanRef begin
     using QuantumEngine
-    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, RIJ, RIK
+    using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, RIJ, RIK, RIJK
     using QuantumEngine.DFT: resolve_functional, grid_level_spec
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.Response: polarizability, polarizability_gradient
 
-    export TIGHT, evaluator, fd_gradient, ks_evaluator, residual
+    export TIGHT, evaluator, fd_gradient, ks_evaluator, residual, ks_cases, ALPHA_GRADIENT_FILE
 
     # At a commutator of 1e-10 the differences of H2 with PBE miss the derivative by 8e-10 a₀², at 1e-12 by 7e-12.
     const TIGHT = SCFOptions(; energy_tol = 2.0e-12, commutator_tol = 1.0e-11, density_tol = 1.0e-11, max_iterations = 300)
@@ -18,6 +18,26 @@
     "The same with the functional `xc` on the grid of level 1."
     ks_evaluator(xc, basis = "sto-3g"; path = PackedJK(), options = TIGHT, aux_basis = "6-31g") =
         Evaluator(KohnSham(resolve_functional(Val(xc), Float64), path; grid = grid_level_spec(1)), basis; scf_options = options, aux_basis)
+
+    "The file of the finite-difference reference of `ks_cases`, written by the item \"raman: reference of the alpha gradient\"."
+    const ALPHA_GRADIENT_FILE = joinpath(@__DIR__, "data", "raman_alpha_gradient.toml")
+
+    "The molecules, functionals, bases and paths of \"raman: ks gradient of alpha\" as `(label, molecule, functional, basis, path)`; `water` is the water molecule of the fixtures."
+    function ks_cases(water)
+        h2 = Molecule([Atom("H", [0.1, -0.2, -0.7]), Atom("H", [0.0, 0.3, 0.6])])
+        h2p = Molecule(h2.atoms; charge = 1, multiplicity = 2)
+        cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+        aux = build_basis(h2, "6-31g")
+        exact = (
+            ("h2", h2, :pbe, "6-31g"), ("h2+", h2p, :pbe, "6-31g"), ("h2+", h2p, :tpss, "6-31g"), ("water", water, :lda, "sto-3g"),
+            ("water", water, :tpss, "sto-3g"), ("water+", cation, :pbe0, "sto-3g"),
+        )
+        fitted = ((:pbe0, RIJ), (:pbe0, RIK), (:pbe0, RIJK), (:pbe, RIK), (:pbe, RIJK))
+        return [
+            [("$name $xc $basis PackedJK", mol, xc, basis, PackedJK()) for (name, mol, xc, basis) in exact];
+            [("h2 $xc 6-31g $(nameof(P))", h2, xc, "6-31g", P(aux)) for (xc, P) in fitted]
+        ]
+    end
 
     "The residual of the reference: 1e-11, but 1e-10 with RIJ and RIK, whose exact half drops products below 1e-12 and reaches no less (`solve_response!`)."
     residual(m) = QuantumEngine.SCF._path_kind(m.jk) in (QuantumEngine.SCF.FIT_J, QuantumEngine.SCF.FIT_K) ? 1.0e-10 : 1.0e-11
@@ -140,26 +160,39 @@ end
 
 # Kohn–Sham: the moving grid, the potential and its field derivatives, and the exchange fraction, for each family, open shells, a spin channel without electrons (H2+), and
 # a hybrid and a pure functional on the fitted paths, which form exchange with the fraction of the functional or not at all.
-@testitem "raman: ks gradient of alpha" tags = [:checks] setup = [Fixtures, FDHessian, RamanRef] begin
+@testitem "raman: ks gradient of alpha" tags = [:checks] setup = [Fixtures, RamanRef] begin
     using QuantumEngine.Response: polarizability_gradient
-    using QuantumEngine.SCF: SCFOptions, PackedJK, RIJ, RIK, RIJK
-    fd = (FDHessian.fd_reference, FDHessian.with_positions)
-    h2 = Molecule([Atom("H", [0.1, -0.2, -0.7]), Atom("H", [0.0, 0.3, 0.6])])
-    h2p = Molecule(h2.atoms; charge = 1, multiplicity = 2)
-    water = Fixtures.water()
-    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
-    exact = ((h2, :pbe, "6-31g"), (h2p, :pbe, "6-31g"), (h2p, :tpss, "6-31g"), (water, :lda, "sto-3g"), (water, :tpss, "sto-3g"), (cation, :pbe0, "sto-3g"))
-    aux = build_basis(h2, "6-31g")
-    fitted = ((:pbe0, RIJ), (:pbe0, RIK), (:pbe0, RIJK), (:pbe, RIK), (:pbe, RIJK))
-    cases = [[(e..., PackedJK()) for e in exact]; [(h2, xc, "6-31g", P(aux)) for (xc, P) in fitted]]
-    for (mol, xc, basis, path) in cases
-        ev, loose = ks_evaluator(xc, basis; path), ks_evaluator(xc, basis; path, options = SCFOptions(; energy_tol = 1.0e-11, commutator_tol = 1.0e-9, density_tol = 1.0e-9))
-        dα = polarizability_gradient(ev, mol; tol = 1.0e-10)
-        R, bound = fd_gradient(fd, ev, loose, mol)
-        println("raman: ks ", xc, " ", nameof(typeof(path)), " ", length(mol.atoms), " atoms, charge ", mol.charge, ", largest difference ", maximum(abs, dα - R), ", bound ", maximum(bound), ", largest value ", maximum(abs, dα))
+    using TOML
+    stored = TOML.parsefile(RamanRef.ALPHA_GRADIENT_FILE)
+    cases = RamanRef.ks_cases(Fixtures.water())
+    @test sort!([label for (label, _...) in cases]) == sort!(collect(keys(stored)))
+    for (label, mol, xc, basis, path) in cases
+        dα = polarizability_gradient(ks_evaluator(xc, basis; path), mol; tol = 1.0e-10)
+        R, bound = (reshape(Vector{Float64}(stored[label][k]), size(dα)) for k in ("reference", "bound"))
+        println("raman: ks ", label, ", largest difference ", maximum(abs, dα - R), ", bound ", maximum(bound), ", largest value ", maximum(abs, dα))
         @test all(abs.(dα - R) .<= bound)
         @test maximum(bound) <= 1.0e-3 * maximum(abs, dα)
     end
+end
+
+# The finite-difference reference of the item above: central differences of the polarizability over every displaced coordinate, extrapolated
+# from the steps h, 2h and 4h with the bound of `fd_reference`. It takes about 20 minutes, so it runs only when named
+# (`QUANTUMENGINE_TEST_ITEMS="raman: reference of the alpha gradient"`) and writes `test/data/raman_alpha_gradient.toml`; run it again
+# when the SCF or the response solver changes the polarizability beyond the bound.
+@testitem "raman: reference of the alpha gradient" tags = [:reference] setup = [Fixtures, FDHessian, RamanRef] begin
+    using TOML
+    fd = (FDHessian.fd_reference, FDHessian.with_positions)
+    out = Dict{String, Any}()
+    for (label, mol, xc, basis, path) in RamanRef.ks_cases(Fixtures.water())
+        ev, loose = ks_evaluator(xc, basis; path), ks_evaluator(xc, basis; path, options = SCFOptions(; energy_tol = 1.0e-11, commutator_tol = 1.0e-9, density_tol = 1.0e-9))
+        R, bound = fd_gradient(fd, ev, loose, mol)
+        out[label] = Dict("size" => collect(size(R)), "reference" => vec(R), "bound" => vec(bound))
+    end
+    open(RamanRef.ALPHA_GRADIENT_FILE, "w") do io
+        println(io, "# Finite differences of the polarizability for \"raman: ks gradient of alpha\"; written by \"raman: reference of the alpha gradient\".")
+        TOML.print(io, out; sorted = true)
+    end
+    @test isfile(RamanRef.ALPHA_GRADIENT_FILE)
 end
 
 # The points of the grid move with the atoms and their weights change. A translation leaves α unchanged; the terms of the weights sum to zero over the atoms
