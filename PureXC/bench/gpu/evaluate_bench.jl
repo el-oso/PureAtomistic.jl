@@ -1,0 +1,131 @@
+# xc_evaluate! on a device against PureXC on the CPU, at the points of the speed bench (`bench/points.jl`).
+#
+#   PUREXC_GPU_BACKEND=Metal julia -t 4 --project=PureXC/bench/gpu/metal PureXC/bench/gpu/evaluate_bench.jl check|time <out.json>
+#
+# `check` compares every output with that of the CPU at the same precision, in units of eps of the CPU's value, and, for Float32,
+# both with the CPU in Float64 at the same points. `time` measures the CPU with one thread and with four, each on its own part
+# of the points, the device with the arrays in its memory, and the device with the copies of the inputs and outputs.
+# A cell that needs Float64 on a device without it is skipped.
+module EvaluateBench
+
+    using Chairmarks: @be
+    using JSON: JSON
+    using KernelAbstractions: KernelAbstractions
+    using PureXC: PureXC, _evaluation_type, xc_evaluate!, xc_outputs
+    using Statistics: median
+    using StrictMode: @strict_policy
+
+    # The functionals, by default all of them: a list separated by commas in PUREXC_BENCH_NAMES.
+    const NAMES = split(get(ENV, "PUREXC_BENCH_NAMES", "pbe_x,pbe_c,scan_x,tpss_x"), ',')
+    const SPINS = (:restricted, :polarized)
+
+    upload(backend, A) = (D = KernelAbstractions.allocate(backend, eltype(A), size(A)); copyto!(D, A); KernelAbstractions.synchronize(backend); D)
+    part(a::Vector, r) = a[r]
+    part(a::Matrix, r) = a[:, r]
+
+    supported(f, k, T, backend) = KernelAbstractions.supports_float64(backend) || _evaluation_type(f, T, k) !== Float64
+
+    # The largest, and the 99.9 % quantile, of |a - b| in eps of b, an entry below floatmin counted in eps of floatmin.
+    function deviation(a, b, ::Type{T}) where {T}
+        d = sort!([isequal(x, y) ? 0.0 : Float64(abs(Float64(x) - Float64(y)) / eps(max(abs(T(y)), floatmin(T)))) for (x, y) in zip(a, b)])
+        return (; max = last(d), q999 = d[ceil(Int, 0.999 * length(d))], differing = count(!iszero, d) / length(d))
+    end
+
+    function check(backend, population, draw, functional)
+        rows = Any[]
+        for name in NAMES, spin in SPINS, T in (Float32, Float64), K in 0:2
+            f, k = functional(name, T), Val(K)
+            T === Float64 && !KernelAbstractions.supports_float64(backend) && continue
+            if !supported(f, k, T, backend)
+                push!(rows, (; name, spin, T = string(T), K, skipped = "evaluated in Float64"))
+                continue
+            end
+            pops = population(name, spin)
+            x = draw(T === Float64 ? pops.f64 : pops.f32, 100_000, T, spin)
+            host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+            dev = map(a -> upload(backend, fill!(similar(a), T(NaN))), host)
+            t_first = @elapsed xc_evaluate!(backend, dev, f, k, map(a -> upload(backend, a), x)...)
+            d = map(Array, dev)
+            f64, x64 = functional(name, Float64), map(a -> Float64.(a), x)
+            exact = T === Float32 ? xc_evaluate!(xc_outputs(f64, k, x64...), f64, k, x64...) : host
+            for n in keys(host)
+                fields = (; name, spin, T = string(T), K, field = n, t_first, device_cpu = deviation(d[n], host[n], T))
+                push!(rows, T === Float32 ? (; fields..., device_exact = deviation(d[n], exact[n], T), cpu_exact = deviation(host[n], exact[n], T)) : fields)
+                println(last(rows))
+            end
+            flush(stdout)
+        end
+        return rows
+    end
+
+    cpu_parts(outs, f, k, xs) = (
+        Threads.@sync for i in eachindex(outs, xs)
+            Threads.@spawn xc_evaluate!(outs[i], f, k, xs[i]...)
+        end
+    )
+
+    function with_copies(backend, host, dev, f, k, xh, xd)
+        foreach(copyto!, xd, xh)
+        xc_evaluate!(backend, dev, f, k, xd...)
+        foreach(copyto!, values(host), values(dev))
+        KernelAbstractions.synchronize(backend)
+        return nothing
+    end
+
+    function time_cells(backend, population, draw, functional; seconds = 0.3)
+        T = KernelAbstractions.supports_float64(backend) ? Float64 : Float32
+        rows = Any[]
+        for name in NAMES, spin in SPINS, K in 0:2
+            f, k = functional(name, T), Val(K)
+            supported(f, k, T, backend) || continue
+            pops = population(name, spin)
+            for n in (100_000, 1_000_000)
+                x = draw(T === Float64 ? pops.f64 : pops.f32, n, T, spin)
+                host = xc_outputs(f, k, x...)
+                xd, dev = map(a -> upload(backend, a), x), map(a -> upload(backend, a), host)
+                ranges = collect(Iterators.partition(1:n, cld(n, 4)))
+                xs = [map(a -> part(a, r), x) for r in ranges]
+                outs = [map(a -> part(a, r), host) for r in ranges]
+                # Compiled before the timing.
+                xc_evaluate!(host, f, k, x...)
+                cpu_parts(outs, f, k, xs)
+                first_call = @elapsed xc_evaluate!(backend, dev, f, k, xd...)
+                with_copies(backend, host, dev, f, k, x, xd)
+                samples = (;
+                    cpu1 = [s.time for s in (@be xc_evaluate!($host, $f, $k, $x...) seconds = seconds evals = 1).samples],
+                    cpu4 = [s.time for s in (@be cpu_parts($outs, $f, $k, $xs) seconds = seconds evals = 1).samples],
+                    device = [s.time for s in (@be xc_evaluate!($backend, $dev, $f, $k, $xd...) seconds = seconds evals = 1).samples],
+                    copies = [s.time for s in (@be with_copies($backend, $host, $dev, $f, $k, $x, $xd) seconds = seconds evals = 1).samples],
+                )
+                push!(rows, (; name, spin, K, n, T = string(T), first_call, medians = map(median, samples), samples))
+                println(name, ' ', spin, " K=", K, " n=", n, "  ns/point ", map(s -> round(1.0e9 * median(s) / n; digits = 2), samples), "  first call ", round(first_call; digits = 2), " s")
+                flush(stdout)
+            end
+        end
+        return rows
+    end
+
+    @strict_policy (:typestable, :noboxing)
+
+end
+
+Sys.isapple() && get!(ENV, "HWLOC_COMPONENTS", "-darwin")
+const NAME = get(ENV, "PUREXC_GPU_BACKEND", "CPU")
+if NAME == "CPU"
+    using KernelAbstractions
+    const BACKEND = KernelAbstractions.CPU()
+else
+    @eval using $(Symbol(NAME))
+    const BACKEND = NAME == "Metal" ? Metal.MetalBackend() : NAME == "CUDA" ? CUDA.CUDABackend() : AMDGPU.ROCBackend()
+end
+include(joinpath(@__DIR__, "..", "..", "test", "libxc", "grid.jl"))
+include(joinpath(@__DIR__, "..", "points.jl"))
+const POPULATIONS = Dict{Any, Any}()
+population(name, spin) = get!(() -> grid_populations(PureXC, name, spin), POPULATIONS, (name, spin))
+draw_points(pop, n, T, spin) = draw(pop, n, T, spin, SEED)
+functional(name, T) = bench_functional(PureXC, name, T)
+
+const MODE, OUT = ARGS
+const ROWS = MODE == "check" ? EvaluateBench.check(BACKEND, population, draw_points, functional) :
+    EvaluateBench.time_cells(BACKEND, population, draw_points, functional)
+open(io -> EvaluateBench.JSON.json(io, (; backend = NAME, julia = string(VERSION), threads = Threads.nthreads(), rows = ROWS); allownan = true), OUT, "w")
