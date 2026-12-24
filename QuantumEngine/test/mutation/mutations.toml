@@ -40,6 +40,7 @@
 "src/dft/grid.jl" = ["dft_pruning_tests.jl", "dft_de2_tests.jl"]
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
+"src/dft/xc.jl" = ["cli_tests.jl"]
 "src/dft/xc_field.jl" = ["dft_xc_field_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
 "src/dft/xc_second.jl" = ["dft_xc_second_tests.jl", "dft_xc_potential_gradient_tests.jl", "response_tda_tests.jl"]
@@ -4452,3 +4453,10 @@ file = "test/scans/ad_scf_probe_b.jl"
 find = "    G = zeros(n, n, 3natom)\n"
 replace = "    G = Any[zeros(n, n, 3natom)][1]\n"
 expect = "probe: StrictMode policy"
+
+[[mutation]]
+name = "xc-workers-one-blas-thread"
+file = "src/dft/xc.jl"
+find = "    BLAS.set_num_threads(1)"
+replace = "    BLAS.set_num_threads(threads)"
+expect = "cli: one BLAS thread"

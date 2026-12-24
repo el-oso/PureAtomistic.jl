@@ -24,7 +24,7 @@ module DFT
 using StrictMode: @strict_policy
 using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions, xc_evaluate!, xc_outputs,
     lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
-using LinearAlgebra: mul!
+using LinearAlgebra: BLAS, mul!
 using PureTaylor: Taylor, variable, value, coefficient, fast_exp
 import ..Integrals: chunk!, park!, unpark!
 using ..Integrals: _FIELD_PAIRS, ChunkWorkers, DeviceTask, run_chunks!, _check_threads, _claim!, _release!, _run_claimed!
@@ -73,6 +73,9 @@ public xc_device, device_density, device_potential, device_batches
 
 # `QuantumEngineGPUExt` evaluates the same functions on a device.
 public AO_LMAX, _component_norm
+
+# The command line sets it.
+public ONE_BLAS_THREAD
 
 # The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
 # from this tuple.

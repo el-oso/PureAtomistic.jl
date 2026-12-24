@@ -32,5 +32,5 @@ end
 # unless the variable `JULIA_BINDIR` names another directory.
 function (@main)(args::Vector{String})::Cint
     Bundle.use_basis_files(Sys.BINDIR)
-    return CLI.run_command(args)
+    return CLI.main(args)
 end

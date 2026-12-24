@@ -58,6 +58,11 @@ in batches of that size. So a run needs no more memory than from the GWH guess, 
 An atomic run refuses no threshold: where one lies below the floor of the atom, it takes a multiple of that floor, and the run of the molecule judges what the user gave. K+ in
 6-31G with a commutator threshold of 1e-9 needs this: the floor of the neutral atom is 3.3e-9 and that of the ion 1.9e-10.
 
+The nightly items before the change went to `main`: all of nightly shard 1, and of shard 2 the 252 items with a restricted SCF, or on the guess, the Fock
+builder or the gradients. Left out were the items on code shape, signatures, StrictMode, trimming and allocations, those on integrals, basis sets, parsers, grids and model
+potentials without an SCF, and the refusals of inputs. Six items failed: "rhf: floor" and "float32: below floor", because an atomic run refused the thresholds of the user, and
+"rhf: guesses", "oniom: optimization", "polarizability: finite field" and "field response: second order", whose checks depended on the old start. These six ran again after the corrections and passed.
+
 ## Spec 04b changes (made with this plan on 2026-12-18; the coordinator records them in the step summary)
 
 1. A table of what step 04 already has (DIIS, damping, density mixing, level shift, stabilizer, oscillation shift, smearing, GWH/core/density guesses, UHF ⟨S²⟩), read from `src/scf` on `main`; nothing in it is rebuilt.

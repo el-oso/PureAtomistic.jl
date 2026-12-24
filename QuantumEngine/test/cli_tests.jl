@@ -111,6 +111,63 @@ end
     @test_throws "input: a.inp: method `rhf` requests a restricted reference" apply_overrides(parse_arguments(["a.inp", "-m", "rhf"]), triplet)
 end
 
+# The command line gives the workers of the exchange-correlation potential one BLAS thread when OpenBLAS serves the products and the user has
+# set no number of threads. The number comes back after the workers, also after an error, and without the command line it stays as it is.
+@testitem "cli: one BLAS thread" tags = [:checks] begin
+    using LinearAlgebra: BLAS
+    using QuantumEngine: CLI, DFT, Integrals
+    using StrictModeTest: test_signatures
+    struct Probe
+        seen::Vector{Int}
+        fails::Bool
+    end
+    function Integrals.chunk!(job::Probe, ::Int, c::Int)
+        job.seen[c] = BLAS.get_num_threads()
+        job.fails && c == 2 && error("probe")
+        return nothing
+    end
+    names = ("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS")
+    unset = [name => nothing for name in names]
+    openblas = occursin("openblas", BLAS.lbt_find_backing_library("dgemm_", :ilp64).libname)
+    @test withenv(CLI._one_blas_thread, unset...) == openblas
+    @test !any(name -> withenv(CLI._one_blas_thread, unset..., name => "3"), names)
+    # Another function behind `dgemm_`, with OpenBLAS still loaded, counts as another library.
+    forward = BLAS.lbt_get_forward("dgemm_", :ilp64)
+    try
+        BLAS.lbt_set_forward("dgemm_", BLAS.lbt_get_forward("sgemm_", :ilp64), :ilp64)
+        @test !withenv(CLI._one_blas_thread, unset...)
+    finally
+        BLAS.lbt_set_forward("dgemm_", forward, :ilp64)
+    end
+    @test !DFT.ONE_BLAS_THREAD[]
+    before = BLAS.get_num_threads()
+    pool = Integrals.ChunkWorkers{Probe}(2)
+    try
+        BLAS.set_num_threads(2)
+        for (one, seen) in ((false, [2, 2]), (true, [1, 1]))
+            DFT.ONE_BLAS_THREAD[] = one
+            job = Probe([0, 0], false)
+            DFT._run_workers!(pool, job, 2)
+            @test job.seen == seen && BLAS.get_num_threads() == 2
+        end
+        @test_throws "probe" DFT._run_workers!(pool, Probe([0, 0], true), 2)
+        @test BLAS.get_num_threads() == 2
+    finally
+        DFT.ONE_BLAS_THREAD[] = false
+        BLAS.set_num_threads(before)
+        close(pool)
+    end
+    # `version` runs nothing; the entry sets the value before it reads the words.
+    try
+        @test withenv(() -> redirect_stdio(() -> CLI.main(["version"]); stdout = devnull), unset...) == 0
+        @test DFT.ONE_BLAS_THREAD[] == openblas
+    finally
+        DFT.ONE_BLAS_THREAD[] = false
+    end
+    signatures = [(CLI._one_blas_thread, ()), (CLI._openblas_serves, ()), (DFT._run_workers!, (Integrals.ChunkWorkers{Probe}, Probe, Int))]
+    @test all(f -> f.status === :pass, test_signatures(signatures; guarantees = (:typestable, :noboxing)))
+end
+
 @testitem "cli: usage" tags = [:checks] begin
     using QuantumEngine.CLI: CLI, parse_arguments, usage
     using QuantumEngine: NotImplemented

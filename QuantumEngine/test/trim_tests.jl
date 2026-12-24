@@ -1057,7 +1057,7 @@ end
             log_kw(path, echo, append) = QuantumEngine.IO.with_run_log(Returns(nothing), path; echo, append)
         end,
         errors_limit = Inf,
-        QuantumEngine.CLI.run_command(Vector{String}),
+        QuantumEngine.CLI.main(Vector{String}),
         log_kw(String, Bool, Bool),
     )
 end

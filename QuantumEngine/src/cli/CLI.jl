@@ -7,6 +7,8 @@ code of an error. The module computes nothing itself; `main` is the entry of the
 """
 module CLI
 
+using Base.Libc.Libdl: dlsym_e
+using LinearAlgebra: BLAS
 using StaticArrays: SVector
 using StrictMode: @strict_policy
 using ..Errors: @msg, BasisError, FunctionalUnavailable, InputError, InputWarning, JSONSyntaxError, NotImplemented, NumericalError, OptimizationFailed,
@@ -14,6 +16,7 @@ using ..Errors: @msg, BasisError, FunctionalUnavailable, InputError, InputWarnin
 using ..IO: is_decimal_int, log_path, output_base, parse_coordinate
 import ..Input
 using ..Input: ComputeMode, HubbardU, InputFile, MethodSpec, RunMode, VdwKernel
+using ..DFT: ONE_BLAS_THREAD
 using ..Units: element
 using ..Analysis: _checked_input, analysis_from_input
 using ..Geometry: OptimizationStepError, _moved_atoms, neb_from_input, optimize_from_input
@@ -29,7 +32,32 @@ include("run.jl")
 
 public Arguments, parse_arguments, apply_overrides, usage, exit_code, run_command
 
-(@main)(args::Vector{String}) = run_command(args)
+# Whether OpenBLAS serves `dgemm_`: the forward of the trampoline library is OpenBLAS's own function. A second library can take the forward while
+# OpenBLAS stays loaded. This reads the C configuration itself, because `BLAS.lbt_get_config` boxes.
+function _openblas_serves()
+    forward = BLAS.lbt_get_forward("dgemm_", :ilp64)
+    libraries = unsafe_load(ccall((:lbt_get_config, BLAS.libblastrampoline), Ptr{BLAS.lbt_config_t}, ())).loaded_libs
+    k = 1
+    # The list of libraries ends with a null pointer.
+    while (entry = unsafe_load(libraries, k)) != C_NULL
+        library = unsafe_load(entry)
+        if occursin("openblas", unsafe_string(library.libname))
+            dlsym_e(library.handle, "dgemm_" * unsafe_string(library.suffix)) == forward && return true
+        end
+        k += 1
+    end
+    return false
+end
+
+# Whether the workers of an exchange-correlation term take one BLAS thread: when OpenBLAS serves the matrix products and no variable that
+# it reads its number of threads from is set.
+_one_blas_thread() =
+    !any(name -> haskey(ENV, name), ("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS")) && _openblas_serves()
+
+function (@main)(args::Vector{String})
+    ONE_BLAS_THREAD[] = _one_blas_thread()
+    return run_command(args)
+end
 
 # Compiles every run mode into the package image: without it the first command of each process, `version` included, compiles them all.
 @assert precompile(main, (Vector{String},))

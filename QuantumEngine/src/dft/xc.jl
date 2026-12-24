@@ -319,6 +319,24 @@ function _tau_block!(w::_XCWorker{T}, b::AOBatch{T}, n::Int, s::Int, ::Val{:mgga
     return nothing
 end
 
+# Whether several workers evaluate the exchange-correlation potential with one BLAS thread. With OpenBLAS their products are slower with more: 0.60 s
+# against 1.5 s with four for tetraglycine in 6-31G and four workers. The number of BLAS threads belongs to the whole process, so the
+# package leaves it alone unless the program sets this value, as the command line does.
+const ONE_BLAS_THREAD = Ref(false)
+
+# The chunks of the job on the workers, with one BLAS thread if `ONE_BLAS_THREAD` holds; the number before comes back, also after an error.
+function _run_workers!(pool::ChunkWorkers, job, n::Int)
+    ONE_BLAS_THREAD[] || return run_chunks!(pool, job, 1, n)
+    threads = BLAS.get_num_threads()
+    BLAS.set_num_threads(1)
+    try
+        run_chunks!(pool, job, 1, n)
+    finally
+        BLAS.set_num_threads(threads)
+    end
+    return nothing
+end
+
 # Run every chunk of the job over the workers of the workspace, between the two passes of the device, if there is one.
 function _run_job!(ws::XCWorkspace)
     pool = ws.pool
@@ -328,7 +346,7 @@ function _run_job!(ws::XCWorkspace)
     if isnothing(pool)
         chunk!(ws.job, 1, 1)
     else
-        run_chunks!(pool, ws.job, 1, ws.nworkers)
+        _run_workers!(pool, ws.job, ws.nworkers)
     end
     isempty(device) || _run_claimed!(device[1], closed ? XC_POTENTIAL : XC_POTENTIAL_SPIN)
     return nothing

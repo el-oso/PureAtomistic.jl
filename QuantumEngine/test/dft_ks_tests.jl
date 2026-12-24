@@ -343,7 +343,7 @@ end
     W, J = typeof(ws), typeof(ws.job)
     branch_xc = (:xc_energy_potential!, :_evaluate!, :_run_job!)
     proven_xc = Any[
-        (DFT._copy_through_axes!, (M, M)), (DFT.chunk!, (J, Int, Int)), (Integrals.run_chunks!, (Integrals.ChunkWorkers{J}, J, Int, Int)),
+        (DFT._copy_through_axes!, (M, M)), (DFT.chunk!, (J, Int, Int)), (DFT._run_workers!, (Integrals.ChunkWorkers{J}, J, Int)),
         (DFT._reduce_potential!, (M, W, Val{:V})), (DFT._reduce_potential!, (M, W, Val{:Vβ})),
     ]
     @test all(f -> f.status === :pass, test_signatures(proven_xc; guarantees = (:noalloc,)))

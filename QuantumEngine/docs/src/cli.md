@@ -70,6 +70,25 @@ Without the app, Julia's option `-m` starts the same entry:
 julia --project=<checkout>/QuantumEngine --threads=6 -m QuantumEngine.CLI run h2.inp
 ```
 
+OpenBLAS, Julia's library for matrix products, has threads of its own beside these. The command evaluates the exchange-correlation potential with one of them when it
+has several workers, because more slow the workers down, and leaves the number as Julia sets it everywhere else, where the fitted exchange gains from them. A number set in
+`OPENBLAS_NUM_THREADS`, `GOTO_NUM_THREADS` or `OMP_NUM_THREADS` holds for the whole run, and with another library than OpenBLAS the command changes nothing.
+
+Whole SCF runs in 6-31G with fitted integrals, the grid of level 1 and `energy_tol = 1e-8`, with 6 OpenBLAS threads elsewhere, on an AMD Ryzen 5 7640U, in seconds:
+
+| Molecule and functional | 4 workers | with one thread in the potential | 12 workers | with one thread in the potential |
+|:--|--:|--:|--:|--:|
+| benzene, PBE | 2.49 | 2.09 (1.19x) | 1.37 | 1.28 (1.07x) |
+| benzene, B3LYP | 2.63 | 2.22 (1.18x) | 1.54 | 1.49 (1.03x) |
+| tetraglycine, PBE | 26.8 | 19.9 (1.35x) | 14.5 | 12.5 (1.16x) |
+| tetraglycine, B3LYP | 37.1 | 31.0 (1.20x) | 25.9 | 24.1 (1.07x) |
+
+These are medians of three rounds with 4 workers and of two with 12. For benzene with B3LYP and 12 workers the rounds with and without the change overlap, so there is no
+clear gain. The script is `bench/survey/blas_threads.jl`.
+
+A Julia program that uses the package keeps the number of BLAS threads it has: the number belongs to the process, so the package does not change it. For tetraglycine
+with 4 workers, `LinearAlgebra.BLAS.set_num_threads(1)` for the whole run is faster with PBE and slower with B3LYP, whose fitted exchange gains from more threads.
+
 `--memory-limit MB` is the memory of the stored arrays, 512 MB without it.
 
 ## The library of the matrix products
@@ -98,7 +117,8 @@ quantum_engine run water.inp
 ```
 
 Whole SCF runs in 6-31G with fitted J and K on the grid of level 1, energy threshold 1e-8 Ha, 4 worker threads, on an Apple M6 with macOS 27, Julia 1.13.5, OpenBLAS 0.3.30 and
-AppleAccelerate 0.9.0, from `GWHGuess()`: the median of 5 runs, of 3 for tetraglycine, the libraries in turn in one warm process, each with the threads it starts with (6 for OpenBLAS).
+AppleAccelerate 0.9.0, from `GWHGuess()`: the median of 5 runs, of 3 for tetraglycine, the libraries in turn in one warm process, each with the threads it starts with (6 for OpenBLAS). The runs were started from a Julia
+program, not by the command, which gives the exchange-correlation potential one thread of OpenBLAS.
 
 | | iterations | OpenBLAS | Accelerate | speed-up |
 |:--|--:|--:|--:|--:|
