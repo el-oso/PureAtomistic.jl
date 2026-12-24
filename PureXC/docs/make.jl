@@ -41,6 +41,7 @@ makedocs(;
         "Evaluation" => "evaluation.md",
         "Accuracy and speed" => "accuracy.md",
         "Nonlocal correlation" => "nlc.md",
+        "Graphics processors" => "gpu.md",
         "Two-room process" => "process.md",
         "Glossary" => "glossary.md",
         "API" => "api.md",

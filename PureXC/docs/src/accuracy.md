@@ -96,7 +96,9 @@ its inputs is about 1/|α − 1|; those of `tpss_c` are at `v2sigma2` at small �
 derivative orders 0 to 4 only; higher orders come from the same automatic differentiation code
 but are not tested.
 
-The SCAN functionals are meta-GGAs on the same grid as TPSS and are compared at orders 0 to 2.
+The SCAN functionals are meta-GGAs on the same grid as TPSS and are compared at orders 0 to 2. The
+largest relative errors of `vtau` of `scan_x` in `Float64` against 256 bits, 4e-10 restricted and 5e-10 polarized, are at the uniform gas, as for
+`tpss_x`: there half an ulp of an input changes the exact value by 2e-10.
 Against Libxc, the largest |PureXC − Libxc| over every entry and point above the thresholds, as a
 fraction of the 1e-6 bound (the test requires at most 1), measured on the GitHub Actions runner:
 

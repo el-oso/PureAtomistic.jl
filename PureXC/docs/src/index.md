@@ -33,7 +33,7 @@ LDA, GGA and meta-GGA functionals, spin-restricted and spin-polarized, in `Float
 or any other floating-point type. The energy per volume and every partial derivative to any
 order are available. The tests prove derivative orders 0 to 4 only; higher orders come from the same automatic
 differentiation code but are not tested. The comparison with Libxc covers orders 0 to 2 only (see
-[Accuracy and speed](accuracy.md)). The meta-GGAs are TPSS and SCAN. A nonlocal correlation term (VV10 for `wb97m_v`, vdW-DF1 for `pbe_vdw` and `b88_vdw`) is evaluated on a caller-supplied grid; see [Nonlocal correlation](nlc.md).
+[Accuracy and speed](accuracy.md)). The meta-GGAs are TPSS and SCAN. A nonlocal correlation term (VV10 for `wb97m_v`, vdW-DF1 for `pbe_vdw` and `b88_vdw`) is evaluated on a caller-supplied grid; see [Nonlocal correlation](nlc.md). Arrays in the memory of a graphics processor are evaluated there; see [Graphics processors](gpu.md).
 
 The example evaluates PBE at one point and returns the energy and its first derivatives:
 

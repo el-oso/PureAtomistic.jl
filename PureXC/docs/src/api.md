@@ -66,6 +66,8 @@ PureXC.MathMix
 math_functional
 MATH_FUNCTIONALS
 xc_potential
+xc_potential!
+xc_device
 b3lyp
 b2plyp
 dsd_pbep86
