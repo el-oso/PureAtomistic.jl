@@ -99,6 +99,8 @@
 #                        `update_reference_cache.jl` and are not speed records
 #   PUREXC_SPEED_ONCE_ABOVE  with PUREXC_SPEED_REFERENCES_ONLY or PUREXC_SPEED_SCREEN, seconds: a reference whose first round of a cell
 #                        takes longer is not timed on that cell in the further rounds (default: no limit)
+#   PUREXC_SPEED_ONE_ROUND_ABOVE  seconds: a record of PureXC against stored reference times keeps its first round alone where
+#                        all rounds would take longer (default: no limit)
 #   PUREXC_SPEED_SCREEN  "1", with PUREXC_SPEED_SPLIT: per functional the references (`time_references`) and then PureXC's rounds
 #                        against them, with PureXC's compilation of PUREXC_SPEED_WORKERS (default 6) functionals at a time
 #                        in as many children side by side, before any of them is timed (`time_screen`). It reads and
@@ -202,6 +204,9 @@ timed_in(arm, round) = isempty(REFERENCE_ROUNDS[arm]) || round in REFERENCE_ROUN
 # A cell of a reference that took longer than this in the first round of `time_references` is not timed again.
 const ONCE_ABOVE = parse(Float64, get(ENV, "PUREXC_SPEED_ONCE_ABOVE", "Inf"))
 once_is_enough(rounds, arm, key) = any(r -> haskey(r.res[arm].results, key) && r.res[arm].results[key][1] > ONCE_ABOVE, rounds)
+# The rounds to keep after a first round with the samples `samples` of PureXC; `stored`: every reference time is a stored one.
+const ONE_ROUND_ABOVE = parse(Float64, get(ENV, "PUREXC_SPEED_ONE_ROUND_ABOVE", "Inf"))
+rounds_to_keep(nrounds, stored, samples) = stored && nrounds * sum(sum, values(samples)) > ONE_ROUND_ABOVE ? 1 : nrounds
 const SCREEN = get(ENV, "PUREXC_SPEED_SCREEN", "") == "1"
 const WORKERS = parse(Int, get(ENV, "PUREXC_SPEED_WORKERS", "6"))
 const ONLY_CELLS = Set(String.(split(get(ENV, "PUREXC_SPEED_CELLS", ""), ';'; keepempty = false)))
@@ -271,6 +276,13 @@ constructor(PX, name) = T -> bench_functional(PX, name, T)
 # The two populations of a functional and spin case: the grid populations of `points.jl`, or the
 # "rule4" populations.
 populations(PX, name, spin) = POPULATION == "rule4" ? rule4_populations(PX, name) : grid_populations(PX, name, spin)
+
+# The populations with the digests of the points their Float64 and Float32 cells draw.
+function digested_populations(PX, name, spin)
+    pops = populations(PX, name, spin)
+    seed(prec) = cell_seed(functional_index(PX, name), findfirst(==(spin), spins()), prec)
+    return (; pops..., digest64 = points_digest(pops.f64, seed("Float64")), digest32 = points_digest(pops.f32, seed("Float32")))
+end
 
 # The "rule4" populations (see PUREXC_SPEED_POPULATION): the Float64 points and, separately drawn,
 # the Float32 points, each accepted by the functional of its type at order 2.
@@ -469,7 +481,7 @@ function child_main(PX, LX, arm, npoints)
             prepared = String.(split(line[6:end], ','))
             filter!(kv -> first(first(kv)) in prepared, pops_of)
             for name in prepared, spin in spins()
-                get!(() -> spent(() -> populations(PX, name, spin), "populations"), pops_of, (name, spin))
+                get!(() -> spent(() -> digested_populations(PX, name, spin), "populations"), pops_of, (name, spin))
             end
             println("WARMED\t", line)
             flush(stdout)
@@ -486,9 +498,9 @@ function child_main(PX, LX, arm, npoints)
         # The seed does not depend on the other functionals of the run (`functional_index`).
         fi = functional_index(PX, name)
         si = findfirst(==(spin), spins())
-        pops = get!(() -> spent(() -> populations(PX, name, spin), "populations"), pops_of, (name, spin))
+        pops = get!(() -> spent(() -> digested_populations(PX, name, spin), "populations"), pops_of, (name, spin))
         # Printed with every cell, so that each round's record has the populations.
-        println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32))
+        println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32), "\t", pops.digest64, "\t", pops.digest32)
         pop = prec == "Float64" ? pops.f64 : pops.f32
         key = cell_key(name, spin, k, prec)
         if arm == "purexc"
@@ -848,6 +860,7 @@ function child_line!(res, line)
         res.spent[f[2]] = get(res.spent, f[2], 0.0) + parse(Float64, f[3])
     elseif f[1] == "POPULATION"
         res.pops[f[2]] = parse.(Int, f[3:5])
+        res.digests[f[2]] = (String(f[6]), String(f[7]))
     elseif f[1] == "PKG"
         for kv in split(f[2], ',')
             name, ver = split(kv, '=')
@@ -931,7 +944,61 @@ end
 no_results() = (;
     results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(),
     pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(), spent = Dict{String, Float64}(), shared = Dict{String, String}(),
+    digests = Dict{String, NTuple{2, String}}(),
 )
+
+# The digest of the points of the cell `c` in the results `r`; of its Float64 cell where it takes that cell's time (`shared`).
+points_of(r, c, shared) = r.digests[c.functional * " " * c.spin][c.precision == "Float64" || !isnothing(shared) ? 1 : 2]
+
+# The names of functionals in the math files that `name` is made of, itself included: those in the file of `name`, in the files
+# of these, and so on. A name in a file need not be used, so this may name too many.
+function reached_names(name, texts)
+    seen, todo = Set{String}(), [String(name)]
+    while !isempty(todo)
+        n = pop!(todo)
+        n in seen && continue
+        push!(seen, n)
+        own = filter(t -> occursin(Regex("^name = \"$n\"|^\\[variant\\.$n\\]", "m"), t), texts)
+        foreach(t -> append!(todo, String[m.match for m in eachmatch(r"[a-z][a-z0-9_]*_(?:xc|x|c|k)\b", t)]), own)
+    end
+    return seen
+end
+
+# The lines of `gen/density_thresholds.txt` at a PureXC commit, or in the working tree at `nothing`, for a generated functional
+# and all it is made of: a sum has the thresholds of its terms. A commit without the file has 1e-15 for all.
+function thresholds_at(name, commit)
+    root = git(@__DIR__, "rev-parse", "--show-toplevel")
+    file = "PureXC/gen/density_thresholds.txt"
+    text = if isnothing(commit)
+        read(joinpath(root, file), String)
+    else
+        success(pipeline(`git -C $root cat-file -e $(commit * "^{commit}")`; stderr = devnull)) || error("the commit ", commit, " of a stored reference of ", name, " is not in this repository")
+        isempty(git(root, "ls-tree", "--name-only", commit, "--", file)) ? "" : git(root, "show", commit * ":" * file)
+    end
+    math = joinpath(root, "PureXC", "math")
+    texts = [read(joinpath(d, f), String) for (d, _, fs) in walkdir(math) for f in fs if endswith(f, ".toml")]
+    names = reached_names(name, texts)
+    return sort!([l for l in split(text, '\n') if first(split(l, ' ')) in names])
+end
+
+# Refuses the stored time of the cell `c` by `arm` if it was measured on other points than those PureXC takes in the results
+# `r`. An entry without a digest is refused if the threshold of a generated functional or of one it is made of, above which the
+# points lie, has changed since its commit.
+function check_cached_points(cache, arm, c, r)
+    key = cell_key(c.functional, c.spin, c.order, c.precision)
+    e = isnothing(cache) ? nothing : get(cache["cells"][arm], key, nothing)
+    (isnothing(e) || e["status"] != "available") && return
+    stored, now = get(e, "points_digest", nothing), points_of(r, c, get(e, "shared_with", nothing))
+    again = "; time the reference again"
+    if isnothing(stored)
+        c.functional in FUNCTIONALS && return
+        old, new = thresholds_at(c.functional, first(split(e["source"]["purexc_commit"], '-'))), thresholds_at(c.functional, nothing)
+        old == new || error(key, ": the stored time of ", ARM_NAMES[arm], " is from points above other density thresholds: ", join(symdiff(old, new), ", "), again)
+    else
+        stored == now || error(key, ": the stored time of ", ARM_NAMES[arm], " is from the points ", stored, ", this run takes ", now, again)
+    end
+    return
+end
 
 # One round. The child of each arm (`procs`, started on first use and kept alive for all rounds)
 # runs the round's cells; the arms of `order` are those timed. Each cell is timed by PureXC first,
@@ -957,6 +1024,7 @@ function run_round(order, npoints, plan, cache, procs, warmed)
         println(procs["purexc"], line)
         flush(procs["purexc"])
         read_child!(res["purexc"], procs["purexc"], "purexc", true)
+        foreach(arm -> key in plan[arm] || check_cached_points(cache, arm, c, res["purexc"]), REFERENCES)
         mode, arms = cell_plan(cache, plan, key, res["purexc"].results[key][1], refs)
         res["purexc"].modes[key] = mode
         for arm in arms
@@ -1076,7 +1144,7 @@ function summarize(kept, cache, plan, retimed; points = nothing)
                 forms = [f ? getfield(r, Symbol(arm)).forms[key] : "cached" for (f, r) in zip(fresh, kept)]
                 return arm => (; available(arm, tr ./ tp, tr, forms)..., back_to_back = fresh, cached_seconds = t, reuse...)
             end
-            timed = (; reused = false, cache_update = isnothing(e) || arm in retimed, samples = [getfield(r, Symbol(arm)).samples[key] for r in kept])
+            timed = (; reused = false, cache_update = isnothing(e) || arm in retimed, samples = [getfield(r, Symbol(arm)).samples[key] for r in kept], points_digest = points_of(getfield(first(kept), Symbol(arm)), c, nothing))
             forms = [getfield(r, Symbol(arm)).forms[key] for r in kept]
             na = forms .== "not available"
             any(na) && !all(na) && error(key, ": ", ARM_NAMES[arm], " is not available in some rounds only")
@@ -1362,14 +1430,14 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         end
         push!(rounds, (; order = join(order, ','), load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, res))
     end
-    function reference(arm, key)
+    function reference(arm, key, c)
         timed = [r.res[arm] for r in rounds if haskey(r.res[arm].results, key)]
         forms = [r.forms[key] for r in timed]
         available = all(!=("not available"), forms)
         return (;
             status = available ? "available" : "not available", seconds = available ? [r.results[key][1] for r in timed] : Float64[],
             forms, samples = [r.samples[key] for r in timed], rounds = length(timed), reused = false, cache_update = true,
-            shared_with = get(first(timed).shared, key, nothing),
+            shared_with = get(first(timed).shared, key, nothing), points_digest = points_of(first(timed), c, get(first(timed).shared, key, nothing)),
         )
     end
     doc = (;
@@ -1382,7 +1450,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         ],
         cells = map(cells()) do c
             key = cell_key(c.functional, c.spin, c.order, c.precision)
-            (; c..., references = Dict(arm => reference(arm, key) for arm in REFERENCES if key in plan[arm] && any(i -> timed_in(arm, i), 1:nrounds)))
+            (; c..., references = Dict(arm => reference(arm, key, c) for arm in REFERENCES if key in plan[arm] && any(i -> timed_in(arm, i), 1:nrounds)))
         end,
     )
     open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
@@ -1471,6 +1539,7 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
                 continue
             end
             push!(kept, (; round = attempt, order = orderstr, load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, (Symbol(arm) => r[arm] for arm in ARMS)...))
+            isone(length(kept)) && (nrounds = rounds_to_keep(nrounds, all(isempty, values(plan)), r["purexc"].samples))
             @printf("round %d kept (%s)\n", length(kept), orderstr)
             flush(stdout)
             write_doc(swap_used_mb())

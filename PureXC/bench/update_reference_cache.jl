@@ -6,7 +6,8 @@
 # The cache is PureXC/bench/results/reference_times_<hw>.json, where <hw> is the record's
 # "hardware" in lowercase with every run of other characters replaced by one underscore. It holds,
 # per reference arm and per cell key (see `cell_key`), the kept per-round seconds, the forms timed
-# the median calibration time around the cell and the record and PureXC commit the cell came from; and for the whole file the points, seed and
+# the median calibration time around the cell, the record and PureXC commit the cell came from and the digest of its points
+# (`points_digest`; absent in older records); and for the whole file the points, seed and
 # population of the run, the Libxc identity (the loaded library's version string and its build
 # label) and the rustxc commit. The script refuses a record
 # that is not `complete`, that holds fewer kept rounds than `rounds_requested`, or whose
@@ -106,6 +107,7 @@ function merged_cache(old, rec; path = "the cache", recpath = "the run")
             "forms" => ref["forms"], "calibration_s" => median(cal), "source" => source,
         )
         isnothing(get(ref, "shared_with", nothing)) || (cache["cells"][arm][key]["shared_with"] = ref["shared_with"])
+        haskey(ref, "points_digest") && (cache["cells"][arm][key]["points_digest"] = ref["points_digest"])
         written[arm] += 1
     end
     return cache, written

@@ -5,6 +5,7 @@
 ENV["PUREXC_SPEED_ONLY"] = "lda_x"
 ENV["PUREXC_RUSTXC_LIB"] = "unused"
 ENV["PUREXC_SPEED_ONCE_ABOVE"] = "3"
+ENV["PUREXC_SPEED_ONE_ROUND_ABOVE"] = "60"
 ENV["PUREXC_RUSTXC_COMMIT"] = "unused"
 using Test
 include(joinpath(@__DIR__, "libxc_speed.jl"))
@@ -59,6 +60,7 @@ include(joinpath(@__DIR__, "libxc_speed.jl"))
             a => (;
                 results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Int}(),
                 pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(),
+                digests = Dict("lda_x restricted" => ("r64", "r32"), "lda_x polarized" => ("p64", "p32")),
             ) for a in ("purexc", "libxc", "rustxc")
         )
         for key in keys12
@@ -86,7 +88,7 @@ include(joinpath(@__DIR__, "libxc_speed.jl"))
     @test other.modes == ["plan", "plan"]
     @test other.references["libxc"].back_to_back == [false, false]
     @test other.references["libxc"].speedups ≈ [2.1875 / 0.5, 2.1875 / 0.5]
-    @test cellsum[chk].references["libxc"].reused == false
+    @test cellsum[chk].references["libxc"].reused == false && cellsum[chk].references["libxc"].points_digest == "r64"
     @test cellsum[chk].references["libxc"].speedups ≈ [1.5 / 0.5, 1.5 / 0.5]
 
     # Each cell says its points and how many rounds of each arm its times come from: one round of a reference in the cache is one.
@@ -120,6 +122,9 @@ end
 
 @testset "a slow cell of a reference is timed once" begin
     @test ONCE_ABOVE == 3.0
+    long = Dict("a" => [10.0, 5.0], "b" => [6.0])
+    @test isone(rounds_to_keep(3, true, long)) && rounds_to_keep(3, false, long) == 3
+    @test rounds_to_keep(3, true, Dict("a" => [19.0])) == 3
     k = "lda_x polarized k=1 Float64"
     round(t) = (r = no_results(); r.results[k] = (t, 0.1, 0.1); (; res = Dict("libxc" => r, "rustxc" => no_results())))
     @test !once_is_enough([], "libxc", k)
@@ -154,6 +159,36 @@ end
     finally
         rm(path; force = true)
     end
+end
+
+@testset "a stored time is refused on other points" begin
+    pop = [((0.1, 0.2), (0.3, 0.0, 0.1)), ((0.4, 0.2), (0.3, 0.0, 0.2))]
+    @test points_digest(pop, 1) == points_digest(copy(pop), 1) && length(points_digest(pop, 1)) == 16
+    @test allunique([points_digest(pop, 1), points_digest(pop, 2), points_digest(reverse(pop), 1), points_digest(pop[1:1], 1)])
+    entry(more...) = Dict{String, Any}("status" => "available", "seconds" => [1.0], "source" => Dict("record" => "r", "purexc_commit" => "0"), more...)
+    cs = Dict(cell_key(c.functional, c.spin, c.order, c.precision) => c for c in cells())
+    k64, k32 = "lda_x polarized k=1 Float64", "lda_x polarized k=1 Float32"
+    now = no_results()
+    now.digests["lda_x polarized"] = ("a", "b")
+    check(key, c, e) = check_cached_points(Dict("cells" => Dict("libxc" => Dict(key => e))), "libxc", c, now)
+    @test isnothing(check(k64, cs[k64], entry("points_digest" => "a"))) && isnothing(check(k32, cs[k32], entry("points_digest" => "b")))
+    @test_throws "time the reference again" check(k64, cs[k64], entry("points_digest" => "b"))
+    # A shared time has the points of the Float64 cell.
+    @test isnothing(check(k32, cs[k32], entry("points_digest" => "a", "shared_with" => k64)))
+    @test_throws "time the reference again" check(k32, cs[k32], entry("points_digest" => "b", "shared_with" => k64))
+    # Without a digest: a hand-written functional is taken, a generated one if its thresholds are those of the stored commit.
+    @test isnothing(check(k64, cs[k64], entry()))
+    function at(name, commit)
+        now.digests[name * " polarized"] = ("a", "b")
+        c = (; functional = name, spin = "polarized", order = 1, precision = "Float64")
+        return check(name * " polarized k=1 Float64", c, entry("source" => Dict("record" => "r", "purexc_commit" => commit)))
+    end
+    @test isnothing(at("lm_c", git(@__DIR__, "rev-parse", "HEAD")))
+    @test_throws "other density thresholds: lm_c 1e-12; time the reference again" at("lm_c", "0ca85c2dc~1")
+    # A sum has the thresholds of its terms.
+    @test_throws "gg99_x 5e-7" at("kgg99_x", "0ca85c2dc~1")
+    @test isnothing(at("absp1_k", "0ca85c2dc~1"))
+    @test_throws "is not in this repository" at("lm_c", "0000000000")
 end
 
 @testset "reap_children leaves no process" begin

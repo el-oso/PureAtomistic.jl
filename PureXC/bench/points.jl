@@ -75,6 +75,15 @@ end
 # `npoints` draws from `pop` as the arrays of the arm's inputs, in the type T.
 draw(pop, npoints, ::Type{T}, spin, seed) where {T} = arrays(pop, rand(Xoshiro(seed), eachindex(pop), npoints), T, spin)
 
+# A digest of the points a cell draws: the population, the seed of the draw and, through the seed, the functional and the
+# spin case (FNV-1a over 64-bit words, the same on every machine and Julia version).
+function points_digest(pop, seed)
+    word(h, v) = xor(h, reinterpret(UInt64, Float64(v))) * 0x00000100000001b3
+    fold(h, x::Tuple) = foldl(fold, x; init = h)
+    fold(h, x::Real) = word(h, x)
+    return string(foldl(fold, pop; init = word(0xcbf29ce484222325, seed)); base = 16, pad = 16)
+end
+
 # The points pop[idx] as the arrays of the arm's inputs, in the type T: (ρ,), (ρ, σ), (ρ, σ, τ) or (ρ, σ, lapl, τ),
 # restricted as vectors and polarized as matrices of 2 rows, for σ 3, one column per point.
 function arrays(pop, idx, ::Type{T}, spin) where {T}
