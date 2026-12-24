@@ -311,7 +311,7 @@ end
         [
             F("t_b88_x", "1 + beta * x_s^2 / (cx * (1 + gamma * beta * x_s * asinh(x_s)))", "[constants]\ncx = \"(3//4) * cbrt(6 / pi)\"\n[params]\nbeta = \"0.0042\"\ngamma = \"6\"\n"),
             F("t_sel_x", "ifelse(s < 1, 2 * exp(s), 3 * exp(s^2))"),
-            F("t_br_x", "1 + ifelse(s < 1, erf(s), 1 - erfc(s)) * exp(-s^2)"),
+            F("t_br_x", "1 + ifelse(s < 1, 1 - erfcx(s) * exp(-s^2), 1 - erfcx(s) / exp(s^2)) * exp(-s^2)"),
             ("lda", "t_z_c", header("t_z_c", "lda_c_t", "lda_c") * "[params]\na = \"0.03\"\n[result]\nenergy_per_particle = \"-a * log1p(1 / rs) * (1 - zeta^4) - a^2 * ((1 + zeta)^(4//3) + (1 - zeta)^(4//3))\"\n"),
             ("gga", "t_pw_c", header("t_pw_c", "gga_c_t", "general", "use = [\"lda_c_pw\"]\n") * "[result]\nspin_energy = \"lda_c_pw_s * exp(-x_s^2)\"\nenergy_per_volume = \"(n * lda_c_pw - lda_c_pw_a - lda_c_pw_b) / (1 + x_a^2 + x_b^2) + lda_c_pw_a * lda_c_pw_b\"\n"),
         ],

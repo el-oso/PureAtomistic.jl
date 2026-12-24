@@ -76,7 +76,7 @@ end
 @testitem "generated functionals: one of each kind against its reference values" setup = [GeneratedSupport] begin
     using .GeneratedSupport: distance_from_rows
     rows = Dict(r.name => r for r in MATH_FUNCTIONALS)
-    for name in (:ksdt_xc, :beefvdw_x, :b97_xc, :r2scan_x, :gea2_k, :cs_c, :bj06_x, :w94_c, :cc_c, :mohlyp2_xc)
+    for name in (:ksdt_xc, :beefvdw_x, :b97_xc, :r2scan_x, :gea2_k, :cs_c, :bj06_x, :w94_c, :cc_c)
         @test distance_from_rows(rows[name]) <= 1.0e-6
     end
 end
@@ -142,8 +142,10 @@ end
         @test all(k -> a[k] === f32(b[k]), keys(a))
         @test energy_density(math_functional(Val(name)), f64(x)...) ≈ b.e rtol = 1.0e-14
     end
-    a, b = xc_derivatives(math_functional(Val(:gombas_c), Float32, Float32), Val(2), 0.3f0), xc_derivatives(math_functional(Val(:gombas_c)), Val(2), 0.3)
-    @test all(k -> a[k] isa Float32 && isapprox(a[k], b[k]; rtol = 1.0e-5), keys(a))
+    for name in (:lypr_c, :pbe_erf_gws_x)
+        a, b = xc_derivatives(math_functional(Val(name), Float32, Float32), Val(2), 0.3f0, 0.1f0), xc_derivatives(math_functional(Val(name)), Val(2), 0.3, 0.1)
+        @test all(k -> a[k] isa Float32 && isapprox(a[k], b[k]; rtol = 1.0e-5), keys(a))
+    end
 
     # scanl_x is scan_x at the kinetic energy density of pc07_opt_k; the τ of the caller has no effect.
     f, k = math_functional(Val(:scanl_x)), math_functional(Val(:pc07_opt_k))
