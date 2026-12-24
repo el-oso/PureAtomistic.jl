@@ -117,14 +117,14 @@ quantum_engine run water.inp
 ```
 
 Whole SCF runs in 6-31G with fitted J and K on the grid of level 1, energy threshold 1e-8 Ha, 4 worker threads, on an Apple M6 with macOS 27, Julia 1.13.5, OpenBLAS 0.3.30 and
-AppleAccelerate 0.9.0, from `GWHGuess()`: the median of 5 runs, of 3 for tetraglycine, the libraries in turn in one warm process, each with the threads it starts with (6 for OpenBLAS). The runs were started from a Julia
+AppleAccelerate 0.9.0, from the default guess, the atomic densities: the median of 5 runs, of 3 for tetraglycine, the libraries in turn in one warm process, each with the threads it starts with (6 for OpenBLAS). The runs were started from a Julia
 program, not by the command, which gives the exchange-correlation potential one thread of OpenBLAS.
 
 | | iterations | OpenBLAS | Accelerate | speed-up |
 |:--|--:|--:|--:|--:|
-| benzene, PBE | 14 | 1.69 s | 1.32 s | 1.28 |
-| benzene, B3LYP | 15 | 2.00 s | 1.54 s | 1.30 |
-| tetraglycine, PBE | 71 | 37.4 s | 24.7 s | 1.51 |
+| benzene, PBE | 11 | 1.37 s | 0.99 s | 1.38 |
+| benzene, B3LYP | 11 | 1.49 s | 1.12 s | 1.34 |
+| tetraglycine, PBE | 22 | 12.8 s | 9.0 s | 1.41 |
 
 The energies of water and benzene agree within 5e-12 Ha and the gradients within 2e-9 Ha/bohr. A basis set with one shell twice, which
 only `--lenient` accepts, amplifies the rounding of the products, so that an SCF can fail to converge with Accelerate that converges with OpenBLAS: 36 of 40 runs of water in 6-31G converged within
