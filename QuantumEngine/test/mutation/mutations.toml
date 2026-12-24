@@ -126,6 +126,7 @@
 "src/vibrations/hessian.jl" = ["vibrations_hessian_tests.jl"]
 "src/vibrations/input.jl" = ["vibrations_input_tests.jl"]
 "src/vibrations/ir.jl" = ["vibrations_ir_tests.jl"]
+"test/scans/ad_scf_probe_b.jl" = ["vibrations_probe_tests.jl"]
 "src/vibrations/scf.jl" = ["vibrations_scf_tests.jl", "dispersion_evaluator_tests.jl"]
 "src/vibrations/thermo.jl" = ["vibrations_thermo_tests.jl", "vibrations_scf_tests.jl"]
 
@@ -4415,3 +4416,18 @@ find = "init = zero(T)) / 2 for a in 1:natoms"
 replace = "init = zero(T)) for a in 1:natoms"
 expect = "basins: localization index"
 
+
+# The probe of the Hessian is judged from `probe_hessian_b` alone; a body that boxes in a function it calls is found there.
+[[mutation]]
+name = "probe-eri-hessian-boxed-accumulator"
+file = "test/scans/ad_scf_probe_b.jl"
+find = "        E = Ref(zero(TAYLOR2))\n"
+replace = "        E = Ref{Any}(zero(TAYLOR2))\n"
+expect = "probe: StrictMode policy"
+
+[[mutation]]
+name = "probe-fock-derivative-untyped-result"
+file = "test/scans/ad_scf_probe_b.jl"
+find = "    G = zeros(n, n, 3natom)\n"
+replace = "    G = Any[zeros(n, n, 3natom)][1]\n"
+expect = "probe: StrictMode policy"
