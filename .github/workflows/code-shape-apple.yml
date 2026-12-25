@@ -1,0 +1,32 @@
+name: Code shape on Apple silicon
+# The six code-shape items of PureXC on an Apple runner. On the Linux runners their vector-width and operation-budget checks skip,
+# since those hold for the CPU types that PureXC/test/codeshape_budget.toml records. The log of each budget item says how many
+# counts equal the record. Started by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  code-shape:
+    name: Code shape (macOS, Julia 1.13)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show the CPU
+        run: sysctl -n machdep.cpu.brand_string
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: PureXC
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          PUREXC_ALL_TESTS: '1'
+          PUREXC_TEST_FILES: codeshape_part_1_tests.jl,codeshape_part_2_tests.jl
+        with:
+          project: PureXC
+          check_bounds: 'yes'
+          coverage: 'false'

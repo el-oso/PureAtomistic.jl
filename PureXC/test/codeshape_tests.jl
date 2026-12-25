@@ -529,13 +529,15 @@
             section = budget[host]
             counts = budget_section(part, parts)
             @test sort(filter(k -> key_in_share(k, part, parts), collect(keys(section)))) == sort(collect(keys(counts)))
-            over = String[]
+            over, differ, equal = String[], String[], 0
             for (key, c) in counts, op in BUDGETED
                 haskey(section, key) || continue
                 limit = section[key][op]
+                c[op] == limit ? (equal += 1) : push!(differ, string(key, ": ", op, " ", c[op], ", recorded ", limit))
                 c[op] > limit && push!(over, string(key, ": ", op, " ", c[op], " > ", limit))
             end
             @test isempty(over)
+            println("operation counts on ", host, ": ", equal, " equal the record, ", length(differ), " differ", isempty(differ) ? "" : ":\n  ", join(sort(differ), "\n  "))
             isempty(over) || println("counts above the budget of ", host, ":\n  ", join(over, "\n  "))
         end
         return nothing
