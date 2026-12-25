@@ -48,7 +48,7 @@ const QE_FULL_JOB = "QuantumEngine full-suite coverage (nightly)"
 const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
 # The parts of the check of the generated functionals, and the test items tagged :generated.
 const PUREXC_GENERATED_JOBS = ["PureXC generated functionals $k (nightly)" for k in ("1/4", "2/4", "3/4", "4/4", "items")]
-const TAYLOR_JOB = "PureTaylor exhaustive Float32 accuracy (Julia 1.13)"
+const TAYLOR_JOB = "PureTaylor exhaustive items (Julia 1.13)"
 
 # Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
 # package, or `:nightly` (only the nightly run).

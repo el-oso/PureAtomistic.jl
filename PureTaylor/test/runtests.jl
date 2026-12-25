@@ -24,8 +24,8 @@ function check_item_budget()
     return nothing
 end
 
-# The items tagged :exhaustive evaluate every Float32; PURETAYLOR_EXHAUSTIVE=1 runs only them,
-# otherwise they are skipped.
+# The items tagged :exhaustive (every Float32, 10^7 Float64 samples, the largest series) run only with
+# PURETAYLOR_EXHAUSTIVE=1, and are then the only items that run.
 const EXHAUSTIVE = get(ENV, "PURETAYLOR_EXHAUSTIVE", "") == "1"
 # Otherwise only the items named in test/enabled.toml run, unless PURETAYLOR_ALL_TESTS=1.
 const ALL_TESTS = EXHAUSTIVE || get(ENV, "PURETAYLOR_ALL_TESTS", "") == "1"

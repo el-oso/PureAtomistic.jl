@@ -87,7 +87,7 @@ jobs:
           PLAN_EVENT: ${{ github.event_name }}
   # Nightly only: the plan selects this job in a scheduled run.
   puretaylor-exhaustive:
-    name: PureTaylor exhaustive Float32 accuracy (Julia 1.13)
+    name: PureTaylor exhaustive items (Julia 1.13)
     needs: plan
     if: needs.plan.outputs.taylor_exhaustive == 'true'
     runs-on: ubuntu-latest

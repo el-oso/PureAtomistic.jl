@@ -7,6 +7,7 @@
 # same operations in the same order and agree exactly (`==`).
 @testmodule LoopCases begin
     using PureTaylor
+    using Test
     const P = PureTaylor
 
     # A series over the variables of `mask`, with coefficients of mixed sign and size.
@@ -20,18 +21,18 @@
     end
 
     # (N, K, mask of a, mask of b): L = 7, 35, 56, 84 and 120 at or below the threshold (126); 165,
-    # 252 and 286 above it.
+    # 165 and 252 above it.
     const CASES = (
         (1, 6, 1, 1), (3, 4, 3, 6), (5, 3, 31, 7), (3, 6, 7, 7), (3, 7, 5, 7),
-        (3, 8, 7, 3), (5, 5, 31, 31), (3, 10, 6, 7),
+        (3, 8, 7, 3), (3, 8, 6, 7), (5, 5, 31, 31),
     )
 
-end
+    # L = 286, for the :exhaustive item: its unrolled quotient alone compiles for about a minute.
+    const LARGE = (3, 10, 6, 7)
 
-@testitem "loop kernels equal the unrolled kernels" setup = [LoopCases] begin
-    using PureTaylor
-    using .LoopCases: P, series, CASES
-    for T in (Float64, Float32), (N, K, m1, m2) in CASES
+    # The loop forms of the series of a case against their unrolled forms: the sum, the scaling, the
+    # derivatives, the coefficients and the literal powers; the product; the quotient; compose.
+    function test_kernels(::Type{T}, (N, K, m1, m2)) where {T}
         a = series(Val(N), Val(K), T, m1, 0.4); b = series(Val(N), Val(K), T, m2, -0.3)
         for sgn in (1, -1)
             x, y = P._addsub_loop(a, b, Val(sgn)), P._addsub_unrolled(a, b, Val(sgn))
@@ -48,13 +49,52 @@ end
             @test P._coefficient_loop(a, α) == P._coefficient_unrolled(a, α)              # exact: a copy
         end
         @test P._coefficient_loop(a, ntuple(_ -> K + 1, Val(N))) == zero(T)
-        # The loop forms of `literal_pow` and of `compose` without products (K = 0 below) call the
+        # The loop forms of `literal_pow` and of `compose` without products (K = 0) call the
         # same product kernel as their unrolled forms where they are used, above the threshold.
         if P._use_loop(length(a.c))
             for n in (2, 3, 5, -3)
                 @test P._literal_pow_loop(a, Val(n)).c == P._literal_pow_unrolled(^, a, Val(n)).c  # exact
             end
         end
+        return nothing
+    end
+
+    function test_product(::Type{T}, (N, K, m1, m2)) where {T}
+        a = series(Val(N), Val(K), T, m1, 0.4); b = series(Val(N), Val(K), T, m2, -0.3)
+        for (skip0, D) in ((false, K), (true, K), (true, max(K - 2, 0)))
+            x = P._mul_loop(a, b, skip0, D)
+            y = P._mul_unrolled(a, b, Val(skip0), Val(D))
+            @test typeof(x) == typeof(y)
+            @test x.c == y.c
+        end
+        return nothing
+    end
+
+    function test_division(::Type{T}, (N, K, m1, m2)) where {T}
+        a = series(Val(N), Val(K), T, m1, 0.4); b = series(Val(N), Val(K), T, m2, -0.3)
+        x, y = P._div_loop(a, b), P._div_unrolled(a, b)
+        @test typeof(x) == typeof(y)
+        @test x.c == y.c
+        return nothing
+    end
+
+    function test_compose(::Type{T}, (N, K, m1, _)) where {T}
+        a = series(Val(N), Val(K), T, m1, 0.4)
+        d = ntuple(i -> T(-1)^i * T(7) / (i + 2), Val(K + 1))
+        s = T(-0.8)
+        x, y = P._compose_loop(a, d, s), P._compose_unrolled(a, d, s)
+        @test typeof(x) == typeof(y)
+        @test x.c == y.c
+        return nothing
+    end
+
+end
+
+@testitem "loop kernels equal the unrolled kernels" setup = [LoopCases] begin
+    using PureTaylor
+    using .LoopCases: P, CASES, test_kernels
+    for T in (Float64, Float32), case in CASES
+        test_kernels(T, case)
     end
     # The recurrence, below and above the threshold (K + 1 = 7 and 151).
     for T in (Float64, Float32), K in (6, 150)
@@ -68,30 +108,17 @@ end
 
 # Oracle: the unrolled product, exact.
 @testitem "loop product equals the unrolled product" setup = [LoopCases] begin
-    using PureTaylor
-    using .LoopCases: P, series, CASES
-    for T in (Float64, Float32), (N, K, m1, m2) in CASES
-        a = series(Val(N), Val(K), T, m1, 0.4); b = series(Val(N), Val(K), T, m2, -0.3)
-        for (skip0, D) in ((false, K), (true, K), (true, max(K - 2, 0)))
-            x = P._mul_loop(a, b, skip0, D)
-            y = P._mul_unrolled(a, b, Val(skip0), Val(D))
-            @test typeof(x) == typeof(y)
-            @test x.c == y.c
-        end
+    using .LoopCases: CASES, test_product
+    for T in (Float64, Float32), case in CASES
+        test_product(T, case)
     end
 end
 
 # Oracle: the unrolled compose, exact.
 @testitem "loop compose equals the unrolled compose" setup = [LoopCases] begin
-    using PureTaylor
-    using .LoopCases: P, series, CASES
-    for T in (Float64, Float32), (N, K, m1, _) in CASES
-        a = series(Val(N), Val(K), T, m1, 0.4)
-        d = ntuple(i -> T(-1)^i * T(7) / (i + 2), Val(K + 1))
-        s = T(-0.8)
-        x, y = P._compose_loop(a, d, s), P._compose_unrolled(a, d, s)
-        @test typeof(x) == typeof(y)
-        @test x.c == y.c
+    using .LoopCases: CASES, test_compose
+    for T in (Float64, Float32), case in CASES
+        test_compose(T, case)
     end
 end
 
@@ -212,17 +239,20 @@ end
 
 # Oracle: the unrolled division, exact.
 @testitem "loop division equals the unrolled division" setup = [LoopCases] begin
-    using PureTaylor
-    using .LoopCases: P, series, CASES
-    for T in (Float64, Float32), (N, K, m1, m2) in CASES
-        # The unrolled quotient at L = 286 compiles for about 45 s per element type; Float32 is judged
-        # by the loop quotient at L = 165 and 252, which the same generated code serves.
-        T === Float32 && K == 10 && continue
-        a = series(Val(N), Val(K), T, m1, 0.4); b = series(Val(N), Val(K), T, m2, -0.3)
-        x, y = P._div_loop(a, b), P._div_unrolled(a, b)
-        @test typeof(x) == typeof(y)
-        @test x.c == y.c
+    using .LoopCases: CASES, test_division
+    for T in (Float64, Float32), case in CASES
+        test_division(T, case)
     end
+end
+
+# The items above at L = 286. The quotient runs in Float64 only: each element type compiles the
+# unrolled quotient for about a minute, and the loop quotient of both is the same generated code.
+@testitem "loop forms equal the unrolled forms at 286 coefficients" tags = [:exhaustive] setup = [LoopCases] begin
+    using .LoopCases: LARGE, test_kernels, test_product, test_division, test_compose
+    for T in (Float64, Float32), test in (test_kernels, test_product, test_compose)
+        test(T, LARGE)
+    end
+    test_division(Float64, LARGE)
 end
 
 # Products whose factors have blocks of exact zeros take other paths in the loop form: the linear

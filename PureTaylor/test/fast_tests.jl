@@ -1,6 +1,7 @@
 @testmodule FastKernels begin
     using PureTaylor
     using Test
+    using Random: Xoshiro
 
     # Each kernel but fast_sqrt (checked for equality with Base's sqrt) with its Base reference and its
     # documented domain: (name, kernel, reference, Float32 intervals, Float64 intervals). The intervals
@@ -113,6 +114,47 @@
         append!(xs, (lo, hi))
         return xs
     end
+
+    # The Float64 kernels at n log-uniform samples over each documented domain, its ends, the powers of
+    # two and their neighbors, and for log, log1p and expm1 the region near the point where the function
+    # is zero. Oracle: the Base function in 128-bit BigFloat. Bound (c), measured margin: 4 ulps for every
+    # kernel but fast_sqrt, which is correctly rounded and equals Base's sqrt exactly.
+    function test_float64(n::Int)
+        @testset "sqrt Float64" begin
+            @test mismatches(fast_sqrt, sqrt, points64(0.0, Inf, n, Xoshiro(20261120))) == 0           # exact
+        end
+        # Largest error measured with n = 10^7 (Apple M-series, Julia 1.13), in ulps: cbrt 1.3249,
+        # cbrt_twostep 1.3637, invcbrt 1.5603, log 0.8489, log1p 1.4369, exp 1.0404, expm1 2.2245. The
+        # tolerance, 4 ulps, is at most 5 times (≤ 100 times) each of them.
+        tol = 4.0
+        for (name, f, g, _, iv64) in KERNELS
+            rng = Xoshiro(20261120)
+            xs = reduce(vcat, (points64(lo, hi, n ÷ length(iv64), rng) for (lo, hi) in iv64))
+            if name === :log
+                # log is zero at 1: points 1 ± d, d log-uniform in [eps/2, 1/4].
+                d = points64(eps(1.0) / 2, 0.25, n ÷ 10, rng)
+                append!(xs, 1 .+ d, 1 .- d)
+            elseif name in (:log1p, :expm1)
+                # zero at 0: n/10 uniform points in [-0.35, 0.35], which contains expm1's reduction
+                # boundary ln2/2.
+                append!(xs, 0.35 .* (2 .* rand(rng, Float64, n ÷ 10) .- 1))
+            end
+            @testset "$name Float64" begin
+                @test first(max_error(f, g, ref64, xs)) <= tol
+            end
+        end
+        # fast_atan: n log-uniform samples over each sign of the finite floats, their ends and powers of
+        # two, and the points of `atan_boundary_points` around each reduction boundary. Oracle:
+        # atan(big(x)). Bound (c), measured margin: ATAN_TOL = 2 ulps; largest error measured with
+        # n = 10^7 (Apple M-series, Julia 1.13): 1.3197 ulps.
+        rng = Xoshiro(20261125)
+        xs = vcat(points64(0.0, floatmax(Float64), n ÷ 2, rng), points64(-0.0, -floatmax(Float64), n ÷ 2, rng))
+        append!(xs, atan_boundary_points(Float64, points64, n ÷ 20, rng))
+        @testset "atan Float64" begin
+            @test first(max_error(fast_atan, atan, ref64, xs)) <= ATAN_TOL
+        end
+        return nothing
+    end
 end
 
 @testitem "fast kernels keep the precision of their argument" begin
@@ -179,18 +221,18 @@ end
     end
 end
 
-# 10^7 log-uniform samples over each documented domain, its ends, the powers of two and their
+# 10^6 log-uniform samples over each documented domain, its ends, the powers of two and their
 # neighbors, and for log, log1p and expm1 the region near the point where the function is zero; the
-# exhaustive item covers every point but runs only on request. Oracle: the Base function evaluated
-# in Float64 and rounded to Float32.
+# exhaustive item covers every point. Oracle: the Base function evaluated in Float64 and rounded to
+# Float32.
 # Bound (c), measured margin: 4 ulps for every kernel but fast_sqrt, which is correctly rounded and
-# equals Base's sqrt exactly. Largest error measured with this seed (Apple M-series, Julia 1.13), in
-# ulps of the rounded reference: cbrt 1, cbrt_twostep 1, invcbrt 1, log 1, log1p 1, exp 1, expm1 2,
-# the same as over the whole domain. The tolerance, 4 ulps, is at most 4 times (≤ 100 times) each of them.
+# equals Base's sqrt exactly. Largest error over the whole domain (Apple M-series, Julia 1.13), in
+# ulps of the rounded reference: cbrt 1, cbrt_twostep 1, invcbrt 1, log 1, log1p 1, exp 1, expm1 2.
+# The tolerance, 4 ulps, is at most 4 times (≤ 100 times) each of them.
 @testitem "fast kernels: Float32 accuracy, sampled" setup = [FastKernels] begin
     using .FastKernels: KERNELS, max_error, mismatches, points32, ref32, ATAN_TOL, atan_boundary_points
     using Random: Xoshiro
-    n = 10^7
+    n = 10^6
     @testset "sqrt Float32, sampled" begin
         @test mismatches(fast_sqrt, sqrt, points32(0.0f0, Inf32, n, Xoshiro(20261121))) == 0       # exact
     end
@@ -223,47 +265,15 @@ end
     end
 end
 
-# 10^7 log-uniform samples over each documented domain, its ends, the powers of two and their
-# neighbors, and for log, log1p and expm1 the region near the point where the function is zero.
-# Oracle: the Base function in 128-bit BigFloat. Bound (c), measured margin: 4 ulps for every kernel
-# but fast_sqrt, which is correctly rounded and equals Base's sqrt exactly.
+# `test_float64` at 10^6 samples of each domain, and in the :exhaustive item at 10^7.
 @testitem "fast kernels: Float64 accuracy, sampled" setup = [FastKernels] begin
-    using .FastKernels: KERNELS, max_error, mismatches, points64, ref64, ATAN_TOL, atan_boundary_points
-    using Random: Xoshiro
-    n = 10^7
-    @testset "sqrt Float64" begin
-        @test mismatches(fast_sqrt, sqrt, points64(0.0, Inf, n, Xoshiro(20261120))) == 0           # exact
-    end
-    # Largest error measured with this seed (Apple M-series, Julia 1.13), in ulps: cbrt 1.3249,
-    # cbrt_twostep 1.3637, invcbrt 1.5603, log 0.8489, log1p 1.4369, exp 1.0404, expm1 2.2245. The
-    # tolerance, 4 ulps, is at most 5 times (≤ 100 times) each of them.
-    tol = 4.0
-    for (name, f, g, _, iv64) in KERNELS
-        rng = Xoshiro(20261120)
-        xs = reduce(vcat, (points64(lo, hi, n ÷ length(iv64), rng) for (lo, hi) in iv64))
-        if name === :log
-            # log is zero at 1: points 1 ± d, d log-uniform in [eps/2, 1/4].
-            d = points64(eps(1.0) / 2, 0.25, n ÷ 10, rng)
-            append!(xs, 1 .+ d, 1 .- d)
-        elseif name in (:log1p, :expm1)
-            # zero at 0: n/10 uniform points in [-0.35, 0.35], which contains expm1's reduction
-            # boundary ln2/2.
-            append!(xs, 0.35 .* (2 .* rand(rng, Float64, n ÷ 10) .- 1))
-        end
-        @testset "$name Float64" begin
-            @test first(max_error(f, g, ref64, xs)) <= tol
-        end
-    end
-    # fast_atan: n log-uniform samples over each sign of the finite floats, their ends and powers of
-    # two, and the points of `atan_boundary_points` around each reduction boundary. Oracle:
-    # atan(big(x)). Bound (c), measured margin: ATAN_TOL = 2 ulps; largest error measured with this
-    # seed (Apple M-series, Julia 1.13): 1.3197 ulps.
-    rng = Xoshiro(20261125)
-    xs = vcat(points64(0.0, floatmax(Float64), n ÷ 2, rng), points64(-0.0, -floatmax(Float64), n ÷ 2, rng))
-    append!(xs, atan_boundary_points(Float64, points64, n ÷ 20, rng))
-    @testset "atan Float64" begin
-        @test first(max_error(fast_atan, atan, ref64, xs)) <= ATAN_TOL
-    end
+    using .FastKernels: test_float64
+    test_float64(10^6)
+end
+
+@testitem "fast kernels: Float64 accuracy, 10^7 samples" tags = [:exhaustive] setup = [FastKernels] begin
+    using .FastKernels: test_float64
+    test_float64(10^7)
 end
 
 # The accuracy checkers report a NaN result inside the domain as an infinite error, wherever it lies
