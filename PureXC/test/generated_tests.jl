@@ -315,3 +315,45 @@ end
     code = only(Base.code_typed(PureXC._evaluate_points!, Base.typesof(PureXC.xc_outputs(f, Val(2), x...), f, Val(2), x...)))[1].code
     @test !any(s -> Meta.isexpr(s, :invoke) && occursin("afoldl", string(s)), code)
 end
+
+# The input test of the dense loop with Laplacian inputs refuses the points `_check_inputs` refuses, with its error, at a point
+# of the vectorized part and in the remainder, and no others: for the functionals whose second key holds τ and the Laplacian
+# (`_laplacian_in_key`) and for one whose excess does.
+@testitem "Laplacian functionals: the loop's input test agrees with the input checks" tags = [:generated] setup = [InvalidFixtures] begin
+    using .InvalidFixtures: thrown
+    using Random
+    names = (:rlda_x, :cs_c, :lp90_xc)
+    @test map(n -> PureXC._laplacian_in_key(math_functional(Val(n)), Val(0)), names) == (true, true, false)
+    n = 70
+    for T in (Float64, Float32), name in names, polarized in (false, true)
+        f, k = math_functional(Val(name), T), Val(0)
+        c = polarized ? (2, 3, 2, 2) : (1, 1, 1, 1)
+        fresh() = map((m, v) -> polarized ? fill(T(v), m, n) : fill(T(v), n), c, (0.3, 0.1, -0.2, 0.4))
+        call(x) = thrown(() -> xc_evaluate!(xc_outputs(f, k, x...), f, k, x...))
+        point(x, j) = map(a -> polarized ? Tuple(a[:, j]) : a[j], x)
+        @test isnothing(call(fresh()))
+        values = T[0, -0.0, -1.0e-30, 1.0e-30, floatmin(T) / 4, -floatmin(T) / 4, 1.0e20, -1.0, floatmax(T), -floatmax(T), Inf, -Inf, NaN]
+        for i in 1:4, m in 1:c[i], v in values, j in (3, n)
+            x = fresh()
+            polarized ? (x[i][m, j] = v) : (x[i][j] = v)
+            @test call(x) == thrown(() -> PureXC._check_inputs(f, k, point(x, j)...))
+        end
+    end
+    # The bound on σαβ without square roots implies the one of `_check_inputs`, over all exponents and at its edge.
+    rng = Xoshiro(20261225)
+    for T in (Float64, Float32)
+        emin, emax = exponent(floatmin(T)) - precision(T), exponent(floatmax(T))
+        num() = ldexp(one(T) + rand(rng, T), rand(rng, emin:emax))
+        bad = 0
+        for _ in 1:30_000
+            aa = num()
+            bb = rand(rng, (aa, num(), zero(T), nextfloat(aa), floatmax(T)))
+            edge = sqrt(aa) * sqrt(bb)
+            for ab in (edge, nextfloat(edge), edge * (1 + 8 * eps(T)), nextfloat(edge * (1 + 8 * eps(T))), edge * (1 + 16 * eps(T)), min(aa, bb), num())
+                bad += PureXC._sigma_ab_sure(aa, ab, bb) & !PureXC._sigma_ab_bounded((aa, ab, bb))
+                bad += PureXC._sigma_ab_sure(aa, -ab, bb) & !PureXC._sigma_ab_bounded((aa, -ab, bb))
+            end
+        end
+        @test bad == 0
+    end
+end

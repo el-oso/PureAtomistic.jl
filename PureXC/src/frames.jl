@@ -942,31 +942,41 @@ end
 end
 
 # The keys of a meta-GGA, the first with the limit of `_gga_density_max`; the excess decides τ, the Laplacian and the bound on a
-# polarized σαβ (`_sigma_ab_sure`).
-@inline function _inputs_excess(f::AbstractLaplacianMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
+# polarized σαβ (`_sigma_ab_sure`). Where `_laplacian_in_key` holds the second key decides τ and the absolute value of the
+# Laplacian, which floatmax(R) limits like σ: that takes fewer comparisons, and is faster for these formulas at orders 0 and 1 (Apple
+# M-series and AVX-512) and slower for some others.
+_laplacian_in_key(::AbstractLaplacianMGGA, ::Val) = false
+_laplacian_in_key(::Union{MathLaplacian{:rlda_x}, MathLaplacian{:mk00_x}, MathLaplacian{:cs_c}}, ::Union{Val{0}, Val{1}}) = true
+@inline function _inputs_excess(f::AbstractLaplacianMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
     R = _domain_type(f, (ρ, σ, l, τ))
-    return _excess(_laplacian_ok(convert(R, l)) & _nonnegative_ok(_given_tau(f, convert(R, τ))))
+    return _excess(_laplacian_in_key(f, k) || _laplacian_ok(convert(R, l)) & _nonnegative_ok(_given_tau(f, convert(R, τ))))
 end
 @inline function _inputs_excess(
-        f::AbstractLaplacianMGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, l::NTuple{2, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}
+        f::AbstractLaplacianMGGA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, l::NTuple{2, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}
     )
     R = _domain_type(f, (ρ..., σ..., l..., τ...))
     S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
     aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
     t = _given_tau(f, (convert(R, τ[1]), convert(R, τ[2])))
-    return _excess(_sigma_ab_sure(aa, ab, bb) & _laplacian_ok((convert(R, l[1]), convert(R, l[2]))) & _nonnegative_ok(t[1]) & _nonnegative_ok(t[2]))
+    given = _laplacian_in_key(f, k) || _laplacian_ok((convert(R, l[1]), convert(R, l[2]))) & _nonnegative_ok(t[1]) & _nonnegative_ok(t[2])
+    return _excess(_sigma_ab_sure(aa, ab, bb) & given)
 end
-@inline function _inputs_key(f::AbstractLaplacianMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
+@inline function _inputs_key(f::AbstractLaplacianMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
     R = _domain_type(f, (ρ, σ, l, τ))
-    return (_ubits(convert(R, ρ)), _ubits(convert(R, σ)))
+    key = _ubits(convert(R, σ))
+    _laplacian_in_key(f, k) || return (_ubits(convert(R, ρ)), key)
+    return (_ubits(convert(R, ρ)), max(key, _ubits(abs(convert(R, l))), _ubits(_given_tau(f, convert(R, τ)))))
 end
 @inline function _inputs_key(
-        f::AbstractLaplacianMGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, l::NTuple{2, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}
+        f::AbstractLaplacianMGGA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, l::NTuple{2, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}
     )
     R = _domain_type(f, (ρ..., σ..., l..., τ...))
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
     aa, ab, bb = convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3])
-    return (max(_ubits(a), _ubits(b), _ubits(a + b)), max(_ubits(aa), _ubits(abs(ab)), _ubits(bb)))
+    density, key = max(_ubits(a), _ubits(b), _ubits(a + b)), max(_ubits(aa), _ubits(abs(ab)), _ubits(bb))
+    _laplacian_in_key(f, k) || return (density, key)
+    t = _given_tau(f, (convert(R, τ[1]), convert(R, τ[2])))
+    return (density, max(key, _ubits(abs(convert(R, l[1]))), _ubits(abs(convert(R, l[2]))), _ubits(t[1]), _ubits(t[2])))
 end
 @inline _inputs_key_limit(f::AbstractLaplacianMGGA, ::Val{K}, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat) where {K} =
     (R = _domain_type(f, (ρ, σ, l, τ)); (_ubits(_gga_density_max(R, Val(K))), _ubits(floatmax(R))))

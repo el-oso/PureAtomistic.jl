@@ -403,15 +403,14 @@ end
     (R = _domain_type(f, (ρ..., σ..., τ...)); (_ubits(_mgga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
 
 # Whether |σαβ| ≤ √σαα·√σββ·(1 + 8·eps(S)), the bound of `_inputs_ok`, holds, decided without square
-# roots for finite σαα, σββ ≥ 0 (where it fails, `_inputs_ok` decides): σαβ = 0; or |σαβ| is at most
-# min(σαα, σββ), a normal number, which is at most the geometric mean; or
-# (σαβ)² ≤ σαα·σββ·(1 + 8·eps) with the product between floatmin/eps and floatmax/4. The evaluated bound is at least
+# roots for finite σαα, σββ ≥ 0 (where it fails, `_inputs_ok` decides): |σαβ| is at most min(σαα, σββ), which is at most the
+# geometric mean, also as evaluated; or (σαβ)² + t < σαα·σββ·(1 + 8·eps) with t = floatmin/eps, which holds only where the
+# product is above t and so has its relative accuracy, and not where both sides overflow. The evaluated bound is at least
 # √(σαα·σββ)·(1 + 11u), u = eps/2, and the evaluated test bounds |σαβ| by √(σαα·σββ)·(1 + 10u), so
 # that σαβ = ±√σαα·√σββ, the largest that a computed geometric mean gives, is sure.
 @inline function _sigma_ab_sure(aa::S, ab::S, bb::S) where {S}
-    x, lo, p = abs(ab), min(aa, bb), aa * bb
-    return (x == 0) | ((x <= lo) & (lo >= floatmin(S))) |
-        ((x * x <= p * (1 + 8 * eps(S))) & (p >= floatmin(S) / eps(S)) & (p <= floatmax(S) / 4))
+    x = abs(ab)
+    return (x <= min(aa, bb)) | (muladd(x, x, floatmin(S) / eps(S)) < aa * bb * (1 + 8 * eps(S)))
 end
 
 # In Float32 and Float16 the squares and the product are exact in Float64, where none of them
