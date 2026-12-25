@@ -27,16 +27,16 @@ end
     _n_s = _s.n
     _sigma_s = _s.sigma
     _v_ = _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
-    F = _math_through(
+    _v3 = _math_through(
         @inline(
             function (_u1)
                 local v = _q1 * _u1
-                local _v2 = _math_max(v, 1)
-                local F = _math_select(_math_lt(v, 1), 1 + kappa * (v - _q2 * fast_div(_u1^3, 1 + v + _q3 * _u1^2)), 1 + kappa * (1 - fast_inv(1 + _v2 + _v2^2)))
-                return F
+                local _v2 = _math_select(_math_lt(v, 1), v, 1) - fast_div(_math_select(_math_lt(v, 1), _q2 * _u1^3, 1), 1 + v + _q3 * _u1^2)
+                return _v2
             end
         ), _v_
     )
+    F = 1 + kappa * _v3
     return (; energy = _c1 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

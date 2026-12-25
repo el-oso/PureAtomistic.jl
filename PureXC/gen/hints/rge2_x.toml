@@ -1,4 +1,2 @@
-[limit.F]
-variable = "v"
-switch = "1"
-series = "1 + kappa * (v - v^3 / (1 + v + v^2))"
+[define]
+F = "1 + kappa * (ifelse(v < 1, v, 1) - ifelse(v < 1, v^3, 1) / (1 + v + v^2))"
