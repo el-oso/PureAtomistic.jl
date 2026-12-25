@@ -7,7 +7,10 @@
     function run_check()
         script = joinpath(pkgdir(QuantumEngine), "test", "strict", "check.jl")
         cmd = `$(Base.julia_cmd()) --threads=2 --startup-file=no --project=$(Base.active_project()) $script`
-        return withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
+        out = withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
+        # The laps of the check go to the log, so that a run shows where its time went.
+        foreach(l -> startswith(l, "TIME ") && println(stderr, "strict check: ", l), split(out, '\n'))
+        return out
     end
     const OUTPUT = Ref{Union{Nothing, String}}(nothing)
     # The package section and the control section of the one run.
