@@ -852,7 +852,7 @@ expect = "array loop vectorizes"
 [[mutation]]
 name = "laplacian-dense-store-order"
 file = "src/frames.jl"
-find = '_round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _math_channel_zeros(_math_shape(f))'
+find = '_round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _math_shape(f) !== _ReducedTotal()'
 replace = '_round_robin_stores(f::MathLaplacian) = _math_channel_zeros(_math_shape(f))'
 expect = "array loop vectorizes"
 
