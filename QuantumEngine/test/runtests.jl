@@ -119,8 +119,8 @@ include(joinpath(@__DIR__, "shards.jl"))
 # :blocked_on_purexc items (waiting for a PureXC functional) only with
 # QUANTUMENGINE_PUREXC_BLOCKED=1, :checks items (the StrictMode, TrimCheck, Aqua, layer and other
 # gate checks) only with QUANTUMENGINE_CHECKS=1, which CI sets, and :gpu items never in this suite.
-# :scan items (the whole-package StrictMode scan and the items that run without line counting) run only with QUANTUMENGINE_SCAN=1, and then
-# only they run, unless an item, file or ONLY selection names them. Items tagged :reference (they write a stored reference file) run only when
+# :scan items (the whole-package StrictMode scan) run only with QUANTUMENGINE_SCAN=1, :uncounted items (those that
+# run without line counting) only with QUANTUMENGINE_UNCOUNTED=1, and then only they run, unless an item, file or ONLY selection names them. Items tagged :reference (they write a stored reference file) run only when
 # QUANTUMENGINE_TEST_ITEMS names them.
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
 # comma-separated list of test file names, runs only the items of those files, and
@@ -134,6 +134,7 @@ const PUREXC_BLOCKED = get(ENV, "QUANTUMENGINE_PUREXC_BLOCKED", "") == "1"
 const ORACLE_SRC = !isempty(get(ENV, "QUANTUM_ENGINE_ORACLE_SRC", ""))
 const CHECKS = get(ENV, "QUANTUMENGINE_CHECKS", "") == "1"
 const SCAN = get(ENV, "QUANTUMENGINE_SCAN", "") == "1"
+const UNCOUNTED = get(ENV, "QUANTUMENGINE_UNCOUNTED", "") == "1"
 const ONLY = get(ENV, "QUANTUMENGINE_ONLY", "")
 const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
@@ -160,7 +161,8 @@ in_night_shard(file) = iszero(NIGHT_SHARD) || night_shard_of(file) == NIGHT_SHAR
 
 function selected(ti)
     explicit = !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY)
-    (SCAN ? (:scan in ti.tags) : (explicit || !(:scan in ti.tags))) || return false
+    own = :scan in ti.tags || :uncounted in ti.tags
+    (SCAN ? (:scan in ti.tags) : UNCOUNTED ? (:uncounted in ti.tags) : (explicit || !own)) || return false
     ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
     NOT_ENABLED && ti.name in ENABLED && return false
     in_shard(basename(ti.filename)) || return false

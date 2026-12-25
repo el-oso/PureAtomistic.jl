@@ -59,10 +59,10 @@ end
     @test !complete()
 end
 
-# An item tagged `:scan` runs only in the nightly scan job (QUANTUMENGINE_SCAN=1) and never in the per-push or the
-# full-suite jobs, so every item is in exactly one of the two selections only if no item of the per-push list
-# (enabled.toml) is a scan item, and every scan item is one of the files that the scan job is meant to carry.
-@testitem "scan items are not on the per-push list" begin
+# An item tagged `:scan` or `:uncounted` runs only in the nightly scan job (QUANTUMENGINE_SCAN=1) or the nightly job without
+# line counting (QUANTUMENGINE_UNCOUNTED=1) and never in the per-push or the full-suite jobs, so every item is in exactly
+# one selection only if no item of the per-push list (enabled.toml) carries either tag.
+@testitem "scan and uncounted items are not on the per-push list" begin
     using TOML
     dir = joinpath(pkgdir(QuantumEngine), "test")
     scan = String[]
@@ -70,13 +70,13 @@ end
     for n in readdir(dir)
         endswith(n, "_tests.jl") || continue
         for m in eachmatch(r"^@testitem \"([^\"]+)\"([^\n]*)"m, read(joinpath(dir, n), String))
-            occursin(":scan", m[2]) && push!(scan, m[1])
+            occursin(r":(scan|uncounted)", m[2]) && push!(scan, m[1])
             n == "codeshape_tests.jl" && push!(codeshape, m[1])
         end
     end
     enabled = Set(TOML.parsefile(joinpath(dir, "enabled.toml"))["items"])
     @test isempty(intersect(enabled, scan))
-    # Every codeshape item is a scan item: the child processes of the file build the package with other flags than the coverage jobs.
+    # Every codeshape item is an uncounted item: the child processes of the file build the package with other flags than the coverage jobs.
     @test length(codeshape) == 8
     @test issubset(codeshape, scan)
 end
@@ -117,8 +117,9 @@ end
     all_tests, checks = "QUANTUMENGINE_ALL_TESTS" => "1", "QUANTUMENGINE_CHECKS" => "1"
     night = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", checks)
     scan = ("QUANTUMENGINE_SCAN" => "1", all_tests, checks)
+    uncounted = ("QUANTUMENGINE_UNCOUNTED" => "1", all_tests, checks)
     unlisted = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", "QUANTUMENGINE_SLOW" => "only")
-    @test all(occursin("$k: '$v'", ci) || occursin("$k: $v\n", ci) for (k, v) in (night..., scan..., unlisted...))
+    @test all(occursin("$k: '$v'", ci) || occursin("$k: $v\n", ci) for (k, v) in (night..., scan..., uncounted..., unlisted...))
     @test ("QuantumEngine", 1) in plan.UNLISTED
     shards = Module()
     Base.include(shards, joinpath(root, "test", "shards.jl"))
@@ -126,7 +127,7 @@ end
     jobs = [
         [selection("runtests.jl", checks, "QE_SHARD" => string(k)) for k in plan.QE_SHARDS];
         [selection("runtests.jl", night..., "QE_NIGHT_SHARD" => string(k)) for k in plan.QE_FULL_SHARDS];
-        selection("runtests.jl", scan...); selection("runtests.jl", unlisted...); selection("gpu/runtests.jl"); selection("gpu/runtests.jl", unlisted...)
+        selection("runtests.jl", scan...); selection("runtests.jl", uncounted...); selection("runtests.jl", unlisted...); selection("gpu/runtests.jl"); selection("gpu/runtests.jl", unlisted...)
     ]
     counts = [ti.name => count(job -> job(ti), jobs) for ti in items]
     excepted(ti) = any(in(keys(exceptions)), ti.tags)

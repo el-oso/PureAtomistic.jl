@@ -170,7 +170,7 @@
 end
 
 # The FD comparisons are :checks items (each runs 6N + 1 SCF pairs at three steps); the per-push item
-# checks the invariances of the same Hessians. Six of them are :scan items, which the nightly scan job runs without line
+# checks the invariances of the same Hessians. Six of them are :uncounted items, which the nightly job of those runs without line
 # counting: every line they reach under src is also reached by the per-push list, the xc test files, or the one item
 # of this file that keeps counting ("fitted uhf and pbe0", it reaches 11 lines of the unrestricted xc Hessian path that no other test reaches).
 @testitem "scf hessian: rhf h2 fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
@@ -183,19 +183,19 @@ end
 end
 
 # Restricted Kohn–Sham on the level-1 grid: LDA, GGA, a hybrid and a meta-GGA.
-@testitem "scf hessian: rks water lda fd" tags = [:checks, :scan] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: rks water lda fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :lda)
 end
 
-@testitem "scf hessian: rks water pbe fd" tags = [:checks, :scan] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: rks water pbe fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :pbe)
 end
 
-@testitem "scf hessian: rks water pbe0 fd" tags = [:checks, :scan] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: rks water pbe0 fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :pbe0)
 end
 
-@testitem "scf hessian: rks water tpss fd" tags = [:checks, :scan] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: rks water tpss fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :tpss)
 end
 
@@ -203,7 +203,7 @@ end
 # degenerate. The OH radical (X ²Π) is not used: at geometries stretched along its axis the SCF stops
 # moving the energy (ΔE 1e-14) while the density still changes by 1e-7 and ‖[F, P]‖ stays near 4e-8
 # after 500 iterations, consistent with a rotation within its degenerate π pair.
-@testitem "scf hessian: uks h3 pbe fd" tags = [:checks, :scan] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: uks h3 pbe fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.h3_ts_guess(); name = :pbe)
 end
 
@@ -212,7 +212,7 @@ end
     SCFHessianCheck.check(Fixtures.nh2_radical())
 end
 
-@testitem "scf hessian: uks nh2 pbe fd" tags = [:checks, :scan] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: uks nh2 pbe fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.nh2_radical(); name = :pbe)
 end
 

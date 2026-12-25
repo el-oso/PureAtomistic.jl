@@ -49,6 +49,7 @@ jobs:
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
       quantumengine_full_shards: ${{ steps.plan.outputs.quantumengine_full_shards }}
       quantumengine_scan: ${{ steps.plan.outputs.quantumengine_scan }}
+      quantumengine_uncounted: ${{ steps.plan.outputs.quantumengine_uncounted }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -268,8 +269,7 @@ jobs:
           # With the flags of the test run, so that this step compiles the packages that the run loads.
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu ${{ matrix.job.package }}/test/gpu/runtests.jl
-  # The whole-package StrictMode scan and the other items tagged :scan (the code-shape items and six of the finite-difference
-  # Hessian items), without
+  # The whole-package StrictMode scan (the item tagged :scan, about an hour), without
   # coverage and apart from the full-suite job. It runs every night and not on a push.
   quantumengine-scan:
     name: QuantumEngine StrictMode scan (nightly)
@@ -294,6 +294,42 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_SCAN: '1'
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_CHECKS: '1'
+          QE_PROGRESS: '1'
+          # Prints the item table and the items still running about 5 minutes before the job limit; the seconds count from the end of the 15-minute install.
+          QE_DEADLINE_S: '4100'
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'yes'
+          coverage: 'false'
+  # The items tagged :uncounted (the code-shape items and six finite-difference Hessian items), without coverage: the
+  # child processes of the code-shape items build the package with other flags than the coverage jobs, and the Hessian
+  # items take six times longer under line counting. Every night, not on a push.
+  quantumengine-uncounted:
+    name: QuantumEngine items without line counting (nightly)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_uncounted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_UNCOUNTED: '1'
           QUANTUMENGINE_ALL_TESTS: '1'
           QUANTUMENGINE_CHECKS: '1'
           QE_PROGRESS: '1'

@@ -4,7 +4,7 @@
 # `sqrt`, branches and stack loads and stores within the host's budget. A kernel enters
 # `CodeShape.KERNELS` with its own item below; a prototype kernel under `test/scans/` is checked
 # the same way before it is timed.
-# The items carry `:scan`, so they run in the nightly scan job, which counts no lines: the child processes of
+# The items carry `:uncounted`, so they run in the nightly job that counts no lines: the child processes of
 # `shape` run without coverage and the parent has nothing of the package to cover here.
 @testmodule CodeShape begin
     using TOML
@@ -306,7 +306,7 @@
 end
 
 # The budget file has one section per vetted host, and a section names exactly the kernel cells.
-@testitem "codeshape: budget covers the kernels" tags = [:scan] setup = [CodeShape] begin
+@testitem "codeshape: budget covers the kernels" tags = [:uncounted] setup = [CodeShape] begin
     using .CodeShape
     using TOML
     budget = TOML.parsefile(CodeShape.BUDGET)
@@ -324,7 +324,7 @@ end
 # The controls: `axpy_points!` passes every check, and `opaque_points!`, whose loop calls a function
 # kept out of line, is reported scalar and calling, so the check can fail. Both pass the package's
 # StrictMode policy, as every prototype kernel must before it is timed.
-@testitem "codeshape: control kernels" tags = [:checks, :scan] setup = [CodeShape] begin
+@testitem "codeshape: control kernels" tags = [:checks, :uncounted] setup = [CodeShape] begin
     using .CodeShape
     using StrictModeTest: test_signatures
     for T in (Float64, Float32)
@@ -348,7 +348,7 @@ end
 # The radial sums of the AO evaluation: the loop over the points of one primitive is arithmetic
 # only (`_vexp` is multiplications, `muladd`, `round` and bit operations), so it vectorizes and
 # calls nothing.
-@testitem "codeshape: AO radial sums" tags = [:scan] setup = [CodeShape] begin
+@testitem "codeshape: AO radial sums" tags = [:uncounted] setup = [CodeShape] begin
     using .CodeShape
     for T in (Float64, Float32)
         @test isempty(CodeShape.findings(CodeShape.kernel("dft _ao_radial!"), T))
@@ -356,7 +356,7 @@ end
 end
 
 # The radial sums of the AO second derivatives: the same loop with a third sum.
-@testitem "codeshape: AO second-derivative radial sums" tags = [:scan] setup = [CodeShape] begin
+@testitem "codeshape: AO second-derivative radial sums" tags = [:uncounted] setup = [CodeShape] begin
     using .CodeShape
     for T in (Float64, Float32)
         @test isempty(CodeShape.findings(CodeShape.kernel("dft _ao_radial2!"), T))
@@ -364,7 +364,7 @@ end
 end
 
 # The prototype radial sums of `test/scans/ao_forms.jl` are checked before they are timed.
-@testitem "codeshape: AO primitive-major radial sums" tags = [:scan] setup = [CodeShape] begin
+@testitem "codeshape: AO primitive-major radial sums" tags = [:uncounted] setup = [CodeShape] begin
     using .CodeShape
     for T in (Float64, Float32)
         @test isempty(CodeShape.findings(CodeShape.kernel("scan AOForms.radial!"), T))
@@ -375,7 +375,7 @@ end
 # AO second derivatives, timed once against the closed form on x86-64, where they vectorize and call
 # nothing. On aarch64 the loop is scalar with 5 calls (the budget rows record that), so there the
 # check is marked broken; the form is not timed again.
-@testitem "codeshape: AO second-derivative Taylor radial sums" tags = [:scan] setup = [CodeShape] begin
+@testitem "codeshape: AO second-derivative Taylor radial sums" tags = [:uncounted] setup = [CodeShape] begin
     using .CodeShape
     for T in (Float64, Float32)
         f = CodeShape.findings(CodeShape.kernel("scan AOHessianForms.radial_ad!"), T)
@@ -390,7 +390,7 @@ end
 # The right-hand side of the constrained-step KKT system (`test/scans/constrained_step_kernels.jl`),
 # the one arithmetic loop of the direct-KKT arms of the PureQP gate; the rest of those kernels move
 # and factor matrices and have no point loop.
-@testitem "codeshape: KKT right-hand side" tags = [:scan] setup = [CodeShape] begin
+@testitem "codeshape: KKT right-hand side" tags = [:uncounted] setup = [CodeShape] begin
     using .CodeShape
     for T in (Float64, Float32)
         @test isempty(CodeShape.findings(CodeShape.kernel("scan ConstrainedStepKernels.kkt_rhs!"), T))
@@ -399,7 +399,7 @@ end
 
 # The batch loop of the multi-density J/K of the route-B probe (`test/scans/ad_scf_probe_b.jl`):
 # one integral's eight permutations added for every density of the batch.
-@testitem "codeshape: probe J/K batch" tags = [:scan] setup = [CodeShape] begin
+@testitem "codeshape: probe J/K batch" tags = [:uncounted] setup = [CodeShape] begin
     using .CodeShape
     @test isempty(CodeShape.findings(CodeShape.kernel("scan ADSCFProbeB.contract_batch!"), Float64))
 end
