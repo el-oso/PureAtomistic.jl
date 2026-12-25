@@ -268,7 +268,8 @@ jobs:
           # With the flags of the test run, so that this step compiles the packages that the run loads.
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu ${{ matrix.job.package }}/test/gpu/runtests.jl
-  # The whole-package StrictMode scan (the items tagged :scan, one scan of about an hour that they share), without
+  # The whole-package StrictMode scan and the other items tagged :scan (the code-shape items and six of the finite-difference
+  # Hessian items), without
   # coverage and apart from the full-suite job. It runs every night and not on a push.
   quantumengine-scan:
     name: QuantumEngine StrictMode scan (nightly)

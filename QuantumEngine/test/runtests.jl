@@ -119,7 +119,7 @@ include(joinpath(@__DIR__, "shards.jl"))
 # :blocked_on_purexc items (waiting for a PureXC functional) only with
 # QUANTUMENGINE_PUREXC_BLOCKED=1, :checks items (the StrictMode, TrimCheck, Aqua, layer and other
 # gate checks) only with QUANTUMENGINE_CHECKS=1, which CI sets, and :gpu items never in this suite.
-# :scan items (the whole-package StrictMode scan, about an hour) run only with QUANTUMENGINE_SCAN=1, and then
+# :scan items (the whole-package StrictMode scan and the items that run without line counting) run only with QUANTUMENGINE_SCAN=1, and then
 # only they run, unless an item, file or ONLY selection names them. Items tagged :reference (they write a stored reference file) run only when
 # QUANTUMENGINE_TEST_ITEMS names them.
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
