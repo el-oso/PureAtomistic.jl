@@ -8,7 +8,7 @@ item, `_evaluate_item!` and `_potential_item!`, stands in the extension, which i
 """
 module Launch
 
-using KernelAbstractions: Backend, CPU, @index, @kernel, allocate, supports_float64, synchronize
+using KernelAbstractions: KernelAbstractions, Backend, CPU, @index, @kernel, allocate, supports_float64, synchronize
 using PureXC: PureXC, AbstractFunctional, MathMix, MathPotential, _all_inputs_ok, _check_axes, _check_field, _check_no_overlap, _check_out,
     _check_potential_arrays, _check_views_in_bounds, _fields, _inputs, _loop_functional, _math_semilocal, _number_type, _point_type, _points, _potential_type, _throw_input, _throw_invalid,
     math_functional, xc_evaluate!, xc_potential
@@ -31,10 +31,10 @@ end
 
 has_float64(backend::Backend) = supports_float64(backend)::Bool
 
-# Waits for the device and returns whether an item has set the status word, which is then zero again.
+# Waits for the device and returns whether an item has set the status word, which is then zero again. The copy of the word is
+# queued behind the kernel, so one wait covers both.
 function read_status!(dev::XCDevice)
-    synchronize(dev.backend)
-    copyto!(dev.host, dev.status)
+    KernelAbstractions.copyto!(dev.backend, dev.host, dev.status)
     synchronize(dev.backend)
     marked = !iszero(first(dev.host))
     marked && fill!(dev.status, zero(UInt32))
