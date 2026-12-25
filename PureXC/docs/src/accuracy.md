@@ -531,7 +531,10 @@ The lowest cases against Libxc are `hltapw_c` (polarized, order 2: 2.10 and 2.12
   second times. PureXC's time differed by more than 5 % between the two runs in 26 of their 756 cases.
 - A case can change between two processes while its rounds inside one process agree: PureXC took 7.5 ms in one run and 14.7 ms in the
   other for `vcml_x` (restricted, order 2, `Float64`), and 6.9 and 12.7 ms for `mcml_x` (polarized, order 1, `Float32`). The cause is
-  not known.
+  not known. In a later test of these two cases in 12 processes neither showed twice the time, but `mcml_x` took 8.3 ms in one process
+  and 6.9 ms in the others. For that process the type of the core, the clock and the output arrays are excluded: it was as slow on
+  each of the eight cores, at the same clock, and with new output arrays. Another program on the second hardware thread of the core is
+  a separate effect: a busy loop there cost `vcml_x` 7 % and `mcml_x` 36 %, and the calibration loop does not show it.
 
 ### Apple silicon (Apple M6, macOS)
 
