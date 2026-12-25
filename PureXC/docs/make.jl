@@ -3,7 +3,7 @@ using Documenter, DocumenterVitepress, PureXC
 # The page of the generated functionals is written from their table, so that it always lists what the package has. The file is
 # not committed.
 open(joinpath(@__DIR__, "src", "generated.md"), "w") do io
-    checked = Dict(:values_checked => "values checked against Libxc and 256 bits, speed not yet measured", :formula_checked => "values checked against 256 bits only, speed not yet measured", :values_off => "differs from Libxc for a reason not known, agrees with 256 bits, speed not yet measured", :speed_checked => "values and speed checked")
+    checked = Dict(:values_checked => "values checked against Libxc and 256 bits", :formula_checked => "values checked against 256 bits only", :values_off => "differs from Libxc for a reason not known, agrees with 256 bits", :speed_checked => "values and speed checked")
     write(io, read(joinpath(@__DIR__, "generated_head.md"), String))
     for (family, title) in (("lda", "LDA"), ("gga", "GGA"), ("mgga", "Meta-GGA"), ("hyb", "Hybrids"))
         rows = [r for r in MATH_FUNCTIONALS if isfile(joinpath(pkgdir(PureXC), "math", family, "$(r.file).toml"))]

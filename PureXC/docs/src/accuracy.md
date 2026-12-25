@@ -503,6 +503,34 @@ Against rustxc:
 | `wb97x_d` | 55.3 | 31.7 | 183.4 | 55.1 | 31.4 | 182.5 | 20.4 | 11.6 | 135.3 | 20.8 | 11.5 | 135.0 |
 | `wb97m_v` | 41.7 | 21.2 | 205.2 | 40.8 | 21.6 | 200.2 | 21.0 | 11.3 | 213.6 | 21.4 | 11.3 | 214.7 |
 
+#### Generated functionals
+
+Source: `PureXC/bench/results/generated_speed_linux.json`, 409 of the [generated functionals](generated.md), timed at commit 8cd4ed563
+on the same computer with the same two reference libraries and the clock held at 2000 MHz (1972 to 1985 MHz under load, checked before
+and after each job). Unlike the tables above, a case has 10^5 points and one time of each reference; PureXC has three rounds, of
+which the median counts. A reference's `Float64` time also serves the `Float32` case.
+
+Every case with a valid reference time meets the targets of 1.75 against Libxc and 1.05 against rustxc. Speed-up over the cases:
+
+| family | functionals | Libxc lowest | Libxc median | rustxc lowest | rustxc median |
+|---|---|---|---|---|---|
+| LDA | 47 | 2.90 | 8.7 | 3.71 | 17.9 |
+| GGA | 166 | 3.34 | 10.2 | 4.25 | 16.8 |
+| meta-GGA | 116 | 2.10 | 10.0 | 2.28 | 18.9 |
+| hybrids | 80 | 5.10 | 9.8 | 5.04 | 13.3 |
+
+The lowest cases against Libxc are `hltapw_c` (polarized, order 2: 2.10 and 2.12), `th_x` (restricted, order 0: 2.63 and 2.71) and
+`lda_2d_x` (restricted, order 1: 2.90 and 2.94); against rustxc `rlda_x` (polarized, order 1: 2.28 and 2.33).
+
+- `prhg07_2d_x` has no speed-up against Libxc: Libxc writes a message for about every second point, and most of its time is that
+  output.
+- `csc_1d_c`, `mk00_x` and `mvsb_x` are not available in rustxc and are judged against Libxc alone.
+- 63 functionals were timed twice, because a calibration loop beside their first times ran more than 2 % slow; the record holds the
+  second times. PureXC's time differed by more than 5 % between the two runs in 26 of their 756 cases.
+- A case can change between two processes while its rounds inside one process agree: PureXC took 7.5 ms in one run and 14.7 ms in the
+  other for `vcml_x` (restricted, order 2, `Float64`), and 6.9 and 12.7 ms for `mcml_x` (polarized, order 1, `Float32`). The cause is
+  not known.
+
 ### Apple silicon (Apple M6, macOS)
 
 Source: `PureXC/bench/results/libxc_speed_mac.json`. Julia 1.13.5, Libxc 7.0.0 built with

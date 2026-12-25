@@ -78,8 +78,9 @@ The [API](api.md) page documents these and the other functionals: `lda_c_vwn`, `
 `dsd_pbep86` and `mpw2plyp`.
 
 Beside these, [`math_functional`](@ref) builds the functionals generated from the math files of the package, over 600 of
-Libxc's. Most are checked against stored Libxc values, 41 only against 256-bit arithmetic with the same formula, and the speed of none
-has been measured: [Generated functionals](generated.md) lists them with their status.
+Libxc's. Most are checked against stored Libxc values, 41 only against 256-bit arithmetic with the same formula. The speed of 409
+of them has been measured on x86 ([Speed against Libxc and rustxc](accuracy.md#Speed-against-Libxc-and-rustxc)).
+[Generated functionals](generated.md) lists them with their status.
 
 For a hybrid or double hybrid PureXC computes the semilocal part only. [`exx_fraction`](@ref)
 gives the fraction of exact exchange and [`pt2_fractions`](@ref) the opposite-spin and same-spin
