@@ -34,7 +34,7 @@
     # `vector.body` is the block the loop vectorizer emits; a vector of doubles (`<2 x double>` on
     # 128-bit SIMD, `<4 x double>` on AVX2) alone also appears when only the SLP vectorizer has
     # combined scalar operations. At order 2 the Taylor operations of
-    # PureTaylor must be inlined (`_INLINE_MAX`): a call to a Julia function in the loop keeps it
+    # PureTaylor must be inlined (`_inlined`): a call to a Julia function in the loop keeps it
     # scalar. mpw91_x (the last loop) tests its points for another form inside the loop: the one call
     # in its function is to `_any_raised`, which runs after the loop, and only where the loop has
     # reported such a point.

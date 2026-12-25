@@ -39,9 +39,12 @@ const _UNROLL_MAX = 126
 # see arith.jl). Forced inlining of the unrolled kernels compiles in time and memory that grow with
 # the number of coefficients and the order: polarized `lda_c_pw` at order 10 (66 coefficients),
 # compiled and called once in a fresh process, takes 59.61 s with the Taylor operations forced
-# inline at every size, against 3.42 s without forced inlining. The value is the number of
-# coefficients of the largest series that PureXC evaluates at orders 0 to 2.
+# inline at every size, against 3.42 s without forced inlining. Up to order 2 the limit is 55, the
+# coefficients of the largest series that PureXC evaluates there (nine variables: a polarized
+# meta-GGA with Laplacians), since one call left in a loop over points keeps the loop scalar.
 const _INLINE_MAX = 21
+const _INLINE_MAX_ORDER_2 = 55
+_inlined(K::Int, n::Int) = n <= (K <= 2 ? _INLINE_MAX_ORDER_2 : _INLINE_MAX)
 
 # Whether a kernel with `n` output coefficients uses its loop form.
 _use_loop(n::Integer) = n > _UNROLL_MAX

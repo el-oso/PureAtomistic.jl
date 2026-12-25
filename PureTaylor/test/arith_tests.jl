@@ -152,12 +152,12 @@ end
 end
 
 # The products with a scalar, the quotient of a scalar by a series and `_scaled_nilpotent` carry the
-# inline hint at every size, below and above `_INLINE_MAX` (L = 10 and L = 165).
+# inline hint at every size, below and above the limits of `_inlined` (L = 10 and L = 165).
 @testitem "products with a scalar are inlined at every size" begin
     using PureTaylor
     P = PureTaylor
     lowered(f, types) = only(code_lowered(f, types))
-    @test P._INLINE_MAX == 21
+    @test P._inlined(2, 55) && !P._inlined(2, 56) && P._inlined(3, 21) && !P._inlined(3, 22)
     for K in (2, 8)
         a = variable(Val(3), Val(K), Val(1), 0.5) + variable(Val(3), Val(K), Val(2), 0.25) + variable(Val(3), Val(K), Val(3), 2.0)
         A = typeof(a)

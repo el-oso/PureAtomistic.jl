@@ -832,21 +832,21 @@ find = 'ntuple(t -> unsafe_load(p, N * (j - 1) + t), Val(N))'
 replace = 'ntuple(t -> unsafe_load(p, N * (j - 1) + 1), Val(N))'
 expect = "array layer equals the point calls|plain disjoint Arrays take the dense point loop"
 
-# PureTaylor's forced inlining of the Taylor operations at most `_INLINE_MAX` coefficients, which
+# PureTaylor's forced inlining of the Taylor operations up to the limits of `_inlined`, which
 # lets PureXC's point loop vectorize.
 
 [[mutation]]
 name = "taylor-inline-gating"
 file = "../PureTaylor/src/arith.jl"
-find = '_mul_operation(Val(max(L, length(b.c)) <= _INLINE_MAX), a, b)'
+find = '_mul_operation(Val(_inlined(K, max(L, length(b.c)))), a, b)'
 replace = '_mul_operation(Val(false), a, b)'
 expect = "array loop vectorizes"
 
 [[mutation]]
 name = "taylor-inline-max"
 file = "../PureTaylor/src/loops.jl"
-find = 'const _INLINE_MAX = 21'
-replace = 'const _INLINE_MAX = 5'
+find = 'const _INLINE_MAX_ORDER_2 = 55'
+replace = 'const _INLINE_MAX_ORDER_2 = 5'
 expect = "array loop vectorizes"
 
 [[mutation]]

@@ -124,8 +124,7 @@ end
     return c[1] + c[2] * w + c[3] * w2 + c[4] * ((w2 * w2) * (u2 * u)) + c[5] * (u2 * u2)
 end
 # Δ·g_c,os of (E7): Δ·(c₁ + c₂w + c₃w² + c₄w⁶) + (Δ·u)·(c₅w² + c₆w⁶). The product with u is taken
-# after Δ·u so that every factor of a product has few variables: a product of series with more than
-# `PureTaylor._INLINE_MAX` coefficients is not inlined and keeps the point loop from vectorizing.
+# after Δ·u so that every factor of a product has few variables.
 @inline function _wb97m_delta_gos(c, Δ, w, u)
     w2 = w * w
     w6 = (w2 * w2) * w2

@@ -10,7 +10,7 @@ end
 _constant_like(a::Taylor{N, K, M, T, L}, x::T) where {N, K, M, T, L} = Taylor{N, K, M, T, L}(ntuple(i -> i == 1 ? x : zero(T), Val(L)))
 
 # The unrolled body of `compose`: the K Horner steps, each with its own degree limit.
-# With `inline`, the body carries the inline hint (see `_INLINE_MAX`).
+# With `inline`, the body carries the inline hint (see `_inlined`).
 function _compose_unrolled_body(K, inline = false)
     body = quote
         $(inline ? Expr(:meta, :inline) : nothing)
@@ -38,12 +38,12 @@ must have the coefficient type `T` of `a`, and `d` must have `K + 1` entries; ot
 @generated function compose(a::Taylor{N, K, M, T, L}, d::NTuple{K1, T}, s::T) where {N, K, M, T, L, K1}
     K1 == K + 1 || return :(throw(ArgumentError($("PureTaylor: compose needs K + 1 = $(K + 1) derivatives, got $K1"))))
     _use_loop(L, T) && return :(_compose_loop(a, d, s))
-    return _compose_unrolled_body(K, L <= _INLINE_MAX)
+    return _compose_unrolled_body(K, _inlined(K, L))
 end
 
 # The unrolled form at any size, for `K1 == K + 1`; the tests compare it with the loop form.
 @generated _compose_unrolled(a::Taylor{N, K, M, T, L}, d::NTuple{K1, T}, s::T) where {N, K, M, T, L, K1} =
-    _compose_unrolled_body(K, L <= _INLINE_MAX)
+    _compose_unrolled_body(K, _inlined(K, L))
 
 # `compose` by its Horner steps, for `K1 == K + 1`, with the same arithmetic as the unrolled form.
 # Step D (D = 1, …, K) forms the partial sum p_D = t·p_{D-1} + d[K - D + 1] to degree D, from

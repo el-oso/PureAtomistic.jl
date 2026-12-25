@@ -32,6 +32,8 @@
     end
     ToyTau(::Type{T} = Float64) where {T} = ToyTau{T}(-0.75, 0.375, 0.015625, thresholds(T), 1.0e-20)
     PureXC.kind(::ToyTau) = :exchange
+    # A sum over the channels, whose zeros become a memset when stored field by field.
+    PureXC._round_robin_stores(::ToyTau) = true
     PureXC._with_number_type(f::ToyTau, ::Type{S}) where {S} =
         ToyTau{S}(f.a, f.b, f.c, PureXC._thresholds_in(S, f.thresholds), f.tau_threshold)
     @inline PureXC._energy_density(f::ToyTau, ρ, σ, τ) = toy(f.a, f.b, f.c, ρ, σ, τ)
@@ -534,12 +536,9 @@ end
 end
 
 # The dense point loop of the toys and of an XC of them computes in vectors: at the host's full
-# width on a vetted host (see CodeShape), and with no call left in the function. At polarized order
-# 2 the loop of every toy and of the XC is scalar: the toys' series in the seven polarized variables
-# has 36 coefficients, above PureTaylor's `_INLINE_MAX` of 21, so the extraction of its derivatives
-# (`_derivatives`) stays a call. The item asserts that they are scalar, so that it fails when that
-# changes and the exclusion goes. The exclusion covers these test-only toys alone. The IR comes
-# from a child process at `--check-bounds=auto` without coverage (see "array loop vectorizes"); the
+# width on a vetted host (see CodeShape), and with no call left in the function, also at
+# polarized order 2, where the toys' series in the seven polarized variables has 36 coefficients. The IR
+# comes from a child process at `--check-bounds=auto` without coverage (see "array loop vectorizes"); the
 # toys are the body of `MGGAFixtures`, parsed from this file.
 @testitem "meta-GGA dense loop vectorizes" setup = [CodeShape] begin
     using .CodeShape
@@ -572,12 +571,6 @@ end
         key, evaltype = split(head, '\t')
         E = evaltype == "Float64" ? Float64 : Float32
         regions = CodeShape.vector_regions(ir)
-        if occursin(" polarized 2 ", key)
-            scalar = isempty(regions) && occursin(r"call [^@\n]*@j__derivatives_\d+", ir)
-            scalar || println("meta-GGA dense loop at polarized order 2 no longer scalar: ", key)
-            @test scalar
-            continue
-        end
         ok = any(>=(2), CodeShape.arithmetic_lanes(regions, E)) && (!vetted || CodeShape.vectorized_at(regions, E, bits)) &&
             !occursin(r"call [^@\n]*@j_", ir)
         ok || println("meta-GGA dense loop not vectorized: ", key)

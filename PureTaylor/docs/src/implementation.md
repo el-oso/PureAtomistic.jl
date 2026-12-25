@@ -142,13 +142,13 @@ The other operations are generated the same way:
 
 ## Small, medium and large series
 
-Unrolled code grows with the number of coefficient pairs, so it cannot be used at every size. Two
+Unrolled code grows with the number of coefficient pairs, so it cannot be used at every size. Three
 constants in `src/loops.jl` set the limits.
 
 | stored coefficients | form of the code |
 |:--------------------|:-----------------|
-| up to 21 (`_INLINE_MAX`) | unrolled, and *inlined* into the calling function |
-| 22 to 126 (`_UNROLL_MAX`) | unrolled; inlining is left to the compiler |
+| up to 21 (`_INLINE_MAX`), up to order 2 up to 55 (`_INLINE_MAX_ORDER_2`) | unrolled, and *inlined* into the calling function |
+| more, up to 126 (`_UNROLL_MAX`) | unrolled; inlining is left to the compiler |
 | above 126 | a loop over index tables |
 
 *Inlining* copies the body of an operation into the function that calls it, so that a formula

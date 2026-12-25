@@ -90,8 +90,8 @@ are separate. The full rule is in the documentation of [`xc_evaluate!`](@ref).
   and the plain `x*y + z` for other coefficient types. `muladd` would let the compiler decide at
   each place whether to fuse, so the same code could round differently depending on how it is
   compiled; with `fma` every path gives identical results.
-- **Inlining.** The Taylor operations on series of at most 21 coefficients (PureTaylor's
-  `_INLINE_MAX`, the largest series PureXC evaluates at orders 0 to 2) are forced inline, so
+- **Inlining.** The Taylor operations on series of at most 55 coefficients up to order 2
+  (the largest series PureXC evaluates there) and 21 above are forced inline, so
   that the loop over points contains no function call and vectorizes. Larger series are left to
   the compiler, since forced inlining of them costs compile time that grows with the order.
 - **Input check.** The check of the input points first runs a branch-free test over all points,

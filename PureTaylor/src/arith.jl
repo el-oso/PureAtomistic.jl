@@ -362,15 +362,15 @@ function _mul_chains!(dest, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Ty
 end
 
 # The Taylor operations (`*`, `inv`, `compose`, `power_series` and the `fast_*` series methods) are
-# inlined into their callers when their series have at most `_INLINE_MAX` coefficients. Left to the
+# inlined into their callers up to the number of coefficients of `_inlined`. Left to the
 # compiler, the `_fma` chains make each of them exceed the inlining threshold; the out-of-line calls
 # then cost up to 2.1 times at order 2 in a caller that evaluates a series functional over many
-# points, and keep its loop from vectorizing. Above `_INLINE_MAX` the unrolled kernels are not forced
+# points, and keep its loop from vectorizing. Above that number the unrolled kernels are not forced
 # inline: their code grows with the square of the number of coefficients. Polarized `lda_c_pw` at
 # order 10, compiled and called once in a fresh process, takes 59.61 s with the operations forced
 # inline at every size, against 3.42 s without forced inlining.
 @inline *(a::Taylor{N, K, M, T, L}, b::Taylor) where {N, K, M, T, L} =
-    _mul_operation(Val(max(L, length(b.c)) <= _INLINE_MAX), a, b)
+    _mul_operation(Val(_inlined(K, max(L, length(b.c)))), a, b)
 @inline _mul_operation(::Val{true}, a::Taylor{N, K}, b) where {N, K} = mul_truncated(a, b, Val(false), Val(K))
 _mul_operation(::Val{false}, a::Taylor{N, K}, b) where {N, K} = mul_truncated(a, b, Val(false), Val(K))
 # The products with a scalar, and `r / a` below, are forced inline at every size: their code
@@ -476,12 +476,12 @@ function _div_chains!(s, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Type{
 end
 
 # Inlined, like `*`.
-@inline inv(a::Taylor{N, K, M, T, L}) where {N, K, M, T, L} = _inv_operation(Val(L <= _INLINE_MAX), a)
+@inline inv(a::Taylor{N, K, M, T, L}) where {N, K, M, T, L} = _inv_operation(Val(_inlined(K, L)), a)
 @inline _inv_operation(::Val{true}, a) = _div(one(a), a)
 _inv_operation(::Val{false}, a) = _div(one(a), a)
 
 # Inlined, like `*`.
-@inline /(a::Taylor{N, K, M, T, L}, b::Taylor) where {N, K, M, T, L} = _div_operation(Val(max(L, length(b.c)) <= _INLINE_MAX), a, b)
+@inline /(a::Taylor{N, K, M, T, L}, b::Taylor) where {N, K, M, T, L} = _div_operation(Val(_inlined(K, max(L, length(b.c)))), a, b)
 @inline _div_operation(::Val{true}, a, b) = _div(a, b)
 _div_operation(::Val{false}, a, b) = _div(a, b)
 /(a::Taylor{N, K, M, T}, r::Real) where {N, K, M, T} = a * inv(convert(T, r))
@@ -495,7 +495,7 @@ value has a second rounding where the series has more coefficients than its valu
 normal numbers, unchecked. `public`, not exported.
 """
 @inline fast_div(a::Taylor{N, K, M, T, L}, b::Taylor) where {N, K, M, T <: AbstractFloat, L} =
-    _fast_div_operation(Val(max(L, length(b.c)) <= _INLINE_MAX), a, b)
+    _fast_div_operation(Val(_inlined(K, max(L, length(b.c)))), a, b)
 @inline _fast_div_operation(::Val{true}, a, b) = _fast_div(a, b)
 _fast_div_operation(::Val{false}, a, b) = _fast_div(a, b)
 @inline fast_div(a::Taylor, b::Taylor) = a / b
@@ -519,7 +519,7 @@ end
 ^(a::Taylor, n::Integer) = n < 0 ? inv(_pow_abs(a, n)) : _pow_abs(a, n)
 
 # The unrolled body of `literal_pow` for an integer `n ≠ 0`: repeated squaring of the literal
-# exponent. With `inline`, the body carries the inline hint (see `_INLINE_MAX`).
+# exponent. With `inline`, the body carries the inline hint (see `_inlined`).
 function _literal_pow_unrolled_body(n, inline = false)
     m = abs(n)
     body = Expr(:block, inline ? Expr(:meta, :inline) : nothing, :(x = a))
@@ -542,12 +542,12 @@ end
     n isa Integer || return :(a^$n)
     n == 0 && return :(one(a))
     _use_loop(L, T) && return :(_literal_pow_loop(a, Val($n)))
-    return _literal_pow_unrolled_body(n, L <= _INLINE_MAX)
+    return _literal_pow_unrolled_body(n, _inlined(K, L))
 end
 
 # The unrolled form at any size, for an integer `n ≠ 0`; the tests compare it with the loop form.
 @generated _literal_pow_unrolled(::typeof(^), a::Taylor{N, K, M, T, L}, ::Val{n}) where {N, K, M, T, L, n} =
-    _literal_pow_unrolled_body(n, L <= _INLINE_MAX)
+    _literal_pow_unrolled_body(n, _inlined(K, L))
 
 # `literal_pow` by a loop over the bits of `|n|`, for an integer `n ≠ 0`, with the products of the
 # unrolled form in the same order: `r` starts as the first factor rather than as one.
