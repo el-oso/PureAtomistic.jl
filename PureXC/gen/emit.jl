@@ -1036,7 +1036,9 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
     name in library.called && append!(functions, value_functions(st, type))
     # With both ∇²n and τ the bound σ ≤ 8nτ of each channel keeps the inputs apart.
     reduced = !has_channel && !st.joint[] && !(has_input(st.needs[], LAPL) && has_input(st.needs[], TAU))
-    shape = iszero(total) ? "_ChannelSum" : has_channel ? "_ChannelsAndTotal" : reduced && st.needs[] > 0 ? "_ReducedTotal" : "_JointTotal"
+    # An LDA whose total part takes nothing from its point but n.
+    density = type == "MathLDA" && !has_channel && total > 0 && !occursin(r"\b_p(?!\.n\b|::)", functions[1])
+    shape = iszero(total) ? "_ChannelSum" : has_channel ? "_ChannelsAndTotal" : reduced && st.needs[] > 0 ? "_ReducedTotal" : density ? "_DensityTotal" : "_JointTotal"
     push!(functions, concat("_math_shape(::", type, "{:", name, "}) = ", shape, "()\nkind(::", type, "{:", name, "}) = :", kind_name(st), "\n"))
     if type == "MathLaplacian"
         tau = has_input(st.needs[], TAU)

@@ -1,6 +1,6 @@
 # Written by gen/convert.jl: the generated functionals, one file per math file, and their table. Not to be edited.
-# Digest of the inputs: 02acea5ad53a41be
-# Digest of the other files: e61d51ecf156ddcc
+# Digest of the inputs: 927eb284436cacb9
+# Digest of the other files: acaaa75737e9ee54
 
 using PureTaylor: fast_asinh
 

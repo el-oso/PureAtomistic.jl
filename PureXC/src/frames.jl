@@ -114,10 +114,12 @@ function _math_uses_tau end
 @inline _math_constants(v::Val, ::Type{R}) where {R} = _math_in(R, _math_constants(v, BigFloat))
 
 # How an energy is composed. `_ChannelSum`: a sum over the two spin channels. `_ReducedTotal`: a function of
-# n_α, n_β, σ = |∇n|² and τ_α + τ_β. `_JointTotal`: `_math_total` alone, of all inputs. `_ChannelsAndTotal`: both.
+# n_α, n_β, σ = |∇n|² and τ_α + τ_β. `_JointTotal`: `_math_total` alone, of all inputs. `_DensityTotal`: `_math_total` alone, of
+# n = n_α + n_β. `_ChannelsAndTotal`: both.
 struct _ChannelSum end
 struct _ReducedTotal end
 struct _JointTotal end
+struct _DensityTotal end
 struct _ChannelsAndTotal end
 
 # --- construction --------------------------------------------------------------------------------------
@@ -482,7 +484,7 @@ end
     return _math_uncut(a.energy, p.a.cut) + _math_uncut(b.energy, p.b.cut)
 end
 @inline _math_energy(::_ChannelSum, f, p::_MathRestricted) = 2 * _math_uncut(_math_channel(f, p.a).energy, p.a.cut)
-@inline _math_energy(::Union{_ReducedTotal, _JointTotal}, f, p::MathPoint) = _math_total(f, p, nothing, nothing)
+@inline _math_energy(::Union{_ReducedTotal, _JointTotal, _DensityTotal}, f, p::MathPoint) = _math_total(f, p, nothing, nothing)
 @inline function _math_energy(::_ChannelsAndTotal, f, p::MathPoint)
     a, b = _math_channel(f, p.a), _math_channel(f, p.b)
     return _math_with_channels(_math_uncut(a.energy, p.a.cut), _math_uncut(b.energy, p.b.cut), _math_pair_energy(f, p, _math_total(f, p, a, b)))
@@ -737,6 +739,24 @@ end
 @inline _math_inputs(::MathLaplacian, v::NTuple{4, Any}) = v
 @inline _math_inputs(::MathLaplacian, v::NTuple{3, Any}) = (v[1], v[2], v[3], nothing)
 
+# An energy of n alone: its derivatives in the one variable n = n_α + n_β, at the raised density nr, those of order j for each of the
+# j + 1 choices of channels.
+@inline _derivatives_at(f::MathLDA, k::Val, ρ::NTuple{2, Real}) = _math_derivatives(_math_shape(f), f, k, ρ)
+@inline _math_derivatives(::Any, f::MathLDA, k::Val, ρ) = @invoke _derivatives_at(f::AbstractLDA, k::Val, ρ::NTuple{2, Real})
+@inline function _math_derivatives(::_DensityTotal, f::MathLDA, ::Val{K}, ρ) where {K}
+    R = _result_type(f, ρ)
+    a, b, t = convert(R, ρ[1]), convert(R, ρ[2]), convert(R, f.thresholds.density)
+    n, nr = a + b, max(a, t) + max(b, t)
+    s = _math_seeds_at(Val(K), (nr,))
+    e = _math_caller(_DensityTotal(), _math_density_energy(f, _raise(_seed(Val(K), (n,), s)[1], nr)), n, nr)
+    d = _math_each_choice(derivatives(e, _inverse_scales(f, s)))
+    return _outputs(Val(K), Val(2), Val(0), _math_cut_all(d, _math_cutoff(f, (a, b))))
+end
+# The formula takes nothing from the point but n.
+@inline _math_density_energy(f, n) = _math_total(f, MathPoint(nothing, nothing, n, MathUnpolarized(_math_epsilon(f.thresholds, n)), nothing, nothing, nothing, nothing), nothing, nothing)
+@inline _math_each_choice(d::Tuple{Any}) = d
+@inline _math_each_choice(d::NTuple{N, Any}) where {N} = (_math_each_choice(Base.front(d))..., ntuple(_ -> d[N], Val(N))...)
+
 # Polarized: a sum over the channels is differentiated channel by channel and the derivatives merged (as
 # `pbe_x` and `tpss_x`), a function of the total σ and τ in those variables (as `p86_c` and `scan_c`), any
 # other energy in all inputs, whose masks keep each channel's terms in its own variables.
@@ -796,7 +816,7 @@ end
 _round_robin_stores(f::_MathFunctional) = _math_channel_zeros(_math_shape(f))
 _round_robin_in_xc(f::_MathFunctional) = _math_channel_zeros(_math_shape(f))
 _math_channel_zeros(::Union{_ChannelSum, _ChannelsAndTotal}) = true
-_math_channel_zeros(::Union{_ReducedTotal, _JointTotal}) = false
+_math_channel_zeros(::Union{_ReducedTotal, _JointTotal, _DensityTotal}) = false
 # So do those of a joint meta-GGA that does not take σ_αβ, four in v2sigmatau, and of a functional with Laplacian inputs whose
 # formula does not depend on τ, both components of vtau.
 _round_robin_stores(f::MathMGGA) = _math_shape(f) !== _ReducedTotal()
@@ -1571,6 +1591,11 @@ const _INTERIOR_BLOCK = 1024
 @inline function _interior_derivatives(f::MathLDA, ::Val{K}, ρ::NTuple{2, Real}) where {K}
     R = _result_type(f, ρ)
     x = (convert(R, ρ[1]), convert(R, ρ[2]))
+    if _math_shape(f) === _DensityTotal()
+        s = _math_seeds_at(Val(K), (x[1] + x[2],))
+        e = _math_density_energy(f, _seed(Val(K), (x[1] + x[2],), s)[1])
+        return _outputs(Val(K), Val(2), Val(0), _math_each_choice(derivatives(e, _inverse_scales(f, s))))
+    end
     s = _seed_scales(f, Val(K), x)
     v = _seed(Val(K), x, s)
     e = _math_energy(f, _math_point(f.thresholds, map(n -> MathChannel(n, nothing, nothing, nothing, false), v)..., nothing))

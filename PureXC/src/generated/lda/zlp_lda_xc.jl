@@ -44,5 +44,5 @@ end
     return _q2 * _v2
 end
 
-_math_shape(::MathLDA{:zlp_lda_xc}) = _JointTotal()
+_math_shape(::MathLDA{:zlp_lda_xc}) = _DensityTotal()
 kind(::MathLDA{:zlp_lda_xc}) = :exchange_correlation

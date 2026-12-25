@@ -58,5 +58,5 @@ end
     return 4 * _v6
 end
 
-_math_shape(::MathLDA{:loos_1d_c}) = _JointTotal()
+_math_shape(::MathLDA{:loos_1d_c}) = _DensityTotal()
 kind(::MathLDA{:loos_1d_c}) = :correlation

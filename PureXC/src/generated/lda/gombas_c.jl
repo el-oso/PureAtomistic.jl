@@ -41,5 +41,5 @@ end
     return _v3
 end
 
-_math_shape(::MathLDA{:gombas_c}) = _JointTotal()
+_math_shape(::MathLDA{:gombas_c}) = _DensityTotal()
 kind(::MathLDA{:gombas_c}) = :correlation

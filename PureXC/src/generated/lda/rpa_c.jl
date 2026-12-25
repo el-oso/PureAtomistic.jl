@@ -50,5 +50,5 @@ end
     return _r1_2 * _v4
 end
 
-_math_shape(::MathLDA{:rpa_c}) = _JointTotal()
+_math_shape(::MathLDA{:rpa_c}) = _DensityTotal()
 kind(::MathLDA{:rpa_c}) = :correlation

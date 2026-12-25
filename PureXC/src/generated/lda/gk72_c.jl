@@ -65,5 +65,5 @@ end
     return _v5
 end
 
-_math_shape(::MathLDA{:gk72_c}) = _JointTotal()
+_math_shape(::MathLDA{:gk72_c}) = _DensityTotal()
 kind(::MathLDA{:gk72_c}) = :correlation

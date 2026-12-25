@@ -33,6 +33,7 @@ together and picks the driver:
 | `_ChannelSum` | `lda_x`, `gga_x`, `gga_k`, `mgga_x`, `general` with spin keys only | one series per channel, merged, as `pbe_x` and `tpss_x` |
 | `_ReducedTotal` | `gga_c`, `general` of n, ζ, σ, τ | series in (n_α, n_β, σ, τ), spread, as `p86_c` and `scan_c` |
 | `_JointTotal` | `lda_c`, any other total energy | one series in all inputs |
+| `_DensityTotal` | `lda_c`, `general` of n alone | one series in n, each derivative repeated over the channels |
 | `_ChannelsAndTotal` | `general` with both parts | one series in all inputs, as `wb97x_d` |
 
 `mix` becomes a `MathMix`, which holds an `XC` of the components, where they are all LDAs and GGAs or all meta-GGAs.

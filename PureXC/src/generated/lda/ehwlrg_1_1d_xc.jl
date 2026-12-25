@@ -35,5 +35,5 @@ end
     return _v2
 end
 
-_math_shape(::MathLDA{:ehwlrg_1_1d_xc}) = _JointTotal()
+_math_shape(::MathLDA{:ehwlrg_1_1d_xc}) = _DensityTotal()
 kind(::MathLDA{:ehwlrg_1_1d_xc}) = :exchange_correlation

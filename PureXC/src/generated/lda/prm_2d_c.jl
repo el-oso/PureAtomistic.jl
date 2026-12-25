@@ -64,5 +64,5 @@ end
     return _q5 * _v3
 end
 
-_math_shape(::MathLDA{:prm_2d_c}) = _JointTotal()
+_math_shape(::MathLDA{:prm_2d_c}) = _DensityTotal()
 kind(::MathLDA{:prm_2d_c}) = :correlation

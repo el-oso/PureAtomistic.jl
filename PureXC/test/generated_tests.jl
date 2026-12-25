@@ -111,13 +111,14 @@ end
     @test exact_exchange(h) === ExactExchange{Float32}(0.0f0, 0.0f0, 0.0f0)
     @test only(exact_exchange_terms(b3lyp())) === PureXC.AttenuatedExchange{:erf, Float64}(0.2, 0.0, 0.0)
 
-    # Arrays give the values of their points to the bit: the loop over single points; the blocks of a polarized LDA, of which the
+    # Arrays give the values of their points to the bit: the loop over single points; the blocks of a polarized LDA, of ζ and of n alone, of which the
     # second holds an empty channel; and 15 outputs large enough to start at one offset in a page, which go through a buffer.
     ρ, σ, l, τ = [0.3, 0.02], [0.1, 0.001], [0.05, -0.01], [0.3, 0.01]
     channels = repeat([0.2 0.01; 0.1 0.02], 1, 600)
     channels[1, 1100] = 0
     for (f, k, x) in (
             (f, Val(1), (ρ,)), (math_functional(Val(:wigner_c)), Val(1), (channels,)),
+            (math_functional(Val(:lp96_c)), Val(2), (channels,)),
             (math_functional(Val(:gea2_k)), Val(2), map(v -> repeat(v, 10000), (ρ, σ, l, τ))),
         )
         out = xc_outputs(f, k, x...)

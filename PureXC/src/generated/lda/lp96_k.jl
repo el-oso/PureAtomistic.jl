@@ -39,5 +39,5 @@ end
     return _v2
 end
 
-_math_shape(::MathLDA{:lp96_k}) = _JointTotal()
+_math_shape(::MathLDA{:lp96_k}) = _DensityTotal()
 kind(::MathLDA{:lp96_k}) = :kinetic

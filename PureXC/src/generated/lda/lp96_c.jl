@@ -39,5 +39,5 @@ end
     return _v2
 end
 
-_math_shape(::MathLDA{:lp96_c}) = _JointTotal()
+_math_shape(::MathLDA{:lp96_c}) = _DensityTotal()
 kind(::MathLDA{:lp96_c}) = :correlation
