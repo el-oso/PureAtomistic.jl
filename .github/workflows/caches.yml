@@ -1,0 +1,25 @@
+name: Old caches
+# julia-actions/cache does not delete the older caches of a key on the default branch. GitHub removes the caches used least
+# recently when the storage is full, so old copies of the large caches would push out the only cache of a job that runs seldom.
+on:
+  workflow_run:
+    workflows: [CI, Documentation]
+    types: [completed]
+    branches: [main]
+concurrency:
+  group: old-caches
+permissions: {}
+jobs:
+  delete:
+    name: Delete the replaced caches of main
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/old-caches.sh --delete
+        env:
+          GH_TOKEN: ${{ github.token }}
