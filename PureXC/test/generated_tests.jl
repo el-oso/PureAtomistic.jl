@@ -457,3 +457,31 @@ end
     fs = test_signatures(bang; guarantees = (:noalloc,))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
+
+# The point loop of a polarized LDA (`_interior_derivatives`) gives the outputs of the point call, bit for bit, also at equal
+# channels, whose mirrored outputs are equal: in a block of interior points, in one that holds a density below n_thr, and in a
+# short last block.
+@testitem "generated functionals: the loop of a polarized LDA equals the point call, also at equal channels" tags = [:generated] begin
+    using Random
+    B = PureXC._INTERIOR_BLOCK
+    ρ = exp10.(4 .* rand(Xoshiro(20261225), 2, 2B + 301) .- 3)
+    ρ[2, 1:3:end] .= ρ[1, 1:3:end]
+    ρ[1, B + 5] = 1.0e-30
+    names = [r.name for r in MATH_FUNCTIONALS if r.inputs === :lda]
+    @test length(names) == 72
+    entry(a, j) = Tuple(selectdim(a, ndims(a), j))
+    function differs(f, k)
+        out = xc_evaluate!(xc_outputs(f, k, ρ), f, k, ρ)
+        return any(axes(ρ, 2)) do j
+            point = xc_derivatives(f, k, (ρ[1, j], ρ[2, j]))
+            any(n -> entry(out[n], j) !== Tuple(point[n]), keys(out))
+        end
+    end
+    bad = [(name, K) for name in names for K in 0:2 if differs(math_functional(Val(name)), Val(K))]
+    @test isempty(bad)
+    # Some mirrored entries differ without the rule at 1 of 1000 points only, so many points with equal channels.
+    n = exp10.(12 .* rand(Xoshiro(20261226), 40_000) .- 8)
+    ties = permutedims([n n])
+    asymmetric(f, k) = any(v -> v isa Matrix && v[begin, :] != v[end, :], values(xc_evaluate!(xc_outputs(f, k, ties), f, k, ties)))
+    @test isempty([(name, K) for name in names for K in 1:2 if asymmetric(math_functional(Val(name)), Val(K))])
+end

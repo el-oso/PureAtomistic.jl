@@ -1683,6 +1683,7 @@ end
 # test changes anything: the channels are not raised, nothing is cut off and every input is valid. One test per block
 # finds this, and the points are then evaluated without the rules, to the same bits. In a short formula the rules take
 # as many instructions as the formula. Above order 2 they are a small part, and the loop is not compiled twice.
+# The rule for equal channels (`_mirror_ties`) does change outputs there and stays, for the fields `_tie_fields`.
 const _INTERIOR_BLOCK = 1024
 
 @inline function _interior_derivatives(f::MathLDA, ::Val{K}, ρ::NTuple{2, Real}) where {K}
@@ -1698,6 +1699,23 @@ const _INTERIOR_BLOCK = 1024
     e = _math_energy(f, _math_point(f.thresholds, map(n -> MathChannel(n, nothing, nothing, nothing, false), v)..., nothing))
     return _outputs(Val(K), Val(2), Val(0), derivatives(e, _inverse_scales(f, s)))
 end
+
+# Joint formulas whose second derivatives are bit-equal at equal channels without the rule.
+const _EQUAL_SECOND_DERIVATIVES = Union{
+    MathLDA{:epc17_c}, MathLDA{:epc17_2_c}, MathLDA{:epc18_1_c}, MathLDA{:epc18_2_c}, MathLDA{:ow_c}, MathLDA{:ow_lyp_c}, MathLDA{:rel_x},
+}
+# The fields whose mirrored entries can differ in their last bits at equal channels. In a sum over the channels and in a function of
+# the total density both entries come from the same operations. In a joint formula the products of the series add the terms of a
+# mixed coefficient in an order that is not mirror-symmetric, which reaches the second derivatives of most, and the first ones of
+# three. A test compares the loop with the point call at equal channels for every polarized LDA.
+_tie_fields(f::MathLDA, k::Val) = _tie_fields(_math_shape(f), f, k)
+_tie_fields(::Any, ::MathLDA, ::Val) = Val(())
+_tie_fields(::_JointTotal, ::MathLDA, ::Val{2}) = Val((:v2rho2,))
+_tie_fields(::_JointTotal, ::Union{MathLDA{:pk09_c}, MathLDA{:pmgb06_c}, MathLDA{:pw_erf_c}}, ::Val{2}) = Val((:vrho, :v2rho2))
+_tie_fields(::_JointTotal, ::MathLDA{:pk09_c}, ::Val{1}) = Val((:vrho,))
+_tie_fields(::_JointTotal, ::_EQUAL_SECOND_DERIVATIVES, ::Val{2}) = Val(())
+@inline _mirror_fields(r::NamedTuple, ::Val{()}, ρ::NTuple{2, Real}) = r
+@inline _mirror_fields(r::NamedTuple, ::Val{names}, ρ::NTuple{2, Real}) where {names} = merge(r, _mirror_ties(NamedTuple{names}(r), ρ))
 
 # Whether lo < x ≤ hi for the l numbers behind the first c at p.
 @inline function _interior_block(p::Ptr, c::Int, l::Int, lo::S, hi::S) where {S}
@@ -1726,7 +1744,7 @@ end
             if _interior_block(px[1], 2 * a, 2 * l, lo, hi)
                 @interleave _interleave_count(fe, k, ρ) @simd ivdep for i in Base.OneTo(l)
                     x = _dense_inputs(px, (ρ,), a + i)
-                    _store_all_dense!(fe, po, _outputs_in(R, _interior_derivatives(fe, k, x...)), a + i)
+                    _store_all_dense!(fe, po, _mirror_fields(_outputs_in(R, _interior_derivatives(fe, k, x...)), _tie_fields(fe, k), x...), a + i)
                 end
             else
                 @interleave _interleave_count(fe, k, ρ) @simd ivdep for i in Base.OneTo(l)
