@@ -20,13 +20,15 @@ const ITEM_SETS = Test.DefaultTestSet[]
 const COMPILE_AT = UInt64[]
 const ITEM_NAMES = Set{String}()
 item_testset(args...; kw...) = (ts = Test.DefaultTestSet(args...; kw...); push!(ITEM_SETS, ts); push!(COMPILE_AT, Base.cumulative_compile_time_ns()[1]); ts)
+# A test set has ended when its end time is set; Julia 1.13 holds 0.0 there until then, earlier versions `nothing`.
+has_ended(ts) = ts.time_end isa Float64 && ts.time_end > 0
 const COLLECTED_NAMES = Set{String}()
 named(select) = ti -> (push!(COLLECTED_NAMES, ti.name); keep = select(ti)::Bool; keep && push!(ITEM_NAMES, ti.name); keep)
 
 # Compile seconds of each finished item, by item description.
 function item_compile_times()
     compile_ends = vcat(COMPILE_AT[2:end], Base.cumulative_compile_time_ns()[1])
-    return Dict{String, Float64}(ts.description => min((compile_ends[i] - COMPILE_AT[i]) / 1.0e9, ts.time_end - ts.time_start) for (i, ts) in enumerate(ITEM_SETS) if ts.time_end isa Float64)
+    return Dict{String, Float64}(ts.description => min((compile_ends[i] - COMPILE_AT[i]) / 1.0e9, ts.time_end - ts.time_start) for (i, ts) in enumerate(ITEM_SETS) if has_ended(ts))
 end
 
 function check_item_budget()
@@ -34,9 +36,9 @@ function check_item_budget()
     budget = isempty(raw) ? Inf : parse(Float64, raw)
     exceptions = get(TOML.parsefile(joinpath(@__DIR__, "item_budget.toml")), "exceptions", Dict{String, Any}())
     compile = item_compile_times()
-    runs = [(ts.description, ts.time_end - ts.time_start - compile[ts.description]) for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64]
+    runs = [(ts.description, ts.time_end - ts.time_start - compile[ts.description]) for ts in ITEM_SETS if ts.description in ITEM_NAMES && has_ended(ts)]
     times = ItemBudget.Times(runs)
-    total = sum((ts.time_end - ts.time_start for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64); init = 0.0)
+    total = sum((ts.time_end - ts.time_start for ts in ITEM_SETS if ts.description in ITEM_NAMES && has_ended(ts)); init = 0.0)
     println("\nItem time in total: ", round(total; digits = 1), " s, of which ", round(sum(last, runs; init = 0.0); digits = 1), " s run time and ", round(total - sum(last, runs; init = 0.0); digits = 1), " s compile time; ", round(abs(total - 1500) / 60; digits = 1), total > 1500 ? " min above" : " min below", " the 25 min target")
     total > 10 && iszero(sum(values(compile))) && error("the compile-time counter reads zero over $(round(total; digits = 1)) s of items")
     shown = ItemBudget.slowest(times, budget)
@@ -51,8 +53,8 @@ end
 # items running in parallel cannot break its lines and the job can print the file after the run.
 function item_report(title)
     compile = item_compile_times()
-    done = [(ts.time_end - ts.time_start, get(compile, ts.description, 0.0), ts.description) for ts in ITEM_SETS if ts.time_end isa Float64 && ts.description in ITEM_NAMES]
-    running = [ts.description for ts in ITEM_SETS if !(ts.time_end isa Float64) && ts.description in ITEM_NAMES]
+    done = [(ts.time_end - ts.time_start, get(compile, ts.description, 0.0), ts.description) for ts in ITEM_SETS if has_ended(ts) && ts.description in ITEM_NAMES]
+    running = [ts.description for ts in ITEM_SETS if !(has_ended(ts)) && ts.description in ITEM_NAMES]
     waiting = sort!(collect(setdiff(ITEM_NAMES, (ts.description for ts in ITEM_SETS))))
     io = IOBuffer()
     println(io, "\n", title, ": ", length(done), " of ", length(ITEM_NAMES), " selected items finished in ", round(sum(first, done; init = 0.0); digits = 1), " s, of which ", round(sum(x -> x[2], done; init = 0.0); digits = 1), " s compile time. Finished items by time (total, compile):")
@@ -94,7 +96,7 @@ function print_progress()
             sleep(10)
             for i in 1:length(ITEM_SETS)
                 ts = ITEM_SETS[i]
-                if ts.time_end isa Float64
+                if has_ended(ts)
                     i in ended && continue
                     push!(ended, i)
                     progress_line("ITEM ", rpad(round(ts.time_end - ts.time_start; digits = 1), 8), ts.description)

@@ -33,13 +33,16 @@ end
 end
 
 # `item_report` of runtests.jl on made-up runs of the items a, b and c: each test set is a name and its end, `nothing` for a set
-# that has not ended.
+# that has not ended (`nothing`, or 0.0 as Julia 1.13 holds it).
 @testitem "a test run is complete when every item has ended" begin
     file = joinpath(pkgdir(QuantumEngine), "test", "runtests.jl")
     is_report(ex) = ex isa Expr && ex.head === :function && ex.args[1].args[1] === :item_report
     runner = Module()
     Core.eval(runner, :(const ITEM_NAMES = Set(["a", "b", "c"]); const ITEM_SETS = Any[]; item_compile_times() = Dict{String, Float64}()))
-    Core.eval(runner, only(filter(is_report, Meta.parseall(read(file, String)).args)))
+    is_ended(ex) = ex isa Expr && ex.head === :(=) && ex.args[1] isa Expr && ex.args[1].args[1] === :has_ended
+    parsed = Meta.parseall(read(file, String)).args
+    Core.eval(runner, only(filter(is_ended, parsed)))
+    Core.eval(runner, only(filter(is_report, parsed)))
     function complete(sets...)
         append!(empty!(runner.ITEM_SETS), [(description = n, time_start = 0.0, time_end = t) for (n, t) in sets])
         return redirect_stderr(() -> runner.item_report("made-up run"), devnull)
@@ -51,6 +54,7 @@ end
     # One item left out, cut off, or left out while another has two sets, and a run that never started.
     @test !complete(ended...)
     @test !complete(ended..., "c" => nothing)
+    @test !complete(ended..., "c" => 0.0)
     @test !complete(ended..., "b" => 1.0)
     @test !complete()
 end
