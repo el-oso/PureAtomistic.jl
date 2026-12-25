@@ -1,5 +1,5 @@
 # Written by gen/convert.jl: the generated functionals, one file per math file, and their table. Not to be edited.
-# Digest of the inputs: 806e71ad0bb3fe45
+# Digest of the inputs: bb31b5104300276d
 # Digest of the other files: a117e9b2842d2c5f
 
 using PureTaylor: fast_asinh
@@ -457,8 +457,8 @@ for one evaluated by [`xc_potential`](@ref).
 
 The `status` says what has been checked:
 
-- `:values_checked`: values checked against stored Libxc values and 256-bit arithmetic, speed not yet measured;
-- `:formula_checked`: Libxc has no stored values for it, so values checked against 256-bit arithmetic only, speed not yet measured;
+- `:values_checked`: values checked against stored Libxc values and 256-bit arithmetic;
+- `:formula_checked`: Libxc has no stored values for it, so values checked against 256-bit arithmetic only;
 - `:values_off`: agrees with 256-bit arithmetic, but differs from stored Libxc values for a reason not known;
 - `:speed_checked`: values checked, and the speed gate of the hand-written functionals passed.
 """

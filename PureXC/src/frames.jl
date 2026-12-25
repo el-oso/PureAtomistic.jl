@@ -201,7 +201,7 @@ file, such as `omega`; any other name throws an `ArgumentError`. A weighted sum 
 [`MathMix`](@ref) where its terms allow an [`XC`](@ref).
 
 The field `status` of the functional in [`MATH_FUNCTIONALS`](@ref) says what has been checked: `:values_checked` and
-`:formula_checked` mean that its values are checked and its speed is not yet measured; `:values_off` that they differ
+`:formula_checked` mean that its values are checked; `:values_off` that they differ
 from those of Libxc for a reason not known.
 
 A functional that takes the Laplacian is evaluated at (ρ, σ, lapl, τ). Where its formula has no τ (`inputs` is
