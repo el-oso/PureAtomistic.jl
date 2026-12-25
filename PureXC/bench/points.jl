@@ -13,6 +13,17 @@ const FUNCTIONALS = (
 )
 const SEED = 20261121
 
+# The generated functionals that are a potential without an energy (`xc_potential`). Their one order is 1, of which vrho alone
+# is evaluated.
+const POTENTIALS = ("tih_xc", "lb_x", "lbm_x", "bj06_x", "rpp09_x", "tb09_x", "prhg07_prp10_2d_x")
+
+# The family of a functional for its grid points, and whether it takes the Laplacian.
+function point_family(PX, f)
+    f isa PX.MathPotential || return PX.family(f), f isa PX.AbstractLaplacianMGGA
+    sigma, lapl, _ = PX._math_potential_inputs(f)
+    return lapl ? :mgga : sigma ? :gga : :lda, lapl
+end
+
 # The seed of the draw of a cell: functional `fi` and spin case `si` (their indices in the run's
 # lists) at the precision `prec` ("Float64" or "Float32").
 cell_seed(fi, si, prec) = SEED + 100 * fi + 10 * si + (prec == "Float32")
@@ -44,16 +55,16 @@ _laplacian(n::Tuple, q) = map(m -> 4 * cbrt(6 * pi^2)^2 * cbrt(m)^5 * q, n)
 with_laplacian(pts) = [(p[1], p[2], _laplacian(p[1], GRID_Q[mod1(i, length(GRID_Q))]), p[3]) for (i, p) in enumerate(pts)]
 
 # The thresholds of f for `Main.is_above`. A `MathMix` has those of its terms.
-_thresholds(PX, f) = f isa PX.MathMix ? Main.thresholds_of(f.semilocal) : f isa PX.AbstractLaplacianMGGA ? (; f.thresholds, tau = f.tau_threshold) : Main.thresholds_of(f)
+_thresholds(PX, f) = f isa PX.MathMix ? Main.thresholds_of(f.semilocal) : last(point_family(PX, f)) ? (; f.thresholds, tau = f.tau_threshold) : f isa PX.MathPotential ? f.thresholds : Main.thresholds_of(f)
 
 # The two populations of a functional and spin case on the oracle grid: points above the Float64
 # thresholds, and the subset of those that stay above, and accepted, in Float32. A functional of the Laplacian has it as
 # the third input of the grid points of a meta-GGA (`with_laplacian`).
 function grid_populations(PX, name, spin)
     f64, f32 = bench_functional(PX, name, Float64), bench_functional(PX, name, Float32)
-    laplacian = f64 isa PX.AbstractLaplacianMGGA
+    fam, laplacian = point_family(PX, f64)
     without(p) = laplacian ? (p[1], p[2], p[4]) : p
-    pts = Main.grid_points(PX.family(f64), spin)
+    pts = Main.grid_points(fam, spin)
     t64, t32 = _thresholds(PX, f64), _thresholds(PX, f32)
     above = filter(p -> Main.is_above(p, t64), pts)
     laplacian && (above = with_laplacian(above))
@@ -62,7 +73,7 @@ function grid_populations(PX, name, spin)
         q = to32(p)
         Main.is_above(without(q), t32) || return false
         try
-            PX.xc_derivatives(f32, Val(2), q...)
+            f32 isa PX.MathPotential ? PX.xc_potential(f32, q...) : PX.xc_derivatives(f32, Val(2), q...)
         catch err
             err isa ArgumentError || rethrow()
             return false

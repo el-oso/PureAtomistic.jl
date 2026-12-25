@@ -31,8 +31,10 @@
 # component functionals with PureXC's Float64 weights, including the weighted sum into one set of
 # outputs (`component_ids`, from the terms of PureXC's XC), and as one functional of its own where
 # the reference has one (`b3lyp` as `hyb_gga_xc_b3lyp`, whose outputs are the semilocal part, as
-# PureXC's). rustxc is called through `xclib.jl`; it has no call that returns orders 0 to 2
-# together, so its arm at k = 2 calls `xc_*_exc_vxc` and then `xc_*_fxc`. A rustxc form whose
+# PureXC's). A potential without an energy (POTENTIALS) has the order k = 1 alone: PureXC calls `xc_potential!`,
+# and the C functions are `xc_*_vxc`, without the energy. rustxc is called
+# through `xclib.jl`; it has no call that returns orders 0 to 2 together, so its arm at k = 2 calls
+# `xc_*_exc_vxc` and then `xc_*_fxc`. A rustxc form whose
 # functionals the library does not evaluate at the order (`xclib_probe`: its name lookup,
 # initialization result and capability flags) is not timed; a cell with no such form is "not
 # available" against rustxc. A meta-GGA reference is called with a Laplacian input of zeros; the C
@@ -236,6 +238,7 @@ POPULATION in ("grid", "rule4") || error("PUREXC_SPEED_POPULATION must be grid o
 const RULE4_POINTS = 10_000
 spins() = POPULATION == "rule4" ? (:polarized,) : SPINS
 const ORDERS = (0, 1, 2)
+orders(name) = name in POTENTIALS ? (1,) : ORDERS
 
 # The host's swap in use: `sysctl vm.swapusage` on macOS, SwapTotal - SwapFree of /proc/meminfo on
 # Linux.
@@ -289,6 +292,16 @@ end
 calibrate() = spent(() -> median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) seconds = 0.02).samples), "calibration")
 
 constructor(PX, name) = T -> bench_functional(PX, name, T)
+
+# The closure that evaluates `f` at order k on x into outputs allocated here.
+function own_run(PX, f, k, x)
+    if f isa PX.MathPotential
+        v = zeros(eltype(first(x)), ndims(first(x)), size(first(x), ndims(first(x))))
+        return () -> PX.xc_potential!(v, f, x...)
+    end
+    out = PX.xc_outputs(f, Val(k), x...)
+    return () -> PX.xc_evaluate!(out, f, Val(k), x...)
+end
 
 # The two populations of a functional and spin case: the grid populations of `points.jl`, or the
 # "rule4" populations.
@@ -471,8 +484,9 @@ function reference_run(LX, L, id, nspin, k, x, o)
         kw = fam === :lda ? (; rho) : fam === :gga ? (; rho, sigma) : (; rho, sigma, lapl, tau)
         return () -> LX.evaluate!(f; kw..., o...)
     end
-    xclib_probe(L, id, nspin, k) == "available" || return nothing
+    xclib_probe(L, id, nspin, haskey(o, :zk) ? (0:k) : (1:1)) == "available" || return nothing
     f = xclib_init(L, id, nspin)
+    haskey(o, :zk) || return () -> xclib_potential!(f, rho, sigma, lapl, tau, o)
     fam === :mgga && return () -> xclib_evaluate!(f, k, rho, sigma, lapl, tau, o)
     return () -> xclib_evaluate!(f, k, rho, sigma, o)
 end
@@ -488,6 +502,8 @@ function reference_forms(PX, LX, L, name, spin, k, x)
     npoints = size(x[1], ndims(x[1]))
     function one(id)
         o = libxc_outputs(spin, xclib_family(id), k, npoints; lapl)
+        # Without `zk` the call is that of the first derivatives alone.
+        name in POTENTIALS && (o = Base.structdiff(o, NamedTuple{(:zk,)}))
         run = reference_run(LX, L, id, nspin, k, x, o)
         return isnothing(run) ? nothing : (o, run)
     end
@@ -565,16 +581,16 @@ function child_main(PX, LX, arm, npoints)
                 T = prec == "Float64" ? Float64 : Float32
                 draw(pop, npoints, T, spin, cell_seed(fi, si, prec)), constructor(PX, name)(T)
             end
-            out = PX.xc_outputs(f, Val(k), x...)
+            run = own_run(PX, f, k, x)
             if warm
                 # Compiles the cell: from 1024 points on, the loops with Laplacian inputs take a second path. All points take a
                 # slow functional minutes.
                 few = draw(pop, min(npoints, 2048), typeof(first(first(x))), spin, cell_seed(fi, si, prec))
-                PX.xc_evaluate!(PX.xc_outputs(f, Val(k), few...), f, Val(k), few...)
+                own_run(PX, f, k, few)()
                 println("WARMED\t", key)
             else
                 cpu = cpu_state()
-                r = time_cell(() -> PX.xc_evaluate!(out, f, Val(k), x...))
+                r = time_cell(run)
                 print_cpu(key, cpu)
                 print_result(key, r, "purexc")
             end
@@ -1172,7 +1188,7 @@ end
 function cells()
     return [
         (; functional = n, spin = string(s), order = k, precision = p)
-            for n in selected_functionals() for s in spins() for p in ("Float64", "Float32") for k in ORDERS
+            for n in selected_functionals() for s in spins() for p in ("Float64", "Float32") for k in orders(n)
             if isempty(ONLY_CELLS) || cell_key(n, string(s), k, p) in ONLY_CELLS
     ]
 end

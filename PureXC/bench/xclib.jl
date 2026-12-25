@@ -13,6 +13,7 @@
 #   void  xc_lda_exc(p, size_t np, rho, zk)
 #   void  xc_lda_exc_vxc(p, np, rho, zk, vrho)
 #   void  xc_lda_fxc(p, np, rho, v2rho2)
+#   void  xc_lda_vxc(p, np, rho, vrho)            and xc_gga_vxc, xc_mgga_vxc: exc_vxc without zk
 #   void  xc_gga_exc(p, np, rho, sigma, zk)
 #   void  xc_gga_exc_vxc(p, np, rho, sigma, zk, vrho, vsigma)
 #   void  xc_gga_fxc(p, np, rho, sigma, v2rho2, v2rhosigma, v2sigma2)
@@ -41,6 +42,7 @@ struct XCLib
     lda::NTuple{3, Ptr{Cvoid}}
     gga::NTuple{3, Ptr{Cvoid}}
     mgga::NTuple{3, Ptr{Cvoid}}
+    vxc::NTuple{3, Ptr{Cvoid}}
 end
 
 function XCLib(path::AbstractString)
@@ -54,6 +56,7 @@ function XCLib(path::AbstractString)
         s(:xc_func_get_info), s(:xc_func_info_get_flags), s(:xc_version_string),
         (s(:xc_lda_exc), s(:xc_lda_exc_vxc), s(:xc_lda_fxc)), (s(:xc_gga_exc), s(:xc_gga_exc_vxc), s(:xc_gga_fxc)),
         (s(:xc_mgga_exc), s(:xc_mgga_exc_vxc), s(:xc_mgga_fxc)),
+        (s(:xc_lda_vxc), s(:xc_gga_vxc), s(:xc_mgga_vxc)),
     )
 end
 
@@ -104,20 +107,42 @@ function xclib_free!(f::XCFunctional)
     return nothing
 end
 
-has_order(f::XCFunctional, k::Integer) = all(j -> f.flags & XCLIB_ORDER_FLAGS[j + 1] != 0, 0:k)
+has_order(f::XCFunctional, k::Integer) = has_order(f, 0:k)
+has_order(f::XCFunctional, ks::AbstractUnitRange) = all(j -> f.flags & XCLIB_ORDER_FLAGS[j + 1] != 0, ks)
 
 """
     xclib_probe(L, id, nspin, k) -> "available" or "not available"
 
 Whether the library evaluates the Libxc functional `id` with `nspin` channels at every order 0 to
-`k`, from the library's name lookup, its initialization result and its capability flags only.
+`k`, or at every order of the range `k`, from the library's name lookup, its initialization result and its capability flags only.
 """
-function xclib_probe(L::XCLib, id::Symbol, nspin::Integer, k::Integer)
+function xclib_probe(L::XCLib, id::Symbol, nspin::Integer, k)
     f = xclib_init(L, id, nspin)
     f isa String && return "not available"
     ok = has_order(f, k)
     xclib_free!(f)
     return ok ? "available" : "not available"
+end
+
+# Fills the outputs of order 1 alone of a functional that may have no energy; `lapl` and `tau` for a meta-GGA.
+function xclib_potential!(f::XCFunctional, rho, sigma, lapl, tau, o)
+    f.ptr == C_NULL && error("xclib: ", f.id, " was freed")
+    has_order(f, 1:1) || error("xclib: ", f.id, " has no first derivatives")
+    n = size(rho, ndims(rho))
+    vxc = f.lib.vxc
+    GC.@preserve rho sigma lapl tau o begin
+        if f.family === :lda
+            ccall(vxc[1], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}), f.ptr, n, rho, o.vrho)
+        elseif f.family === :gga
+            ccall(vxc[2], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}), f.ptr, n, rho, sigma, o.vrho, o.vsigma)
+        else
+            ccall(
+                vxc[3], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
+                f.ptr, n, rho, sigma, lapl, tau, o.vrho, o.vsigma, o.vlapl, o.vtau,
+            )
+        end
+    end
+    return nothing
 end
 
 # Fills the outputs of orders 0 to k (`o.zk`, `o.vrho`, ...) at the points of `rho` (and `sigma`).
