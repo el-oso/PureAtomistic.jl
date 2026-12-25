@@ -59,6 +59,31 @@ one they take 0.85 and 9.7 s.
 Against the best CPU time, that of 12 workers on the 12 cores of the Ryzen 9 5900X, the Radeon AI PRO R9700 is only 1.14 times faster for both runs. The times with 4 workers and on the device are
 medians of 3 rounds, those with 12 workers are one round; 8 workers took 1.32 and 13.9 s, also in one round. All runs start from the default guess, the atomic densities.
 
+### Where the time goes
+
+The parts of one run with PBE in 6-31G, a fitted J for both molecules, the grid of level 1 and 4 workers, on the same card and CPU, in Float64
+(`bench/gpu_parts.jl`, record `gpu_parts_amdgpu_2026-12-25.json`). The iterations stop once the energy changes by less than 1e-8 Ha, so there are fewer than in the runs above.
+
+| part | benzene, CPU | benzene, device | tetraglycine, CPU | tetraglycine, device |
+|---|---|---|---|---|
+| setup, once | 0.48 s | 0.34 s | 4.28 s | 4.32 s |
+| all iterations (8 and 16) | 1.28 s | 0.37 s | 13.2 s | 4.01 s |
+| one iteration | 160 ms | 45 ms | 823 ms | 250 ms |
+| exchange-correlation in it | 162 ms | 44 ms | 799 ms | 241 ms |
+| of that, the density at the points | | 23 ms | | 125 ms |
+| of that, the potential matrix | | 16 ms | | 99 ms |
+| J | 0.40 ms | 0.33 ms | 15 ms | 2.7 ms |
+| diagonalization | 0.3 ms | 0.3 ms | 3.9 ms | 4.0 ms |
+
+- **The setup stays on the CPU.** It is half of the run of tetraglycine on the device, and 2.7 s of it are the three-center integrals of the fit with its metric.
+  More CPU workers shorten this part, a faster card does not.
+- **The functional is a small part**: PBE with its potential takes 2.3 ms at the 260,398 points of benzene and 5.8 ms at the 662,260 of tetraglycine on four CPU threads. It
+  therefore stays on the CPU.
+- **The card is slow in Float64**, in which all of this runs: it reaches 4.0e11 multiply-adds per second there and 1.23e13 in Float32.
+
+A card helps, then, for molecules of about the size of benzene and larger, with a functional, in runs of many iterations and on a host with few CPU cores to give to
+the run. With 12 cores free it hardly pays, and for water it does not.
+
 The iterations are the same on both sides, and the energies differ by less than 5e-11 Ha. Beside 4 workers, BLAS with Julia's own number of threads slows the run on the CPU: set
 `LinearAlgebra.BLAS.set_num_threads(1)` there. Of the exchange-correlation potential alone, benzene gains a factor of 3.0, tetraglycine 2.5 and C32H66 (420 functions) 2.3; for water the device is not faster.
 

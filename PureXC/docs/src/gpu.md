@@ -16,15 +16,19 @@ xc_evaluate!(device, out, f, k, ρ, σ)
 |---|---|---|---|
 | NVIDIA | CUDA | `CUDABackend()` | Float64, Float32 |
 | Apple | Metal | `MetalBackend()` | Float32 |
-| AMD | AMDGPU | `ROCBackend()` | Float64, Float32; not tested |
+| AMD | AMDGPU | `ROCBackend()` | Float64, Float32 |
 
 ## When it pays
 
-- **Data that is already on the device.** Copying the inputs to the device and the outputs back takes longer than the evaluation of a
-  cheap functional, and the gain is lost: see "with copies" in the tables.
-- **Float32, or a processor made for Float64.** Consumer cards compute in Float64 far slower than in Float32
-  (a multiply-add 70 times slower on the NVIDIA card below). In Float64 such a card gains little over a few CPU threads.
-- **Many points.** A call takes some tens of microseconds whatever its size, and the first call for each functional, order and spin case
+Compare with the CPU threads you would use otherwise. The figures here are for order 1 against four of them.
+
+- **Data that is already on the device.** With the copies of the inputs to the device and of the outputs back, `pbe_x` is slower than four CPU threads
+  on both cards below. On the AMD card `pbe_c` and `scan_x` stay ahead, by a factor of 1.1 to 1.6 in both precisions; on the NVIDIA card, whose host copies more slowly, all are slower.
+- **Float32.** The AMD card is 7 to 26 times faster than four threads in Float32 and 2.1 to 4.5 times in Float64, the NVIDIA card 1.0 to 1.6 times in
+  Float64. A multiply-add in Float64 is 31 times slower than in Float32 on the AMD card and 70 times on the NVIDIA card. At order 2 many functionals are evaluated in Float64 for Float32
+  inputs too ([Evaluation](evaluation.md)): there `pbe_c` and `scan_x` gain a factor of 3 to 5 on the AMD card.
+- **Many points.** At 100,000 points instead of 1,000,000 the AMD card gains 1.1 to 2.9 in Float64 and 1.0 to 5.2 in Float32. A call takes some tens of
+  microseconds whatever its size (56 µs of it on the AMD card to read back one number), and the first call for each functional, order and spin case
   compiles for 0.1 to 10 s.
 
 The loops for the CPU are unchanged, and an installation without KernelAbstractions holds none of this.
@@ -43,18 +47,18 @@ functionals named below, at orders 0 to 2. Higher orders are not tested on a dev
 
 ## Values
 
-On the NVIDIA card the outputs in Float64 are equal to those of the CPU to the last bit. This was measured at order 2 at every point of the oracle grid of
+On the NVIDIA and the AMD card the outputs in Float64 are equal to those of the CPU to the last bit. This was measured at order 2 at every point of the oracle grid of
 22 functionals, one or more of each class, restricted and polarized, 94 million numbers: `lda_c_pw`, `hl_c`, `pw_erf_c`, `csc_1d_c`,
 `prm_2d_c`, `pbe_x`, `pbe_c`, `lyp_c`, `b86_x`, `ft97_c`, `lc94_k`, `b3lyp`, `ityh_x`, `hse06_xc`, `scan_x`, `scan_c`, `tpss_c`, `m06l_c`, `r2scan_c`,
 `mbeef_x`, `br89_x` and `scanl_x`.
 
 On the Apple processor the outputs of `pbe_x` in Float32 are equal to those of the CPU to the last bit at orders 0 to 2 at 100,000 points, and so are the values of the tests, which cover
-five functionals at a few points. AMD processors have an environment for the tests (`PureXC/test/gpu/amdgpu`), which has not been run.
+five functionals at a few points. All tests pass on the three processors.
 
 A formula that calls `exp`, `log`, `sin` or a similar function takes the one of the device. These can differ from those of Julia in the last bit; the tests allow
 a relative difference of 2e-12 there.
 
-Equal values need a compiler that does not fuse a product and a sum into one operation. CUDA fuses them unless told not to; `PureXCCUDAExt`, which Julia loads
+Equal values need a compiler that does not fuse a product and a sum into one operation. AMDGPU and Metal needed no option for it. CUDA fuses them unless told not to; `PureXCCUDAExt`, which Julia loads
 with CUDA, tells it not to for the kernels of PureXC. That costs up to 10 % of the time of most functionals and 32 % at worst. With fused operations a difference of two equal terms is no longer zero,
 and `v2rho2` of `hl_c` was off by 8e-5 of its value where one spin density was near the threshold.
 
@@ -87,6 +91,31 @@ and 2.1e11 in Float64.
 
 In Float32 the same card takes 0.05 ns per point for `pbe_x` restricted and 0.12 polarized, against 1.6 and 2.6 in Float64 (points of
 `limits_bench.jl`).
+
+**AMD Radeon AI PRO R9700** beside an AMD Ryzen 9 5900X (record `PureXC/bench/results/gpu_amdgpu_2026-12-25.json`):
+
+| functional | spin case | type | CPU, 1 thread | CPU, 4 threads | device | with copies | speed-up |
+|---|---|---|---|---|---|---|---|
+| `pbe_x` | restricted | Float64 | 8.95 | 2.26 | 1.08 | 4.04 | 2.1 |
+| `pbe_x` | polarized | Float64 | 20.0 | 5.05 | 1.82 | 8.21 | 2.8 |
+| `pbe_c` | restricted | Float64 | 27.0 | 6.78 | 2.41 | 5.38 | 2.8 |
+| `pbe_c` | polarized | Float64 | 54.9 | 13.8 | 4.70 | 11.1 | 2.9 |
+| `scan_x` | restricted | Float64 | 28.3 | 7.16 | 1.74 | 5.89 | 4.1 |
+| `scan_x` | polarized | Float64 | 59.3 | 14.9 | 3.32 | 12.0 | 4.5 |
+| `pbe_x` | restricted | Float32 | 3.55 | 0.91 | 0.13 | 1.64 | 7 |
+| `pbe_x` | polarized | Float32 | 7.99 | 2.01 | 0.16 | 3.38 | 13 |
+| `pbe_c` | restricted | Float32 | 11.1 | 2.78 | 0.19 | 1.70 | 15 |
+| `pbe_c` | polarized | Float32 | 19.9 | 5.02 | 0.33 | 3.56 | 15 |
+| `scan_x` | restricted | Float32 | 10.0 | 2.51 | 0.15 | 2.26 | 17 |
+| `scan_x` | polarized | Float32 | 21.8 | 5.48 | 0.21 | 4.60 | 26 |
+
+What the two cards reach, with the kernels of `limits_bench.jl`:
+
+| | R9700, Float32 | R9700, Float64 | RTX 4070, Float32 | RTX 4070, Float64 |
+|---|---|---|---|---|
+| multiply-adds per second | 1.23e13 | 4.0e11 | 1.5e13 | 2.1e11 |
+| memory, reads and writes | 0.60 TB/s | 0.60 TB/s | | |
+| copies between host and device, each way | 14 GB/s | 14 GB/s | | |
 
 **Apple M6**, Float32, the processor's own GPU, which shares its memory with the CPU:
 
