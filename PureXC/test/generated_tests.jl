@@ -340,6 +340,17 @@ end
             @test call(x) == thrown(() -> PureXC._check_inputs(f, k, point(x, j)...))
         end
     end
+    # The loop of a functional without τ fills its derivatives by τ with zeros, whatever the arrays held, also through the buffer.
+    for T in (Float64, Float32), name in (:lp90_xc, :gea2_k), n in (7, 1500)
+        f, k = math_functional(Val(name), T), Val(2)
+        x = (fill(T(0.3), n), fill(T(0.1), n), fill(T(-0.2), n), fill(T(0.7), n))
+        out = xc_outputs(f, k, x...)
+        foreach(a -> fill!(a, T(NaN)), out)
+        xc_evaluate!(out, f, k, x...)
+        point = xc_derivatives(f, k, map(first, x)...)
+        @test all(name -> all(v -> isapprox(v, point[name]; rtol = 8 * eps(T)), out[name]), keys(out))
+        @test all(name -> !occursin("tau", String(name)) || all(iszero, out[name]), keys(out))
+    end
     # The functionals evaluated without the cut by the total density and the rule for equal channels (`_CHANNELS_ALONE`) have the
     # outputs that both would give, bit for bit: with channels on both sides of n_thr, and equal ones.
     for T in (Float64, Float32), name in (:rlda_x, :mk00_x), K in 0:2

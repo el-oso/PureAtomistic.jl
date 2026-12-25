@@ -1,0 +1,2 @@
+[result]
+energy_per_particle = "c0 + ell * (c1 + c2 * ell)"

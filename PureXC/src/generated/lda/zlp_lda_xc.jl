@@ -21,7 +21,7 @@ end
         @inline(
             function (_u1)
                 local t = fast_invcbrt(_u1)
-                local _eps_ = (t - k * fast_log1p(_q1 * t)) * _math_rpow(_u1, Val(2), Val(3))
+                local _eps_ = (t * (t - k * fast_log1p(_q1 * t))) * _u1
                 return _u1 * _eps_
             end
         ), _n
@@ -36,7 +36,7 @@ end
         @inline(
             function (_u1)
                 local t = fast_invcbrt(_u1)
-                local _eps_ = (t - k * fast_log1p(_q1 * t)) * _math_rpow(_u1, Val(2), Val(3))
+                local _eps_ = (t * (t - k * fast_log1p(_q1 * t))) * _u1
                 return _u1 * _eps_
             end
         ), _n

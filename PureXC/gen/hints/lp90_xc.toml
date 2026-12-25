@@ -1,0 +1,4 @@
+[define]
+rad = "1 / cbrt(n)"
+[result]
+energy_per_volume = "-(c0 * n + d0 / 8 * (rad^3 * sigma - lapl) * rad^2) / (rad + k)"

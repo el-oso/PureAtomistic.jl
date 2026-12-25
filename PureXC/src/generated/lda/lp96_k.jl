@@ -18,7 +18,7 @@ end
         @inline(
             function (_u1)
                 local d = fast_invcbrt(_u1)
-                return _u1 * (C1 + C2 * d + C3 * _math_rpow(_u1, Val(-2), Val(3)))
+                return _u1 * (C1 + d * (C2 + C3 * d))
             end
         ), _n
     )
@@ -32,7 +32,7 @@ end
         @inline(
             function (_u1)
                 local d = fast_invcbrt(_u1)
-                return _u1 * (C1 + C2 * d + C3 * _math_rpow(_u1, Val(-2), Val(3)))
+                return _u1 * (C1 + d * (C2 + C3 * d))
             end
         ), _n
     )

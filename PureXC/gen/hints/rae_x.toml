@@ -1,0 +1,2 @@
+[result]
+energy_per_particle = "-(3//4) * cbrt(3 / pi) * f * cbrt(n)"

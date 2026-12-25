@@ -477,7 +477,7 @@ end
     points(frame::Symbol, name::String) = startswith(name, "csk") ? [points(frame); raw(0.3, 0.1, 0.02, 0.05, -1.0e18, -1.0e18, 4.0, 5.0)] : points(frame)
     # The files whose hints write a component with another formula, or its difference from its own channels: with the numbers
     # that stand for the components in `result_value` that is another value, and the energies are compared instead.
-    const OF_COMPONENTS = ("rel_x", "pbe_erf_gws_x", "scanl_x", "r2scanl_x", "scanl_c", "r2scanl_c")
+    const OF_COMPONENTS = ("rel_x", "rae_x", "pbe_erf_gws_x", "scanl_x", "r2scanl_x", "scanl_c", "r2scanl_c")
     # Of the TPSS-like correlations: β of PBE from r_s and t², the coefficients of C(ζ, 0), and d.
     const TPSS_LIKE = Dict(
         "tpss_c" => ((rs, t2) -> big"0.06672455060314922", parse.(BigFloat, ("0.53", "0.87", "0.50", "2.26")), big"2.8"),

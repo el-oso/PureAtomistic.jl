@@ -21,15 +21,13 @@ _math_constants(::Val{:rel_x}, ::Type{BigFloat}) = (; _r1_20 = big"5.00000000000
     _q5 = 5 * _q1^7 / 72
     _q6 = 35 * _q1^9 / 704
     _q7 = 63 * _q1^11 / 1664
-    _q8 = 77 * _q1^13 / 2560
-    _q9 = 429 * _q1^15 / 17408
-    return MathLDA{:rel_x, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8, _q9), (;), _math_thresholds(_T, _d))
+    return MathLDA{:rel_x, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q5, _q6, _q7), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_total(_f::MathLDA{:rel_x}, _p::MathPoint, _a, _b)
     _R = _math_type(_p.n)
     (; _c1, _r1_20, _r3_2) = _math_constants(Val(:rel_x), _R)
-    (; _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8, _q9) = _f.params
+    (; _q1, _q2, _q3, _q4, _q5, _q6, _q7) = _f.params
     n = _p.n
     n_a = _p.a.n
     n_b = _p.b.n
@@ -41,7 +39,7 @@ end
                 local _v2 = _q2 * _bF_ - _q3 * _u1 + _q4 * _math_rpow(_u1, Val(5), Val(3)) - _q5 * _math_rpow(_u1, Val(7), Val(3)) + _q6 * _u1^3
                 local _v3 = _math_max(bF, _r1_20)
                 local _v4 = _v3^2
-                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)) + _q8 * _math_rpow(_u1, Val(13), Val(3)) - _q9 * _math_ipow(_u1, Val(5)), fast_div(fast_sqrt(1 + _v4), _v3) - fast_div(fast_asinh(_v3), _v4))
+                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)), fast_div(_v3 * fast_sqrt(1 + _v4) - fast_asinh(_v3), _v4))
                 return B^2
             end
         ), n
@@ -53,7 +51,7 @@ end
 @inline function _math_total(_f::MathLDA{:rel_x}, _p::_MathRestricted, _a, _b)
     _R = _math_type(_p.n)
     (; _c2, _r1_20, _r3_2) = _math_constants(Val(:rel_x), _R)
-    (; _q1, _q2, _q3, _q4, _q5, _q6, _q7, _q8, _q9) = _f.params
+    (; _q1, _q2, _q3, _q4, _q5, _q6, _q7) = _f.params
     n = _p.n
     _v5 = _math_through(
         @inline(
@@ -63,7 +61,7 @@ end
                 local _v2 = _q2 * _bF_ - _q3 * _u1 + _q4 * _math_rpow(_u1, Val(5), Val(3)) - _q5 * _math_rpow(_u1, Val(7), Val(3)) + _q6 * _u1^3
                 local _v3 = _math_max(bF, _r1_20)
                 local _v4 = _v3^2
-                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)) + _q8 * _math_rpow(_u1, Val(13), Val(3)) - _q9 * _math_ipow(_u1, Val(5)), fast_div(fast_sqrt(1 + _v4), _v3) - fast_div(fast_asinh(_v3), _v4))
+                local B = _math_select(_math_lt(bF, _r1_20), _v2 - _q7 * _math_rpow(_u1, Val(11), Val(3)), fast_div(_v3 * fast_sqrt(1 + _v4) - fast_asinh(_v3), _v4))
                 local R = 1 - _r3_2 * B^2
                 return _math_rpow(_u1, Val(4), Val(3)) * R
             end

@@ -18,7 +18,7 @@ end
         @inline(
             function (_u1)
                 local ell = fast_invcbrt(_u1)
-                return _u1 * _math_poly(ell, (c0, c1, c2))
+                return _u1 * (c0 + ell * (c1 + c2 * ell))
             end
         ), _n
     )
@@ -32,7 +32,7 @@ end
         @inline(
             function (_u1)
                 local ell = fast_invcbrt(_u1)
-                return _u1 * _math_poly(ell, (c0, c1, c2))
+                return _u1 * (c0 + ell * (c1 + c2 * ell))
             end
         ), _n
     )

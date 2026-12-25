@@ -1,3 +1,3 @@
 [define]
 t = "rs / rs1"
-eps = "-a * (t - k * log1p(t / k)) / t^2"
+eps = "-a * (t * (t - k * log1p(t / k))) / t^3"

@@ -86,6 +86,11 @@ function _outputs_laplacian(K, nρ, nσ, nl, nτ, L)
     return :(NamedTuple{$(Tuple(names))}($(Expr(:tuple, vals...))))
 end
 
+# The entries of `r` without, and only, the fields named for a derivative by τ.
+_without_tau(names) = _entries(filter(n -> !occursin("tau", String(n)), names))
+_only_tau(names) = _entries(filter(n -> occursin("tau", String(n)), names))
+_entries(names) = :(NamedTuple{$names}($(Expr(:tuple, (:(getfield(r, $(QuoteNode(n)))) for n in names)...))))
+
 # The derivatives over (ρα, ρβ, σαα, σαβ, σββ, lα, lβ, τα, τβ) of a sum of two channel terms, from those of the
 # α term over (ρα, σαα, lα, τα), `a`, and of the β term over (ρβ, σββ, lβ, τβ), `b`.
 # The derivatives to order K in all inputs from those d in M variables: input i enters as c times the variable j of

@@ -691,6 +691,8 @@ end
 # All seeds in input order: restricted (n, σ, ∇²n, τ), polarized the components of ρ, σ, ∇²n and τ in turn, without
 # those of absent inputs.
 @inline _math_seeds(f, ρ::Real, σ, l, τ) = _math_present(_math_channel_seeds(f, ρ, σ, l, τ))
+# Linear in σ and ∇²n, with coefficients of the size of n^(-5/3): its series stay far inside the range of a Float64 without scales.
+@inline _math_seeds(::MathLaplacian{:lp90_xc}, ρ::Real, σ, l, τ) = map(one, _math_present((ρ, σ, l, τ)))
 @inline _math_seeds(f, ρ::Tuple, σ, l, τ) = _math_seeds(_math_shape(f), f, ρ, σ, l, τ)
 @inline function _math_seeds(::_ChannelSum, f, ρ::NTuple{2, R}, σ, l, τ) where {R}
     a = _math_channel_seeds(f, ρ[1], _math_entry(σ, Val(1)), _math_entry(l, Val(1)), _math_entry(τ, Val(1)))
@@ -824,13 +826,14 @@ _round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _mat
 
 # Short formulas run faster with eight chains than with four at orders 0 and 1, others with two at order 2 (Apple M-series, from 20 to
 # 10^5 points); most longer ones lose with either.
-_narrow_interleave(::Union{MathLDA{:lp96_c}, MathLDA{:lp96_k}, MathLDA{:rae_x}, MathLDA{:zlp_lda_xc}, MathGGA{:wi_c}}, ::Union{Val{0}, Val{1}}) = Val(8)
-_narrow_interleave(::MathLaplacian{:br89_explicit_x}, ::Val{0}) = Val(8)
+_narrow_interleave(::Union{MathLDA{:lp96_c}, MathLDA{:lp96_k}, MathLDA{:rae_x}, MathLDA{:zlp_lda_xc}, MathGGA{:wi_c}, MathGGA{:wl_c}}, ::Union{Val{0}, Val{1}}) = Val(8)
+_narrow_interleave(::Union{MathLaplacian{:br89_explicit_x}, MathLaplacian{:lp90_xc}}, ::Val{0}) = Val(8)
+_interleave_count(bits::Integer, f::MathLDA{:rel_x}, k::Union{Val{0}, Val{1}}, ::Vector) = bits <= 128 ? Val(8) : _wide_interleave(f, k, Val(1))
 _narrow_interleave(::Union{MathLDA{:ehwlrg_1_1d_xc}, MathLDA{:lp96_k}, MathLDA{:zlp_lda_xc}, MathGGA{:w94_c}}, ::Val{2}) = Val(2)
 
-# On wider vectors these polarized loops of formulas with the Laplacian are faster as the vectorizer emits them, by 6
+# On wider vectors these polarized loops, most of formulas with the Laplacian, are faster as the vectorizer emits them, by 6
 # to 28 % (AVX-512, 10^5 points); most others gain from the general count.
-_wide_interleave(::Union{MathLaplacian{:prhg07_2d_x}, MathLaplacian{:rlda_x}, MathLaplacian{:mk00_x}}, ::Val{0}, ::Val{2}) = Val(1)
+_wide_interleave(::Union{MathLaplacian{:prhg07_2d_x}, MathLaplacian{:rlda_x}, MathLaplacian{:mk00_x}, MathGGA{:wl_c}}, ::Val{0}, ::Val{2}) = Val(1)
 _wide_interleave(::MathLaplacian{:b98_xc}, ::Val{1}, ::Val{2}) = Val(1)
 const _WIDE_FLOAT32_LOOPS = Union{
     MathLaplacian{:b00_x}, MathLaplacian{:b94_c}, MathLaplacian{:br89_x}, MathLaplacian{:cc06_xc}, MathLaplacian{:r2scanl_x},
@@ -855,6 +858,15 @@ end
 @generated function _math_expanded(::Val{K}, ::Val{sources}, ::Val{M}, d::NTuple{L}) where {K, sources, M, L}
     return CodeGen._expanded(K, sources, M, L)
 end
+# On 128-bit vectors the restricted loop leaves out, from order 2 on, the derivatives by a τ that the formula does not have, which are
+# zero: `_stored_outputs` are the others, `_zero_outputs` these. The polarized loops and those of order 1 are not faster without them,
+# and with AVX-512 the restricted ones are up to 6 % slower.
+@generated _without_tau(r::NamedTuple{names}) where {names} = CodeGen._without_tau(names)
+@generated _only_tau(r::NamedTuple{names}) where {names} = CodeGen._only_tau(names)
+@inline _stored_outputs(f, ::Val{K}, ρ, r::NamedTuple) where {K} = _fills_tau(f, Val(K), ρ) ? _without_tau(r) : r
+_zero_outputs(f, k::Val, ρ, r::NamedTuple) = _fills_tau(f, k, ρ) ? _only_tau(r) : (;)
+_fills_tau(f, k::Val, ρ) = false
+_fills_tau(f::MathLaplacian, ::Val{K}, ::Vector) where {K} = _VECTOR_BITS <= 128 && K >= 2 && _math_uses_tau(f) === Val(false)
 # A τ that the formula does not take is no variable of the series: at order 2 that leaves 10 of 15 coefficients restricted
 # and 36 of 55 polarized. Its derivatives are zero.
 @inline _math_with_tau(::Val{true}, ::Val, d) = d
@@ -1071,12 +1083,15 @@ end
     return UInt32(!ok), UInt32(0)
 end
 
-# The same for arrays, through raw pointers and with the merged test, so that the loop vectorizes (`_point_loop_dense!`).
+# The same for arrays, through raw pointers and with the merged test, so that the loop vectorizes (`_point_loop_dense!`). The arrays
+# of `_zero_outputs` are filled, and the loop stores the others.
 @noinline function _laplacian_points!(
-        out::NamedTuple{names, <:Tuple{Vararg{Matrix{<:Base.IEEEFloat}}}}, f, k::Val, ρ::Array{<:Base.IEEEFloat},
+        all::NamedTuple{names, <:Tuple{Vararg{Matrix{<:Base.IEEEFloat}}}}, f, k::Val, ρ::Array{<:Base.IEEEFloat},
         σ::Array{<:Base.IEEEFloat}, l::Array{<:Base.IEEEFloat}, τ::Array{<:Base.IEEEFloat}
     ) where {names}
     x = (ρ, σ, l, τ)
+    out = _stored_outputs(f, k, ρ, all)
+    foreach(a -> fill!(a, 0), _zero_outputs(f, k, ρ, all))
     R, fe = _loop_functional(f, k, x...)
     z = _zero_inputs(x)
     U = _merged_type(_inputs_excess(f, k, z...), _inputs_key(f, k, z...))
@@ -1085,12 +1100,12 @@ end
     GC.@preserve out ρ σ l τ begin
         po = _pointers(_fields(out))
         px = map(pointer, x)
-        if ρ isa Vector && length(out) > _DIRECT_OUTPUTS && length(ρ) >= _BUFFER_FROM && _same_page_offset(po)
+        if ρ isa Vector && length(out) > _direct_outputs(f) && length(ρ) >= _BUFFER_FROM && _same_page_offset(po)
             test = _buffered_points!(po, px, x, R, f, fe, k, size(ρ, 1), limits, Val(length(out)))
         else
             @interleave _interleave_count(fe, k, ρ) @simd ivdep for j in Base.OneTo(size(ρ, ndims(ρ)))
                 xj = _dense_inputs(px, x, j)
-                _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...)), j)
+                _store_all_dense!(fe, po, _stored_outputs(f, k, ρ, _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...))), j)
                 test = max(test, _merged_test(_inputs_excess(f, k, xj...), _inputs_key(f, k, xj...), limits))
             end
         end
@@ -1100,10 +1115,11 @@ end
 
 # Large arrays all start at the same offset in a memory page, and storing one point to many of them is slow: measured, the 15
 # outputs of a short formula at order 2 take 15.8 ns per point there and 7.9 ns in arrays that start at different offsets, while
-# up to 10 outputs lose at most 1.5 % (Apple M-series). So where more outputs share the offset, the points are evaluated into a buffer
+# up to 10 outputs lose at most 1.5 % (Apple M-series), those of lp90_xc 13 %. So where more outputs share the offset, the points are evaluated into a buffer
 # on the stack, 128 at a time, where the outputs lie one behind the other, and each output is copied to its array in one run. Below
 # 1024 points the direct loop is as fast or faster; the buffer, about 100 ns per call, stays out of its frame.
-const _DIRECT_OUTPUTS = 10
+_direct_outputs(f) = 10
+_direct_outputs(::MathLaplacian{:lp90_xc}) = 9
 const _BUFFER_FROM = 1024
 const _BUFFERED_POINTS = 128
 @inline _same_page_offset(po::Tuple) = all(p -> iszero((UInt(p) ⊻ UInt(po[1])) & 0x0fff), po)
@@ -1119,7 +1135,7 @@ end
             l = min(_BUFFERED_POINTS, n - a)
             @interleave _interleave_count(fe, k, x[1]) @simd ivdep for i in Base.OneTo(l)
                 xj = _dense_inputs(px, x, a + i)
-                _store_all_dense!(fe, pb, _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...)), i)
+                _store_all_dense!(fe, pb, _stored_outputs(f, k, x[1], _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...))), i)
                 test = max(test, _merged_test(_inputs_excess(f, k, xj...), _inputs_key(f, k, xj...), limits))
             end
             foreach((d, s) -> _copy_points!(d, s, a, l), po, pb)

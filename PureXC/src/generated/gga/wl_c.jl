@@ -29,9 +29,11 @@ end
     sigma = _p.sigma
     sigma_a = _p.a.sigma
     sigma_b = _p.b.sigma
-    _v1 = c + d * (fast_sqrt(sigma_a * _math_rpow(n_a, Val(-8), Val(3))) + fast_sqrt(sigma_b * _math_rpow(n_b, Val(-8), Val(3)))) + _c1 * fast_invcbrt(n)
-    _v2 = 2 * fast_div(fast_sqrt(n_a * n_b) * (a + b * fast_sqrt(sigma * _math_rpow(n, Val(-8), Val(3)))), _v1)
-    return _v2
+    gn = fast_sqrt(sigma) * _math_rpow(n, Val(-4), Val(3))
+    ga = fast_sqrt(sigma_a) * _math_rpow(n_a, Val(-4), Val(3))
+    gb = fast_sqrt(sigma_b) * _math_rpow(n_b, Val(-4), Val(3))
+    _v1 = fast_div(fast_sqrt(n_a * n_b) * (a + b * gn), c + d * (ga + gb) + _c1 * fast_invcbrt(n))
+    return 2 * _v1
 end
 
 @inline function _math_total(_f::MathGGA{:wl_c}, _p::_MathRestricted, _a, _b)
@@ -40,8 +42,8 @@ end
     (; _q1, a, b, c) = _f.params
     n = _p.n
     sigma = _p.sigma
-    _v1 = fast_sqrt(sigma * _math_rpow(n, Val(-8), Val(3)))
-    return fast_div(n * (a + b * _v1), c + _q1 * _v1 + _c1 * fast_invcbrt(n))
+    gn = fast_sqrt(sigma) * _math_rpow(n, Val(-4), Val(3))
+    return fast_div(n * (a + b * gn), c + _q1 * gn + _c1 * fast_invcbrt(n))
 end
 
 _math_shape(::MathGGA{:wl_c}) = _JointTotal()
