@@ -1282,8 +1282,8 @@ end
     end
 end
 
-# Rule 1 on polarized input compares the exact channel sum n_α + n_β with n_thr (the error-free sum
-# of `PureXC._sum_below`). At each pair below, the sum rounded to the input type equals n_thr while
+# Rule 1 on polarized input compares the exact channel sum n_α + n_β with n_thr (`PureXC._sum_below`,
+# `PureXC._two_sum_below` and `PureXC._differences_below`). At each pair below, the sum rounded to the input type equals n_thr while
 # the exact sum is below it, so every output of every order is an exact zero, in Float32 (evaluated
 # in Float32 to `_float32_max_order` and in Float64 above it) and in Float64. At (n_thr, 0) the exact
 # sum equals n_thr and a correlation does not cut the point off (an exchange cuts off a channel at
@@ -1291,6 +1291,15 @@ end
 @testitem "rule 1 on the exact channel sum" setup = [PerEntry] begin
     using .PerEntry: flat
     straddle(t) = (p = prevfloat(t); (p, (t - p) * 3 / 4))
+    # The three forms of the test agree with the exact sum at sums equal to n_thr, one step beside it, and where the sum rounds to it.
+    for T in (Float32, Float64), t in T[1.0e-15, 1.0e-12, 5.0e-13, 1.0e-6], a in T[0, eps(t) / 4, eps(t), t / 3, t / 2, prevfloat(t), t, nextfloat(t), 2t, 1]
+        for b in (zero(T), straddle(t)[2], prevfloat(max(t - a, zero(T))), max(t - a, zero(T)), nextfloat(max(t - a, zero(T))), a)
+            b >= 0 || continue
+            for below in (PureXC._sum_below, PureXC._two_sum_below, PureXC._differences_below), (x, y) in ((a, b), (b, a))
+                @test below(x, y, t) == (big(x) + big(y) < big(t))
+            end
+        end
+    end
     zeros_at(f, K, x...) = all(iszero, Iterators.flatten(map(flat, values(xc_derivatives(f, Val(K), x...)))))
     for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x, wb97x_d), T in (Float32, Float64)
         f = build(T)

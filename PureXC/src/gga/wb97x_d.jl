@@ -182,4 +182,4 @@ end
 
 # Rule 1: the total density below n_thr (strict); polarized, the exact sum (`_sum_below`).
 @inline _cutoff(f::WB97XD, ρ::Real, σ::Real) = ρ < f.thresholds.density
-@inline _cutoff(f::WB97XD, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
+@inline _cutoff(f::WB97XD, ρ::Tuple, σ::Tuple) = _two_sum_below(ρ[1], ρ[2], f.thresholds.density)

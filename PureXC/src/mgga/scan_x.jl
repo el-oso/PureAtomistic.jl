@@ -214,6 +214,7 @@ end
 # Rule 2 restricted: n_α = n_β = n/2, so a channel at or below n_thr leaves nothing; this includes
 # rule 1.
 @inline _cutoff(f::SCANExchange, ρ::Real, σ::Real, τ::Real) = ρ / 2 <= f.thresholds.density
+@inline _mgga_total_cut(f::SCANExchange, ρ::Tuple) = _two_sum_below(ρ[1], ρ[2], f.thresholds.density)
 @inline _cutoff(f::SCANExchange, ρ::Tuple, σ::Tuple, τ::Tuple) = _mgga_total_cut(f, ρ)
 
 # The seeds of a density n, its σ and its τ (restricted: the point; polarized: one channel), with k

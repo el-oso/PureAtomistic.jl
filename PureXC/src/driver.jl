@@ -405,6 +405,23 @@ not their Float32 roundings. Any other functional holds the caller's own paramet
     x, y, t = promote(a, b, thr)
     return ifelse(x < y, x, y) < t - ifelse(x < y, y, x)
 end
+# The same answer from the error-free sum (TwoSum) s = fl(a + b), s + e = a + b exactly: s < thr, or s == thr and e < 0. `wb97x_d`,
+# `wb97m_v`, `scan_x` and `scan_c` take it: their polarized point loops are up to 1.06 times faster with it, those of most other
+# functionals up to 1.1 times slower.
+@inline function _two_sum_below(a, b, thr)
+    x, y, t = promote(a, b, thr)
+    s = x + y
+    z = s - x
+    e = (x - (s - z)) + (y - z)
+    return (s < t) | ((s == t) & (e < 0))
+end
+# The same answer from two differences: a sum below thr is below it by the exact difference with the larger number, and for a sum at or
+# above thr neither rounded difference exceeds the other number, as rounding is monotone. The loop of `mpw91_x` is up to 1.03 times
+# faster with it.
+@inline function _differences_below(a, b, thr)
+    x, y, t = promote(a, b, thr)
+    return (x < t - y) | (y < t - x)
+end
 
 # The derivatives of `f` at the inputs, in the result type of `f` and the inputs.
 @inline function _derivatives_at(f::AbstractLDA, ::Val{K}, ρ::Real) where {K}

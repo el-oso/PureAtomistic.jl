@@ -75,7 +75,7 @@ end
 # includes rule 1 (n < n_thr).
 @inline _cutoff(f::MPW91Exchange, ρ::Real, σ::Real) = ρ / 2 <= f.thresholds.density
 # Rule 1: the exact sum n_α + n_β below n_thr (`_sum_below`).
-@inline _cutoff(f::MPW91Exchange, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
+@inline _cutoff(f::MPW91Exchange, ρ::Tuple, σ::Tuple) = _differences_below(ρ[1], ρ[2], f.thresholds.density)
 
 # 10⁻⁶/C_x, the coefficient of p^(d/2) in the denominator of (E2a): in Float32 and Float64 the value
 # computed in 1024-bit BigFloat and rounded once; in other types computed in the type.

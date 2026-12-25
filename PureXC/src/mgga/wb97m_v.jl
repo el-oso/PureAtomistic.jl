@@ -190,6 +190,7 @@ end
 
 # R1 and P1: the total density below n_thr (strict); polarized, the exact sum (`_sum_below`).
 @inline _cutoff(f::WB97MV, ρ::Real, σ::Real, τ::Real) = ρ < f.thresholds.density
+@inline _mgga_total_cut(f::WB97MV, ρ::Tuple) = _two_sum_below(ρ[1], ρ[2], f.thresholds.density)
 @inline _cutoff(f::WB97MV, ρ::Tuple, σ::Tuple, τ::Tuple) = _mgga_total_cut(f, ρ)
 
 # The output fields of `_derive` from the energy density `e`: `derivatives`, with the unrolled

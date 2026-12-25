@@ -224,6 +224,7 @@ end
 
 # Rule 1: the total density below n_thr (strict); polarized, the exact sum (`_mgga_total_cut`).
 @inline _cutoff(f::SCANCorrelation, ρ::Real, σ::Real, τ::Real) = ρ < f.thresholds.density
+@inline _mgga_total_cut(f::SCANCorrelation, ρ::Tuple) = _two_sum_below(ρ[1], ρ[2], f.thresholds.density)
 @inline _cutoff(f::SCANCorrelation, ρ::Tuple, σ::Tuple, τ::Tuple) = _mgga_total_cut(f, ρ)
 
 # Restricted seeds: the density at max(n, n_thr, m), σ at max(g, 4(3π²)^(2/3)n^(8/3), m) with g the

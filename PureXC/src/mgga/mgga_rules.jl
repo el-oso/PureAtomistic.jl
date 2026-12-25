@@ -2,7 +2,7 @@
 # section 7). Each moves a value only (`_raise`, `_with_value`): a raised or lowered input keeps the
 # series part of its variable, so every derivative is the partial derivative at the moved value.
 
-# Rule 1: the exact total density nα + nβ below n_thr (`_sum_below`).
+# Rule 1: the exact total density nα + nβ below n_thr (`_sum_below`, `_two_sum_below`).
 @inline _mgga_total_cut(f::AbstractMGGA, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
 
 # Rule 2: a spin channel at or below n_thr contributes nothing.
