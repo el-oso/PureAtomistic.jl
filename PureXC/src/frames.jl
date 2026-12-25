@@ -808,6 +808,16 @@ _narrow_interleave(::Union{MathLDA{:lp96_c}, MathLDA{:lp96_k}, MathLDA{:rae_x}, 
 _narrow_interleave(::MathLaplacian{:br89_explicit_x}, ::Val{0}) = Val(8)
 _narrow_interleave(::Union{MathLDA{:ehwlrg_1_1d_xc}, MathLDA{:lp96_k}, MathLDA{:zlp_lda_xc}, MathGGA{:w94_c}}, ::Val{2}) = Val(2)
 
+# On wider vectors these polarized loops of formulas with the Laplacian are faster as the vectorizer emits them, by 6
+# to 28 % (AVX-512, 10^5 points); most others gain from the general count.
+_wide_interleave(::Union{MathLaplacian{:prhg07_2d_x}, MathLaplacian{:rlda_x}, MathLaplacian{:mk00_x}}, ::Val{0}, ::Val{2}) = Val(1)
+_wide_interleave(::MathLaplacian{:b98_xc}, ::Val{1}, ::Val{2}) = Val(1)
+const _WIDE_FLOAT32_LOOPS = Union{
+    MathLaplacian{:b00_x}, MathLaplacian{:b94_c}, MathLaplacian{:br89_x}, MathLaplacian{:cc06_xc}, MathLaplacian{:r2scanl_x},
+    MathLaplacian{:revscanl_x}, MathLaplacian{:scanl_x},
+}
+_interleave_count(f::_WIDE_FLOAT32_LOOPS, k::Val{0}, ::Matrix{Float32}) = _VECTOR_BITS <= 128 ? _narrow_interleave(f, k) : Val(1)
+
 # A generated meta-GGA raises no seed: the loop at the default seeds evaluates `_derivatives_at`.
 @inline _derivatives_default(f::MathMGGA, k::Val, ρ::Real, σ::Real, τ::Real) = (_derivatives_at(f, k, ρ, σ, τ), false)
 @inline _derivatives_default(f::MathMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) = (_derivatives_at(f, k, ρ, σ, τ), false)

@@ -88,10 +88,16 @@ end
     @test PureXC._interleave_count(128, f, k0, ρ) === Val(4)
     @test PureXC._interleave_count(128, f, k1, ρ) === Val(4)
     @test PureXC._interleave_count(128, f, k2, ρ) === Val(1)
-    # The functionals with a count of their own have it on 128-bit vectors only.
+    # A functional with a count of its own for 128-bit vectors keeps the general one on wider vectors.
     z = PureXC.math_functional(Val(:zlp_lda_xc))
     @test map(k -> PureXC._interleave_count(128, z, k, ρ), (k0, k1, k2)) === (Val(8), Val(8), Val(2))
     @test map(k -> PureXC._interleave_count(512, z, k, ρ), (k0, k1, k2)) === (Val(4), Val(2), Val(1))
+    # And those whose loop is faster as emitted on wider vectors, some for Float32 densities only.
+    p, s = PureXC.math_functional(Val(:prhg07_2d_x)), PureXC.math_functional(Val(:scanl_x))
+    @test map(k -> PureXC._interleave_count(512, p, k, ρ2), (k0, k1)) === (Val(1), Val(2))
+    @test map(b -> PureXC._interleave_count(b, p, k0, ρ), (128, 512)) === (Val(4), Val(4))
+    @test PureXC._interleave_count(s, k0, ρ2) === Val(4)
+    @test PureXC._interleave_count(s, k0, Float32.(ρ2)) === (PureXC._VECTOR_BITS <= 128 ? Val(4) : Val(1))
     # Wider vectors: 4 ÷ (K + 1) for a point functional, at least 1.
     @test PureXC._interleave_count(256, f, k0, ρ) === Val(4)
     @test PureXC._interleave_count(256, f, k1, ρ) === Val(2)
