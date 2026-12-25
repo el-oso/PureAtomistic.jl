@@ -58,3 +58,25 @@ end
     @test !complete(ended..., "b" => 1.0)
     @test !complete()
 end
+
+# An item tagged `:scan` runs only in the nightly scan job (QUANTUMENGINE_SCAN=1) and never in the per-push or the
+# full-suite jobs, so every item is in exactly one of the two selections only if no item of the per-push list
+# (enabled.toml) is a scan item, and every scan item is one of the files that the scan job is meant to carry.
+@testitem "scan items are not on the per-push list" begin
+    using TOML
+    dir = joinpath(pkgdir(QuantumEngine), "test")
+    scan = String[]
+    codeshape = String[]
+    for n in readdir(dir)
+        endswith(n, "_tests.jl") || continue
+        for m in eachmatch(r"^@testitem \"([^\"]+)\"([^\n]*)"m, read(joinpath(dir, n), String))
+            occursin(":scan", m[2]) && push!(scan, m[1])
+            n == "codeshape_tests.jl" && push!(codeshape, m[1])
+        end
+    end
+    enabled = Set(TOML.parsefile(joinpath(dir, "enabled.toml"))["items"])
+    @test isempty(intersect(enabled, scan))
+    # Every codeshape item is a scan item: the child processes of the file build the package with other flags than the coverage jobs.
+    @test length(codeshape) == 8
+    @test issubset(codeshape, scan)
+end
