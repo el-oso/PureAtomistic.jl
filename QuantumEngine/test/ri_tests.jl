@@ -230,6 +230,33 @@ end
     close(dc)
 end
 
+@testitem "ri: workers of the setup" setup = [Fixtures, RIRef] begin
+    using QuantumEngine.Integrals: RIContext
+    using QuantumEngine.SCF: KohnSham, RIJ, RIJK, RIK, RestrictedReference, fock_builder
+    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.Integrals: boys!, overlap, core_hamiltonian
+    Threads.nthreads(:default) >= 2 || error("this item needs two threads")
+    mol = Fixtures.water()
+    bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    # The number of chunks that build the tensor changes neither the tensor nor the workers of the calls.
+    one, two = RIContext(bs, aux), RIContext(bs, aux; build_workers = 2)
+    @test two.nworkers == 1 && length(two.eris) == 1
+    @test two.B == one.B
+    @test_throws "integrals: build_workers must be ≥ 1, got 0" RIContext(bs, aux; build_workers = 0)
+    # The tasks that evaluate integrals of the fit while a builder with two workers is made: both, on every fitted path.
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    function tasks_of(jk, name)
+        seen, l = Set{UInt}(), ReentrantLock()
+        watched(F, nmax, t) = (lock(() -> push!(seen, objectid(current_task())), l); boys!(F, nmax, t))
+        m = KohnSham(resolve_functional(Val(name), Float64), jk)
+        close(fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = 10^9, boys = watched, boys_eri = boys!))
+        return length(seen)
+    end
+    @test tasks_of(RIJ(aux), :pbe) == 2
+    @test tasks_of(RIK(aux), :pbe0) == 2
+    @test tasks_of(RIJK(aux), :pbe0) == 2
+end
+
 @testitem "ri: exchange against its formula" setup = [Fixtures, RIRef, HostDevices] begin
     using QuantumEngine.Integrals: Integrals, RIContext, ri_coulomb!, ri_device, ri_exchange!, RI_INVSQRT_CUTOFF
     using OffsetArrays: OffsetArray

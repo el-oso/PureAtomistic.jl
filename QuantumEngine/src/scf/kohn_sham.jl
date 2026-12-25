@@ -209,7 +209,7 @@ end
 The Kohn–Sham builder of `bs`: the molecular grid of `m.grid`, the Hartree–Fock builder of
 `HartreeFock(m.jk)` and, unless `m.spec` has no functional, an `XCWorkspace` on the grid. The
 `nworkers` are split between the pool of the exchange-correlation term and the pool of J and K so
-that together they keep `nworkers - 1` threads. `max_occupied` is read by the `RIJK` and `RIK` paths.
+that together they keep `nworkers - 1` threads. The density fit is set up before the pools start, on all `nworkers`. `max_occupied` is read by the `RIJK` and `RIK` paths.
 
 With a KernelAbstractions `backend` that device forms the exchange-correlation potential ([`XCWorkspace`](@ref QuantumEngine.DFT.XCWorkspace)) and, with
 `offload_jk`, the density-fitted matrices ([`fock_builder`](@ref) of `HartreeFock`). Each of the two keeps one more thread and at most
@@ -229,7 +229,7 @@ function fock_builder(
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     w_xc, w_jk = _ks_workers(nworkers)
     grid = _ks_grid(m.spec, m.grid, mol, bs, T, nworkers)
-    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri; backend, offload_jk, device_memory_limit_bytes)
+    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri; setup_workers = nworkers, backend, offload_jk, device_memory_limit_bytes)
     xc = _ks_xc(m.spec, hf, grid, bs, w_xc, backend, device_memory_limit_bytes)
     return _ks_builder(hf, xc, _ks_exchange(T, m.spec))
 end
@@ -250,7 +250,7 @@ function fock_builder(
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     w_xc, w_jk = _ks_workers(nworkers)
     grid = isempty(m.grids) ? build_grid(mol, bs, m.grid, T; nworkers) : build_grid(mol, bs, m.grids, T; nworkers)
-    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri; backend, offload_jk, device_memory_limit_bytes)
+    hf = _hf_builder(JKPath{T}(m.jk), bs, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri; setup_workers = nworkers, backend, offload_jk, device_memory_limit_bytes)
     ax = _word_exchange(T, KOHN_SHAM_WORDS, m.word, 1)
     xc = _ks_sum_term(hf, grid, bs, m.word, w_xc, backend, device_memory_limit_bytes)
     return _ks_builder(hf, xc, ax)

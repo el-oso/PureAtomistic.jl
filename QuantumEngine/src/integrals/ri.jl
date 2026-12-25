@@ -229,7 +229,8 @@ end
     RIContext{T<:AbstractFloat,E} <: AbstractRIContext{T}
     RIContext(bs::BasisSet{T}, aux::BasisSet{T}; memory_limit_bytes::Int = 512_000_000,
               max_occupied::Int = bs.nao, boys = boys!, deriv_order::Int = 0,
-              nworkers::Int = 1, relative_cutoff::Real = RI_RELATIVE_CUTOFF) -> RIContext{T}
+              nworkers::Int = 1, build_workers::Int = nworkers,
+              relative_cutoff::Real = RI_RELATIVE_CUTOFF) -> RIContext{T}
 
 The density-fitting context of the basis set `bs` and the auxiliary basis set `aux`: the metric
 `V = (A|B)` ([`two_center`](@ref)) through its eigenvalues `metric_values` (ascending) and
@@ -261,17 +262,18 @@ cutoff, such a context throws an `ArgumentError` naming the auxiliary set when
 
 With `nworkers = w > 1` the three-center loops run on `w` chunks, the auxiliary shells
 `s` with `mod(s − 1, w) + 1 == c` in chunk `c`: chunks `1` to `w − 1` on worker tasks and chunk `w`
-on the calling task. An in-core context builds `B` so on workers that it stops before it returns;
+on the calling task. An in-core context builds `B` so on `build_workers` chunks, on workers that it stops before it returns;
 a direct context starts its workers here and keeps them until `close(ctx)` or until it is garbage
 collected, each on a thread of the default pool besides the calling one. Each chunk writes its own
 auxiliary functions' entries of `B`, `γ` and the half-transformed exchange tensor, which are
 therefore `==` to the serial ones; the direct J sums one packed accumulator per chunk in chunk
 order `1:w`, `w · npairs · sizeof(T)` bytes, so it is repeatable for a given `w` and differs from
 the serial J by summation order only. The contractions with the metric and the in-core products
-run on the calling task through BLAS, with BLAS's own threads. A context serves one call at a time.
+run on the calling task through BLAS, with BLAS's own threads. A caller that divides its workers between several
+pools gives `build_workers` all of them, since the others do not run yet. A context serves one call at a time.
 
 Throws an `ArgumentError` for an auxiliary shell with `l > 5` (checked first), for `nworkers < 1`,
-`max_occupied < 0`, a `relative_cutoff` that is negative or not finite, `nworkers` above `Threads.nthreads(:default)` or the threads that open
+`build_workers < 1`, `max_occupied < 0`, a `relative_cutoff` that is negative or not finite, `nworkers` or `build_workers` above `Threads.nthreads(:default)` or the threads that open
 threaded workspaces keep, and the condition above.
 """
 mutable struct RIContext{T <: AbstractFloat, E <: MDEngine{T}} <: AbstractRIContext{T}
@@ -307,12 +309,13 @@ end
 function RIContext(
         bs::BasisSet{T}, aux::BasisSet{T}; memory_limit_bytes::Int = 512_000_000, max_occupied::Int = bs.nao,
         boys::F = boys!, deriv_order::Int = 0, nworkers::Int = 1,
-        relative_cutoff::Real = RI_RELATIVE_CUTOFF,
+        relative_cutoff::Real = RI_RELATIVE_CUTOFF, build_workers::Int = nworkers,
     ) where {T <: AbstractFloat, F}
     _check_aux_l(aux)
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     max_occupied >= 0 || throw(ArgumentError(@msg("integrals: max_occupied must be ≥ 0, got $(max_occupied)")))
-    nworkers > 1 && _check_nworkers(nworkers)
+    build_workers >= 1 || throw(ArgumentError(@msg("integrals: build_workers must be ≥ 1, got $(build_workers)")))
+    max(nworkers, build_workers) > 1 && _check_nworkers(max(nworkers, build_workers))
     rc = Float64(relative_cutoff)
     (isfinite(rc) && rc >= 0) || throw(ArgumentError(@msg("integrals: relative_cutoff must be finite and ≥ 0, got $(relative_cutoff)")))
     λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys, rc)
@@ -335,15 +338,15 @@ function RIContext(
         zeros(T, nao, naux, max_occupied), zeros(T, nao, naux), M, zeros(T, nao, nao), _ri_deriv_scratch(T, bs, aux, deriv_order), workers,
         false,
     )
-    # The in-core B, on a pool of `w` chunks that stops before the constructor returns.
+    # The in-core B, on a pool of `build_workers` chunks that stops before the constructor returns.
     if in_core
-        job = _ri_job(ctx, 0)
-        if w == 1
+        job = _ri_build_job(ctx, build_workers)
+        if build_workers == 1
             chunk!(job, 1, 1)
         else
-            pool = ChunkWorkers{_RIJob{T, E}}(w)
+            pool = ChunkWorkers{_RIJob{T, E}}(build_workers)
             try
-                run_chunks!(pool, job, 1, w)
+                run_chunks!(pool, job, 1, build_workers)
             finally
                 close(pool)
             end
@@ -370,6 +373,12 @@ end
 _ri_job(ctx::RIContext{T, E}, nocc::Int) where {T, E} = _RIJob{T, E}(
     ctx.eng, ctx.aux, ctx.eris, ctx.S, ctx.Jacc, ctx.B, ctx.Pp, ctx.gamma, ctx.d, ctx.C, ctx.X, nocc, ctx.nworkers
 )
+
+# The job that builds the in-core `B` on `w` chunks; it needs one ERI workspace per chunk and no other buffer of a chunk.
+function _ri_build_job(ctx::RIContext{T, E}, w::Int) where {T, E}
+    eris = [c <= length(ctx.eris) ? ctx.eris[c] : ERIWorkspace(ctx.eng, ctx.aux) for c in 1:w]
+    return _RIJob{T, E}(ctx.eng, ctx.aux, eris, ctx.S, ctx.Jacc, ctx.B, ctx.Pp, ctx.gamma, ctx.d, ctx.C, ctx.X, 0, w)
+end
 
 # The eigenvalues and eigenvectors of the metric, `V⁺`'s `1/λ` and `V^{-1/2}`, in `T`, from the
 # `Float64` metric; throws for `T ≠ Float64` when `eps(T) · cond_kept ≥ 1` under either cutoff.

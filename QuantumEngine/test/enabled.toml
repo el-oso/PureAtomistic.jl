@@ -168,6 +168,7 @@ items = [
     "ri hessian contract: fd",
     "ri: Float32",
     "ri: context errors",
+    "ri: workers of the setup",
     "ri: errors",
     "ri: exchange against its formula",
     "ri: oracle parity",

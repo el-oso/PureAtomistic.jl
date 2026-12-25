@@ -241,7 +241,7 @@ end
 
 function _hf_builder(
         path::JKPath{T}, bs::BasisSet{T}, S::AbstractMatrix, H::AbstractMatrix, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int,
-        boys::F, boys_eri::G; backend::D = nothing, offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31,
+        boys::F, boys_eri::G; backend::D = nothing, setup_workers::Int = nworkers, offload_jk::Bool = true, device_memory_limit_bytes::Int = 2^31,
     ) where {T <: AbstractFloat, F, G, D}
     _check_builder(HartreeFock(path), bs, nworkers, memory_limit_bytes, max_occupied)
     n = bs.nao
@@ -254,8 +254,10 @@ function _hf_builder(
     # A workspace with several workers opens a pool: they are built last, so nothing after them can throw and leave a pool open.
     packed = [_packed_workspace(bs, nworkers, memory_limit_bytes, boys_eri) for _ in 1:(path.kind === PACKED_JK)]
     direct = [JKWorkspace(MDEngine(bs; boys = boys_eri); nworkers, memory_limit_bytes) for _ in 1:(path.kind === DIRECT_JK)]
+    # A direct context keeps threads, beside which `setup_workers` may be too many for the next one.
+    build_workers = all(aux -> _ri_in_core(bs, aux, memory_limit_bytes), path.aux) ? setup_workers : w_ri
     ctx = [
-        RIContext(bs, aux; path.relative_cutoff, memory_limit_bytes, max_occupied = nocc, nworkers = w_ri, boys) for aux in path.aux
+        RIContext(bs, aux; path.relative_cutoff, memory_limit_bytes, max_occupied = nocc, nworkers = w_ri, build_workers, boys) for aux in path.aux
     ]
     half = [_context_workspace(ctx[1], w_half, memory_limit_bytes) for _ in 1:(path.kind === FIT_J || path.kind === FIT_K)]
     device = offload_jk ? _fitted_device(backend, ctx, half, device_memory_limit_bytes) : DeviceTask{T}[]
