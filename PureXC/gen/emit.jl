@@ -175,7 +175,7 @@ end
 # The Julia function for the function `f` of the format at the node x.
 function function_name(e::Emitter, f::Symbol, x::Int)::String
     f === :number && return "_math_number"
-    f in (:expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :besseli0) && return concat("_math_", f)
+    f in (:expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :asinh_product, :besseli0) && return concat("_math_", f)
     f in HINT_CALLS && return String(f)
     f === :asinh_ratio && return "_b88_h"
     e.low && return String(f)
@@ -603,7 +603,13 @@ function bound_text(e::Emitter, i::Int)::Text
         return call_text("_math_sum", appended([f], String[is_fixed_exponents(e.st, a) ? fixed_exponents_text(e.st, a) : use!(e, a).s for a in arrays]))
     end
     v = g.nodes[n.args[4]].name
-    n.op === :integral && return call_text("_math_integral", [lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], concat("_math_type(", v, ')')), argument(e, n.args[2]), argument(e, n.args[3])])
+    if n.op === :integral
+        f = lambda_text(e, inner_emitter(e, copy(e.names), :none), [n.args[1]], [v], Statement[], concat("_math_type(", v, ')'))
+        ends = (n.args[2], n.args[3])
+        # From 0 to 1 the nodes are constants (`_math_integral_unit`).
+        unit = all(a -> is_number(g, a), ends) && iszero(g.values[ends[1]]) && isone(g.values[ends[2]])
+        return unit ? call_text("_math_integral_unit", [f, "_R"]) : call_text("_math_integral", [f, argument(e, ends[1]), argument(e, ends[2])])
+    end
     # The zero is found for the numbers behind the series, so the inputs of the expression are arguments.
     free = Int[]
     free_nodes!(free, g, n.args[1], own_bound(g, n))

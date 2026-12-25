@@ -144,7 +144,10 @@ Li₂(x) = ∫₀ᵘ s/(eˢ − 1) ds with u = −ln(1 − x), cut after n = 14,
 start from closed forms that have the limits of the zero at both ends of the argument. In e the power e^(5/3) is
 written e·e^(2/3): formed as e²·e^(−1/3) it rounds to 0 for e below √floatmin, and the steps then leave the zero.
 `prhg07_2d_x` and `prhg07_prp10_2d_x` keep the bracket. `integral` is a
-trapezoidal rule after a doubly exponential substitution, with a fixed number of points per precision.
+trapezoidal rule after a doubly exponential substitution, with a fixed number of points per precision. From 0 to 1 its
+nodes and weights are constants in Float64 and the sum is written out, so that the loop over points vectorizes. For an integrand with
+poles near the interval the error grows: that of `fd_lb94_x` at β = 0.05 is below 1e-10 for x up to 78, 1e-8 at x = 1e3 and 3e-6 at 1e5.
+Hints may call `asinh_product(y)` = √y·asinh(√y), whose derivatives need the series of asinh(√y)/√y to one order less.
 
 **erf and erfc.** In Float64 and Float32 they are `_math_erf` and `_math_erfc`, without a loop and without a branch:
 erfc(x) = t·exp(−x² + g(2t − 1)) with t = 2/(2 + x) for x ≥ 0, where g is one Chebyshev series on the whole half

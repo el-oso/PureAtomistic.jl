@@ -619,3 +619,6 @@
 "rounding-bound-log-factor" = 60
 "rounding-bound-convert-rounds" = 60
 "rounding-bound-row-sum" = 60
+"laplacian-dense-store-order" = 60
+"two-sum-below-rounded" = 90
+"differences-below-rounded" = 90

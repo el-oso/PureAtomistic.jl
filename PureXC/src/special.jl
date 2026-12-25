@@ -151,6 +151,19 @@ end
     return (h, ntuple(@inline(k -> c[k] / k), Val(K))...)
 end
 
+# w(y) = √y·asinh(√y) = y·h(y) for y ≥ 0, h that of `_b88_h`. Its derivative is (h(y) + (1 + y)^(-1/2))/2, whose terms have one sign at
+# every order: a series of order K takes h to order K - 1 only.
+@inline _math_asinh_product(y::Real) = y * _b88_h(y)
+@inline function _math_asinh_product(y::Taylor{N, K, M, T}) where {N, K, M, T <: Union{Float32, Float64}}
+    return compose(y, _asinh_product_coefficients(value(y), Val(K)), one(T))
+end
+@inline _asinh_product_coefficients(y::T, ::Val{0}) where {T} = (_math_asinh_product(y),)
+@inline function _asinh_product_coefficients(y::T, ::Val{K}) where {T, K}
+    h = _b88_h_coefficients(y, Val(K - 1))
+    r = inv(fast_sqrt(1 + variable(Val(1), Val(K - 1), Val(1), y))).c
+    return (y * h[1], ntuple(@inline(j -> (h[j] + r[j]) / (2 * j)), Val(K))...)
+end
+
 # I₀(x) for x ≥ 0: its power series in x²/4 below 4, whose terms are all positive, and √x·exp(−x)·I₀(x) as a Chebyshev series in
 # 8/x above.
 _math_besseli0(x::Real) = PureTaylor.besseli0(x)

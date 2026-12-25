@@ -94,9 +94,9 @@ module ConvertMath
     const MAJOR_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
     # Those without an energy at a polarized point, only derivatives: they serve as terms of a sum (`MathMix`) alone.
     const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
-    # The functions of `src/attenuation.jl`, those of the exponential integral and `lambertw1p` in `src/special.jl`, and `number(x)`, the
+    # The functions of `src/attenuation.jl`, those of the exponential integral, `lambertw1p` and `asinh_product` in `src/special.jl`, and `number(x)`, the
     # value of x with no derivative: only hints may call them.
-    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :number, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
+    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :asinh_product, :number, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
 
     table(doc::Doc, name::String)::Table = get(doc, name, Table())
     texts(doc::Doc, name::String)::Dict{String, String} = Dict{String, String}(k => v.text for (k, v) in table(doc, name) if v.kind === :string)
@@ -583,6 +583,7 @@ module ConvertMath
         f === :cosh && return cosh(x)
         f === :tanh && return tanh(x)
         f === :asinh && return asinh(x)
+        f === :asinh_product && return x >= 0 ? sqrt(x) * asinh(sqrt(x)) : BigFloat(NaN)
         f === :acosh && return x >= 1 ? acosh(x) : BigFloat(NaN)
         f === :atanh && return abs(x) < 1 ? atanh(x) : BigFloat(NaN)
         f === :erf && return erf(x)
@@ -618,7 +619,7 @@ module ConvertMath
 
     # The functions that are positive everywhere, and those that are zero at 0 only and have the sign of x there.
     const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :expint_e4x, :expint_e72x, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
-    const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :erf, :lambertw, :dilog, :besseli1)
+    const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :asinh_product, :erf, :lambertw, :dilog, :besseli1)
 
     function call!(g::Graph, f::Symbol, x::Int)::Int
         f === :sqrt && return power!(g, x, 1, 2)

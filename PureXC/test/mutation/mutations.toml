@@ -11,7 +11,8 @@
 "src/array.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "mgga_tests.jl", "mgga_array_tests.jl", "mgga_array_alloc_tests.jl"]
 "src/codegen.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "mgga_tests.jl", "mgga_array_tests.jl", "mgga_array_alloc_tests.jl", "double_hybrid_tests.jl", "hybrid_tests.jl", "per_entry_tests.jl", "driver_tests.jl", "blyp_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
 "src/composite.jl" = ["double_hybrid_tests.jl", "hybrid_tests.jl", "per_entry_tests.jl"]
-"src/driver.jl" = ["driver_tests.jl"]
+"src/driver.jl" = ["driver_tests.jl", "per_entry_tests.jl"]
+"src/frames.jl" = ["array_wrapped_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
 "src/gga/lyp_c.jl" = ["blyp_tests.jl"]
 "src/gga/mpw91_x.jl" = ["mpw91_tests.jl"]
@@ -4508,3 +4509,18 @@ file = "test/scans/rounding_bound.jl"
 find = '''δA = abs(scale) * (dA + (K - 1) * u * sA) + u * abs(A)'''
 replace = '''δA = abs(scale) * dA + u * abs(A)'''
 expect = "rounding bound: the row sum's additions lead for a long row"
+
+# The forms of the density test other than `_sum_below`, each without its exact part.
+[[mutation]]
+name = "two-sum-below-rounded"
+file = "src/driver.jl"
+find = 'return (s < t) | ((s == t) & (e < 0))'
+replace = 'return s < t'
+expect = "rule 1 on the exact channel sum"
+
+[[mutation]]
+name = "differences-below-rounded"
+file = "src/driver.jl"
+find = 'return (x < t - y) | (y < t - x)'
+replace = 'return x + y < t'
+expect = "rule 1 on the exact channel sum"

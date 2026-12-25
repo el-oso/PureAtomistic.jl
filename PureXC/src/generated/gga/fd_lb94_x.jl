@@ -30,23 +30,15 @@ end
     (; _q1, _q2) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    _v3 = _math_through(
+    _v2 = _math_through(
         @inline(
             function (_u1)
-                local _R = _math_type(_u1)
-                local line = _math_integral(
-                    @inline(
-                        function (v)
-                            local _v2 = _u1 * v^2
-                            return -fast_div(fast_log(v), 1 + _q1 * (_v2 * _b88_h(_v2)))
-                        end
-                    ), convert(_R, 0), convert(_R, 1)
-                )
+                local line = _math_integral_unit(@inline((v) -> -fast_div(fast_log(v), 1 + _q1 * _math_asinh_product(_u1 * v^2))), _R)
                 return _u1 * line
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )
-    F = 1 + _q2 * _v3
+    F = 1 + _q2 * _v2
     return (; energy = _c1 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

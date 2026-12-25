@@ -74,6 +74,7 @@ end
             (P._math_besselk_tail, vcat(2:0.25:8, 20.0, 700.0), 8),
             (P._math_erfcx, vcat(0.0, below, ones_up), 8),
             (P._math_lambertw1p, vcat(exp10.(-10:0.5:-0.5), 1:0.125:8, 20.0, exp10.([3, 10, 100, 300])), 8),
+            (P._math_asinh_product, vcat(below, ones_up), 8),
             (P._math_besseli0, vcat(0.0, exp10.(-5:0), 0.25:0.25:12, 20.0, 100.0, 700.0), 8),
         )
         at(x, K) = f(variable(Val(1), K, Val(1), x)).c
@@ -94,8 +95,8 @@ end
         end
     end
     V(K) = typeof(variable(Val(1), Val(K), Val(1), 1.0))
-    fs = test_signatures(Any[(f, (V(K),)) for f in (P._math_expint_e4x, P._math_expint_e72x, P._math_expint_regular, P._math_expint_entire, P._math_expint_tail, P._math_besselk_tail, P._math_erfcx, P._math_lambertw1p, P._math_besseli0) for K in 0:2]; guarantees = (:typestable, :noboxing))
-    @test length(fs) == 54 && iszero(StrictModeTest.StrictMode.nfailures(fs))
+    fs = test_signatures(Any[(f, (V(K),)) for f in (P._math_expint_e4x, P._math_expint_e72x, P._math_expint_regular, P._math_expint_entire, P._math_expint_tail, P._math_besselk_tail, P._math_erfcx, P._math_lambertw1p, P._math_asinh_product, P._math_besseli0) for K in 0:2]; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 60 && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
 # F(u) = ∫ (u − v)·g(v) dv from 0 to u has F″ = g and F′ = ∫ g, so that the derivatives of both energies are known without the
@@ -192,6 +193,8 @@ end
 
     # Integrals between finite and infinite bounds.
     @test P._math_integral(v -> v^2, 0.0, 3.0) ≈ 9
+    @test P._math_integral_unit(v -> v^2, Float64) ≈ 1 / 3 rtol = 4 * eps()
+    @test P._math_integral_unit(v -> -log(v) * v, Float64) ≈ P._math_integral(v -> -log(v) * v, 0.0, 1.0) ≈ P._math_integral_unit(v -> -log(v) * v, BigFloat) ≈ 1 / 4
     @test P._math_integral(v -> exp(-v), 0.0, Inf) ≈ 1
     @test P._math_integral(exp, -Inf, 0.0) ≈ 1
     @test P._math_integral(v -> exp(-v^2), -Inf, Inf) ≈ sqrt(π)
