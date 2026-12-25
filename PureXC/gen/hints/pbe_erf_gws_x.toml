@@ -1,10 +1,13 @@
+use = ["slater_x"]
+
 [constants]
 mlo = "1e-9"
 
 [spin]
-mb_s = "min(max(m_s, mlo), 3//2)"
-decay_s = "exp(-1 / (4 * mb_s^2))"
-c1_s = "1 + 22 * mb_s^2 + 144 * mb_s^4"
-c2_s = "2 * mb_s^2 * (72 * mb_s^2 - 7)"
-c3_s = "864 * mb_s^4 * (1 - 2 * mb_s^2)"
-c4_s = "mb_s^2 * (32 * mb_s^4 - 24 * mb_s^2 - 3 + 8 * mb_s * sqrt(pi) * (1 - decay_s * erfcx(1 / (2 * mb_s))))"
+att_s = "attenuation_erf(m_s)"
+mb_s = "min(max(m_s, mlo), 6)"
+num_s = "exp(-1 / (4 * mb_s^2)) * (1 / mb_s^2 + 22 + 144 * mb_s^2) + 14 - 144 * mb_s^2"
+X_s = "mu / (162 * b0) * num_s * exp(-alpha_x * m_s^2) * s_s^2"
+
+[result]
+spin_energy = "slater_x_s * att_s * (1 + kappa * X_s / (kappa * att_s + X_s))"
