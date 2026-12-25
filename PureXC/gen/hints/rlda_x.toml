@@ -1,2 +1,2 @@
 [result]
-spin_energy = "-(15//4) * pi * pref * n_s^3 / (2 * tau_s - lapl_s / 4)"
+spin_energy = "15 * pi * pref * n_s^3 / (lapl_s - 8 * tau_s)"

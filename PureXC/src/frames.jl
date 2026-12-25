@@ -906,6 +906,15 @@ end
     return _outputs_laplacian(Val(K), Val(2), Val(3), Val(2), Val(2), _math_cut_all(d, _math_cutoff(f, r)))
 end
 
+# Two sums over the channels whose loops are faster without two operations that change nothing there: the cut by the total density,
+# below n_thr only where both channels are cut, and the rule for equal channels, which are evaluated by the same operations and give
+# equal bits. Most others are slower without the cut (Apple M-series).
+const _CHANNELS_ALONE = Union{MathLaplacian{:rlda_x}, MathLaplacian{:mk00_x}}
+@inline _math_cutoff(::_CHANNELS_ALONE, ::Tuple) = false
+@inline function _evaluate_unrounded(f::_CHANNELS_ALONE, k::Val, x::Vararg{Tuple, N}) where {N}
+    R = _result_type(f, x...)
+    return _derivatives_at(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
+end
 @inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, l::NTuple{2, Real}, τ::NTuple{2, Real}) =
     _mirror_entries(r, isequal(ρ[1], ρ[2]) & isequal(σ[1], σ[3]) & isequal(l[1], l[2]) & isequal(τ[1], τ[2]))
 

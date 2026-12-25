@@ -340,6 +340,18 @@ end
             @test call(x) == thrown(() -> PureXC._check_inputs(f, k, point(x, j)...))
         end
     end
+    # The functionals evaluated without the cut by the total density and the rule for equal channels (`_CHANNELS_ALONE`) have the
+    # outputs that both would give, bit for bit: with channels on both sides of n_thr, and equal ones.
+    for T in (Float64, Float32), name in (:rlda_x, :mk00_x), K in 0:2
+        f, k = math_functional(Val(name), T), Val(K)
+        t = f.thresholds.density
+        for a in T[0, t / 4, t / 2, t, 2t, 0.3], b in T[0, t / 4, t / 2, t, 2t, 0.3], c in T[0.7, 1.3]
+            x = ((a, b), T.((0.1, 0.05, 0.1)), T.((-0.2, -0.2)), T.((c, c)))
+            got = xc_derivatives(f, k, x...)
+            @test a + b >= t || all(v -> all(iszero, v), got)
+            @test PureXC._mirror_ties(got, x...) === got
+        end
+    end
     # The bound on σαβ without square roots implies the one of `_check_inputs`, over all exponents and at its edge.
     rng = Xoshiro(20261225)
     for T in (Float64, Float32)
