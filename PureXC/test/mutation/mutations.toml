@@ -1923,8 +1923,8 @@ expect = "array layer throws the input error of the first invalid point|the loop
 [[mutation]]
 name = "sigma-ab-sure-margin"
 file = "src/validate.jl"
-find = 'x * x <= p * (1 + 8 * eps(S))'
-replace = 'x * x <= p * (1 + 64 * eps(S))'
+find = '< aa * bb * (1 + 8 * eps(S))'
+replace = '< aa * bb * (1 + 64 * eps(S))'
 expect = "the loop's input excess implies the input predicate"
 
 [[mutation]]
