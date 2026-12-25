@@ -231,10 +231,11 @@ end
 end
 
 @testitem "ri: workers of the setup" setup = [Fixtures, RIRef] begin
-    using QuantumEngine.Integrals: RIContext
+    using QuantumEngine.Integrals: RIContext, _with_blas_threads
     using QuantumEngine.SCF: KohnSham, RIJ, RIJK, RIK, RestrictedReference, fock_builder
     using QuantumEngine.DFT: resolve_functional
     using QuantumEngine.Integrals: boys!, overlap, core_hamiltonian
+    using LinearAlgebra: BLAS
     Threads.nthreads(:default) >= 2 || error("this item needs two threads")
     mol = Fixtures.water()
     bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
@@ -255,6 +256,21 @@ end
     @test tasks_of(RIJ(aux), :pbe) == 2
     @test tasks_of(RIK(aux), :pbe0) == 2
     @test tasks_of(RIJK(aux), :pbe0) == 2
+    # The number of BLAS threads is raised for the call alone, also when it throws, and never lowered.
+    before = BLAS.get_num_threads()
+    try
+        BLAS.set_num_threads(1)
+        @test _with_blas_threads(BLAS.get_num_threads, 2) == 2
+        @test BLAS.get_num_threads() == 1
+        @test_throws "inside" _with_blas_threads(() -> error("inside"), 2)
+        @test BLAS.get_num_threads() == 1
+        BLAS.set_num_threads(2)
+        @test _with_blas_threads(BLAS.get_num_threads, 1) == BLAS.get_num_threads()
+        RIContext(bs, aux; build_workers = 2)
+        @test BLAS.get_num_threads() == 2
+    finally
+        BLAS.set_num_threads(before)
+    end
 end
 
 @testitem "ri: exchange against its formula" setup = [Fixtures, RIRef, HostDevices] begin

@@ -269,7 +269,8 @@ auxiliary functions' entries of `B`, `γ` and the half-transformed exchange tens
 therefore `==` to the serial ones; the direct J sums one packed accumulator per chunk in chunk
 order `1:w`, `w · npairs · sizeof(T)` bytes, so it is repeatable for a given `w` and differs from
 the serial J by summation order only. The contractions with the metric and the in-core products
-run on the calling task through BLAS, with BLAS's own threads. A caller that divides its workers between several
+run on the calling task through BLAS, with BLAS's own threads. The metric is diagonalized before any worker
+starts, with at least `build_workers` threads of BLAS; the number before comes back. A caller that divides its workers between several
 pools gives `build_workers` all of them, since the others do not run yet. A context serves one call at a time.
 
 Throws an `ArgumentError` for an auxiliary shell with `l > 5` (checked first), for `nworkers < 1`,
@@ -318,7 +319,7 @@ function RIContext(
     max(nworkers, build_workers) > 1 && _check_nworkers(max(nworkers, build_workers))
     rc = Float64(relative_cutoff)
     (isfinite(rc) && rc >= 0) || throw(ArgumentError(@msg("integrals: relative_cutoff must be finite and ≥ 0, got $(relative_cutoff)")))
-    λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys, rc)
+    λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys, rc, build_workers)
     eng = MDEngine(bs; boys, deriv_order)
     E = typeof(eng)
     nao, naux = bs.nao, aux.nao
@@ -380,10 +381,33 @@ function _ri_build_job(ctx::RIContext{T, E}, w::Int) where {T, E}
     return _RIJob{T, E}(ctx.eng, ctx.aux, eris, ctx.S, ctx.Jacc, ctx.B, ctx.Pp, ctx.gamma, ctx.d, ctx.C, ctx.X, 0, w)
 end
 
+# `f()` with at least `n` threads of BLAS. Their number belongs to the whole process, so the one before comes back, also after an error.
+function _with_blas_threads(f::F, n::Int) where {F}
+    before = BLAS.get_num_threads()
+    n > before || return f()
+    BLAS.set_num_threads(n)
+    try
+        return f()
+    finally
+        BLAS.set_num_threads(before)
+    end
+end
+
 # The eigenvalues and eigenvectors of the metric, `V⁺`'s `1/λ` and `V^{-1/2}`, in `T`, from the
 # `Float64` metric; throws for `T ≠ Float64` when `eps(T) · cond_kept ≥ 1` under either cutoff.
-function _ri_metric(::Type{T}, aux::BasisSet{T}, boys::B, relative_cutoff::Float64) where {T, B}
+# BLAS has at least `nthreads` threads.
+function _ri_metric(::Type{T}, aux::BasisSet{T}, boys::B, relative_cutoff::Float64, nthreads::Int) where {T, B}
     V = two_center(_basis_float64(aux); boys)
+    λ, U, inv_metric, W = _with_blas_threads(() -> _metric_inverses(V, relative_cutoff), nthreads)
+    if T !== Float64
+        _check_cond(T, aux, λ, RI_J_METRIC_CUTOFF)
+        _check_cond(T, aux, λ, max(RI_INVSQRT_CUTOFF, relative_cutoff * maximum(λ)))
+    end
+    return Vector{T}(λ), Matrix{T}(U), Vector{T}(inv_metric), Matrix{T}(W)
+end
+
+# The eigenvalues and eigenvectors of the metric `V`, `1/λ` and `V^{-1/2}`.
+function _metric_inverses(V::Matrix{Float64}, relative_cutoff::Float64)
     F = eigen(Symmetric(V))
     λ, U = F.values, F.vectors
     inv_metric = zeros(Float64, length(λ))
@@ -396,12 +420,7 @@ function _ri_metric(::Type{T}, aux::BasisSet{T}, boys::B, relative_cutoff::Float
     end
     # V^{-1/2} = U diag(s) Uᵀ.
     Us = U .* transpose(s)
-    W = Us * transpose(U)
-    if T !== Float64
-        _check_cond(T, aux, λ, cutJ)
-        _check_cond(T, aux, λ, cutK)
-    end
-    return Vector{T}(λ), Matrix{T}(U), Vector{T}(inv_metric), Matrix{T}(W)
+    return λ, U, inv_metric, Us * transpose(U)
 end
 
 _basis_float64(aux::BasisSet{Float64}) = aux

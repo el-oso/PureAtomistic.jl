@@ -40,7 +40,7 @@ The submodule `Special` holds `erf` and `erfc`.
 """
 module Integrals
 
-using LinearAlgebra: Symmetric, eigen, mul!
+using LinearAlgebra: BLAS, Symmetric, eigen, mul!
 using StaticArrays: SVector
 using StrictMode: @strict_function, @strict_policy
 using TypeContracts: @contract, @verify, Self
