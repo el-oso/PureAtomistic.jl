@@ -12,3 +12,8 @@ PureTaylor = {path = "../../../PureTaylor"}
 [compat]
 CoverageTools = "1.4"
 StrictMode = "0.5.28"
+
+# As in PureXC/test/Project.toml: a compiled StrictMode belongs to one set of preferences, so with
+# the same ones this environment loads the packages that the tests compiled.
+[preferences.StrictMode]
+checks_enabled = true

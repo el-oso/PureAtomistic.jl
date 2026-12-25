@@ -12,3 +12,8 @@ PureMLIP = {path = "../.."}
 CoverageTools = "1.4"
 KernelAbstractions = "0.10"
 StrictMode = "0.5.28"
+
+# As in PureMLIP/test/Project.toml: a compiled StrictMode belongs to one set of preferences, so with
+# the same ones this environment loads the packages that the tests compiled.
+[preferences.StrictMode]
+checks_enabled = true
