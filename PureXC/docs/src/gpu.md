@@ -38,7 +38,7 @@ The loops for the CPU are unchanged, and an installation without KernelAbstracti
 | functional | in Float64 | on a device without Float64 |
 |---|---|---|
 | hand-written LDA, GGA and meta-GGA, and their sums | yes | at the orders that PureXC evaluates in Float32 ([Evaluation](evaluation.md)); not `mpw91_x`, `tpss_c` and the sums with them |
-| generated, with an energy | yes | only as `math_functional(name, Float32, Float32)`; not the forms of `ksdt_xc`, `wpbeh_x` and `prhg07_2d_x`, which take a step in Float64 |
+| generated, with an energy | yes | only as `math_functional(name, Float32, Float32)`; not the forms of `ksdt_xc`, `wpbeh_x` and `prhg07_2d_x`, which take a step in Float64, nor those of `fd_lb94_x`, whose integral needs it |
 | generated potentials without an energy, such as `lb_x` and `tb09_x` | yes, with [`xc_potential!`](@ref) | only with Float32 parameters; not `prhg07_prp10_2d_x` |
 | nonlocal correlation (VV10, vdW-DF) and exact exchange | no | no |
 
@@ -62,11 +62,11 @@ Equal values need a compiler that does not fuse a product and a sum into one ope
 with CUDA, tells it not to for the kernels of PureXC. That costs up to 10 % of the time of most functionals and 32 % at worst. With fused operations a difference of two equal terms is no longer zero,
 and `v2rho2` of `hl_c` was off by 8e-5 of its value where one spin density was near the threshold.
 
-## Points that need the host
+## Invalid points
 
-A device cannot throw the errors of the CPU. A kernel evaluates no point that is not valid, such as a negative density, and none at which the functional could throw. It sets one
-number in the memory of the device instead, which every call reads back. If it is set, the host copies the inputs, throws the error of the CPU at the first invalid point, and evaluates the others itself. Only `soft_1d_x` needs
-that at a valid density: with a parameter `b` that is zero, negative or extreme, or at a density above 1e150.
+A device cannot throw the errors of the CPU. A kernel evaluates no point that is not valid, such as a negative density, and sets one number in the memory
+of the device instead, which every call reads back. If it is set, the host copies the inputs and throws the error of the CPU at the first invalid point.
+No functional of the table throws at a valid point.
 
 A call allocates no arrays. One device serves one call at a time: give each task its own [`xc_device`](@ref).
 

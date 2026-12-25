@@ -107,6 +107,8 @@ PureXC.SCANExchange
 PureXC.SCANCorrelation
 PureXC.M06Exchange
 PureXC.M06Correlation
+PureXC.WB97XD
+PureXC.WB97MV
 PureXC.MathLDA
 PureXC.MathPotential
 PureXC.AbstractLaplacianMGGA
@@ -143,4 +145,10 @@ PureXC.VV10Correlation
 vdw_df1
 PureXC.VdWDFCorrelation
 nlc_parameters
+```
+
+## Code generation
+
+```@docs
+PureXC.CodeGen
 ```

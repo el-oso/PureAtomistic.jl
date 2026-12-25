@@ -11,9 +11,9 @@ module Launch
 using KernelAbstractions: Backend, CPU, @index, @kernel, allocate, supports_float64, synchronize
 using PureXC: PureXC, AbstractFunctional, MathMix, MathPotential, _all_inputs_ok, _check_axes, _check_field, _check_no_overlap, _check_out,
     _check_views_in_bounds, _fields, _inputs, _loop_functional, _math_semilocal, _number_type, _point_type, _points, _potential_type, _throw_input, _throw_invalid,
-    math_functional, pbe_x, xc_evaluate!, xc_potential
+    math_functional, xc_evaluate!, xc_potential
 using StrictMode: @strict_function, @strict_policy
-using ..PureXCGPUExt: _Float64Inside, _check_potential_arrays, _check_precision, _evaluable, _evaluate_item!, _potential_item!
+using ..PureXCGPUExt: _Float64Inside, _check_potential_arrays, _check_precision, _evaluate_item!, _potential_item!
 
 # A backend with the status word of its calls, zero between two calls, and the host's copy of it.
 struct XCDevice{B <: Backend, S <: AbstractVector{UInt32}}
@@ -57,8 +57,8 @@ end
 
 `xc_evaluate!` on a device ([`xc_device`](@ref PureXC.xc_device)), in whose memory all arrays lie. Outputs and errors are
 those of the CPU, to the last bit except where a formula calls a function that the device brings itself, such as `exp`. The
-device reports in one number whether it met a point that is not valid or at which the functional could throw; the host then copies the inputs, throws the error of the CPU at the first invalid point, and evaluates the
-others itself. Returns `out` when the device has finished.
+device reports in one number whether it met a point that is not valid; the host then copies the inputs and throws the error of the
+CPU at the first such point. Returns `out` when the device has finished.
 """
 function PureXC.xc_evaluate!(dev::XCDevice, out::NamedTuple, f::AbstractFunctional, k::Val, x::Vararg{AbstractArray, N}) where {N}
     Base.require_one_based_indexing(x...)
@@ -72,25 +72,14 @@ function PureXC.xc_evaluate!(dev::XCDevice, out::NamedTuple, f::AbstractFunction
     n = length(_points(first(x)))
     iszero(n) && return out
     evaluate_kernel!(dev.backend)(out, dev.status, Val(T), f, fe, k, x; ndrange = n)
-    read_status!(dev) && evaluate_on_host(out, f, fe, k, map(Array, x))
-    return out
+    read_status!(dev) || return out
+    y = map(Array, x)
+    _all_inputs_ok(f, k, y...) || _throw_invalid(f, k, y...)
+    return throw(ErrorException("xc: the device rejects a point that xc_evaluate! accepts"))
 end
 
 PureXC.xc_evaluate!(dev::XCDevice, out::NamedTuple, f::MathMix, k::Val, x::Vararg{AbstractArray, N}) where {N} =
     xc_evaluate!(dev, out, _math_semilocal(f), k, x...)
-
-# The points at which `fe` could throw, evaluated by the CPU from the inputs `x` in host memory and written to `out`; the error
-# of the CPU where a point is not valid.
-function evaluate_on_host(out::NamedTuple, f, fe, k::Val, x::Tuple)
-    _all_inputs_ok(f, k, x...) || _throw_invalid(f, k, x...)
-    idx = findall(j -> !_evaluable(fe, _inputs(x..., j)...), _points(first(x)))
-    host = map(a -> Matrix{eltype(a)}(undef, size(a, 1), length(idx)), out)
-    xc_evaluate!(host, f, k, map(a -> columns(a, idx), x)...)
-    foreach((a, h) -> (a[:, idx] = h; nothing), values(out), values(host))
-    return nothing
-end
-columns(a::Vector, idx::Vector{Int}) = a[idx]
-columns(a::Matrix, idx::Vector{Int}) = a[:, idx]
 
 # The functions of the kernels, by which `PureXCCUDAExt` gives them the options of its compiler.
 const KernelFunction = Union{typeof(gpu_evaluate_kernel!), typeof(gpu_potential_kernel!)}
@@ -122,11 +111,8 @@ function check_points(f::MathPotential, x::Tuple)
     return nothing
 end
 
-const _OUT = NamedTuple{(:e, :vrho, :vsigma), NTuple{3, Matrix{Float64}}}
-const _F = typeof(pbe_x(Float64))
 @strict_function guarantees = (:typestable,) signatures = [(CPU,)] has_float64
 @strict_function guarantees = (:typestable,) signatures = [(XCDevice{CPU, Vector{UInt32}},)] read_status!
-@strict_function guarantees = (:typestable,) signatures = [(_OUT, _F, _F, Val{1}, NTuple{2, Vector{Float64}})] evaluate_on_host
 @strict_function guarantees = (:typestable,) signatures = [(typeof(math_functional(Val(:tih_xc), Float64)), Tuple{Vector{Float64}})] check_points
 
 # Last statement: the policy checks the methods defined above it.

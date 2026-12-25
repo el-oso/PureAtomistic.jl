@@ -48,29 +48,6 @@ end
     @test bytes < n ÷ 2
 end
 
-# soft_1d_x takes K₀ of 2πb·n and throws a DomainError where that is not well above 0. The device never evaluates such a point.
-@testitem "gpu: points that the host evaluates" tags = [:gpu] setup = [GPUBackend] begin
-    soft(T, b) = math_functional(Val(:soft_1d_x), T; b)
-    k = Val(1)
-    for T in (Float64 in precisions ? precisions : ()), polarized in (false, true)
-        x = inputs(T, 1, polarized)
-        out = map(blank, xc_outputs(soft(T, 1.0), k, x...))
-        @test_throws DomainError xc_evaluate!(xc_outputs(soft(T, -1.0), k, x...), soft(T, -1.0), k, x...)
-        @test_throws DomainError xc_evaluate!(device, out, soft(T, -1.0), k, map(upload, x)...)
-        # At b·n above √floatmax the host evaluates the point, here the third.
-        x[1][end] = T(1.0e10)
-        f = soft(T, 1.0e150)
-        host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
-        xc_evaluate!(device, out, f, k, map(upload, x)...)
-        @test all(((d, h),) -> Array(d) == h, zip(out, host))
-        @test all(((d, h),) -> Array(d)[:, end] == h[:, end], zip(out, host))
-    end
-    ext = Base.get_extension(PureXC, :PureXCGPUExt)
-    @test ext._evaluable(soft(Float64, 1.0), 0.0) && ext._evaluable(soft(Float64, 1.0), (1.0e9, 0.0))
-    @test !ext._evaluable(soft(Float64, 0.0), 0.3) && !ext._evaluable(soft(Float64, 1.0e150), (0.1, 1.0e10))
-    @test ext._evaluable(pbe(Float64), 0.3, 0.1)
-end
-
 @testitem "gpu: potentials" tags = [:gpu] setup = [GPUBackend] begin
     for T in precisions, polarized in (false, true), (name, n) in ((:tih_xc, 1), (:lb_x, 2), (:lbm_x, 2), (:bj06_x, 4), (:rpp09_x, 4), (:tb09_x, 4), (:prhg07_prp10_2d_x, 4))
         x = inputs(T, n, polarized)
@@ -106,12 +83,11 @@ end
     f, k, x = pbe_x(T), Val(1), inputs(T, 2, false)
     out = map(upload, xc_outputs(f, k, x...))
     xc_evaluate!(device, out, f, k, map(upload, x)...)
-    ext.Launch.evaluate_on_host(out, f, f, k, x)
     v = math_functional(Val(:tih_xc), T, T)
     xc_potential!(device, upload(zeros(T, 1, 3)), v, upload(x[1]))
     @test isnothing(ext.Launch.check_points(v, (x[1],)))
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
-    names = [:has_float64, :xc_evaluate!, :evaluate_on_host, :read_status!, :columns, :xc_device, :xc_potential!, :check_points]
+    names = [:has_float64, :xc_evaluate!, :read_status!, :xc_device, :xc_potential!, :check_points]
     @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), names)
     all_of(f, signatures) = [(f, s) for s in signatures]
     proved(sigs, guarantees) = iszero(StrictMode.nfailures(test_signatures(sigs; guarantees)))
@@ -119,7 +95,6 @@ end
     sums = [(S, typeof(g)) for S in (Float32, Float64) for g in (pbe_c(S), pbe(S))]
     sigs = Any[(ext._check_precision, (Bool, Type{S}, F, Val{2})) for (S, F) in sums]
     append!(sigs, [(ext._needs_float64, (Type{S}, F, Val{2})) for (S, F) in sums])
-    append!(sigs, all_of(ext._evaluable, [ext._EVALUABLE_SIGNATURES; (typeof(pbe(Float64)), Float64, Float64)]))
     append!(sigs, [(ext._check_potential_arrays, (typeof(v), Int)), (ext._potential_ok, (Float64,)), (ext._potential_ok, (NTuple{2, T}, NTuple{3, T}, NTuple{2, T}, NTuple{2, T}))])
     @test proved(sigs, (:typestable, :noboxing))
     # Of a sum, one term in Float64 is enough.
