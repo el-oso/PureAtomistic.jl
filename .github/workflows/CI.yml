@@ -207,8 +207,9 @@ jobs:
           julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
           julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl --report src/generated
   # The items of PureMLIP, PureAtomistic and PureXC that are not on the per-push lists (test/enabled.toml and test/gpu/enabled.toml),
-  # with the juliac builds and the :gpu items on the CPU backend, without coverage. Every item runs here or in another job, which the
-  # item "every test item runs in a CI job" of each package checks. They run every night and not on a push.
+  # with the juliac builds and the :gpu items on the CPU backend; of QuantumEngine the :slow and the :gpu items. Without coverage. Every
+  # item runs here or in another job, which the item "every test item runs in a CI job" of each package checks ("every test item runs in
+  # exactly one CI job" of QuantumEngine, which names its exceptions). They run every night and not on a push.
   unlisted:
     name: ${{ matrix.job.package }} items off the per-push list, shard ${{ matrix.job.shard }} (nightly)
     needs: plan
@@ -229,6 +230,9 @@ jobs:
       PUREXC_CHECKS: '1'
       PUREXC_SWEEP: '1'
       PUREXC_NIGHT_SHARD: ${{ matrix.job.shard }}
+      QUANTUMENGINE_ALL_TESTS: '1'
+      QUANTUMENGINE_NOT_ENABLED: '1'
+      QUANTUMENGINE_SLOW: only
     steps:
       - uses: actions/checkout@v7
       - name: Set the checkpoint cache
@@ -245,10 +249,10 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.job.package }}
-      # One thread: an item that needs more starts a child process with them.
+      # One thread: an item that needs more starts a child process with them. QuantumEngine has two, as in its other jobs.
       - uses: julia-actions/julia-runtest@v1
         env:
-          JULIA_NUM_THREADS: '1'
+          JULIA_NUM_THREADS: ${{ matrix.job.package == 'QuantumEngine' && '2' || '1' }}
         with:
           project: ${{ matrix.job.package }}
           check_bounds: 'yes'
@@ -257,8 +261,11 @@ jobs:
         if: matrix.job.package != 'PureXC' && !cancelled()
         env:
           PUREMLIP_GPU_BACKEND: CPU
+          QUANTUMENGINE_GPU_BACKEND: CPU
+          JULIA_NUM_THREADS: ${{ matrix.job.package == 'QuantumEngine' && '2' || '1' }}
         run: |
-          julia --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
+          # With the flags of the test run, so that this step compiles the packages that the run loads.
+          julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu ${{ matrix.job.package }}/test/gpu/runtests.jl
   # The whole-package StrictMode scan (the items tagged :scan, one scan of about an hour that they share), without
   # coverage and apart from the full-suite job. It runs every night and not on a push.

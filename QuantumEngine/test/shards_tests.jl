@@ -80,3 +80,56 @@ end
     @test length(codeshape) == 8
     @test issubset(codeshape, scan)
 end
+
+# An item that no CI job selects would never run, and one that two jobs select costs twice. The jobs are the ones that CI.yml starts, by
+# the variables they set; the selection is that of the runner file itself, evaluated with these variables.
+@testitem "every test item runs in exactly one CI job" begin
+    using TestItemRunner, TOML
+    # The items that no job can run, by tag, with the reason.
+    exceptions = Dict(
+        :oracle => "needs the reference program, which CI does not have",
+        :oracle_src => "needs the source checkout of the reference program, which CI does not have",
+        :reference => "writes a stored reference file",
+        :juliac => "the build of the bundle, run by hand with QUANTUMENGINE_JULIAC_BUILD=1",
+    )
+    root = pkgdir(QuantumEngine)
+    items = []
+    TestItemRunner.run_tests(root; filter = ti -> (push!(items, ti); false))
+    @test !isempty(items)
+    ci = read(joinpath(root, "..", ".github", "workflows", "CI.yml"), String)
+    plan = Module()
+    Base.include(plan, joinpath(root, "..", ".github", "plan.jl"))
+    # The function of `file` that selects the items, with the variables `env` and no others of this package.
+    function selection(file, env::Pair...)
+        cleared = [k => nothing for k in keys(ENV) if startswith(k, "QUANTUMENGINE_") || startswith(k, "QUANTUM_ENGINE_") || startswith(k, "QE_")]
+        path = joinpath(root, "test", file)
+        runner = Module()
+        Core.eval(runner, :(using Test, TestItemRunner, TOML))
+        Base.include(runner, joinpath(root, "test", "shards.jl"))
+        withenv(cleared..., env...) do
+            for ex in Meta.parseall(read(path, String); filename = path).args
+                Meta.isexpr(ex, (:const, :function)) || (Meta.isexpr(ex, :(=)) && Meta.isexpr(ex.args[1], :call)) || continue
+                Core.eval(runner, ex)
+            end
+        end
+        return ti -> withenv(() -> Base.invokelatest(runner.selected, ti)::Bool, cleared..., env...)
+    end
+    all_tests, checks = "QUANTUMENGINE_ALL_TESTS" => "1", "QUANTUMENGINE_CHECKS" => "1"
+    night = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", checks)
+    scan = ("QUANTUMENGINE_SCAN" => "1", all_tests, checks)
+    unlisted = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", "QUANTUMENGINE_SLOW" => "only")
+    @test all(occursin("$k: '$v'", ci) || occursin("$k: $v\n", ci) for (k, v) in (night..., scan..., unlisted...))
+    @test ("QuantumEngine", 1) in plan.UNLISTED
+    shards = Module()
+    Base.include(shards, joinpath(root, "test", "shards.jl"))
+    @test plan.QE_SHARDS == eachindex(shards.SHARDS) && plan.QE_FULL_SHARDS == eachindex(shards.NIGHT_SHARDS)
+    jobs = [
+        [selection("runtests.jl", checks, "QE_SHARD" => string(k)) for k in plan.QE_SHARDS];
+        [selection("runtests.jl", night..., "QE_NIGHT_SHARD" => string(k)) for k in plan.QE_FULL_SHARDS];
+        selection("runtests.jl", scan...); selection("runtests.jl", unlisted...); selection("gpu/runtests.jl"); selection("gpu/runtests.jl", unlisted...)
+    ]
+    counts = [ti.name => count(job -> job(ti), jobs) for ti in items]
+    excepted(ti) = any(in(keys(exceptions)), ti.tags)
+    @test [n for (ti, (n, c)) in zip(items, counts) if c != 1 && !excepted(ti)] == String[]
+    @test [n for (ti, (n, c)) in zip(items, counts) if c != 0 && excepted(ti)] == String[]
+end

@@ -51,8 +51,9 @@ const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
 # The parts of the check of the generated functionals, and the test items tagged :generated.
 const PUREXC_GENERATED_JOBS = ["PureXC generated functionals $k (nightly)" for k in ("1/4", "2/4", "3/4", "4/4", "items")]
 const TAYLOR_JOB = "PureTaylor exhaustive items (Julia 1.13)"
-# The jobs of the items that no per-push list names, `(package, shard)`; the shards of PureXC are those of PureXC/test/shards.jl.
-const UNLISTED = [("PureMLIP", 1), ("PureAtomistic", 1), (("PureXC", k) for k in 1:5)...]
+# The jobs of the items that no per-push list names, `(package, shard)`; the shards of PureXC are those of PureXC/test/shards.jl, and the
+# job of QuantumEngine runs its items tagged :slow and its :gpu items, the other ones being in its full-suite and scan jobs.
+const UNLISTED = [("PureMLIP", 1), ("PureAtomistic", 1), ("QuantumEngine", 1), (("PureXC", k) for k in 1:5)...]
 unlisted_job((pkg, k)) = "$pkg items off the per-push list, shard $k (nightly)"
 
 # Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
