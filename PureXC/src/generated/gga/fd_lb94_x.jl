@@ -19,26 +19,27 @@ _math_constants(::Val{:fd_lb94_x}, ::Type{BigFloat}) = (; _c1 = big"-9.305257363
     _R = _P
     (; _c2) = _math_constants(Val(:fd_lb94_x), _R)
     (; beta) = _q
-    _q1 = 3 * beta
-    _q2 = _q1 / _c2
-    return MathGGA{:fd_lb94_x, _T, _P}((; _q..., _q1, _q2), (;), _math_thresholds(_T, _d))
+    _a_p = 3 * beta
+    _q3 = _a_p / _c2
+    _q2 = _math_lb94_start(_a_p)
+    return MathGGA{:fd_lb94_x, _T, _P}((; _q..., _a_p, _q3, _q2), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:fd_lb94_x}, _s::MathChannel)
     _R = _math_type(_s.n)
     (; _c1) = _math_constants(Val(:fd_lb94_x), _R)
-    (; _q1, _q2) = _f.params
+    (; _a_p, _q2, _q3) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
     _v2 = _math_through(
         @inline(
             function (_u1)
-                local line = _math_integral_unit(@inline((v) -> -fast_div(fast_log(v), 1 + _q1 * _math_asinh_product(_u1 * v^2))), _R)
+                local line = _math_lb94_integral(_u1, _a_p, _q2)
                 return _u1 * line
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))
     )
-    F = 1 + _q2 * _v2
+    F = 1 + _q3 * _v2
     return (; energy = _c1 * (_math_rpow(_n_s, Val(4), Val(3)) * F))
 end
 

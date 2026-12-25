@@ -1532,19 +1532,6 @@ end
     end
 end
 
-# ∫ g(v) dv from 0 to 1 by the same rule. In Float64 its nodes and weights are constants and the sum is written out, so that a
-# loop over points has no loop inside; a node whose weight, also with log(v), is below 1e-19 is left out.
-@inline _math_integral_unit(g::G, ::Type{R}) where {G, R} = _math_integral(g, zero(R), one(R))
-@inline _math_integral_unit(g::G, ::Type{Float64}) where {G} = _math_sum(@inline((v, w) -> w * g(v)), _UNIT_RULE...)
-# The nodes k = -45, …, 44 of the rule.
-function _unit_node(k::Int)
-    t = k * _math_integral_step(Float64)
-    e = exp(-π * sinh(t))
-    v = inv(1 + e)
-    return (v, _math_integral_step(Float64) * (π * cosh(t) * (v * (e * v))))
-end
-const _UNIT_RULE = (ntuple(j -> _unit_node(j - 46)[1], Val(90)), ntuple(j -> _unit_node(j - 46)[2], Val(90)))
-
 # --- polarized LDAs, block by block ----------------------------------------------------------------------
 
 # In a block where both channels of every point lie above n_thr and below half of n_max, no threshold rule and no input

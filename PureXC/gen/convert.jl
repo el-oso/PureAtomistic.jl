@@ -94,9 +94,9 @@ module ConvertMath
     const MAJOR_KERNELS = ("lda_c_pw", "lda_c_pw_mod")
     # Those without an energy at a polarized point, only derivatives: they serve as terms of a sum (`MathMix`) alone.
     const TERM_KERNELS = ("scan_c", "m06l_c", "m062x_c")
-    # The functions of `src/attenuation.jl`, those of the exponential integral, `lambertw1p` and `asinh_product` in `src/special.jl`, and `number(x)`, the
+    # The functions of `src/attenuation.jl`, those of the exponential integral, `lambertw1p` and the integral of LB94 in `src/special.jl`, and `number(x)`, the
     # value of x with no derivative: only hints may call them.
-    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :asinh_product, :number, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
+    const HINT_CALLS = (:attenuation_erf, :attenuation_yukawa, :attenuation_j2, :attenuation_j3, :expint_e2x, :expint_e4x, :expint_e72x, :expint_regular, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :lb94_integral, :lb94_start, :number, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
 
     table(doc::Doc, name::String)::Table = get(doc, name, Table())
     texts(doc::Doc, name::String)::Dict{String, String} = Dict{String, String}(k => v.text for (k, v) in table(doc, name) if v.kind === :string)
@@ -564,6 +564,18 @@ module ConvertMath
         return sqrt(x + 1) * h * s
     end
 
+    # ∫₀¹ m(v)/(1 + a·z·asinh z) dv, z = √y·v, with m = -log v or 1, by the trapezoidal rule in t after v = 1/(1 + exp(-π sinh t)).
+    function big_lb94(y::BigFloat, a::BigFloat, logarithm::Bool)::BigFloat
+        s = BigFloat(0)
+        for k in -640:640
+            e = exp(-BigFloat(pi) * sinh(BigFloat(k) / 128))
+            v = 1 / (1 + e)
+            z = sqrt(y) * v
+            s += (logarithm ? log1p(e) : BigFloat(1)) * cosh(BigFloat(k) / 128) * e * v^2 / (1 + a * z * asinh(z))
+        end
+        return s * BigFloat(pi) / 128
+    end
+
     # f(x) in the precision in force; NaN where f has no value at x or no method here. The functions of hints have their
     # closed forms, which 512 bits keep from cancelling.
     function big_call(f::Symbol, x::BigFloat)::BigFloat
@@ -583,7 +595,6 @@ module ConvertMath
         f === :cosh && return cosh(x)
         f === :tanh && return tanh(x)
         f === :asinh && return asinh(x)
-        f === :asinh_product && return x >= 0 ? sqrt(x) * asinh(sqrt(x)) : BigFloat(NaN)
         f === :acosh && return x >= 1 ? acosh(x) : BigFloat(NaN)
         f === :atanh && return abs(x) < 1 ? atanh(x) : BigFloat(NaN)
         f === :erf && return erf(x)
@@ -595,6 +606,7 @@ module ConvertMath
         f === :besseli1 && return besseli1(x)
         x > 0 || return BigFloat(NaN)
         f === :lambertw1p && return 1 + lambertw((x - 1) * exp(BigFloat(-1)))
+        f === :lb94_start && return 2 * big_lb94(BigFloat(4), x, false)
         f === :expint_e1 && return expint_e1(x)
         f === :expint_e1x && return expint_e1x(x)
         f === :expint_e2x && return 1 - x * expint_e1x(x)
@@ -618,8 +630,8 @@ module ConvertMath
     end
 
     # The functions that are positive everywhere, and those that are zero at 0 only and have the sign of x there.
-    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :expint_e4x, :expint_e72x, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
-    const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :asinh_product, :erf, :lambertw, :dilog, :besseli1)
+    const POSITIVE_CALLS = (:exp, :cosh, :asinh_ratio, :erfc, :erfcx, :expint_e1, :expint_e1x, :expint_e2x, :expint_e4x, :expint_e72x, :expint_entire, :expint_tail, :besselk_tail, :lambertw1p, :lb94_integral, :lb94_start, :besseli0, :besselk0, :besselk1, :attenuation_erf, :attenuation_yukawa, :attenuation_erf_scaled, :attenuation_yukawa_scaled)
+    const ODD_CALLS = (:expm1, :log1p, :atan, :sinh, :tanh, :asinh, :erf, :lambertw, :dilog, :besseli1)
 
     function call!(g::Graph, f::Symbol, x::Int)::Int
         f === :sqrt && return power!(g, x, 1, 2)
@@ -1258,12 +1270,22 @@ module ConvertMath
             return sum!(st, c, x, own)
         elseif f === :root || f === :integral
             return implicit!(st, c, x, own, f)
+        elseif f === :lb94_integral
+            return lb94_integral!(g, arguments!(st, c, x, own, 1))
         elseif f in HINT_CALLS
             return call!(g, f, lower!(st, c, x.args[1], own))
         elseif component(st, f) > 0
             return component_value!(st, c, f, arguments!(st, c, x, own, 1))
         end
         return call!(g, f, lower!(st, c, x.args[1], own))
+    end
+
+    # J(y) of `_math_lb94_integral` in `src/special.jl`: its arguments are y, a and the value at the switch, which follows from a.
+    function lb94_integral!(g::Graph, args::Vector{Int})::Int
+        if is_number(g, args[1]) && is_number(g, args[2])
+            return number!(g, big_lb94(g.values[args[1]], g.values[args[2]], true))
+        end
+        return node!(g, :call, :lb94_integral, args, 2)
     end
 
     function arguments!(st::State, c::Context, x::Tree, own::Bool, from::Int)::Vector{Int}

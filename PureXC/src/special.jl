@@ -164,6 +164,79 @@ end
     return (y * h[1], ntuple(@inline(j -> (h[j] + r[j]) / (2 * j)), Val(K))...)
 end
 
+# --- the coupling-constant integral of LB94 -----------------------------------------------------------------------
+
+# J(y) = ∫₀¹ -log(v)·k(√y·v) dv with k(z) = 1/(1 + a·z·asinh z), for y ≥ 0 and a ≥ 0. H(x) = x·J(x²) and G(x) = ∫₀ˣ k(z) dz obey
+# H′ = G/x and G′ = k. `g` is G(2), which depends on a alone. In another type than Float64 it is the general rule.
+@inline _math_lb94_integral(y::Real, a, g) = _math_integral(v -> -log(v) / (1 + a * _math_asinh_product(y * v^2)), zero(value(y)), one(value(y)))
+_math_lb94_start(a::Real) = 2 * _math_integral(v -> 1 / (1 + a * _math_asinh_product(4 * v^2)), zero(a), one(a))
+@inline _math_lb94_integral(y::Float64, a::Float64, g::Float64) = _lb94_coefficients(y, Val(0), a, g)[1]
+@inline _math_lb94_integral(y::Taylor{N, K, M, Float64}, a::Float64, g::Float64) where {N, K, M} = compose(y, _lb94_coefficients(value(y), Val(K), a, g), 1.0)
+
+# The coefficients of J in y up to order K. For x = √y ≤ 2 it is the Gauss rule for the weight -log(v) with 28 nodes, and at x = 2 above it. There,
+# H(x) = H(2) + Λ·G(2) + Λ²·∫₀¹ (1 - s) z k(z) ds and G(x) = G(2) + Λ·∫₀¹ z k(z) ds with Λ = log(x/2) and z = 2·exp(Λs): the integrands
+# are smooth up to the largest x, so 28 Gauss nodes serve both, and the derivatives follow from the equations of H and G.
+# Largest relative error for a from 0.012 to 15, x up to 1e10 and K up to 2, by a scan against 384 bits: 6e-9.
+@inline function _lb94_coefficients(y::Float64, ::Val{K}, a::Float64, g::Float64) where {K}
+    u = variable(Val(1), Val(K), Val(1), min(y, 4.0))
+    low = _math_sum(@inline((v, w) -> w * inv(1 + a * _math_asinh_product(u * v^2))), _LB94_LOG_NODES, _LB94_LOG_WEIGHTS).c
+    high = _lb94_high(max(y, 4.0), Val(K), a, 2 * low[1], g)
+    return ntuple(@inline(j -> ifelse(y <= 4, low[j], high[j])), Val(K + 1))
+end
+@inline function _lb94_high(y::Float64, ::Val{K}, a::Float64, h::Float64, g::Float64) where {K}
+    Λ = fast_log(y / 4) / 2
+    k = map(@inline(s -> _lb94_zk(Λ * s, a)), _LB94_NODES)
+    G0 = g + Λ * _math_sum(*, k, _LB94_WEIGHTS)
+    H0 = h + Λ * (g + Λ * _math_sum(@inline((q, s, w) -> q * (w * (1 - s))), k, _LB94_NODES, _LB94_WEIGHTS))
+    return _lb94_series(y, Val(K), a, H0, G0)
+end
+# z·k(z) at z = 2·exp(t), t ≥ 0, with asinh z = log(2z) + log((1 + √(1 + 1/z²))/2).
+@inline function _lb94_zk(t::Float64, a::Float64)
+    e = fast_exp(-t) / 2
+    return inv(e + a * (_LB94_LOG4 + t + _math_chebyshev_sum(8 * (e * e) - 1, _LB94_ASINH)))
+end
+@inline _lb94_series(y::Float64, ::Val{0}, a::Float64, H::Float64, G::Float64) = (H * inv(fast_sqrt(y)),)
+@inline function _lb94_series(y::Float64, ::Val{K}, a::Float64, H::Float64, G::Float64) where {K}
+    u = variable(Val(1), Val(K - 1), Val(1), y)
+    # dG/dy = k/(2√y) and dH/dy = G/(2y).
+    dG = inv(2 * fast_sqrt(u) * (1 + a * _math_asinh_product(u))).c
+    dH = (compose(u, (G, ntuple(@inline(j -> dG[j] / j), Val(K - 1))...), 1.0) * inv(2 * u)).c
+    w = variable(Val(1), Val(K), Val(1), y)
+    return (compose(w, (H, ntuple(@inline(j -> dH[j] / j), Val(K))...), 1.0) * inv(fast_sqrt(w))).c
+end
+const _LB94_LOG4 = 1.3862943611198906
+# log((1 + √(1 + e))/2) on 0 ≤ e ≤ 1/4 as a series in 8e - 1.
+const _LB94_ASINH = Tuple(Float64.(_chebyshev_fit(τ -> log((1 + sqrt(1 + (τ + 1) / 8)) / 2), 13)))
+# Nodes and weights on (0, 1), exact for polynomials up to degree 55: for the weight -log(v), and for the weight 1.
+const _LB94_LOG_NODES = (
+    0.0013830188064882147, 0.00806189155045789, 0.020423215085321765, 0.03838036558305486, 0.06175377139784979, 0.09028891430351722,
+    0.12366392798121566, 0.16149541341280557, 0.20334405018679544, 0.24872045433041165, 0.29709141941481537, 0.34788656199313256,
+    0.4005053408526624, 0.4543243930412474, 0.5087051145034861, 0.5630014040039238, 0.6165674834436795, 0.6687657045685557,
+    0.7189742508477556, 0.7665946436558113, 0.8110589636165317, 0.8518367009075197, 0.8884411522841589, 0.9204352871598637,
+    0.9474370089360719, 0.9691237346164339, 0.9852361633558145, 0.9955805171915848,
+)
+const _LB94_LOG_WEIGHTS = (
+    0.02531226771750883, 0.04591557434153665, 0.0590759346721718, 0.067492085448055, 0.07240659934734336, 0.07458071079739584,
+    0.07456117191864452, 0.0727810024494446, 0.0696045396371038, 0.06534952976316533, 0.06029843666061666, 0.054704239154232615,
+    0.04879326946736657, 0.042766439561443506, 0.03679961728071223, 0.031043607834706183, 0.025624024863368507, 0.020641233599436593,
+    0.016170484634337654, 0.012262314191514998, 0.008943256878765522, 0.0062168947811803215, 0.004065249701245467, 0.002450511739008814,
+    0.001317086280012916, 0.0005939322623583249, 0.0001971570529428755, 3.282796438050828e-5,
+)
+const _LB94_NODES = (
+    0.001778751213022775, 0.009348417314563623, 0.022870359685530903, 0.04218348680393396, 0.06705373871280247, 0.09717931454141042,
+    0.1321945609931841, 0.17167445298056752, 0.21513976409429914, 0.2620628875224409, 0.31187424195546065, 0.363969186182411,
+    0.41771535893330963, 0.47246035505798284, 0.5275396449420171, 0.5822846410666904, 0.6360308138175891, 0.6881257580445393,
+    0.7379371124775591, 0.7848602359057009, 0.8283255470194325, 0.8678054390068158, 0.9028206854585896, 0.9329462612871975,
+    0.9578165131960661, 0.9771296403144691, 0.9906515826854364, 0.9982212487869773,
+)
+const _LB94_WEIGHTS = (
+    0.0045621412965472586, 0.01056605629638563, 0.01645071389115219, 0.022136467379502114, 0.027553672837858374, 0.0326364619834998,
+    0.03732310711728439, 0.041556708614450606, 0.04528587219651642, 0.04846532899896496, 0.05105648378903038, 0.05302788296142321,
+    0.05435559612914707, 0.0550235065082376, 0.0550235065082376, 0.05435559612914707, 0.05302788296142321, 0.05105648378903038,
+    0.04846532899896496, 0.04528587219651642, 0.041556708614450606, 0.03732310711728439, 0.0326364619834998, 0.027553672837858374,
+    0.022136467379502114, 0.01645071389115219, 0.01056605629638563, 0.0045621412965472586,
+)
+
 # I₀(x) for x ≥ 0: its power series in x²/4 below 4, whose terms are all positive, and √x·exp(−x)·I₀(x) as a Chebyshev series in
 # 8/x above.
 _math_besseli0(x::Real) = PureTaylor.besseli0(x)

@@ -1,2 +1,3 @@
 [define]
-line = "integral(v, 0, 1, -log(v) / (1 + 3 * beta * asinh_product((x_s * v)^2)))"
+a = "3 * beta"
+line = "lb94_integral(x_s^2, a, lb94_start(a))"

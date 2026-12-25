@@ -144,10 +144,12 @@ Li₂(x) = ∫₀ᵘ s/(eˢ − 1) ds with u = −ln(1 − x), cut after n = 14,
 start from closed forms that have the limits of the zero at both ends of the argument. In e the power e^(5/3) is
 written e·e^(2/3): formed as e²·e^(−1/3) it rounds to 0 for e below √floatmin, and the steps then leave the zero.
 `prhg07_2d_x` and `prhg07_prp10_2d_x` keep the bracket. `integral` is a
-trapezoidal rule after a doubly exponential substitution, with a fixed number of points per precision. From 0 to 1 its
-nodes and weights are constants in Float64 and the sum is written out, so that the loop over points vectorizes. For an integrand with
-poles near the interval the error grows: that of `fd_lb94_x` at β = 0.05 is below 1e-10 for x up to 78, 1e-8 at x = 1e3 and 3e-6 at 1e5.
-Hints may call `asinh_product(y)` = √y·asinh(√y), whose derivatives need the series of asinh(√y)/√y to one order less.
+trapezoidal rule after a doubly exponential substitution, with a fixed number of points per precision.
+
+**The integral of LB94.** `lb94_integral(y, a, g)` = ∫₀¹ −ln(v)/(1 + a·z·asinh z) dv, z = √y·v, with `g = lb94_start(a)`, is written out in
+Float64 (`src/special.jl`): 28 Gauss nodes for the weight −ln v up to √y = 2, and above it 28 nodes in ln z, from values alone, with the
+derivatives from the differential equations in √y. The poles of the integrand lie at a fixed distance from the real axis of ln z, so that the
+error stays below 6e-9 up to √y = 1e10 for β from 0.004 to 5; that of the trapezoidal rule reaches 3e-6 at √y = 1e5 for β = 0.05.
 
 **erf and erfc.** In Float64 and Float32 they are `_math_erf` and `_math_erfc`, without a loop and without a branch:
 erfc(x) = t·exp(−x² + g(2t − 1)) with t = 2/(2 + x) for x ≥ 0, where g is one Chebyshev series on the whole half

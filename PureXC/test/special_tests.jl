@@ -193,9 +193,30 @@ end
 
     # Integrals between finite and infinite bounds.
     @test P._math_integral(v -> v^2, 0.0, 3.0) ≈ 9
-    @test P._math_integral_unit(v -> v^2, Float64) ≈ 1 / 3 rtol = 4 * eps()
-    @test P._math_integral_unit(v -> -log(v) * v, Float64) ≈ P._math_integral(v -> -log(v) * v, 0.0, 1.0) ≈ P._math_integral_unit(v -> -log(v) * v, BigFloat) ≈ 1 / 4
     @test P._math_integral(v -> exp(-v), 0.0, Inf) ≈ 1
     @test P._math_integral(exp, -Inf, 0.0) ≈ 1
     @test P._math_integral(v -> exp(-v^2), -Inf, Inf) ≈ sqrt(π)
+end
+
+# `_math_lb94_integral` against the general rule in 512 bits, on both sides of its switch at y = 4, at the smallest and largest y, and at the
+# values of 3β for β from 0.004 to 5. The largest errors are those of the 28 nodes at y = 1e20 for the smallest β.
+@testitem "the integral of LB94 on both sides of its switch" tags = [:generated] begin
+    using PureTaylor: variable
+    using StrictModeTest: StrictModeTest, test_signatures
+    P = PureXC
+    at(y, a) = P._math_lb94_integral(variable(Val(1), Val(2), Val(1), y), a, P._math_lb94_start(a)).c
+    for (a, bound) in ((0.012, 1.0e-8), (0.15, 1.0e-10), (15.0, 1.0e-9)), y in (0.0, 1.0e-8, 0.3, prevfloat(4.0), 4.0, nextfloat(4.0), 1.0e4, 1.0e10, 1.0e20)
+        exact = setprecision(() -> at(big(y), big(a)), BigFloat, 512)
+        @test all(k -> abs(at(y, a)[k] - exact[k]) <= bound * abs(exact[k]), 1:3)
+        @test P._math_lb94_integral(y, a, P._math_lb94_start(a)) == at(y, a)[1]
+    end
+    # The nodes and weights are exact for polynomials up to degree 55.
+    for k in 0:55
+        @test sum(P._LB94_LOG_WEIGHTS .* P._LB94_LOG_NODES .^ k) ≈ 1 / (k + 1)^2 rtol = 1.0e-13
+        @test sum(P._LB94_WEIGHTS .* P._LB94_NODES .^ k) ≈ 1 / (k + 1) rtol = 1.0e-13
+    end
+    V(K) = typeof(variable(Val(1), Val(K), Val(1), 1.0))
+    sigs = Any[(P._math_lb94_integral, (T, Float64, Float64)) for T in (Float64, V(0), V(1), V(2))]
+    fs = test_signatures(push!(sigs, (P._math_lb94_start, (Float64,))); guarantees = (:typestable, :noboxing))
+    @test length(fs) == 10 && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
