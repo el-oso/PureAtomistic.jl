@@ -83,7 +83,8 @@ module EvaluateBench
             x = arrays(pop, eachindex(pop), Float64, spin)
             host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
             dev = map(Array, xc_evaluate!(device, map(a -> upload(backend, a), host), f, k, map(a -> upload(backend, a), x)...))
-            push!(rows, (; name, spin, entries = sum(length, host), differing = sum(count(!isequal(true), isequal.(d, h)) for (d, h) in zip(dev, host))))
+            differing = [(; field = n, device = d, cpu = h, input = string(pop[i[2]])) for n in keys(host) for (i, d, h) in zip(CartesianIndices(host[n]), dev[n], host[n]) if !isequal(d, h)]
+            push!(rows, (; name, spin, entries = sum(length, host), differing = length(differing), first_ones = first(differing, 20)))
             println(last(rows))
         end
         return rows

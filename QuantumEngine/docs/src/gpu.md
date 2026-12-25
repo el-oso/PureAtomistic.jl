@@ -75,8 +75,8 @@ The parts of one run with PBE in 6-31G, a fitted J for both molecules, the grid 
 | J | 0.40 ms | 0.33 ms | 15 ms | 2.7 ms |
 | diagonalization | 0.3 ms | 0.3 ms | 3.9 ms | 4.0 ms |
 
-- **The setup stays on the CPU.** It is half of the run of tetraglycine on the device, and 2.7 s of it are the three-center integrals of the fit with its metric.
-  More CPU workers shorten this part, a faster card does not.
+- **The setup stays on the CPU.** It is half of the run of tetraglycine on the device, and nearly all of it is the fit of J: the metric
+  with its eigenvectors, by one worker, and the three-center integrals, by half of the workers (`bench/setup_parts.jl`, record `setup_parts_2026-12-25.json`). A faster card does not shorten it.
 - **The functional is a small part**: PBE with its potential takes 2.3 ms at the 260,398 points of benzene and 5.8 ms at the 662,260 of tetraglycine on four CPU threads. It
   therefore stays on the CPU.
 - **The card is slow in Float64**, in which all of this runs: it reaches 4.0e11 multiply-adds per second there and 1.23e13 in Float32.
