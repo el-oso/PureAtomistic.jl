@@ -18,6 +18,8 @@ module EvaluateBench
 
     # The functionals, by default all of them: a list separated by commas in PUREXC_BENCH_NAMES.
     const NAMES = split(get(ENV, "PUREXC_BENCH_NAMES", "pbe_x,pbe_c,scan_x,tpss_x"), ',')
+    # The number type of `time`; a device without Float64 is measured in Float32.
+    const PRECISION = get(ENV, "PUREXC_BENCH_PRECISION", "Float64")
     # The numbers of points of `time`.
     const SIZES = parse.(Int, split(get(ENV, "PUREXC_BENCH_SIZES", "100000,1000000"), ','))
     # The orders that `time` measures.
@@ -125,7 +127,7 @@ module EvaluateBench
     end
 
     function time_cells(backend, population, draw, functional; seconds = 0.3)
-        T = KernelAbstractions.supports_float64(backend) ? Float64 : Float32
+        T = PRECISION == "Float32" || !KernelAbstractions.supports_float64(backend) ? Float32 : Float64
         device = xc_device(backend)
         rows = Any[]
         for name in NAMES, spin in SPINS, K in ORDERS
