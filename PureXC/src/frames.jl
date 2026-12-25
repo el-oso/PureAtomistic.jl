@@ -1031,7 +1031,7 @@ end
         if ρ isa Vector && length(out) > _DIRECT_OUTPUTS && length(ρ) >= _BUFFER_FROM && _same_page_offset(po)
             test = _buffered_points!(po, px, x, R, f, fe, k, size(ρ, 1), limits, Val(length(out)))
         else
-            @simd ivdep for j in Base.OneTo(size(ρ, ndims(ρ)))
+            @interleave _interleave_count(fe, k, ρ) @simd ivdep for j in Base.OneTo(size(ρ, ndims(ρ)))
                 xj = _dense_inputs(px, x, j)
                 _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...)), j)
                 test = max(test, _merged_test(_inputs_excess(f, k, xj...), _inputs_key(f, k, xj...), limits))
@@ -1060,7 +1060,7 @@ end
         pb = ntuple(c -> p + (c - 1) * _BUFFERED_POINTS * sizeof(R), Val(L))
         for a in 0:_BUFFERED_POINTS:(n - 1)
             l = min(_BUFFERED_POINTS, n - a)
-            @simd ivdep for i in Base.OneTo(l)
+            @interleave _interleave_count(fe, k, x[1]) @simd ivdep for i in Base.OneTo(l)
                 xj = _dense_inputs(px, x, a + i)
                 _store_all_dense!(fe, pb, _outputs_in(R, _xc_derivatives_unchecked(fe, k, xj...)), i)
                 test = max(test, _merged_test(_inputs_excess(f, k, xj...), _inputs_key(f, k, xj...), limits))
