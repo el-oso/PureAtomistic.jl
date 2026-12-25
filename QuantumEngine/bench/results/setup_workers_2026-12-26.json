@@ -1,0 +1,227 @@
+{
+  "cpu": "AMD Ryzen 5 7640U, one thread per core of 6",
+  "julia": "1.13.5",
+  "statistic": "setup in seconds, benzene the median of 3 calls, tetraglycine one call; PBE with a fitted J and K, 6-31G, grid of level 1, one BLAS thread outside the setup",
+  "workers divided between the pools, metric on one BLAS thread": [
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 748871680,
+      "pbe energy": -231.89170942397445,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.914844531436,
+      "pbe0 iterations": 13,
+      "setup": 0.489802748,
+      "workers": 1
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 829145088,
+      "pbe energy": -231.89170942397342,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453143514,
+      "pbe0 iterations": 13,
+      "setup": 0.461763545,
+      "workers": 2
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 847888384,
+      "pbe energy": -231.89170942397314,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453143633,
+      "pbe0 iterations": 13,
+      "setup": 0.276659091,
+      "workers": 4
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 882888704,
+      "pbe energy": -231.8917094239744,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453143497,
+      "pbe0 iterations": 13,
+      "setup": 0.226676233,
+      "workers": 6
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1170616320,
+      "setup": 6.413445818,
+      "workers": 1
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1357590528,
+      "setup": 6.159326023,
+      "workers": 2
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1357590528,
+      "setup": 3.982652258,
+      "workers": 4
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1362546688,
+      "setup": 3.156743002,
+      "workers": 6
+    }
+  ],
+  "all workers for the integrals": [
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 733589504,
+      "pbe energy": -231.89170942397445,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.914844531436,
+      "pbe0 iterations": 13,
+      "setup": 0.498593665,
+      "workers": 1
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 822808576,
+      "pbe energy": -231.89170942397342,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453143514,
+      "pbe0 iterations": 13,
+      "setup": 0.298253163,
+      "workers": 2
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 865800192,
+      "pbe energy": -231.89170942397314,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453143633,
+      "pbe0 iterations": 13,
+      "setup": 0.198750112,
+      "workers": 4
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 895303680,
+      "pbe energy": -231.8917094239744,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453143497,
+      "pbe0 iterations": 13,
+      "setup": 0.167990314,
+      "workers": 6
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1145851904,
+      "setup": 6.489886811,
+      "workers": 1
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1325760512,
+      "setup": 4.10799628,
+      "workers": 2
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1325760512,
+      "setup": 2.868921963,
+      "workers": 4
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1342443520,
+      "setup": 2.483868996,
+      "workers": 6
+    }
+  ],
+  "all workers for the integrals and in BLAS": [
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 750567424,
+      "pbe energy": -231.89170942397445,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.914844531436,
+      "pbe0 iterations": 13,
+      "setup": 0.499490747,
+      "workers": 1
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 842059776,
+      "pbe energy": -231.89170942397502,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453144412,
+      "pbe0 iterations": 13,
+      "setup": 0.279192733,
+      "workers": 2
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 877056000,
+      "pbe energy": -231.89170942397217,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453144218,
+      "pbe0 iterations": 13,
+      "setup": 0.19942447,
+      "workers": 4
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "benzene",
+      "maxrss after the setup": 899026944,
+      "pbe energy": -231.89170942397303,
+      "pbe iterations": 16,
+      "pbe0 energy": -231.91484453143434,
+      "pbe0 iterations": 13,
+      "setup": 0.177711348,
+      "workers": 6
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1162924032,
+      "setup": 6.387398779,
+      "workers": 1
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1356402688,
+      "setup": 3.5907211,
+      "workers": 2
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1384239104,
+      "setup": 2.190087497,
+      "workers": 4
+    },
+    {
+      "BLAS threads after": 1,
+      "case": "tetraglycine",
+      "maxrss after the setup": 1404813312,
+      "setup": 1.856953014,
+      "workers": 6
+    }
+  ]
+}
