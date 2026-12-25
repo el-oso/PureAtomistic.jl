@@ -516,9 +516,21 @@ end
 @inline _terms_in(xc::XC, ::Type{R}, ::Type{R}) where {R} = xc.terms
 @inline _terms_in(xc::XC, ::Type{R}, ::Type{S}) where {R, S} = map(t -> (t[1], _functional_in(t[2], R, S)), xc.terms)
 
+# Where `_terms_called` holds, a polarized meta-GGA sum at order 2 or above that is rounded to Float32, the sum must read the outputs of its
+# terms from memory, so each term is a call that is not inlined. The SLP vectorizer of LLVM 20 (Julia 1.13) drops lanes in long groups of
+# inlined sums (julia#65927): tpss(Float32) at order 2 lost its correlation in two outputs with AVX2 but without AVX-512. The item "tpss equals
+# the sum of its terms" guards this with a Haswell target, which CI sets. A lowest supported Julia whose LLVM has the correction makes the
+# calls unnecessary. The other sums stay inlined: calls take up to 1.2 times longer there, and their outputs are right on such a target.
+@noinline _evaluate_unrounded_call(f, k::Val, x::Vararg{Any, N}) where {N} = _evaluate_unrounded(f, k, x...)
+@inline _terms_called(::Val, x::Vararg{Any, N}) where {N} = _TERMS_CALLED_NO
+@inline _terms_called(::Val{K}, ::NTuple{2, Real}, ::NTuple{3, Real}, ::NTuple{2, Real}) where {K} = K >= 2
 function xc_derivatives(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     _check_inputs(xc, k, x...)
-    return _xc_derivatives_unchecked(xc, k, x...)
+    _has_taylor(xc) && _throw_taylor_parameter()
+    R = _result_type(xc, x...)
+    S = _evaluation_type(xc, R, k)
+    (_terms_called(k, x...) && R !== S) || return _xc_derivatives_unchecked(xc, k, x...)
+    return _outputs_in(R, _term_sum(_evaluate_unrounded_call, _terms_in(xc, R, S), k, x...))
 end
 
 # An XC with a `Taylor` term (directly or inside an XC term), weight, `exx` or `pt2` fraction
@@ -573,6 +585,7 @@ const _EMPTY_ANY = false
 const _EMPTY_ALL = true
 const _XC_KIND = :exchange_correlation
 const _XC_FLOAT32_ORDER = 0
+const _TERMS_CALLED_NO = false
 const _XC_FLOAT32_ORDER_ONE = 1
 const _ROUND_ROBIN_NO = false
 const _ROUND_ROBIN_YES = true

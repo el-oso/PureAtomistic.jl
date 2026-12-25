@@ -100,3 +100,18 @@ end
         @test ok
     end
 end
+
+# The call of a term that the point call of a sum makes, with the types of tpss(Float32) at order 2.
+@testitem "the terms of a sum are called without allocation" tags = [:checks] begin
+    using StrictModeTest
+    f, ρ, σ, τ = tpss(Float32), (0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.1f0, 0.05f0)
+    terms = PureXC._terms_in(f, Float32, Float64)
+    x = (typeof(ρ), typeof(σ), typeof(τ))
+    sigs = Any[(PureXC._evaluate_unrounded_call, (typeof(t[2]), Val{2}, x...)) for t in terms]
+    push!(sigs, (PureXC._terms_called, (Val{2}, x...)), (xc_derivatives, (typeof(f), Val{2}, x...)))
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
+    xc_derivatives(f, Val(2), ρ, σ, τ)
+    @test PureXC._terms_called(Val(2), ρ, σ, τ) && !PureXC._terms_called(Val(1), ρ, σ, τ) && !PureXC._terms_called(Val(2), ρ, σ)
+    @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ, τ)) isa NamedTuple
+end
