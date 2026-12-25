@@ -28,6 +28,11 @@
         code_llvm(stdout, loop, typeof.((out, f, k, x...)); optimize = true, debuginfo = :none)
         println("END OF LOOP")
     end
+    # The loop of xc_potential!, for each formula of a potential.
+    for (name, m) in ((:tih_xc, 1), (:lb_x, 2), (:bj06_x, 4), (:prhg07_prp10_2d_x, 4)), x in ((ρ, σ, ρ, σ), (ρp, σp, τp, τp))
+        code_llvm(stdout, PureXC._potential_points!, typeof.((ρp, math_functional(Val(name)), x[1:m]...)); optimize = true, debuginfo = :none)
+        println("END OF LOOP")
+    end
     """
     out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
     irs = split(out, "END OF LOOP")[1:12]
@@ -46,6 +51,11 @@
         @test i == length(irs) ? all(c -> occursin(r"@j__any_raised_\d+$", c), calls) : isempty(calls)
     end
     @test !occursin("llvm.memset", irs[9])
+    for ir in split(out, "END OF LOOP")[13:20]
+        @test occursin("vector.body", ir)
+        @test occursin(r"<\d+ x double>", ir)
+        @test !occursin(r"call [^@\n]*@j_", ir)
+    end
 end
 
 @testitem "dense loop: interleave hint leaves results bit-identical" setup = [ArrayFixtures] begin

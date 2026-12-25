@@ -141,6 +141,8 @@ end
     h = ifelse(v < 2, s * _math_chebyshev_sum(s / (1 + s) * (2 + sqrt(2.0)) - 1, _LAMBERTW1P), 1 + w)
     return compose(d, _lambertw1p_coefficients(h, Val(K)), 1.0)
 end
+# The value alone, without a call or a loop: a loop over points is then vectorized.
+@inline _math_lambertw1p(d::Float64) = value(_math_lambertw1p(variable(Val(1), Val(0), Val(1), d)))
 # (h, h′, h″/2, …) at the value h: order k + 1 from the series of h′ to order k.
 @inline _lambertw1p_coefficients(h::Float64, ::Val{0}) = (h,)
 @inline function _lambertw1p_coefficients(h::Float64, ::Val{K}) where {K}
@@ -239,6 +241,7 @@ const _LB94_WEIGHTS = (
 # I₀(x) for x ≥ 0: its power series in x²/4 below 4, whose terms are all positive, and √x·exp(−x)·I₀(x) as a Chebyshev series in
 # 8/x above.
 _math_besseli0(x::Real) = PureTaylor.besseli0(x)
+@inline _math_besseli0(x::Float64) = value(_math_besseli0(variable(Val(1), Val(0), Val(1), x)))
 const _BESSELI0_SMALL = ntuple(k -> Float64(1 / big(factorial(k - 1))^2), 19)
 const _BESSELI0_LARGE = setprecision(() -> _chebyshev_table(Float64, τ -> (x = 8 / (1 - τ); sqrt(x) * exp(-x) * PureTaylor.besseli0(x)), Val(32)), BigFloat, 256)
 @inline function _math_besseli0(a::Taylor{N, K, M, Float64}) where {N, K, M}

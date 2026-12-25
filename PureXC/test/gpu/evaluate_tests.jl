@@ -104,7 +104,7 @@ end
     sums = [(S, typeof(g)) for S in (Float32, Float64) for g in (pbe_c(S), pbe(S))]
     sigs = Any[(ext._check_precision, (Bool, Type{S}, F, Val{2})) for (S, F) in sums]
     append!(sigs, [(ext._needs_float64, (Type{S}, F, Val{2})) for (S, F) in sums])
-    append!(sigs, [(ext._check_potential_arrays, (typeof(v), Int)), (ext._potential_ok, (Float64,)), (ext._potential_ok, (NTuple{2, T}, NTuple{3, T}, NTuple{2, T}, NTuple{2, T}))])
+    append!(sigs, [(PureXC._check_potential_arrays, (typeof(v), Int)), (ext._potential_ok, (Float64,)), (ext._potential_ok, (NTuple{2, T}, NTuple{3, T}, NTuple{2, T}, NTuple{2, T}))])
     @test proved(sigs, (:typestable, :noboxing))
     # Of a sum, one term in Float64 is enough.
     @test ext._needs_float64(Float32, pbe(Float32), Val(2)) && ext._needs_float64(Float64, pbe_x(Float64), Val(0))

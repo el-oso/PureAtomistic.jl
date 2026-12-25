@@ -381,3 +381,75 @@ end
         @test bad == 0
     end
 end
+
+# `xc_potential!` gives the potentials of `xc_potential`: by the vectorized loop over `Array`s, which takes a potential's inputs
+# as series of order 0 or plain numbers, and by the loop over any other array.
+@testitem "potentials over arrays: values, wrapped arrays and errors" begin
+    using OffsetArrays
+    names = [r.name for r in MATH_FUNCTIONALS if r.inputs === :potential]
+    @test length(names) == 7
+    needed(name) = PureXC._potential_arrays(math_functional(Val(name)))
+    column(v, j) = v isa AbstractMatrix ? Tuple(v[:, j]) : v[j]
+    output(v, j) = size(v, 1) == 1 ? v[1, j] : column(v, j)
+    n = 67
+    scale(j) = exp10(-4 + 8 * (j - 1) / (n - 1))
+    # n points along a line of density, at reduced gradients and kinetic energies that vary from point to point; the last but one
+    # lies below the density threshold.
+    vectors(T) = (
+        ρ = T[j == n - 1 ? 1.0e-30 : scale(j) for j in 1:n];
+        c = cbrt.(Float64.(ρ));
+        (ρ, T[0.3 * mod1(j, 7) * c[j]^8 for j in 1:n], T[(mod1(j, 5) - 3) * c[j]^5 for j in 1:n], T[(1 + mod1(j, 7)) * c[j]^5 for j in 1:n])
+    )
+    function matrices(T)
+        ρ, σ, l, τ = vectors(T)
+        return T[0.6; 0.4] .* ρ', T[0.36; 0.2; 0.16] .* σ', T[0.5; 0.5] .* l', T[0.7; 0.3] .* τ'
+    end
+    for name in names, T in (Float64, Float32), all_inputs in (vectors(T), matrices(T))
+        f = math_functional(Val(name), T)
+        x = all_inputs[1:needed(name)]
+        rows = ndims(x[1])
+        v = fill!(zeros(T, rows, n), NaN)
+        @test xc_potential!(v, f, x...) === v
+        want = [xc_potential(f, map(a -> column(a, j), x)...) for j in 1:n]
+        top = maximum(p -> maximum(abs, p), want)
+        @test all(j -> all(isapprox.(output(v, j), want[j]; rtol = 32 * eps(T), atol = 32 * eps(T) * top * scale(1))), 1:n)
+        # Any other array: the same numbers as at the single points, on the axes of the inputs.
+        w = map(a -> OffsetArray(copy(a), ntuple(_ -> 3, ndims(a))), x)
+        o = OffsetArray(zeros(T, rows, n), 0, 3)
+        @test axes(xc_potential!(o, f, w...), 2) == axes(w[1], rows)
+        @test all(j -> output(parent(o), j) === want[j], 1:n)
+        @test xc_potential!(view(zeros(T, rows, n), :, :), f, map(a -> view(a, axes(a)...), x)...) == parent(o)
+    end
+
+    g, m = math_functional(Val(:lb_x)), math_functional(Val(:bj06_x))
+    ρ, σ, l, τ = vectors(Float64)
+    P, S, L, U = matrices(Float64)
+    v = zeros(1, n)
+    with(a, i, x) = (b = copy(a); b[i] = x; b)
+    @test_throws "ρ = NaN" xc_potential!(v, g, with(ρ, n, NaN), σ)
+    @test_throws "is negative" xc_potential!(v, g, ρ, with(σ, 3, -0.1))
+    @test_throws "σαβ" xc_potential!(similar(P), g, P, with(S, 2, 1.0e30))
+    @test_throws "lapl" xc_potential!(v, m, ρ, σ, with(l, 5, Inf), τ)
+    @test_throws "τ" xc_potential!(v, m, ρ, σ, l, with(τ, 5, -1.0))
+    @test_throws "takes the first 2 of" xc_potential!(v, g, ρ)
+    @test_throws "takes the first 4 of" xc_potential!(v, m, ρ, σ)
+    @test_throws DimensionMismatch xc_potential!(zeros(1, n - 1), g, ρ, σ)
+    @test_throws DimensionMismatch xc_potential!(zeros(2, n), g, ρ, σ)
+    @test_throws DimensionMismatch xc_potential!(v, g, ρ, σ[2:end])
+    @test_throws "shares memory" xc_potential!(P, g, P, S)
+    # A negative zero is a valid input.
+    @test xc_potential!(zeros(1, 1), g, [0.3], [-0.0]) == [xc_potential(g, 0.3, 0.0);;]
+end
+
+@testitem "potentials over arrays: StrictMode signatures" tags = [:checks] begin
+    using StrictModeTest
+    bang = Tuple[]
+    for (name, m) in ((:tih_xc, 1), (:lb_x, 2), (:bj06_x, 4), (:prhg07_prp10_2d_x, 4)), T in (Float64, Float32), N in (1, 2)
+        A = Array{T, N}
+        push!(bang, (xc_potential!, (Matrix{T}, typeof(math_functional(Val(name), T)), ntuple(_ -> A, m)...)))
+    end
+    fs = test_signatures(bang; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+    fs = test_signatures(bang; guarantees = (:noalloc,))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end

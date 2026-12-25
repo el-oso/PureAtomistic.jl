@@ -1167,24 +1167,89 @@ function xc_potential(f::MathPotential, ρ::Union{Real, NTuple{2, Real}}, σ = n
     needs[1] && _check_potential_sigma(σ)
     needs[2] && foreach(x -> _check_finite(x, :lapl), l)
     needs[3] && foreach(x -> _check_nonnegative(x, :τ), τ)
-    R = promote_type(_number_type(f), _input_type(ρ), _type_of_input(needs[1] ? σ : nothing), _type_of_input(needs[2] ? l : nothing), _type_of_input(needs[3] ? τ : nothing))
-    # Evaluated in the number type of the parameters where that is the wider one (`_parameter_type`).
-    E = R === Float32 ? _potential_type(f) : R
-    v = _math_potential_at(f, _input_in(E, ρ), needs[1] ? _input_in(E, σ) : nothing, needs[2] ? _input_in(E, l) : nothing, needs[3] ? _input_in(E, τ) : nothing)
-    return _input_in(R, v)
+    x = _potential_used(needs, (ρ, σ, l, τ))
+    return _potential_value(f, promote_type(_number_type(f), map(_input_type, x)...), x...)
 end
+
+"""
+    xc_potential!(v, f::MathPotential, ρ[, σ[, lapl, τ]]) -> v
+
+[`xc_potential`](@ref) at every point of arrays, into `v`, with the axes of `vrho` in [`xc_evaluate!`](@ref): `v` is a matrix with a
+column for each point, of one row, or of two (α, β) for a polarized `ρ`. The inputs are exactly those that the potential takes, laid
+out as those of `xc_evaluate!`. For `Array`s of IEEE floats nothing is allocated and the points are evaluated in vector registers.
+
+Axes that do not match throw a `DimensionMismatch`; an invalid input, another number of inputs and an output that shares memory with
+an input throw an `ArgumentError`, and `v` is then unspecified.
+"""
+function xc_potential!(v::AbstractMatrix, f::MathPotential, ρ::AbstractArray, x::Vararg{AbstractArray, M}) where {M}
+    _check_potential_arrays(f, M + 1)
+    _check_axes(ρ, x...)
+    _check_field(:v, v, ρ isa AbstractVector ? eltype(v) : NTuple{2, eltype(v)}, ρ, _points(ρ))
+    _check_views_in_bounds(v, ρ, x...)
+    _check_no_overlap((v,), (ρ, x...))
+    _potential_points!(v, f, ρ, x...) || _potential_points_checked!(v, f, ρ, x...)
+    return v
+end
+# The number of arrays of (ρ, σ, lapl, τ) that a potential takes.
+_potential_arrays(f::MathPotential) = (needs = _math_potential_inputs(f); needs[2] | needs[3] ? 4 : needs[1] ? 2 : 1)
+_check_potential_arrays(f::MathPotential, n::Int) =
+    n == _potential_arrays(f) || _throw_input(lazy"xc: xc_potential!: the potential takes the first $(_potential_arrays(f)) of ρ, σ, lapl, τ; got $n arrays")
+# One point after the other, by the call that throws at an invalid point.
+@noinline function _potential_points_checked!(v::AbstractMatrix, f, x::Vararg{AbstractArray, N}) where {N}
+    for j in _points(x[1])
+        _store!(v, xc_potential(f, _inputs(x..., j)...), j)
+    end
+    return nothing
+end
+# The vectorized loop, through raw pointers as `_point_loop_dense!`. Returns whether every point is valid; where one is not, or
+# holds a negative zero, the caller goes over the points again.
+@inline _potential_points!(v::AbstractMatrix, f, x::Vararg{AbstractArray, N}) where {N} = false
+@noinline function _potential_points!(v::Matrix{<:Base.IEEEFloat}, f, x::Vararg{Array{<:Base.IEEEFloat}, N}) where {N}
+    R = promote_type(_number_type(f), map(eltype, x)...)
+    D = promote_type(map(eltype, x)...)
+    limit = _ubits(floatmax(D))
+    test = zero(limit)
+    GC.@preserve v x begin
+        p, px = pointer(v), map(pointer, x)
+        @interleave _interleave_count(f, Val(0), x[1]) @simd ivdep for j in Base.OneTo(size(x[1], ndims(x[1])))
+            xj = _dense_inputs(px, x, j)
+            _store_dense!(p, _potential_value(f, R, xj...), j)
+            test = max(test, _potential_key(D, xj...))
+        end
+    end
+    return test <= limit
+end
+# The inputs of a point as unsigned integers, the largest of them: at most that of floatmax(D) where all are valid, larger for a
+# negative number, an infinity and a NaN.
+@inline _potential_key(::Type{D}, ρ) where {D} = _largest_bits(_input_in(D, ρ))
+@inline _potential_key(::Type{D}, ρ, σ) where {D} = max(_potential_key(D, ρ), _sigma_bits(_input_in(D, σ)))
+@inline _potential_key(::Type{D}, ρ, σ, l, τ) where {D} = max(_potential_key(D, ρ, σ), _largest_bits(map(abs, _input_in(D, l))), _largest_bits(_input_in(D, τ)))
+@inline _largest_bits(x::Real) = _ubits(x)
+@inline _largest_bits(x::NTuple{2, Real}) = max(_ubits(x[1]), _ubits(x[2]))
+@inline _sigma_bits(σ::Real) = _ubits(σ)
+@inline function _sigma_bits(σ::NTuple{3, Real})
+    b = max(_ubits(σ[1]), _ubits(abs(σ[2])), _ubits(σ[3]))
+    return ifelse(_sigma_ab_sure(σ...), b, typemax(b))
+end
+
+# The value at one point in R, evaluated in the number type of the parameters where that is the wider one (`_parameter_type`).
+@inline function _potential_value(f, ::Type{R}, x::Vararg{Any, N}) where {R, N}
+    E = R === Float32 ? _potential_type(f) : R
+    return _input_in(R, _math_potential_at(f, map(y -> _input_in(E, y), x)..., ntuple(_ -> nothing, Val(4 - N))...))
+end
+# The inputs the formula takes, of those given.
+@inline _potential_used(needs::NTuple{3, Bool}, x::Tuple) = needs[2] | needs[3] ? x : needs[1] ? (x[1], x[2]) : (x[1],)
 @inline _number_type(::MathPotential{name, T}) where {name, T} = T
 @inline _potential_type(::MathPotential{name, T, P}) where {name, T, P} = P
-@inline _type_of_input(::Nothing) = Union{}
-@inline _type_of_input(x) = _input_type(x)
 @inline _input_in(::Type{R}, x::Real) where {R} = convert(R, x)
 @inline _input_in(::Type{R}, x::Tuple) where {R} = map(v -> convert(R, v), x)
 # Whether the potential takes σ, the Laplacian and τ: one method per math file.
 function _math_potential_inputs end
 function _check_potential_inputs(needs::NTuple{3, Bool}, σ, l, τ)
-    (needs[1] & isnothing(σ)) | (needs[2] & isnothing(l)) | (needs[3] & isnothing(τ)) && _throw_input("xc: xc_potential: the potential takes more inputs (ρ, σ, lapl, τ)")
+    (needs[1] & isnothing(σ)) | (needs[2] & isnothing(l)) | (needs[3] & isnothing(τ)) && _throw_potential_inputs()
     return nothing
 end
+@noinline _throw_potential_inputs() = _throw_input("xc: xc_potential: the potential takes more inputs (ρ, σ, lapl, τ)")
 _check_potential_sigma(σ::Real) = _check_nonnegative(σ, :σ)
 function _check_potential_sigma(σ::NTuple{3, Real})
     _check_nonnegative(σ[1], :σαα)

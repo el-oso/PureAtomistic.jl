@@ -12,9 +12,7 @@ function xc_device end
 """
     xc_potential!(device, v, f::MathPotential, ρ[, σ[, lapl, τ]])
 
-[`xc_potential`](@ref) at every point of the arrays in the memory of `device` ([`xc_device`](@ref)), with the axes
-of `xc_evaluate!`: `v` is a matrix with one row, or two for a polarized ρ. The inputs are exactly those that the potential takes.
-Returns `v` when the device has finished; an invalid input throws the error of `xc_potential` for the first such point, and
-the contents of `v` are then unspecified.
+The same for arrays in the memory of `device` ([`xc_device`](@ref)), with the same axes. Returns `v` when the device has finished;
+an invalid input throws the error of `xc_potential` for the first such point, and the contents of `v` are then unspecified.
 """
 function xc_potential! end

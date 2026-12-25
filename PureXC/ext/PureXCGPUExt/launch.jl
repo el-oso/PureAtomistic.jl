@@ -10,10 +10,10 @@ module Launch
 
 using KernelAbstractions: Backend, CPU, @index, @kernel, allocate, supports_float64, synchronize
 using PureXC: PureXC, AbstractFunctional, MathMix, MathPotential, _all_inputs_ok, _check_axes, _check_field, _check_no_overlap, _check_out,
-    _check_views_in_bounds, _fields, _inputs, _loop_functional, _math_semilocal, _number_type, _point_type, _points, _potential_type, _throw_input, _throw_invalid,
+    _check_potential_arrays, _check_views_in_bounds, _fields, _inputs, _loop_functional, _math_semilocal, _number_type, _point_type, _points, _potential_type, _throw_input, _throw_invalid,
     math_functional, xc_evaluate!, xc_potential
 using StrictMode: @strict_function, @strict_policy
-using ..PureXCGPUExt: _Float64Inside, _check_potential_arrays, _check_precision, _evaluate_item!, _potential_item!
+using ..PureXCGPUExt: _Float64Inside, _check_precision, _evaluate_item!, _potential_item!
 
 # A backend with the status word of its calls, zero between two calls, and the host's copy of it.
 struct XCDevice{B <: Backend, S <: AbstractVector{UInt32}}

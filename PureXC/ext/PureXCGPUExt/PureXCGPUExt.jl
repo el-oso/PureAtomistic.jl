@@ -1,7 +1,7 @@
 module PureXCGPUExt
 
 using PureXC: PureXC, MPW91Exchange, TPSSCorrelation, MathGGA, MathLDA, MathLaplacian, MathPotential, XC, _evaluation_type, _input_in, _inputs, _inputs_ok, _laplacian_ok,
-    _math_potential_at, _math_potential_inputs, _nonnegative_ok, _outputs_in, _sigma_ab_bounded, _store!, _store_all!, _throw_input,
+    _math_potential_at, _nonnegative_ok, _outputs_in, _sigma_ab_bounded, _store!, _store_all!, _throw_input,
     _xc_derivatives_unchecked, math_functional, pbe_c, pbe_x, tpss_x
 using StrictMode: @strict_function, @strict_policy
 
@@ -69,11 +69,6 @@ end
 @inline _potential_ok(ρ, σ) = _potential_ok(ρ) & _nonnegative_ok(σ)
 @inline _potential_ok(ρ, σ::Tuple) = _potential_ok(ρ) & _nonnegative_ok(σ[1]) & isfinite(σ[2]) & _nonnegative_ok(σ[3]) && _sigma_ab_bounded(σ)
 @inline _potential_ok(ρ, σ, l, τ) = _potential_ok(ρ, σ) & _laplacian_ok(l) & _potential_ok(τ)
-
-# The number of arrays of (ρ, σ, lapl, τ) that a potential takes.
-_potential_arrays(f::MathPotential) = (needs = _math_potential_inputs(f); needs[2] | needs[3] ? 4 : needs[1] ? 2 : 1)
-_check_potential_arrays(f::MathPotential, n::Int) =
-    n == _potential_arrays(f) || _throw_input(lazy"xc: xc_potential!: the potential takes the first $(_potential_arrays(f)) of ρ, σ, lapl, τ; got $n arrays")
 
 include("launch.jl")
 

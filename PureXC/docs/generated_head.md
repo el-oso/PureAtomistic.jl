@@ -31,5 +31,5 @@ other parameters; 14 (`b88_x`, `lda_c_pw`, `lda_c_pz`, `lyp_c`, `m06l_c`, `m06l_
 energy have not been measured.
 
 The `inputs` are those of [`MATH_FUNCTIONALS`](@ref): `:laplacian` and `:laplacian_tau` functionals also take the Laplacian
-of the density, and a `:potential` has no energy and is evaluated by [`xc_potential`](@ref). A hybrid gives its semilocal part; its
-exact exchange is in [`exact_exchange_terms`](@ref).
+of the density, and a `:potential` has no energy and is evaluated by [`xc_potential`](@ref), over arrays by
+[`xc_potential!`](@ref). A hybrid gives its semilocal part; its exact exchange is in [`exact_exchange_terms`](@ref).
