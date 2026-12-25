@@ -28,7 +28,10 @@ the measurement on Apple silicon is still open. [Accuracy and speed](accuracy.md
 `PureXC/bench/results/generated_speed_linux.json` lists the 409. Of the others, 239 run the same compiled code as a measured one with
 other parameters; 14 (`b88_x`, `lda_c_pw`, `lda_c_pz`, `lyp_c`, `m06l_c`, `m06l_x`, `p86_c`, `pbe_c`, `pbe_x`, `scan_c`, `scan_x`,
 `slater_x`, `tpss_c`, `tpss_x`) are also written by hand, and only that version has been measured; and the 7 potentials without an
-energy have not been measured.
+energy, evaluated by [`xc_potential!`](@ref), have been measured on another x86 computer and on Apple silicon (M6) against the same
+versions of Libxc and rustxc: the lowest speed-ups are 5.3 against Libxc and 4.3 against rustxc on x86, 1.8 and 1.9 on
+Apple silicon. `prhg07_prp10_2d_x` is judged against rustxc only. Libxc returns other values for it, at each of 2000 points tried and at
+some by a factor of more than 40, and reports that its iteration for Lambert's W reaches its limit. rustxc differs from Libxc in the same way as PureXC, whose values are checked against 256 bits. Why Libxc differs is not known.
 
 The `inputs` are those of [`MATH_FUNCTIONALS`](@ref): `:laplacian` and `:laplacian_tau` functionals also take the Laplacian
 of the density, and a `:potential` has no energy and is evaluated by [`xc_potential`](@ref), over arrays by
