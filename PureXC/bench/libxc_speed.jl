@@ -360,6 +360,47 @@ function libxc_outputs(spin, fam, k, npoints; lapl = false)
     return (; o...)
 end
 
+# The number of the CPU the calling thread runs on.
+function current_cpu()
+    Sys.islinux() && return Int(@ccall sched_getcpu()::Cint)
+    n = Ref{Csize_t}(0)
+    iszero(@ccall pthread_cpu_number_np(n::Ref{Csize_t})::Cint) || error("pthread_cpu_number_np failed")
+    return Int(n[])
+end
+
+# The numbers of a CPU list of the kernel, such as "2,10" or "0-1".
+cpu_list(s) = reduce(vcat, [(r = parse.(Int, split(p, '-')); first(r):last(r)) for p in split(strip(s), ',')]; init = Int[])
+
+# The busy and all ticks of `cpu` in the text of /proc/stat (user, nice, system, idle, iowait, irq, softirq, steal).
+function cpu_ticks(stat, cpu)
+    t = parse.(Int, split(match(Regex("^cpu$cpu (.*)\$", "m"), stat)[1])[1:8])
+    return sum(t) - t[4] - t[5], sum(t)
+end
+
+# The CPU, and the ticks of the other hardware threads of its core (Linux), at the start of a cell. A program on such a thread
+# slows the cell, and the calibration loop, which waits for one result after the other, does not show it.
+function cpu_state()
+    cpu = current_cpu()
+    Sys.islinux() || return (; cpu, siblings = Int[], ticks = Tuple{Int, Int}[])
+    siblings = filter(!=(cpu), cpu_list(read("/sys/devices/system/cpu/cpu$cpu/topology/thread_siblings_list", String)))
+    stat = read("/proc/stat", String)
+    return (; cpu, siblings, ticks = [cpu_ticks(stat, s) for s in siblings])
+end
+
+# The line `CPU <cell> <CPU before> <CPU after> <busy share of the siblings of the first>`; the share is empty without siblings.
+function print_cpu(key, before)
+    after = current_cpu()
+    share = ""
+    if !isempty(before.siblings)
+        stat = read("/proc/stat", String)
+        now = [cpu_ticks(stat, s) for s in before.siblings]
+        all_ticks = sum(last, now) - sum(last, before.ticks)
+        share = iszero(all_ticks) ? "" : string(round((sum(first, now) - sum(first, before.ticks)) / all_ticks; digits = 3))
+    end
+    println("CPU\t", key, "\t", before.cpu, "\t", after, "\t", share)
+    return
+end
+
 # (median time, calibration before, calibration after, the time of every Chairmarks sample) of `run`, after one untimed
 # call. With the outputs `o` given, their memory is touched first, and a first call of more than LONG_CALL seconds is
 # itself the sample: there is no code of the reference to compile, and a second call would only double the time.
@@ -532,7 +573,9 @@ function child_main(PX, LX, arm, npoints)
                 PX.xc_evaluate!(PX.xc_outputs(f, Val(k), few...), f, Val(k), few...)
                 println("WARMED\t", key)
             else
+                cpu = cpu_state()
                 r = time_cell(() -> PX.xc_evaluate!(out, f, Val(k), x...))
+                print_cpu(key, cpu)
                 print_result(key, r, "purexc")
             end
         else
@@ -549,7 +592,9 @@ function child_main(PX, LX, arm, npoints)
                     # Not timed; the calibration still runs, so the calibration of this child is recorded.
                     label, r = "not available", (NaN, calibrate(), calibrate(), Float64[])
                 else
+                    cpu = cpu_state()
                     timed = [(label, spent(() -> time_cell(run, o), "cells")) for (label, run, o) in forms]
+                    print_cpu(key, cpu)
                     length(x) == 4 || check_lapl_zero(arm, L, forms)
                     label, r = timed[argmin([t[2][1] for t in timed])]
                 end
@@ -877,6 +922,8 @@ function child_line!(res, line)
         return true
     elseif f[1] == "SPENT"
         res.spent[f[2]] = get(res.spent, f[2], 0.0) + parse(Float64, f[3])
+    elseif f[1] == "CPU"
+        res.cpus[f[2]] = (; before = parse(Int, f[3]), after = parse(Int, f[4]), siblings_busy = tryparse(Float64, f[5]))
     elseif f[1] == "POPULATION"
         res.pops[f[2]] = parse.(Int, f[3:5])
         res.digests[f[2]] = (String(f[6]), String(f[7]))
@@ -963,7 +1010,7 @@ end
 no_results() = (;
     results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Vector{Float64}}(),
     pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(), spent = Dict{String, Float64}(), shared = Dict{String, String}(),
-    digests = Dict{String, NTuple{2, String}}(),
+    digests = Dict{String, NTuple{2, String}}(), cpus = Dict{String, NamedTuple}(),
 )
 
 # The digest of the points of the cell `c` in the results `r`; of its Float64 cell where it takes that cell's time (`shared`).
@@ -1474,7 +1521,7 @@ function time_references(out, procs, (; nrounds, npoints, head, libxc, cache))
         purexc_commit = head, libxc_version = libxc.version, libxc_build = libxc.build, rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
         points = npoints, seed = SEED, seconds_per_cell = SECONDS, rounds_requested = nrounds, complete = true,
         rounds = [
-            (; r.order, r.load_at_start, r.swap_before_mb, r.swap_after_mb, calibration_s = Dict(arm => calibrations(r.res[arm].results) for arm in REFERENCES), spent_s = Dict(arm => r.res[arm].spent for arm in REFERENCES))
+            (; r.order, r.load_at_start, r.swap_before_mb, r.swap_after_mb, calibration_s = Dict(arm => calibrations(r.res[arm].results) for arm in REFERENCES), spent_s = Dict(arm => r.res[arm].spent for arm in REFERENCES), cpu = Dict(arm => r.res[arm].cpus for arm in REFERENCES))
                 for r in rounds
         ],
         cells = map(cells()) do c
@@ -1517,11 +1564,12 @@ function time_rounds(out, procs, warmed, (; nrounds, npoints, head, deps, libxc,
             order = "the arm order rotates by one from kept round to kept round; the kept rounds are a multiple of the number of arms, so each arm runs first equally often",
             max_load = Sys.islinux() ? MAX_LOAD : nothing,
             calibration = "seconds of a fixed scalar loop before and after each cell; recorded, never a reason to discard a round",
+            cpu = "per round, arm and cell: the number of the CPU before and after the timing, and the busy share of the other hardware threads of its core meanwhile (Linux); recorded, never a reason to discard a round",
             populations = get(last, "purexc", (; pops = Dict())).pops,
             populations_columns = ["grid points", "above (Float64 cells)", "above in Float32 too (Float32 cells)"],
             swap_first_start_mb = sw_first, swap_last_end_mb = sw_last,
             rounds = [
-                (; r.round, r.order, r.load_at_start, r.swap_before_mb, r.swap_after_mb, calibration_s = Dict(arm => calibrations(getfield(r, Symbol(arm)).results) for arm in ARMS))
+                (; r.round, r.order, r.load_at_start, r.swap_before_mb, r.swap_after_mb, calibration_s = Dict(arm => calibrations(getfield(r, Symbol(arm)).results) for arm in ARMS), cpu = Dict(arm => getfield(r, Symbol(arm)).cpus for arm in ARMS))
                     for r in kept
             ],
             discarded_rounds = discarded,

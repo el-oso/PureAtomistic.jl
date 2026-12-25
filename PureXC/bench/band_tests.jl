@@ -151,6 +151,14 @@ end
     @test once_is_enough([round(3.1)], "libxc", k) && !once_is_enough([round(3.1)], "rustxc", k)
 end
 
+@testset "the CPU of a cell and its siblings" begin
+    r = no_results()
+    @test !child_line!(r, "CPU\tlda_x\t2\t3\t0.25") && !child_line!(r, "CPU\tpbe_x\t2\t2\t")
+    @test r.cpus["lda_x"] == (; before = 2, after = 3, siblings_busy = 0.25) && isnothing(r.cpus["pbe_x"].siblings_busy)
+    @test cpu_list("2,10\n") == [2, 10] && cpu_list("0-1") == [0, 1]
+    @test cpu_ticks("cpu  9 9 9 9 9 9 9 9 0 0\ncpu1 1 2 3 4 5 6 7 8 0 0\ncpu10 1 0 1 10 0 0 0 0 0 0\n", 1) == (27, 36)
+end
+
 @testset "a functional past its time limit" begin
     r = no_results()
     r.results["lda_x polarized k=1 Float64"] = (12.5, 0.1, 0.1)
