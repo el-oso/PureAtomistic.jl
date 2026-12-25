@@ -111,6 +111,10 @@ end
     @test exact_exchange(h) === ExactExchange{Float32}(0.0f0, 0.0f0, 0.0f0)
     @test only(exact_exchange_terms(b3lyp())) === PureXC.AttenuatedExchange{:erf, Float64}(0.2, 0.0, 0.0)
 
+    # A potential over arrays.
+    lb = math_functional(Val(:lb_x))
+    @test xc_potential!(zeros(1, 2), lb, [0.3, 0.02], [0.1, 0.001]) ≈ [xc_potential(lb, 0.3, 0.1) xc_potential(lb, 0.02, 0.001)] rtol = 1.0e-14
+
     # Arrays give the values of their points to the bit: the loop over single points; the blocks of a polarized LDA, of ζ and of n alone, of which the
     # second holds an empty channel; and 15 outputs large enough to start at one offset in a page, which go through a buffer.
     ρ, σ, l, τ = [0.3, 0.02], [0.1, 0.001], [0.05, -0.01], [0.3, 0.01]
