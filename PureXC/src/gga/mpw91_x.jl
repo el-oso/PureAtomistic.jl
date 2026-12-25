@@ -210,7 +210,7 @@ end
     s = _mpw91_linear(σ)
     lr = fast_log(s) - lσ
     l0 = h * (lσ - 8 * ln / 3) + 4 * ln / 3
-    d = ntuple(i -> _mpw91_binomial(h, i - 1) * _mpw91_exp(l0 + (i - 1) * lr), Val(K + 1))
+    d = ntuple(@inline(i -> _mpw91_binomial(h, i - 1) * _mpw91_exp(l0 + (i - 1) * lr)), Val(K + 1))
     return compose(σ, d, inv(s)) * power_series(n, convert(T, 4) / 3 - 8 * h / 3, one(T))
 end
 
