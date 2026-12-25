@@ -50,7 +50,9 @@ functionals named below, at orders 0 to 2. Higher orders are not tested on a dev
 On the NVIDIA and the AMD card the outputs in Float64 are equal to those of the CPU to the last bit. This was measured at order 2 at every point of the oracle grid of
 22 functionals, one or more of each class, restricted and polarized, 94 million numbers: `lda_c_pw`, `hl_c`, `pw_erf_c`, `csc_1d_c`,
 `prm_2d_c`, `pbe_x`, `pbe_c`, `lyp_c`, `b86_x`, `ft97_c`, `lc94_k`, `b3lyp`, `ityh_x`, `hse06_xc`, `scan_x`, `scan_c`, `tpss_c`, `m06l_c`, `r2scan_c`,
-`mbeef_x`, `br89_x` and `scanl_x`.
+`mbeef_x`, `br89_x` and `scanl_x`. Two exceptions, polarized `pw_erf_c` and `csc_1d_c` at equal spin densities, come from the CPU: where a whole block of
+1024 points lies inside the thresholds, its loop for a polarized LDA leaves out the rule that copies the α derivatives to β, and one entry of `v2rho2` differs by up to 4e-11 of its value from
+that of a single point. The device follows the rule.
 
 On the Apple processor the outputs of `pbe_x` in Float32 are equal to those of the CPU to the last bit at orders 0 to 2 at 100,000 points, and so are the values of the tests, which cover
 five functionals at a few points. All tests pass on the three processors.
