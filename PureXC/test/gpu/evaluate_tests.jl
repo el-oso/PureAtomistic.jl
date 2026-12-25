@@ -36,6 +36,15 @@ end
     @test all(((d, h),) -> Array(d) == h, zip(out, host))
     @test iszero(Array(device.status)[1])
     @test_throws DimensionMismatch xc_evaluate!(device, out, f, k, upload(ρ), upload(σ[1:3]))
+    # An integral that has no form for a device in Float32, alone and in a sum, is refused on every device.
+    for name in (:soft_1d_x, :exponential_1d_x, :fd_lb94_x)
+        g = math_functional(Val(name), Float32, Float32)
+        x = inputs(Float32, family(g) === :lda ? 1 : 2, false)
+        for h in (g, XC(((0.5f0, g), (1.0f0, pbe_x(Float32)))))
+            y = h === g ? x : inputs(Float32, 2, false)
+            @test_throws "integral of this functional does not compile" xc_evaluate!(device, map(blank, xc_outputs(h, k, y...)), h, k, map(upload, y)...)
+        end
+    end
     none = map(a -> upload(a[:, 1:0]), host)
     @test xc_evaluate!(device, none, f, k, upload(T[]), upload(T[])) === none
     # A call allocates no array: its host bytes, those of the launch, are far below one byte per point.

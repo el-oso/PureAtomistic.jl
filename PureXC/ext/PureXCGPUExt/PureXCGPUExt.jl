@@ -5,10 +5,9 @@ using PureXC: PureXC, MPW91Exchange, TPSSCorrelation, MathGGA, MathLDA, MathLapl
     _xc_derivatives_unchecked, math_functional, pbe_c, pbe_x, tpss_x
 using StrictMode: @strict_function, @strict_policy
 
-# The functionals whose formula takes a step in Float64 also where it is evaluated in Float32, and those with an integral
-# that the general rule evaluates in Float32: it does not compile for a device.
+# The functionals whose formula takes a step in Float64 also where it is evaluated in Float32.
 const _Float64Inside = Union{
-    MPW91Exchange, TPSSCorrelation, MathLDA{:ksdt_xc}, MathLDA{:soft_1d_x}, MathLDA{:exponential_1d_x}, MathGGA{:wpbeh_x}, MathGGA{:fd_lb94_x},
+    MPW91Exchange, TPSSCorrelation, MathLDA{:ksdt_xc}, MathGGA{:wpbeh_x},
     MathLaplacian{:prhg07_2d_x}, MathPotential{:prhg07_prp10_2d_x},
 }
 
@@ -20,8 +19,20 @@ _needs_float64(::Type{R}, f::XC, k::Val) where {R} =
 _any_float64(::Type, ::Tuple{}, ::Val) = false
 _any_float64(::Type{R}, fs::Tuple, k::Val) where {R} = _needs_float64(R, first(fs), k) || _any_float64(R, Base.tail(fs), k)
 
-_check_precision(has_float64::Bool, ::Type{R}, f, k::Val{K}) where {R, K} =
+# The functionals with an integral that has a form for a device in Float64 only: the general rule, which serves Float32, does not
+# compile for a device. They are evaluated in Float32 only where their parameters are Float32 numbers.
+const _IntegralInFloat64 = Union{MathLDA{:soft_1d_x}, MathLDA{:exponential_1d_x}, MathGGA{:fd_lb94_x}}
+_general_integral(::Type{R}, f, k::Val) where {R} = f isa _IntegralInFloat64 && _evaluation_type(f, R, k) === Float32
+_general_integral(::Type{R}, f::XC, k::Val) where {R} = _any_general_integral(R, map(last, f.terms), k)
+_any_general_integral(::Type, ::Tuple{}, ::Val) = false
+_any_general_integral(::Type{R}, fs::Tuple, k::Val) where {R} = _general_integral(R, first(fs), k) || _any_general_integral(R, Base.tail(fs), k)
+
+function _check_precision(has_float64::Bool, ::Type{R}, f, k::Val{K}) where {R, K}
+    _general_integral(R, f, k) &&
+        _throw_input("xc: the integral of this functional does not compile for a device in Float32; it needs parameters in Float64 and a device with Float64")
     has_float64 || !_needs_float64(R, f, k) || _throw_input(lazy"xc: this device has no Float64, in which the functional is evaluated at order $K")
+    return nothing
+end
 
 # The work of one item: the outputs at point j, or a 1 in the status word where the input is not valid: a device cannot throw the
 # error of the CPU. The functional is not evaluated at such a point, and the outputs there keep what they held. Several items may

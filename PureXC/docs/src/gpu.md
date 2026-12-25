@@ -38,11 +38,12 @@ The loops for the CPU are unchanged, and an installation without KernelAbstracti
 | functional | in Float64 | on a device without Float64 |
 |---|---|---|
 | hand-written LDA, GGA and meta-GGA, and their sums | yes | at the orders that PureXC evaluates in Float32 ([Evaluation](evaluation.md)); not `mpw91_x`, `tpss_c` and the sums with them |
-| generated, with an energy | yes | only as `math_functional(name, Float32, Float32)`; not the forms of `ksdt_xc`, `wpbeh_x` and `prhg07_2d_x`, which take a step in Float64, nor those of `fd_lb94_x`, `soft_1d_x` and `exponential_1d_x`, whose integrals do not compile for a device in Float32 |
+| generated, with an energy | yes | only as `math_functional(name, Float32, Float32)`; not the forms of `ksdt_xc`, `wpbeh_x` and `prhg07_2d_x`, which take a step in Float64 |
 | generated potentials without an energy, such as `lb_x` and `tb09_x` | yes, with [`xc_potential!`](@ref) | only with Float32 parameters; not `prhg07_prp10_2d_x` |
 | nonlocal correlation (VV10, vdW-DF) and exact exchange | no | no |
 
-What does not run is refused with an error; nothing falls back to the CPU silently. Every functional of the table compiles for a device. The values were compared for the
+What does not run is refused with an error; nothing falls back to the CPU silently. With Float32 parameters `soft_1d_x`, `exponential_1d_x` and `fd_lb94_x` run on no
+device, because their integrals have a form for a device in Float64 only; with Float64 parameters, the default, they need a device with Float64. Every functional of the table compiles for a device. The values were compared for the
 functionals named below, at orders 0 to 2. Higher orders are not tested on a device.
 
 ## Values
