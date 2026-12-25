@@ -6,11 +6,15 @@
 # supports Julia 1.12.
 #
 # The driver is the registered package JuliaC.jl, resolved from `juliac/toolenv` (the
-# environment keeps no tracked Manifest). It runs in its own environment, so the package
-# being built is named explicitly with `--project=$ROOT`.
+# environment keeps no tracked Manifest).
+#
+# JuliaC copies the directory of the project to a temporary one and instantiates it there, where a member of the workspace is not
+# found; `juliac/Project.toml` is no member and names the package with its path. It also switches off the banner that StrictMode
+# compiles into its code.
 
-const ROOT = normpath(joinpath(@__DIR__, ".."))
 const OUTDIR = joinpath(@__DIR__, "build")
+# JuliaC copies the whole directory of the project, so an earlier bundle must be gone before it starts.
+rm(OUTDIR; force = true, recursive = true)
 mkpath(OUTDIR)
 
 const TOOLENV = joinpath(@__DIR__, "toolenv")
@@ -20,5 +24,6 @@ const EXE, ENTRY = length(ARGS) == 2 ? (ARGS[1], joinpath(@__DIR__, ARGS[2])) : 
 const JCFLAGS = `--output-exe $EXE --bundle $OUTDIR --experimental --trim=safe --verbose`
 @info "juliac: JuliaC.jl from $TOOLENV"
 run(`$(Base.julia_cmd()) --startup-file=no --project=$TOOLENV -e "using Pkg; Pkg.instantiate()"`)
-run(`$(Base.julia_cmd()) --startup-file=no --project=$TOOLENV -e "using JuliaC; JuliaC.main(ARGS)" -- --project=$ROOT $JCFLAGS $ENTRY`)
+# JuliaC links the program in the working directory before it moves it into the bundle.
+run(Cmd(`$(Base.julia_cmd()) --startup-file=no --project=$TOOLENV -e "using JuliaC; JuliaC.main(ARGS)" -- --project=$(@__DIR__) $JCFLAGS $ENTRY`; dir = OUTDIR))
 @info "built" OUTDIR

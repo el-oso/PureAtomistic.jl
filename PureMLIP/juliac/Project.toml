@@ -1,0 +1,12 @@
+[deps]
+PureMLIP = "e31974d8-f9c1-4d27-8220-1506e2a12d0a"
+StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
+
+[sources]
+PureMLIP = {path = ".."}
+
+[compat]
+StrictMode = "0.5.28"
+
+[preferences.StrictMode]
+banner = false
