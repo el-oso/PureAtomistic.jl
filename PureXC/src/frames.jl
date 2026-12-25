@@ -802,6 +802,12 @@ _math_channel_zeros(::Union{_ReducedTotal, _JointTotal}) = false
 _round_robin_stores(f::MathMGGA) = _math_shape(f) !== _ReducedTotal()
 _round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _math_shape(f) !== _ReducedTotal()
 
+# Short formulas run faster with eight chains than with four at orders 0 and 1, others with two at order 2 (Apple M-series, from 20 to
+# 10^5 points); most longer ones lose with either.
+_narrow_interleave(::Union{MathLDA{:lp96_c}, MathLDA{:lp96_k}, MathLDA{:rae_x}, MathLDA{:zlp_lda_xc}, MathGGA{:wi_c}}, ::Union{Val{0}, Val{1}}) = Val(8)
+_narrow_interleave(::MathLaplacian{:br89_explicit_x}, ::Val{0}) = Val(8)
+_narrow_interleave(::Union{MathLDA{:ehwlrg_1_1d_xc}, MathLDA{:lp96_k}, MathLDA{:zlp_lda_xc}, MathGGA{:w94_c}}, ::Val{2}) = Val(2)
+
 # A generated meta-GGA raises no seed: the loop at the default seeds evaluates `_derivatives_at`.
 @inline _derivatives_default(f::MathMGGA, k::Val, ρ::Real, σ::Real, τ::Real) = (_derivatives_at(f, k, ρ, σ, τ), false)
 @inline _derivatives_default(f::MathMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) = (_derivatives_at(f, k, ρ, σ, τ), false)

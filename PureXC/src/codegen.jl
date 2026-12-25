@@ -245,7 +245,9 @@ function _interleave(mod, count, loop)
     c = gensym(:count)
     return quote
         $c = $(esc(count))
-        if $c isa Val{4}
+        if $c isa Val{8}
+            $(esc(with_count(plain, 8)))
+        elseif $c isa Val{4}
             $(esc(with_count(plain, 4)))
         elseif $c isa Val{2}
             $(esc(with_count(plain, 2)))

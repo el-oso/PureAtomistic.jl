@@ -338,7 +338,7 @@ end
 """
     @interleave count @simd ivdep for ... end
 
-Expand the `@simd ivdep` loop with LLVM's interleave count `count` (a `Val{1}`, `Val{2}` or `Val{4}`)
+Expand the `@simd ivdep` loop with LLVM's interleave count `count` (a `Val{1}`, `Val{2}`, `Val{4}` or `Val{8}`)
 in its loop metadata; `Val{1}` leaves the loop as `@simd ivdep` emits it. The count is a type, so
 the branches fold at compile time.
 """
@@ -363,14 +363,18 @@ _vector_bits() = _vector_bits(Sys.ARCH, Sys.ARCH === :x86_64 ? Base.BinaryPlatfo
 
 const _VECTOR_BITS = _vector_bits()
 
-# The interleave count of the point loops. On 128-bit vectors: 4 at orders 0 and 1, none above. On
-# wider vectors: `_wide_interleave`.
+# The interleave count of the point loops: `_narrow_interleave` on 128-bit vectors, `_wide_interleave`
+# on wider ones.
 _interleave_count(f, k::Val, ρ::Array) = _interleave_count(_VECTOR_BITS, f, k, ρ)
 
 function _interleave_count(bits::Integer, f, ::Val{K}, ::Array{<:Any, N}) where {K, N}
-    bits <= 128 && return Val(K <= 1 ? 4 : 1)
+    bits <= 128 && return _narrow_interleave(f, Val(K))
     return _wide_interleave(f, Val(K), Val(N))
 end
+
+# The count on 128-bit vectors: 4 at orders 0 and 1, none above. A kernel whose measured speed differs
+# adds a more specific method.
+_narrow_interleave(f, ::Val{K}) where {K} = Val(K <= 1 ? 4 : 1)
 
 # The count on vectors wider than 128 bits, by the order K and the number of density components N
 # (1 restricted, 2 polarized): 4 divided by the kernel size, at least 1, where the size is the order

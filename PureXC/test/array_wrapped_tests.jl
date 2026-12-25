@@ -88,6 +88,10 @@ end
     @test PureXC._interleave_count(128, f, k0, ρ) === Val(4)
     @test PureXC._interleave_count(128, f, k1, ρ) === Val(4)
     @test PureXC._interleave_count(128, f, k2, ρ) === Val(1)
+    # The functionals with a count of their own have it on 128-bit vectors only.
+    z = PureXC.math_functional(Val(:zlp_lda_xc))
+    @test map(k -> PureXC._interleave_count(128, z, k, ρ), (k0, k1, k2)) === (Val(8), Val(8), Val(2))
+    @test map(k -> PureXC._interleave_count(512, z, k, ρ), (k0, k1, k2)) === (Val(4), Val(2), Val(1))
     # Wider vectors: 4 ÷ (K + 1) for a point functional, at least 1.
     @test PureXC._interleave_count(256, f, k0, ρ) === Val(4)
     @test PureXC._interleave_count(256, f, k1, ρ) === Val(2)
@@ -107,8 +111,8 @@ end
     loopinfos(e) = e isa Expr ? vcat(e.head === :loopinfo ? [e] : Expr[], reduce(vcat, loopinfos.(e.args); init = Expr[])) : Expr[]
     counts(e) = sort!([last(li.args)[2] for li in loopinfos(e) if last(li.args) isa Tuple])
     ex = macroexpand(PureXC, Meta.parse("PureXC.@interleave count Base.@simd ivdep for i in 1:n; s += i; end"))
-    @test counts(ex) == [2, 4]
-    @test length(loopinfos(ex)) == 3  # counts 4, 2 and the plain loop
+    @test counts(ex) == [2, 4, 8]
+    @test length(loopinfos(ex)) == 4  # counts 8, 4, 2 and the plain loop
     @test all(li -> li.args[1] === Symbol("julia.simdloop"), loopinfos(ex))
 
     @eval function interleaved_sum(count, n)
