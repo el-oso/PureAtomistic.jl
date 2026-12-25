@@ -9,4 +9,6 @@ get(ENV, "PUREXC_GPU_BACKEND", "") in ("CPU", "Metal", "CUDA", "AMDGPU") || erro
 # hwloc's Darwin component is skipped on macOS; see the KernelAbstractions rule in AGENTS.md.
 Sys.isapple() && get!(ENV, "HWLOC_COMPONENTS", "-darwin")
 
-TestItemRunner.run_tests(joinpath(@__DIR__, "..", ".."); filter = ti -> :gpu in ti.tags)
+# The items of this runner, named so that the test of the CI jobs can read it.
+const FILTER = ti -> :gpu in ti.tags
+TestItemRunner.run_tests(joinpath(@__DIR__, "..", ".."); filter = FILTER)
