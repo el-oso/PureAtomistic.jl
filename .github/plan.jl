@@ -74,6 +74,7 @@ function job_table()
     append!(t, [full_shard_job(k) => :nightly for k in QE_FULL_SHARDS])
     push!(t, QE_FULL_JOB => :nightly)
     push!(t, QE_SCAN_JOB => :nightly)
+    push!(t, QE_UNCOUNTED_JOB => :nightly)
     for (pkg, shards) in MERGES
         for k in shards
             push!(t, shard_job(pkg, k) => pkg)
