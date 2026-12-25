@@ -10,8 +10,8 @@
 # outside the package folders selects nothing: people and agents read it, no test does. Any other
 # changed file outside the package folders (a root file, `.github/`, `docs/`), a job with no commit in
 # the file (or a commit that is not known), or a failing `git diff` selects the job. With
-# PLAN_EVENT=schedule or workflow_dispatch only the exhaustive and the nightly jobs run, all of them; no push or pull request
-# selects them.
+# PLAN_EVENT=schedule or workflow_dispatch only the exhaustive and the nightly jobs run, all of them or those whose name contains
+# PLAN_ONLY; no push or pull request selects them.
 # `--names` prints every job name, for the workflow to look up. Writes to $GITHUB_OUTPUT (stdout when
 # unset):
 #   coverage              JSON array of the packages whose single coverage job runs
@@ -135,8 +135,12 @@ function select_jobs(bases, files_of, deps)
     return run
 end
 
-# The plan of a scheduled run: the exhaustive and the nightly jobs.
-select_scheduled() = Set(name for (name, _) in job_table() if occursin(r"exhaustive|nightly", name))
+# The plan of a scheduled run: the exhaustive and the nightly jobs whose name contains `only`.
+function select_scheduled(only = "")
+    run = Set(name for (name, _) in job_table() if occursin(r"exhaustive|nightly", name) && occursin(only, name))
+    isempty(run) && error("no nightly job has a name with \"$only\"")
+    return run
+end
 
 json(v) = "[" * join(("\"$x\"" for x in v), ",") * "]"
 
@@ -178,7 +182,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     head, path = ARGS
     deps = Dict(p => dependencies(p) for p in PACKAGES)
     run = if get(ENV, "PLAN_EVENT", "") in ("schedule", "workflow_dispatch")
-        select_scheduled()
+        select_scheduled(get(ENV, "PLAN_ONLY", ""))
     else
         select_jobs(read_bases(path), base -> changed_files(base, head), deps)
     end

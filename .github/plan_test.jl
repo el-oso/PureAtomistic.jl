@@ -94,6 +94,13 @@ same(base) = Dict(n => base for n in ALL)
         @test "coverage=[]" in outputs(run)
     end
 
+    @testset "a run started by hand can name the jobs" begin
+        run = select_scheduled("off the per-push list")
+        @test run == Set(unlisted_job.(UNLISTED))
+        @test "purexc_exhaustive=false" in outputs(run) && "quantumengine_full_shards=[]" in outputs(run)
+        @test_throws "no nightly job" select_scheduled("no such job")
+    end
+
     @testset "no push or pull request selects the nightly job" begin
         @test QE_FULL_JOB ∉ jobs(Dict{String, String}(), Dict())
         @test isdisjoint([QE_FULL_PICK_JOB; full_shard_job.(QE_FULL_SHARDS)], jobs(Dict{String, String}(), Dict()))

@@ -7,8 +7,12 @@ on:
   # Every night the exhaustive jobs run on main, whatever changed.
   schedule:
     - cron: '17 1 * * *'
-  # The same jobs, started by hand.
+  # The same jobs, started by hand: all of them, or those whose name contains `only`.
   workflow_dispatch:
+    inputs:
+      only:
+        description: Run only the jobs whose name contains this text
+        default: ''
 concurrency:
   # One run per ref. On main the running run finishes and a newer push replaces only the waiting
   # one, so a stream of pushes cannot cancel every run; other refs cancel their running run. On
@@ -86,6 +90,7 @@ jobs:
         run: julia .github/plan.jl "${{ github.sha }}" "$RUNNER_TEMP/bases.tsv"
         env:
           PLAN_EVENT: ${{ github.event_name }}
+          PLAN_ONLY: ${{ inputs.only }}
   # Nightly only: the plan selects this job in a scheduled run.
   puretaylor-exhaustive:
     name: PureTaylor exhaustive items (Julia 1.13)
