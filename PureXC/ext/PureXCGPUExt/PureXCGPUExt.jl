@@ -5,9 +5,12 @@ using PureXC: PureXC, MPW91Exchange, TPSSCorrelation, MathGGA, MathLDA, MathLapl
     _xc_derivatives_unchecked, math_functional, pbe_c, pbe_x, tpss_x
 using StrictMode: @strict_function, @strict_policy
 
-# The functionals whose formula takes a step in Float64 also where it is evaluated in Float32, and fd_lb94_x, whose integral in
-# Float32, the general rule, does not compile for a device.
-const _Float64Inside = Union{MPW91Exchange, TPSSCorrelation, MathLDA{:ksdt_xc}, MathGGA{:wpbeh_x}, MathGGA{:fd_lb94_x}, MathLaplacian{:prhg07_2d_x}, MathPotential{:prhg07_prp10_2d_x}}
+# The functionals whose formula takes a step in Float64 also where it is evaluated in Float32, and those with an integral
+# that the general rule evaluates in Float32: it does not compile for a device.
+const _Float64Inside = Union{
+    MPW91Exchange, TPSSCorrelation, MathLDA{:ksdt_xc}, MathLDA{:soft_1d_x}, MathLDA{:exponential_1d_x}, MathGGA{:wpbeh_x}, MathGGA{:fd_lb94_x},
+    MathLaplacian{:prhg07_2d_x}, MathPotential{:prhg07_prp10_2d_x},
+}
 
 # Whether the outputs of `f` in the type `R` at the order of `k` need Float64 arithmetic: `f` itself, or a term of a
 # sum, is evaluated in it (`PureXC._evaluation_type`) or has such a step.
