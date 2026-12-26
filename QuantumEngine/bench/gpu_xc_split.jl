@@ -22,7 +22,7 @@ module XCSplit
 
     const EXT = Base.get_extension(QuantumEngine, :QuantumEngineGPUExt)
     const LAUNCH = EXT.Launch
-    using .LAUNCH: device_aos, front, launch, tile_product
+    using .LAUNCH: device_aos, front, launch, point_density, tile_product
 
     case_molecule(case) = (path = joinpath(@__DIR__, "oracle_cases", "$case.xyz"); Molecule(only(open(io -> read_xyz(io; source = path), path)).atoms))
     middle(x) = sort(x)[cld(length(x), 2)]
@@ -33,8 +33,8 @@ module XCSplit
     gather(dev) = each_block((ib, b, m) -> launch(LAUNCH.gather_kernel!, dev.backend, (m, m), front(dev.Pb, (m, m)), b.i0, b.nφ, dev.P, dev.blocks.idx), dev)
     product(dev) = each_block((ib, b, m) -> mul!(front(dev.X, (m, b.n)), front(dev.Pb, (m, m)), front(dev.Φ, (m, b.n))), dev)
     density(dev) = each_block(
-        (ib, b, m) -> launch(
-            LAUNCH.density_kernel!, dev.backend, (b.n,), front(dev.D, (5, size(dev.points, 2))), 0, b.p0, m, false, front(dev.Φ, (m, b.n, 4)), front(dev.X, (m, b.n, 1)),
+        (ib, b, m) -> point_density(
+            dev.backend, front(dev.D, (5, size(dev.points, 2))), dev.S, 0, b.p0, m, b.n, false, front(dev.Φ, (m, b.n, 4)), front(dev.X, (m, b.n, 1)),
         ), dev,
     )
     derivative(dev) = each_block(

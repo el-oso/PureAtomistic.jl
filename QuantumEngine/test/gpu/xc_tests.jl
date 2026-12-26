@@ -269,6 +269,33 @@ end
     end
 end
 
+@testitem "gpu: density at the points of a block" tags = [:gpu] setup = [GPUBackend, DeviceXCCheck] begin
+    using KernelAbstractions: synchronize
+    using Random: Xoshiro
+    (; Launch, _rows, DENSITY_SLICE) = DeviceXCCheck.ext
+    # Fewer rows than a slice, a whole number of slices and a rest; one spin and the second of two, with the points at the end of the grid.
+    for T in precisions, nφ in (1, DENSITY_SLICE, 3 * DENSITY_SLICE, 65), n in (1, 130), tau in (false, true), o in (0, 5)
+        rng = Xoshiro(nφ + 1000n)
+        m, layers = _rows(nφ), tau ? 4 : 1
+        Φ, X = zeros(T, m, n, 4), zeros(T, m, n, layers)
+        Φ[1:nφ, :, :] = randn(rng, T, nφ, n, 4)
+        X[1:nφ, :, :] = randn(rng, T, nφ, n, layers)
+        D = Launch.upload(backend, fill(T(7), o + 5, n + 3))
+        S = Launch.buffer(backend, T, 5 * cld(m, DENSITY_SLICE) * n)
+        Launch.point_density(backend, D, S, o, 3, m, n, tau, Launch.upload(backend, Φ), Launch.upload(backend, X))
+        synchronize(backend)
+        A = Array(D)
+        # Only the rows of the spin and the columns of the block are written.
+        @test all(==(T(7)), A[:, 1:3]) && all(==(T(7)), A[1:o, :])
+        # The bound of a sum of `terms` products: `terms` eps times the sum of the absolute products. BigFloat is exact to that.
+        for p in 1:n
+            x = BigFloat.(X[:, p, :])
+            products = [BigFloat.(Φ[:, p, 1]) .* x[:, 1], (2 .* BigFloat.(Φ[:, p, k]) .* x[:, 1] for k in 2:4)..., tau ? vec(BigFloat.(Φ[:, p, 2:4]) .* x[:, 2:4]) ./ 2 : zeros(BigFloat, 1)]
+            @test all(k -> abs(A[o + k, 3 + p] - sum(products[k])) <= length(products[k]) * eps(T) * sum(abs, products[k]), 1:5)
+        end
+    end
+end
+
 @testitem "gpu: tile product" tags = [:gpu] setup = [GPUBackend, DeviceXCCheck] begin
     using KernelAbstractions: synchronize
     using Random: Xoshiro

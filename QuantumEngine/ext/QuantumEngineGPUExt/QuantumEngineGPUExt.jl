@@ -20,7 +20,8 @@ const _ShellPoint{T} = Tuple{
     Array{T, 3}, Int32, Int, T, T, T, Int32, Int, Int32, Vector{T}, Vector{T}, Vector{T}, Vector{T}, Matrix{Int32}, Vector{T}, Int32, Int,
 }
 const _GatherArgs{T} = Tuple{Matrix{T}, Int, Int, Matrix{T}, Vector{Int32}, Int, Int}
-const _DensityArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Array{T, 3}, Int, Int, Bool}
+const _DensityArgs{T} = Tuple{Array{T, 3}, Int, Int, Array{T, 3}, Array{T, 3}, Int, Bool}
+const _DensitySumArgs{T} = Tuple{Matrix{T}, Int, Int, Int, Array{T, 3}, Int, Int}
 const _BArgs{T} = Tuple{Array{T, 3}, Int, Int, Array{T, 3}, Matrix{T}, Int, Int, Bool}
 const _TileArgs{T} = Tuple{Array{T, 3}, Int, Int, Matrix{T}, Matrix{T}, Int, Int, Int}
 const _SliceArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Int}
@@ -44,6 +45,7 @@ const _FieldsArgs{T} = Tuple{Matrix{T}, Int, Int, Array{T, 3}, Array{T, 3}, Int,
 ] DFT.xc_device
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_GatherArgs{Float64}.parameters), Tuple(_GatherArgs{Float32}.parameters)] _gather_item!
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_DensityArgs{Float64}.parameters), Tuple(_DensityArgs{Float32}.parameters)] _density_item!
+@strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_DensitySumArgs{Float64}.parameters), Tuple(_DensitySumArgs{Float32}.parameters)] _density_sum_item!
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_BArgs{Float64}.parameters), Tuple(_BArgs{Float32}.parameters)] _b_item!
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_TileArgs{Float64}.parameters), Tuple(_TileArgs{Float32}.parameters)] _tile_item!
 @strict_function guarantees = (:typestable, :noboxing, :noalloc) signatures = [Tuple(_SliceArgs{Float64}.parameters), Tuple(_SliceArgs{Float32}.parameters)] _slice_item!

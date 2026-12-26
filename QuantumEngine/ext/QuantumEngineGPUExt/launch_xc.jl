@@ -31,9 +31,14 @@ start_xc(backend::Backend, h::DeviceBasis{T}, b::DeviceBlocks, points::Matrix{T}
     _gather_item!(Pb, i, j, P, idx, i0, nφ)
 end
 
-@kernel function density_kernel!(D, o, p0, m, tau, @Const(Φ), @Const(X))
-    p = @index(Global)
-    _density_item!(D, o, p0 + p, Φ, X, p, m, tau)
+@kernel function density_kernel!(S, m, tau, @Const(Φ), @Const(X))
+    k, p = @index(Global, NTuple)
+    _density_item!(S, k, p, Φ, X, m, tau)
+end
+
+@kernel function density_sum_kernel!(D, o, p0, nslices, @Const(S))
+    c, p = @index(Global, NTuple)
+    _density_sum_item!(D, o, c, p0 + p, S, p, nslices)
 end
 
 @kernel function b_kernel!(B, o, p0, tau, @Const(Φ), @Const(C))
@@ -67,6 +72,15 @@ function tile_product(backend::Backend, M, S, Φ, B)
     return nothing
 end
 
+# The densities of the `n` points after `p0` into the rows after `o` of `D`, from `Φ` and `X` with `m` rows, with room for the slices in the buffer `S`.
+function point_density(backend::Backend, D, S, o::Int, p0::Int, m::Int, n::Int, tau::Bool, Φ, X)
+    nslices = cld(m, DENSITY_SLICE)
+    slices = front(S, (5, nslices, n))
+    launch(density_kernel!, backend, (nslices, n), slices, m, tau, Φ, X)
+    launch(density_sum_kernel!, backend, (5, n), D, o, p0, nslices, slices)
+    return nothing
+end
+
 # Spin 0 is the closed shell, whose rows are those of a single spin; 1 and 2 are α and β, in one matrix of ten rows.
 spin_rows(spin::Int) = iszero(spin) ? 5 : 10
 spin_offset(spin::Int) = spin == 2 ? 5 : 0
@@ -82,7 +96,7 @@ function DFT.device_density(dev::DeviceXC, P::Matrix, spin::Int, tau::Bool)
         Pb = front(dev.Pb, (m, m))
         launch(gather_kernel!, dev.backend, (m, m), Pb, b.i0, b.nφ, dev.P, dev.blocks.idx)
         m > 0 && mul!(front(dev.X, (m, b.n * layers)), Pb, front(orbitals, (m, b.n * layers)))
-        launch(density_kernel!, dev.backend, (b.n,), D, spin_offset(spin), b.p0, m, tau, Φ, front(dev.X, (m, b.n, layers)))
+        point_density(dev.backend, D, dev.S, spin_offset(spin), b.p0, m, b.n, tau, Φ, front(dev.X, (m, b.n, layers)))
     end
     return nothing
 end

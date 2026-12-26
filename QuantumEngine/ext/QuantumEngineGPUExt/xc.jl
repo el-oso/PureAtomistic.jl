@@ -7,6 +7,10 @@ const DEVICE_BLOCK = 4096
 # `Φ Bᵀ` is formed in tiles of `TILE × TILE` entries and at most `SLICES` slices of the points, one item each.
 const TILE = 3
 const SLICES = 64
+# ρ and its derivatives at a point are summed in slices of `DENSITY_SLICE` rows, one item each, and the slices then. With one item per point a
+# block has too few items for a card: 44 ms against 13 ms for tetraglycine in 6-31G on an NVIDIA GeForce RTX 4070 (Float64), where 4 to 32 rows
+# differ by 13 % at most.
+const DENSITY_SLICE = 8
 
 # The rows of the arrays of a block with `nφ` functions: the next multiple of `TILE`, the rows after `nφ` being zero.
 _rows(nφ::Int) = cld(nφ, TILE) * TILE
@@ -17,7 +21,7 @@ _rows(nφ::Int) = cld(nφ, TILE) * TILE
 The arrays of the exchange-correlation term on a device: the basis, the blocks and the `points` of the grid, the density
 matrix `P`, the potential `V`, the densities `D` and the coefficients `C` of all points (`5 nspin × npts` at the front of
 a buffer for two spins), and the buffers of one block: the orbitals `Φ` and their gradient, the density matrix `Pb`,
-`X = Pb Φ`, `B`, the slices `S` of `M = Φ Bᵀ` and `M`. With `tau`, `X` and `B` have a layer for each layer of `Φ`.
+`X = Pb Φ`, `B`, the slices `S` of the density and of `M = Φ Bᵀ`, and `M`. With `tau`, `X` and `B` have a layer for each layer of `Φ`.
 `stored` holds the orbitals and their gradient of the first blocks, one buffer each, which every evaluation reads; those of the
 other blocks are formed in `Φ` whenever a pass needs them.
 """
@@ -44,7 +48,7 @@ end
 function _buffer_lengths(npts::Int, blocks::DeviceBlocks, tau::Bool)
     m, n = _rows(blocks.max_nφ), blocks.max_n
     layers = tau ? 4 : 1
-    return (10 * npts, 10 * npts, 4 * m * n, m * m, layers * m * n, layers * m * n, m * m * SLICES, m * m)
+    return (10 * npts, 10 * npts, 4 * m * n, m * m, layers * m * n, layers * m * n, max(m * m * SLICES, 5 * cld(m, DENSITY_SLICE) * n), m * m)
 end
 
 # The device memory of a `DeviceXC` whose basis and blocks are `h` and `b` on the host, without stored orbitals.
@@ -93,10 +97,10 @@ end
     return nothing
 end
 
-# ρ, ∇ρ and, with `tau`, τ = ½ Σ_c ∂_cφ · (P ∂_cφ) at the point `p` of a block, point `q` of the grid.
-@inline function _density_item!(D, o, q, Φ, X, p, m, tau)
-    s = gx = gy = gz = t = zero(eltype(D))
-    for μ in 1:m
+# The part of ρ, ∇ρ and, with `tau`, τ = ½ Σ_c ∂_cφ · (P ∂_cφ) at the point `p` of a block that comes from the rows of slice `k`.
+@inline function _density_item!(S, k, p, Φ, X, m, tau)
+    s = gx = gy = gz = t = zero(eltype(S))
+    for μ in ((k - 1) * DENSITY_SLICE + 1):min(k * DENSITY_SLICE, m)
         x = X[μ, p, 1]
         s += Φ[μ, p, 1] * x
         gx += Φ[μ, p, 2] * x
@@ -106,11 +110,21 @@ end
             t += Φ[μ, p, 2] * X[μ, p, 2] + Φ[μ, p, 3] * X[μ, p, 3] + Φ[μ, p, 4] * X[μ, p, 4]
         end
     end
-    D[o + 1, q] = s
-    D[o + 2, q] = 2 * gx
-    D[o + 3, q] = 2 * gy
-    D[o + 4, q] = 2 * gz
-    D[o + 5, q] = t / 2
+    S[1, k, p] = s
+    S[2, k, p] = 2 * gx
+    S[3, k, p] = 2 * gy
+    S[4, k, p] = 2 * gz
+    S[5, k, p] = t / 2
+    return nothing
+end
+
+# Those parts added in their order, the entry `c` of the spin with the offset `o` at the point `p` of a block, point `q` of the grid.
+@inline function _density_sum_item!(D, o, c, q, S, p, nslices)
+    x = zero(eltype(D))
+    for k in 1:nslices
+        x += S[c, k, p]
+    end
+    D[o + c, q] = x
     return nothing
 end
 

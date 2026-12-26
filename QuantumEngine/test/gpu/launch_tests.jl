@@ -101,7 +101,7 @@ end
     # Nothing fails, and each of the named functions was judged and passed.
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
     # What touches a device is judged for `:typestable` in its own module, the rest of the extension for both guarantees.
-    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :block_orbitals, :tile_product, :device_density, :device_potential, :density_passes, :density_pass, :density_arrays, :refill, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
+    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :block_orbitals, :tile_product, :point_density, :device_density, :device_potential, :density_passes, :density_pass, :density_arrays, :refill, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
     @test passes(audit(LaunchProbe; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:device_work])
     host_side = audit(ext; sweep = true, guarantees = (:typestable, :noboxing), dispatch_suggest = false)
     # The core method that makes the device of a workspace.
@@ -113,7 +113,7 @@ end
     append!(sigs, [(ext._shell_point!, Tuple(ext._ShellPoint{S}.parameters)) for S in (Float32, Float64)])
     append!(sigs, [(ext._reorder_item!, (Array{S, 3}, Array{S, 3}, Int, Int, Int)) for S in (Float32, Float64)])
     for (f, args) in (
-            (ext._gather_item!, ext._GatherArgs), (ext._density_item!, ext._DensityArgs), (ext._b_item!, ext._BArgs), (ext._tile_item!, ext._TileArgs),
+            (ext._gather_item!, ext._GatherArgs), (ext._density_item!, ext._DensityArgs), (ext._density_sum_item!, ext._DensitySumArgs), (ext._b_item!, ext._BArgs), (ext._tile_item!, ext._TileArgs),
             (ext._slice_item!, ext._SliceArgs), (ext._scatter_item!, ext._ScatterArgs), (ext._zero_rows!, ext._ZeroRowsArgs),
             (ext._fields_item!, ext._FieldsArgs),
         )

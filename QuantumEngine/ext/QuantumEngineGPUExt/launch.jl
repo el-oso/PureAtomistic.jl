@@ -19,7 +19,7 @@ using QuantumEngine.DFT: DFT, MolecularGrid, device_density, device_potential
 using QuantumEngine.Integrals: Integrals, DeviceTask, MDEngine, RIContext, _RI_COULOMB, _coulomb_fit!, _ri_device_host, _ri_orbitals, _unpack_column!, boys!
 using StrictMode: @strict_function, @strict_policy
 import ..QuantumEngineGPUExt: DeviceBasis, DeviceBlocks
-using ..QuantumEngineGPUExt: DeviceXC, SLICES, TILE, _b_item!, _buffer_lengths, _density_item!, _gather_item!, _orbital_length, _rows, _scatter_item!, _slice_item!, _tile_item!, _zero_rows!
+using ..QuantumEngineGPUExt: DENSITY_SLICE, DeviceXC, SLICES, TILE, _b_item!, _buffer_lengths, _density_item!, _density_sum_item!, _gather_item!, _orbital_length, _rows, _scatter_item!, _slice_item!, _tile_item!, _zero_rows!
 using ..QuantumEngineGPUExt: _GridJob, _density_layout, _density_lengths, _fields_item!, _pass_grid, _store_pass
 using ..QuantumEngineGPUExt: _HostBasis, _HostBlocks, _host_basis, _host_blocks, _reorder_item!, _shell_point!
 
@@ -83,6 +83,10 @@ const _FRONT64, _FRONT32 = typeof(front(Memory{Float64}(undef, 0), (0, 0))), typ
 @strict_function guarantees = (:typestable,) signatures = [
     (CPU, _FRONT64, Memory{Float64}, _FRONT64, _FRONT64), (CPU, _FRONT32, Memory{Float32}, _FRONT32, _FRONT32),
 ] tile_product
+@strict_function guarantees = (:typestable,) signatures = [
+    (CPU, _FRONT64, Memory{Float64}, Int, Int, Int, Int, Bool, Array{Float64, 3}, Array{Float64, 3}),
+    (CPU, _FRONT32, Memory{Float32}, Int, Int, Int, Int, Bool, Array{Float32, 3}, Array{Float32, 3}),
+] point_density
 @strict_function guarantees = (:typestable,) signatures = [(Int,)] spin_rows
 @strict_function guarantees = (:typestable,) signatures = [(Int,)] spin_offset
 @strict_function guarantees = (:typestable,) signatures = [(_HostXC{Float64}, Matrix{Float64}, Int, Bool), (_HostXC{Float32}, Matrix{Float32}, Int, Bool)] DFT.device_density
