@@ -18,14 +18,21 @@ makedocs(;
     draft = false,
     source = "src",
     build = "build",
+    # The header bar shows one entry per top-level item, so related pages sit in groups.
     pages = [
         "Home" => "index.md",
-        "The mathematics" => "math.md",
-        "Implementation" => "implementation.md",
-        "Why it is fast" => "performance.md",
-        "Fast functions" => "fast.md",
-        "Glossary" => "glossary.md",
-        "API" => "api.md",
+        "Guide" => [
+            "The mathematics" => "math.md",
+            "Fast functions" => "fast.md",
+        ],
+        "Reference" => [
+            "API" => "api.md",
+            "Glossary" => "glossary.md",
+        ],
+        "Development" => [
+            "Implementation" => "implementation.md",
+            "Why it is fast" => "performance.md",
+        ],
     ],
 )
 

@@ -33,18 +33,25 @@ makedocs(;
     draft = false,
     source = "src",
     build = "build",
+    # The header bar shows one entry per top-level item, so related pages sit in groups.
     pages = [
         "Home" => "index.md",
-        "Generated functionals" => "generated.md",
-        "Outputs and layout" => "outputs.md",
-        "Thresholds and domain" => "thresholds.md",
-        "Evaluation" => "evaluation.md",
-        "Accuracy and speed" => "accuracy.md",
-        "Nonlocal correlation" => "nlc.md",
-        "Graphics processors" => "gpu.md",
-        "Two-room process" => "process.md",
-        "Glossary" => "glossary.md",
-        "API" => "api.md",
+        "Guide" => [
+            "Outputs and layout" => "outputs.md",
+            "Thresholds and domain" => "thresholds.md",
+            "Evaluation" => "evaluation.md",
+            "Generated functionals" => "generated.md",
+            "Nonlocal correlation" => "nlc.md",
+            "Graphics processors" => "gpu.md",
+        ],
+        "Reference" => [
+            "API" => "api.md",
+            "Accuracy and speed" => "accuracy.md",
+            "Glossary" => "glossary.md",
+        ],
+        "Development" => [
+            "Two-room process" => "process.md",
+        ],
     ],
 )
 
