@@ -101,6 +101,12 @@ end
     @test occursin(r"^FAIL scan noalloc _control_value!"m, out)
     # :noalloc is judged only on names ending in `!`.
     @test !occursin(r"^FAIL scan noalloc _control_value[^!]"m, out)
+    # A class is judged on one representative. The three defects in the representative of a class are reported;
+    # the same defect in another member of the class is not seen.
+    @test occursin(r"^FAIL scan typestable _control_member\("m, out)
+    @test occursin(r"^FAIL scan noboxing _control_member\("m, out)
+    @test occursin(r"^FAIL scan noalloc _control_member!\("m, out)
+    @test !occursin(r"^FAIL scan \w+ _control_hidden"m, out)
 end
 
 # The calls of the StrictMode workload compile the entry points; no compiled signature of a

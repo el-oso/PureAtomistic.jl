@@ -365,5 +365,32 @@ showerror(IOBuffer(), c)
 P.Errors._control_clear!(zeros(2))
 println("FALSE_FINDING ", count(f -> f.status === :fail, scan(P.Errors, (:noalloc,); only = r"^_control_clear!$")))
 push!(PROOFS, (P.Errors, :_control_clear!))
+# The control inside a class. One method with two compiled specializations is one class, judged on
+# the one whose printed signature is smallest. `_control_member` carries the three defects (an
+# abstractly typed field read: unstable and boxing; an allocation in a `!` function) in that member, so the scan
+# must report them. `_control_hidden` carries the same defect only in the other member: the scan does not
+# see it, which is the limit of judging one representative per class.
+@eval P.Errors struct _ControlM1
+    v::Vector{Real}
+end
+@eval P.Errors struct _ControlM2
+    v::Vector{Float64}
+end
+@eval P.Errors struct _ControlH1
+    v::Vector{Float64}
+end
+@eval P.Errors struct _ControlH2
+    v::Vector{Real}
+end
+@eval P.Errors _control_member(c::Union{_ControlM1, _ControlM2}) = c.v[1] * c.v[1]
+@eval P.Errors _control_member!(c::Union{_ControlM1, _ControlM2}) = [c.v[1]][1] * c.v[1]
+@eval P.Errors _control_hidden(c::Union{_ControlH1, _ControlH2}) = c.v[1] * c.v[1]
+for c in (P.Errors._ControlM1(Real[2.0]), P.Errors._ControlM2([2.0]))
+    P.Errors._control_member(c)
+    P.Errors._control_member!(c)
+end
+for c in (P.Errors._ControlH1([2.0]), P.Errors._ControlH2(Real[2.0]))
+    P.Errors._control_hidden(c)
+end
 CLASSES[P.Errors] = representatives(compiled_items(P.Errors, (:typestable, :noboxing)))
 judge_all((P.Errors,))

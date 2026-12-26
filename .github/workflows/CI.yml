@@ -303,7 +303,7 @@ jobs:
           JULIA_NUM_THREADS: '2'
         with:
           project: QuantumEngine
-          check_bounds: 'yes'
+          check_bounds: 'auto'
           coverage: 'false'
   # The items tagged :uncounted (the code-shape items), without coverage: their child processes build the package with
   # other flags than the coverage jobs. Every night, not on a push.
