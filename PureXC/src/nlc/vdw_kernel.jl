@@ -259,7 +259,7 @@ end
     iS = one(T) / S
     phi = G - two_over_pi * fast_log(S)
     dS = Gs * T(tab.fs) - two_over_pi * iS
-    dw = Gw * T(tab.fw) * 4 * ((d1 - d2) * iS) * (iS * iS)
+    dw = (((Gw * T(tab.fw)) * 4) * ((d1 - d2) * iS)) * (iS * iS)
     return phi, dS + dw * d2, dS - dw * d1
 end
 
@@ -269,7 +269,7 @@ end
 # (φ, ∂φ/∂hi, ∂φ/∂lo) from ψ and its partials with respect to hi and y. The reciprocals of hi, 1 + lo, s2 = hi² + lo² and l1 = 1 + lo² enter
 # as factors, and the partials of R as logarithmic derivatives, so that φ and its partials underflow towards zero where R overflows.
 @inline function _psi_values(ψ::T, ψhi::T, ψy::T, hi::T, lo::T, ihi::T, iu::T, is2::T, il1::T) where {T <: Real}
-    iR = ihi * ihi * is2 * il1
+    iR = ((ihi * ihi) * is2) * il1
     phi = ψ * iR
     return phi, ψhi * iR - 2 * phi * (ihi + hi * is2), ψy * iu * iR - 2 * phi * (lo * (il1 + is2))
 end
@@ -292,7 +292,7 @@ end
 
 @inline function _cont_values(tab::VdWKernelTable, ψ::T, ψu::T, ψt::T, hi::T, lo::T) where {T <: Real}
     ihi = one(T) / hi
-    ψhi = -2 * ψu * T(tab.fu) * ihi * (ihi * ihi)
+    ψhi = (((-2 * ψu) * T(tab.fu)) * ihi) * (ihi * ihi)
     return _psi_values(ψ, ψhi, ψt * T(tab.fyc), hi, lo, ihi, one(T) / (one(T) + lo), one(T) / (hi * hi + lo * lo), one(T) / (one(T) + lo * lo))
 end
 

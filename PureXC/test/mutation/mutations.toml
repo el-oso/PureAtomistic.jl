@@ -4429,15 +4429,15 @@ expect = "vdW-DF kernel table matches the reference"
 [[mutation]]
 name = "vdw-kernel-small-chain"
 file = "src/nlc/vdw_kernel.jl"
-find = '''dw = Gw * T(tab.fw) * 4 *'''
-replace = '''dw = Gw * T(tab.fw) * 2 *'''
+find = '''dw = (((Gw * T(tab.fw)) * 4) *'''
+replace = '''dw = (((Gw * T(tab.fw)) * 2) *'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
 
 [[mutation]]
 name = "vdw-kernel-continuation-chain"
 file = "src/nlc/vdw_kernel.jl"
-find = '''ψhi = -2 * ψu * T(tab.fu)'''
-replace = '''ψhi = -ψu * T(tab.fu)'''
+find = '''ψhi = (((-2 * ψu) * T(tab.fu))'''
+replace = '''ψhi = ((-ψu * T(tab.fu))'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
 
 [[mutation]]
