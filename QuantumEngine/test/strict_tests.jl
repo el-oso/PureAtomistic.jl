@@ -9,10 +9,17 @@
         # The scan judges the code that users run, so the child runs with the default bounds checking even when the test run
         # forces it on; `check.jl` prints the setting it runs with.
         cmd = `$(Base.julia_cmd()) --check-bounds=auto --threads=2 --startup-file=no --project=$(Base.active_project()) $script`
-        out = withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
-        # The laps of the check go to the log, so that a run shows where its time went.
-        foreach(l -> startswith(l, "TIME ") && println(stderr, "strict check: ", l), split(out, '\n'))
-        return out
+        buf = IOBuffer()
+        # The laps of the check go to the log as they print, so that a run cut off by its deadline still shows where its time went.
+        withenv("JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")) do
+            open(cmd) do io
+                for l in eachline(io; keep = true)
+                    write(buf, l)
+                    startswith(l, "TIME ") && (print(stderr, "strict check: ", l); flush(stderr))
+                end
+            end
+        end
+        return String(take!(buf))
     end
     const OUTPUT = Ref{Union{Nothing, String}}(nothing)
     # The package section and the control section of the one run.

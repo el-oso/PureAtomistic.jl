@@ -18,8 +18,9 @@ concurrency:
   # one, so a stream of pushes cannot cancel every run; other refs cancel their running run. On
   # main, the plan below diffs each job against the last commit where that job passed, so the
   # changes of a replaced run are tested by the run that replaced it. The nightly run has a group
-  # of its own, so that it neither replaces a waiting push run nor is replaced by one.
-  group: ${{ github.workflow }}-${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 'nightly' || github.ref }}
+  # of its own, so that it neither replaces a waiting push run nor is replaced by one. A run started by hand
+  # from another ref has the group of that ref, so that it neither cancels nor waits for the nightly run.
+  group: ${{ github.workflow }}-${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 # actions: write lets julia-actions/cache delete the older caches of a key after it saves a new one;
 # the jobs read the workflow runs and the repository.
