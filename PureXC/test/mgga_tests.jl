@@ -538,14 +538,15 @@ end
 # The dense point loop of the toys and of an XC of them computes in vectors: at the host's full
 # width on a vetted host (see CodeShape), and with no call left in the function, also at
 # polarized order 2, where the toys' series in the seven polarized variables has 36 coefficients. The IR
-# comes from a child process at `--check-bounds=auto` without coverage (see "array loop vectorizes"); the
-# toys are the body of `MGGAFixtures`, parsed from this file.
+# comes from a child process at `--check-bounds=auto` without coverage (see "array loop vectorizes"),
+# compiled for the host's CPU; the toys are the body of `MGGAFixtures`, parsed from this file.
 @testitem "meta-GGA dense loop vectorizes" setup = [CodeShape] begin
     using .CodeShape
     script = """
     using PureXC, InteractiveUtils
     iszero(Base.JLOptions().check_bounds) || error("the child process does not run with --check-bounds=auto")
     iszero(Base.JLOptions().code_coverage) || error("the child process runs with code coverage")
+    unsafe_string(Base.JLOptions().cpu_target) == "native" || error("the child process does not compile for the CPU of the host")
     src = Meta.parseall(read($(repr(@__FILE__)), String))
     isfixture(e) = e isa Expr && e.head === :macrocall && e.args[1] === Symbol("@testmodule") && e.args[3] === :MGGAFixtures
     M = Module(:MGGAFixtures)
@@ -561,7 +562,7 @@ end
     end
     println("CASE\\tend\\tend")
     """
-    out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
+    out = read(`$(Base.julia_cmd(; cpu_target = "native")) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
     parts = split(out, r"^CASE\t"m)[2:end]
     cases = [(first(split(p, '\n'; limit = 2)), last(split(p, '\n'; limit = 2))) for p in parts[1:(end - 1)]]
     @test length(cases) == 2 * 3 * 6

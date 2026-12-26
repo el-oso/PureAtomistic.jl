@@ -140,20 +140,23 @@
     # The output of the child process of each share, run once per process (`shape`).
     const SHAPE = Dict{Tuple{Int, Int}, Any}()
 
-    # In a child process started with `--check-bounds=auto` and `--code-coverage=none`, the settings
-    # of a normal session (`--check-bounds=yes` keeps bounds checks that stop
-    # vectorization, and coverage adds a counter update to every loop body), for every cell on the
-    # bench's points (of the functionals `FUNCTIONALS[part:parts:end]`): whether the outputs of `xc_evaluate!` with `Array` inputs (the dense loop)
+    # In a child process started with `--check-bounds=auto`, `--code-coverage=none` and the CPU target
+    # `native`, the settings of a normal session, for every cell on the bench's points (of the
+    # functionals `FUNCTIONALS[part:parts:end]`): whether the outputs of `xc_evaluate!` with `Array` inputs (the dense loop)
     # and with views of them (the checked loop) are `isequal`, at POINTS and at each n of SMALL; the
     # evaluation type of the cell; and the optimized LLVM IR of `_evaluate_points!` and, where the
     # cell tests functionals for a raised seed, of its raised pass (`_raised_points_fused!` or
     # `_raised_points_dense!`, as `_evaluate_points!` chooses) with its metadata (`raw`,
     # `dump_module`), and the native code of `_evaluate_points!` in AT&T syntax, written to `dir`.
+    # `--check-bounds=yes` keeps bounds checks that stop vectorization, coverage adds a counter update to
+    # every loop body, and the checks compare the code with the width and the budget of the host's CPU,
+    # while `julia_cmd` hands on the `-C` of the test process, which CI sets to haswell.
     function child_script(dir, part, parts)
         return """
         using PureXC, InteractiveUtils
         iszero(Base.JLOptions().check_bounds) || error("the child process does not run with --check-bounds=auto")
         iszero(Base.JLOptions().code_coverage) || error("the child process runs with code coverage")
+        unsafe_string(Base.JLOptions().cpu_target) == "native" || error("the child process does not compile for the CPU of the host")
         include($(repr(GRID)))
         include($(repr(POINTS_FILE)))
         first_points(a::AbstractVector, n) = a[1:n]
@@ -209,7 +212,7 @@
     function shape(part = 1, parts = 1)
         haskey(SHAPE, (part, parts)) && return SHAPE[(part, parts)]
         dir = mktempdir()
-        cmd = `$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $(child_script(dir, part, parts))`
+        cmd = `$(Base.julia_cmd(; cpu_target = "native")) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $(child_script(dir, part, parts))`
         equal = Dict{String, Vector{Tuple{Int, Bool}}}()
         evaltype = Dict{String, String}()
         for line in eachline(cmd)
