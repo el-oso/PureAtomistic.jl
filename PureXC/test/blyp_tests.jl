@@ -769,8 +769,10 @@
     # digits: 12.2 at order 0, and 12.4, 14.7, 25.2 and 55.4 at orders 1 to 4.
     # Where e^(−cm)·n^(−5/3)·σ dominates e, at s² far above 2^64, the rounding of cm is amplified by
     # cm in e^(−cm). At orders 3 and 4 `_lyp_exponent_residual` corrects it; the largest error at the points of `lyp_orders_points` is
-    # 68 eps at order 4. At orders 0 to 2, from n = 1e-10 to 1e-9, it exceeds the bound, and `_lyp_c_s2_max` is set below the s² where
-    # it does at the densities of the scan; between those densities the error reaches 293 eps just below that limit. A Float32 call above
+    # 68 eps at order 4. At orders 0 to 2 these bounds hold at the sampled points only: from n = 1e-10 to 1e-9 the error exceeds them,
+    # `_lyp_c_s2_max` is set below the s² where it does at the densities of the scan, and between those densities it reaches 270 eps
+    # just below that limit (4000 densities; 5 % of them above the bound). The correction at these orders costs 2.9 % of the time on
+    # average and up to 11 % in a cell. A Float32 call above
     # `_float32_max_order`, evaluated in Float64 and rounded once, has the bound LYP_BOUND_F32, 5.
     const LYP_BOUNDS = (130.0, 130.0, 150.0, 260.0, 560.0)
     const LYP_BOUND_F32 = 5.0
