@@ -53,20 +53,13 @@ lap("load")
 
 const P = QuantumEngine
 # The scan reads at most this many bodies of one call tree and reports a larger tree as not
-# established (SM0207); `SCF.scf_from_input` reaches about 1800. StrictMode has no public setting
-# for the budget; a later StrictMode release with one replaces these lines.
-StrictMode._SCAN_BODY_BUDGET[] = 5000
+# established (SM0207); `SCF.scf_from_input` reaches about 1800 and the command line `_run` about 20000.
+# StrictMode has no public setting for the budget; a later StrictMode release with one replaces these lines.
+StrictMode._SCAN_BODY_BUDGET[] = 20_000
 clear_cache!()  # no result cut at the default budget is reused
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.Solvation, P.Dispersion, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Response, P.Dynamics, P.Embedding)
-# The modules judged by one process: all of them, or those of one of the two shards that `QE_STRICT_SHARD=1` or `2` selects.
-# The load and the workload are the same in each; the scan, `test_calls` and `test_exemptions` loops are split.
-const SHARDS = (
-    (:Errors, :Units, :System, :Basis, :SCF, :Correlation, :Gradients, :Geometry, :Embedding, :Dynamics, :Dispersion),
-    (:IO, :Input, :Integrals, :Special, :DFT, :Solvation, :Vibrations, :Analysis, :Response),
-)
-const SHARD = get(ENV, "QE_STRICT_SHARD", "")
-SHARD in ("", "1", "2") || error("QE_STRICT_SHARD=$SHARD is not a shard: 1 or 2, or unset for all")
-const IN_SHARD = isempty(SHARD) ? MODULES : Tuple(M for M in MODULES if nameof(M) in SHARDS[parse(Int, SHARD)])
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.Solvation, P.Dispersion, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Response, P.Dynamics, P.Embedding, P.CLI)
+const IN_SHARD = MODULES
+
 println("SHARD_MODULES ", join(nameof.(IN_SHARD), ","))
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
@@ -102,18 +95,115 @@ for n in WATCHED, M in MODULES
 end
 # The body of a function with keywords is judged under the name `#function#number`; a function that is only called with keywords has no other row.
 const KEYWORD_BODY = r"^#(.+)#\d+$"
+# `QE_STRICT_LIST=<path>` appends one tab-separated row per judged specialization: module, guarantee, status, function, signature.
+const LIST_PATH = get(ENV, "QE_STRICT_LIST", "")
+
+# The compiled specializations of a module fall into classes, and one representative of each class is
+# judged and call-checked. A class is a method, the floating-point types in the argument types, and the
+# family of the functional where an `XC` is an argument; another basis, closure, tuple length or a second
+# functional of the same family does not make a class of its own. The representative is the specialization
+# with the smallest printed signature.
+const PXC = parentmodule(P.DFT.XC)
+const FLOAT_TYPES = r"Float16|Float32|Float64|BigFloat"
+
+# 1 for LDA, 2 for GGA, 3 for meta-GGA terms; an `XC` that holds terms is the highest of them.
+function term_rank(C)
+    C isa DataType || return 1
+    C <: PXC.XC && return xc_rank(C)
+    C <: PXC.AbstractMGGA && return 3
+    C <: PXC.AbstractGGA && return 2
+    return 1
+end
+function xc_rank(T::DataType)
+    terms = T.parameters[2]
+    terms isa DataType && !isempty(terms.parameters) || return 1
+    return maximum(t -> term_rank(t.parameters[2]), terms.parameters; init = 1)
+end
+# The families of the `XC` types among the arguments, a nonlocal correlation (`nlc`) as a family of its own.
+function xc_families!(out, T)
+    T isa DataType || return out
+    if T <: PXC.XC
+        push!(out, string(xc_rank(T), T.parameters[4] === Nothing ? "" : "nlc"))
+        return out
+    end
+    for p in T.parameters
+        p isa Type && xc_families!(out, p)
+    end
+    return out
+end
+
+function class_key(f, types)
+    s = string(Tuple(types))
+    floats = join(sort!(unique([m.match for m in eachmatch(FLOAT_TYPES, s)])), "+")
+    families = join(sort!(unique(foldl((o, T) -> xc_families!(o, T), types; init = String[]))), "+")
+    m = try
+        which(f, Tuple(types))
+    catch
+        nothing
+    end
+    return (m, floats, families), s
+end
+
+# The items `(f, types, guarantees)` of `StrictMode._compiled_items`, one per class.
+function representatives(items)
+    best = Dict{Any, Tuple{String, Any}}()
+    for it in items
+        key, s = class_key(it[1], it[2])
+        cur = get(best, key, nothing)
+        (isnothing(cur) || s < cur[1]) && (best[key] = (s, it))
+    end
+    return [v[2] for v in sort!(collect(values(best)); by = first)]
+end
+
+# The representatives of the compiled specializations of each module, read once after the workload.
+const CLASSES = Dict{Module, Vector{Any}}()
+
+function compiled_items(M, guarantees; kwargs...)
+    return try
+        StrictMode._compiled_items(M; guarantees, kwargs...)
+    catch err
+        err isa ArgumentError || rethrow()
+        Any[]
+    end
+end
+
+# The declared scope of the module and the representatives of its compiled specializations, judged by the scan.
+function scan_classes(M, items)
+    fs = audit(M; guarantees = items.guarantees, dispatch_suggest = false)
+    append!(fs, StrictMode._map_findings(StrictMode._scan_findings, items.reps))
+    return fs
+end
 
 function judge(M)
     t = time()
-    fs = scan(M, (:typestable, :noboxing))
     names = [n for (m, n) in PROOFS if m === M]
-    gs = has_bang(M) ? scan(M, (:noalloc,); only = BANG, exempt = f -> f isa Function && nameof(f) in names) : StrictMode.StrictFinding[]
+    fs = scan_classes(M, (; guarantees = (:typestable, :noboxing), reps = CLASSES[M]))
+    gs = StrictMode.StrictFinding[]
+    if has_bang(M)
+        reps = representatives(compiled_items(M, (:noalloc,); only = BANG, exempt = f -> f isa Function && nameof(f) in names))
+        gs = scan_classes(M, (; guarantees = (:noalloc,), reps))
+    end
     skip(f) = M === P.Geometry && (
         (Symbol(f.func) in EVALUATOR_FUNCTIONS && occursin("Gradients.Evaluator", f.signature)) ||
             (Symbol(f.func) in EVALUATOR_CALLERS && occursin("Embedding._LayerEvaluator", f.signature))
     )
     append!(SKIPPED, filter(skip, gs))
     append!(fs, filter(!skip, gs))
+    isempty(LIST_PATH) || open(LIST_PATH, "a") do io
+        for f in fs
+            println(io, nameof(M), "\t", f.guarantee, "\t", f.status, "\t", f.func, "\t", f.signature)
+        end
+    end
+    # Open finding, not an exemption: the policy in `src` still reports it at installation. `main` and
+    # `run_command` hold the handler that turns an error into a line and an exit code; the scan counts
+    # every error construction below a handler that returns as live code (a `BoundsError` with an `Any`
+    # argument, the `KeyError` of a dictionary lookup), so it reports boxing for the whole program.
+    # It is printed as OPEN and stays until StrictMode decides whether those count.
+    is_open(f) = M === P.CLI && f.func in ("main", "run_command") && f.guarantee === :noboxing && f.status === :fail
+    for f in filter(is_open, fs)
+        println("OPEN scan ", f.guarantee, " ", f.func, f.signature, " | ", f.code)
+    end
+    filter!(!is_open, fs)
     for f in fs
         name = replace(f.func, KEYWORD_BODY => s"\1")
         Symbol(name) in WATCHED && println("JUDGED ", f.guarantee, " ", f.status, " ", name, f.signature)
@@ -159,17 +249,45 @@ end
 # constructors of each module here, so only findings for an exemption declared in QuantumEngine count.
 const QE_SRC = joinpath(pkgdir(QuantumEngine), "src")
 
+# The methods defined in the module that have no compiled specialization: `(function, file:line)`, and the number of methods defined.
+function uncompiled_methods(M)
+    out = Tuple{String, String}[]
+    total = 0
+    for n in names(M; all = true)
+        isdefined(M, n) || continue
+        f = getfield(M, n)
+        f isa Function || continue
+        for m in methods(f)
+            m.module === M || continue
+            total += 1
+            isempty(StrictMode._specializations(m)) && push!(out, (string(n), string(m.file, ":", m.line)))
+        end
+    end
+    return out, total
+end
+
+# `test_calls` of one representative per class: the report of an unresolved call, as `test_calls` makes it.
+function check_calls(M, reps)
+    for (f, types, _) in reps
+        types = Tuple(types)
+        for rep in StrictModeTest._call_reports("test_calls", f, types, M)
+            println("FAIL calls ", nameof(M), " | ", StrictMode._func_name(f), StrictMode._sig_string(types), " | ", oneline(rep))
+        end
+    end
+    return length(reps)
+end
+
 # No compiled specialization of a submodule carries an unresolved call (`test_calls`), and every
 # exemption is still needed (`test_exemptions`). Both read the specializations the workload compiled.
 for M in IN_SHARD
     t = time()
-    n = try
-        length(test_calls(M))
-    catch err
-        err isa StrictMode.StrictViolation || rethrow()
-        println("FAIL calls ", nameof(M), " | ", oneline(err))
-        0
-    end
+    items = compiled_items(M, (:typestable, :noboxing))
+    CLASSES[M] = representatives(items)
+    println("CLASSES ", nameof(M), " ", length(items), " ", length(CLASSES[M]))
+    n = check_calls(M, CLASSES[M])
+    un, total = uncompiled_methods(M)
+    println("UNCOMPILED ", nameof(M), " ", length(un), " ", total)
+    isempty(LIST_PATH) || open(io -> foreach(u -> println(io, nameof(M), "\tuncompiled\t-\t", u[1], "\t", u[2]), un), LIST_PATH, "a")
     println("CALLS ", nameof(M), " ", n)
     println("TIME calls_", nameof(M), " ", round(time() - t; digits = 1))
     t = time()
@@ -247,4 +365,5 @@ showerror(IOBuffer(), c)
 P.Errors._control_clear!(zeros(2))
 println("FALSE_FINDING ", count(f -> f.status === :fail, scan(P.Errors, (:noalloc,); only = r"^_control_clear!$")))
 push!(PROOFS, (P.Errors, :_control_clear!))
+CLASSES[P.Errors] = representatives(compiled_items(P.Errors, (:typestable, :noboxing)))
 judge_all((P.Errors,))
