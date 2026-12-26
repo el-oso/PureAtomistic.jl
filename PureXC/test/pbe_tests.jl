@@ -441,6 +441,16 @@ end
     for K in (1, 3), ρ in ((1.0e-15, 5.0e-16), (5.0e-16, 1.0e-15), (1.0e-15, 1.0e-15))
         @test all(x -> all(iszero, x), values(xc_derivatives(f, Val(K), ρ, (1.0e-3, 0.0, 1.0e-3))))
     end
+    # Float32 is evaluated by the energy formula. Exact at the thresholds, as above; the entries of the gradient against Float64.
+    f, t = pbe_x(Float32), pbe_x(Float32).thresholds.density
+    for K in (1, 3)
+        @test all(iszero, values(xc_derivatives(f, Val(K), 2t, 0.0f0)))
+        ref = xc_derivatives(f, Val(K), (0.01f0, 0.0f0), (1.0f-3, 0.0f0, 0.0f0))
+        @test !iszero(ref.e) && xc_derivatives(f, Val(K), (0.01f0, t), (1.0f-3, 0.0f0, 0.0f0)) == ref
+    end
+    x = ((0.3, 0.1), (0.02, 0.005, 0.01))
+    r, d = xc_derivatives(f, Val(1), map(v -> Float32.(v), x)...), xc_derivatives(pbe_x(), Val(1), x...)
+    @test all(isapprox.(r.vrho, d.vrho; rtol = 1.0e-5)) && all(isapprox.(r.vsigma, d.vsigma; rtol = 1.0e-5))
 end
 
 # (E4) is a sum of one term per channel, each in that channel's density and σ_σσ alone.
@@ -712,8 +722,8 @@ end
         e = energy_density(f, ρ, σ)
         @test e isa Taylor
         d = derivatives(e, (1.0,))
-        # Exact: the value is the same operations on the same numbers.
-        @test d[1] == energy_density(f0, ρ, σ)
+        # The value of the energy formula against that of the generated one, a few roundings apart.
+        @test d[1] ≈ energy_density(f0, ρ, σ) rtol = 8 * eps()
         fb(k) = PureXC.PBEExchange{BigFloat}(big(f0.κ) + k, big(f0.μ), big_thresholds(f0.thresholds))
         want = (energy_density(fb(h), map(big, ρ), map(big, σ)) - energy_density(fb(-h), map(big, ρ), map(big, σ))) / 2h
         err = Float64(abs(d[2] - want) / abs(want) / eps())
@@ -803,9 +813,9 @@ end
 #   operations (s²: 3; μs² and x: 2; the x ≤ 1 form: 2; w: 3; P: 5; the x > 1 form: 3; the channel
 #   sum, the constant factor and the scaling of `derivatives`: 4), 440; 5 univariate functions
 #   (x^(4/3), x^(−4/3), the inverses of 1 + x, σ and 1 + w), 5·3·20 = 300, and their kernels, 20.
-#   N = 760.
+#   N = 760. This counts `_pbe_x_term`; the generated formula, which Float64 takes here, is held to the same bound.
 # c = 1. 1 ± ζ is formed from the channels (spec gga_c_pbe, section 7, rule 4), so near full
-# polarization it adds no conditioning. Largest measured: pbe_x 17.7, pbe_c 29.6.
+# polarization it adds no conditioning. Largest measured: pbe_x 37.2, pbe_c 29.6.
 @testitem "PBE functionals agree with BigFloat" setup = [PBEReference] begin
     using .PBEReference: GRID_RESTRICTED, GRID_POLARIZED, point_error, bound_b
     worst = Dict(pbe_x => Ref(0.0), pbe_c => Ref(0.0))
@@ -818,8 +828,8 @@ end
             @test err <= b
         end
     end
-    # The item's own largest errors, measured: pbe_x 17.73, pbe_c 29.60.
-    @test 0 < worst[pbe_x][] <= 17.74
+    # The item's own largest errors, measured: pbe_x 37.17, pbe_c 29.60.
+    @test 0 < worst[pbe_x][] <= 37.17
     @test 0 < worst[pbe_c][] <= 29.6
 end
 
@@ -1427,5 +1437,73 @@ end
     a, b = xc_derivatives(pbe_c(), Val(3), x...), xc_derivatives(pbe_c(BigFloat), Val(3), map(v -> big.(v), x)...)
     for k in keys(a)
         @test close(a[k], b[k], 1.0e-9) || (println(k, " ", a[k], " ", Float64.(b[k])); false)
+    end
+end
+
+# In Float64 the derivatives to order 3 come from the generated formula where σ is at most 2^64 and from `_pbe_x_term` above
+# (`_pbe_x_derivatives`). Oracle: the same functional in 256 bits, which `_pbe_x_term` evaluates. Relative to the largest entry of
+# each field, 1e-13; the parameters are not the defaults.
+@testitem "pbe_x: the generated formula and the energy formula agree" begin
+    f = PureXC.PBEExchange{Float64}(1.1, 0.3, pbe_x().thresholds)
+    exact = PureXC.PBEExchange{BigFloat}(big(1.1), big(0.3), pbe_x(BigFloat).thresholds)
+    entries(v) = v isa Tuple ? collect(v) : [v]
+    for (n, σ) in ((0.3, 0.02), (1.0e-6, 1.0e-13), (1.0e-6, 3.0), (50.0, 0.0)), polarized in (false, true), K in 0:2
+        x = polarized ? ((n, n / 7), (σ, -σ / 10, σ / 20)) : (n, σ)
+        d, b = xc_derivatives(f, Val(K), x...), xc_derivatives(exact, Val(K), map(v -> big.(v), x)...)
+        @test all(k -> maximum(abs, entries(d[k]) .- entries(b[k])) <= 1.0e-13 * maximum(abs, entries(b[k])), keys(b))
+    end
+end
+
+# Both sides of σ = 2^64, in one channel and in both, at a point and in an array that mixes such points with ordinary ones over
+# more than one block (`_seeds_raised`).
+@testitem "pbe_x at the border of the generated formula" begin
+    f, exact, edge = pbe_x(), pbe_x(BigFloat), 0x1p64
+    entries(v) = v isa Tuple ? collect(v) : [v]
+    @test !PureXC._seeds_raised(f, Val(1), 1.0, edge)
+    @test PureXC._seeds_raised(f, Val(1), 1.0, nextfloat(edge))
+    @test !PureXC._seeds_raised(f, Val(1), (1.0, 1.0), (edge, 0.0, edge))
+    @test PureXC._seeds_raised(f, Val(1), (1.0, 1.0), (nextfloat(edge), 0.0, edge))
+    @test PureXC._seeds_raised(f, Val(1), (1.0, 1.0), (edge, 0.0, nextfloat(edge)))
+    sides = (edge, nextfloat(edge), 0x1p300)
+    for K in 1:3
+        k = Val(K)
+        points = [(n, σ) for n in (1.0e-14, 1.0e-3, 2.0, 1.0e8) for σ in sides]
+        spin = [((n, n / 3), (a, 0.0, b)) for n in (1.0e-14, 1.0e-3, 2.0, 1.0e8) for (a, b) in ((sides[1], 0.1), (sides[2], 0.1), (0.1, sides[2]), (sides[1], sides[2]), (sides[3], sides[3]))]
+        for x in (points..., spin...)
+            PureXC._inputs_ok(f, k, x...) || continue
+            d, b = xc_derivatives(f, k, x...), xc_derivatives(exact, k, map(v -> big.(v), x)...)
+            # An entry below the normal range of Float64 has the error of its spacing there.
+            @test all(j -> maximum(abs, entries(d[j]) .- entries(b[j])) <= 1.0e-13 * maximum(abs, entries(b[j])) + floatmin(Float64), keys(b))
+        end
+        valid = filter(x -> PureXC._inputs_ok(f, k, x...), points)
+        ρ, σ = fill(0.3, 200), fill(0.2, 200)
+        for (i, x) in pairs(valid)
+            ρ[15i], σ[15i] = x
+        end
+        out = xc_evaluate!(xc_outputs(f, k, ρ, σ), f, k, ρ, σ)
+        @test all(j -> all(name -> out[name][j] == xc_derivatives(f, k, ρ[j], σ[j])[name], keys(out)), eachindex(ρ))
+        valid = filter(x -> PureXC._inputs_ok(f, k, x...), spin)
+        ρ, σ = repeat([0.3, 0.2], 1, 400), repeat([0.2, 0.01, 0.1], 1, 400)
+        for (i, x) in pairs(valid)
+            ρ[:, 19i] .= x[1]
+            σ[:, 19i] .= x[2]
+        end
+        out = xc_evaluate!(xc_outputs(f, k, ρ, σ), f, k, ρ, σ)
+        point(j) = xc_derivatives(f, k, Tuple(ρ[:, j]), Tuple(σ[:, j]))
+        @test all(j -> all(name -> out[name][:, j] == entries(point(j)[name]), keys(out)), axes(ρ, 2))
+        # In a sum, `pbe_c` marks whole blocks for the second pass: each point is still that of the point call, whatever its neighbors are.
+        g = pbe()
+        σ[1:3, :] .= [0.2, 0.01, 0.1]
+        for j in 5:7:400
+            ρ[:, j] .= (3.0, 2.0)
+            σ[:, j] .= isodd(j) ? (nextfloat(edge), 0.0, 0.1) : (edge, 0.0, nextfloat(edge))
+        end
+        ρ[:, 3:11:400] .= 1.0e-11
+        ok = [PureXC._inputs_ok(g, k, Tuple(ρ[:, j]), Tuple(σ[:, j])) for j in axes(ρ, 2)]
+        ρ, σ = ρ[:, ok], σ[:, ok]
+        @test count(>(edge), σ) > 20
+        out = xc_evaluate!(xc_outputs(g, k, ρ, σ), g, k, ρ, σ)
+        sum_at(j) = xc_derivatives(g, k, Tuple(ρ[:, j]), Tuple(σ[:, j]))
+        @test all(j -> all(name -> out[name][:, j] == entries(sum_at(j)[name]), keys(out)), axes(ρ, 2))
     end
 end

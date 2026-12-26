@@ -72,7 +72,7 @@ functionals weighted by PureXC's `Float64` weights.
 | `lda_c_vwn` | 1.15 | 9.12 | 4.06 | 67.2 | 64 |
 | `lda_c_vwn_rpa` | 1.13 | 14.1 | 3.60 | 55.4 | 64 |
 | `lda_c_pz` | 1.37 | 16.1 | 4.71 | 26.5 | 64 |
-| `pbe_x` | 48.9 | 68.2 | 160.0 | 159.0 | 1630 |
+| `pbe_x` | 48.9 | 68.2 | 103.4 | 301.7 | 1630 |
 | `pbe_c` | 35.1 | 36.8 | 1736 | 208.7 | 198 |
 | `pbe` | 1121 | 133.7 | 4653 | 439.7 | 1314 |
 | `b88_x` | 5.13 | 9.91 | 21.8 | 88.1 | 1748 |
@@ -198,9 +198,9 @@ error over densities from 1e-4 to 1e4 (`PureXC/test/scans/pbe_x_entry_zeros.jl`)
 
 | entry | zero x₀ | above 1e-6 at | within 1e-6 at \|d\| |
 |---|---|---|---|
-| `v2rhosigma` | 1/3 | \|d\| ≤ 5e-10, and d = +1e-9 (1.18e-6) | ≥ 3e-9 |
-| `v2rho2` | 0.670747270924862 | \|d\| ≤ 5e-10, and d = +1e-9 (1.48e-6) | ≥ 3e-9 |
-| `v2rho2` | 8.46019630491423 | \|d\| ≤ 5e-10, and d = +1e-9 (1.18e-6) | ≥ 3e-9 |
+| `v2rhosigma` | 1/3 | \|d\| ≤ 5e-10 | ≥ 1e-9 |
+| `v2rho2` | 0.670747270924862 | \|d\| ≤ 1e-9 | ≥ 3e-9 |
+| `v2rho2` | 8.46019630491423 | \|d\| ≤ 1e-9 | ≥ 3e-9 |
 
 The error at d = ±1e-10 is about 1e-5 and at ±1e-11 about 1e-4. The zeros of the other
 functionals and of higher orders have not been measured.
@@ -312,7 +312,7 @@ PBE (`PureXC/test/pbe_tests.jl`):
 
 | orders | allowed | measured |
 |---|---|---|
-| 0 to 3 | 760 (`pbe_x`), 7800 (`pbe_c`) | a rounding bound, not a measurement |
+| 0 to 3 | 760 (`pbe_x`), 7800 (`pbe_c`) | rounding bounds; largest measured 37.2 and 29.6 |
 | 4 | 300 | bound (c) |
 | `Float32`, 4 | 5 | at most 0.50 (polarized `pbe_c`, order 4; `pbe_x` 0.47) |
 

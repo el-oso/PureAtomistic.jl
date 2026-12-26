@@ -257,28 +257,28 @@ name = "pbe-x-prefactor-restricted"
 file = "src/gga/pbe_x.jl"
 find = '_cbrt_3_over_pi(R)) * _pbe_x_term'
 replace = 'cbrt(4 / convert(R, π))) * _pbe_x_term'
-expect = "reference values of the PBE functionals"
+expect = "reference values of the PBE functionals|pbe_x: the generated formula and the energy formula agree"
 
 [[mutation]]
 name = "pbe-x-prefactor-polarized"
 file = "src/gga/pbe_x.jl"
 find = '_cbrt_6_over_pi(R)) * c'
 replace = 'cbrt(5 / convert(R, π))) * c'
-expect = "reference values of the PBE functionals"
+expect = "reference values of the PBE functionals|pbe_x: the generated formula and the energy formula agree"
 
 [[mutation]]
 name = "pbe-x-s2-coefficient-restricted"
 file = "src/gga/pbe_x.jl"
 find = '_pbe_x_c3(::Type{R}) where {R} = 4 * _cbrt_3pi2'
 replace = '_pbe_x_c3(::Type{R}) where {R} = 5 * _cbrt_3pi2'
-expect = "reference values of the PBE functionals"
+expect = "reference values of the PBE functionals|pbe_x: the generated formula and the energy formula agree"
 
 [[mutation]]
 name = "pbe-x-s2-coefficient-polarized"
 file = "src/gga/pbe_x.jl"
 find = '_pbe_x_c6(::Type{R}) where {R} = 4 * _cbrt_6pi2'
 replace = '_pbe_x_c6(::Type{R}) where {R} = 5 * _cbrt_6pi2'
-expect = "reference values of the PBE functionals"
+expect = "reference values of the PBE functionals|pbe_x: the generated formula and the energy formula agree"
 
 # Constants of section 5 of `specs/gga/gga_c_pbe.md`: β, γ, the multiplier B and the PW92
 # variant.
@@ -429,7 +429,7 @@ name = "pbe-x-embed-mask"
 file = "src/codegen.jl"
 find = '| (isodd(M >> 1) ? 1 << (j - 1) : 0)'
 replace = '| (isodd(M >> 1) ? 1 << (j - 2) : 0)'
-expect = "reference values of the PBE functionals"
+expect = "pbe_x cut-off and per-channel rule"
 
 [[mutation]]
 name = "pbe-x-domain-channel-restricted"
@@ -4568,3 +4568,32 @@ file = "src/driver.jl"
 find = 'return (x < t - y) | (y < t - x)'
 replace = 'return x + y < t'
 expect = "rule 1 on the exact channel sum"
+
+# The border between the generated formula of pbe_x in Float64 and `_pbe_x_term`.
+[[mutation]]
+name = "pbe-x-raised-form"
+file = "src/gga/pbe_x.jl"
+find = 'first(_derivatives_default(f, k, ρ, σ))'
+replace = '_pbe_x_by_hand(f, k, ρ, σ)'
+expect = "pbe_x at the border of the generated formula"
+
+[[mutation]]
+name = "pbe-x-raised-split"
+file = "src/gga/pbe_x.jl"
+find = '_may_raise(f, Float64, k) & _seeds_raised(f, k, ρ, σ)'
+replace = 'false & _seeds_raised(f, k, ρ, σ)'
+expect = "pbe_x at the border of the generated formula"
+
+[[mutation]]
+name = "pbe-x-steep-one-channel"
+file = "src/gga/pbe_x.jl"
+find = '_pbe_x_steep(f, max(Float64(σ[1]), Float64(σ[3])))'
+replace = '_pbe_x_steep(f, Float64(σ[1]))'
+expect = "pbe_x at the border of the generated formula"
+
+[[mutation]]
+name = "pbe-x-steep-limit"
+file = "src/gga/pbe_x.jl"
+find = '!(σ <= 0x1p64)'
+replace = '!(σ <= 0x1p600)'
+expect = "pbe_x at the border of the generated formula|PBE functionals at orders 0 to 3"

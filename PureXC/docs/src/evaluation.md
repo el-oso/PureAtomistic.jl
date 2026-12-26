@@ -37,6 +37,11 @@ once to `Float32`.
 | `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp` | 1 |
 | any other `XC`, including `pbe` and `tpss` | 0 |
 
+[`pbe_x`](@ref) has two forms of one formula. In `Float64`, up to order 3 and where every σ is at most 2^64, its outputs come from the
+code generated from `PureXC/math/gga/pbe_x.toml`. All other points, those evaluated in `Float32` and those of order 4 and above come
+from a form written by hand, whose series stay in range at every gradient. The choice is made for each point, by the same rule in the
+array call, in the call for one point and on a graphics card. The two forms differ in the last bits.
+
 The order in the table (`_float32_max_order` in the source) is the largest measured order at
 which every output stays within its error bound when computed purely in `Float32`, and at which
 every bound is below a relative error of 1. `PureXC/test/scans/point_float32_order.jl` measures

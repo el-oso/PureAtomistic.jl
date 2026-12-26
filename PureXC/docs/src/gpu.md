@@ -82,6 +82,9 @@ On the NVIDIA and the AMD card the outputs in Float64 are equal to those of the 
 `prm_2d_c`, `pbe_x`, `pbe_c`, `lyp_c`, `b86_x`, `ft97_c`, `lc94_k`, `b3lyp`, `ityh_x`, `hse06_xc`, `scan_x`, `scan_c`, `tpss_c`, `m06l_c`, `r2scan_c`,
 `mbeef_x`, `br89_x` and `scanl_x`.
 
+`pbe_x` has two forms, chosen at each point by its σ (see [Evaluation](evaluation.md)), and a device chooses by the same rule. On the NVIDIA card
+`pbe_x` and `pbe` were compared with the CPU at orders 0 to 3 at 102,400 points, of which up to one in eight has σ near or above the border 2^64: all 21 million numbers are equal.
+
 On the Apple processor the outputs of `pbe_x` in Float32 are equal to those of the CPU to the last bit at orders 0 to 2 at 100,000 points, and so are the values of the tests, which cover
 five functionals at a few points. All tests pass on the three processors.
 

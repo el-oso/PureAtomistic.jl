@@ -276,7 +276,7 @@ const C_32 = Dict(
     ("lda_x", :restricted) => (33, 2.452), ("lda_x", :polarized) => (39, 3.409),
     ("lda_c_pw", :restricted) => (79, 2.93), ("lda_c_pw", :polarized) => (320, 10.38),
     ("lda_c_pw_mod", :restricted) => (73, 3.348), ("lda_c_pw_mod", :polarized) => (220, 6.392),
-    ("pbe_x", :restricted) => (1600, 160), ("pbe_x", :polarized) => (1600, 159),
+    ("pbe_x", :restricted) => (1600, 103.4), ("pbe_x", :polarized) => (1600, 301.7),
     ("pbe_c", :restricted) => (1.8e4, 11.7), ("pbe_c", :polarized) => (1900, 27.74),
     ("pbe", :restricted) => (4.7e4, 0.4971), ("pbe", :polarized) => (5500, 0.4981),
     ("lda_c_vwn", :restricted) => (41, 4.06), ("lda_c_vwn", :polarized) => (240, 23.24),

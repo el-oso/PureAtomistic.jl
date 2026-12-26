@@ -629,3 +629,8 @@
 "laplacian-dense-store-order" = 60
 "two-sum-below-rounded" = 90
 "differences-below-rounded" = 90
+# The pbe-x-raised and pbe-x-steep rows are measured on aarch64 macOS with one runner.
+"pbe-x-raised-form" = 46
+"pbe-x-raised-split" = 45
+"pbe-x-steep-one-channel" = 46
+"pbe-x-steep-limit" = 65

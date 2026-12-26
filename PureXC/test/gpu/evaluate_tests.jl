@@ -101,6 +101,22 @@ end
     end
 end
 
+# σ at and above 2^64 in either channel, where pbe_x in Float64 leaves the generated formula: the values are those of the CPU.
+@testitem "gpu: pbe_x at large gradients" tags = [:gpu] setup = [GPUBackend] begin
+    for T in precisions, k in (Val(1), Val(2))
+        f, a, b = pbe_x(T), T(0x1p64), nextfloat(T(0x1p64))
+        !(Float64 in precisions) && PureXC._evaluation_type(f, T, k) === Float64 && continue
+        for x in (
+                (T[1, 1, 0.3], T[a, b, 0.1]),
+                (T[1 1 1 0.3; 1 1 1 0.2], T[a b 0.1 0.1; 0 0 0 0; 0.1 a b 0.1]),
+            )
+            host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+            out = xc_evaluate!(device, map(blank, host), f, k, map(upload, x)...)
+            @test all(((d, h),) -> Array(d) == h, zip(out, host))
+        end
+    end
+end
+
 @testitem "gpu: potentials" tags = [:gpu] setup = [GPUBackend] begin
     for T in precisions, polarized in (false, true), (name, n) in ((:tih_xc, 1), (:lb_x, 2), (:lbm_x, 2), (:bj06_x, 4), (:rpp09_x, 4), (:tb09_x, 4), (:prhg07_prp10_2d_x, 4))
         x = inputs(T, n, polarized)

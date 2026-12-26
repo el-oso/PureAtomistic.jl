@@ -104,7 +104,7 @@ end
     # derivatives, so the default path (`_derivatives_raised`) equals `_xc_derivatives_unchecked`
     # there and no point differs.
     cases = (
-        (pbe_x(Float32), Float32, 1:3, 1:3), (pbe_c(Float32), Float32, 1:1, 1:1),
+        (pbe_x(Float32), Float32, 1:3, 1:3), (pbe_x(), Float64, 1:3, 1:3), (pbe_c(Float32), Float32, 1:1, 1:1),
         (lyp_c(Float32), Float32, 1:3, 1:1), (lyp_c(), Float64, 1:3, 1:3),
         (b88_x(), Float64, 1:1, 1:1),
     )

@@ -152,11 +152,45 @@ end
     return (s[1], _pbe_x_sigma_seed(f, k, ρ, σ, s[2], _pbe_x_c3(R)))
 end
 
+# In Float64 the derivatives to order 3 are those of the formula in `math/gga/pbe_x.toml`, generated in `src/generated`: it
+# differentiates F_x in the one variable σ·n^(−8/3) and divides once. Its series leave the range of Float64 only where σ is above
+# 2^141, for μ/κ of the size of the PBE value; from σ = 2^64 the point is evaluated by `_pbe_x_term`, as every point of the other
+# types and orders. In Float32 the power n^(−8/3) alone leaves the range at densities that the functional accepts.
+const _PBE_X_GENERATED_ORDER = 3
+@inline function _pbe_x_generated(f::PBEExchange{Float64, Float64})
+    q = _math_construct(Val(:pbe_x), Float64, Float64, (; kappa = f.κ, mu = f.μ), 1.0e-15).params
+    return MathGGA{:pbe_x, Float64, Float64}(q, (;), f.thresholds)
+end
+@inline _pbe_x_steep(f::PBEExchange{Float64, Float64}, σ::Float64) = !(σ <= 0x1p64) | !(0x1p-32 <= f.μ / f.κ <= 0x1p32)
+@inline _seeds_raised(f::PBEExchange{Float64, Float64}, k::Val, ρ::Real, σ::Real) = _pbe_x_steep(f, Float64(σ))
+@inline _seeds_raised(f::PBEExchange{Float64, Float64}, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _pbe_x_steep(f, max(Float64(σ[1]), Float64(σ[3])))
+@inline _derivatives_at(f::PBEExchange{Float64, Float64}, k::Val, ρ::Real, σ::Real) = _pbe_x_derivatives(f, k, ρ, σ)
+@inline _derivatives_at(f::PBEExchange{Float64, Float64}, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _pbe_x_derivatives(f, k, ρ, σ)
+@inline function _pbe_x_derivatives(f, k::Val{K}, ρ, σ) where {K}
+    (K > _PBE_X_GENERATED_ORDER || (K > 0 && _seeds_raised(f, k, ρ, σ))) && return _pbe_x_by_hand(f, k, ρ, σ)
+    return _derivatives_at(_pbe_x_generated(f), k, ρ, σ)
+end
+@inline _derivatives_default(f::PBEExchange{Float64, Float64}, k::Val, ρ::Real, σ::Real) = _pbe_x_default(f, k, ρ, σ)
+@inline _derivatives_default(f::PBEExchange{Float64, Float64}, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _pbe_x_default(f, k, ρ, σ)
+@inline function _pbe_x_default(f, k::Val{K}, ρ, σ) where {K}
+    return K > _PBE_X_GENERATED_ORDER ? _pbe_x_by_hand_default(f, k, ρ, σ) : (_derivatives_at(_pbe_x_generated(f), k, ρ, σ), false)
+end
+# The second pass of the point loop evaluates every point of a block that any term of a sum marks (`_raise_flagged`), so it takes the
+# generated form too and leaves the steep points to `_derivatives_at` (`_raised_split`).
+@inline _derivatives_raised(f::PBEExchange{Float64, Float64}, k::Val, ρ, σ) = first(_derivatives_default(f, k, ρ, σ))
+@inline _raised_split(f::PBEExchange{Float64, Float64}, k::Val, ρ, σ) = _may_raise(f, Float64, k) & _seeds_raised(f, k, ρ, σ)
+@inline _raised_split_possible(f::PBEExchange{Float64, Float64}, k::Val, ρ, σ) = _raised_split(f, k, ρ, σ)
+@inline _may_raised_split(f::PBEExchange{Float64, Float64}, k::Val, ::Type) = _may_raise(f, Float64, k)
+@inline _pbe_x_by_hand(f::PBEExchange, k::Val, ρ::Real, σ::Real) = @invoke _derivatives_at(f::AbstractGGA, k::Val, ρ::Real, σ::Real)
+@inline _pbe_x_by_hand_default(f::PBEExchange, k::Val, ρ::Real, σ::Real) = _gga_derivatives_default(f, k, ρ, σ)
+@inline _pbe_x_by_hand_default(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = (_pbe_x_by_hand(f, k, ρ, σ), false)
+
 # Polarized derivatives. Each channel's term of (E4) depends on that channel's density and σ_σσ
 # alone, so it is formed as a series in those two variables (`_pbe_x_seeded`, `_pbe_x_channel`);
 # the series of e over the five inputs is their sum, each embedded at its own two variables
 # (`_pbe_x_embed`), so every derivative that mixes the channels or involves σ_αβ is zero.
-@inline function _derivatives_at(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+@inline _derivatives_at(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _pbe_x_by_hand(f, k, ρ, σ)
+@inline function _pbe_x_by_hand(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
     x = _pbe_x_inputs(f, ρ, σ)
     return _pbe_x_polarized(f, k, x, _seed_scales(f, k, (x[1], x[2]), (x[3], x[4], x[5])))
 end
@@ -287,6 +321,7 @@ end
 end
 
 @inline _may_raise(::PBEExchange, ::Type{S}, ::Val{K}) where {S, K} = (K >= 1) & _pbe_x_raises(S)
+@inline _may_raise(::PBEExchange, ::Type{Float64}, ::Val{K}) where {K} = 1 <= K <= _PBE_X_GENERATED_ORDER
 @inline _default_seed_scales(f::PBEExchange, k::Val, ρ, σ) = _exchange_seed_scales(f, k, ρ, σ)
 @inline _derivatives_default(f::PBEExchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 
