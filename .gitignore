@@ -15,3 +15,5 @@ QuantumEngine/docs/build
 QuantumEngine/juliac/build/
 QuantumEngine/r_*.log
 PureXC/docs/src/generated.md
+PureXC/docs/src/examples/
+QuantumEngine/docs/src/examples/

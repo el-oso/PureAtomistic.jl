@@ -25,7 +25,7 @@ Libxc is used only to test PureXC and to compare speed; PureXC does not need it.
 PureXC requires Julia 1.13 or later. It depends on PureTaylor, StrictMode and TypeContracts, and
 installs no precompiled binaries (no `_jll` package and no artifact).
 
-Terms in this documentation are explained in the [Glossary](glossary.md).
+[Getting started](getting-started.md) installs the package and makes a first calculation, and [Examples](examples.md) has complete programs. Terms in this documentation are explained in the [Glossary](glossary.md).
 
 ## What works
 
@@ -33,7 +33,7 @@ LDA, GGA and meta-GGA functionals, spin-restricted and spin-polarized, in `Float
 or any other floating-point type. The energy per volume and every partial derivative to any
 order are available. The tests prove derivative orders 0 to 4 only; higher orders come from the same automatic
 differentiation code but are not tested. The comparison with Libxc covers orders 0 to 2 only (see
-[Accuracy and speed](accuracy.md)). The meta-GGAs are TPSS and SCAN. A nonlocal correlation term (VV10 for `wb97m_v`, vdW-DF1 for `pbe_vdw` and `b88_vdw`) is evaluated on a caller-supplied grid; see [Nonlocal correlation](nlc.md). Arrays in the memory of a graphics processor are evaluated there; see [Graphics processors](gpu.md).
+[Accuracy and speed](accuracy.md)). The meta-GGAs written by hand are TPSS, SCAN, M06-L and M06-2X; the generated functionals add many more. A nonlocal correlation term (VV10 for `wb97m_v`, vdW-DF1 for `pbe_vdw` and `b88_vdw`) is evaluated on a caller-supplied grid; see [Nonlocal correlation](nlc.md). Arrays in the memory of a graphics processor are evaluated there; see [Graphics processors](gpu.md).
 
 The example evaluates PBE at one point and returns the energy and its first derivatives:
 
@@ -72,10 +72,10 @@ xc_derivatives(tpss(), Val(1), 0.3, 0.1, 0.4)        # ρ = 0.3, σ = 0.1, τ = 
 | [`scan_c`](@ref) | Sun–Ruzsinszky–Perdew SCAN correlation | `mgga_c_scan` | meta-GGA | correlation |
 | [`scan`](@ref) | `scan_x` + `scan_c` | `mgga_x_scan` + `mgga_c_scan` | meta-GGA | exchange-correlation |
 
-The [API](api.md) page documents these and the other functionals: `lda_c_vwn`, `lda_c_vwn_rpa`,
+The [API](api.md) page documents these and the other hand-written functionals: `lda_c_vwn`, `lda_c_vwn_rpa`,
 `lda_c_pz` (Perdew–Zunger 1981), `b88_x`, `mpw91_x` (modified Perdew–Wang 1991 exchange),
-`lyp_c`, `p86_c` (Perdew 1986 correlation), the hybrid `b3lyp` and the double hybrids `b2plyp`,
-`dsd_pbep86` and `mpw2plyp`.
+`lyp_c`, `p86_c` (Perdew 1986 correlation), `m06l` and `m062x` (with `_x` and `_c` parts), the hybrid `b3lyp`, the double hybrids `b2plyp`,
+`dsd_pbep86` and `mpw2plyp`, the range-separated `wb97x_d` and `wb97m_v`, and `pbe_vdw` and `b88_vdw` with vdW-DF1 nonlocal correlation.
 
 Beside these, [`math_functional`](@ref) builds the functionals generated from the math files of the package, over 600 of
 Libxc's. Most are checked against stored Libxc values, 41 only against 256-bit arithmetic with the same formula. The speed of 409
@@ -90,9 +90,7 @@ PT2 correlation or a dispersion correction. `mpw2plyp` uses `mpw91_x` as its exc
 
 `dsd_pbep86` has two parameter sets, each fitted together with its own dispersion correction.
 For a program that adds the correction, the parameters are (information only; they are not
-fields of the functional, and the specification `PureXC/specs/hyb/hyb_gga_xc_dsd_pbep86.md`
-gives their sources; it records s₆ and a₂ of set B as read from the paper by its writer and not
-checked again by its final reviewer):
+fields of the functional; s₆ and a₂ of set B were read from the paper once and not checked again):
 
 | set | exact exchange | `pbe_x` weight | `p86_c` weight | PT2 opposite-spin, same-spin | dispersion |
 |---|---|---|---|---|---|
@@ -100,7 +98,8 @@ checked again by its final reviewer):
 | A ([`DSD_PBEP86_SET_A`](@ref)) | 0.68 | 0.32 | 0.45 | 0.51, 0.23 | D2, s₆ = 0.29 |
 
 Each constructor takes the number type, `Float64` by default: `pbe_c(Float32)`, `lda_x(BigFloat)`.
-[`XC`](@ref) builds any weighted sum of functionals, LDA and GGA terms mixed:
+[`XC`](@ref) builds any weighted sum of functionals. LDA and GGA terms can be mixed; meta-GGA terms sum only
+with each other (a mixed sum throws an `ArgumentError`):
 
 ```julia
 f = XC(((0.75, lda_x()), (1.0, lda_c_pw())))   # terms (weight, functional)

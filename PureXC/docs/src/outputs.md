@@ -46,7 +46,7 @@ lexicographic order of (a, b, d): from the most density derivatives to the fewes
 | 3 | `v3rho3` | `v3rho3`, `v3rho2sigma`, `v3rhosigma2`, `v3sigma3` | `v3rho3`, `v3rho2sigma`, `v3rho2tau`, `v3rhosigma2`, `v3rhosigmatau`, `v3rhotau2`, `v3sigma3`, `v3sigma2tau`, `v3sigmatau2`, `v3tau3` |
 | j | `vjrhoj` | `vjrhoj`, `vjrho(j-1)sigma`, …, `vjsigmaj` | one field for each split a + b + d = j |
 
-Libxc provides orders 0 to 2. The mixed fields of a meta-GGA are those with τ and another
+Libxc's public interface goes to order 4. The mixed fields of a meta-GGA are those with τ and another
 variable: `v2rhotau`, `v2sigmatau` and, from order 3, `v3rho2tau`, `v3rhosigmatau`, and so on.
 
 ## Polarized layout

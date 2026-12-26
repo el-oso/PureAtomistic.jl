@@ -1,4 +1,13 @@
-using Documenter, DocumenterVitepress, PureXC
+using Documenter, DocumenterVitepress, Literate, PureXC
+
+# The example scripts in `examples/` run here: Literate executes each one with `src/examples/` as the working directory and
+# writes its page there. An error in a script stops the build.
+const EXAMPLES = ["one_point_and_grid", "functionals", "derivatives", "device", "libxc_terms"]
+const EXAMPLES_OUT = joinpath(@__DIR__, "src", "examples")
+mkpath(EXAMPLES_OUT)
+for name in EXAMPLES
+    Literate.markdown(joinpath(@__DIR__, "examples", name * ".jl"), EXAMPLES_OUT; execute = true, credit = false)
+end
 
 # The page of the generated functionals is written from their table, so that it always lists what the package has. The file is
 # not committed.
@@ -36,6 +45,7 @@ makedocs(;
     # The header bar shows one entry per top-level item, so related pages sit in groups.
     pages = [
         "Home" => "index.md",
+        "Start" => ["getting-started.md", "examples.md", ["examples/$name.md" for name in EXAMPLES]...],
         "Guide" => [
             "Outputs and layout" => "outputs.md",
             "Thresholds and domain" => "thresholds.md",

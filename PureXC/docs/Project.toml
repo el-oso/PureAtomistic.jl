@@ -1,6 +1,8 @@
 [deps]
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 DocumenterVitepress = "4710194d-e776-4893-9690-8d956a29c365"
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
+Literate = "98b081ad-f1c9-55d3-8b20-4c87d4299306"
 PureTaylor = "afef06f6-54c7-4a99-a2ea-8612840565e0"
 PureXC = "044ac494-80fc-4ea7-b04d-a67dd3f5a0f9"
 
@@ -11,5 +13,7 @@ PureXC = {path = ".."}
 [compat]
 Documenter = "1.19"
 DocumenterVitepress = "0.3"
+KernelAbstractions = "0.10"
+Literate = "2.20"
 PureTaylor = "0.2"
 julia = "1.13"
