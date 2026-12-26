@@ -110,6 +110,20 @@ replace = "min(s * w, n - 1)"
 expect = "gpu: tile product"
 
 [[mutation]]
+name = "gpu-xc-density-last-row"
+file = "ext/QuantumEngineGPUExt/xc.jl"
+find = "min(k * DENSITY_SLICE, m)"
+replace = "min(k * DENSITY_SLICE, m - 1)"
+expect = "gpu: density at the points of a block"
+
+[[mutation]]
+name = "gpu-xc-stored-beyond-the-limit"
+file = "ext/QuantumEngineGPUExt/xc.jl"
+find = "bytes < 0 && break"
+replace = "bytes < -1 && break"
+expect = "gpu: xc stored orbitals"
+
+[[mutation]]
 name = "gpu-density-gradient-factor"
 file = "ext/QuantumEngineGPUExt/density.jl"
 find = "D[o + 3, q] = 2 * gy"
