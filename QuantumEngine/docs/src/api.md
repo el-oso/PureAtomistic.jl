@@ -500,6 +500,18 @@ QuantumEngine.Integrals.kinetic_hessian!
 QuantumEngine.Integrals.kinetic_hessian
 QuantumEngine.Integrals.nuclear_attraction_hessian!
 QuantumEngine.Integrals.nuclear_attraction_hessian
+QuantumEngine.Integrals.one_electron_hessian_contract!
+QuantumEngine.Integrals.nuclear_repulsion_hessian!
+```
+
+Second derivatives of the electron-repulsion integrals, contracted with one or two densities, for the four-center
+and the density-fitted forms.
+
+```@docs
+QuantumEngine.Integrals.ERIHessianWorkspace
+QuantumEngine.Integrals.eri_hessian_contract!
+QuantumEngine.Integrals.RIHessianWorkspace
+QuantumEngine.Integrals.ri_hessian_contract!
 ```
 
 The Coulomb and exchange matrices of a stack of densities, and the first-order perturbed matrices.
