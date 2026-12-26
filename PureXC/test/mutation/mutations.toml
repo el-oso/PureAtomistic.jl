@@ -1936,6 +1936,13 @@ replace = '< aa * bb * (1 + 64 * eps(S))'
 expect = "the loop's input excess implies the input predicate"
 
 [[mutation]]
+name = "sigma-ab-in-range-margin"
+file = "src/validate.jl"
+find = '((x * x <= p * (1 + 8 * eps(S)))'
+replace = '((x * x <= p * (1 + 64 * eps(S)))'
+expect = "the loop's input excess implies the input predicate"
+
+[[mutation]]
 name = "ratio-excess-margin"
 file = "src/validate.jl"
 find = '- ceil(I, 3 * 0.0961 * one_)'

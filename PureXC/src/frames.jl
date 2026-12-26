@@ -992,6 +992,8 @@ end
 # M-series and AVX-512) and slower for some others.
 _laplacian_in_key(::AbstractLaplacianMGGA, ::Val) = false
 _laplacian_in_key(::Union{MathLaplacian{:rlda_x}, MathLaplacian{:mk00_x}, MathLaplacian{:cs_c}}, ::Union{Val{0}, Val{1}}) = true
+# The functionals whose loop at order 2 tests σαβ by `_sigma_ab_in_range`.
+_sigma_ab_by_range(::Union{MathGGA{:pbeint_x}, MathGGA{:lgap_k}, MathGGA{:dk_k}, MathGGA{:ernzerhof_k}}, ::Val{2}) = true
 @inline function _inputs_excess(f::AbstractLaplacianMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
     R = _domain_type(f, (ρ, σ, l, τ))
     return _excess(_laplacian_in_key(f, k) || _laplacian_ok(convert(R, l)) & _nonnegative_ok(_given_tau(f, convert(R, τ))))

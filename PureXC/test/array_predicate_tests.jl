@@ -81,7 +81,8 @@ end
         # A σ component whose reduced gradient σ/n^(p/3) at the density n lies near 2^d, with p 7 or 8 and
         # d over the range of the domain limits; or an edge value.
         component(n) = rand(rng) < 0.1 ? rand(rng, edges) : num(fld(rand(rng, 7:8) * exponent(isfinite(n) ? max(abs(n), floatmin(T)) : one(T)), 3) + rand(rng, -16:(emax + 8)))
-        for f in ArrayFixtures.functionals(T), K in (0, 1, 2, 3, 4)
+        # `pbeint_x` tests σαβ at order 2 by `_sigma_ab_in_range`.
+        for f in Iterators.flatten((ArrayFixtures.functionals(T), (math_functional(Val(:pbeint_x), T),))), K in (0, 1, 2, 3, 4)
             k = Val(K)
             bad = 0
             if !ArrayFixtures.isgga(f)
