@@ -23,21 +23,12 @@ PureXC agrees with Libxc 7.0.0 to a relative error of at most 1e-6 at orders 0 t
 potential, kernel), for every entry at every test point. Source:
 `PureXC/test/libxc/runtests.jl`, run on every change to the code.
 
-The same test compares PureXC with the exact value, the same formula evaluated with 256-bit
-numbers:
-
-- Orders 0 to 2: PureXC's error is at most a fixed multiple of Libxc's own error at that point
-  (or of 4 rounding units, if larger). The multiple is set per functional and spin case, for
-  example 13 for restricted `lda_x` and 1.2e4 for restricted `pbe`.
-- Orders 3 and 4: the relative error is at most 1e-6 (order 4 on ten points per group).
-- Order 3, cross-check: numerical differences of Libxc's order-2 results are within a relative
-  error of 1e-3 of the exact value.
-
-The multiples and the largest values measured are the constant `C_B` in that file.
+Without Libxc, the main test suite compares each of these functionals with its exact value, the same formula evaluated with
+256-bit numbers, at orders 0 to 4: see "Higher orders".
 
 ## Float32
 
-In `Float32`, PureXC's error is within a fixed multiple of `Float32` rounding at orders 0 to 4.
+In `Float32`, PureXC's error is within a fixed multiple of `Float32` rounding at orders 0 to 2.
 Source: `PureXC/test/libxc/runtests.jl`.
 
 Libxc computes in `Float64` only, so the reference is the exact value of the functional with its
@@ -49,50 +40,41 @@ constant `C_32` in that file.
 
 ## Per functional
 
-The largest values measured over the test points, per functional and spin case, from the
-constants `C_B`, `C_32` and `KNOWN` of `PureXC/test/libxc/runtests.jl`. "Float64" is the
-largest ratio of PureXC's error to the larger of Libxc's error and 4 rounding units (orders 0
-to 2); "Float32" the largest error in `Float32` rounding units, allowing for how strongly the
-entry depends on its inputs (orders 0 to 4); "known" the number of known differences (next
-section). Most tests allow about 10 times the value measured. The exceptions, each explained
-next to the constants, are `pbe_c` in `Float64` (about 27 times restricted and 92 times
-polarized) and, polarized in `Float32`, `pbe` (12.5 times), `lda_c_pw` (1.4), `lda_c_pw_mod`
-(4.1) and `lda_c_vwn` (3.6). For polarized `lda_c_pw`, `lda_c_pw_mod` and `pbe_c` the `Float32`
-value leaves out order 3, which the file states apart (0.49, 0.45 and 870.5) and which the test
-holds to the same multiple; the order-3 values of `lda_c_vwn`, `lda_c_vwn_rpa`, `b88_x`,
-`lyp_c` and `b3lyp` are at most 0.50. `b2plyp`, `dsd_pbep86` and
+The largest values measured over the test points at orders 0 to 2, per functional and spin case, from the
+constants `C_32` and `KNOWN` of `PureXC/test/libxc/runtests.jl`. "Float32" is the largest error in `Float32`
+rounding units, allowing for how strongly the entry depends on its inputs; "known" the number of known differences
+(next section). The test allows about 10 times the value measured or more, for polarized `pbe_x` 5.3 times. The accuracy in
+`Float64` against 256 bits is under "Higher orders". `b2plyp`, `dsd_pbep86` and
 `mpw2plyp`, which Libxc does not have, are compared with the sum of Libxc's component
 functionals weighted by PureXC's `Float64` weights.
 
-| functional | Float64, res | Float64, pol | Float32, res | Float32, pol | known, pol |
-|---|---|---|---|---|---|
-| `lda_x` | 1.25 | 1.32 | 3.27 | 4.43 | 42 |
-| `lda_c_pw` | 2.02 | 5.29 | 7.82 | 234.6 | 64 |
-| `lda_c_pw_mod` | 2.15 | 6.59 | 7.24 | 53.8 | 64 |
-| `lda_c_vwn` | 1.15 | 9.12 | 4.06 | 67.2 | 64 |
-| `lda_c_vwn_rpa` | 1.13 | 14.1 | 3.60 | 55.4 | 64 |
-| `lda_c_pz` | 1.37 | 16.1 | 4.71 | 26.5 | 64 |
-| `pbe_x` | 48.9 | 68.2 | 103.4 | 301.7 | 1630 |
-| `pbe_c` | 35.1 | 36.8 | 1736 | 208.7 | 198 |
-| `pbe` | 1121 | 133.7 | 4653 | 439.7 | 1314 |
-| `b88_x` | 5.13 | 9.91 | 21.8 | 88.1 | 1748 |
-| `mpw91_x` | 60.3 | 202.3 | 40.6 | 55.4 | 0 |
-| `lyp_c` | 21.5 | 31.5 | 16.2 | 84.3 | 2059 or 2060 |
-| `p86_c` | 69.9 | 203.8 | 223.8 | 108.6 | 244 |
-| `b3lyp` | 133.6 | 31.4 | 27.2 | 74.1 | 332 |
-| `b2plyp` | 12.4 | 48.1 | 50.9 | 50.9 | 902 |
-| `dsd_pbep86` | 153.9 | 161.8 | 87.3 | 518.4 | 306 |
-| `mpw2plyp` | 126.5 | 126.7 | 40.6 | 126.9 | 0 |
-| `tpss_x` | 1245 | 4962 | 0.4992 | 0.4993 | 4420 |
-| `tpss_c` | 33.1 | 191.3 | 0.4996 | 0.4998 | 14232 |
-| `tpss` | 1242 | 4811 | 0.4986 | 0.4997 | 32275 |
+| functional | Float32, res | Float32, pol | known, pol |
+|---|---|---|---|
+| `lda_x` | 2.452 | 3.409 | 42 |
+| `lda_c_pw` | 2.93 | 10.38 | 64 |
+| `lda_c_pw_mod` | 3.348 | 6.392 | 64 |
+| `lda_c_vwn` | 4.06 | 23.24 | 64 |
+| `lda_c_vwn_rpa` | 3.596 | 41.34 | 64 |
+| `lda_c_pz` | 4.713 | 26.52 | 64 |
+| `pbe_x` | 103.4 | 301.7 | 1630 |
+| `pbe_c` | 11.7 | 27.74 | 198 |
+| `pbe` | 0.4971 | 0.4981 | 1314 |
+| `b88_x` | 21.81 | 88.08 | 1748 |
+| `mpw91_x` | 40.62 | 55.44 | 0 |
+| `lyp_c` | 16.2 | 84.31 | 2059 or 2060 |
+| `p86_c` | 223.8 | 108.6 | 244 |
+| `b3lyp` | 27.24 | 74.06 | 332 |
+| `b2plyp` | 50.88 | 50.88 | 902 |
+| `dsd_pbep86` | 87.33 | 518.4 | 306 |
+| `mpw2plyp` | 40.6 | 126.9 | 0 |
+| `tpss_x` | 0.4992 | 0.4992 | 4420 |
+| `tpss_c` | 0.4993 | 0.4998 | 14175 |
+| `tpss` | 0.4986 | 0.4996 | 32207 |
 
 The TPSS functionals are meta-GGAs: the grid adds twelve values of α = (τ − τ^W)/τ^unif to each
 point, and the comparison with Libxc covers orders 0 to 2. Their `Float32` values are at most
 0.4998 because every TPSS term is evaluated in `Float32` at order 0 and in `Float64`, rounded
-once, above it (see [Evaluation](evaluation.md)). The largest `Float64` values of `tpss_x` and
-`tpss` are at `vtau` at the uniform gas (α − 1 of order 1e-16), where the entry's condition in
-its inputs is about 1/|α − 1|; those of `tpss_c` are at `v2sigma2` at small σ. The tests prove
+once, above it (see [Evaluation](evaluation.md)). The tests prove
 derivative orders 0 to 4 only; higher orders come from the same automatic differentiation code
 but are not tested.
 
