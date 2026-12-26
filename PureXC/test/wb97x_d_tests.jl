@@ -321,10 +321,15 @@ end
     @test xc_derivatives(f, Val(2), 1.0e-12, 1.5 * fl) != xc_derivatives(f, Val(2), 1.0e-12, fl)
     @test xc_derivatives(f, Val(1), (0.01, 1.0e-12), (1.0e-3, 0.0, 0.0)) == xc_derivatives(f, Val(1), (0.01, 1.0e-12), (1.0e-3, 0.0, fl))
     # Rules 2 and 3: a channel at or below n_thr is raised to n_thr and cut off, so every channel
-    # value up to n_thr gives the same outputs apart from the caller's n in the energy.
+    # value up to n_thr gives the same outputs. The seed scales of σ depend on the caller's total density and
+    # move the last bits, so the outputs are compared at a density whose sum with n_thr rounds to itself.
+    @test 200.0 + nthr == 200.0
+    @test xc_derivatives(f, Val(2), (200.0, 0.0), (1.0e-3, 0.0, 0.0)) == xc_derivatives(f, Val(2), (200.0, nthr), (1.0e-3, 0.0, 0.0))
+    # At a density where the sum differs the scales move the outputs by about 1 eps; the bound is 2 eps. The energy
+    # takes the caller's n.
     a = xc_derivatives(f, Val(2), (0.01, 0.0), (1.0e-3, 0.0, 0.0))
     b = xc_derivatives(f, Val(2), (0.01, nthr), (1.0e-3, 0.0, 0.0))
-    @test a.vrho == b.vrho && a.vsigma == b.vsigma && a.v2rho2 == b.v2rho2
+    @test all(k -> all(((u, v),) -> abs(u - v) <= 2 * eps() * abs(v), zip(a[k], b[k])), (:vrho, :vsigma, :v2rho2))
     @test a.e * (0.01 + nthr) / 0.01 ≈ b.e rtol = 1.0e-13
     c = xc_derivatives(f, Val(2), (0.01, 1.0000001 * nthr), (1.0e-3, 0.0, 0.0))
     @test c.vrho[2] != b.vrho[2]
