@@ -19,7 +19,9 @@
 # (`QUANTUMENGINE_SCAN=1`) also proves the `KEY_KERNELS` with AllocCheck.
 #
 # Output lines:
+#   CHECK_BOUNDS <0 for the default bounds checking, the code that users run>
 #   TIME <section> <seconds>
+#   TIME calls_<module>, exemptions_<module>, scan_<module> <seconds>  (the loops of the sections `calls` and `scan`)
 #   POLICY <module> <declared guarantees>
 #   FAIL scan <guarantee> <function><specialization> | [✗ <guarantee> <code>] <reason>
 #   PROVED noalloc <function> <specialization>
@@ -37,6 +39,7 @@ StrictMode.assert_enabled()
 # The workload runs the threaded workspaces only on two default threads or more.
 Threads.nthreads(:default) >= 2 || error("check.jl needs two default threads (--threads=2)")
 
+println("CHECK_BOUNDS ", Base.JLOptions().check_bounds)
 const T0 = Ref(time())
 function lap(name)
     println("TIME ", name, " ", round(time() - T0[]; digits = 1))
@@ -84,6 +87,7 @@ const WATCHED = (:optimize_from_input, :neb_from_input, :ts_from_input, :log_box
 const KEYWORD_BODY = r"^#(.+)#\d+$"
 
 function judge(M)
+    t = time()
     fs = scan(M, (:typestable, :noboxing))
     names = [n for (m, n) in PROOFS if m === M]
     gs = has_bang(M) ? scan(M, (:noalloc,); only = BANG, exempt = f -> f isa Function && nameof(f) in names) : StrictMode.StrictFinding[]
@@ -107,6 +111,7 @@ function judge(M)
             println("FAIL proof noalloc ", n, " | ", oneline(err))
         end
     end
+    println("TIME scan_", nameof(M), " ", round(time() - t; digits = 1))
     return fs
 end
 
@@ -140,6 +145,7 @@ const QE_SRC = joinpath(pkgdir(QuantumEngine), "src")
 # No compiled specialization of a submodule carries an unresolved call (`test_calls`), and every
 # exemption is still needed (`test_exemptions`). Both read the specializations the workload compiled.
 for M in MODULES
+    t = time()
     n = try
         length(test_calls(M))
     catch err
@@ -148,7 +154,10 @@ for M in MODULES
         0
     end
     println("CALLS ", nameof(M), " ", n)
+    println("TIME calls_", nameof(M), " ", round(time() - t; digits = 1))
+    t = time()
     println("EXEMPT ", nameof(M), " ", count(f -> startswith(f.file, QE_SRC), test_exemptions(M)))
+    println("TIME exemptions_", nameof(M), " ", round(time() - t; digits = 1))
 end
 println("REASONED ", all(e -> !isempty(e.reason), StrictMode.exemptions()))
 lap("calls")

@@ -6,7 +6,9 @@
     using QuantumEngine
     function run_check()
         script = joinpath(pkgdir(QuantumEngine), "test", "strict", "check.jl")
-        cmd = `$(Base.julia_cmd()) --threads=2 --startup-file=no --project=$(Base.active_project()) $script`
+        # The scan judges the code that users run, so the child runs with the default bounds checking even when the test run
+        # forces it on; `check.jl` prints the setting it runs with.
+        cmd = `$(Base.julia_cmd()) --check-bounds=auto --threads=2 --startup-file=no --project=$(Base.active_project()) $script`
         out = withenv(() -> read(cmd, String), "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
         # The laps of the check go to the log, so that a run shows where its time went.
         foreach(l -> startswith(l, "TIME ") && println(stderr, "strict check: ", l), split(out, '\n'))
@@ -35,6 +37,7 @@ end
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
     @test occursin(r"^UNJUDGED 0$"m, out)
+    @test occursin(r"^CHECK_BOUNDS 0$"m, out)
     # The findings skipped for the optimizers over evaluators that run an SCF are exactly these functions.
     @test match(r"^SKIPPED noalloc \d+ (\S+)$"m, out)[1] == join(EVALUATOR_FUNCTIONS, ",")
     for M in MODULES
