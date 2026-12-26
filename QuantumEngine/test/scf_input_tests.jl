@@ -1124,8 +1124,8 @@ end
 # The d shell of Cu²⁺ in the field of four charges −1, 4.3 bohr from it in a square: the occupation of the correlated orbitals and E_U of both projections at two orientations 45° apart
 # about the axis of the ion, on one density without a U and on that density turned with the ion. The numbers of any density turn with it, so
 # the run stops at a loose threshold. The spherical projection gives the same numbers, class (b) within the bound of
-# "hubbard: builder", 4 n eps √κ λ_max of the numbers; measured 3.6e-15 in tr n and 3.5e-18 Ha in E_U. Those of the
-# Cartesian one hold the s function of each d shell, and differ by 4.4e-5 in tr n and 4.5e-5 Ha in E_U.
+# "hubbard: builder", 4 n eps √κ λ_max of the numbers; measured 8.9e-16 in tr n and 3.2e-17 Ha in E_U. Those of the
+# Cartesian one hold the s function of each d shell, and differ by 2.3e-3 in tr n and 4.1e-5 Ha in E_U.
 @testitem "hubbard: copper in four charges" tags = [:checks] setup = [Fixtures, HubbardRef] begin
     using QuantumEngine.SCF: UnrestrictedReference, HartreeFock, PackedJK, DirectJK, WithHubbard, SCFOptions, fock_builder, run_scf
     using QuantumEngine.Integrals: overlap, core_hamiltonian
