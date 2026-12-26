@@ -358,6 +358,33 @@ end
     end
 end
 
+@testitem "vdW-DF blocks: a call in a task with a stack of 256 KB" begin
+    using Random
+    # The work arrays of a call lie on the stack of its task: 32 KB in Float64, once per call, since no call nests another. A stack of
+    # 256 KB is eight times that; a call that needs more ends in a stack overflow here.
+    @test sizeof(PureXC._BlockMemory{Float32}) < sizeof(PureXC._BlockMemory{Float64}) <= 32 * 1024
+    rng = MersenneTwister(8)
+    N = 600
+    r, w = 30 .* rand(rng, 3, N), 0.2 .+ rand(rng, N)
+    n = exp10.(-6 .+ 7 .* rand(rng, N))
+    g = exp10.(-2 .+ 2 .* rand(rng, N)) .* n .^ (8 / 3)
+    for T in (Float64, Float32)
+        term = vdw_df1(T)
+        x = map(a -> T.(a), (r, w, n, g))
+        ws = nlc_workspace(term, N)
+        output() = (; e = zeros(T, N), vrho = zeros(T, N), vsigma = zeros(T, N))
+        function both()
+            whole, rows = output(), output()
+            nlc_evaluate!(whole, ws, term, Val(1), x...)
+            nlc_accumulate!(rows, ws, term, Val(1), 1:N)
+            return whole, rows
+        end
+        # The first call compiles, which needs a stack of its own size.
+        expected = both()
+        @test fetch(schedule(Task(both, 256 * 1024))) == expected
+    end
+end
+
 @testitem "vdW-DF blocks: StrictMode signatures" tags = [:checks] begin
     using StrictModeTest
     bang = Tuple[]
