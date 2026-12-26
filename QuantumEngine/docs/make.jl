@@ -1,4 +1,13 @@
-using Documenter, DocumenterVitepress, QuantumEngine
+using Documenter, DocumenterVitepress, Literate, QuantumEngine
+
+# The example scripts in `examples/` run here: Literate executes each one with `src/examples/` as the working directory and
+# writes its page there. An error in a script stops the build.
+const EXAMPLES = ["water_energy", "b3lyp_density_fitting", "optimization", "frequencies", "transition_state", "excited_states", "solvation", "mp2", "viewer_files", "device", "command_line"]
+const EXAMPLES_OUT = joinpath(@__DIR__, "src", "examples")
+mkpath(EXAMPLES_OUT)
+for name in EXAMPLES
+    Literate.markdown(joinpath(@__DIR__, "examples", name * ".jl"), EXAMPLES_OUT; execute = true, credit = false)
+end
 
 # The site lives in the `QuantumEngine/` folder of the gh-pages branch, next to the sites of the
 # other packages. `deploy_url` gives VitePress the matching base path, and `dirname` in
@@ -21,6 +30,7 @@ makedocs(;
     # The header bar shows one entry per top-level item, so related pages sit in groups.
     pages = [
         "Home" => "index.md",
+        "Start" => ["getting-started.md", "examples.md", ["examples/$name.md" for name in EXAMPLES]...],
         "Guide" => [
             "Input files" => "input.md",
             "Command line" => "cli.md",
@@ -45,7 +55,7 @@ makedocs(;
         ],
         "Development" => [
             "Dependencies" => "dependencies.md",
-            "Parity with the oracle" => "parity.md",
+            "Parity with the reference program" => "parity.md",
         ],
     ],
 )

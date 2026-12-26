@@ -71,11 +71,11 @@ upward recurrence amplifies the difference by `(2m − 1)!!/(2t)^m`.
 All figures below are estimates of the oracle's defect, measured with `oracle_boys!` by
 `bench/oracle_boys_defects.jl`, which prints them.
 
-Relative error of `F_m` against the `BigFloat` series, beside the figures of spec 03 (which
-assume a correctly rounded `F_0`), the relative change of `F_m` per ulp of `F_0`, and the error
+Relative error of `F_m` against the `BigFloat` series, beside the predicted error (which
+assumes a correctly rounded `F_0`), the relative change of `F_m` per ulp of `F_0`, and the error
 of the computed `F_0` in ulp:
 
-| t | m | `oracle_boys!` | spec 03 | per ulp of `F_0` | `F_0` error (ulp) |
+| t | m | `oracle_boys!` | predicted | per ulp of `F_0` | `F_0` error (ulp) |
 |---|---|---|---|---|---|
 | 1e-4 | 2 | 1.01e-8 | 1.0e-8 | 4.16e-8 | 0.23 |
 | 1e-4 | 4 | 16.0 | 16 | 65.6 | 0.23 |
@@ -85,8 +85,8 @@ of the computed `F_0` in ulp:
 | 1 | 8 | 2.05e-11 | 2.0e-11 | 3.64e-11 | −0.33 |
 
 At three points the computed `F_0` (this `erf` and the roundings of the `F_0` expression) is
-1.4 to 1.7 ulp from the exact value, and the error of `F_m` follows the gain, not the spec's
-figure. The oracle's own `F_0` may differ again, by the same gain per ulp.
+1.4 to 1.7 ulp from the exact value, and the error of `F_m` follows the gain, not the predicted
+error. The oracle's own `F_0` may differ again, by the same gain per ulp.
 
 Largest absolute differences from `boys!` on water/6-31G and water/6-31G* (`Fixtures.water_eri()`,
 every screen off; `J`, `K` at a random symmetric density with entries in [−1, 1)):
@@ -585,42 +585,41 @@ One window per run, AMD Ryzen AI 7 350 w/ Radeon 860M, clock ✅ locked at 2000 
 One row per file under the oracle's `src/integrals/` and `src/integrals/eri/` at commit
 `be9ed6b`, with paths relative to `src/integrals/`. "Call sites" lists the oracle's `src/` files
 outside the row's own file that call it; "reachable from the CLI" says whether an input file can
-run it. Task numbers refer to the step-03 plan,
-`docs/superpowers/plans/2026-11-25-qe-03-integrals.md` in this repository. Any lattice in the
+run it. Any lattice in the
 input goes to `runners/periodic.rs` (`src/runners/mod.rs:368-369`), which calls only the
 plane-wave code (`pw::`), so the Gaussian-basis lattice code is unreachable.
 
 | file | call sites | reachable from the CLI | action |
 |---|---|---|---|
-| `angular_momentum.rs` | `spectroscopy/nmr.rs`, `vcd.rs`, `roa.rs`; `scf/tddft.rs` | yes (spectroscopy and TDDFT run modes) | ported in Task 6 (`angular_momentum`) |
-| `boys.rs` | every Coulomb-type integral file of `src/integrals/` | yes | ported in Task 1 (`boys!`, `boys`, with this package's table algorithm); the oracle's algorithm is the test variant `oracle_boys!` of Task 16; its `libm::erf` is replaced by `Integrals.Special.erf` (Task 2) |
-| `dipole.rs` | `scf/scf_cycle.rs` (field term), `scf/tddft.rs`, `scf/dlpno.rs`, `spectroscopy/` (`dipole.rs`, `nto.rs`, `roa.rs`) | yes | ported in Task 6 (`dipole`); `dipole_shell_shell` has no call sites outside its file |
-| `ecp.rs` | `scf/utils.rs:103` (`ecp_shell_shell`) | yes, with `use_ecp` | not ported in step 03: `core_hamiltonian` is `T + V` without ECP terms (A10); spec 04 has step 04's input conversion throw `NotImplemented("14-embedding §ECP", …)` for `use_ecp`; ECP integrals belong to step 14 |
-| `eri/eri.rs` | `gradients/two_electron.rs`, `gradients/mp2.rs` | yes (gradient run modes) | ported in Task 14 (`eri_gradient_contract!`, by shift relations) |
-| `eri/eri_2c2e.rs` | `scf/ri_j.rs` | yes, with `use_ri_j` | ported in Task 12a (`two_center`) |
-| `eri/eri_2c_grad.rs` | `gradients/ri.rs` | yes (RI gradients) | ported in Task 14 (`ri_two_center_gradient!`) |
-| `eri/eri_3c2e.rs` | `scf/ri_j.rs` | yes, with `use_ri_j` | ported in Task 12a (`three_center!`) |
-| `eri/eri_3c_grad.rs` | `gradients/ri.rs` | yes (RI gradients) | ported in Task 14 (`ri_three_center_gradient!`) |
-| `eri/eri_contracted.rs` | `scf/jk.rs`, `jk_symmetric.rs`, `jk_uhf.rs`; `integrals/mo_transform.rs`, `schwarz.rs` | yes | ported in Task 7 (`eri_shell_quartet!`), consumed by the J/K builders of Tasks 8, 9 and 11; the contraction-weight skip is not ported (D4); `eri_ao_ao` has no call sites and is not ported |
-| `eri/eri_general_md.rs` | `eri/eri_contracted.rs`, `eri/eri_3c2e.rs` | yes | ported in Task 7 (McMurchie–Davidson for every class, with the exponent and prefactor cuts; no per-E-term skip, D4) |
+| `angular_momentum.rs` | `spectroscopy/nmr.rs`, `vcd.rs`, `roa.rs`; `scf/tddft.rs` | yes (spectroscopy and TDDFT run modes) | ported (`angular_momentum`) |
+| `boys.rs` | every Coulomb-type integral file of `src/integrals/` | yes | ported (`boys!`, `boys`, with this package's table algorithm); the oracle's algorithm is the test variant `oracle_boys!`; its `libm::erf` is replaced by `Integrals.Special.erf` |
+| `dipole.rs` | `scf/scf_cycle.rs` (field term), `scf/tddft.rs`, `scf/dlpno.rs`, `spectroscopy/` (`dipole.rs`, `nto.rs`, `roa.rs`) | yes | ported (`dipole`); `dipole_shell_shell` has no call sites outside its file |
+| `ecp.rs` | `scf/utils.rs:103` (`ecp_shell_shell`) | yes, with `use_ecp` | not ported: `core_hamiltonian` is `T + V` without ECP terms, and an input with `use_ecp` throws `NotImplemented("14-embedding §ECP", …)` |
+| `eri/eri.rs` | `gradients/two_electron.rs`, `gradients/mp2.rs` | yes (gradient run modes) | ported (`eri_gradient_contract!`, by shift relations) |
+| `eri/eri_2c2e.rs` | `scf/ri_j.rs` | yes, with `use_ri_j` | ported (`two_center`) |
+| `eri/eri_2c_grad.rs` | `gradients/ri.rs` | yes (RI gradients) | ported (`ri_two_center_gradient!`) |
+| `eri/eri_3c2e.rs` | `scf/ri_j.rs` | yes, with `use_ri_j` | ported (`three_center!`) |
+| `eri/eri_3c_grad.rs` | `gradients/ri.rs` | yes (RI gradients) | ported (`ri_three_center_gradient!`) |
+| `eri/eri_contracted.rs` | `scf/jk.rs`, `jk_symmetric.rs`, `jk_uhf.rs`; `integrals/mo_transform.rs`, `schwarz.rs` | yes | ported (`eri_shell_quartet!`), consumed by the J/K builders of Tasks 8, 9 and 11; the contraction-weight skip is not ported (D4); `eri_ao_ao` has no call sites and is not ported |
+| `eri/eri_general_md.rs` | `eri/eri_contracted.rs`, `eri/eri_3c2e.rs` | yes | ported (McMurchie–Davidson for every class, with the exponent and prefactor cuts; no per-E-term skip, D4) |
 | `eri/eri_hrr.rs` | none | no | not ported: no call sites |
 | `eri/eri_shell.rs` | none (its `eri_shell_shell_shell_shell` is shadowed by the one in `eri_contracted.rs`, which every caller imports) | no | not ported: no call sites |
-| `eri/eri_ssss.rs` | `eri/eri_contracted.rs` | yes | covered by Task 7: (ss\|ss) goes through the McMurchie–Davidson kernel, not a separate form (D4) |
-| `eri/eri_vrr.rs` | `eri/eri_contracted.rs` (`eri_psss`) | yes | covered by Task 7: (ps\|ss) goes through the McMurchie–Davidson kernel, not a separate form (D4) |
+| `eri/eri_ssss.rs` | `eri/eri_contracted.rs` | yes | covered by `eri_shell_quartet!`: (ss\|ss) goes through the McMurchie–Davidson kernel, not a separate form (D4) |
+| `eri/eri_vrr.rs` | `eri/eri_contracted.rs` (`eri_psss`) | yes | covered by `eri_shell_quartet!`: (ps\|ss) goes through the McMurchie–Davidson kernel, not a separate form (D4) |
 | `eri/mod.rs` | module declarations only | — | nothing to port: `src/integrals/Integrals.jl` holds the module |
-| `esp.rs` | `scf/population.rs` (`compute_esp_at_point`, DDAPC charges); `build_esp_matrix` only from the unit test `src/tests/density_fitting_tests.rs` | yes (population analysis) | ported in Task 6 (`esp_matrix`) |
+| `esp.rs` | `scf/population.rs` (`compute_esp_at_point`, DDAPC charges); `build_esp_matrix` only from the unit test `src/tests/density_fitting_tests.rs` | yes (population analysis) | ported (`esp_matrix`) |
 | `ewald.rs` | `scf/utils.rs:280`, only when a lattice is set | no: any lattice goes to the plane-wave code | not ported (unreachable); `erfc` is kept for the plane-wave Ewald sum of step 15 |
-| `kinetic.rs` | `scf/utils.rs` (`kinetic_shell_shell`); `gradients/kinetic.rs` (first- and second-derivative blocks) | yes; the lattice-image sum (`kinetic.rs:32-34`) no | `kinetic_shell_shell` ported in Task 5 (`kinetic`) without the lattice-image sum (unreachable); first derivatives in Task 14 (`kinetic_gradient!`); second derivatives in Task 15 (`kinetic_hessian!`); `d_kinetic_geom_da` and `d2_kinetic_geom_da2` have no call sites and are not ported |
+| `kinetic.rs` | `scf/utils.rs` (`kinetic_shell_shell`); `gradients/kinetic.rs` (first- and second-derivative blocks) | yes; the lattice-image sum (`kinetic.rs:32-34`) no | `kinetic_shell_shell` ported (`kinetic`) without the lattice-image sum (unreachable); first derivatives (`kinetic_gradient!`); second derivatives (`kinetic_hessian!`); `d_kinetic_geom_da` and `d2_kinetic_geom_da2` have no call sites and are not ported |
 | `magnetic.rs` | none | no | not ported: the file holds only comments |
-| `mo_transform.rs` | `scf/tddft.rs`, `hessian/cphf.rs`, `gradients/mp2.rs` | yes (TDDFT, Hessian, MP2 gradient) | `transform_eri_mo` and `transform_eri_mo_ijab` ported in Task 13 (`mo_eri_ovov`, `mo_eri_oovv`); `transform_eri_mo_spin_flip` and `transform_dipole_mo` (callers in `scf/tddft.rs`, step 10) and `eval_mo_eri_single` (caller in `gradients/mp2.rs`, step 09) have no step-03 entry point |
+| `mo_transform.rs` | `scf/tddft.rs`, `hessian/cphf.rs`, `gradients/mp2.rs` | yes (TDDFT, Hessian, MP2 gradient) | `transform_eri_mo` and `transform_eri_mo_ijab` ported (`mo_eri_ovov`, `mo_eri_oovv`); `transform_eri_mo_spin_flip` and `transform_dipole_mo` (callers in `scf/tddft.rs`) and `eval_mo_eri_single` (caller in `gradients/mp2.rs`) are not ported |
 | `mod.rs` | module declarations only | — | nothing to port: `src/integrals/Integrals.jl` holds the module |
 | `nuclear.rs` | none (its `nuclear_attraction_shell_shell` is shadowed by the one in `nuclear_attraction.rs`, which every caller imports) | no | not ported: no call sites |
-| `nuclear_attraction.rs` | `scf/utils.rs` (nuclei and point charges); `gradients/nuclear_attraction.rs`; `solvation/pcm.rs` | yes | the attraction and point-charge matrices ported in Task 5 (`nuclear_attraction`); the derivatives in Task 14 (`nuclear_attraction_gradient!`) |
-| `overlap_contracted.rs` | `scf/utils.rs`, `scf/admm.rs`, `optimization/optimizer.rs`, `spectroscopy/nto.rs`; the gradient in `gradients/pulay.rs`, `hessian/overlap.rs` | yes; the lattice-image sum (`overlap_contracted.rs:21-22`) no | `overlap_shell_shell` ported in Task 5 (`overlap`) without the lattice-image sum (unreachable); `overlap_shell_shell_gradient` in Task 14 (`overlap_gradient!`) |
-| `overlap_general.rs` | `integrals/overlap_contracted.rs`, `dipole.rs`, `angular_momentum.rs`; `spectroscopy/nmr.rs`, `vcd.rs`, `roa.rs`; `hessian/overlap.rs` | yes | the primitive overlap is the Hermite expansion of Task 3, used by Tasks 5 and 6; first derivatives in Task 14; `d2overlap_primitive_da2` in Task 15 (`overlap_hessian!`); `d2overlap_primitive_dadb` and `d2overlap_primitive_db2` have no call sites and are not ported |
-| `schwarz.rs` | `scf/jk_symmetric.rs`, `jk_uhf.rs`, `uhf.rs`, `scf_cycle.rs`; `gradients/two_electron.rs`, `mp2.rs` | yes | ported in Task 7 (`schwarz_bounds`) |
-| `zora.rs` | `scf/scf_cycle.rs`; `runners/single_point.rs`, `properties.rs`, `spectroscopy.rs`, `vibrations.rs`, each under `zora` | yes, with `zora` | no step-03 entry point; the run-mode driver of step 04 is to throw `NotImplemented` for `zora` (D21 of the step-01 plan) |
-| `zora_so.rs` | `spectroscopy/soc.rs` (under `compute_soc`) | yes, with `compute_soc` | no step-03 entry point; the run-mode driver of step 04 is to throw `NotImplemented` for `compute_soc` (D21 of the step-01 plan); spec 10 lists SOC as not ported |
+| `nuclear_attraction.rs` | `scf/utils.rs` (nuclei and point charges); `gradients/nuclear_attraction.rs`; `solvation/pcm.rs` | yes | the attraction and point-charge matrices ported (`nuclear_attraction`); the derivatives (`nuclear_attraction_gradient!`) |
+| `overlap_contracted.rs` | `scf/utils.rs`, `scf/admm.rs`, `optimization/optimizer.rs`, `spectroscopy/nto.rs`; the gradient in `gradients/pulay.rs`, `hessian/overlap.rs` | yes; the lattice-image sum (`overlap_contracted.rs:21-22`) no | `overlap_shell_shell` ported (`overlap`) without the lattice-image sum (unreachable); `overlap_shell_shell_gradient` (`overlap_gradient!`) |
+| `overlap_general.rs` | `integrals/overlap_contracted.rs`, `dipole.rs`, `angular_momentum.rs`; `spectroscopy/nmr.rs`, `vcd.rs`, `roa.rs`; `hessian/overlap.rs` | yes | the primitive overlap is the Hermite expansion, used by the overlap and angular-momentum integrals; first derivatives; `d2overlap_primitive_da2` (`overlap_hessian!`); `d2overlap_primitive_dadb` and `d2overlap_primitive_db2` have no call sites and are not ported |
+| `schwarz.rs` | `scf/jk_symmetric.rs`, `jk_uhf.rs`, `uhf.rs`, `scf_cycle.rs`; `gradients/two_electron.rs`, `mp2.rs` | yes | ported (`schwarz_bounds`) |
+| `zora.rs` | `scf/scf_cycle.rs`; `runners/single_point.rs`, `properties.rs`, `spectroscopy.rs`, `vibrations.rs`, each under `zora` | yes, with `zora` | not ported: an input with `zora` throws `NotImplemented` |
+| `zora_so.rs` | `spectroscopy/soc.rs` (under `compute_soc`) | yes, with `compute_soc` | not ported: an input with `compute_soc` throws `NotImplemented` |
 
 The oracle's RI entry points outside `src/integrals/` that no run reaches:
 

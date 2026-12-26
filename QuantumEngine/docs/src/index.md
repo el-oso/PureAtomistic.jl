@@ -1,70 +1,67 @@
 # QuantumEngine
 
 QuantumEngine is a quantum-chemistry program in pure Julia, under the MIT license: a rewrite of the
-Rust program `quantum_engine`, whose outputs serve as its test oracle. It requires Julia 1.13 or
-later. Its dependencies are LinearAlgebra, Parsers, PrecompileTools, Printf, PureTaylor, PureXC, StaticArrays,
-StrictMode and TypeContracts, and their closure holds no `_jll` package and no artifact outside the standard libraries (see
+Rust program `quantum_engine`, whose results the tests compare with (called the reference program below). It requires Julia 1.13 or
+later. Its dependencies are LinearAlgebra, Parsers, PrecompileTools, Printf, PureAtomistic, PureTaylor, PureXC, Random,
+StaticArrays, StrictMode and TypeContracts, and their closure holds no `_jll` package and no artifact outside the standard libraries (see
 [Dependencies](dependencies.md)). YAML input is read by the caller into a dictionary for
 `parse_dict`; YAML.jl is a test-only dependency.
 
+[Getting started](getting-started.md) installs the package and runs a first calculation, and
+[Examples](examples.md) has complete programs for the common tasks.
+
 ## What works
 
-The package reads inputs, builds the objects a calculation starts from, computes integrals, and
-runs Hartree–Fock and Kohn–Sham calculations with their nuclear gradients. The correlated methods are RI-MP2 with its gradient, the direct RPA,
-BW-s2, closed-shell CCSD and (T) ([Correlation](correlation.md)).
+QuantumEngine runs from an input file (`quantum_engine run water.inp`, see [Command line](cli.md))
+or from Julia.
 
-- Input files: `.inp`, JSON, dictionaries (for YAML), and xyz, PDB and CIF molecule files, read
-  into one typed `InputFile`, in strict mode (an input the oracle accepts silently is an error) or
-  in lenient mode (read as the oracle reads it, with warnings). See [Input files](input.md).
-- Molecules: atoms, point charges, electron counts and the nuclear repulsion energy.
-- Molden files, the logger and the number formats of the oracle's output.
-- Gaussian basis sets: a reader for the `.gbs` format (with ECP sections) and for the oracle's ECP
-  JSON format, 72 shipped basis files, and the molecular basis of a molecule built from a basis
-  name, in Cartesian functions. See [Basis sets](basis.md).
-- Integrals: Boys function, overlap, kinetic, nuclear attraction, electron repulsion, dipole and
-  other property integrals, their first and second derivatives, density fitting, and J and K
-  builds. See [Integrals](integrals.md).
-- Self-consistent field: restricted and unrestricted Hartree–Fock with exact (packed or direct),
-  RI-J, RI-J with RI-K, and exact-J with RI-K Coulomb and exchange, starting guesses, DIIS, damping,
-  level shift, a stabilizer, smearing, Hubbard U, a uniform electric field, populations, the dipole
-  moment, checkpoints, and the conversion of an input to a run. See
-  [Self-consistent field](scf.md).
-- Density functional theory: the functional registry, molecular grids, atomic orbitals, densities
-  and the exchange-correlation energy and potential on a grid, for restricted and spin-resolved
-  densities. See [Density functional theory](dft.md).
-- Not implemented: range-separated and nonlocal functionals, coupled cluster of an open shell, multireference methods and what the roadmap
-  below lists as planned. A method that needs a missing
-  part throws `FunctionalUnavailable` or `NotImplemented`. The comparison with the oracle covers
-  every step that is done ([Parity with the oracle](parity.md)).
+- Input: `.inp`, JSON, dictionaries (for YAML), and xyz, PDB and CIF molecule files, read into one typed
+  `InputFile`, in strict mode (an input that the reference program accepts silently but that is not valid is an error) or in lenient mode
+  (read as the reference program reads it, with warnings). See [Input files](input.md).
+- Basis sets: a reader for the `.gbs` format (with ECP sections) and for the reference program's ECP JSON format, 72 shipped
+  basis files, and the molecular basis of a molecule built from a basis name, in Cartesian functions.
+  See [Basis sets](basis.md).
+- Integrals: overlap, kinetic, nuclear attraction, electron repulsion, dipole and other property integrals,
+  their first and second derivatives, density fitting, and J and K builds. See [Integrals](integrals.md).
+- Self-consistent field: restricted, unrestricted and restricted open-shell Hartree–Fock and Kohn–Sham with exact
+  (packed or direct), RI-J, RI-J with RI-K, and exact-J with RI-K Coulomb and exchange; starting guesses,
+  DIIS, damping, level shift, a stabilizer, smearing, Hubbard U, a uniform electric field, populations, the
+  dipole moment, checkpoints. See [Self-consistent field](scf.md).
+- Density functional theory: LDA, GGA and meta-GGA functionals of PureXC, hybrids and double hybrids,
+  molecular grids. See [Density functional theory](dft.md) for the methods that have an input word.
+- Correlated methods: RI-MP2 with its gradient, the double hybrids, the direct RPA, BW-s2, closed-shell CCSD and
+  (T). See [Correlation](correlation.md).
+- D3(BJ) dispersion ([Dispersion](dispersion.md)) and the implicit solvents C-PCM and SMD
+  ([Solvation](solvation.md)).
+- Nuclear gradients for Hartree–Fock, Kohn–Sham and the correlated methods that
+  [Nuclear gradients](gradients.md) lists.
+- Geometry: optimization in redundant internal or Cartesian coordinates with constraints, nudged elastic
+  band, transition-state search and intrinsic reaction coordinate ([Geometry](geometry.md)).
+- Vibrations: the Hessian by automatic differentiation, harmonic frequencies, thermochemistry and infrared
+  intensities ([Vibrations](vibrations.md)).
+- Excited states and spectroscopy: TDDFT and TDA, spin flip, natural transition orbitals, polarizabilities,
+  Raman activities and spectra ([Excited states and spectroscopy](response.md)).
+- Molecular dynamics with thermostats ([Dynamics](dynamics.md)), counterpoise corrections and two-layer ONIOM
+  ([Embedding](embedding.md)).
+- Real-space analysis of the density and Molden and cube files ([Real-space analysis](analysis.md)).
+- Graphics processors through KernelAbstractions ([Graphics processors](gpu.md)).
 
-## Roadmap
+## What is not implemented
 
-The work proceeds in steps, in this order.
+A calculation that asks for a part that is not built throws `NotImplemented` or `FunctionalUnavailable`
+before it computes anything. The parts that are missing:
 
-| step | adds | status |
-|---|---|---|
-| 01 foundations | inputs, molecules, units, errors, logger, Molden | done |
-| 02 basis | basis-set reader and the molecular basis | done |
-| 03 integrals | one- and two-electron integrals, derivatives, density fitting | done |
-| 04 SCF | restricted and unrestricted Hartree–Fock | nearly done |
-| 04b ROHF and ROKS, robust open-shell SCF | restricted open-shell references and a robust open-shell start | planned |
-| 05 DFT | grids, Kohn–Sham, functionals | in progress |
-| 06 gradients and the evaluator | analytic nuclear gradients and an energy-and-force evaluator | in progress |
-| 06b D3 dispersion and ESP/DDAPC charges | dispersion correction and fitted atomic charges | done |
-| 07a geometry optimization and NEB | minima and reaction paths | done |
-| 08 Hessian and vibrations | second derivatives and frequencies | planned |
-| 07b transition states and IRC | saddle points and reaction coordinates | done |
-| 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | done |
-| 10 TDDFT and spectroscopy | excited states, spectra, Raman | done |
-| 10b double-hybrid gradient | the gradient of double-hybrid functionals | done |
-| 11 solvation | implicit solvent models | done |
-| 12 dynamics | molecular dynamics | in progress |
-| 13 analysis | wavefunction and density analysis | done |
-| 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | done |
-| 15 plane waves | periodic calculations | deferred |
-| 16 GPU | GPU backends ([Graphics processors](@ref)) | in progress |
-| 17 command line | a command-line program ([Command line](@ref)) | in progress |
-| 18–25 further methods | range-separated and nonlocal DFT; EDIIS, ADIIS and ADMM; ECP, ZORA and SOC; TDDFT gradients; coupled cluster; CASSCF and DLPNO; NMR, VCD and ROA; DMFT and IQA | planned |
+- Density functionals: SCAN, M06-L and M06-2X have no input word, although PureXC has them, and the
+  range-separated and nonlocal functionals (`b97x-d`, `wb97m-v`, `pbe_vdw`, `b88_vdw`) are not built.
+- Periodic systems and plane waves: a lattice, `pwdft`, and the run modes `bands` and `dos`.
+- Methods: coupled cluster of an open shell, explicitly correlated (F12) methods, multireference and
+  local correlation methods (CASSCF, DLPNO), DMFT, ADMM, the EDIIS and ADIIS accelerators, ZORA and
+  spin-orbit couplings, effective core potentials in the core Hamiltonian.
+- Properties: NMR shieldings, natural bond orbitals and the `export_wfx` file. There is no vibrational circular dichroism or Raman optical activity.
+- Gradients and Hessians: the gradient of a restricted open-shell result, of a run in an electric field and
+  of a run with a Hubbard U; the Hessian of a double hybrid; the MP2 gradient in a solvent.
+
+The tests compare every part that is built with the reference program ([Parity with the reference program](parity.md)).
 
 ## Installation time and the first calculation
 
@@ -133,7 +130,7 @@ Every error QuantumEngine throws, besides `ArgumentError`, is a subtype of
 | [`SCFNotConverged`](@ref) | `scf: <msg>` |
 | [`OptimizationFailed`](@ref) | `optimization: <msg>` |
 | [`NotImplemented`](@ref) | `not implemented (<section>): <msg>` |
-| [`FunctionalUnavailable`](@ref) | `dft: method <name> needs <missing parts> (<step-05 task>)` |
+| [`FunctionalUnavailable`](@ref) | `dft: method <name> needs <missing parts> (<note on what adds it>)` |
 | [`NumericalError`](@ref) | `numerical: <msg>` |
 | [`JSONSyntaxError`](@ref QuantumEngine.Errors.JSONSyntaxError) | `json: invalid JSON at byte position <n>: <what>` |
 

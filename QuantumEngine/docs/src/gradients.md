@@ -57,17 +57,17 @@ that makes it), or does not need it. The gradient is `+dE/dR` in Ha/bohr through
 | no PT2 term for double hybrids or MP2 in `compute_gradient_result`; the optimizer alone adds `c_MP2 · compute_mp2_correlation_gradient` when its auxiliary basis builds | `gradients/total.rs:13-96`; `optimization/optimizer.rs:112-135` | deviates: the PT2 gradient of MP2 and of a double hybrid is in the total of `gradient_from_input` and of the optimizer, and the other jobs of an input file refuse both (`docs/src/correlation.md`). The oracle's NEB, IRC, BOMD and numerical Hessian, which call `compute_gradient_result`, omit the term |
 | D3 dispersion only inside the optimizer, with the functional fixed to `"pbe"` | `optimization/optimizer.rs:138-149` | deviates: the component `dispersion` of `gradient`, of the evaluators and of `gradient_from_input`, with the functional in use |
 | no electric-field or Hubbard term | `gradients/total.rs:13-96` | deviates: a gradient of a run under `WithField` or `WithHubbard` throws `NotImplemented` |
-| the optimizer removes the mean force (`Σ_A G_A / natom` from each atom) before it prints `|grad|` | `optimization/optimizer.rs:152-166`, `:172-175` | not needed in the gradient; the optimization comparison (step 07a) states it |
+| the optimizer removes the mean force (`Σ_A G_A / natom` from each atom) before it prints `|grad|` | `optimization/optimizer.rs:152-166`, `:172-175` | not needed in the gradient; the optimization comparison states it |
 
 ### Terms
 
 | oracle | file and line | QuantumEngine |
 |---|---|---|
-| nuclear repulsion `−Σ_B Z_A Z_B (R_A − R_B)/R³`, point charges included, pairs with `R < 1e-12` skipped | `gradients/nuclear.rs:12-73` | ports (no point charges in step 06). `gradients/nuclear_repulsion.rs` is not compiled (not in `gradients/mod.rs`) |
-| one-electron T + V over unique shell pairs with weight 2 off the diagonal, all atoms per pair, `rayon` fold and reduce | `gradients/one_electron.rs:11-71` | ports through step 03's kernels |
+| nuclear repulsion `−Σ_B Z_A Z_B (R_A − R_B)/R³`, point charges included, pairs with `R < 1e-12` skipped | `gradients/nuclear.rs:12-73` | ports. `gradients/nuclear_repulsion.rs` is not compiled (not in `gradients/mod.rs`) |
+| one-electron T + V over unique shell pairs with weight 2 off the diagonal, all atoms per pair, `rayon` fold and reduce | `gradients/one_electron.rs:11-71` | ports through the one-electron derivative kernels |
 | restricted W `= 2 Σ_{i<n_occ} ε_i c_i c_iᵀ`, else `½ P F P`; the Pulay term is subtracted | `gradients/pulay.rs:17-32`, `:82` | ports, with W from the occupations |
 | unrestricted W `= P_α F_α P_α + P_β F_β P_β`, atoms matched to shells by position equality | `gradients/pulay.rs:104-106`, `:123-125` | deviates: `W^σ = Σ_i n_i^σ ε_i^σ c_i c_iᵀ` (equal at convergence); atoms matched by index |
-| 4-center derivative loop: unique quartets, Schwarz bounds rebuilt per call with threshold 1e-11, 8-fold weights, every atom differentiated per quartet | `gradients/two_electron.rs:28-29`, `:46-57`, `:80-99` | deviates: step 03's `eri_gradient_contract!` (four centers, the fourth by translational invariance) |
+| 4-center derivative loop: unique quartets, Schwarz bounds rebuilt per call with threshold 1e-11, 8-fold weights, every atom differentiated per quartet | `gradients/two_electron.rs:28-29`, `:46-57`, `:80-99` | deviates: `eri_gradient_contract!` (four centers, the fourth by translational invariance) |
 | restricted 2-e weight `½ w (P_ij P_kl D − ¼ a_x (P_ik P_jl + P_il P_jk) D)` | `gradients/two_electron.rs:99` | ports |
 | unrestricted 2-e weight with `P = P_α + P_β` in J and `½ a_x` on each spin's K | `gradients/two_electron.rs:191-198` | ports |
 | `grad_ri_j`: fit `d = V⁺ r` (eigenvalues of the metric above 1e-10 kept), 3-center term `Σ d_P P_μν ∇(μν|P)`, 2-center term `−½ Σ d_P d_Q ∇(P|Q)` | `gradients/ri.rs:11-112`, `:166-175` | ports, with the pseudo-inverse metric of `RIContext` |

@@ -18,14 +18,14 @@ Each method has its own concrete `XCSpec` type. `resolve_functional(Val(method),
 function barrier that is type-stable when `f` returns one type for every method.
 
 A method of the oracle that QuantumEngine cannot evaluate yet throws `FunctionalUnavailable`,
-printed as `dft: method <name> needs <missing parts> (<step>)`:
+printed as `dft: method <name> needs <missing parts> (<note>)`:
 
-| method | what QuantumEngine lacks | step |
-|---|---|---|
-| `scan`, `m06l`, `m062x` | a registry entry (PureXC has the functionals) | not scheduled in step 05 |
-| `b97x_d` | range-separated exact exchange | not scheduled in step 05; Track B steps B10–B12 |
-| `wb97m_v` | range-separated exact exchange and the VV10 nonlocal term | not scheduled in step 05; Track B steps B10–B12 |
-| `pbe_vdw`, `b88_vdw` | the vdW-DF nonlocal term (the exchange named, PW92 correlation and the nonlocal correlation of Dion et al. 2004) | not scheduled in step 05; Track B step B13 |
+| method | what QuantumEngine lacks |
+|---|---|
+| `scan`, `m06l`, `m062x` | a registry entry (PureXC has the functionals) |
+| `b97x_d` | range-separated exact exchange |
+| `wb97m_v` | range-separated exact exchange and the VV10 nonlocal term |
+| `pbe_vdw`, `b88_vdw` | the vdW-DF nonlocal term (the exchange named, PW92 correlation and the nonlocal correlation of Dion et al. 2004) |
 
 ```@docs
 QuantumEngine.DFT.XCSpec
