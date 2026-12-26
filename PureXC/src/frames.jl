@@ -210,7 +210,8 @@ by 8nτ, and every derivative with respect to τ is zero.
 
 `P` is the number type of the parameters and constants: `T`, except Float64 for Float32, where every order of a
 Float32 call is evaluated in Float64 and rounded once. `P = Float32` with `T = Float32` evaluates every order in
-Float32; its accuracy has not been measured.
+Float32. That is less accurate, and below a spin density of about 1e-10 the potential can be NaN or Inf (seen in `rpbe_x` and `r2scan_x`),
+so the tail of a molecule needs the default. The page "Graphics processors" of the manual has the errors.
 """
 @inline math_functional(v::Val, ::Type{T} = Float64; kw...) where {T} = _math_functional(v, T, _parameter_type(T), values(kw))
 @inline math_functional(v::Val, ::Type{T}, ::Type{P}; kw...) where {T, P} = _math_functional(v, T, P, values(kw))

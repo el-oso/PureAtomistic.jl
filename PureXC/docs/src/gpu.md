@@ -64,17 +64,23 @@ The errors against 256 bits, in units of `eps(Float32)` = 1.2e-7 of the value, r
 | other second derivatives | 2.5 to 3.4 | lost | lost | 5.6 to 16 | 1400 to 16000 | 3600 to 41000 |
 
 "Lost" is a zero in place of a value that is not zero. In `rpbe_x` this happens at reduced gradients from 18 to 24, at every density, where the exponential of the formula leaves the
-range of Float32. In `r2scan_x` no value is lost. So the Float32 form fits energies and the first derivatives of a GGA. It does not fit second derivatives, nor the potential of a meta-GGA where a relative
-error of 1e-3 matters.
+range of Float32. In `r2scan_x` no value is lost.
+
+At lower densities the powers of the density leave the range of Float32 as well. `vrho` of both functionals is not finite where a spin density is below about 5e-11, which restricted is a density of 1e-10.
+In `rpbe_x`, restricted, the energy and `vsigma` are off by up to 7e-6 at a density of 1e-13, by 0.2 % at 1e-14 and by 80 % or more at 3e-15; polarized, the smaller spin density decides. The density threshold
+cuts off only part of these points: it is 1e-15 in `rpbe_x` and 1e-11 in `r2scan_x`.
+
+**Below a spin density of about 1e-10 the potential can be `NaN` or `Inf`. The tail of every molecule has such points, so a molecule needs the default, `math_functional(name, Float32)`, which evaluates in Float64.**
+
+So the Float32 form fits energies, and the first derivatives of a GGA where every spin density is above 1e-10.
+It does not fit second derivatives, nor the potential of a meta-GGA where a relative error of 1e-3 matters.
 
 ## Values
 
 On the NVIDIA and the AMD card the outputs in Float64 are equal to those of the CPU to the last bit. This was measured at order 2 at every point of the oracle grid of
 22 functionals, one or more of each class, restricted and polarized, 94 million numbers: `lda_c_pw`, `hl_c`, `pw_erf_c`, `csc_1d_c`,
 `prm_2d_c`, `pbe_x`, `pbe_c`, `lyp_c`, `b86_x`, `ft97_c`, `lc94_k`, `b3lyp`, `ityh_x`, `hse06_xc`, `scan_x`, `scan_c`, `tpss_c`, `m06l_c`, `r2scan_c`,
-`mbeef_x`, `br89_x` and `scanl_x`. Two exceptions, polarized `pw_erf_c` and `csc_1d_c` at equal spin densities, come from the CPU: where a whole block of
-1024 points lies inside the thresholds, its loop for a polarized LDA leaves out the rule that copies the α derivatives to β, and one entry of `v2rho2` differs by up to 4e-11 of its value from
-that of a single point. The device follows the rule.
+`mbeef_x`, `br89_x` and `scanl_x`.
 
 On the Apple processor the outputs of `pbe_x` in Float32 are equal to those of the CPU to the last bit at orders 0 to 2 at 100,000 points, and so are the values of the tests, which cover
 five functionals at a few points. All tests pass on the three processors.
