@@ -4278,9 +4278,18 @@ expect = "VV10 thresholds, ranges, weights|toy kernel: ranges, thresholds and we
 [[mutation]]
 name = "vv10-dphi-omega-gap"
 file = "src/nlc/vv10.jl"
-find = '''p = _vv10_recip(g * gp * (g + gp))'''
-replace = '''p = _vv10_recip(g * gp * (g + g))'''
+find = '''d = _vv10_recip(g * gp * (g + gp))
+    return (; phi = d[1], dphi ='''
+replace = '''d = _vv10_recip(g * gp * (g + g))
+    return (; phi = d[1], dphi ='''
 expect = "VV10 potential"
+
+[[mutation]]
+name = "nlc-half-block-range"
+file = "src/nlc/nlc.jl"
+find = '''for j in max(j1, i + 1):j2'''
+replace = '''for j in j1:j2'''
+expect = "toy kernel: the half sum with the generic pair_both"
 
 [[mutation]]
 name = "vv10-dphi-seed-order"
@@ -4313,8 +4322,8 @@ expect = "VV10 potential"
 [[mutation]]
 name = "vv10-g-cap-removed"
 file = "src/nlc/vv10.jl"
-find = '''min(p[2] * R2 + p[1], 4.0f12)'''
-replace = '''p[2] * R2 + p[1]'''
+find = '''min(muladd(p[2], R2, p[1]), 4.0f12)'''
+replace = '''muladd(p[2], R2, p[1])'''
 expect = "VV10 Float32 outputs stay finite"
 
 [[mutation]]

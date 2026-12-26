@@ -33,7 +33,7 @@
 #   that is singular at R = 0;
 # - `_nlc_beta(term)` (default 0), `_nlc_scale(term)` (default 1) and `_nlc_density_threshold(term)`
 #   (default the field `density`).
-# - optionally `_nlc_half_sum(term, k)` (default false) and `_nlc_pair_both(term, Val(1), R2, pi, pj)`:
+# - optionally `_nlc_half_sum(term, k)` (default false) and `_nlc_pair_both(term, k, R2, pi, pj)`:
 #   a term whose pair function is symmetric under exchange of its points may evaluate each unordered
 #   pair once on a whole-grid call of the request `k`; the pair hook then returns `(; phi, dphi_i, dphi_j)`, the
 #   partials with respect to the parameters of the first and of the second point. A term with a loop of its own instead
@@ -276,10 +276,7 @@ end
     pi = ntuple(m -> ps[m][s], Val(P))
     A = zero(T)
     @simd for j in _nlc_eachindex(xs, ys, zs, qs, ps...)
-        dx = xi - xs[j]
-        dy = yi - ys[j]
-        dz = zi - zs[j]
-        R2 = dx * dx + dy * dy + dz * dz
+        R2 = _nlc_square_distance(xi - xs[j], yi - ys[j], zi - zs[j])
         pj = ntuple(m -> ps[m][j], Val(P))
         v = _nlc_omit_diagonal(term) && j == s ? (; phi = zero(T)) : _nlc_pair(term, Val(0), R2, pi, pj)
         A += qs[j] * v.phi
@@ -294,10 +291,7 @@ end
     A = zero(T)
     B = ntuple(_ -> zero(T), Val(P))
     @simd for j in _nlc_eachindex(xs, ys, zs, qs, ps...)
-        dx = xi - xs[j]
-        dy = yi - ys[j]
-        dz = zi - zs[j]
-        R2 = dx * dx + dy * dy + dz * dz
+        R2 = _nlc_square_distance(xi - xs[j], yi - ys[j], zi - zs[j])
         pj = ntuple(m -> ps[m][j], Val(P))
         qj = qs[j]
         v = _nlc_omit_diagonal(term) && j == s ? (; phi = zero(T), dphi = ntuple(_ -> zero(T), Val(P))) : _nlc_pair(term, Val(1), R2, pi, pj)
@@ -306,6 +300,8 @@ end
     end
     return (; A, B)
 end
+
+@inline _nlc_square_distance(dx, dy, dz) = muladd(dx, dx, muladd(dy, dy, dz * dz))
 
 @inline _nlc_axpy(b::NTuple{N}, q, d::NTuple{N}) where {N} = map((bm, dm) -> bm + q * dm, b, d)
 
@@ -452,62 +448,66 @@ end
 
 @inline _nlc_half_sum(::NonlocalCorrelation, ::Val) = false
 
-# The partials of a pair function that is symmetric under exchange of its points, with respect to the
-# parameters of the first and of the second point; a term overrides this to share work between them.
+# The kernel and, at order 1, its partials with respect to the parameters of the first and of the second point, for a pair function
+# that is symmetric under exchange of its points; a term overrides order 1 to share work between the two.
+@inline _nlc_pair_both(term, k::Val{0}, R2, pi, pj) = (; phi = _nlc_pair(term, k, R2, pi, pj).phi, dphi_i = (), dphi_j = ())
 @inline function _nlc_pair_both(term, k::Val{1}, R2, pi, pj)
     a = _nlc_pair(term, k, R2, pi, pj)
     return (; phi = a.phi, dphi_i = a.dphi, dphi_j = _nlc_pair(term, k, R2, pj, pi).dphi)
 end
 
-# The unscaled row sums A and B of every kept point with each unordered pair visited once: the pair
+# Inner points per block of the half sum: what a block reads and writes stays in the L1 cache.
+const _NLC_HALF_BLOCK = 512
+
+# The unscaled row sums A and, at order 1, B of every kept point with each unordered pair visited once: the pair
 # (i, j) adds to row i and, by the symmetry of the kernel, to row j. The sums are left in `ws.acc`
 # (A, then B(1), ..., B(P), each `nkept` long) and the diagonal is added once per row, unless the term
 # omits it.
-function _nlc_half_sums!(term, ::Val{1}, ws::NLCWorkspace{T, P}) where {T, P}
+function _nlc_half_sums!(term, k::Val{K}, ws::NLCWorkspace{T, P}) where {K, T, P}
     n = ws.nkept
     xs, ys, zs, qs, ps = _nlc_views(ws)
-    accs = ntuple(m -> view(ws.acc, ((m - 1) * n + 1):(m * n)), Val(P + 1))
+    accs = ntuple(m -> view(ws.acc, ((m - 1) * n + 1):(m * n)), Val(K * P + 1))
     foreach(a -> fill!(a, zero(T)), accs)
-    for i in 1:n
-        xi, yi, zi, qi = xs[i], ys[i], zs[i], qs[i]
-        pi = ntuple(m -> ps[m][i], Val(P))
-        A = zero(T)
-        B = ntuple(_ -> zero(T), Val(P))
-        tail = (i + 1):n
-        sx, sy, sz, sq = view(xs, tail), view(ys, tail), view(zs, tail), view(qs, tail)
-        sp = map(p -> view(p, tail), ps)
-        sa = map(a -> view(a, tail), accs)
-        @simd for j in _nlc_eachindex(sx, sy, sz, sq, sp..., sa...)
-            dx = xi - sx[j]
-            dy = yi - sy[j]
-            dz = zi - sz[j]
-            R2 = dx * dx + dy * dy + dz * dz
-            pj = ntuple(m -> sp[m][j], Val(P))
-            v = _nlc_pair_both(term, Val(1), R2, pi, pj)
-            qj = sq[j]
-            A += qj * v.phi
-            B = _nlc_axpy(B, qj, v.dphi_i)
-            _nlc_scatter!(sa, j, qi, v.phi, v.dphi_j)
+    for j1 in 1:_NLC_HALF_BLOCK:n
+        j2 = min(j1 + _NLC_HALF_BLOCK - 1, n)
+        for i in 1:(j2 - 1)
+            xi, yi, zi, qi = xs[i], ys[i], zs[i], qs[i]
+            pi = ntuple(m -> ps[m][i], Val(P))
+            A = zero(T)
+            B = ntuple(_ -> zero(T), Val(K * P))
+            # In bounds: every array is a view of exactly `n` elements and j ≤ n. The checks would cost a view of each array per row, about a
+            # tenth of the time; the nightly tests run with `--check-bounds=yes`. `ivdep`: the arrays of the workspace do not overlap.
+            @inbounds @simd ivdep for j in max(j1, i + 1):j2
+                R2 = _nlc_square_distance(xi - xs[j], yi - ys[j], zi - zs[j])
+                pj = map(p -> @inbounds(p[j]), ps)
+                v = _nlc_pair_both(term, k, R2, pi, pj)
+                qj = qs[j]
+                A += qj * v.phi
+                B = _nlc_axpy(B, qj, v.dphi_i)
+                _nlc_add_row!(accs, j, qi, v.phi, v.dphi_j)
+            end
+            _nlc_add_row!(accs, i, one(T), A, B)
         end
-        d = _nlc_omit_diagonal(term) ? (; phi = zero(T), dphi = ntuple(_ -> zero(T), Val(P))) : _nlc_pair(term, Val(1), zero(T), pi, pi)
-        _nlc_add_row!(accs, i, qi, A, B, d)
+    end
+    _nlc_omit_diagonal(term) && return nothing
+    for i in 1:n
+        pi = ntuple(m -> ps[m][i], Val(P))
+        d = _nlc_pair_both(term, k, zero(T), pi, pi)
+        _nlc_add_row!(accs, i, qs[i], d.phi, d.dphi_i)
     end
     return nothing
 end
 
-@inline _nlc_add!(v, j, x) = (v[j] += x; nothing)
-
-# Adds the finished row sums and the diagonal pair `d` to row `i`.
-@inline function _nlc_add_row!(accs, i, qi, A, B::NTuple{P}, d) where {P}
-    accs[1][i] += A + qi * d.phi
-    ntuple(m -> _nlc_add!(accs[m + 1], i, B[m] + qi * d.dphi[m]), Val(P))
+# Adds `q` times the kernel and its partials to the sums of row `i`.
+Base.@propagate_inbounds function _nlc_add_row!(accs, i, q, phi, dphi::Tuple)
+    accs[1][i] += q * phi
+    _nlc_add_partials!(Base.tail(accs), i, q, dphi)
     return nothing
 end
-
-@inline function _nlc_scatter!(sa, j, qi, phi, dphi_j::NTuple{P}) where {P}
-    sa[1][j] += qi * phi
-    ntuple(m -> _nlc_add!(sa[m + 1], j, qi * dphi_j[m]), Val(P))
-    return nothing
+Base.@propagate_inbounds _nlc_add_partials!(::Tuple{}, i, q, ::Tuple{}) = nothing
+Base.@propagate_inbounds function _nlc_add_partials!(accs::Tuple, i, q, dphi::Tuple)
+    accs[1][i] += q * dphi[1]
+    return _nlc_add_partials!(Base.tail(accs), i, q, Base.tail(dphi))
 end
 
 # The outputs of kept point `s` from the sums that `_nlc_half_sums!` leaves in `ws.acc`.

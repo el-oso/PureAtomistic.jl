@@ -6,8 +6,7 @@
 #
 #     julia -t 1 --project=PureXC/bench PureXC/bench/nlc_cell.jl <vv10|vdw_df1> <0|1> <Float64|Float32> <small|large> [seconds]
 #
-# Pairs visited: VV10 at order 1 and vdW-DF1 sum each unordered pair once (the half sum); VV10 at order 0 visits
-# each ordered pair of distinct kept points. The limit of a cell is the slowest unit (fused
+# Pairs visited: each unordered pair of kept points once. The limit of a cell is the slowest unit (fused
 # multiply-add and multiply, add, divide) over the loop's counted lane-operations at the unit rates
 # measured in this process (`nlc_micro.jl`), with the floating-point units shared on Apple silicon and
 # separate for add on x86-64. For vdW-DF1 it is the sum over the regions of the kernel, weighted by their share of the pairs, plus
@@ -58,9 +57,8 @@ end
 counts_dict(c) = Dict(string(f) => getfield(c, f) for f in fieldnames(NLCLimit.Counts))
 rates_dict(r) = Dict("fma" => r.fma, "mul" => r.mul, "add" => r.add, "div" => r.divide, "sqrt" => r.sqrt)
 
-function limit_vv10(term, order, k, T, pps)
-    ir = order == 1 ? NLCLimit.pair_loop_ir(term, 8) : NLCLimit.accumulate_ir(term, k)
-    c = NLCLimit.pair_counts(ir)
+function limit_vv10(term, k, T, pps)
+    c = NLCLimit.pair_counts(NLCLimit.pair_loop_ir(term, 8, k))
     rates = measured_rates(T, c.lanes)
     lim = NLCLimit.pair_time(c, rates)
     alt = NLCLimit.Rates(rates.name, rates.fma, rates.mul, rates.add, rates.divide, !rates.shared_fp, rates.sqrt)
@@ -117,13 +115,12 @@ function main(args)
     samples = [s.time for s in (@be nlc_evaluate!($out, $ws, $term, $k, $r, $w, $n, $sg) seconds = budget).samples]
     cal1, mhz1 = calibrate(), clock_mhz()
     t = median(samples)
-    half = which == "vdw_df1" || order == 1
-    pairs = half ? NLCLimit.pairs(kept) : kept * (kept - 1)
+    pairs = NLCLimit.pairs(kept)
     pps = pairs / t
-    limit = which == "vv10" ? limit_vv10(term, order, k, T, pps) : limit_vdw(ws, k, T, pps)
+    limit = which == "vv10" ? limit_vv10(term, k, T, pps) : limit_vdw(ws, k, T, pps)
     rec = Dict(
         "term" => which, "order" => order, "precision" => tname, "size" => size, "npoints" => N, "kept" => kept, "pairs" => pairs,
-        "pairs_are" => half ? "unordered" : "ordered", "energy" => Float64(E),
+        "pairs_are" => "unordered", "energy" => Float64(E),
         "median_seconds" => t, "samples" => samples, "ns_per_pair" => 1.0e9 * t / pairs, "pairs_per_second" => pps,
         "calibration_before" => cal0, "calibration_after" => cal1, "clock_mhz_before" => (isnan(mhz0) ? nothing : mhz0), "clock_mhz_after" => (isnan(mhz1) ? nothing : mhz1),
         "limit" => limit, "julia" => string(VERSION), "check_bounds" => Base.JLOptions().check_bounds,

@@ -54,15 +54,15 @@ module NLCLimit
     # Lane-operations per pair that a class contributes: instructions × lanes / pairs per iteration.
     const CLASSES = (:fma, :mul, :add, :neg, :div, :sqrt, :load, :store, :gather)
 
-    # The IR of the pair loop for `term` in a workspace of `n` points.
-    function pair_loop_ir(term, n)
+    # The IR of the pair loop for `term` at order `k` in a workspace of `n` points.
+    function pair_loop_ir(term, n, k = Val(1))
         ws = nlc_workspace(term, n)
         io = IOBuffer()
-        code_llvm(io, PureXC._nlc_half_sums!, (typeof(term), Val{1}, typeof(ws)); debuginfo = :none, optimize = true)
+        code_llvm(io, PureXC._nlc_half_sums!, (typeof(term), typeof(k), typeof(ws)); debuginfo = :none, optimize = true)
         return String(take!(io))
     end
 
-    # The instruction lines of the self-looping block with the most `fdiv`s.
+    # The instruction lines of the self-looping block with the most divisions, counted by lane: the vector loop and not its scalar remainder.
     function loop_block(ir::AbstractString)
         blocks = split(ir, r"\n(?=[A-Za-z0-9_.]+:)")
         best = ""
@@ -71,7 +71,7 @@ module NLCLimit
             label = match(r"^\s*([A-Za-z0-9_.]+):", b)
             label === nothing && continue
             occursin("label %" * label.captures[1] * "\n", b * "\n") || continue
-            nd = count("fdiv", b)
+            nd = sum(lanes_of, filter(contains("fdiv"), split(b, '\n')); init = 0)
             if nd > bestdiv
                 best, bestdiv = b, nd
             end
@@ -94,7 +94,7 @@ module NLCLimit
     function line_counts(lines)
         step = 1
         for l in lines
-            m = match(r"= add nuw i64 %index, (\d+)", l)
+            m = match(r"= add nuw i64 %index\d*, (\d+)", l)
             m === nothing || (step = parse(Int, m.captures[1]))
         end
         acc = Dict(c => 0.0 for c in CLASSES)
@@ -212,21 +212,6 @@ module NLCLimit
         a.fma + b.fma, a.mul + b.mul, a.add + b.add, a.neg + b.neg, a.div + b.div, a.sqrt + b.sqrt,
         a.load + b.load, a.store + b.store, a.gather + b.gather, 1, 1,
     )
-
-    """
-        accumulate_ir(term, k) -> String
-
-    The optimized IR of `PureXC.nlc_accumulate!` for `term` at order `k` (`Val(0)` or `Val(1)`): the ordered
-    row loop of a term whose row sums visit every ordered pair.
-    """
-    function accumulate_ir(term, k)
-        ws = nlc_workspace(term, 8)
-        T = PureXC._nlc_number_type(term)
-        out = k isa Val{0} ? (; e = zeros(T, 1)) : (; e = zeros(T, 1), vrho = zeros(T, 1), vsigma = zeros(T, 1))
-        io = IOBuffer()
-        code_llvm(io, PureXC.nlc_accumulate!, (typeof(out), typeof(ws), typeof(term), typeof(k), UnitRange{Int}); debuginfo = :none, optimize = true)
-        return String(take!(io))
-    end
 
     # ---------------------------------------------------------------------------------------------
     # vdW-DF1. A block of pairs goes through loops that hold one region of the kernel each (`src/nlc/vdw_block.jl`): no vector mixes regions, so the

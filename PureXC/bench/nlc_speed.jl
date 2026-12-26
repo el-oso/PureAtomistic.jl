@@ -10,9 +10,8 @@
 # the threshold); a path reads a grid file in the same format. The term is VV10 with b = 6,
 # C = 0.01 and the density threshold 1e-13 (ωB97M-V). The grid is also written to the file named by
 # NLC_GRID_OUT when it is set, for the ERKALE harness.
-# With `vdw_df1` the term is vdW-DF1 (density threshold 1e-15) on the same grid; its row sums visit every
-# ordered pair (no half sum, no loop to count), so the report gives the time per ordered pair and per
-# unordered pair, the latter comparable with the VV10 figure, and no hardware limit.
+# With `vdw_df1` the term is vdW-DF1 (density threshold 1e-15) on the same grid; the report then gives the time per unordered pair and
+# no hardware limit, which `nlc_cell.jl` reports.
 using Chairmarks, PureXC, Printf, Statistics
 include(joinpath(@__DIR__, "nlc_grid.jl"))
 include(joinpath(@__DIR__, "nlc_limit.jl"))
@@ -61,7 +60,7 @@ function main(args)
     np = NLCLimit.pairs(kept)
     if which_term == "vdw_df1"
         @printf("grid: %d points, %d kept, %.1f decades of density\n", N, kept, NLCGrid.density_decades(grid))
-        @printf("vdW-DF1 order-1 potential: %.4f ms, %.4f ns per ordered pair, %.4f ns per unordered pair\n", 1.0e3 * t, 1.0e9 * t / (kept * (kept - 1)), 1.0e9 * t / np)
+        @printf("vdW-DF1 order-1 potential: %.4f ms, %.4f ns per pair\n", 1.0e3 * t, 1.0e9 * t / np)
         return nothing
     end
     pps = np / t

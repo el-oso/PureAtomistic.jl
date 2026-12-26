@@ -175,14 +175,16 @@ end
 # partials stay below floatmax; where the cap acts Φ < 1e-24 for g′ ≥ 0.1, below the Float32 rounding
 # of any sum it enters. Other types are never capped: the product overflows only beyond g ≈ 1e102 in
 # Float64.
-@inline _vv10_g(::Type{T}, p, R2) where {T} = p[2] * R2 + p[1]
-@inline _vv10_g(::Type{Float32}, p, R2) = min(p[2] * R2 + p[1], 4.0f12)
+@inline _vv10_g(::Type{T}, p, R2) where {T} = muladd(p[2], R2, p[1])
+@inline _vv10_g(::Type{Float32}, p, R2) = min(muladd(p[2], R2, p[1]), 4.0f12)
 
-# 1/D of a first-order series D with one division: r₀ = 1/D₀ and r₀ − r₀² (D − D₀), whose partials are
-# −r₀² ∂D. Inverting the series itself divides once per coefficient.
-@inline function _vv10_recip(D)
-    r0 = inv(value(D))
-    return r0 - (r0 * r0) * (D - value(D))
+# 1/D and the partials −∂D/D² of a first-order series D, with one division. In Float32 the factor 1/D² underflows to zero where g is
+# capped, as it must: the parameters of such a point have partials up to 1e34 or more, so a partial of the size 1/D there would add a finite error to the potential.
+@inline function _vv10_recip(D::Taylor{N, 1, M, T}) where {N, M, T}
+    d = derivatives(D, ntuple(_ -> one(T), Val(N)))
+    p = inv(d[1])
+    s = -(p * p)
+    return (p, map(x -> s * x, Base.tail(d))...)
 end
 
 # The partials of 1/(g g′ (g + g′)) with respect to the outer point's κ and ω₀ (U and W of (V10)),
@@ -190,12 +192,11 @@ end
 @inline function _nlc_pair(::VV10Correlation{T}, ::Val{1}, R2, pi, pj) where {T}
     g = variable(Val(2), Val(1), Val(1), _vv10_g(T, pi, R2))
     gp = _vv10_g(T, pj, R2)
-    p = _vv10_recip(g * gp * (g + gp))
-    d = derivatives(p, (one(T), one(T)))
+    d = _vv10_recip(g * gp * (g + gp))
     return (; phi = d[1], dphi = (d[2], R2 * d[2]))
 end
 
-@inline _nlc_half_sum(::VV10Correlation, ::Val{1}) = true
+@inline _nlc_half_sum(::VV10Correlation, ::Val) = true
 
 # ∂Φ/∂κ and ∂Φ/∂ω₀ of both points of a pair: a first-order series in g and g′ through the kernel
 # 1/(g g′ (g + g′)); g = ω₀R² + κ is linear in the parameters of its point, so ∂/∂κ is the partial in
@@ -203,7 +204,7 @@ end
 @inline function _nlc_pair_both(::VV10Correlation{T}, ::Val{1}, R2, pi, pj) where {T}
     g = variable(Val(2), Val(1), Val(1), _vv10_g(T, pi, R2))
     gp = variable(Val(2), Val(1), Val(2), _vv10_g(T, pj, R2))
-    d = derivatives(_vv10_recip(g * gp * (g + gp)), (one(T), one(T)))
+    d = _vv10_recip(g * gp * (g + gp))
     return (; phi = d[1], dphi_i = (d[2], R2 * d[2]), dphi_j = (d[3], R2 * d[3]))
 end
 

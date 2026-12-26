@@ -43,7 +43,7 @@
     PureXC._nlc_scale(t::ToyHalfNLC) = PureXC._nlc_scale(inner(t))
     PureXC._nlc_point(t::ToyHalfNLC, k::Val, n, g) = PureXC._nlc_point(inner(t), k, n, g)
     PureXC._nlc_pair(t::ToyHalfNLC, k::Val, R2, pi, pj) = PureXC._nlc_pair(inner(t), k, R2, pi, pj)
-    PureXC._nlc_half_sum(::ToyHalfNLC, ::Val{1}) = true
+    PureXC._nlc_half_sum(::ToyHalfNLC, ::Val) = true
 
     # The toy kernel with the half sum `H` and the omitted diagonal `O` declared.
     struct ToyFlagNLC{T, H, O} <: PureXC.NonlocalCorrelation{T}
@@ -57,7 +57,7 @@
     PureXC._nlc_scale(t::ToyFlagNLC) = PureXC._nlc_scale(inner(t))
     PureXC._nlc_point(t::ToyFlagNLC, k::Val, n, g) = PureXC._nlc_point(inner(t), k, n, g)
     PureXC._nlc_pair(t::ToyFlagNLC, k::Val, R2, pi, pj) = PureXC._nlc_pair(inner(t), k, R2, pi, pj)
-    PureXC._nlc_half_sum(::ToyFlagNLC{T, H}, ::Val{1}) where {T, H} = H
+    PureXC._nlc_half_sum(::ToyFlagNLC{T, H}, ::Val) where {T, H} = H
     PureXC._nlc_omit_diagonal(::ToyFlagNLC{T, H, O}) where {T, H, O} = O
 
     # G3: three points, weights, densities and contracted gradients.
@@ -393,12 +393,14 @@ end
 
 @testitem "toy kernel: the half sum with the generic pair_both equals the row sums" setup = [NLCReference] begin
     using .NLCReference
-    for grid in (NLCReference.g3(), NLCReference.cluster(40))
+    # 3 and 40 points lie in one block of the half sum, 1100 in three.
+    for grid in (NLCReference.g3(), NLCReference.cluster(40), NLCReference.cluster(1100))
         toy = ToyNLC()
         E, o = NLCReference.run(toy, Val(1), grid)
         Eh, oh = NLCReference.run(ToyHalfNLC(toy), Val(1), grid)
         # Bounds on the rounding of the two summation orders; measured worst 0 (energy) and 2.3e-16 (outputs).
         @test Eh ≈ E rtol = 1.0e-13
+        @test NLCReference.run(ToyHalfNLC(toy), Val(0), grid)[2].e ≈ o.e rtol = 1.0e-12
         for f in (:e, :vrho, :vsigma)
             @test getfield(oh, f) ≈ getfield(o, f) rtol = 1.0e-12
         end
@@ -414,6 +416,7 @@ end
         Ed, _ = NLCReference.run(ToyFlagNLC{true, false}(toy), Val(1), grid)
         @test Eh ≈ E rtol = 1.0e-13
         @test !(Ed ≈ E)
+        @test NLCReference.run(ToyFlagNLC{true, true}(toy), Val(0), grid)[2].e ≈ o.e rtol = 1.0e-12
         for f in (:e, :vrho, :vsigma)
             @test getfield(oh, f) ≈ getfield(o, f) rtol = 1.0e-12
         end

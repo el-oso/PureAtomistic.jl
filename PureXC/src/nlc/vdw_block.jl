@@ -64,6 +64,8 @@ end
 end
 
 # In the loops below every index is at most the number `m ≤ _BLOCK` of pairs, or comes from a list, which holds indices at most `m`.
+# `@inbounds` is needed: with every bounds check the half sum takes 1.04 to 1.31 times as long. The nightly tests run these loops with
+# `--check-bounds=yes`, which turns an index out of range into an error.
 # `ivdep`: the work arrays do not overlap, and a list holds an index once.
 
 # Lists the pairs 1:m by region, and returns the lengths of the lists. Without a branch: every list gets the index, and only the
@@ -195,8 +197,7 @@ end
     xi, yi, zi, qi = ws.x[i], ws.y[i], ws.z[i], ws.p[1][i]
     x, y, z, q = view(ws.x, js), view(ws.y, js), view(ws.z, js), view(ws.p[1], js)
     @inbounds @simd ivdep for p in 1:length(js)
-        dx, dy, dz = xi - x[p], yi - y[p], zi - z[p]
-        R = fast_sqrt(muladd(dx, dx, muladd(dy, dy, dz * dz)))
+        R = fast_sqrt(_nlc_square_distance(xi - x[p], yi - y[p], zi - z[p]))
         c.R[p] = R
         c.d1[p] = R * qi
         c.d2[p] = R * q[p]
