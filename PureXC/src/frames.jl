@@ -840,6 +840,9 @@ const _WIDE_FLOAT32_LOOPS = Union{
     MathLaplacian{:revscanl_x}, MathLaplacian{:scanl_x},
 }
 _interleave_count(f::_WIDE_FLOAT32_LOOPS, k::Val{0}, ::Matrix{Float32}) = _VECTOR_BITS <= 128 ? _narrow_interleave(f, k) : Val(1)
+# Two chains make the VWN forms up to 7 % faster at order 0 (AVX-512), but the restricted loop over Float64 10 % slower.
+const _VWN_FORMS = Union{MathLDA{:vwn_1_c}, MathLDA{:vwn_2_c}, MathLDA{:vwn_3_c}, MathLDA{:vwn_4_c}}
+_interleave_count(f::_VWN_FORMS, k::Val{0}, ::Union{Vector{Float32}, Matrix{Float32}, Matrix{Float64}}) = _VECTOR_BITS <= 128 ? _narrow_interleave(f, k) : Val(2)
 
 # A generated meta-GGA raises no seed: the loop at the default seeds evaluates `_derivatives_at`.
 @inline _derivatives_default(f::MathMGGA, k::Val, ρ::Real, σ::Real, τ::Real) = (_derivatives_at(f, k, ρ, σ, τ), false)
