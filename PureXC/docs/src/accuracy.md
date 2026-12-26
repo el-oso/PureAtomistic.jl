@@ -274,6 +274,24 @@ The TPSS-like correlations (`tpss_c`, `tpssloc_c`, `revtpss_c`, `tm_c`, `revtm_c
 ζ = 1, where the published formula has (1 − ζ)^(2/3) = 0: PureXC uses that zero, while clipping 1 − ζ at ε_ζ gives 3.7e-11 instead
 and changes the energy by about 1e-11 of itself.
 
+## Potentials without an energy
+
+The seven potentials that [`xc_potential!`](@ref) evaluates were compared with 256 bits at 500 points each, restricted and polarized, on
+the same rounded inputs for PureXC, Libxc 7.0.0 and rustxc. The largest relative errors in `Float64`:
+
+| Potential | PureXC | Libxc | rustxc |
+|---|---|---|---|
+| `tih_xc` | 2.3e-15 | 1.3e-15 | 1.3e-15 |
+| `lb_x`, `lbm_x` | 6.4e-16 | 5.6e-16 | 1.5e-15 |
+| `bj06_x`, `tb09_x`, restricted | 3.4e-13 | 9.1e-11 | 1.1e-12 |
+| `bj06_x`, `tb09_x`, polarized | 1.1e-14 | 2.2e-11 | 4.7e-14 |
+| `rpp09_x` | 4.6e-14 | 6.1e-12 | 5.2e-13 |
+| `prhg07_prp10_2d_x`, restricted | 1.1e-12 | 196 | 3.7e-13 |
+| `prhg07_prp10_2d_x`, polarized | 5.8e-13 | 432 | 5.6e-13 |
+
+In `Float32` the largest error of PureXC is at most 0.49 `eps(Float32)` for all seven. The errors of 196 and 432 mean
+that Libxc gives other values for `prhg07_prp10_2d_x`; the reason is not known.
+
 ## Higher orders
 
 The main test suite compares every functional with the exact value at orders 0 to 4, over

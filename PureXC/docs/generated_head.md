@@ -31,7 +31,8 @@ other parameters; 14 (`b88_x`, `lda_c_pw`, `lda_c_pz`, `lyp_c`, `m06l_c`, `m06l_
 energy, evaluated by [`xc_potential!`](@ref), have been measured on another x86 computer and on Apple silicon (M6) against the same
 versions of Libxc and rustxc: the lowest speed-ups are 5.3 against Libxc and 4.3 against rustxc on x86, 1.8 and 1.9 on
 Apple silicon. `prhg07_prp10_2d_x` is judged against rustxc only. Libxc returns other values for it, at each of 2000 points tried and at
-some by a factor of more than 40, and reports that its iteration for Lambert's W reaches its limit. rustxc differs from Libxc in the same way as PureXC, whose values are checked against 256 bits. Why Libxc differs is not known.
+some by a factor of more than 40, and reports that its iteration for Lambert's W reaches its limit. Against 256 bits at 500 points per spin case, the relative error of Libxc is up to 432, and PureXC agrees to 1.1e-12
+and rustxc to 5.6e-13. Why Libxc differs is not known.
 
 The `inputs` are those of [`MATH_FUNCTIONALS`](@ref): `:laplacian` and `:laplacian_tau` functionals also take the Laplacian
 of the density, and a `:potential` has no energy and is evaluated by [`xc_potential`](@ref), over arrays by
