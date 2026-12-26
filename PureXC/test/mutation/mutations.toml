@@ -14,7 +14,7 @@
 "src/driver.jl" = ["driver_tests.jl", "per_entry_tests.jl"]
 "src/frames.jl" = ["array_wrapped_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
-"src/gga/lyp_c.jl" = ["blyp_tests.jl"]
+"src/gga/lyp_c.jl" = ["blyp_sweep_tests.jl", "blyp_tests.jl"]
 "src/gga/mpw91_x.jl" = ["mpw91_tests.jl"]
 "src/gga/p86_c.jl" = ["p86_tests.jl"]
 "src/gga/pbe_c.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
@@ -1377,9 +1377,16 @@ expect = "lyp_c per entry over the minority fraction"
 [[mutation]]
 name = "lyp-c-exp-x-raise"
 file = "src/gga/lyp_c.jl"
-find = 'X = fast_exp(_raise(-cm, -D))'
-replace = 'X = fast_exp(-cm)'
+find = 'fast_exp(_raise(-cm, -D))'
+replace = 'fast_exp(-cm)'
 expect = "lyp_c at low density"
+
+[[mutation]]
+name = "lyp-c-exp-residual"
+file = "src/gga/lyp_c.jl"
+find = 'return X * (1 - (cm0 * r / 3 + fma(c, m0, -cm0)))'
+replace = 'return X * (1 + (cm0 * r / 3 + fma(c, m0, -cm0)))'
+expect = "lyp_c at orders 0 to 4$"
 
 [[mutation]]
 name = "lyp-c-exp-deficit"

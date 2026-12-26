@@ -173,6 +173,8 @@
 "lyp-c-domain-ok-polarized" = 68
 "lyp-c-E3-form" = 142
 "lyp-c-exp-x-raise" = 63
+# The lyp-c-exp-residual row is measured on aarch64 macOS with one runner.
+"lyp-c-exp-residual" = 72
 "lyp-c-exp-deficit" = 62
 "lyp-c-exp-split" = 63
 "b3lyp-a0" = 35

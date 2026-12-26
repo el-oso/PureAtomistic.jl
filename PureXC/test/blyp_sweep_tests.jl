@@ -76,23 +76,23 @@ end
 # splits per density, so that every s², σ_αβ and split appears at some density); the exhaustive tier
 # "lyp_c at orders 0 to 4, every point" takes them all.
 @testitem "lyp_c at orders 0 to 4, every point" tags = [:exhaustive] setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound, lyp_orders_points
+    using .BLYPReference: point_error, point_bound, lyp_orders_points, lyp_weak_points
     for T in (Float32, Float64), K in 0:4
         f = lyp_c(T)
         b = point_bound(f, T, K)
-        for (ρ, σ) in lyp_orders_points(T, K)
+        for (ρ, σ) in [lyp_orders_points(T, K); lyp_weak_points(T, K)]
             @test point_error(f, K, ρ, σ; allow = b) <= b
         end
     end
 end
 
 @testitem "lyp_c at orders 0 to 4" setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound, lyp_orders_points
+    using .BLYPReference: point_error, point_bound, lyp_orders_points, lyp_weak_points
     for T in (Float32, Float64), K in 0:4
         f = lyp_c(T)
         b = point_bound(f, T, K)
         pts = lyp_orders_points(T, K)
-        for (ρ, σ) in pts[1:(K <= 2 ? 1 : 19):end]
+        for (ρ, σ) in [pts[1:(K <= 2 ? 1 : 19):end]; lyp_weak_points(T, K)]
             @test point_error(f, K, ρ, σ; allow = b) <= b
         end
     end

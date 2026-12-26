@@ -607,6 +607,12 @@
         return out
     end
 
+    # Densities at which e^(−cm) amplifies the rounding of cm the most, at the s² below the limit of the order: without the residual of
+    # the exponent (`_lyp_exponent_residual`) e has an error of 603 eps at the first and of 600 eps at the second with a cube root that
+    # takes three third-order steps, the largest of 4000 random densities from 4.6e-11 to 1e-9 at order 4.
+    const LYP_WEAK_DENSITIES = (4.630789783977903e-11, 5.319466892574019e-11)
+    lyp_weak_points(T, K) = Tuple{Any, Any}[(n, lyp_gradient(T, n, big(PureXC._lyp_c_s2_max(T, Val(K))) * (1 - big(2.0)^-10))) for n in LYP_WEAK_DENSITIES if T === Float64]
+
     # Whether the cut-off of rule 1 differs between the total density summed in its type and summed
     # exactly: such a point is cut off in one evaluation and not in the other.
     straddles(f, ρ::Real) = false
@@ -762,8 +768,9 @@
     # `lyp_sweep_points` at s² of 0 and 1 (the "bound basis" of `lyp-summary`), rounded up to two
     # digits: 12.2 at order 0, and 12.4, 14.7, 25.2 and 55.4 at orders 1 to 4.
     # Where e^(−cm)·n^(−5/3)·σ dominates e, at s² far above 2^64, the rounding of cm is amplified by
-    # cm in e^(−cm), by up to 367 eps at order 4 (s² = 2^868); at orders 0 to 3, from n = 1e-10 to
-    # 1e-9, this exceeds the bound, and `_lyp_c_s2_max` is set below the s² where it does. A Float32 call above
+    # cm in e^(−cm). At orders 3 and 4 `_lyp_exponent_residual` corrects it; the largest error at the points of `lyp_orders_points` is
+    # 68 eps at order 4. At orders 0 to 2, from n = 1e-10 to 1e-9, it exceeds the bound, and `_lyp_c_s2_max` is set below the s² where
+    # it does at the densities of the scan; between those densities the error reaches 293 eps just below that limit. A Float32 call above
     # `_float32_max_order`, evaluated in Float64 and rounded once, has the bound LYP_BOUND_F32, 5.
     const LYP_BOUNDS = (130.0, 130.0, 150.0, 260.0, 560.0)
     const LYP_BOUND_F32 = 5.0
@@ -1129,7 +1136,10 @@ end
 # Tolerance (a): 1e-6 relative, the user's floor; the spec measured the difference of its equations
 # in BigFloat from these rows at ≤ 1.9e-15, and at 3.2e-13 in the last row (n_β/n = 1e-3). The
 # positive zk at n = 0.01, σ = 0.001 is the formula's value (spec section 9).
+# At order 3 the exponential takes the rounding of its exponent back (`_lyp_exponent_residual`): at low densities, where cm is up to
+# 700, it is within 4 eps of e^(−c·n^(−1/3)) in 256 bits.
 @testitem "reference values of lyp_c" begin
+    using PureTaylor: fast_exp, fast_invcbrt, variable
     rows = (
         (1.0e-4, 1.0e-10, -0.00577239842787402, -0.007498778202067181, 9.928114639046763),
         (0.01, 0.001, 0.014631075613912317, -0.07172821668465287, 0.35598201699276016),
@@ -1156,6 +1166,12 @@ end
         @test reldiff(r.vsigma, vsigma) <= 1.0e-6
     end
     @test energy_density(f, 0.01, 0.001) > 0
+    series(x) = variable(Val(1), Val(3), Val(1), x)
+    for n in (4.701e-11, 1.0e-10, 2.5e-10, 1.0e-9)
+        m = fast_invcbrt(n)
+        X = PureXC._lyp_exponent_residual(f, fast_exp(-f.c * m), series(n), series(m), series(f.c * m))
+        @test reldiff(X, exp(-big(f.c) / cbrt(big(n)))) <= 4 * eps()
+    end
 end
 
 # Spec gga_c_lyp, sections 5 and 7: the constants and thresholds. Exact: a, b, c, d are the

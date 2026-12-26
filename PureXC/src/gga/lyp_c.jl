@@ -103,6 +103,19 @@ end
 @inline _lyp_x_bound(::Type{R}) where {R} = _lyp_exp_bound(R)
 @inline _lyp_x_bound(::Type{Float32}) = 42.5f0
 
+# X·e^(−δ) to first order in δ, the rounding error of the exponent cm = c·m: with r = 1 − n·m³ of the rounded m = n^(−1/3),
+# c·n^(−1/3) = cm + δ, δ = cm·r/3 + (c·m − cm), where the residuals of the products come from fused multiply-adds. e^(−cm) amplifies
+# a relative error of cm by cm, up to 700, and at orders 3 and 4 the σ term reaches densities below 1e-9 (`_lyp_c_s2_max`), where
+# without this factor an error of 0.75 eps of cm exceeds the bounds of the tests. The other orders keep X.
+@inline _lyp_exponent_residual(f::LYPCorrelation, X, n, m, cm) = X
+@inline function _lyp_exponent_residual(f::LYPCorrelation, X, n::Union{Taylor{N, 3, M, R}, Taylor{N, 4, M, R}}, m, cm) where {N, M, R <: Union{Float32, Float64}}
+    n0, m0, cm0, c = value(n), value(m), value(cm), convert(R, value(f.c))
+    m2 = m0 * m0
+    m3 = m2 * m0
+    r = fma(-n0, m3, one(R)) - n0 * (fma(m2, m0, -m3) + fma(m0, m0, -m2) * m0)
+    return X * (1 - (cm0 * r / 3 + fma(c, m0, -cm0)))
+end
+
 # The factors of the exponential e^(−cm) of (E2), m = n^(−1/3), with the powers of n it multiplies.
 # The series of e^(−cm) is formed with its value raised to e^(−D_X) (`_lyp_x_bound`, `fast_exp` in
 # its domain), and the deficit e^(−Δ), Δ = max(cm − D_X, 0), is moved into the factors that
@@ -117,7 +130,7 @@ end
     R = typeof(value(n))
     D = _lyp_x_bound(R)
     cm = f.c * m
-    X = fast_exp(_raise(-cm, -D))
+    X = _lyp_exponent_residual(f, fast_exp(_raise(-cm, -D)), n, m, cm)
     Δ = max(value(cm) - D, zero(R))
     q = _lyp_exp(-Δ)
     n0 = value(n)
@@ -129,7 +142,8 @@ end
 # operations with q = e^0 = 1 and the deficit left out.
 @inline function _lyp_exponential_normal(f::LYPCorrelation, n, m)
     R = typeof(value(n))
-    X = fast_exp(_raise(-(f.c * m), -_lyp_x_bound(R)))
+    cm = f.c * m
+    X = _lyp_exponent_residual(f, fast_exp(_raise(-cm, -_lyp_x_bound(R))), n, m, cm)
     n0 = value(n)
     return X, one(R), _lyp_powm53(n, inv(n0 * _pow23(n0)))
 end
@@ -664,7 +678,7 @@ where the measured limit lies between two such powers, the lower one is taken. A
 Float64 at orders 0 to 3 the σ terms dominate e at densities from 1e-10 to 1e-9, where e^(−cm)
 (cm from 546 to 253) amplifies the rounding of cm by cm and the error exceeds the bound: first at
 2^456 ((n_α, n_β) = (2.5e-10, 2.5e-10)), 2^448 (the same), 2^442 (n = 5e-10) and 2^760
-((1e-10, 0)). At orders 4 to 10 in Float64 the limit is the s² of the first scan point whose finite
+((1e-10, 0)), the last without `_lyp_exponent_residual`. At orders 4 to 10 in Float64 the limit is the s² of the first scan point whose finite
 series gives, in its conversion to derivatives (`derivatives`) at the seeds of `_seed_scales`, an
 output that is not finite; inside the limit `_lyp_finite_derivatives` (`_LYP_FINITE_ORDER`) forms
 an entry of first order in σ again where that conversion overflows. In Float32 the product of a σ component with the series W of `_lyp_exponential` overflows. Float32
