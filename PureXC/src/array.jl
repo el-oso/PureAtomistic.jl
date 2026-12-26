@@ -247,7 +247,9 @@ end
 # tested free of branches, so that the loop still vectorizes: by
 # `_seeds_raised` from the inputs, or, for a functional for which `_raise_flagged` holds, by the flag
 # `_xc_derivatives_default` returns. Wherever the test is false those outputs are those of
-# `_xc_derivatives_unchecked`, bit for bit. The loop runs block by block, blocks of 2^s points
+# `_xc_derivatives_unchecked`: in Float32 bit for bit for every generated functional at orders 0 to 2, and in Float64 but for the
+# polarized first derivatives of hse03_xc, hse06_xc, hse12_xc, hse12s_xc and lc_wpbe_xc, of which about 1 % differ, by less than
+# 2 eps, depending on the CPU. The loop runs block by block, blocks of 2^s points
 # (`_block_shift`), with one reduction of the test in each: a mask bit shifted by the block of
 # each point inside one loop over all points keeps that loop from vectorizing. Bit b of the mask
 # the loop returns marks block b when it holds a point where the test is true. After the loop (the

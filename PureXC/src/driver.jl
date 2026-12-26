@@ -467,8 +467,8 @@ end
 # coefficient on the path of an output would otherwise leave the normal range (`_coefficients_low`).
 # The test of each point costs time, and its branch keeps the loop over points from vectorizing.
 # `xc_evaluate!` therefore evaluates each point of an array call at the default seeds
-# (`_xc_derivatives_default`), which gives the outputs of `_xc_derivatives_unchecked` bit for bit
-# wherever no seed is raised, and tests the points without a branch: by `_seeds_raised`, from the
+# (`_xc_derivatives_default`), which gives the outputs of `_xc_derivatives_unchecked`, in a few cases
+# but for the last bits (see `_tested_functionals`), wherever no seed is raised, and tests the points without a branch: by `_seeds_raised`, from the
 # inputs, or, for a functional whose default path forms the test itself (`_raise_flagged`), by the
 # flag that path returns. The same mechanism serves a functional that takes another form of its
 # energy density at rare points (b88_x in Float64 at order 1, `_b88_large_y`): its default path is
