@@ -51,14 +51,14 @@
 [[mutation]]
 name = "lda-x-prefactor-restricted"
 file = "src/lda/lda_x.jl"
-find = 'cbrt(3 / convert(R, π))) * _lda_x_pow43(n, Val(2))'
+find = '_cbrt_3_over_pi(R)) * _lda_x_pow43(n, Val(2))'
 replace = 'cbrt(4 / convert(R, π))) * _lda_x_pow43(n, Val(2))'
 expect = "reference values of the LDA functionals"
 
 [[mutation]]
 name = "lda-x-prefactor-polarized"
 file = "src/lda/lda_x.jl"
-find = 'cbrt(6 / convert(R, π))) * (_lda_x_channel'
+find = '_cbrt_6_over_pi(R)) * (_lda_x_channel'
 replace = 'cbrt(5 / convert(R, π))) * (_lda_x_channel'
 expect = "reference values of the LDA functionals"
 
@@ -230,7 +230,7 @@ expect = "PW92 constants|reference values of the LDA functionals"
 [[mutation]]
 name = "pw92-f-zeta-denominator"
 file = "src/lda/zeta_lda.jl"
-find = '(cbrt(convert(R, 16)) - 2)'
+find = '(_cbrt_16(R) - 2)'
 replace = '(cbrt(convert(R, 17)) - 2)'
 expect = "reference values of the LDA functionals|reference values of the VWN functionals"
 
@@ -254,29 +254,29 @@ expect = "reference values of the PBE functionals"
 [[mutation]]
 name = "pbe-x-prefactor-restricted"
 file = "src/gga/pbe_x.jl"
-find = 'cbrt(3 / convert(R, π))) * _pbe_x_term'
+find = '_cbrt_3_over_pi(R)) * _pbe_x_term'
 replace = 'cbrt(4 / convert(R, π))) * _pbe_x_term'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
 name = "pbe-x-prefactor-polarized"
 file = "src/gga/pbe_x.jl"
-find = 'cbrt(6 / convert(R, π))) * c'
+find = '_cbrt_6_over_pi(R)) * c'
 replace = 'cbrt(5 / convert(R, π))) * c'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
 name = "pbe-x-s2-coefficient-restricted"
 file = "src/gga/pbe_x.jl"
-find = '_pbe_x_c3(::Type{R}) where {R} = 4 * cbrt(3'
-replace = '_pbe_x_c3(::Type{R}) where {R} = 5 * cbrt(3'
+find = '_pbe_x_c3(::Type{R}) where {R} = 4 * _cbrt_3pi2'
+replace = '_pbe_x_c3(::Type{R}) where {R} = 5 * _cbrt_3pi2'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
 name = "pbe-x-s2-coefficient-polarized"
 file = "src/gga/pbe_x.jl"
-find = '_pbe_x_c6(::Type{R}) where {R} = 4 * cbrt(6'
-replace = '_pbe_x_c6(::Type{R}) where {R} = 5 * cbrt(6'
+find = '_pbe_x_c6(::Type{R}) where {R} = 4 * _cbrt_6pi2'
+replace = '_pbe_x_c6(::Type{R}) where {R} = 5 * _cbrt_6pi2'
 expect = "reference values of the PBE functionals"
 
 # Constants of section 5 of `specs/gga/gga_c_pbe.md`: β, γ, the multiplier B and the PW92
@@ -1930,8 +1930,8 @@ expect = "the loop's input excess implies the input predicate"
 [[mutation]]
 name = "ratio-excess-margin"
 file = "src/validate.jl"
-find = 'log2(Float64(c)) - 0.0961)'
-replace = 'log2(Float64(c)) + 0.05)'
+find = '- ceil(I, 3 * 0.0961 * one_)'
+replace = '+ ceil(I, 3 * 0.11 * one_)'
 expect = "the loop's input excess implies the input predicate"
 
 [[mutation]]

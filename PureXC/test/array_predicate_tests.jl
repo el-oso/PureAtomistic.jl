@@ -245,3 +245,30 @@ end
         end
     end
 end
+
+# The input excess of every meta-GGA with a limit on the reduced gradient at one valid point and at one whose gradient is far above
+# every limit, where the input predicate may still accept a point: the excess decides only that a point is valid.
+@testitem "the input excess of the meta-GGAs at a valid and a steep point" begin
+    using PureXC
+    excess(f, k, x...) = PureXC._inputs_excess(f, k, x...)
+    for T in (Float64, Float32), f in (tpss_x(T), scan_x(T), m062x_x(T), m062x_c(T)), k in (Val(0), Val(2))
+        @test excess(f, k, T(0.3), T(0.02), T(0.1)) <= 0
+        @test excess(f, k, (T(0.2), T(0.1)), (T(0.01), T(-0.002), T(0.003)), (T(0.1), T(0.05))) <= 0
+        n, g = T(1.0e-3), floatmax(T) / 4
+        @test excess(f, k, n, g, g) > 0
+        @test excess(f, k, (n, n), (g, zero(T), g), (g, g)) > 0
+    end
+end
+
+@testitem "the cube roots of constants are those of 256 bits rounded" begin
+    using PureXC
+    roots = (PureXC._cbrt_3pi2, PureXC._cbrt_6pi2, PureXC._cbrt_3_over_pi, PureXC._cbrt_6_over_pi, PureXC._cbrt_3_over_4pi, PureXC._cbrt_16)
+    cubes = (3 * big(π)^2, 6 * big(π)^2, 3 / big(π), 6 / big(π), 3 / (4 * big(π)), big(16))
+    for (root, cube) in zip(roots, cubes)
+        @test root(BigFloat)^3 ≈ cube
+        for T in (Float64, Float32)
+            @test root(T) isa T
+            @test abs(root(T) - root(BigFloat)) <= 2 * eps(root(T))
+        end
+    end
+end

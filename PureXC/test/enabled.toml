@@ -75,4 +75,8 @@ items = [
     "spin symmetry: GGA",
     "Aqua",
     "mutation entries: each find occurs exactly once",
+
+    # The loop's input test of a meta-GGA and the constants of the formulas.
+    "the input excess of the meta-GGAs at a valid and a steep point",
+    "the cube roots of constants are those of 256 bits rounded",
 ]
