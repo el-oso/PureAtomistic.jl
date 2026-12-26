@@ -46,8 +46,8 @@ domain check of Base's `sqrt`. Domain: `x ≥ 0`. Other `Real`s use Base's `sqrt
 fast_sqrt(x::Real) = sqrt(x)
 
 # x^(-1/3). Initial guess from the bits, bits(y) = M - bits(x)/3, with the division done in floating
-# point so that no wide integer multiply is needed, then iterations of the third-order update
-# y ← y·(1 + e/3 + 2e²/9), e = 1 - x·y³.
+# point so that no wide integer multiply is needed, then two iterations: of the third-order update
+# y ← y·(1 + e/3 + 2e²/9), e = 1 - x·y³, for Float32, and of the fourth-order one for Float64.
 const INVCBRT_M64 = Int64(round((4 / 3) * (1023 - 0.0450465) * 2.0^52))
 const INVCBRT_M32 = Int32(round((4 / 3) * (127 - 0.0450465) * 2.0^23))
 @inline _invcbrt_guess(x::Float64) =
@@ -58,14 +58,21 @@ const INVCBRT_M32 = Int32(round((4 / 3) * (127 - 0.0450465) * 2.0^23))
     e = _fma(-x, y * y * y, one(T))
     return _fma(y * e, _fma(T(2 / 9), e, T(1 / 3)), y)
 end
-@inline _invcbrt_steps(y::Float64, x::Float64) = _invcbrt_step(x, _invcbrt_step(x, _invcbrt_step(x, y)))
+# The fourth-order update y ← y·(1 + e/3 + 2e²/9 + 14e³/81), whose relative error is 35e⁴/243: the guess, within 0.039, is
+# within 3e-5 after one and within 1e-17 after two.
+@inline function _invcbrt_step4(x::T, y::T) where {T}
+    e = _fma(-x, y * y * y, one(T))
+    return _fma(y * e, _fma(_fma(T(14 / 81), e, T(2 / 9)), e, T(1 / 3)), y)
+end
+@inline _invcbrt_steps(y::Float64, x::Float64) = _invcbrt_step4(x, _invcbrt_step4(x, y))
 @inline _invcbrt_steps(y::Float32, x::Float32) = _invcbrt_step(x, _invcbrt_step(x, y))
 
 """
     fast_invcbrt(x)
 
 `x^(-1/3)`. Domain for `Float32` and `Float64`: positive normal `x`. Other `Real`s use
-`inv(cbrt(x))`.
+`inv(cbrt(x))`. The largest error measured over 3·10⁷ `Float64` points of the domain is 1.635 ulps;
+for a subnormal `Float64` the result has about 9 correct digits.
 """
 @inline fast_invcbrt(x::_FastFloat) = _invcbrt_steps(_invcbrt_guess(x), x)
 fast_invcbrt(x::Real) = inv(cbrt(x))
@@ -73,7 +80,9 @@ fast_invcbrt(x::Real) = inv(cbrt(x))
 """
     fast_cbrt(x)
 
-`∛x`. Domain for `Float32` and `Float64`: positive normal `x`. Other `Real`s use Base's `cbrt`.
+`∛x`. Domain for `Float32` and `Float64`: positive normal `x`. Other `Real`s use Base's `cbrt`. The
+largest error measured over 3·10⁷ `Float64` points of the domain is 1.350 ulps; for a subnormal
+`Float64` the result has about 9 correct digits.
 """
 @inline fast_cbrt(x::_FastFloat) = first(fast_cbrt_pair(x))
 fast_cbrt(x::Real) = cbrt(x)
@@ -99,11 +108,11 @@ end
 """
     fast_cbrt_twostep(x)
 
-`∛x` as `fast_cbrt`, with y = x^(-1/3) from two steps of the inverse-cube-root iteration instead
-of three in `Float64`: the guess, within about 0.039 relative, is within about 1e-10 after two
-steps, and the Newton step of the cube root squares that error. The largest error measured over
-the sampled `Float64` test points is 1.3637 ulps, against 1.3249 for `fast_cbrt`, within the
-4-ulp bound of the tests. In `Float32` and other `Real`s it is `fast_cbrt`.
+`∛x` as `fast_cbrt`, with y = x^(-1/3) from two steps of the third-order inverse-cube-root
+iteration instead of the fourth-order one in `Float64`: the guess, within about 0.039 relative, is
+within about 1e-10 after two steps, and the Newton step of the cube root squares that error. The
+largest error measured over the sampled `Float64` test points is 1.3637 ulps, against 1.3314 for
+`fast_cbrt`, within the 4-ulp bound of the tests. In `Float32` and other `Real`s it is `fast_cbrt`.
 Domain for `Float32` and `Float64`: positive normal `x`.
 """
 @inline function fast_cbrt_twostep(x::Float64)

@@ -123,8 +123,8 @@
         @testset "sqrt Float64" begin
             @test mismatches(fast_sqrt, sqrt, points64(0.0, Inf, n, Xoshiro(20261120))) == 0           # exact
         end
-        # Largest error measured with n = 10^7 (Apple M-series, Julia 1.13), in ulps: cbrt 1.3249,
-        # cbrt_twostep 1.3637, invcbrt 1.5603, log 0.8489, log1p 1.4369, exp 1.0404, expm1 2.2245. The
+        # Largest error measured with n = 10^7 (Apple M-series, Julia 1.13), in ulps: cbrt 1.3314,
+        # cbrt_twostep 1.3637, invcbrt 1.6275, log 0.8489, log1p 1.4369, exp 1.0404, expm1 2.2245. The
         # tolerance, 4 ulps, is at most 5 times (≤ 100 times) each of them.
         tol = 4.0
         for (name, f, g, _, iv64) in KERNELS

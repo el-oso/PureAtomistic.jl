@@ -208,7 +208,14 @@ name = "invcbrt-step-second-order"
 file = "src/fast.jl"
 find = 'fma(T(2 / 9), e, T(1 / 3))'
 replace = 'fma(T(1 / 9), e, T(1 / 3))'
-expect = "cbrt Float64|invcbrt Float64"
+expect = "cbrt_twostep Float64|invcbrt Float32, sampled"
+
+[[mutation]]
+name = "invcbrt-fourth-order-coefficient"
+file = "src/fast.jl"
+find = 'T(14 / 81)'
+replace = 'T(7 / 81)'
+expect = "^invcbrt Float64"
 
 # The final Newton step of fast_cbrt corrects an error of about one ulp, so the tests see its factor
 # 1/3 only when it is far off: measured over 10^6 log-uniform Float64 points, the factor 1/2 gives

@@ -42,7 +42,7 @@ The tests bound `fast_atan` at 2 ulps and the other kernels at 4 ulps. Largest e
 domain (Julia 1.13, Apple M-series), in ulps of the correctly rounded result: `cbrt` 1, `invcbrt` 1,
 `log` 1, `log1p` 1, `exp` 1, `expm1` 2. For `Float64`, over 10⁷ log-uniform samples per domain
 plus the ends, the powers of two and the region near the zero of `log`, `log1p` and `expm1`, against a
-128-bit `BigFloat` reference, in ulps: `cbrt` 1.3249, `invcbrt` 1.5603, `log` 0.8489, `log1p` 1.4369,
+128-bit `BigFloat` reference, in ulps: `cbrt` 1.3314, `invcbrt` 1.6275, `log` 0.8489, `log1p` 1.4369,
 `exp` 1.0404, `expm1` 2.2245. The `Float64` figures are sampled, not exhaustive.
 
 `fast_atan` is bounded at 2 ulps in both precisions: `Float32` against Base's `atan` in `Float64`
@@ -51,9 +51,9 @@ Largest error measured: 1.0 ulps over every `Float32` against the `Float64` refe
 ulps against `BigFloat`), and 1.3197 ulps (`Float64`) over 10⁷ log-uniform samples, half of each
 sign, plus points on both sides of each reduction boundary.
 
-`PureTaylor.fast_cbrt_twostep` (public, not exported) is `fast_cbrt` with one inverse-cube-root
-step fewer in `Float64`, for loops where that step is measured to matter: 1.3637 ulps over the
-same `Float64` samples. In `Float32` it is `fast_cbrt`.
+`PureTaylor.fast_cbrt_twostep` (public, not exported) is `fast_cbrt` with two third-order steps
+to the inverse cube root in `Float64` in place of the two fourth-order ones, for loops where that is measured
+to matter: 1.3637 ulps over the same `Float64` samples. In `Float32` it is `fast_cbrt`.
 
 `PureTaylor.fast_cbrt_pair` (public, not exported) returns `(fast_cbrt(x), fast_invcbrt(x))` from
 the one inverse cube root `fast_cbrt` is formed from, for code that needs both powers of one `x`.
