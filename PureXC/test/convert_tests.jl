@@ -156,9 +156,10 @@ end
     # Under a name of its own: the methods are defined in PureXC, whose pbe_c the functionals built on it go on using.
     pbe = replace(read(joinpath(pkgdir(PureXC), "math", "gga", "pbe_c.toml"), String), "name = \"pbe_c\"" => "name = \"t_pbe_c\"", r"^\[variant.*"ms => "")
     loaded([("gga", "t_pbe_c", pbe), ("mgga", "t_one_c", header("t_one_c", "mgga_c_t", "general", "use = [\"t_pbe_c\"]\n") * "[result]\nenergy_per_volume = \"t_pbe_c_a * z_a^2\"\n")])
-    n, s, t = 6.0e-7, 2.0e-12, 6.0e-7
-    # PBE correlation at ζ = 1, with 1 − ζ at its threshold ε_ζ in φ. At this σ the two terms of the energy cancel, so
-    # that ε_ζ^(2/3) = 4e-11 shows.
+    n, s, t = 6.0e-7, 2.0e-13, 6.0e-7
+    # PBE correlation at ζ = 1, with 1 − ζ at its threshold ε_ζ in φ. The energy with 1 − |ζ| = 2n_thr/n differs from it by 1.5e-5.
+    # The terms ε and H of the formula cancel, here by 1.3e4. The cancellation grows with σ, to 1.3e6 at σ = 2e-12, where the energy
+    # has a relative error of about 1.3e-10, also with an exactly rounded cube root.
     b, φ = big(n), (cbrt(big(4.0)) + cbrt(big(eps()))^2) / 2
     φ3 = φ^3
     ε = PureXC._ueg_g1(lda_c_pw_mod(BigFloat), b)
