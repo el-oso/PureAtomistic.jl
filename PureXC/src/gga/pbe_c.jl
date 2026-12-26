@@ -74,9 +74,7 @@ end
 # (7.450581f-9, 4.1897694f-9), σ = (1.2567079f-23, 2.9165608f-24, 2.7074953f-24), an entry near its
 # own zero (κ_in 3.0e4, κ_nζ 7.7e4), with the bound 9.9e6 eps(Float32) (measured error 9.6e4, 1.1%).
 # Orders from 2 are evaluated in Float64.
-# A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
-_float32_max_order(::Type{<:PBECorrelation}) = _PBE_C_FLOAT32_MAX_ORDER
-const _PBE_C_FLOAT32_MAX_ORDER = 1
+_float32_max_order(::Type{<:PBECorrelation}) = 1
 
 # Rule 1: the total density below n_thr (strict), restricted and polarized; polarized, the exact sum
 # n_α + n_β (`_sum_below`).
@@ -496,9 +494,7 @@ end
 
 # The default path tests its own points (`_raise_flagged` is true): the flag of
 # `_energy_density_default` is `_pbe_c_raise_flag`, and `_seeds_raised` is true at every point.
-# Named constants, as `_FLOAT32_MAX_ORDER` (driver.jl).
-@inline _raise_flagged(::PBECorrelation) = _PBE_C_RAISE_FLAGGED
-const _PBE_C_RAISE_FLAGGED = true
+@inline _raise_flagged(::PBECorrelation) = true
 @inline _seeds_raised(f::PBECorrelation, ::Val, ρ, σ) = _raise_flagged(f)
 
 # Whether `_pbe_c_sigma_seed` may raise the σ seed, from the default path: at the density n it is

@@ -52,13 +52,10 @@ _p86_params(::Type{BigFloat}) =
 # and 1 stays within its bound (at most 0.51 of it). At order 2 an entry is far outside: v2sigma2 at
 # (2.1474836f9, 2.1474837f8), σ = 0 (raised to the floor), 1.2e7 eps(Float32) against its bound of 72,
 # where the gradient term itself, about 1e-53, is below floatmin(Float32). Orders from 2 are
-# evaluated in Float64. A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
-_float32_max_order(::Type{<:P86Correlation}) = _P86_FLOAT32_MAX_ORDER
-const _P86_FLOAT32_MAX_ORDER = 1
+# evaluated in Float64.
+_float32_max_order(::Type{<:P86Correlation}) = 1
 
-# A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
-kind(::P86Correlation) = _P86_KIND
-const _P86_KIND = :correlation
+kind(::P86Correlation) = :correlation
 
 _with_number_type(f::P86Correlation, ::Type{S}) where {S} = P86Correlation{S}(
     convert(S, f.a), convert(S, f.b), convert(S, f.α), convert(S, f.β), convert(S, f.γ), convert(S, f.δ),
@@ -421,22 +418,18 @@ end
     M = unsafe_trunc(Int, clamp(ceil(target - lt), zero(R), convert(R, exponent(floatmax(R)))))
     return M, clamp(-unsafe_trunc(Int, _exponent2(g)), 0, M)
 end
-@inline _p86_shift_form1(g, k, Φ, target) = (_P86_NO_SHIFT, _P86_NO_SHIFT)
+@inline _p86_shift_form1(g, k, Φ, target) = (0, 0)
 
 # K times the difference of the exponents of the inverse density seeds `is[1]` and `is[2]`
 # (polarized), and 0 restricted or for a type other than Float32 and Float64.
-@inline _p86_seed_spread(is::NTuple{2}, K) = _P86_NO_SHIFT
+@inline _p86_seed_spread(is::NTuple{2}, K) = 0
 @inline _p86_seed_spread(is::NTuple{3, R}, K) where {R <: Union{Float32, Float64}} =
     K * (_exponent2(max(is[1], is[2])) - _exponent2(min(is[1], is[2])))
-@inline _p86_seed_spread(is::NTuple{3}, K) = _P86_NO_SHIFT
+@inline _p86_seed_spread(is::NTuple{3}, K) = 0
 
 # The order K of a series, 0 for a number.
 @inline _p86_order(::Taylor{N, K}) where {N, K} = K
-@inline _p86_order(::Real) = _P86_NO_SHIFT
-
-# The 0 those of the methods above return that have no other value: a named constant, as
-# `_FLOAT32_MAX_ORDER` (driver.jl), so that their lines record a coverage count.
-const _P86_NO_SHIFT = 0
+@inline _p86_order(::Real) = 0
 
 # log₂ of the size M brings the tested coefficients to: `_coefficient_floor` times
 # 2^(`_P86_FLAG_MARGIN` + 8); for other types than Float32 and Float64, the same in Float64.
@@ -445,13 +438,11 @@ const _P86_NO_SHIFT = 0
 
 # The array layer tests the points by the flag of the default path (`_p86_flag`).
 @inline _may_raise(::P86Correlation, ::Type{S}, ::Val) where {S} = S <: Union{Float32, Float64}
-@inline _raise_flagged(::P86Correlation) = _P86_RAISE_FLAGGED
-const _P86_RAISE_FLAGGED = true
+@inline _raise_flagged(::P86Correlation) = true
 @inline _seeds_raised(f::P86Correlation, ::Val, ρ, σ) = _raise_flagged(f)
 # Its evaluation calls `_p86_scaled_restricted` or `_p86_scaled_polarized`, not inlined, which keeps
 # a loop over the points scalar.
-@inline _raised_scalar(::P86Correlation, ::Val, ::Type) = _P86_RAISED_SCALAR
-const _P86_RAISED_SCALAR = true
+@inline _raised_scalar(::P86Correlation, ::Val, ::Type) = true
 
 # The domain is the GGA family's n_max with no limit on σ: every output at orders 0 to 4, Float32 and
 # Float64, restricted and at (3n/4, n/4), is within its per-entry bound at the four largest powers

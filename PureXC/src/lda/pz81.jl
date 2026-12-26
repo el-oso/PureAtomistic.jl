@@ -16,9 +16,7 @@ struct PZ81Correlation{T} <: AbstractLDA{T}
     thresholds::Thresholds{T}
 end
 
-# A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
-kind(::PZ81Correlation) = _PZ81_KIND
-const _PZ81_KIND = :correlation
+kind(::PZ81Correlation) = :correlation
 
 _with_number_type(f::PZ81Correlation, ::Type{S}) where {S} =
     PZ81Correlation{S}(map(x -> convert(S, x), f.U), map(x -> convert(S, x), f.P), _thresholds_in(S, f.thresholds))
@@ -34,10 +32,8 @@ end
 # 0 to 2 stays within its bound over the splits of `_lda_density_max` (at most 0.27 of it; the
 # largest bound, 7.1e6 eps(Float32), is v2rho2 at (2.8147498f14, 8.90102f12)). At order 3 an entry
 # has a bound above 1/eps(Float32), so no correct bit: v3rho3_αββ at (1.5258789f-5, 2.713439f-7),
-# 4.9e7 eps(Float32). Orders from 3 are evaluated in Float64. A named constant, as
-# `_FLOAT32_MAX_ORDER` (driver.jl).
-_float32_max_order(::Type{<:PZ81Correlation}) = _PZ81_FLOAT32_MAX_ORDER
-const _PZ81_FLOAT32_MAX_ORDER = 2
+# 4.9e7 eps(Float32). Orders from 3 are evaluated in Float64.
+_float32_max_order(::Type{<:PZ81Correlation}) = 2
 
 # The density limit `_lda_density_max` holds for PZ81: every output at the splits of its docstring
 # and with the total held at n is within `point_bound` at the three largest powers of two up to

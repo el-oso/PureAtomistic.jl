@@ -13,8 +13,7 @@ four numbers, polarized with lapl = (∇²ρα, ∇²ρβ); its output fields ar
 between `sigma` and `tau` (`vlapl`, `v2rholapl`, `v2lapltau`). It cannot be a term of an `XC`.
 """
 abstract type AbstractLaplacianMGGA{T} <: AbstractFunctional{T} end
-family(::AbstractLaplacianMGGA) = _LAPLACIAN_FAMILY
-const _LAPLACIAN_FAMILY = :mgga
+family(::AbstractLaplacianMGGA) = :mgga
 
 """
     MathLDA{name, T, P}, MathGGA{name, T, P}, MathMGGA{name, T, P}, MathLaplacian{name, T, P}
@@ -75,12 +74,10 @@ const _MathFunctional = Union{MathLDA, MathGGA, MathMGGA, MathLaplacian}
 # P of a functional converted to the number type S from one whose own P is given.
 @inline _parameter_type(::Type{S}, ::Type) where {S} = _parameter_type(S)
 @inline _parameter_type(::Type{Float32}, ::Type{Float32}) = Float32
-_float32_max_order(::Type{<:_MathFunctional}) = _MATH_FLOAT32_ORDER
-const _MATH_FLOAT32_ORDER = -1
+_float32_max_order(::Type{<:_MathFunctional}) = -1
 for F in (:MathLDA, :MathGGA, :MathMGGA, :MathLaplacian)
-    @eval _float32_max_order(::Type{<:$F{name, T, Float32}}) where {name, T} = _MATH_FLOAT32_ALL
+    @eval _float32_max_order(::Type{<:$F{name, T, Float32}}) where {name, T} = typemax(Int)
 end
-const _MATH_FLOAT32_ALL = typemax(Int)
 
 # --- the functions with a method per math file or variant ----------------------------------------------
 

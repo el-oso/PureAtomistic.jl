@@ -90,7 +90,7 @@ const _MPW91_CP32 = Float32(_MPW91_CP_BIG)
 # runtime precision (BigFloat) every input takes the form of `_mpw91_small` with `_mpw91_pow`.
 @inline _mpw91_forms(::Type{T}) where {T} = _MPW91_NO_FORMS
 @inline _mpw91_forms(::Type{<:Union{Float32, Float64}}) = _MPW91_FORMS
-# Named constants, as `_FLOAT32_MAX_ORDER` (driver.jl), so that these lines record a coverage count.
+# Named constants, so that these lines record a coverage count.
 const _MPW91_FORMS = true
 const _MPW91_NO_FORMS = false
 
@@ -397,7 +397,7 @@ end
 # and 1 stays within its bound (at most 0.66 of it). At order 2 v2rho2 at n = 2, σ = 0 is −Inf against
 # −0.207, from the coefficients of p^(d/2) at p₀ formed from σ at the Float32 floor (spec section 7,
 # "Float32 at the σ floor"). Orders from 2 are evaluated in Float64, where p₀ and those coefficients
-# stay in range. A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
+# stay in range.
 _float32_max_order(::Type{<:MPW91Exchange}) = _MPW91_FLOAT32_MAX_ORDER
 const _MPW91_FLOAT32_MAX_ORDER = 1
 

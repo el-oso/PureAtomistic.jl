@@ -1512,7 +1512,7 @@ expect = "b2plyp number type"
 [[mutation]]
 name = "b2plyp-float32-order"
 file = "src/composite.jl"
-find = 'Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER_ONE'
+find = 'Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1'
 replace = 'Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 2'
 expect = "b2plyp\\(Float32\\) stays Float32"
 
@@ -1575,8 +1575,8 @@ expect = "mpw2plyp reference values|dsd_pbep86 and mpw2plyp weights and fraction
 [[mutation]]
 name = "mpw2plyp-float32-order"
 file = "src/composite.jl"
-find = 'Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER_ONE'
-replace = 'Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER'
+find = 'Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1'
+replace = 'Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 0'
 expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
 
 # The measured `_float32_max_order` of an XC of pbe_x and p86_c.
@@ -1584,8 +1584,8 @@ expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
 [[mutation]]
 name = "dsd-float32-order"
 file = "src/composite.jl"
-find = 'Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = _XC_FLOAT32_ORDER_ONE'
-replace = 'Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = _XC_FLOAT32_ORDER'
+find = 'Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 1'
+replace = 'Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 0'
 expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
 
 # The σ fields of an LDA term in a GGA-family XC are exact zeros.
