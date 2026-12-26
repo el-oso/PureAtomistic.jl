@@ -18,6 +18,8 @@ The arrays of the exchange-correlation term on a device: the basis, the blocks a
 matrix `P`, the potential `V`, the densities `D` and the coefficients `C` of all points (`5 nspin × npts` at the front of
 a buffer for two spins), and the buffers of one block: the orbitals `Φ` and their gradient, the density matrix `Pb`,
 `X = Pb Φ`, `B`, the slices `S` of `M = Φ Bᵀ` and `M`. With `tau`, `X` and `B` have a layer for each layer of `Φ`.
+`stored` holds the orbitals and their gradient of the first blocks, one buffer each, which every evaluation reads; those of the
+other blocks are formed in `Φ` whenever a pass needs them.
 """
 struct DeviceXC{T, K <: Backend, DB <: DeviceBasis{T}, DL <: DeviceBlocks, M <: AbstractMatrix{T}, F <: AbstractVector{T}}
     backend::K
@@ -34,6 +36,7 @@ struct DeviceXC{T, K <: Backend, DB <: DeviceBasis{T}, DL <: DeviceBlocks, M <: 
     B::F
     S::F
     M::F
+    stored::Vector{F}
     tau::Bool
 end
 
@@ -44,12 +47,26 @@ function _buffer_lengths(npts::Int, blocks::DeviceBlocks, tau::Bool)
     return (10 * npts, 10 * npts, 4 * m * n, m * m, layers * m * n, layers * m * n, m * m * SLICES, m * m)
 end
 
-# The device memory of a `DeviceXC` whose basis and blocks are `h` and `b` on the host.
+# The device memory of a `DeviceXC` whose basis and blocks are `h` and `b` on the host, without stored orbitals.
 function _xc_bytes(::Type{T}, npts::Int, nao::Int, h::DeviceBasis, b::DeviceBlocks, tau::Bool) where {T}
     reals = 3 * npts + 2 * nao^2 + sum(_buffer_lengths(npts, b, tau)) + length(h.center) + 4 * length(h.alpha) + length(h.norm)
     ints = length(h.l) + length(h.prim_start) + length(h.lxyz) + length(h.comp_start) +
         length(b.shell) + length(b.row) + length(b.idx)
     return reals * sizeof(T) + ints * sizeof(Int32)
+end
+
+# The numbers of the orbitals of a block with their gradient.
+_orbital_length(b::DeviceBlock) = 4 * _rows(b.nφ) * b.n
+
+# How many blocks, from the first on, have orbitals that fit into `bytes` together.
+function _stored_blocks(::Type{T}, blocks::DeviceBlocks, bytes::Int) where {T}
+    k = 0
+    for b in blocks.blocks
+        bytes -= _orbital_length(b) * sizeof(T)
+        bytes < 0 && break
+        k += 1
+    end
+    return k
 end
 
 function DFT.xc_device(
@@ -64,7 +81,8 @@ function DFT.xc_device(
     bytes <= device_memory_limit_bytes ||
         throw(ArgumentError(@msg("gpu: the exchange-correlation term needs $bytes bytes of device memory, above device_memory_limit_bytes = $(Int(device_memory_limit_bytes))")))
     nao, points = bs.nao, grid.points
-    return _start_device(() -> Launch.start_xc(backend, h, b, points, nao, host, tau), T)
+    nstored = _stored_blocks(T, b, Int(device_memory_limit_bytes) - bytes)
+    return _start_device(() -> Launch.start_xc(backend, h, b, points, nao, host, tau, nstored), T)
 end
 
 # The work of one item; `o` is 0 for the first spin of `D` and `C` and 5 for the second, `m` the rows of a block.

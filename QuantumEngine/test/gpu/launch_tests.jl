@@ -101,13 +101,13 @@ end
     # Nothing fails, and each of the named functions was judged and passed.
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
     # What touches a device is judged for `:typestable` in its own module, the rest of the extension for both guarantees.
-    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :tile_product, :device_density, :device_potential, :density_passes, :density_pass, :density_arrays, :refill, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
+    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :block_orbitals, :tile_product, :device_density, :device_potential, :density_passes, :density_pass, :density_arrays, :refill, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
     @test passes(audit(LaunchProbe; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:device_work])
     host_side = audit(ext; sweep = true, guarantees = (:typestable, :noboxing), dispatch_suggest = false)
     # The core method that makes the device of a workspace.
     @test passes(audit(DFT; sweep = true, guarantees = (:typestable, :noboxing), only = r"^_xc_device$", dispatch_suggest = false), [:_xc_device])
     @test passes(audit(Analysis; sweep = true, guarantees = (:typestable, :noboxing), only = r"^evaluate_density$", dispatch_suggest = false), [:evaluate_density])
-    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!, :xc_device, :_xc_bytes, :ri_device, :_ri_device_bytes, :_start_device, :_in_task, :density_on_device, :_density_layout, :_density_lengths, :_density_bytes, :_pass_grid, :_store_pass, :_store_points!, :_usable])
+    @test passes(host_side, [:_has_float64, :_check_precision, :_host_basis, :_host_blocks, :_shell_point!, :xc_device, :_xc_bytes, :_orbital_length, :_stored_blocks, :ri_device, :_ri_device_bytes, :_start_device, :_in_task, :density_on_device, :_density_layout, :_density_lengths, :_density_bytes, :_pass_grid, :_store_pass, :_store_points!, :_usable])
     # The work per item is proven with host arrays.
     sigs = Any[(scale_item!, (Matrix{S}, Matrix{S}, S, Int, Int)) for S in (Float32, Float64)]
     append!(sigs, [(ext._shell_point!, Tuple(ext._ShellPoint{S}.parameters)) for S in (Float32, Float64)])
@@ -136,7 +136,7 @@ end
     host = judged
     for S in (Float32, Float64)
         push!(host, (ext._host_basis, (BasisSet{S},)), (ext._host_blocks, (MolecularGrid{S}, BasisSet{S}, Int)), (ext._powers, (S, Int32)))
-        push!(host, (ext._ri_device_bytes, (Type{S}, Int, Int, Int)))
+        push!(host, (ext._ri_device_bytes, (Type{S}, Int, Int, Int)), (ext._stored_blocks, (Type{S}, ext._HostBlocks, Int)), (ext._orbital_length, (ext.DeviceBlock,)))
     end
     @test iszero(StrictMode.nfailures(test_signatures(host; guarantees = (:typestable, :noboxing))))
     @test isempty(StrictMode.conversion_report(ext; from = Float32, to = Float64))

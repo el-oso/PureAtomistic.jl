@@ -232,6 +232,43 @@ end
     end
 end
 
+@testitem "gpu: xc stored orbitals" tags = [:gpu] setup = [GPUBackend, DeviceXCCheck, Fixtures] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.DFT: DFT, build_grid, grid_level_spec, xc_device
+    using .DeviceXCCheck: ext, total_density, rhf, evaluate, workspace, energy_bound, potential_bound
+    mol = Fixtures.water()
+    P = total_density(rhf(mol))
+    for T in precisions, method in (:pbe, :tpss)
+        bs = build_basis(mol, "6-31g", T)
+        grid = build_grid(mol, bs, grid_level_spec(0), T)
+        tau = method === :tpss
+        blocks = ext._host_blocks(grid, bs, 1000)
+        orbitals = [4 * ext._rows(b.nφ) * b.n * sizeof(T) for b in blocks.blocks]
+        needed = ext._xc_bytes(T, size(grid.points, 2), bs.nao, ext._host_basis(bs), blocks, tau)
+        @test length(orbitals) >= 3
+        # Blocks are stored from the first on, as many as the limit holds.
+        room(k) = sum(orbitals[1:k])
+        stored(bytes) = ext._stored_blocks(T, blocks, bytes)
+        @test stored.([0, room(1) - 1, room(1), room(2) + 1, sum(orbitals), typemax(Int)]) == [0, 0, 1, 2, length(orbitals), length(orbitals)]
+        E, V = evaluate(T, method, grid, bs, Matrix{T}(P))
+        ws = workspace(T, method, grid, bs)
+        job = ws.job
+        host = DFT._device_host(DFT.XCPoints(grid), job.P, job.Pβ, job.workers[1].V, job.workers[1].Vβ)
+        device(limit) = only(xc_device(backend, grid, bs, host; tau, max_points = 1000, device_memory_limit_bytes = limit))
+        @test_throws "gpu: the exchange-correlation term needs $needed bytes of device memory, above device_memory_limit_bytes = $(needed - 1)" device(needed - 1)
+        # No block stored, some and all: the numbers of the CPU, also in a second evaluation, which reads the same orbitals.
+        for limit in (needed, needed + room(2), needed + sum(orbitals))
+            push!(job.device, device(limit))
+            for _ in 1:2
+                Ed, Vd = evaluate(ws, Matrix{T}(P))
+                @test abs(Ed - E) <= energy_bound(T) && maximum(abs, Vd .- V) <= potential_bound(T)
+            end
+            close(pop!(job.device))
+        end
+        close(ws)
+    end
+end
+
 @testitem "gpu: tile product" tags = [:gpu] setup = [GPUBackend, DeviceXCCheck] begin
     using KernelAbstractions: synchronize
     using Random: Xoshiro

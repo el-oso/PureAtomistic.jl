@@ -19,7 +19,7 @@ using QuantumEngine.DFT: DFT, MolecularGrid, device_density, device_potential
 using QuantumEngine.Integrals: Integrals, DeviceTask, MDEngine, RIContext, _RI_COULOMB, _coulomb_fit!, _ri_device_host, _ri_orbitals, _unpack_column!, boys!
 using StrictMode: @strict_function, @strict_policy
 import ..QuantumEngineGPUExt: DeviceBasis, DeviceBlocks
-using ..QuantumEngineGPUExt: DeviceXC, SLICES, TILE, _b_item!, _buffer_lengths, _density_item!, _gather_item!, _rows, _scatter_item!, _slice_item!, _tile_item!, _zero_rows!
+using ..QuantumEngineGPUExt: DeviceXC, SLICES, TILE, _b_item!, _buffer_lengths, _density_item!, _gather_item!, _orbital_length, _rows, _scatter_item!, _slice_item!, _tile_item!, _zero_rows!
 using ..QuantumEngineGPUExt: _GridJob, _density_layout, _density_lengths, _fields_item!, _pass_grid, _store_pass
 using ..QuantumEngineGPUExt: _HostBasis, _HostBlocks, _host_basis, _host_blocks, _reorder_item!, _shell_point!
 
@@ -73,11 +73,12 @@ include("launch_ri.jl")
 const _HostXC{T} = DeviceXC{T, CPU, _HostBasis{T}, _HostBlocks, Matrix{T}, Memory{T}}
 const _FRONT64, _FRONT32 = typeof(front(Memory{Float64}(undef, 0), (0, 0))), typeof(front(Memory{Float32}(undef, 0), (0, 0)))
 @strict_function guarantees = (:typestable,) signatures = [
-    (CPU, _HostBasis{Float64}, _HostBlocks, Matrix{Float64}, Int, Bool), (CPU, _HostBasis{Float32}, _HostBlocks, Matrix{Float32}, Int, Bool),
+    (CPU, _HostBasis{Float64}, _HostBlocks, Matrix{Float64}, Int, Bool, Int), (CPU, _HostBasis{Float32}, _HostBlocks, Matrix{Float32}, Int, Bool, Int),
 ] device_xc
+@strict_function guarantees = (:typestable,) signatures = [(_HostXC{Float64}, Int), (_HostXC{Float32}, Int)] block_orbitals
 @strict_function guarantees = (:typestable,) signatures = [
-    (CPU, _HostBasis{Float64}, _HostBlocks, Matrix{Float64}, Int, Vector{Matrix{Float64}}, Bool),
-    (CPU, _HostBasis{Float32}, _HostBlocks, Matrix{Float32}, Int, Vector{Matrix{Float32}}, Bool),
+    (CPU, _HostBasis{Float64}, _HostBlocks, Matrix{Float64}, Int, Vector{Matrix{Float64}}, Bool, Int),
+    (CPU, _HostBasis{Float32}, _HostBlocks, Matrix{Float32}, Int, Vector{Matrix{Float32}}, Bool, Int),
 ] start_xc
 @strict_function guarantees = (:typestable,) signatures = [
     (CPU, _FRONT64, Memory{Float64}, _FRONT64, _FRONT64), (CPU, _FRONT32, Memory{Float32}, _FRONT32, _FRONT32),
