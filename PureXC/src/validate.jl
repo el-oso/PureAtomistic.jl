@@ -344,7 +344,7 @@ end
 @inline function _inputs_excess(f::AbstractGGA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat})
     S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
     aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
-    return max(_excess(_sigma_ab_sure(aa, ab, bb)), _gga_domain_excess(f, k, ρ, σ))
+    return max(_excess(_sigma_ab_sure(_evaluation_type(f, S, k), aa, ab, bb)), _gga_domain_excess(f, k, ρ, σ))
 end
 
 # The densities of a GGA are decided by the first key, as for an LDA, with the limit n_max of
@@ -371,10 +371,10 @@ end
 # A meta-GGA with IEEE float inputs: the keys of a GGA in the domain type R, the first with the limit
 # n_max of `_mgga_density_max` and the second with floatmax(R); the excess decides each τ converted to
 # R (finite and nonnegative there, as the second key decides σ), the bound on a polarized σαβ
-# (`_sigma_ab_sure`) and `_mgga_domain_ok`.
+# (`_sigma_ab_sure`) and `_mgga_domain_excess`.
 @inline function _inputs_excess(f::AbstractMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat)
     R = _domain_type(f, (ρ, σ, τ))
-    return _excess(_nonnegative_ok(convert(R, τ)) & _mgga_domain_ok(f, k, ρ, σ, τ))
+    return _mgga_domain_excess(_nonnegative_ok(convert(R, τ)), f, k, ρ, σ, τ)
 end
 
 @inline function _inputs_excess(f::AbstractMGGA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat})
@@ -382,7 +382,7 @@ end
     S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
     aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
     τok = _nonnegative_ok(convert(R, τ[1])) & _nonnegative_ok(convert(R, τ[2]))
-    return _excess(_sigma_ab_sure(aa, ab, bb) & τok & _mgga_domain_ok(f, k, ρ, σ, τ))
+    return _mgga_domain_excess(_sigma_ab_sure(_evaluation_type(f, S, k), aa, ab, bb) & τok, f, k, ρ, σ, τ)
 end
 
 @inline function _inputs_key(f::AbstractMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat)
@@ -413,9 +413,19 @@ end
     return (x <= min(aa, bb)) | (muladd(x, x, floatmin(S) / eps(S)) < aa * bb * (1 + 8 * eps(S)))
 end
 
-# In Float16 the squares and the product are exact in Float64, where none of them
-# underflows or overflows: the test is (σαβ)² ≤ σαα·σββ·(1 + 8·eps(S)) there.
-@inline function _sigma_ab_sure(aa::S, ab::S, bb::S) where {S <: Float16}
+# In Float32 the product leaves the range of the type where the components are far from 1, so the test is (|σαβ|/hi)·|σαβ| ≤ lo·(1 + 6·eps)
+# with lo and hi the smaller and the larger of σαα, σββ. For lo ≥ floatmin/eps, underflow of the quotient changes the left side by less
+# than 4·eps²·lo, and each side has two roundings at most, so that the test bounds |σαβ| by √(σαα·σββ)·(1 + 10u) as above.
+@inline function _sigma_ab_sure(aa::Float32, ab::Float32, bb::Float32)
+    x, lo, hi = abs(ab), min(aa, bb), max(aa, bb)
+    return (x <= lo) | ((lo >= floatmin(Float32) / eps(Float32)) & (x / hi * x <= lo * (1 + 6 * eps(Float32))))
+end
+
+# The same in the type E in which the functional is evaluated. The squares and the product of Float32 and Float16 numbers are
+# exact in Float64, where none of them underflows or overflows: the test is (σαβ)² ≤ σαα·σββ·(1 + 8·eps(S)) there. A loop that
+# evaluates in Float64 holds the inputs in that type already; one that evaluates in Float32 may run on a device without Float64.
+@inline _sigma_ab_sure(::Type, aa::S, ab::S, bb::S) where {S} = _sigma_ab_sure(aa, ab, bb)
+@inline function _sigma_ab_sure(::Type{Float64}, aa::S, ab::S, bb::S) where {S <: Union{Float32, Float16}}
     x = Float64(ab)
     return x * x <= Float64(aa) * Float64(bb) * (1 + 8 * Float64(eps(S)))
 end
@@ -429,6 +439,9 @@ keys of `_inputs_key`). The fallback is −1 where `_gga_domain_ok` holds and 1
 elsewhere.
 """
 @inline _gga_domain_excess(f::AbstractGGA, k::Val, ρ, σ) = _excess(_gga_domain_ok(f, k, ρ, σ))
+
+# The same for `_mgga_domain_ok` of a meta-GGA, and 1 where `ok`, the conditions on the other inputs, is false.
+@inline _mgga_domain_excess(ok::Bool, f::AbstractMGGA, k::Val, ρ, σ, τ) = _excess(ok & _mgga_domain_ok(f, k, ρ, σ, τ))
 
 # At most zero only where a reduced gradient evaluated as fl((√σ/√(c·n^(p/3)))²) is at most 2^M,
 # where the evaluated form builds powers of n up to n^(q/3) (`_pbe_x_s2_unchecked` and `_lyp_c_s2`:

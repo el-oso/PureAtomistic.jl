@@ -377,9 +377,9 @@ end
             aa = num()
             bb = rand(rng, (aa, num(), zero(T), nextfloat(aa), floatmax(T)))
             edge = sqrt(aa) * sqrt(bb)
-            for ab in (edge, nextfloat(edge), edge * (1 + 8 * eps(T)), nextfloat(edge * (1 + 8 * eps(T))), edge * (1 + 16 * eps(T)), min(aa, bb), num())
-                bad += PureXC._sigma_ab_sure(aa, ab, bb) & !PureXC._sigma_ab_bounded((aa, ab, bb))
-                bad += PureXC._sigma_ab_sure(aa, -ab, bb) & !PureXC._sigma_ab_bounded((aa, -ab, bb))
+            for ab in (edge, nextfloat(edge), edge * (1 + 8 * eps(T)), nextfloat(edge * (1 + 8 * eps(T))), edge * (1 + 16 * eps(T)), min(aa, bb), num()), E in (T, Float64)
+                bad += PureXC._sigma_ab_sure(E, aa, ab, bb) & !PureXC._sigma_ab_bounded((aa, ab, bb))
+                bad += PureXC._sigma_ab_sure(E, aa, -ab, bb) & !PureXC._sigma_ab_bounded((aa, -ab, bb))
             end
         end
         @test bad == 0

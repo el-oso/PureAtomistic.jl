@@ -327,6 +327,9 @@ end
     return !(a + b > _mgga_density_max(f, R, Val(K))) & oka & okb
 end
 
+@inline _mgga_domain_excess(ok::Bool, f::M06Exchange, k::Val, ρ, σ, τ) =
+    max(_excess(ok), _mgga_s2_excess(f, k, _m06_x_s2_max(f, _domain_type(f, (ρ..., σ..., τ...)), k), ρ, σ))
+
 function _check_m06_x_s2(f::M06Exchange, name::Symbol, x::R, m::R, ::Val{K}) where {R, K}
     x <= m || _throw_input(lazy"xc: $(_m06_x_name(f)): reduced gradient $name = $x exceeds $m, the largest accepted at order $K in $R")
     return nothing

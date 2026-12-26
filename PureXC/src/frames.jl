@@ -1000,7 +1000,7 @@ end
     aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
     t = _given_tau(f, (convert(R, τ[1]), convert(R, τ[2])))
     given = _laplacian_in_key(f, k) || _laplacian_ok((convert(R, l[1]), convert(R, l[2]))) & _nonnegative_ok(t[1]) & _nonnegative_ok(t[2])
-    return _excess(_sigma_ab_sure(aa, ab, bb) & given)
+    return _excess(_sigma_ab_sure(_evaluation_type(f, S, k), aa, ab, bb) & given)
 end
 @inline function _inputs_key(f::AbstractLaplacianMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, l::Base.IEEEFloat, τ::Base.IEEEFloat)
     R = _domain_type(f, (ρ, σ, l, τ))

@@ -320,3 +320,6 @@ end
     okb = !(b > t) | (_tpss_x_s2(f, b, convert(R, σ[3]), convert(R, τ[2]), c) <= s)
     return !(a + b > _mgga_density_max(f, R, Val(K))) & oka & okb
 end
+
+@inline _mgga_domain_excess(ok::Bool, f::TPSSExchange, k::Val, ρ, σ, τ) =
+    max(_excess(ok), _mgga_s2_excess(f, k, _tpss_x_s2_max(_domain_type(f, (ρ..., σ..., τ...)), k), ρ, σ))

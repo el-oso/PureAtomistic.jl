@@ -23,7 +23,8 @@ xc_evaluate!(device, out, f, k, ρ, σ)
 Compare with the CPU threads you would use otherwise. The figures here are for order 1 against four of them.
 
 - **Data that is already on the device.** With the copies of the inputs to the device and of the outputs back, `pbe_x` is slower than four CPU threads
-  on both cards below. On the AMD card `pbe_c` and `scan_x` stay ahead, by a factor of 1.1 to 1.6 in both precisions; on the NVIDIA card, whose host copies more slowly, all are slower.
+  on both cards below. On the AMD card `pbe_c` and `scan_x` stay ahead, by a factor of 1.1 to 1.6 in both precisions; on the NVIDIA card, whose
+  connection copies more slowly, all are slower. So keep the arrays on the card between two calls, and copy only what the host needs.
 - **Float32.** The AMD card is 7 to 26 times faster than four threads in Float32 and 2.1 to 4.5 times in Float64, the NVIDIA card 1.0 to 1.6 times in
   Float64. A multiply-add in Float64 is 31 times slower than in Float32 on the AMD card and 70 times on the NVIDIA card. At order 2 many functionals are evaluated in Float64 for Float32
   inputs too ([Evaluation](evaluation.md)): there `pbe_c` and `scan_x` gain a factor of 3 to 5 on the AMD card.
@@ -45,6 +46,26 @@ The loops for the CPU are unchanged, and an installation without KernelAbstracti
 What does not run is refused with an error; nothing falls back to the CPU silently. With Float32 parameters `soft_1d_x`, `exponential_1d_x` and `fd_lb94_x` run on no
 device, because their integrals have a form for a device in Float64 only; with Float64 parameters, the default, they need a device with Float64. Every functional of the table compiles for a device. The values were compared for the
 functionals named below, at orders 0 to 2. Higher orders are not tested on a device.
+
+### Generated functionals in Float32
+
+A generated functional is evaluated in Float64 for Float32 inputs too, which costs the time of Float64 on a card. `math_functional(name, Float32, Float32)` evaluates
+in Float32. On the NVIDIA card below, restricted at order 1 and 1,000,000 points, that is 20 times faster for `rpbe_x` (23 µs against 453) and 33 times for `r2scan_x` (50 µs against 1641).
+The errors against 256 bits, in units of `eps(Float32)` = 1.2e-7 of the value, restricted, at densities from 1e-8 to 1e3, reduced gradients from 0 to 100 and α from 0 to 50
+(in Float64 the largest is 0.5):
+
+| output | `rpbe_x`: median | 99 % below | largest | `r2scan_x`: median | 99 % below | largest |
+|---|---|---|---|---|---|---|
+| `e` | 0.5 | 2 | 2 | 0.8 | 28 | 60 |
+| `vrho` | 0.6 | 2 | 3 | 1.2 | 660 | 4300 |
+| `vsigma` | 2.2 | lost | lost | 5.5 | 470 | 1100 |
+| `vtau` | | | | 3.8 | 470 | 1100 |
+| `v2rho2` | 1.4 | 16 | 25 | 2.9 | 1400 | 3600 |
+| other second derivatives | 2.5 to 3.4 | lost | lost | 5.6 to 16 | 1400 to 16000 | 3600 to 41000 |
+
+"Lost" is a zero in place of a value that is not zero. In `rpbe_x` this happens at reduced gradients from 18 to 24, at every density, where the exponential of the formula leaves the
+range of Float32. In `r2scan_x` no value is lost. So the Float32 form fits energies and the first derivatives of a GGA. It does not fit second derivatives, nor the potential of a meta-GGA where a relative
+error of 1e-3 matters.
 
 ## Values
 
@@ -77,9 +98,11 @@ A call allocates no arrays. One device serves one call at a time: give each task
 
 Order 1 (energy and potential) at 1,000,000 points of the oracle grid, medians, in nanoseconds per point. "With copies" is the device with the copies
 of the inputs to it and of the outputs back. The speed-up is the time of four CPU threads divided by that of the device without copies.
+A time runs on the clock of the host from the launch to the end of the wait. The events of the card itself (`CUDA.@elapsed`), which leave out launch and wait,
+give 3 to 5 % less in Float64 and 3 to 5 µs less in Float32 for `pbe_x` on the NVIDIA card.
 
-**NVIDIA GeForce RTX 4070** (driver 580.159.03) beside an AMD Ryzen 5 7640U, Float64. The card reaches 1.5e13 multiply-adds per second in Float32
-and 2.1e11 in Float64.
+**NVIDIA GeForce RTX 4070** (driver 580.159.03) beside an AMD Ryzen 5 7640U, connected by USB4 (40 Gbit/s, reported as PCIe 4.0 with 4 lanes), Float64. The card reaches 1.5e13
+multiply-adds per second in Float32 and 2.1e11 in Float64. The connection limits the copies alone, not the times in the column "device".
 
 | functional | spin case | CPU, 1 thread | CPU, 4 threads | device | with copies | speed-up |
 |---|---|---|---|---|---|---|
@@ -118,7 +141,7 @@ What the two cards reach, with the kernels of `limits_bench.jl`:
 |---|---|---|---|---|
 | multiply-adds per second | 1.23e13 | 4.0e11 | 1.5e13 | 2.1e11 |
 | memory, reads and writes | 0.60 TB/s | 0.60 TB/s | | |
-| copies between host and device, each way | 14 GB/s | 14 GB/s | | |
+| copies between host and device, each way | 14 GB/s | 14 GB/s | 3.8 GB/s | 3.8 GB/s |
 
 **Apple M6**, Float32, the processor's own GPU, which shares its memory with the CPU:
 

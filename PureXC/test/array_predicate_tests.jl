@@ -205,3 +205,43 @@ end
         end
     end
 end
+
+# The same for the meta-GGAs whose reduced gradient has a limit, with τ over the exponent range and at the bound σ/(8n) of rule 4,
+# and for the sums that contain them.
+@testitem "the loop's input excess of a meta-GGA implies the input predicate" begin
+    using PureXC, Random
+    function pass(f, k, x...)
+        e, key = PureXC._inputs_excess(f, k, x...), PureXC._inputs_key(f, k, x...)
+        return (e <= 0) & all(map(<=, key, PureXC._inputs_key_limit(f, k, x...)))
+    end
+    rng = Xoshiro(20261226)
+    for T in (Float64, Float32)
+        emin, emax = exponent(floatmin(T)) - precision(T), exponent(floatmax(T))
+        edges = T[0, -0.0, 1.0e-16, 1.0e-12, 1.5e-12, 1.0e-40, floatmax(T), Inf, -1, NaN]
+        num(e) = ldexp(rand(rng, (one(T), prevfloat(T(2)), one(T) + rand(rng, T))), clamp(e, emin, emax))
+        number() = rand(rng) < 0.05 ? rand(rng, edges) : num(rand(rng, emin:emax))
+        finite(n) = isfinite(n) ? max(abs(n), floatmin(T)) : one(T)
+        # σ with s² near 2^d, d up to the largest limit, and τ far above or near σ/(8n).
+        gradient(n) = rand(rng) < 0.05 ? rand(rng, edges) : num(fld(8 * exponent(finite(n)), 3) + rand(rng, -16:(emax + 8)))
+        kinetic(n, σ) = rand(rng, Bool) ? number() : T(rand(rng, (0.5, 1, 2, 100))) * (σ / 8 / finite(n))
+        for f in (tpss_x(T), tpss(T), scan_x(T), scan(T), m06l_x(T), m06l_c(T), m06l(T), m062x_x(T), m062x_c(T)), K in 0:4
+            k = Val(K)
+            bad, sure, valid = 0, 0, 0
+            for _ in 1:20_000
+                n = number()
+                σ = gradient(n)
+                x = (n, σ, kinetic(n, σ))
+                bad += pass(f, k, x...) & !PureXC._inputs_ok(f, k, x...)
+                sure += pass(f, k, x...)
+                valid += PureXC._inputs_ok(f, k, x...)
+                a, b = number(), number()
+                aa, bb = gradient(a), gradient(b)
+                y = ((a, b), (aa, rand(rng, (-1, 1, 0)) * min(aa, bb), bb), (kinetic(a, aa), kinetic(b, bb)))
+                bad += pass(f, k, y...) & !PureXC._inputs_ok(f, k, y...)
+            end
+            @test iszero(bad)
+            # The comparisons accept most valid points of this draw, so that the implication is not empty.
+            @test 2 * sure > valid > 0
+        end
+    end
+end

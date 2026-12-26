@@ -27,3 +27,18 @@ end
 # components the factor is exactly 1.
 @inline _mgga_sigma_ab(ab::Real, ga, fa, gb, fb) = ab * (fast_sqrt(value(ga) / fa) * fast_sqrt(value(gb) / fb))
 @inline _mgga_sigma_ab(ab::Taylor, ga, fa, gb, fb) = _with_value(ab, value(_mgga_sigma_ab(value(ab), ga, fa, gb, fb)))
+
+# The limit `m` on s² = σ/(c·n^(8/3)) of an exchange or correlation channel as an excess (see `_mgga_domain_excess`), decided by
+# `_ratio_excess` at σ raised to its floor. The cap at 8nτ only lowers σ, so where this s² is within the limit, so is that after the cap.
+@inline function _mgga_s2_excess(f::AbstractMGGA, k::Val, m::R, ρ::Real, σ::Real) where {R}
+    n, floor = convert(R, ρ), convert(R, f.thresholds.sigma_floor)
+    s2 = _ratio_excess(convert(R, σ), n, Val(8), Val(4), _pbe_x_c3(R), exponent(m), _mgga_density_max(f, R, k); σfloor = floor)
+    return ifelse(n / 2 > f.thresholds.density, s2, oftype(s2, -1))
+end
+@inline function _mgga_s2_excess(f::AbstractMGGA, k::Val, m::R, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {R}
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    c, M, t, nmax, floor = _pbe_x_c6(R), exponent(m), f.thresholds.density, _mgga_density_max(f, R, k), convert(R, f.thresholds.sigma_floor)
+    ra = _ratio_excess(convert(R, σ[1]), a, Val(8), Val(4), c, M, nmax; σfloor = floor)
+    rb = _ratio_excess(convert(R, σ[3]), b, Val(8), Val(4), c, M, nmax; σfloor = floor)
+    return max(ifelse(a > t, ra, oftype(ra, -1)), ifelse(b > t, rb, oftype(rb, -1)))
+end
