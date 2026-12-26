@@ -21,7 +21,7 @@ comparisons use the points above the functional's [thresholds](thresholds.md).
 
 PureXC agrees with Libxc 7.0.0 to a relative error of at most 1e-6 at orders 0 to 2 (energy,
 potential, kernel), for every entry at every test point. Source:
-`PureXC/test/libxc/runtests.jl`, run on every change to the code.
+`PureXC/test/libxc/runtests.jl`, run by hand, not in continuous integration.
 
 Without Libxc, the main test suite compares each of these functionals with its exact value, the same formula evaluated with
 256-bit numbers, at orders 0 to 4: see "Higher orders".

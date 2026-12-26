@@ -80,7 +80,7 @@ the caller.
 
 ## Accuracy
 
-Source: the test items named below, run on every change to the code.
+Source: the test items named below, which run every night.
 
 | What | Bound | Test |
 |---|---|---|
