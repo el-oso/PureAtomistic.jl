@@ -42,6 +42,7 @@
 "src/nlc/vv10.jl" = ["vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl"]
 "src/nlc/vdw_df.jl" = ["vdw_q0_tests.jl", "vdw_df_energy_tests.jl"]
 "src/nlc/vdw_kernel.jl" = ["vdw_kernel_tests.jl", "vdw_df_energy_tests.jl"]
+"src/nlc/vdw_block.jl" = ["vdw_df_energy_tests.jl"]
 "src/nlc/vdw_q0.jl" = ["vdw_q0_tests.jl"]
 "test/scans/rounding_bound.jl" = ["rounding_bound_tests.jl", "vdw_df_energy_tests.jl"]
 "test/scans/vdw_kernel_hermite.jl" = ["vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl"]
@@ -4358,7 +4359,7 @@ name = "vdw-pair-chain"
 file = "src/nlc/vdw_df.jl"
 find = '''dphi = (R * v.dphi_dd1,)'''
 replace = '''dphi = (v.dphi_dd1,)'''
-expect = "vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
+expect = "vdW-DF blocks: half sum, row sums and ranges of points"
 
 [[mutation]]
 name = "nlc-omit-diagonal-order0"
@@ -4405,22 +4406,22 @@ expect = "vdW-DF kernel table is symmetric and continuous|vdW-DF kernel table ma
 [[mutation]]
 name = "vdw-kernel-small-log"
 file = "src/nlc/vdw_kernel.jl"
-find = '''phi = G - two_over_pi * log(S)'''
-replace = '''phi = G + two_over_pi * log(S)'''
+find = '''phi = G - two_over_pi * fast_log(S)'''
+replace = '''phi = G + two_over_pi * fast_log(S)'''
 expect = "vdW-DF kernel table matches the reference"
 
 [[mutation]]
 name = "vdw-kernel-small-chain"
 file = "src/nlc/vdw_kernel.jl"
-find = '''(dG_dw * 4 * r) * d2 / (S * S)'''
-replace = '''dG_dw * 2 * r * d2 / (S * S)'''
+find = '''dw = Gw * T(tab.fw) * 4 *'''
+replace = '''dw = Gw * T(tab.fw) * 2 *'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
 
 [[mutation]]
 name = "vdw-kernel-continuation-chain"
 file = "src/nlc/vdw_kernel.jl"
-find = '''ψhi = -2 * ψu * (tab.nu / umax) / (hi * hi * hi)'''
-replace = '''ψhi = -ψu * (tab.nu / umax) / (hi * hi * hi)'''
+find = '''ψhi = -2 * ψu * T(tab.fu)'''
+replace = '''ψhi = -ψu * T(tab.fu)'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
 
 [[mutation]]
@@ -4440,11 +4441,38 @@ expect = "vdW-DF kernel cells reproduce the node data"
 [[mutation]]
 name = "vdw-kernel-cell-t-derivative"
 file = "src/nlc/vdw_kernel.jl"
-find = '''    d = c5
-'''
-replace = '''    d = 2 * c5
-'''
+find = '''_six_fma(c5, t, v4), t, v3), t, v2)'''
+replace = '''_six_fma(c4, t, v4), t, v3), t, v2)'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
+
+# The loops over blocks of pairs.
+[[mutation]]
+name = "vdw-block-partial-order"
+file = "src/nlc/vdw_block.jl"
+find = '''ifelse(ordered, dh, dl), ifelse(ordered, dl, dh)'''
+replace = '''ifelse(ordered, dh, dl), ifelse(ordered, dh, dl)'''
+expect = "vdW-DF blocks: every pair equals vdw_kernel"
+
+[[mutation]]
+name = "vdw-block-second-point-chain"
+file = "src/nlc/vdw_block.jl"
+find = '''b[p] += qi * (c.R[p] * c.g2[p])'''
+replace = '''b[p] += qi * c.g2[p]'''
+expect = "vdW-DF blocks: half sum, row sums and ranges of points|vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
+
+[[mutation]]
+name = "vdw-block-own-point"
+file = "src/nlc/vdw_block.jl"
+find = '''i in js && _store_pair!(c, own, k, zero(T), zero(T), zero(T))'''
+replace = '''false'''
+expect = "vdW-DF blocks: half sum, row sums and ranges of points"
+
+[[mutation]]
+name = "vdw-block-origin"
+file = "src/nlc/vdw_block.jl"
+find = '''origin && _throw_vdw_origin()'''
+replace = '''false && _throw_vdw_origin()'''
+expect = "vdW-DF blocks: every pair equals vdw_kernel|vdW-DF never calls the plain kernel at R = 0"
 
 # The per-entry rounding bound (`test/scans/rounding_bound.jl`) and the regeneration of the continuation
 # grid in four shares (`test/scans/vdw_kernel_hermite.jl`).

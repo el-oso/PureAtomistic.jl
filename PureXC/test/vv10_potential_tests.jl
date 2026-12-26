@@ -186,7 +186,7 @@ end
     grid, _ = reference()
     N = length(grid.w)
     term = vv10(b = 5.9, C = 0.0093, density_threshold = 1.0e-15)
-    @test PureXC._nlc_half_sum(term)
+    @test PureXC._nlc_half_sum(term, Val(1))
     E, out = run1(term, grid)
     ws = nlc_workspace(term, N)
     nlc_prepare!(ws, term, Val(1), grid.r, grid.w, grid.n, grid.g)

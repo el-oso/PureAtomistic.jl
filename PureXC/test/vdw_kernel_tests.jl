@@ -233,10 +233,16 @@ end
     sigs = Tuple[]
     for T in (Float32, Float64)
         push!(sigs, (PureXC.vdw_kernel, (TB, T, T)))
-        push!(sigs, (PureXC._large_region, (TB, T, T)), (PureXC._large_region_far, (T, T, T, T, T)))
-        push!(sigs, (PureXC._asymptote_partials, (T, T, T)))
-        push!(sigs, (PureXC._quintic, (Vector{Float64}, Int, Int, T, T)))
-        push!(sigs, (PureXC._cell_row, (Vector{Float64}, Int, T)))
+        for f in (PureXC._small_coordinates, PureXC._large_coordinates, PureXC._cont_coordinates)
+            push!(sigs, (f, (TB, T, T)))
+        end
+        for f in (PureXC._small_values, PureXC._large_values, PureXC._cont_values)
+            push!(sigs, (f, (TB, T, T, T, T, T)))
+        end
+        push!(sigs, (PureXC._asymptote_values, (T, T)))
+        for k in (Val{0}, Val{1})
+            push!(sigs, (PureXC._quintic, (Vector{T}, Int, Int, T, T, k)))
+        end
     end
     push!(sigs, (PureXC._read_vdw_kernel_table, (String,)), (PureXC._vdw_grid, (Vector{Float64}, Int, Int, Int)))
     DD = PureXC._DD

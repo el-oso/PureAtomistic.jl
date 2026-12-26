@@ -195,7 +195,7 @@ end
     return (; phi = d[1], dphi = (d[2], R2 * d[2]))
 end
 
-@inline _nlc_half_sum(::VV10Correlation) = true
+@inline _nlc_half_sum(::VV10Correlation, ::Val{1}) = true
 
 # ∂Φ/∂κ and ∂Φ/∂ω₀ of both points of a pair: a first-order series in g and g′ through the kernel
 # 1/(g g′ (g + g′)); g = ω₀R² + κ is linear in the parameters of its point, so ∂/∂κ is the partial in

@@ -6,13 +6,13 @@
 #
 #     julia -t 1 --project=PureXC/bench PureXC/bench/nlc_cell.jl <vv10|vdw_df1> <0|1> <Float64|Float32> <small|large> [seconds]
 #
-# Pairs visited: VV10 at order 1 sums each unordered pair once (the half sum); every other cell visits
-# each ordered pair of distinct kept points. The limit of a VV10 cell is the slowest unit (fused
+# Pairs visited: VV10 at order 1 and vdW-DF1 sum each unordered pair once (the half sum); VV10 at order 0 visits
+# each ordered pair of distinct kept points. The limit of a cell is the slowest unit (fused
 # multiply-add and multiply, add, divide) over the loop's counted lane-operations at the unit rates
 # measured in this process (`nlc_micro.jl`), with the floating-point units shared on Apple silicon and
-# separate for add on x86-64; the vdW-DF1 limit adds the math-library calls at their measured throughput
-# to the region-weighted arithmetic limit of its four regions (`nlc_limit.jl`).
-using Chairmarks, JSON, PureXC, Printf, Random, Statistics
+# separate for add on x86-64. For vdW-DF1 it is the sum over the regions of the kernel, weighted by their share of the pairs, plus
+# the measured times of the listing by region and of the load of the table cells (`nlc_limit.jl`).
+using Chairmarks, JSON, PureXC, Printf, Statistics
 include(joinpath(@__DIR__, "nlc_grid.jl"))
 include(joinpath(@__DIR__, "nlc_limit.jl"))
 include(joinpath(@__DIR__, "nlc_micro.jl"))
@@ -55,17 +55,6 @@ function measured_rates(::Type{T}, lanes) where {T}
     return NLCLimit.Rates("measured", rate(NLCMicro.FMA()), rate(NLCMicro.Mul()), rate(NLCMicro.Add()), rate(NLCMicro.Div()), Sys.isapple(), rate(NLCMicro.Sqrt()))
 end
 
-# Nanoseconds per call of the math-library functions at arguments in the ranges the kernel passes them.
-function math_call_ns(::Type{T}) where {T}
-    rng = Random.Xoshiro(7)
-    hi = T.(exp.(rand(rng, 1024) .* 6))
-    lo = T.(0.5 .+ 20 .* rand(rng, 1024))
-    ex = T.(-10.6 .+ 0.01 .* rand(rng, 1024))
-    loop(f, a) = (s = zero(T); for x in a; s += f(x); end; s)
-    ns(f, a) = 1.0e9 * median(x.time for x in (@be loop($f, $a) seconds = 0.3).samples) / length(a)
-    return Dict(:log => ns(log, hi), :log1p => ns(log1p, lo), :exp => ns(exp, ex))
-end
-
 counts_dict(c) = Dict(string(f) => getfield(c, f) for f in fieldnames(NLCLimit.Counts))
 rates_dict(r) = Dict("fma" => r.fma, "mul" => r.mul, "add" => r.add, "div" => r.divide, "sqrt" => r.sqrt)
 
@@ -84,18 +73,26 @@ end
 
 function limit_vdw(ws, k, T, pps)
     tab = PureXC.VDW_KERNEL_TABLE
-    NLCLimit.region_checks(tab, T, [(0.3, 0.2), (1.5, 2.5), (5.0, 40.0), (300.0, 2.0), (250.0, 250.0)]) == Set(NLCLimit.REGIONS) ||
-        error("the region functions do not cover the four regions")
-    regions = NLCLimit.vdw_region_counts(tab, T, k)
+    regions = NLCLimit.vdw_region_counts(T, k)
+    rates = measured_rates(T, NLCLimit.host_lanes(T))
     frac = NLCLimit.kept_region_fractions(tab, ws, 400_000, 1)
-    rates = measured_rates(T, 1)
-    callns = math_call_ns(T)
-    lim = NLCLimit.vdw_pair_limit(regions, frac, rates, callns)
+    blocks = NLCLimit.sample_pairs(ws, 400_000)
+    memory = PureXC._BlockMemory{T}()
+    grouping_ns, memory_ns = GC.@preserve memory begin
+        c = PureXC._block(memory)
+        ns(b, pairs) = 1.0e9 * median(s.time for s in b.samples) / pairs
+        pairs = PureXC._BLOCK * length(blocks)
+        group = ns(@be(NLCLimit.group_blocks!($c, $tab, $blocks), seconds = 0.5), pairs) - ns(@be(NLCLimit.copy_blocks!($c, $blocks), seconds = 0.5), pairs)
+        far, near = NLCLimit.large_coordinates(tab, blocks, false), NLCLimit.large_coordinates(tab, blocks, true)
+        cells(at) = ns(@be(NLCLimit.evaluate_cells!($c, $tab, $at, $k), seconds = 0.5), pairs)
+        group, cells(far) - cells(near)
+    end
+    lim = NLCLimit.vdw_pair_limit(regions, frac, rates; grouping_ns, memory_ns)
     return Dict{String, Any}(
-        "limit_ns_per_pair" => lim.ns, "limit_arithmetic_ns_per_pair" => lim.arithmetic_ns, "limit_math_ns_per_pair" => lim.math_ns,
-        "share" => lim.ns * 1.0e-9 * pps, "fp_units_shared" => rates.shared_fp, "rates_lane_ops_per_ns" => rates_dict(rates),
-        "region_fractions" => Dict(string(r) => v for (r, v) in frac), "math_call_ns" => Dict(string(f) => v for (f, v) in callns),
-        "region_counts" => Dict(string(r) => merge(counts_dict(regions[r].counts), Dict("calls" => Dict(string(f) => v for (f, v) in regions[r].calls))) for r in NLCLimit.REGIONS),
+        "limit_ns_per_pair" => lim.ns, "limit_arithmetic_ns_per_pair" => lim.arithmetic_ns, "limit_grouping_ns_per_pair" => grouping_ns,
+        "limit_memory_ns_per_pair" => memory_ns, "share" => lim.ns * 1.0e-9 * pps, "fp_units_shared" => rates.shared_fp,
+        "rates_lane_ops_per_ns" => rates_dict(rates), "region_fractions" => Dict(string(r) => v for (r, v) in frac),
+        "region_counts" => Dict(string(r) => counts_dict(c) for (r, c) in regions),
     )
 end
 
@@ -120,7 +117,7 @@ function main(args)
     samples = [s.time for s in (@be nlc_evaluate!($out, $ws, $term, $k, $r, $w, $n, $sg) seconds = budget).samples]
     cal1, mhz1 = calibrate(), clock_mhz()
     t = median(samples)
-    half = which == "vv10" && order == 1
+    half = which == "vdw_df1" || order == 1
     pairs = half ? NLCLimit.pairs(kept) : kept * (kept - 1)
     pps = pairs / t
     limit = which == "vv10" ? limit_vv10(term, order, k, T, pps) : limit_vdw(ws, k, T, pps)

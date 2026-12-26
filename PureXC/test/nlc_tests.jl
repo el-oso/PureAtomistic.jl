@@ -43,7 +43,7 @@
     PureXC._nlc_scale(t::ToyHalfNLC) = PureXC._nlc_scale(inner(t))
     PureXC._nlc_point(t::ToyHalfNLC, k::Val, n, g) = PureXC._nlc_point(inner(t), k, n, g)
     PureXC._nlc_pair(t::ToyHalfNLC, k::Val, R2, pi, pj) = PureXC._nlc_pair(inner(t), k, R2, pi, pj)
-    PureXC._nlc_half_sum(::ToyHalfNLC) = true
+    PureXC._nlc_half_sum(::ToyHalfNLC, ::Val{1}) = true
 
     # The toy kernel with the half sum `H` and the omitted diagonal `O` declared.
     struct ToyFlagNLC{T, H, O} <: PureXC.NonlocalCorrelation{T}
@@ -57,7 +57,7 @@
     PureXC._nlc_scale(t::ToyFlagNLC) = PureXC._nlc_scale(inner(t))
     PureXC._nlc_point(t::ToyFlagNLC, k::Val, n, g) = PureXC._nlc_point(inner(t), k, n, g)
     PureXC._nlc_pair(t::ToyFlagNLC, k::Val, R2, pi, pj) = PureXC._nlc_pair(inner(t), k, R2, pi, pj)
-    PureXC._nlc_half_sum(::ToyFlagNLC{T, H}) where {T, H} = H
+    PureXC._nlc_half_sum(::ToyFlagNLC{T, H}, ::Val{1}) where {T, H} = H
     PureXC._nlc_omit_diagonal(::ToyFlagNLC{T, H, O}) where {T, H, O} = O
 
     # G3: three points, weights, densities and contracted gradients.

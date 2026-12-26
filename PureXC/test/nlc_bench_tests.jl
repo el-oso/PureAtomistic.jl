@@ -123,20 +123,14 @@ end
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
-@testitem "bench limit: the vdW-DF1 region functions equal vdw_kernel and the limit composes" setup = [NLCBench] begin
+@testitem "bench limit: the regions of a vdW-DF1 pair and the limit from them" setup = [NLCBench] begin
     using .NLCBench: NLCLimit
     tab = PureXC.VDW_KERNEL_TABLE
-    pts = [(0.3, 0.2), (1.5, 2.5), (5.0, 40.0), (300.0, 2.0), (250.0, 250.0)]
-    for T in (Float64, Float32)
-        @test NLCLimit.region_checks(tab, T, pts) == Set(NLCLimit.REGIONS)
-        for k in (Val(0), Val(1))
-            rc = NLCLimit.vdw_region_counts(tab, T, k)
-            @test rc[:small].calls == Dict(:log => 1, :log1p => 0, :exp => 0)
-            @test rc[:large].calls == Dict(:log => 1, :log1p => 2, :exp => 0)
-            @test rc[:cont].calls == Dict(:log => 1, :log1p => 2, :exp => 1)
-            @test all(==(0), values(rc[:asymptote].calls))
-            @test rc[:asymptote].counts.sqrt == 1.0 && rc[:small].counts.mul > rc[:asymptote].counts.mul
-        end
+    pts = [(0.3, 0.2) => :small, (1.5, 2.5) => :large, (5.0, 40.0) => :large, (300.0, 2.0) => :cont, (250.0, 250.0) => :asymptote]
+    @test all(((d, r),) -> NLCLimit.region_of(tab, d...) === NLCLimit.region_of(tab, Float32.(d)...) === r, pts)
+    for T in (Float64, Float32), k in (Val(0), Val(1))
+        @test all(((d, r),) -> NLCLimit.region_pair(Val(r), tab, T.(d)..., k)[1] === PureXC.vdw_kernel(tab, T.(d)...).phi, pts)
+        @test all(((d, r),) -> NLCLimit.region_pair(Val(r), tab, T.(d)..., Val(1))[d[1] >= d[2] || r in (:small, :asymptote) ? 2 : 3] === PureXC.vdw_kernel(tab, T.(d)...).dphi_dd1, pts)
     end
 
     # Fractions of sampled pairs sum to one and are reproducible.
@@ -144,15 +138,24 @@ end
     f = NLCLimit.region_fractions(tab, x, zero(x), zero(x), q0, 5000, 3)
     @test sum(values(f)) ≈ 1 && f == NLCLimit.region_fractions(tab, x, zero(x), zero(x), q0, 5000, 3)
 
-    # The limit is the fraction-weighted region time plus the weighted call time; a sqrt-bound count takes the sqrt unit.
+    # The limit is the fraction-weighted time of the regions and the two measured parts; a sqrt-bound count takes the sqrt unit.
     rates = NLCLimit.Rates("test", 10.0, 10.0, 10.0, 1.0, false, 0.5)
     c = NLCLimit.Counts(0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 1)
     @test NLCLimit.pair_time(c, rates).unit === :sqrt && NLCLimit.pair_time(c, rates).ns == 6.0
-    regions = Dict(r => (; counts = c, calls = Dict(:log => 1, :log1p => 0, :exp => 0)) for r in NLCLimit.REGIONS)
+    regions = Dict(r => c for r in NLCLimit.REGIONS)
     frac = Dict(:small => 0.5, :large => 0.25, :cont => 0.25, :asymptote => 0.0)
-    lim = NLCLimit.vdw_pair_limit(regions, frac, rates, Dict(:log => 2.0, :log1p => 3.0, :exp => 4.0))
-    @test lim.arithmetic_ns == 6.0 && lim.math_ns == 2.0 && lim.ns == 8.0
-    @test NLCLimit.math_calls("%1 = call double @j_log_123(double %0)\n%2 = call double @j_log1p_9(double %1)\n%3 = call double @j_exp_4(double %2)\n")[:log1p] == 1
+    lim = NLCLimit.vdw_pair_limit(regions, frac, rates; grouping_ns = 2.0, memory_ns = 1.0)
+    @test lim.arithmetic_ns == 6.0 && lim.ns == 9.0
+
+    # The measured parts: the blocks of sampled pairs, and coordinates moved into a few cells at the same place within the cell.
+    ws = nlc_workspace(vdw_df1(), 600)
+    r = [10.0 * sin(i * j) for i in 1:3, j in 1:600]
+    nlc_prepare!(ws, vdw_df1(), Val(0), r, ones(600), fill(0.1, 600), fill(0.01, 600))
+    blocks = NLCLimit.sample_pairs(ws, 1000)
+    @test length(blocks) == 3 && all(b -> all(>(0), b[1]), blocks)
+    far, near = NLCLimit.large_coordinates(tab, blocks, false), NLCLimit.large_coordinates(tab, blocks, true)
+    @test length(far) == length(near) > 0 && all(((s, t),) -> all(<(8), s) && all(<(4), t), near)
+    @test all(((a, b),) -> all(isapprox.(a[1] .- floor.(a[1]), b[1] .- floor.(b[1]); atol = 1.0e-12)), zip(far, near))
 end
 
 # The region fractions of a bench cell sample the kept points of the workspace only: its vectors are as

@@ -79,14 +79,17 @@ end
     tab = PureXC.VDW_KERNEL_TABLE
     @test_throws "both arguments are zero" PureXC.vdw_kernel(tab, 0.0, 0.0)
     @test_throws DomainError PureXC._nlc_pair(term, Val(0), 0.0, (1.0,), (1.0,))
-    # One point has no pair: the diagonal term is omitted, so every output is zero.
+    # One point has no pair: the diagonal term is omitted, so every output is zero; in the block loops of the hardware types and in the plain loop.
     grid = (r = zeros(3, 1), w = [0.4], n = [0.3], g = [0.2])
-    E, out = VdWGrid.run(term, Val(1), grid)
-    E0, out0 = VdWGrid.run(term, Val(0), grid)
-    @test iszero(E) && iszero(E0) && iszero(out.e) && iszero(out.vrho) && iszero(out.vsigma) && iszero(out0.e)
     # Two distinct points at one position make the pair kernel throw.
     two = (r = zeros(3, 2), w = [0.4, 0.4], n = [0.3, 0.3], g = [0.2, 0.2])
-    @test_throws DomainError VdWGrid.run(term, Val(0), two)
+    for t in (term, PureXC.vdw_df1(Float32), PureXC.vdw_df1(BigFloat))
+        E, out = VdWGrid.run(t, Val(1), grid)
+        E0, out0 = VdWGrid.run(t, Val(0), grid)
+        @test iszero(E) && iszero(E0) && iszero(out.e) && iszero(out.vrho) && iszero(out.vsigma) && iszero(out0.e)
+        @test_throws DomainError VdWGrid.run(t, Val(0), two)
+        @test_throws DomainError VdWGrid.run(t, Val(1), two)
+    end
 end
 
 @testitem "vdW-DF thresholds and generic indexing" setup = [VdWGrid] begin
@@ -254,4 +257,114 @@ end
     end
     other = Ref{Any}(vv10())
     @test PureXC._nlc_omit_diagonal(other[]) === false
+end
+
+# The loops over blocks of pairs (`src/nlc/vdw_block.jl`).
+@testitem "vdW-DF blocks: every pair equals vdw_kernel" begin
+    using Random
+    tab = PureXC.VDW_KERNEL_TABLE
+    rng = MersenneTwister(3)
+    n = PureXC._BLOCK
+    for T in (Float64, Float32)
+        memory = PureXC._BlockMemory{T}()
+        GC.@preserve memory begin
+            c = PureXC._block(memory)
+            @test length(c.R) == n
+            @test_throws BoundsError c.phi[n + 1]
+            @test_throws BoundsError c.phi[0] = zero(T)
+            # Arguments in every region, some far out; and blocks of one region alone, of which the other lists stay empty.
+            spread(lo, hi) = T.(exp.(log(lo) .+ rand(rng, n) .* log(hi / lo)))
+            for (a, b) in ((spread(1.0e-3, 1.0e3), spread(1.0e-3, 1.0e3)), (spread(1.0e-4, 0.4), spread(1.0e-4, 0.4)), (spread(30, 1.0e9), spread(30, 1.0e9)), (spread(1, 190), spread(0.1, 20)), (spread(0.1, 20), spread(201, 1.0e12)))
+                for m in (1, 7, n), k in (Val(1), Val(0))
+                    c.d1[1:m] = a[1:m]
+                    c.d2[1:m] = b[1:m]
+                    PureXC._kernel_pairs!(c, tab, m, k)
+                    # The same steps on the same numbers: the values are equal, not only close.
+                    @test all(p -> c.phi[p] == PureXC.vdw_kernel(tab, a[p], b[p]).phi, 1:m)
+                    k isa Val{1} || continue
+                    @test all(p -> c.g1[p] == PureXC.vdw_kernel(tab, a[p], b[p]).dphi_dd1, 1:m)
+                    @test all(p -> c.g2[p] == PureXC.vdw_kernel(tab, b[p], a[p]).dphi_dd1, 1:m)
+                end
+            end
+            c.d1[1:3] = T[1, 0, 2]
+            c.d2[1:3] = T[1, 0, 2]
+            @test_throws "both arguments are zero" PureXC._kernel_pairs!(c, tab, 3, Val(1))
+        end
+    end
+end
+
+@testitem "vdW-DF blocks: half sum, row sums and ranges of points" begin
+    using Random
+    rng = MersenneTwister(8)
+    # More than two blocks of points, over distances and densities that reach all four regions; point 100 lies below the threshold.
+    N = 600
+    r, w = 30 .* rand(rng, 3, N), 0.2 .+ rand(rng, N)
+    n, g = exp10.(-6 .+ 7 .* rand(rng, N)), zeros(N)
+    g .= exp10.(-2 .+ 2 .* rand(rng, N)) .* n .^ (8 / 3)
+    n[100] = 1.0e-16
+    tab = PureXC.VDW_KERNEL_TABLE
+    for T in (Float64, Float32)
+        term = vdw_df1(T)
+        x = map(a -> T.(a), (r, w, n, g))
+        ws = nlc_workspace(term, N)
+        output() = (; e = zeros(T, N), vrho = zeros(T, N), vsigma = zeros(T, N))
+        whole, rows = output(), output()
+        E = nlc_evaluate!(whole, ws, term, Val(1), x...)
+        nlc_accumulate!(rows, ws, term, Val(1), 1:N)
+        # The sums of |terms| of each point, by the pair function one pair at a time.
+        K = ws.nkept
+        @test K == N - 1
+        seen = zeros(Int, 4)
+        A, B, sA, sB = zeros(K), zeros(K), zeros(K), zeros(K)
+        for i in 1:K, j in 1:K
+            i == j && continue
+            R2 = (ws.x[i] - ws.x[j])^2 + (ws.y[i] - ws.y[j])^2 + (ws.z[i] - ws.z[j])^2
+            p = PureXC._nlc_pair(term, Val(1), R2, (ws.p[1][i],), (ws.p[1][j],))
+            a, b = Float64(ws.q[j]) * p.phi, Float64(ws.q[j]) * p.dphi[1]
+            A[i] += a
+            B[i] += b
+            sA[i] += abs(a)
+            sB[i] += abs(b)
+            d1, d2 = sqrt(R2) * ws.p[1][i], sqrt(R2) * ws.p[1][j]
+            seen[d1 + d2 < tab.smax ? 1 : min(d1, d2) >= tab.dasym ? 2 : max(d1, d2) > tab.hi_cont ? 3 : 4] += 1
+        end
+        @test all(>(100), seen)
+        for out in (whole, rows), i in 1:N
+            s = ws.slot[i]
+            if iszero(s)
+                @test iszero(out.e[i]) && iszero(out.vrho[i]) && iszero(out.vsigma[i])
+                continue
+            end
+            # At most K additions, in any order, of terms that carry a few roundings each: (K + 32) eps(T) times the sum of their sizes.
+            u = (K + 32) * eps(T)
+            nd, dn, dg = Float64(ws.n[s]), Float64(ws.dn[1][s]), Float64(ws.dg[1][s])
+            @test abs(out.e[i] - nd * A[s] / 2) <= u * nd * sA[s]
+            @test abs(out.vrho[i] - (A[s] + nd * dn * B[s])) <= u * (sA[s] + abs(nd * dn) * sB[s])
+            @test abs(out.vsigma[i] - nd * dg * B[s]) <= u * abs(nd * dg) * sB[s]
+        end
+        # Order 0 gives the energies of order 1 to the bit.
+        zero_order = (; e = zeros(T, N))
+        @test nlc_evaluate!(zero_order, ws, term, Val(0), x...) == E && zero_order.e == whole.e
+        # Any split of the points into ranges, each in its own task, gives the numbers of one call.
+        nlc_prepare!(ws, term, Val(1), x...)
+        for parts in (2, 5, 13)
+            split_rows = output()
+            ranges = [(div((q - 1) * N, parts) + 1):div(q * N, parts) for q in 1:parts]
+            @sync for range in ranges
+                Threads.@spawn nlc_accumulate!(split_rows, ws, term, Val(1), range)
+            end
+            @test split_rows == rows
+        end
+    end
+end
+
+@testitem "vdW-DF blocks: StrictMode signatures" tags = [:checks] begin
+    using StrictModeTest
+    bang = Tuple[]
+    for T in (Float32, Float64), k in (Val{0}, Val{1})
+        ws = PureXC.NLCWorkspace{T, 1}
+        push!(bang, (PureXC._nlc_half_sums!, (PureXC.VdWDFCorrelation{T}, k, ws)), (PureXC._vdw_row!, (PureXC._Block{T}, k, ws, Int)))
+    end
+    fs = test_signatures(bang; guarantees = (:typestable, :noboxing, :noalloc))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end

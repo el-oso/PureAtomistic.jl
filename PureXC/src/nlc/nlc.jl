@@ -33,10 +33,11 @@
 #   that is singular at R = 0;
 # - `_nlc_beta(term)` (default 0), `_nlc_scale(term)` (default 1) and `_nlc_density_threshold(term)`
 #   (default the field `density`).
-# - optionally `_nlc_half_sum(term)` (default false) and `_nlc_pair_both(term, Val(1), R2, pi, pj)`:
+# - optionally `_nlc_half_sum(term, k)` (default false) and `_nlc_pair_both(term, Val(1), R2, pi, pj)`:
 #   a term whose pair function is symmetric under exchange of its points may evaluate each unordered
-#   pair once on a whole-grid order-1 call; the pair hook then returns `(; phi, dphi_i, dphi_j)`, the
-#   partials with respect to the parameters of the first and of the second point.
+#   pair once on a whole-grid call of the request `k`; the pair hook then returns `(; phi, dphi_i, dphi_j)`, the
+#   partials with respect to the parameters of the first and of the second point. A term with a loop of its own instead
+#   defines `_nlc_row` or `_nlc_half_sums!` (`vdw_block.jl`).
 #
 # The pair hook is selected by the request, `Val(0)` or `Val(1)`; any other request throws. Outputs are
 # named tuples so that a field can be added.
@@ -376,8 +377,7 @@ end
 @inline _nlc_zero_point(::Val{1}, ::Type{T}) where {T} = (; e = zero(T), vrho = zero(T), vsigma = zero(T))
 
 @inline function _nlc_point_outputs(term, k::Val{0}, ws, s, beta, scale)
-    A = scale * _nlc_row(term, k, ws, s).A
-    return (; e = ws.n[s] * (beta + A / 2))
+    return _nlc_finish(ws, s, beta, scale, _nlc_row(term, k, ws, s).A)
 end
 
 @inline function _nlc_point_outputs(term, k::Val{1}, ws::NLCWorkspace{T, P}, s, beta, scale) where {T, P}
@@ -386,6 +386,11 @@ end
 end
 
 # The outputs of kept point `s` from its row sums `A` and `B` (before the scale).
+@inline function _nlc_finish(ws::NLCWorkspace, s, beta, scale, A0)
+    A = scale * A0
+    return (; e = ws.n[s] * (beta + A / 2))
+end
+
 @inline function _nlc_finish(ws::NLCWorkspace{T, P}, s, beta, scale, A0, B0) where {T, P}
     A = scale * A0
     B = map(b -> scale * b, B0)
@@ -433,8 +438,8 @@ function nlc_evaluate!(out::NamedTuple, ws::NLCWorkspace{T}, term::NonlocalCorre
     _check_views_in_bounds(out, r, w, ρ, σ)
     _check_no_overlap(_fields(out), (r, w, ρ, σ))
     nlc_prepare!(ws, term, k, r, w, ρ, σ)
-    if k isa Val{1} && _nlc_half_sum(term)
-        _nlc_evaluate_half!(out, ws, term, pts)
+    if _nlc_half_sum(term, k)
+        _nlc_evaluate_half!(out, ws, term, k, pts)
     else
         nlc_accumulate!(out, ws, term, k, pts)
     end
@@ -445,7 +450,7 @@ function nlc_evaluate!(out::NamedTuple, ws::NLCWorkspace{T}, term::NonlocalCorre
     return E
 end
 
-@inline _nlc_half_sum(::NonlocalCorrelation) = false
+@inline _nlc_half_sum(::NonlocalCorrelation, ::Val) = false
 
 # The partials of a pair function that is symmetric under exchange of its points, with respect to the
 # parameters of the first and of the second point; a term overrides this to share work between them.
@@ -458,7 +463,7 @@ end
 # (i, j) adds to row i and, by the symmetry of the kernel, to row j. The sums are left in `ws.acc`
 # (A, then B(1), ..., B(P), each `nkept` long) and the diagonal is added once per row, unless the term
 # omits it.
-function _nlc_half_sums!(term, ws::NLCWorkspace{T, P}) where {T, P}
+function _nlc_half_sums!(term, ::Val{1}, ws::NLCWorkspace{T, P}) where {T, P}
     n = ws.nkept
     xs, ys, zs, qs, ps = _nlc_views(ws)
     accs = ntuple(m -> view(ws.acc, ((m - 1) * n + 1):(m * n)), Val(P + 1))
@@ -505,21 +510,19 @@ end
     return nothing
 end
 
-function _nlc_evaluate_half!(out, ws::NLCWorkspace{T, P}, term, pts) where {T, P}
-    _nlc_check_out(out, Val(1), ws)
-    _nlc_half_sums!(term, ws)
-    n = ws.nkept
+# The outputs of kept point `s` from the sums that `_nlc_half_sums!` leaves in `ws.acc`.
+@inline _nlc_half_outputs(ws::NLCWorkspace, ::Val{0}, s, beta, scale) = _nlc_finish(ws, s, beta, scale, ws.acc[s])
+@inline _nlc_half_outputs(ws::NLCWorkspace{T, P}, ::Val{1}, s, beta, scale) where {T, P} =
+    _nlc_finish(ws, s, beta, scale, ws.acc[s], ntuple(m -> ws.acc[m * ws.nkept + s], Val(P)))
+
+function _nlc_evaluate_half!(out, ws::NLCWorkspace, term, k::Val, pts)
+    _nlc_check_out(out, k, ws)
+    _nlc_half_sums!(term, k, ws)
     beta = _nlc_beta(term)
     scale = _nlc_scale(term)
     for i in pts
         s = ws.slot[i - ws.first + 1]
-        v = if iszero(s)
-            _nlc_zero_point(Val(1), T)
-        else
-            B = ntuple(m -> ws.acc[m * n + s], Val(P))
-            _nlc_finish(ws, s, beta, scale, ws.acc[s], B)
-        end
-        _nlc_store!(out, Val(1), i, v)
+        _nlc_store!(out, k, i, iszero(s) ? _nlc_zero_point(k, _nlc_number_type(term)) : _nlc_half_outputs(ws, k, s, beta, scale))
     end
     return nothing
 end

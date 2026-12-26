@@ -20,6 +20,9 @@
 The Hermite grids of the vdW-DF kernel; see [`vdw_kernel`](@ref). Each grid is a vector of nodes of nine
 numbers `∂ᵃ_s ∂ᵇ_t f` for a, b = 0, 1, 2 in grid units, with `a` varying fastest. The `*_cells` vectors hold
 the 36 monomial coefficients of each cell, converted from the nodes once when the table is read.
+`small_cells32`, `large_cells32` and `cont_cells32` are the same rounded to `Float32`. `fs`, `fw`, `fx`, `fy`, `fu` and `fyc` are the
+grid units per unit of S, w, x, y, u and y (the large grid and its continuation), and `hi_cont` = exp(x1) is where the continuation begins:
+Float64 numbers that define the interpolant in every number type.
 """
 struct VdWKernelTable
     ns::Int
@@ -38,6 +41,16 @@ struct VdWKernelTable
     small_cells::Vector{Float64}
     large_cells::Vector{Float64}
     cont_cells::Vector{Float64}
+    small_cells32::Vector{Float32}
+    large_cells32::Vector{Float32}
+    cont_cells32::Vector{Float32}
+    hi_cont::Float64
+    fs::Float64
+    fw::Float64
+    fx::Float64
+    fy::Float64
+    fu::Float64
+    fyc::Float64
 end
 
 const _VDW_C = 12 * (4 * π / 9)^3
@@ -63,7 +76,13 @@ function _read_vdw_kernel_table(path::AbstractString)
     large = _vdw_grid(words, _VDW_HEADER_WORDS + 1 + length(small), nx, ny)
     cont = _vdw_grid(words, _VDW_HEADER_WORDS + 1 + length(small) + length(large), nu, nyc)
     _VDW_HEADER_WORDS + length(small) + length(large) + length(cont) == length(words) || error("vdW kernel table: trailing data")
-    return VdWKernelTable(ns, nw, words[4], words[5], words[6], nx, ny, nu, nyc, words[11], small, large, cont, _vdw_cells(small, ns, nw), _vdw_cells(large, nx, ny), _vdw_cells(cont, nu, nyc))
+    smax, x0, x1, dasym = words[4], words[5], words[6], words[11]
+    cells = (_vdw_cells(small, ns, nw), _vdw_cells(large, nx, ny), _vdw_cells(cont, nu, nyc))
+    ymax = log1p(dasym)
+    return VdWKernelTable(
+        ns, nw, smax, x0, x1, nx, ny, nu, nyc, dasym, small, large, cont, cells..., map(c -> Vector{Float32}(c), cells)...,
+        exp(x1), ns / smax, nw, nx / (x1 - x0), ny / ymax, nu * exp(2 * x1), nyc / ymax,
+    )
 end
 
 
@@ -144,59 +163,147 @@ function _vdw_cells(nodes::Vector{Float64}, n1::Int, n2::Int)
     return cells
 end
 
-# Row `k` of a cell at `t`: the polynomial in t of the coefficients of sᵏ, and its t-derivative.
-@inline function _cell_row(cells::Vector{Float64}, b::Int, t::T) where {T <: Real}
-    c5 = T(cells[b + 31])
-    v = c5 * t + T(cells[b + 25])
-    d = c5
-    d = d * t + v
-    v = v * t + T(cells[b + 19])
-    d = d * t + v
-    v = v * t + T(cells[b + 13])
-    d = d * t + v
-    v = v * t + T(cells[b + 7])
-    d = d * t + v
-    v = v * t + T(cells[b + 1])
-    return v, d
-end
-
-# Value and partials with respect to `s` and `t`, in grid units, of the biquintic Hermite interpolant of the
-# `n1 × n2` cells `cells` at the grid coordinates (`s`, `t`); coordinates outside the grid use the nearest
-# cell. Horner form on monomial coefficients: the Hermite basis form cancels terms of size 10-60 times the
-# result, which costs digits in the derivative.
-@inline function _quintic(cells::Vector{Float64}, n1::Int, n2::Int, s::T, t::T) where {T <: Real}
-    i = clamp(floor(Int, s), 0, n1 - 1)
-    j = clamp(floor(Int, t), 0, n2 - 1)
-    o = 36 * (i + n1 * j)
-    x = s - i
-    y = t - j
-    r0, d0 = _cell_row(cells, o, y)
-    r1, d1 = _cell_row(cells, o + 1, y)
-    r2, d2 = _cell_row(cells, o + 2, y)
-    r3, d3 = _cell_row(cells, o + 3, y)
-    r4, d4 = _cell_row(cells, o + 4, y)
-    r5, d5 = _cell_row(cells, o + 5, y)
-    v = r5 * x + r4
-    ds = r5
-    dt = d5 * x + d4
-    ds = ds * x + v
-    v = v * x + r3
-    dt = dt * x + d3
-    ds = ds * x + v
-    v = v * x + r2
-    dt = dt * x + d2
-    ds = ds * x + v
-    v = v * x + r1
-    dt = dt * x + d1
-    ds = ds * x + v
-    v = v * x + r0
-    dt = dt * x + d0
-    return v, ds, dt
-end
-
-
 include_dependency("data/vdw_kernel_table.bin")
 const VDW_KERNEL_TABLE = _read_vdw_kernel_table(joinpath(@__DIR__, "data", "vdw_kernel_table.bin"))
+
+@noinline # The monomial cells in the number type of the evaluation; any type but Float32 converts the Float64 numbers one by one.
+@inline _small_cells(tab::VdWKernelTable, ::Type) = tab.small_cells
+@inline _large_cells(tab::VdWKernelTable, ::Type) = tab.large_cells
+@inline _cont_cells(tab::VdWKernelTable, ::Type) = tab.cont_cells
+@inline _small_cells(tab::VdWKernelTable, ::Type{Float32}) = tab.small_cells32
+@inline _large_cells(tab::VdWKernelTable, ::Type{Float32}) = tab.large_cells32
+@inline _cont_cells(tab::VdWKernelTable, ::Type{Float32}) = tab.cont_cells32
+
+# Six numbers for the six rows of a cell. In Float64 and Float32 they are one LLVM vector: the compiler does not form the vector
+# operations of the six rows from six scalars.
+const _Six{T} = NTuple{6, VecElement{T}}
+
+for (T, scalar, suffix, align) in ((Float64, "double", "f64", 8), (Float32, "float", "f32", 4))
+    vector = "<6 x $scalar>"
+    fma_ir = """
+    declare $vector @llvm.fma.v6$suffix($vector, $vector, $vector)
+    define $vector @entry($vector %0, $vector %1, $vector %2) alwaysinline {
+      %r = call $vector @llvm.fma.v6$suffix($vector %0, $vector %1, $vector %2)
+      ret $vector %r
+    }
+    """
+    @eval @inline _six_fma(a::_Six{$T}, b::_Six{$T}, c::_Six{$T}) =
+        Base.llvmcall(($fma_ir, "entry"), _Six{$T}, Tuple{_Six{$T}, _Six{$T}, _Six{$T}}, a, b, c)
+    @eval @inline _six_load(p::Ptr{$T}) = Base.llvmcall($("%q = load $vector, ptr %0, align $align\nret $vector %q"), _Six{$T}, Tuple{Ptr{$T}}, p)
+end
+
+@inline _six(x::T) where {T <: Union{Float32, Float64}} = (v = VecElement(x); (v, v, v, v, v, v))
+@inline _six(x::Real) = (x, x, x, x, x, x)
+@inline _six_numbers(a::_Six) = map(e -> e.value, a)
+@inline _six_numbers(a::NTuple{6, Real}) = a
+@inline _six_fma(a::NTuple{6, T}, b::NTuple{6, T}, c::NTuple{6, T}) where {T <: Real} = map(muladd, a, b, c)
+
+# The rows 0 to 5 of the coefficients of t⁰, …, t⁵ (the columns) of the cell that begins after word `o`.
+@inline _cell_columns(cells::Vector{Float64}, o::Int, ::Type{Float64}) = _load_columns(cells, o)
+@inline _cell_columns(cells::Vector{Float32}, o::Int, ::Type{Float32}) = _load_columns(cells, o)
+@inline function _load_columns(cells::Vector{T}, o::Int) where {T}
+    checkbounds(cells, o + 1)
+    checkbounds(cells, o + 36)
+    return GC.@preserve cells (p = pointer(cells, o + 1); ntuple(l -> _six_load(p + 6 * (l - 1) * sizeof(T)), Val(6)))
+end
+@inline _cell_columns(cells::Vector{Float64}, o::Int, ::Type{T}) where {T <: Real} =
+    ntuple(l -> ntuple(k -> T(cells[o + 6 * (l - 1) + k]), Val(6)), Val(6))
+
+# Value and, at order 1, the partials with respect to `x` and `y`, of the biquintic polynomial of the cell after word `o` at the
+# coordinates `x`, `y` in the cell. Horner form on monomial coefficients, in y for the six rows at once and then in x: the Hermite
+# basis form cancels terms of size 10-60 times the result, which costs digits in the derivative.
+@inline function _cell_value(cells::Vector, o::Int, x::T, y::T, ::Val{K}) where {T <: Real, K}
+    c0, c1, c2, c3, c4, c5 = _cell_columns(cells, o, T)
+    t = _six(y)
+    v4 = _six_fma(c5, t, c4)
+    v3 = _six_fma(v4, t, c3)
+    v2 = _six_fma(v3, t, c2)
+    v1 = _six_fma(v2, t, c1)
+    r0, r1, r2, r3, r4, r5 = _six_numbers(_six_fma(v1, t, c0))
+    a4 = muladd(r5, x, r4)
+    a3 = muladd(a4, x, r3)
+    a2 = muladd(a3, x, r2)
+    a1 = muladd(a2, x, r1)
+    a0 = muladd(a1, x, r0)
+    K == 0 && return a0, zero(T), zero(T)
+    ds = muladd(muladd(muladd(muladd(r5, x, a4), x, a3), x, a2), x, a1)
+    d0, d1, d2, d3, d4, d5 = _six_numbers(_six_fma(_six_fma(_six_fma(_six_fma(c5, t, v4), t, v3), t, v2), t, v1))
+    dt = muladd(muladd(muladd(muladd(muladd(d5, x, d4), x, d3), x, d2), x, d1), x, d0)
+    return a0, ds, dt
+end
+
+# The cell of the grid coordinate `s` in a grid of `n` cells; a coordinate outside the grid takes the nearest cell.
+@inline _cell_index(s::Real, n::Int) = clamp(floor(Int, s), 0, n - 1)
+@inline _cell_index(s::Union{Float32, Float64}, n::Int) = Int(clamp(unsafe_trunc(Int32, s), Int32(0), Int32(n - 1)))
+
+# `_cell_value` at the grid coordinates (`s`, `t`) of the `n1 × n2` cells `cells`.
+@inline function _quintic(cells::Vector, n1::Int, n2::Int, s::T, t::T, k::Val) where {T <: Real}
+    i = _cell_index(s, n1)
+    j = _cell_index(t, n2)
+    return _cell_value(cells, 36 * (i + n1 * j), s - T(i), t - T(j), k)
+end
+
+# The steps of the three tabulated regions around the cell: grid coordinates before it, φ and its partials after it. The scalar
+# kernel below and the loops over a block of pairs (`vdw_block.jl`) share them.
+
+@inline function _small_coordinates(tab::VdWKernelTable, d1::T, d2::T) where {T <: Real}
+    S = d1 + d2
+    r = (d1 - d2) / S
+    return S * T(tab.fs), r * r * T(tab.fw)
+end
+
+# (φ, ∂φ/∂d1, ∂φ/∂d2) from G and its partials in grid units; the exchange of d1 and d2 changes the sign of r alone.
+@inline function _small_values(tab::VdWKernelTable, G::T, Gs::T, Gw::T, d1::T, d2::T) where {T <: Real}
+    two_over_pi = T(2 / π)
+    S = d1 + d2
+    iS = one(T) / S
+    phi = G - two_over_pi * fast_log(S)
+    dS = Gs * T(tab.fs) - two_over_pi * iS
+    dw = Gw * T(tab.fw) * 4 * ((d1 - d2) * iS) * (iS * iS)
+    return phi, dS + dw * d2, dS - dw * d1
+end
+
+@inline _large_coordinates(tab::VdWKernelTable, hi::T, lo::T) where {T <: Real} =
+    (fast_log(hi) - T(tab.x0)) * T(tab.fx), fast_log1p(lo) * T(tab.fy)
+
+# (φ, ∂φ/∂hi, ∂φ/∂lo) from ψ and its partials with respect to hi and y. The reciprocals of hi, 1 + lo, s2 = hi² + lo² and l1 = 1 + lo² enter
+# as factors, and the partials of R as logarithmic derivatives, so that φ and its partials underflow towards zero where R overflows.
+@inline function _psi_values(ψ::T, ψhi::T, ψy::T, hi::T, lo::T, ihi::T, iu::T, is2::T, il1::T) where {T <: Real}
+    iR = ihi * ihi * is2 * il1
+    phi = ψ * iR
+    return phi, ψhi * iR - 2 * phi * (ihi + hi * is2), ψy * iu * iR - 2 * phi * (lo * (il1 + is2))
+end
+
+# Below the continuation hi is bounded, and the four reciprocals come from one division.
+@inline function _large_values(tab::VdWKernelTable, ψ::T, ψs::T, ψt::T, hi::T, lo::T) where {T <: Real}
+    u = one(T) + lo
+    s2 = hi * hi + lo * lo
+    l1 = one(T) + lo * lo
+    hu = hi * u
+    sl = s2 * l1
+    inverse = one(T) / (hu * sl)
+    ihu = inverse * sl
+    isl = inverse * hu
+    ihi = ihu * u
+    return _psi_values(ψ, ψs * T(tab.fx) * ihi, ψt * T(tab.fy), hi, lo, ihi, ihu * hi, isl * l1, isl * s2)
+end
+
+@inline _cont_coordinates(tab::VdWKernelTable, hi::T, lo::T) where {T <: Real} = T(tab.fu) / (hi * hi), fast_log1p(lo) * T(tab.fyc)
+
+@inline function _cont_values(tab::VdWKernelTable, ψ::T, ψu::T, ψt::T, hi::T, lo::T) where {T <: Real}
+    ihi = one(T) / hi
+    ψhi = -2 * ψu * T(tab.fu) * ihi * (ihi * ihi)
+    return _psi_values(ψ, ψhi, ψt * T(tab.fyc), hi, lo, ihi, one(T) / (one(T) + lo), one(T) / (hi * hi + lo * lo), one(T) / (one(T) + lo * lo))
+end
+
+# φ = −C/(d1² d2² (d1² + d2²)) and its partials.
+@inline function _asymptote_values(d1::T, d2::T) where {T <: Real}
+    i1 = one(T) / d1
+    i2 = one(T) / d2
+    is2 = one(T) / (d1 * d1 + d2 * d2)
+    phi = -T(_VDW_C) * ((i1 * i1) * (i2 * i2) * is2)
+    return phi, -2 * phi * (i1 + d1 * is2), -2 * phi * (i2 + d2 * is2)
+end
 
 @noinline _throw_vdw_origin() = throw(DomainError(0, "vdW-DF kernel: both arguments are zero, where it diverges"))
 
@@ -209,69 +316,23 @@ The kernel is exactly symmetric: `vdw_kernel(tab, a, b).phi === vdw_kernel(tab, 
 function vdw_kernel(tab::VdWKernelTable, d1::T, d2::T) where {T <: Real}
     S = d1 + d2
     S > zero(T) || _throw_vdw_origin()
-    r = (d1 - d2) / S
     if S < tab.smax
-        w = r * r
-        G, Gs, Gw = _quintic(tab.small_cells, tab.ns, tab.nw, S * T(tab.ns / tab.smax), w * T(tab.nw))
-        dG_dS = Gs * T(tab.ns / tab.smax)
-        dG_dw = Gw * T(tab.nw)
-        two_over_pi = 2 / T(π)
-        return (; phi = G - two_over_pi * log(S), dphi_dd1 = dG_dS + (dG_dw * 4 * r) * d2 / (S * S) - two_over_pi / S)
+        s, t = _small_coordinates(tab, d1, d2)
+        phi, g1, _ = _small_values(tab, _quintic(_small_cells(tab, T), tab.ns, tab.nw, s, t, Val(1))..., d1, d2)
+        return (; phi, dphi_dd1 = g1)
     end
     hi = max(d1, d2)
     lo = min(d1, d2)
     if lo >= T(tab.dasym)
-        h2 = hi * hi
-        l2 = lo * lo
-        phi = -T(_VDW_C) / (h2 * l2 * (h2 + l2))
-        dh, dl = _asymptote_partials(hi, lo, phi)
-        return (; phi, dphi_dd1 = d1 >= d2 ? dh : dl)
+        phi, g1, _ = _asymptote_values(d1, d2)
+        return (; phi, dphi_dd1 = g1)
     end
-    phi, dh, dl = _large_region(tab, hi, lo)
-    return (; phi, dphi_dd1 = d1 >= d2 ? dh : dl)
-end
-
-# ∂φ/∂hi and ∂φ/∂lo of φ = −C/(hi² lo² (hi² + lo²)).
-@inline function _asymptote_partials(hi::T, lo::T, phi::T) where {T}
-    h2 = hi * hi
-    l2 = lo * lo
-    s2 = h2 + l2
-    return -phi * (2 / hi + 2 * hi / s2), -phi * (2 / lo + 2 * lo / s2)
-end
-
-# (φ, ∂φ/∂hi, ∂φ/∂lo) in the large region.
-@inline function _large_region(tab::VdWKernelTable, hi::T, lo::T) where {T <: Real}
-    x = log(hi)
-    y = log1p(lo)
-    ymax = log1p(T(tab.dasym))
-    if x > T(tab.x1)
-        umax = exp(-2 * T(tab.x1))
-        ψ, ψu, ψt = _quintic(tab.cont_cells, tab.nu, tab.nyc, 1 / (hi * hi) * (tab.nu / umax), y * (tab.nyc / ymax))
-        ψhi = -2 * ψu * (tab.nu / umax) / (hi * hi * hi)
-        ψy = ψt * (tab.nyc / ymax)
+    phi, dh, dl = if hi > T(tab.hi_cont)
+        s, t = _cont_coordinates(tab, hi, lo)
+        _cont_values(tab, _quintic(_cont_cells(tab, T), tab.nu, tab.nyc, s, t, Val(1))..., hi, lo)
     else
-        hx = (T(tab.x1) - T(tab.x0)) / tab.nx
-        ψ, ψs, ψt = _quintic(tab.large_cells, tab.nx, tab.ny, (x - T(tab.x0)) / hx, y * (tab.ny / ymax))
-        ψhi = ψs / hx / hi
-        ψy = ψt * (tab.ny / ymax)
+        s, t = _large_coordinates(tab, hi, lo)
+        _large_values(tab, _quintic(_large_cells(tab, T), tab.nx, tab.ny, s, t, Val(1))..., hi, lo)
     end
-    ψlo = ψy / (1 + lo)
-    h2 = hi * hi
-    l2 = lo * lo
-    R = h2 * (h2 + l2) * (1 + l2)
-    isfinite(R) || return _large_region_far(ψ, ψhi, ψlo, hi, lo)
-    Rhi = (2 * hi * (h2 + l2)) * (1 + l2) + (2 * hi * h2) * (1 + l2)
-    Rlo = h2 * (2 * lo * (1 + l2) + 2 * lo * (h2 + l2))
-    phi = ψ / R
-    return phi, ψhi / R - phi * Rhi / R, ψlo / R - phi * Rlo / R
-end
-
-# `_large_region` where R overflows: the division by R as a chain of divisions by its factors, and the
-# logarithmic derivatives of R, so that φ and its partials underflow towards zero instead of forming 0·∞.
-@noinline function _large_region_far(ψ::T, ψhi::T, ψlo::T, hi::T, lo::T) where {T <: Real}
-    s2 = hi * hi + lo * lo
-    l1 = 1 + lo * lo
-    inv_R(v) = v / hi / hi / s2 / l1
-    phi = inv_R(ψ)
-    return phi, inv_R(ψhi) - phi * (2 / hi + 2 * hi / s2), inv_R(ψlo) - phi * (2 * lo / l1 + 2 * lo / s2)
+    return (; phi, dphi_dd1 = d1 >= d2 ? dh : dl)
 end
