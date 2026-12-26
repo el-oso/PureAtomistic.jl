@@ -415,12 +415,16 @@ end
 end
 
 # In Float32 the product leaves the range of the type where the components are far from 1, so the test is (|σαβ|/hi)·|σαβ| ≤ lo·(1 + 6·eps)
-# with lo and hi the smaller and the larger of σαα, σββ. For lo ≥ floatmin/eps, underflow of the quotient changes the left side by less
-# than 4·eps²·lo, and each side has two roundings at most, so that the test bounds |σαβ| by √(σαα·σββ)·(1 + 10u) as above.
+# with lo and hi the smaller and the larger of σαα, σββ. A small lo is multiplied by 2^80 on both sides, which is exact, so that neither side
+# underflows down to the smallest positive lo: σ is that small in the tail of a molecule. For |σαβ| ≤ 2^124·lo, underflow of the
+# quotient, at most 2^-150, changes the left side by less than eps·lo/4, and each side has two roundings at most, so that the test bounds
+# |σαβ| by √(σαα·σββ)·(1 + 10u) as above.
 @inline function _sigma_ab_sure(aa::Float32, ab::Float32, bb::Float32)
     x, lo, hi = abs(ab), min(aa, bb), max(aa, bb)
-    return (x <= lo) | ((lo >= floatmin(Float32) / eps(Float32)) & (x / hi * x <= lo * (1 + 6 * eps(Float32))))
+    s = ifelse(lo < _SMALL_SIGMA, _SMALL_SIGMA_SCALE, one(Float32))
+    return (x <= lo) | ((x <= lo * _SIGMA_AB_RATIO) & (x / hi * (x * s) <= lo * s * (1 + 6 * eps(Float32))))
 end
+const _SMALL_SIGMA, _SMALL_SIGMA_SCALE, _SIGMA_AB_RATIO = Float32(0x1p-40), Float32(0x1p80), Float32(0x1p124)
 
 # The same in the type E in which the functional is evaluated. The squares and the product of Float32 and Float16 numbers are
 # exact in Float64, where none of them underflows or overflows: the test is (σαβ)² ≤ σαα·σββ·(1 + 8·eps(S)) there. A loop that

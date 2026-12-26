@@ -99,6 +99,12 @@ end
         out = xc_evaluate!(device, map(blank, host), f, k, map(upload, x)...)
         @test all(((d, h),) -> Array(d) == h, zip(out, host))
     end
+    # At every valid point of the oracle grid, below the limits, they do.
+    Base.include(@__MODULE__, joinpath(pkgdir(PureXC), "test", "libxc", "grid.jl"))
+    for T in precisions, (family, f) in ((:gga, pbe_c(T)), (:mgga, tpss_c(T))), spin in (:restricted, :polarized)
+        points = filter(p -> is_above(p, thresholds_of(f)) && PureXC._inputs_ok(f, Val(1), p...), [map(y -> T.(y), p) for p in grid_points(family, spin)])
+        @test all(p -> ext._inputs_sure(f, Val(1), p...), points)
+    end
 end
 
 # σ at and above 2^64 in either channel, where pbe_x in Float64 leaves the generated formula: the values are those of the CPU.

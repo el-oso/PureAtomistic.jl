@@ -261,6 +261,8 @@
 "merged-test-excess-dropped" = 68
 "lda-key-density-bound" = 183
 "sigma-ab-sure-margin" = 66
+# The sigma-ab-sure-small row is measured on aarch64 macOS with one runner.
+"sigma-ab-sure-small" = 31
 # The sigma-ab-in-range-margin row is measured on aarch64 macOS with one runner.
 "sigma-ab-in-range-margin" = 110
 "ratio-excess-margin" = 67

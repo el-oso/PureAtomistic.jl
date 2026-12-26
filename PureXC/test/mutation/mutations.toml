@@ -1936,6 +1936,13 @@ replace = '< aa * bb * (1 + 64 * eps(S))'
 expect = "the loop's input excess implies the input predicate"
 
 [[mutation]]
+name = "sigma-ab-sure-small"
+file = "src/validate.jl"
+find = '((x <= lo * _SIGMA_AB_RATIO) &'
+replace = '((lo >= floatmin(Float32) / eps(Float32)) &'
+expect = "the loop's quick input test passes at the valid points of the oracle grid"
+
+[[mutation]]
 name = "sigma-ab-in-range-margin"
 file = "src/validate.jl"
 find = '((x * x <= p * (1 + 8 * eps(S)))'

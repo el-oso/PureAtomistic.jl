@@ -111,14 +111,36 @@ end
             @test all(j -> pass(f, k, ρ0[j], σ0[j]), 4:400)
             ρ1, σ1 = ArrayFixtures.inputs(T, 400; polarized = true)
             @test all(j -> pass(f, k, (ρ1[1, j], ρ1[2, j]), (σ1[1, j], σ1[2, j], σ1[3, j])), 5:400)
-            # σαβ at ±√σαα·√σββ, as a computed geometric mean gives it.
+            # σαβ at ±√σαα·√σββ, as a computed geometric mean gives it, down to a subnormal σαα in Float32.
             sure = map(1:1000) do _
-                aa, bb = T(exp10(60 * rand(rng) - 30)), T(exp10(60 * rand(rng) - 30))
+                aa, bb = T(exp10(81 * rand(rng) - 44)), T(exp10(60 * rand(rng) - 30))
                 edge = sqrt(aa) * sqrt(bb)
                 PureXC._sigma_ab_sure(aa, edge, bb) & PureXC._sigma_ab_sure(aa, -edge, bb)
             end
             @test all(sure)
         end
+    end
+end
+
+# Where the loop's quick test fails at a valid point, `xc_evaluate!` applies the exact test to all points: the outputs are the same and the
+# call takes up to five times as long, so only this shows it. The points are those of the oracle grid, from which the speed bench draws.
+@testitem "the loop's quick input test passes at the valid points of the oracle grid" begin
+    Base.include(@__MODULE__, joinpath(@__DIR__, "libxc", "grid.jl"))
+    function quick(f, k, x...)
+        e, key = PureXC._inputs_excess(f, k, x...), PureXC._inputs_key(f, k, x...)
+        limits = PureXC._merged_limits(PureXC._merged_type(e, key), PureXC._inputs_key_limit(f, k, x...))
+        return PureXC._merged_test(e, key, limits) <= limits[1]
+    end
+    for spin in (:restricted, :polarized), T in (Float64, Float32)
+        grid(family) = [map(y -> T.(y), p) for p in grid_points(family, spin)]
+        for (family, f) in ((:gga, pbe_c(T)), (:mgga, tpss_c(T)), (:gga, math_functional(Val(:pbeint_x), T))), K in 0:2
+            k = Val(K)
+            points = filter(p -> is_above(p, thresholds_of(f)) && PureXC._inputs_ok(f, k, p...), grid(family))
+            @test length(points) > 100
+            @test all(p -> quick(f, k, p...), points)
+        end
+        # The array call of a potential has a test of its own.
+        @test all(p -> PureXC._potential_key(T, p...) <= PureXC._ubits(floatmax(T)), filter(p -> is_above(p, thresholds_of(pbe_c(T))), grid(:gga)))
     end
 end
 
