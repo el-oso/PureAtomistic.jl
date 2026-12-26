@@ -385,10 +385,12 @@ end
 # `_md_block_s!` (all four shells s) and `_md_block_sp!` (shell pairs with `l ≤ 1`) compute the same
 # block, `==` to `_md_block_general!`'s for finite entries. The general loop skips Hermite
 # coefficients that are exactly zero; `_md_block_sp!` adds them, which can change only the sign of
-# a zero, or the result when another term is Inf or NaN.
+# a zero, or the result when another term is Inf or NaN. The generated s/p kernels are for plain
+# floats: on Taylor numbers their merged code compiles for minutes. Other types take the general
+# loop, the one `eri_hessian_contract!` runs.
 function _md_block!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThresholds{T}, boys::F) where {T, F}
     iszero(_ltotal(bra) + _ltotal(ket)) && return _md_block_s!(ws, bra, ket, th, boys)
-    _sp_sides(bra, ket) && return _md_block_sp!(ws, bra, ket, th, boys)
+    T <: AbstractFloat && _sp_sides(bra, ket) && return _md_block_sp!(ws, bra, ket, th, boys)
     return _md_block_general!(ws, bra, ket, th, boys)
 end
 

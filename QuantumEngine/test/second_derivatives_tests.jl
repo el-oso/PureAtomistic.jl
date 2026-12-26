@@ -340,3 +340,23 @@ end
         @test all(all(isapprox.(F1[m + 1].c, (ref[m + 1], -ref[m + 2]); rtol = 8 * eps())) for m in 0:3)
     end
 end
+
+# The shell-quartet ERIs of centers that are second-order Taylor numbers in seven variables (36
+# coefficients, a type no other item uses, so the compile time is paid in every process) take the
+# general loop. The generated s/p kernels on such numbers compile for minutes while PureTaylor
+# inlines its series operations up to 55 coefficients; the general loop takes under a second, so the
+# limit has wide margin on both sides.
+@testitem "second derivatives: the Taylor engine compiles quickly" setup = [Fixtures] begin
+    using QuantumEngine.Integrals: MDEngine
+    using QuantumEngine.Basis: Shell, BasisSet
+    using PureTaylor: Taylor
+    using StaticArrays: SVector
+    bs = build_basis(Fixtures.water(), "sto-3g")
+    S = Taylor{7, 2, 127, Float64, 36}
+    seed(x, a, k) = S(ntuple(j -> j == 1 ? x : (a <= 2 && j == 1 + 3(a - 1) + k ? 1.0 : 0.0), 36))
+    shells = map(bs.shells) do s
+        Shell{S}(SVector{3, S}(ntuple(k -> seed(s.center[k], s.atom, k), 3)), s.atom, s.l, S.(s.exponents), S.(s.coefficients), s.ao_offset)
+    end
+    t = @elapsed MDEngine(BasisSet(shells, bs.nao, bs.name))
+    @test t < 60
+end
