@@ -13,11 +13,13 @@ DeviceBlocks(backend::Backend, grid::MolecularGrid, bs::BasisSet; max_points::In
 upload(backend::Backend, h::DeviceBlocks) =
     DeviceBlocks(h.blocks, h.max_n, h.max_nφ, upload(backend, h.shell), upload(backend, h.row), upload(backend, h.idx))
 
+# The point is the first index, so that neighboring items evaluate the same shell: a card runs them in step, and shells of different size would
+# wait for the largest.
 @kernel function orbital_kernel!(
         Φ, derivatives, p0, s0, ns, nφ, @Const(points), @Const(shell), @Const(row), @Const(l), @Const(center), @Const(prim_start),
         @Const(alpha), @Const(coef), @Const(dcoef), @Const(ddcoef), @Const(lxyz), @Const(norm), @Const(comp_start),
     )
-    is, p = @index(Global, NTuple)
+    p, is = @index(Global, NTuple)
     s = shell[s0 + is]
     is == ns && _zero_rows!(Φ, p, nφ)
     _shell_point!(
@@ -37,7 +39,7 @@ function device_aos(db::DeviceBasis, Φ, blocks::DeviceBlocks, ib::Int, points, 
     b = blocks.blocks[ib]
     F = front(Φ, (rows, b.n, (1, 4, 10)[derivatives + 1]))
     launch(
-        orbital_kernel!, get_backend(points), (b.ns, b.n), F, derivatives, b.p0, b.s0, b.ns, b.nφ, points, blocks.shell, blocks.row, db.l,
+        orbital_kernel!, get_backend(points), (b.n, b.ns), F, derivatives, b.p0, b.s0, b.ns, b.nφ, points, blocks.shell, blocks.row, db.l,
         db.center, db.prim_start, db.alpha, db.coef, db.dcoef, db.ddcoef, db.lxyz, db.norm, db.comp_start,
     )
     return F
