@@ -48,7 +48,7 @@ jobs:
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
       quantumengine_full_shards: ${{ steps.plan.outputs.quantumengine_full_shards }}
-      quantumengine_scan: ${{ steps.plan.outputs.quantumengine_scan }}
+      quantumengine_scan_shards: ${{ steps.plan.outputs.quantumengine_scan_shards }}
       quantumengine_uncounted: ${{ steps.plan.outputs.quantumengine_uncounted }}
     steps:
       - uses: actions/checkout@v7
@@ -269,14 +269,18 @@ jobs:
           # With the flags of the test run, so that this step compiles the packages that the run loads.
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu ${{ matrix.job.package }}/test/gpu/runtests.jl
-  # The whole-package StrictMode scan (the item tagged :scan, about an hour), without
+  # The whole-package StrictMode scan (the items tagged :scan) in two shards that split its modules, without
   # coverage and apart from the full-suite job. It runs every night and not on a push.
   quantumengine-scan:
-    name: QuantumEngine StrictMode scan (nightly)
+    name: QuantumEngine StrictMode scan shard ${{ matrix.shard }} (nightly)
     needs: plan
-    if: needs.plan.outputs.quantumengine_scan == 'true'
+    if: needs.plan.outputs.quantumengine_scan_shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.quantumengine_scan_shards) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -294,6 +298,8 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_SCAN: '1'
+          # The modules of shard 1 or 2 in `test/strict/check.jl`.
+          QE_STRICT_SHARD: ${{ matrix.shard }}
           QUANTUMENGINE_ALL_TESTS: '1'
           QUANTUMENGINE_CHECKS: '1'
           QE_PROGRESS: '1'

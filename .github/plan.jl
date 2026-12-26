@@ -28,7 +28,7 @@
 #   quantumengine_gpu     `true` when the job of the QuantumEngine extension runs
 #   quantumengine_full    `true` when the QuantumEngine full-suite coverage job runs (a scheduled run only)
 #   quantumengine_full_shards  JSON array of the shards of the QuantumEngine full-suite job that run (a scheduled run only)
-#   quantumengine_scan    `true` when the QuantumEngine whole-package StrictMode scan job runs (a scheduled run only)
+#   quantumengine_scan_shards  JSON array of the shards of the QuantumEngine whole-package StrictMode scan job that run (a scheduled run only)
 #   quantumengine_uncounted  `true` when the QuantumEngine job of the items that run without line counting runs (a scheduled run only)
 #
 # A merge job needs the coverage files of every shard, so it runs only when every shard runs, and when it
@@ -48,9 +48,10 @@ const PUREXC_GPU_JOB = "PureXC GPU kernels (CPU backend)"
 const QE_GPU_JOB = "QuantumEngine GPU kernels (CPU backend)"
 const QE_FULL_PICK_JOB = "QuantumEngine full-suite pick (nightly)"
 const QE_FULL_SHARDS = 1:2
+const QE_SCAN_SHARDS = 1:2
 full_shard_job(k) = "QuantumEngine full-suite shard $k (nightly)"
 const QE_FULL_JOB = "QuantumEngine full-suite coverage (nightly)"
-const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
+scan_shard_job(k) = "QuantumEngine StrictMode scan shard $k (nightly)"
 const QE_UNCOUNTED_JOB = "QuantumEngine items without line counting (nightly)"
 # The parts of the check of the generated functionals, and the test items tagged :generated.
 const PUREXC_GENERATED_JOBS = ["PureXC generated functionals $k (nightly)" for k in ("1/4", "2/4", "3/4", "4/4", "items")]
@@ -73,7 +74,7 @@ function job_table()
     push!(t, QE_FULL_PICK_JOB => :nightly)
     append!(t, [full_shard_job(k) => :nightly for k in QE_FULL_SHARDS])
     push!(t, QE_FULL_JOB => :nightly)
-    push!(t, QE_SCAN_JOB => :nightly)
+    append!(t, [scan_shard_job(k) => :nightly for k in QE_SCAN_SHARDS])
     push!(t, QE_UNCOUNTED_JOB => :nightly)
     for (pkg, shards) in MERGES
         for k in shards
@@ -167,7 +168,7 @@ function outputs(run)
         "quantumengine_gpu=" * string(QE_GPU_JOB in run),
         "quantumengine_full=" * string(QE_FULL_JOB in run),
         "quantumengine_full_shards=" * json([k for k in QE_FULL_SHARDS if full_shard_job(k) in run]),
-        "quantumengine_scan=" * string(QE_SCAN_JOB in run),
+        "quantumengine_scan_shards=" * json([k for k in QE_SCAN_SHARDS if scan_shard_job(k) in run]),
         "quantumengine_uncounted=" * string(QE_UNCOUNTED_JOB in run),
     ]
 end

@@ -20,6 +20,9 @@
 #
 # Output lines:
 #   CHECK_BOUNDS <0 for the default bounds checking, the code that users run>
+#   SHARD_MODULES <the modules this process judges>
+#   WATCHED_IN <function> <module that defines it>
+#   KEY_KERNELS <key kernels in all> <key kernels of this process>
 #   TIME <section> <seconds>
 #   TIME calls_<module>, exemptions_<module>, scan_<module> <seconds>  (the loops of the sections `calls` and `scan`)
 #   POLICY <module> <declared guarantees>
@@ -55,6 +58,16 @@ const P = QuantumEngine
 StrictMode._SCAN_BODY_BUDGET[] = 5000
 clear_cache!()  # no result cut at the default budget is reused
 const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.Solvation, P.Dispersion, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Response, P.Dynamics, P.Embedding)
+# The modules judged by one process: all of them, or those of one of the two shards that `QE_STRICT_SHARD=1` or `2` selects.
+# The load and the workload are the same in each; the scan, `test_calls` and `test_exemptions` loops are split.
+const SHARDS = (
+    (:Errors, :Units, :System, :Basis, :SCF, :Correlation, :Gradients, :Geometry, :Embedding, :Dynamics, :Dispersion),
+    (:IO, :Input, :Integrals, :Special, :DFT, :Solvation, :Vibrations, :Analysis, :Response),
+)
+const SHARD = get(ENV, "QE_STRICT_SHARD", "")
+SHARD in ("", "1", "2") || error("QE_STRICT_SHARD=$SHARD is not a shard: 1 or 2, or unset for all")
+const IN_SHARD = isempty(SHARD) ? MODULES : Tuple(M for M in MODULES if nameof(M) in SHARDS[parse(Int, SHARD)])
+println("SHARD_MODULES ", join(nameof.(IN_SHARD), ","))
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
 const BANG = r"!$"
@@ -83,6 +96,10 @@ end
 
 # The functions whose judged signatures are printed, so that a test can name what the scan covers.
 const WATCHED = (:optimize_from_input, :neb_from_input, :ts_from_input, :log_box, :log_summary, :run_logger, :write_results, :log_final_point, :_remember, :_log_band_end, :write_irc_table, :_log_irc_settings)
+# The module that defines each of them, so that a test expects its judged rows in the shard that holds the module.
+for n in WATCHED, M in MODULES
+    isdefined(M, n) && getfield(M, n) isa Function && parentmodule(getfield(M, n)) === M && println("WATCHED_IN ", n, " ", nameof(M))
+end
 # The body of a function with keywords is judged under the name `#function#number`; a function that is only called with keywords has no other row.
 const KEYWORD_BODY = r"^#(.+)#\d+$"
 
@@ -144,7 +161,7 @@ const QE_SRC = joinpath(pkgdir(QuantumEngine), "src")
 
 # No compiled specialization of a submodule carries an unresolved call (`test_calls`), and every
 # exemption is still needed (`test_exemptions`). Both read the specializations the workload compiled.
-for M in MODULES
+for M in IN_SHARD
     t = time()
     n = try
         length(test_calls(M))
@@ -161,7 +178,7 @@ for M in MODULES
 end
 println("REASONED ", all(e -> !isempty(e.reason), StrictMode.exemptions()))
 lap("calls")
-judge_all(MODULES)
+judge_all(IN_SHARD)
 
 # The inner-loop `!` kernels where zero allocation matters most, one `Float64` signature each in the
 # types of a real run: the ERI quartet kernel, the J/K digestion loop, the RI three-center sweep and
@@ -189,8 +206,12 @@ function key_signature(f, spec::Function)
     return first(sigs)
 end
 
+# The kernels of the modules of this shard.
+const SHARD_KEYS = filter(k -> any(M -> nameof(M) === k[1], IN_SHARD), KEY_KERNELS)
+println("KEY_KERNELS ", length(KEY_KERNELS), " ", length(SHARD_KEYS))
+
 function prove_key_kernels()
-    for (M, name, spec) in KEY_KERNELS
+    for (M, name, spec) in SHARD_KEYS
         try
             f = getfield(getfield(P, M), name)
             tt = key_signature(f, spec)

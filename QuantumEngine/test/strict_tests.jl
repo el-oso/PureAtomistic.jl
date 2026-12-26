@@ -24,6 +24,14 @@
         return String(parts[1]), String(parts[2])
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
+    # The modules that the run judged: all of them, or those of the shard that `QE_STRICT_SHARD` selects.
+    shard_modules(out) = split(match(r"^SHARD_MODULES (\S+)$"m, out)[1], ',')
+    # Whether the run judged the module that defines `f`; an error if `check.jl` found no such module.
+    function judged_here(out, f)
+        m = match(Regex("^WATCHED_IN $f (\\S+)\$", "m"), out)
+        isnothing(m) && error("check.jl names no module that defines $f")
+        return m[1] in shard_modules(out)
+    end
     # The gates: the scan judges each guarantee.
     const GATES = (("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"))
     const EVALUATOR_FUNCTIONS = ("_accept!", "_constrained_internal_step!", "_evaluate!", "_followed_mode!", "_line_search!", "_load_gradient!", "_refresh!", "_set_atoms!", "_step!", "_step_pair!", "step!")
@@ -31,7 +39,7 @@
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks, :scan] setup = [StrictRun] begin
-    using .StrictRun: sections, checked, GATES, MODULES, EVALUATOR_FUNCTIONS
+    using .StrictRun: sections, checked, shard_modules, judged_here, GATES, MODULES, EVALUATOR_FUNCTIONS
     out, _ = sections()
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
@@ -39,17 +47,17 @@ end
     @test occursin(r"^UNJUDGED 0$"m, out)
     @test occursin(r"^CHECK_BOUNDS 0$"m, out)
     # The findings skipped for the optimizers over evaluators that run an SCF are exactly these functions.
-    @test match(r"^SKIPPED noalloc \d+ (\S+)$"m, out)[1] == join(EVALUATOR_FUNCTIONS, ",")
+    @test match(r"^SKIPPED noalloc \d+ (\S*)$"m, out)[1] == ("Geometry" in shard_modules(out) ? join(EVALUATOR_FUNCTIONS, ",") : "")
     for M in MODULES
         @test occursin(Regex("^POLICY $M typestable,noboxing\$", "m"), out)
     end
     # The scan judges the input runs of the optimizers, of the nudged elastic band and of the saddle search, from a path and from a parsed input.
     for f in ("optimize_from_input", "neb_from_input", "ts_from_input"), g in ("typestable", "noboxing"), sig in ("String", "InputFile, String")
-        @test occursin(Regex("^JUDGED $g pass $f\\($sig\\)\$", "m"), out)
+        judged_here(out, f) && @test occursin(Regex("^JUDGED $g pass $f\\($sig\\)\$", "m"), out)
     end
     # It judges what writes the head and the tables of their logs.
     for f in ("log_box", "log_summary", "run_logger", "write_results", "log_final_point", "_remember", "_log_band_end", "write_irc_table", "_log_irc_settings"), g in ("typestable", "noboxing")
-        @test occursin(Regex("^JUDGED $g pass $f\\(", "m"), out)
+        judged_here(out, f) && @test occursin(Regex("^JUDGED $g pass $f\\(", "m"), out)
     end
     @test !occursin(r"^JUDGED \w+ fail"m, out)
     n = checked(out)
@@ -57,8 +65,10 @@ end
         # Each gate judged and passed something, summed over the swept modules.
         @test get(n, gate, 0) > 0
     end
-    # The scan job (QUANTUMENGINE_SCAN=1) proves the key kernels with AllocCheck.
-    get(ENV, "QUANTUMENGINE_SCAN", "") == "1" && @test count(_ -> true, eachmatch(r"^PROVED noalloc "m, out)) == 10
+    # The scan job (QUANTUMENGINE_SCAN=1) proves the key kernels of the judged modules with AllocCheck; the shards hold ten together.
+    k = match(r"^KEY_KERNELS (\d+) (\d+)$"m, out)
+    @test parse(Int, k[1]) == 10
+    get(ENV, "QUANTUMENGINE_SCAN", "") == "1" && @test count(_ -> true, eachmatch(r"^PROVED noalloc "m, out)) == parse(Int, k[2])
 end
 
 # The control's function of `Errors` on a struct with a field of the abstract type `Real` is
@@ -85,10 +95,10 @@ end
 # The calls of the StrictMode workload compile the entry points; no compiled signature of a
 # submodule may then carry an unresolved call. The top module owns no functions and is not swept.
 @testitem "test_calls sweep finds no unresolved call" tags = [:checks, :scan] setup = [StrictRun] begin
-    using .StrictRun: sections
+    using .StrictRun: sections, shard_modules
     out, _ = sections()
     @test !occursin(r"^FAIL calls "m, out)
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
+    for M in shard_modules(out)
         m = match(Regex("^CALLS $M (\\d+)\$", "m"), out)
         @test !isnothing(m) && parse(Int, m[1]) > 0
     end
@@ -96,9 +106,9 @@ end
 
 # Every exemption is still needed, has a compiled specialization, and states its reason.
 @testitem "every exemption is used and reasoned" tags = [:checks, :scan] setup = [StrictRun] begin
-    using .StrictRun: sections
+    using .StrictRun: sections, shard_modules
     out, _ = sections()
-    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics")
+    for M in shard_modules(out)
         @test occursin(Regex("^EXEMPT $M 0\$", "m"), out)
     end
     @test occursin(r"^REASONED true$"m, out)

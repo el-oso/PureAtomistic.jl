@@ -121,6 +121,13 @@ end
     unlisted = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", "QUANTUMENGINE_SLOW" => "only")
     @test all(occursin("$k: '$v'", ci) || occursin("$k: $v\n", ci) for (k, v) in (night..., scan..., uncounted..., unlisted...))
     @test ("QuantumEngine", 1) in plan.UNLISTED
+    # The two shards of the scan hold every module that `check.jl` judges, each once, and CI passes the shard to it.
+    check = read(joinpath(root, "test", "strict", "check.jl"), String)
+    modules = [m[1] for m in eachmatch(r"P\.(?:Integrals\.)?(\w+)", match(r"^const MODULES = \(([^\n]*)\)$"m, check)[1])]
+    split_modules = [Symbol(m[1]) for m in eachmatch(r":(\w+)", match(r"^const SHARDS = \((.*?)^\)$"ms, check)[1])]
+    @test sort(Symbol.(modules)) == sort(split_modules)
+    @test plan.QE_SCAN_SHARDS == 1:2
+    @test occursin("QE_STRICT_SHARD: \${{ matrix.shard }}", ci)
     shards = Module()
     Base.include(shards, joinpath(root, "test", "shards.jl"))
     @test plan.QE_SHARDS == eachindex(shards.SHARDS) && plan.QE_FULL_SHARDS == eachindex(shards.NIGHT_SHARDS)
