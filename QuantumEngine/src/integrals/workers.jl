@@ -117,16 +117,18 @@ _pool_is_live(state::Int) = state == _POOL_OPEN || state == _POOL_PARKED
 # of phase `phase` of `job[][1]` and counts itself on `done`; loop number -1 stops it. A worker whose
 # chunk throws sets `failed[k]`, counts itself and ends with that error. `job` holds the job of the
 # running loop, and of the last one until the next loop or `close`. `started` counts the workers
-# that are waiting for their first loop.
-struct _WorkerPool{J}
-    start::Vector{_OSGate}
-    done::_OSGate
-    started::_OSGate
-    tasks::Vector{Task}
-    failed::Vector{Bool}
-    job::Base.RefValue{Vector{J}}       # one element
-    phase::Base.RefValue{Int}
-    loop::Base.RefValue{Int}
+# that are waiting for their first loop. The struct is mutable so that every call passes it as a
+# pointer: Julia puts an immutable argument in a new box wherever it calls through a generic entry, and
+# which calls do so can differ from one process to the next.
+mutable struct _WorkerPool{J}
+    const start::Vector{_OSGate}
+    const done::_OSGate
+    const started::_OSGate
+    const tasks::Vector{Task}
+    const failed::Vector{Bool}
+    const job::Base.RefValue{Vector{J}}       # one element
+    const phase::Base.RefValue{Int}
+    const loop::Base.RefValue{Int}
 end
 
 # The workers of one owner, started by its constructor. They hold the pool but not this object, so

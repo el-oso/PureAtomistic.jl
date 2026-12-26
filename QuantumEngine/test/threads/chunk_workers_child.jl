@@ -64,6 +64,17 @@ end
         @test_throws "integrals: these ChunkWorkers are closed; construct a new workspace or context" run!(w, TestJob(zeros(Int, n), 0, 0.0), 1, n)
     end
 
+    @testset "a worker's chunk allocates nothing through a generic call" begin
+        # `invokelatest` boxes every immutable argument, as a call does whose target was not compiled yet.
+        generic(w) = @allocated Base.invokelatest(W._worker_chunk!, w.pool, 1)
+        w = W.ChunkWorkers{TestJob}(n)
+        job = TestJob(zeros(Int, n), 0, 0.0)
+        run!(w, job, 1, n)
+        generic(w)
+        @test iszero(generic(w))
+        close(w)
+    end
+
     @testset "a failing worker chunk is rethrown after every chunk has finished, and the pool is dead" begin
         for failing in 1:(n - 1)
             w = W.ChunkWorkers{TestJob}(n)
