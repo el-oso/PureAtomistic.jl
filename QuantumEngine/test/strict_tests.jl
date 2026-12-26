@@ -67,6 +67,8 @@ end
         judged_here(out, f) && @test occursin(Regex("^JUDGED $g pass $f\\(", "m"), out)
     end
     @test !occursin(r"^JUDGED \w+ fail"m, out)
+    # The open findings of the command line are exactly these two; a third, or one that the scan no longer reports, fails the job.
+    @test sort([m[1] for m in eachmatch(r"^OPEN scan noboxing (\w+)\("m, out)]) == ["main", "run_command"]
     n = checked(out)
     for gate in GATES
         # Each gate judged and passed something, summed over the swept modules.
