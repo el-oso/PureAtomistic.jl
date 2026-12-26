@@ -106,6 +106,12 @@ same(base) = Dict(n => base for n in ALL)
         @test_throws "no nightly job" select_scheduled("no such job")
     end
 
+    @testset "a scheduled run and a run started by hand select the same jobs" begin
+        plan(event, only = "") = readlines(setenv(`$(Base.julia_cmd()) --startup-file=no $(joinpath(@__DIR__, "plan.jl")) HEAD /dev/null`, "PLAN_EVENT" => event, "PLAN_ONLY" => only, "PATH" => ENV["PATH"], "HOME" => ENV["HOME"]))
+        @test plan("schedule") == plan("workflow_dispatch") == outputs(select_scheduled())
+        @test plan("schedule", "off the per-push list") == plan("workflow_dispatch", "off the per-push list") == outputs(select_scheduled("off the per-push list"))
+    end
+
     @testset "no push or pull request selects the nightly job" begin
         @test QE_FULL_JOB ∉ jobs(Dict{String, String}(), Dict())
         @test isdisjoint([QE_FULL_PICK_JOB; full_shard_job.(QE_FULL_SHARDS)], jobs(Dict{String, String}(), Dict()))
