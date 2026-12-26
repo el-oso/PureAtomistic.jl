@@ -277,6 +277,15 @@ function check_calls(M, reps)
     return length(reps)
 end
 
+# The most methods of a module that may have no compiled specialization after the workload. The count is
+# printed with the other lap counts; a module above its maximum fails, so a new method that no workload call
+# reaches is noticed. Methods that are always inlined have no specialization either, so the maxima are not zero.
+const UNCOMPILED_MAX = Dict(
+    :Errors => 0, :Units => 2, :System => 0, :IO => 2, :Input => 2, :Basis => 0, :Integrals => 28, :Special => 0, :DFT => 15, :Solvation => 4,
+    :Dispersion => 0, :SCF => 77, :Correlation => 43, :Gradients => 5, :Geometry => 9, :Vibrations => 1, :Analysis => 19, :Response => 17,
+    :Dynamics => 0, :Embedding => 1, :CLI => 0,
+)
+
 # No compiled specialization of a submodule carries an unresolved call (`test_calls`), and every
 # exemption is still needed (`test_exemptions`). Both read the specializations the workload compiled.
 for M in IN_SHARD
@@ -287,6 +296,7 @@ for M in IN_SHARD
     n = check_calls(M, CLASSES[M])
     un, total = uncompiled_methods(M)
     println("UNCOMPILED ", nameof(M), " ", length(un), " ", total)
+    length(un) > UNCOMPILED_MAX[nameof(M)] && println("FAIL uncompiled ", nameof(M), " | ", length(un), " methods have no compiled specialization, more than ", UNCOMPILED_MAX[nameof(M)])
     isempty(LIST_PATH) || open(io -> foreach(u -> println(io, nameof(M), "\tuncompiled\t-\t", u[1], "\t", u[2]), un), LIST_PATH, "a")
     println("CALLS ", nameof(M), " ", n)
     println("TIME calls_", nameof(M), " ", round(time() - t; digits = 1))
