@@ -266,55 +266,56 @@ The values are those of the field of `InputFile` named in the last column. Notat
 `Float`, `Bool`, `word` (one token, kept as written unless the column says otherwise),
 `1+` (one or more), `[x]` (optional).
 
-| keyword (aliases) | values | field |
-|---|---|---|
-| `title` | `1+ words`, joined by single spaces | `title` |
-| `run`, `run_mode`; `optimize` | `word`; none | `run_mode` |
-| `charge`; `multiplicity` | `Int` in the `Int32` range (the reference program's `i32`; outside it an error in strict mode and `x % Int32` with an `:int32_truncated` warning in lenient mode); `Int` | `charge`; `multiplicity` |
-| `basis` | `word`, lowercased | `basis` |
-| `method` | `word`; `libxc_gga x c`, `libxc_mgga x c`: `word Int Int`; `libxc_hgga id exx`, `libxc_hmgga id exx`: `word Int Float`; `casscf(e,o)` | `method` |
-| `scf_convergence`; `max_iterations` | `Float`; `Int` | `scf_convergence`; `max_iterations` |
-| `diis_method` | `cdiis` or `ediis` | `diis_method` |
-| `conv_tol_density` | `Float` | `conv_tol_density` |
-| `diis_reset`, `diis_reset_threshold` | `Float` | `diis_reset_threshold` |
-| `damping`; `smearing`, `smear`; `level_shift` | `Float` | `damping`; `smearing`; `level_shift` |
-| `grid`, `grid_level`, `xc_grid` | `coarse`, `standard`, `medium`, `fine`, `ultrafine`, `superfine` or `0`–`4` | `grid_level` |
-| `auto_stabilize`, `autostabilize`; `robust_convergence`, `robust` | `Bool` | `auto_stabilize`; `robust_convergence` |
-| `field`, `electric_field` | `Float Float Float` | `electric_field` |
-| `density_fitting`, `ri_j`; `ri_k`; `aux_basis` | `Bool`; `Bool`; `word` | `use_ri_j`; `use_ri_k`; `aux_basis` |
-| `gpu`; `compute_mode` | `Bool`; `cpu`, `gpu` or `hybrid` | `compute_mode` |
-| `checkpoint`; `load_checkpoint`, `restart` | `word`; `Bool` | `checkpoint`; `load_checkpoint` |
-| `ts_target_mode`; `ts_trust_radius` | `Int`; `Float` | `ts_target_mode`; `ts_trust_radius` |
-| `neb_k`; `neb_images`; `climbing_image` | `Float`; `Int`; `Bool` | `neb_k`; `neb_images`; `climbing_image` |
-| `temperature`, `temp`; `pressure`, `press`; `symmetry_number`, `sigma` | `Float` | `temperature`; `pressure`; `symmetry_number` |
-| `dispersion`; `zora`, `zora_relativistic`; `nbo` | `Bool` | `dispersion`; `zora`; `nbo` |
-| `f12`, `explicit_correlation`; `f12_gamma`, `gamma`, `gamma_f12`; `f12_model`, `f12_approximation` | `Bool`; `Float`; `word` | `use_f12`; `f12_gamma`; `f12_model` |
-| `admm`; `admm_basis` | `Bool`; `word` | `admm`; `admm_basis` |
-| `ecp`, `use_ecp`; `ecp_name` | `true`, `false` or a name (which sets `use_ecp`); `word` (sets `use_ecp`) | `use_ecp`, `ecp_name` |
-| `vdw_kernel` | `d2`, `grimme-d2`, `d3`, `grimme-d3`, `d3bj`, `b97x-d`, `vv10`, `nl-vdw` | `vdw_kernel` |
-| `solvation`; `solvent`; `epsilon`, `dielectric`; `pcm_radii`, `radii_scaling`; `pcm_grid`, `smd_grid`; `pcm_switching` | `pcm`, `true`, `smd`, `none`, `false`; a solvent; `Float`; `Float`; `Int`; `none`, `iswig` | `solvation` |
-| `output`; `verbosity` | `word`; `Int` | `output`; `verbosity` |
-| `export_molden`, `export_cube`, `export_wfx` | `Bool` | `export_molden`, `export_cube`, `export_wfx` |
-| `population`, `pop_analysis` | `1+` of `mulliken`, `lowdin` | `population` |
-| `bader_method` | `near_grid` (the default) or `grid`, the partition of the density into atoms of `Analysis.analysis_from_input`; no reference program counterpart | `bader_method` (`:near_grid` or `:grid_bader`) |
-| `pw_cutoff`, `cutoff` | `Float` | `pw_cutoff` |
-| `kpoints`, `k_points`, `kgrid`; `dos_k_grid`, `dos_kgrid`; `dos_sigma` | `Int Int Int`; `Int Int Int`; `Float` (eV) | `kpoints`; `dos_k_grid`; `dos_sigma` |
-| `kpath`, `k_path` | `1+ words` | `kpath` |
-| `oniom_high`, `oniom_low`; `oniom_model`; `oniom_model_charge`, `oniom_model_multiplicity` | method values; `1+` indices; `Int` | `oniom` |
-| `freeze_atom`, `freeze` | `1+` indices | `constraints` |
-| `freeze_bond`; `freeze_angle`; `freeze_dihedral`, `freeze_torsion` | 2, 3 or 4 indices and `[Float]`: a bond target in bohr, an angle in degrees (stored in radians) | `constraints` |
-| `irc_step_size`, `irc_step`; `irc_max_points`, `irc_points`; `irc_direction` | `Float`; `Int`; `forward`, `fwd`, `backward`, `bwd`, `back`, `both` | `irc_step_size`; `irc_max_points`; `irc_direction` |
-| `time_step` (fs); `max_steps`; `thermostat_tau` (fs) | `Float`; `Int`; `Float` | `md.time_step`; `md.max_steps`; `md.thermostat_tau` |
-| `thermostat`; `thermostat_chain_length` | `nve`, `berendsen`, `nose_hoover`, `nhc`, `nose_hoover_chain`, `csvr`; `Int` | `md.thermostat`; `md.thermostat_chain_length` |
-| `remove_drift`; `md_seed`; `trajectory_file` | `Bool`; `Int`; `word` | `md.remove_drift`; `md.md_seed`; `md.trajectory_file` |
-| `tddft_states`, `num_tddft_states`, `nstates`; `tddft_method` | `Int`; `tda`, `rpa`, `spin_flip`, `spinflip`, `sf`, `sf-tddft` | `tddft_states`; `tddft_method` |
-| `compute_soc`, `soc`; `tddft_triplets`, `triplets` | `Bool` | `compute_soc`; `tddft_triplets` |
-| `dmft`, `use_dmft`; `dmft_temp`; `dmft_n_freq`, `dmft_matsubara`; `dmft_n_bath`, `dmft_bath` | `Bool`; `Float`; `Int`; `Int` | `use_dmft`; `dmft_temperature`; `dmft_n_freq`; `dmft_n_bath` |
-| `geometry`, `product_geometry`, `charges` | `[unit]`, then the block | `atoms`, `product_atoms`, `point_charges` |
-| `hubbard_projection` | `spherical` (the default) or `cartesian` (the reference program's form): the orbitals a Hubbard U acts on, an addition to the reference program's keywords | `hubbard_projection` |
-| `hubbard`; `cell`; `pbc`; `oniom` | none, then the block | `hubbard`; `lattice`; `pbc`; `oniom` |
-| `fragments` | fragments on the line, or none and a block | `fragments` |
-| `fragment_charges`; `fragment_multiplicities` | one `Int` per fragment; one `Int ≥ 0` per fragment; additions to the reference program's keywords | `fragment_charges`; `fragment_multiplicities` |
+| keyword (aliases) | values | field | default |
+|---|---|---|---|
+| `title` | `1+ words`, joined by single spaces | `title` | empty |
+| `run`, `run_mode`; `optimize` | `word`; none | `run_mode` | `sp` |
+| `charge`; `multiplicity` | `Int` in the `Int32` range (the reference program's `i32`; outside it an error in strict mode and `x % Int32` with an `:int32_truncated` warning in lenient mode); `Int` | `charge`; `multiplicity` | `0`; `1` |
+| `basis` | `word`, lowercased | `basis` | `sto-3g` |
+| `method` | `word`; `libxc_gga x c`, `libxc_mgga x c`: `word Int Int`; `libxc_hgga id exx`, `libxc_hmgga id exx`: `word Int Float`; `casscf(e,o)` | `method` | `hf`, automatic reference |
+| `scf_convergence`; `max_iterations` | `Float`; `Int` | `scf_convergence`; `max_iterations` | `1e-6`; `50` |
+| `diis_method` | `cdiis` or `ediis` | `diis_method` | `cdiis` |
+| `conv_tol_density` | `Float` | `conv_tol_density` | not set (derived from `scf_convergence`) |
+| `diis_reset`, `diis_reset_threshold` | `Float` | `diis_reset_threshold` | `0.1` |
+| `damping`; `smearing`, `smear`; `level_shift` | `Float` | `damping`; `smearing`; `level_shift` | `0`; `0`; `0` |
+| `grid`, `grid_level`, `xc_grid` | `coarse`, `standard`, `medium`, `fine`, `ultrafine`, `superfine` or `0`–`4` | `grid_level` | `1` |
+| `auto_stabilize`, `autostabilize`; `robust_convergence`, `robust` | `Bool` | `auto_stabilize`; `robust_convergence` | `true`; `false` |
+| `field`, `electric_field` | `Float Float Float` | `electric_field` | none |
+| `density_fitting`, `ri_j`; `ri_k`; `aux_basis` | `Bool`; `Bool`; `word` | `use_ri_j`; `use_ri_k`; `aux_basis` | `false`; `false`; none |
+| `gpu`; `compute_mode` | `Bool`; `cpu`, `gpu` or `hybrid` | `compute_mode` | `cpu` |
+| `checkpoint`; `load_checkpoint`, `restart` | `word`; `Bool` | `checkpoint`; `load_checkpoint` | none; `false` |
+| `ts_target_mode`; `ts_trust_radius` | `Int`; `Float` | `ts_target_mode`; `ts_trust_radius` | `0`; `0.1` |
+| `neb_k`; `neb_images`; `climbing_image` | `Float`; `Int`; `Bool` | `neb_k`; `neb_images`; `climbing_image` | `0.1`; `7`; `true` |
+| `temperature`, `temp`; `pressure`, `press`; `symmetry_number`, `sigma` | `Float` | `temperature`; `pressure`; `symmetry_number` | `298.15`; `1.0`; `1.0` |
+| `dispersion`; `zora`, `zora_relativistic`; `nbo` | `Bool` | `dispersion`; `zora`; `nbo` | `false`; `false`; `false` |
+| `f12`, `explicit_correlation`; `f12_gamma`, `gamma`, `gamma_f12`; `f12_model`, `f12_approximation` | `Bool`; `Float`; `word` | `use_f12`; `f12_gamma`; `f12_model` | `false`; `1.0`; `F12b` |
+| `admm`; `admm_basis` | `Bool`; `word` | `admm`; `admm_basis` | `false`; none |
+| `ecp`, `use_ecp`; `ecp_name` | `true`, `false` or a name (which sets `use_ecp`); `word` (sets `use_ecp`) | `use_ecp`, `ecp_name` | `false`; none |
+| `vdw_kernel` | `d2`, `grimme-d2`, `d3`, `grimme-d3`, `d3bj`, `b97x-d`, `vv10`, `nl-vdw` | `vdw_kernel` | none |
+| `solvation`; `solvent`; `epsilon`, `dielectric`; `pcm_radii`, `radii_scaling`; `pcm_grid`, `smd_grid`; `pcm_switching` | `pcm`, `true`, `smd`, `none`, `false`; a solvent; `Float`; `Float`; `Int`; `none`, `iswig` | `solvation` | `none`; water; `78.39`; `1.2`; `110`; `none` |
+| `output`; `verbosity` | `word`; `Int` | `output`; `verbosity` | none; `1` |
+| `export_molden`, `export_cube`, `export_wfx` | `Bool` | `export_molden`, `export_cube`, `export_wfx` | `false` |
+| `population`, `pop_analysis` | `1+` of `mulliken`, `lowdin` | `population` | `mulliken lowdin` |
+| `bader_method` | `near_grid` (the default) or `grid`, the partition of the density into atoms of `Analysis.analysis_from_input`; no reference program counterpart | `bader_method` (`:near_grid` or `:grid_bader`) | `near_grid` |
+| `pw_cutoff`, `cutoff` | `Float` | `pw_cutoff` | none |
+| `kpoints`, `k_points`, `kgrid`; `dos_k_grid`, `dos_kgrid`; `dos_sigma` | `Int Int Int`; `Int Int Int`; `Float` (eV) | `kpoints`; `dos_k_grid`; `dos_sigma` | `1 1 1`; `10 10 10`; `0.1` |
+| `kpath`, `k_path` | `1+ words` | `kpath` | empty |
+| `oniom_high`, `oniom_low`; `oniom_model`; `oniom_model_charge`, `oniom_model_multiplicity` | method values; `1+` indices; `Int` | `oniom` | none |
+| `freeze_atom`, `freeze` | `1+` indices | `constraints` | none |
+| `freeze_bond`; `freeze_angle`; `freeze_dihedral`, `freeze_torsion` | 2, 3 or 4 indices and `[Float]`: a bond target in bohr, an angle in degrees (stored in radians) | `constraints` | none |
+| `irc_step_size`, `irc_step`; `irc_max_points`, `irc_points`; `irc_direction` | `Float`; `Int`; `forward`, `fwd`, `backward`, `bwd`, `back`, `both` | `irc_step_size`; `irc_max_points`; `irc_direction` | `0.1`; `30`; `both` |
+| `time_step` (fs); `max_steps`; `thermostat_tau` (fs) | `Float`; `Int`; `Float` | `md.time_step`; `md.max_steps`; `md.thermostat_tau` | `0.5`; `1000`; `100` |
+| `thermostat`; `thermostat_chain_length` | `nve`, `berendsen`, `nose_hoover`, `nhc`, `nose_hoover_chain`, `csvr`; `Int` | `md.thermostat`; `md.thermostat_chain_length` | `nhc`; `3` |
+| `remove_drift`; `md_seed`; `trajectory_file` | `Bool`; `Int`; `word` | `md.remove_drift`; `md.md_seed`; `md.trajectory_file` | `true`; a fixed seed; none |
+| `tddft_states`, `num_tddft_states`, `nstates`; `tddft_method` | `Int`; `tda`, `rpa`, `spin_flip`, `spinflip`, `sf`, `sf-tddft` | `tddft_states`; `tddft_method` | `10`; `tda` |
+| `compute_soc`, `soc`; `tddft_triplets`, `triplets` | `Bool` | `compute_soc`; `tddft_triplets` | `false`; `false` |
+| `dmft`, `use_dmft`; `dmft_temp`; `dmft_n_freq`, `dmft_matsubara`; `dmft_n_bath`, `dmft_bath` | `Bool`; `Float`; `Int`; `Int` | `use_dmft`; `dmft_temperature`; `dmft_n_freq`; `dmft_n_bath` | `false`; `300`; `1024`; `4` |
+| `geometry`, `product_geometry`, `charges` | `[unit]`, then the block | `atoms`, `product_atoms`, `point_charges` | none |
+| `hubbard_projection` | `spherical` (the default) or `cartesian` (the reference program's form): the orbitals a Hubbard U acts on, an addition to the reference program's keywords | `hubbard_projection` | `spherical` |
+| `hubbard`; `cell`; `pbc`; `oniom` | none, then the block | `hubbard`; `lattice`; `pbc`; `oniom` | none |
+| `fragments` | fragments on the line, or none and a block | `fragments` | none |
+| `fragment_charges`; `fragment_multiplicities` | one `Int` per fragment; one `Int ≥ 0` per fragment; additions to the reference program's keywords | `fragment_charges`; `fragment_multiplicities` | none |
+| `guess`; `guess_charges`; `guess_spins` | `sad`, `gwh` or `core`; `1+ Int`, one per atom, only with `guess sad`; the same; additions to the reference program's keywords | `guess`; `guess_charges`; `guess_spins` | the default guess of the method (see [Self-consistent field](scf.md)); none; none |
 
 `accepted_keywords()` lists every keyword and alias.
 
