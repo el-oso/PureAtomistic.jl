@@ -32,6 +32,8 @@ items = [
     "reference values of wb97x_d",
     "reference values of wb97m_v",
     "vdW-DF grid sums equal the committed exact-kernel reference",
+    "vdW-DF blocks: half sum, row sums and ranges of points",
+    "VV10 whole-grid half sum agrees with the row sums",
 
     # The public constructors, traits and evaluation entry points, at the smallest inputs.
     "public functional constructors give their family, kind and number type",

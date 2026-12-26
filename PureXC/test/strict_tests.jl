@@ -19,7 +19,7 @@
         ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"), ("other", "noboxing"),
     )
-    const OTHER = ("interface_trait", "_contract_specs", "_contract_desc")
+    const OTHER = ("interface_trait", "_contract_specs", "_contract_desc", "size", "getindex", "setindex!", "*")
 end
 
 # Budget exception: the package run takes about 24 minutes on a laptop CPU and peaks at 5.3 GB, so it runs in a nightly job

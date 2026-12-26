@@ -138,6 +138,8 @@ function number_type_workload(::Type{T}) where {T}
     hybrid = XC(((1, b3lyp(T)), (0.5, lda_x(T))); exx = 0.1)
     exx_fraction(hybrid)
     each(exercise_xc, (nested, hybrid), T, point_inputs(T))
+    # The densities lie in the range where `ksdt_xc` leaves out its vanishing exponentials.
+    each(exercise_array_order, (Val(0), Val(1), Val(2)), math_functional(Val(:ksdt_xc), T), array_inputs(T, 4))
     return nothing
 end
 
