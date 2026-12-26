@@ -19,7 +19,7 @@ write(
     H  0.000 -0.900 -0.500
     end
     """
-)
+);
 
 res = optimize_from_input(path)
 @printf("converged: %s after %d steps, E = %.8f hartree\n", res.converged, res.steps, res.energy)

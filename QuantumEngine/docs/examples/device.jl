@@ -25,7 +25,7 @@ write(
     H  0.000 -0.757 -0.469
     end
     """
-)
+);
 
 r = analysis_from_input(path; what = (), backend = KernelAbstractions.CPU())
 @printf("E = %.8f hartree\n", r.summary.energy)

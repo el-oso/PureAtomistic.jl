@@ -20,7 +20,7 @@ write(
     H  0.000 -0.757 -0.469
     end
     """
-)
+);
 
 r = freq_from_input(path)
 for (ν, I) in zip(r.analysis.frequencies_cm, r.ir)

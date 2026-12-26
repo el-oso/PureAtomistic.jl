@@ -18,7 +18,7 @@ write(
     H  0.000 -0.757 -0.469
     end
     """
-)
+);
 
 s = analysis_from_input(path; what = ()).summary
 @printf("E(total) = %.8f hartree, of which the correlation energy %.8f hartree\n", s.energy, s.correlation_energy)

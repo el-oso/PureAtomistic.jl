@@ -22,7 +22,7 @@ write(
     H 0.0 0.0  0.85
     end
     """
-)
+);
 
 res = ts_from_input(path)
 R = res.geometry

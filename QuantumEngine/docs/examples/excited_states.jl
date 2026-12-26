@@ -22,7 +22,7 @@ write(
     H  0.000 -0.757 -0.469
     end
     """
-)
+);
 
 r = tddft_from_input(path)
 hartree_to_ev = 27.211386245988

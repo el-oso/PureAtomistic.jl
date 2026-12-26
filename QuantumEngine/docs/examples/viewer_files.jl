@@ -21,7 +21,7 @@ write(
     H  0.000 -0.757 -0.469
     end
     """
-)
+);
 
 r = analysis_from_input(path; what = ())
 println(basename.(r.files))

@@ -19,7 +19,7 @@ write(
     H  0.000 -0.757 -0.469
     end
     """
-)
+);
 
 code = QuantumEngine.CLI.run_command(["run", path])
 println("exit code: ", code)
