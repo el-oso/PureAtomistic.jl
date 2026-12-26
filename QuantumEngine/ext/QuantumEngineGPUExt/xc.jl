@@ -1,8 +1,10 @@
 # The exchange-correlation term on a device: its state, the checks before it is made and the work of one item. The
 # functional itself runs on the host. `Launch` holds what touches the device.
 
-# The points of a block: of 4096, 8192 and 16384 the fastest for tetraglycine in 6-31G on the reference GPU (`bench/gpu_gate.jl`), and
-# within 1 % of the fastest for benzene.
+# The points of a block of the exchange-correlation term. On an NVIDIA GeForce RTX 4070 (`bench/gpu_gate.jl`, PBE, 6-31G, Float64) tetraglycine takes
+# 175 ms with 2048 and 192 ms with 4096, benzene 32 ms with both.
+const XC_BLOCK = 2048
+# The points of a block of the density on grids.
 const DEVICE_BLOCK = 4096
 # `Φ Bᵀ` is formed in tiles of `TILE × TILE` entries and at most `SLICES` slices of the points, one item each.
 const TILE = 3
@@ -75,7 +77,7 @@ end
 
 function DFT.xc_device(
         backend::Backend, grid::MolecularGrid{S}, bs::BasisSet{T}, host::Vector{Matrix{S}};
-        tau::Bool = false, device_memory_limit_bytes::Integer = 2^31, max_points::Integer = max(DEVICE_BLOCK, grid.max_batch)
+        tau::Bool = false, device_memory_limit_bytes::Integer = 2^31, max_points::Integer = max(XC_BLOCK, grid.max_batch)
     ) where {S <: AbstractFloat, T <: Real}
     _check_precision(backend, _has_float64(backend), T)
     S === T || throw(ArgumentError(@msg("gpu: the grid is in $(string(S)) but the basis set in $(string(T)); a device needs one precision")))

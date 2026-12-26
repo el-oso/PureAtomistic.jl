@@ -88,7 +88,7 @@ module XCSplit
                 s >= grid.max_batch && println(case, ": blocks of at most ", s, " points: number, Σ m² n, Σ m n, largest m = ", counts(grid, bs, s))
             end
             println(case, ": points ", npts, ", functions ", bs.nao, ", batches ", length(grid.batches), ", shells ", length(bs.shells), ", primitives ", sum(s -> length(s.exponents), bs.shells))
-            b = EXT._host_blocks(grid, bs, 4096)
+            b = EXT._host_blocks(grid, bs, EXT.XC_BLOCK)
             println(case, ": primitives at points: ", sum(x -> x.n * sum(k -> length(bs.shells[b.shell[k]].exponents), (x.s0 + 1):(x.s0 + x.ns)), b.blocks))
             dev = LAUNCH.device_xc(backend, EXT._host_basis(bs), b, grid.points, bs.nao, false, 0)
             points = XCPoints(job.device[1])
