@@ -47,7 +47,8 @@ stability analysis, the Newton iteration and an `Evaluator` for the decorator. A
 
 Julia needs `nworkers` threads and one more for each of the two devices: `-t 6` for 4 workers with a functional and a fitted J or K.
 
-The times below, unless a line names another device, are of an AMD Radeon AI PRO R9700 against the CPU of its host, an AMD Ryzen 9 5900X (12 cores). Whole runs, against the CPU with 4 workers and one thread of BLAS, which was faster there than 4 or 12,
+The times below, unless a line names another device, are of an AMD Radeon AI PRO R9700, measured on 2026-12-24 and 25, before the device stored the orbitals and summed the
+density in slices; that card has not been timed since, and its times now are not known. They are against the CPU of its host, an AMD Ryzen 9 5900X (12 cores). Whole runs, against the CPU with 4 workers and one thread of BLAS, which was faster there than 4 or 12,
 in Float64 with PBE and 6-31G on the grid of level 1, in warm processes. The runs on the device had the 6 threads of BLAS that Julia started with; with
 one they take 0.85 and 9.7 s.
 
@@ -79,12 +80,14 @@ The parts of one run with PBE in 6-31G, a fitted J for both molecules, the grid 
   with its eigenvectors, and the three-center integrals. A faster card does not shorten it. In the table one worker formed the metric and half of the workers the
   integrals (`bench/setup_parts.jl`, record `setup_parts_2026-12-25.json`). Now all workers form both: on six cores of an AMD Ryzen 5 7640U the setup of
   tetraglycine takes 2.2 s with 4 workers and 1.9 s with 6; with the division of the table it takes 4.0 and 3.2 s (record `setup_workers_2026-12-26.json`).
-- **The functional is a small part**: PBE with its potential takes 2.3 ms at the 260,398 points of benzene and 5.8 ms at the 662,260 of tetraglycine on four CPU threads. It
-  therefore stays on the CPU.
+- **The functional stays on the CPU**: PBE with its potential takes 2.3 ms at the 260,398 points of benzene and 5.8 ms at the 662,260 of tetraglycine on four threads of the
+  Ryzen 9 5900X, a small part of the iterations of this table. On the NVIDIA card below, the copies of the points, the functional and the rest of the work on the host are
+  a third of an evaluation for benzene and 17 % for tetraglycine.
 - **The card is slow in Float64**, in which all of this runs: it reaches 4.0e11 multiply-adds per second there and 1.23e13 in Float32.
 
-A card helps, then, for molecules of about the size of benzene and larger, with a functional, in runs of many iterations and on a host with few CPU cores to give to
-the run. With 12 cores free it hardly pays, and for water it does not.
+A card helps, then, for molecules of about the size of benzene and larger, with a functional, in runs of many iterations. In these times the Radeon AI PRO R9700 hardly paid
+against 12 free cores, and for water it did not. Of the potential alone, the NVIDIA GeForce RTX 4070 is 3.3 times faster for benzene and 3.1 for tetraglycine than 4 of the 6 cores of its
+host, an AMD Ryzen 5 7640U; it has not been compared with a CPU of more cores, and whole runs have not been timed on it.
 
 The iterations are the same on both sides, and the energies differ by less than 5e-11 Ha. Beside 4 workers, BLAS with Julia's own number of threads slows the run on the CPU: set
 `LinearAlgebra.BLAS.set_num_threads(1)` there. Of the exchange-correlation potential alone, benzene gains a factor of 3.0, tetraglycine 2.5 and C32H66 (420 functions) 2.3; for water the device is not faster.
@@ -96,6 +99,32 @@ A short run does not gain from a device, because the first run of a Julia proces
 10.1 s in a fresh process, nearly all of it compilation, and 330 MiB more memory than on the CPU, where it took 0.23 s; the second run of the process took 0.4 s. A run
 without a device compiles nothing for one.
 
+### The parts of the potential on an NVIDIA card
+
+One evaluation of the exchange-correlation potential on an NVIDIA GeForce RTX 4070 at 2790 MHz, 2026-12-26: PBE, 6-31G, closed shell, the grid of level 1, Float64, all orbitals
+stored, 4 workers. Medians of 11 calls in one warm process (`bench/gpu_xc_split.jl`), in ms; each part is waited for.
+
+| part | benzene | tetraglycine |
+|---|---|---|
+| orbitals, once per run | 6.4 | 28.7 |
+| gathering of P | 0.4 | 0.9 |
+| P Φ | 10.7 | 74.0 |
+| density at the points | 2.5 | 11.1 |
+| densities to the host | 2.8 | 7.0 |
+| functional, on the host | 4.1 | 10.6 |
+| coefficients to the card | 2.8 | 7.0 |
+| B | 0.7 | 2.5 |
+| product Φ Bᵀ | 8.2 | 60.0 |
+| scatter into V | 0.4 | 0.9 |
+| P to the card and V to the host | 0.04 | 0.2 |
+| **whole evaluation** | **33.2** | **178.8** |
+
+The two matrix products are three quarters of the evaluation of tetraglycine. The product Φ Bᵀ takes 1.15e10 multiply-adds there, which at the 2.1e11 per second measured on this card in Float64
+need 55 ms.
+
+The orbitals are evaluated once per run and are not in the sum. The block size of 2048 points was chosen on this card, where 4096 points take 192 ms for tetraglycine and the same time for benzene (record `gpu_gate_cuda_blocks_2026-12-26.json`). The AMD card of the tables above has
+not been timed with it, nor with stored orbitals.
+
 ## An Apple GPU
 
 The GPU of an Apple M6 against four threads of the CPU of the same chip, both in Float32, which is all that Metal has; medians of 21 calls in one warm process. The potential
@@ -103,11 +132,14 @@ is PBE in 6-31G on the grid of level 1. Whole runs were not timed there, and the
 
 | part | molecule | CPU | device | speed-up |
 |---|---|---|---|---|
-| exchange-correlation potential | water | 3.74 ms | 5.28 ms | 0.71 |
-| exchange-correlation potential | benzene | 63.0 ms | 43.1 ms | 1.46 |
-| exchange-correlation potential | tetraglycine | 285 ms | 251 ms | 1.14 |
+| exchange-correlation potential | water | 3.58 ms | 3.12 ms | 1.15 |
+| exchange-correlation potential | benzene | 59.3 ms | 18.6 ms | 3.19 |
+| exchange-correlation potential | tetraglycine | 292 ms | 108 ms | 2.70 |
 | density on 107,880 points | benzene, STO-3G | 7.83 ms | 4.10 ms | 1.91 |
 | density on 3,462,886 points | tetraglycine, 6-31G | 498 ms | 178 ms | 2.80 |
+
+The potential is of 2026-12-26 with the blocks of 2048 points that every backend uses (record `gpu_gate_metal_blocks_2026-12-26.json`). With 4096 points it takes 2.40 ms for water, 16.4 ms for
+benzene and 112 ms for tetraglycine there: the larger blocks are faster for the small molecules on this GPU, the smaller ones for tetraglycine. The densities are of 2026-12-24.
 
 ## The fitted J and K
 
@@ -129,8 +161,13 @@ KernelAbstractions is a weak dependency. An installation of QuantumEngine withou
 The device evaluates the orbitals at the points of the grid, the densities, and the potential matrix from the coefficients of each
 point. The functional is evaluated on the host by the workers of the `XCWorkspace`, between the two passes. A batch of points
 in which the device finds a negative density is evaluated again on the host, which tells rounding from an error. The device holds
-two matrices of `nao²` numbers, 23 numbers per grid point, and the buffers of one block of 4096 points;
-`device_memory_limit_bytes` bounds the sum.
+two matrices of `nao²` numbers, 23 numbers per grid point, and the buffers of one block of 2048 points; the error names these bytes when
+`device_memory_limit_bytes` is below them.
+
+What the limit leaves free holds the orbitals and their gradient, 4 numbers per function and point of a block, which do not change during a run: they are
+evaluated once, for as many blocks as fit. The orbitals of the other blocks are evaluated twice in every iteration, once for each pass over the grid. In 6-31G on the grid of
+level 1, in Float64, all orbitals take 0.53 GB for benzene and 2.7 GB for tetraglycine, so the default limit of 2 GiB holds all of the first and about
+three quarters of the second. A higher limit is faster: 175 ms against 190 ms per evaluation for tetraglycine on an NVIDIA GeForce RTX 4070.
 
 ## The density on grids
 
