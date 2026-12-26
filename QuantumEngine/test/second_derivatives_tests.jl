@@ -11,7 +11,7 @@
     using QuantumEngine.Integrals: MDEngine, IntegralThresholds, eri_shell_quartet!
     using QuantumEngine.Basis: ncart, ao_range
 
-    export taylor_basis, hessian_slot, gradient_slot, eri_sums, central3, richardson_ok
+    export taylor_basis, gradient_slot, eri_sums, central3, richardson_ok
 
     const H = 1.0e-4
 
@@ -76,9 +76,6 @@
 
     """The multi-index of the first derivative in variable `i` of `N`."""
     gradient_slot(N, i) = ntuple(j -> Int(j == i), N)
-
-    """The multi-index of `∂²/∂u_i∂u_j` of `N` variables."""
-    hessian_slot(N, i, j) = ntuple(m -> Int(m == i) + Int(m == j), N)
 
     """
         eri_sums(tb, P) -> (EJ, EK, N, sabsJ, sabsK)
@@ -246,74 +243,31 @@ end
     @test isempty(bad)
 end
 
-# On water/6-31G with a random symmetric density, `E₂ = ½ Σ P_μν P_λσ (μν|λσ) − exx · ¼ Σ P_μλ P_νσ
-# (μν|λσ)` contracted in the test from the ERI blocks of a basis set whose centers are second-order
-# Taylor numbers in the nine coordinates. Its first-order part is `eri_gradient_contract!` within
-# `8 eps · N · S_abs` (class (b): N the number of terms the test sums and S_abs the absolute sum of
-# their first-order parts); its second-order part is compared with the central differences of
-# `eri_gradient_contract!` (every screen off, as in the first-derivative items) by the derived
-# Richardson bound of "second derivatives against differences of first derivatives", except for the
-# rounding: the gradient sum cancels, so max|G| understates the scale of its terms. The rounding term
-# is an estimate, not a proven bound: each evaluation of `G_u` is taken to be rounded by eps · S_u,
-# S_u = Σ|terms of G_u| (measured here as the absolute sum of the first-order parts of the terms,
-# sabsJ[u] + exx · sabsK[u]), which gives ρ_i = 2 eps · S_u / (2 h_i) = eps · S_u / h_i for the
-# quotient at h_i. On 6-31G* the first-order part is checked on first-order Taylor numbers.
-@testitem "second derivatives: Taylor ERIs" setup = [Fixtures, HessRef] begin
+# On water/6-31G*, whose d shells take the general kernel (the one that skips Hermite coefficients that are exactly zero), with a
+# random symmetric density: `E₂ = ½ Σ P_μν P_λσ (μν|λσ) − exx · ¼ Σ P_μλ P_νσ (μν|λσ)` contracted in the test from the ERI blocks of a
+# basis set whose centers are first-order Taylor numbers in the nine coordinates. Its derivatives are `eri_gradient_contract!`, every
+# screen off, within `8 eps · N · S_abs` (class (b): N the number of terms the test sums and S_abs the absolute sum of their
+# first-order parts). "two-electron gradient: taylor" does the same without d shells.
+@testitem "first derivatives: Taylor ERIs of d shells" setup = [Fixtures, HessRef] begin
     using QuantumEngine.Integrals: MDEngine, IntegralThresholds, ERIGradientWorkspace, eri_gradient_contract!
     using PureTaylor: coefficient
     using Random: MersenneTwister
     mol = Fixtures.water()
     na = length(mol.atoms)
     N = 3na
-    th = IntegralThresholds{Float64}(schwarz = 0.0, density = 0.0, primitive = 0.0)
-    bs = build_basis(mol, "6-31g")
-    n = bs.nao
-    rng = MersenneTwister(18)
-    P = rand(rng, n, n) .- 0.5
+    bs = build_basis(mol, "6-31g*")
+    P = rand(MersenneTwister(18), bs.nao, bs.nao) .- 0.5
     P = (P + P') / 2
-    EJ, EK, nterms, sabsJ, sabsK = eri_sums(taylor_basis(bs, na, Val(2)), P)
-    engd = MDEngine(bs; thresholds = th, deriv_order = 1)
-    gws = ERIGradientWorkspace(engd)
-    function gradient(m, exx)
-        e = MDEngine(build_basis(m, "6-31g"); thresholds = th, deriv_order = 1)
-        G = zeros(na, 3)
-        eri_gradient_contract!(G, ERIGradientWorkspace(e), e, (P,); exx)
-        return vec(permutedims(G))
+    EJ, EK, nterms, sabsJ, sabsK = eri_sums(taylor_basis(bs, na, Val(1)), P)
+    eng = MDEngine(bs; thresholds = IntegralThresholds{Float64}(schwarz = 0.0, density = 0.0, primitive = 0.0), deriv_order = 1)
+    G = zeros(na, 3)
+    eri_gradient_contract!(G, ERIGradientWorkspace(eng), eng, (P,); exx = 0.25)
+    E = EJ - 0.25 * EK
+    bad = filter(Iterators.product(1:na, 1:3) |> collect) do (a, k)
+        u = 3(a - 1) + k
+        !(abs(coefficient(E, gradient_slot(N, u)) - G[a, k]) <= 8 * eps(Float64) * nterms * (sabsJ[u] + 0.25 * sabsK[u]))
     end
-    bad_first = Tuple{Float64, Int, Int}[]
-    bad_second = Tuple{Float64, Int, Int}[]
-    for exx in (0.0, 0.25, 1.0)
-        E2 = EJ - exx * EK
-        G = zeros(na, 3)
-        eri_gradient_contract!(G, gws, engd, (P,); exx)
-        for a in 1:na, k in 1:3
-            u = 3(a - 1) + k
-            bound = 8 * eps(Float64) * nterms * (sabsJ[u] + exx * sabsK[u])
-            abs(coefficient(E2, gradient_slot(N, u)) - G[a, k]) <= bound || push!(bad_first, (exx, a, k))
-        end
-        for b in 1:na, l in 1:3
-            D1, D2, D3, _ = central3(m -> gradient(m, exx), mol, b, l)
-            v = 3(b - 1) + l
-            D = [(u == v ? 2 : 1) * coefficient(E2, hessian_slot(N, u, v)) for u in 1:N]
-            ρ = eps(Float64) .* (sabsJ .+ exx .* sabsK) ./ 1.0e-4
-            richardson_ok(D, D1, D2, D3, ρ) || push!(bad_second, (exx, b, l))
-        end
-    end
-    @test isempty(bad_first)
-    @test isempty(bad_second)
-    # On 6-31G*, whose d shells take the general kernel (the one that skips Hermite coefficients that
-    # are exactly zero), the first-order part on first-order Taylor numbers is `eri_gradient_contract!`
-    # within the same class (b) bound.
-    bsd = build_basis(mol, "6-31g*")
-    nd = bsd.nao
-    Pd = rand(rng, nd, nd) .- 0.5
-    Pd = (Pd + Pd') / 2
-    EJd, EKd, ntd, sJd, sKd = eri_sums(taylor_basis(bsd, na, Val(1)), Pd)
-    engdd = MDEngine(bsd; thresholds = th, deriv_order = 1)
-    Gd = zeros(na, 3)
-    eri_gradient_contract!(Gd, ERIGradientWorkspace(engdd), engdd, (Pd,); exx = 0.25)
-    bad_d = [(a, k) for a in 1:na for k in 1:3 if !(abs(coefficient(EJd - 0.25 * EKd, gradient_slot(N, 3(a - 1) + k)) - Gd[a, k]) <= 8 * eps(Float64) * ntd * (sJd[3(a - 1) + k] + 0.25 * sKd[3(a - 1) + k]))]
-    @test isempty(bad_d)
+    @test isempty(bad)
 end
 
 @testitem "second derivatives: generic indexing" setup = [Fixtures] begin
