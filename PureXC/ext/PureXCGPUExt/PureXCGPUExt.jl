@@ -1,7 +1,7 @@
 module PureXCGPUExt
 
-using PureXC: PureXC, MPW91Exchange, TPSSCorrelation, MathGGA, MathLDA, MathLaplacian, MathPotential, XC, _evaluation_type, _input_in, _inputs, _inputs_ok, _laplacian_ok,
-    _math_potential_at, _nonnegative_ok, _outputs_in, _sigma_ab_bounded, _store!, _store_all!, _throw_input,
+using PureXC: PureXC, MPW91Exchange, TPSSCorrelation, MathGGA, MathLDA, MathLaplacian, MathPotential, XC, _evaluation_type, _input_in, _inputs,
+    _inputs_excess, _inputs_key, _inputs_key_limit, _inputs_ok, _laplacian_ok, _math_potential_at, _nonnegative_ok, _outputs_in, _sigma_ab_bounded, _store!, _store_all!, _throw_input,
     _xc_derivatives_unchecked, math_functional, pbe_c, pbe_x, tpss_x
 using StrictMode: @strict_function, @strict_policy
 
@@ -34,13 +34,21 @@ function _check_precision(has_float64::Bool, ::Type{R}, f, k::Val{K}) where {R, 
     return nothing
 end
 
+# Whether the comparisons of the CPU's loop, which form no root for most functionals, already show that a point is valid.
+# Where they do not, `_inputs_ok` decides: they fail at −0.0 and close below a limit.
+@inline function _inputs_sure(f, k::Val, p::Vararg{Any, N}) where {N}
+    a, b = _inputs_key(f, k, p...)
+    la, lb = _inputs_key_limit(f, k, p...)
+    return (_inputs_excess(f, k, p...) <= 0) & (a <= la) & (b <= lb)
+end
+
 # The work of one item: the outputs at point j, or a 1 in the status word where the input is not valid: a device cannot throw the
 # error of the CPU. The functional is not evaluated at such a point, and the outputs there keep what they held. Several items may
 # write the word at once; all write the same number. `f` tests the inputs, and `fe`, the functional in its evaluation type, is
 # evaluated; none throws at a valid input.
 @inline function _evaluate_item!(out::NamedTuple, status::AbstractVector{UInt32}, ::Val{R}, f, fe, k::Val, x::Tuple, j) where {R}
     p = _inputs(x..., j)
-    if _inputs_ok(f, k, p...)
+    if _inputs_sure(f, k, p...) || _inputs_ok(f, k, p...)
         _store_all!(out, _outputs_in(R, _xc_derivatives_unchecked(fe, k, p...)), j)
     else
         status[1] = one(UInt32)

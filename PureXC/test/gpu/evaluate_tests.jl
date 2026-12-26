@@ -57,6 +57,50 @@ end
     @test bytes < n ÷ 2
 end
 
+# An invalid value in any input at any place gives the CPU's error, and the outputs at that point keep what they held.
+@testitem "gpu: invalid points" tags = [:gpu] setup = [GPUBackend] begin
+    T, k, m = first(precisions), Val(1), 3
+    message(g) = try
+        g()
+        "no error"
+    catch err
+        sprint(showerror, err)
+    end
+    for (f, n) in ((pbe_x(T), 2), (scan_x(T), 3)), polarized in (false, true)
+        x = inputs(T, n, polarized; m)
+        host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+        for i in 1:n, place in eachindex(x[i]), v in T[-1, NaN, Inf]
+            y = map(copy, x)
+            y[i][place] = v
+            expected = message(() -> xc_evaluate!(xc_outputs(f, k, y...), f, k, y...))
+            out = map(blank, host)
+            @test expected != "no error"
+            @test message(() -> xc_evaluate!(device, out, f, k, map(upload, y)...)) == expected
+            @test iszero(Array(device.status)[1])
+            j = polarized ? cld(place, size(x[i], 1)) : place
+            others = setdiff(1:m, j)
+            @test all(((d, h),) -> all(isnan, Array(d)[:, j]) && Array(d)[:, others] == h[:, others], zip(out, host))
+        end
+    end
+end
+
+# Valid points that the comparisons without roots do not accept: a density of −0.0, and a reduced gradient close below its limit.
+@testitem "gpu: valid points near a limit" tags = [:gpu] setup = [GPUBackend] begin
+    ext = Base.get_extension(PureXC, :PureXCGPUExt)
+    for T in precisions
+        f, k = pbe_x(T), Val(1)
+        n = T(1.0e-3)
+        c, limit = PureXC._pbe_x_c3(T), PureXC._exchange_s2_max(f, T, k)
+        σ = T(0.99) * limit * (c * T(cbrt(big(n))^8))
+        x = (T[-0.0, n, n], T[0.1, σ, 0.1])
+        @test [ext._inputs_sure(f, k, x[1][j], x[2][j]) for j in 1:3] == [false, false, true]
+        @test all(j -> PureXC._inputs_ok(f, k, x[1][j], x[2][j]), 1:3)
+        host = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+        out = xc_evaluate!(device, map(blank, host), f, k, map(upload, x)...)
+        @test all(((d, h),) -> Array(d) == h, zip(out, host))
+    end
+end
+
 @testitem "gpu: potentials" tags = [:gpu] setup = [GPUBackend] begin
     for T in precisions, polarized in (false, true), (name, n) in ((:tih_xc, 1), (:lb_x, 2), (:lbm_x, 2), (:bj06_x, 4), (:rpp09_x, 4), (:tb09_x, 4), (:prhg07_prp10_2d_x, 4))
         x = inputs(T, n, polarized)

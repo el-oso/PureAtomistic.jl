@@ -413,9 +413,9 @@ end
     return (x <= min(aa, bb)) | (muladd(x, x, floatmin(S) / eps(S)) < aa * bb * (1 + 8 * eps(S)))
 end
 
-# In Float32 and Float16 the squares and the product are exact in Float64, where none of them
+# In Float16 the squares and the product are exact in Float64, where none of them
 # underflows or overflows: the test is (σαβ)² ≤ σαα·σββ·(1 + 8·eps(S)) there.
-@inline function _sigma_ab_sure(aa::S, ab::S, bb::S) where {S <: Union{Float32, Float16}}
+@inline function _sigma_ab_sure(aa::S, ab::S, bb::S) where {S <: Float16}
     x = Float64(ab)
     return x * x <= Float64(aa) * Float64(bb) * (1 + 8 * Float64(eps(S)))
 end
@@ -439,13 +439,14 @@ elsewhere.
 # positive float x, read as a fixed-point number (`_log2_fixed`), are ℓ(x) = e + m for
 # x = (1 + m)·2^e, and log2(x) − 0.0861 ≤ ℓ(x) ≤ log2(x) for a normal x (log2(x) ≤ ℓ(x) + 0.0861 also
 # for zero and the subnormal numbers). The value is at most zero where
-# 3ℓ(σ) − p·ℓ(n) ≤ 3(M + log2(c) − 0.0861 − 0.01), so that log2 of the exact reduced gradient is at
+# 3ℓ(σ) − p·ℓ(n) ≤ 3(M + ℓ(c) − 0.0861 − 0.01), so that log2 of the exact reduced gradient is at
 # most M − 0.01, a margin that covers the rounding of the evaluated form and of the fixed-point
 # numbers; and where n is normal (the domain of `fast_cbrt`) and n^(q/3) lies between 2^(emin + 8)
 # and 2^(emax − 8), so that no factor of the evaluated form overflows or loses precision to
 # underflow: 3(emin + 8)/8 ≤ ℓ(n) (for every q ≤ 8, one bound, so that the terms of a sum share
 # it), and ℓ(n) ≤ 3(emax − 8)/q − 0.0861, which is not tested where ℓ(nhi) meets it (the comparison
-# of constants is decided when the method is compiled). Other types give 1.
+# of constants is decided when the method is compiled). The bound takes ℓ(c) ≤ log2(c) and only integers: a device has no log2
+# that its compiler evaluates at a constant, and may have no Float64. Other types give 1.
 @inline function _ratio_excess(
         σ::R, n::R, ::Val{p}, ::Val{q}, c::R, M::Int, nhi::R; σfloor = nothing, nfloor = nothing
     ) where {R <: Union{Float32, Float64}, p, q}
@@ -453,7 +454,7 @@ elsewhere.
     I = typeof(ln)
     one_ = 2.0^_LOG2_FRACTION_BITS
     emin, emax = exponent(floatmin(R)), exponent(floatmax(R))
-    bound = floor(I, 3 * (M + log2(Float64(c)) - 0.0961) * one_)
+    bound = I(3) * (I(M) << _LOG2_FRACTION_BITS + _log2_fixed(c)) - ceil(I, 3 * 0.0961 * one_)
     lo, hi = ceil(I, 3 * (emin + 8) / 8 * one_), floor(I, (3 * (emax - 8) / q - 0.0861) * one_)
     upper = ifelse(_log2_fixed(nhi) <= hi, -one(I), ln - hi)
     return max(I(3) * _log2_at_least(σ, σfloor) - I(p) * ln - bound, lo - ln, upper)
