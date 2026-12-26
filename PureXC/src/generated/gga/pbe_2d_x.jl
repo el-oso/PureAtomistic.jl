@@ -13,18 +13,20 @@ _math_constants(::Val{:pbe_2d_x}, ::Type{BigFloat}) = (; _c1 = big"-1.5045055561
 @inline function _math_construct(::Val{:pbe_2d_x}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     _R = _P
     (; _c2) = _math_constants(Val(:pbe_2d_x), _R)
-    (; mu) = _q
-    _q1 = _c2 * mu
-    return MathGGA{:pbe_2d_x, _T, _P}((; _q..., _q1), (;), _math_thresholds(_T, _d))
+    (; kappa, mu) = _q
+    _q1 = 1 + kappa
+    _q2 = kappa^2
+    _q3 = _c2 * mu
+    return MathGGA{:pbe_2d_x, _T, _P}((; _q..., _q1, _q2, _q3), (;), _math_thresholds(_T, _d))
 end
 
 @inline function _math_channel(_f::MathGGA{:pbe_2d_x}, _s::MathChannel)
     _R = _math_type(_s.n)
     (; _c1) = _math_constants(Val(:pbe_2d_x), _R)
-    (; _q1, kappa) = _f.params
+    (; _q1, _q2, _q3, kappa) = _f.params
     _n_s = _s.n
     _sigma_s = _s.sigma
-    F = 1 + kappa * (1 - fast_div(kappa, kappa + _q1 * (_sigma_s * _math_rpow(_n_s, Val(-3), Val(1)))))
+    F = _q1 - fast_div(_q2, kappa + _q3 * (_sigma_s * _math_rpow(_n_s, Val(-3), Val(1))))
     return (; energy = _c1 * (_math_rpow(_n_s, Val(3), Val(2)) * F))
 end
 

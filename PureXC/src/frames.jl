@@ -827,7 +827,7 @@ _round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _mat
 # Short formulas run faster with eight chains than with four at orders 0 and 1, others with two at order 2 (Apple M-series, from 20 to
 # 10^5 points); most longer ones lose with either.
 _narrow_interleave(::Union{MathLDA{:lp96_c}, MathLDA{:lp96_k}, MathLDA{:rae_x}, MathLDA{:zlp_lda_xc}, MathGGA{:wi_c}, MathGGA{:wl_c}}, ::Union{Val{0}, Val{1}}) = Val(8)
-_narrow_interleave(::Union{MathLaplacian{:br89_explicit_x}, MathLaplacian{:lp90_xc}}, ::Val{0}) = Val(8)
+_narrow_interleave(::Union{MathLaplacian{:br89_explicit_x}, MathLaplacian{:lp90_xc}, MathLDA{:pk09_c}}, ::Val{0}) = Val(8)
 _interleave_count(bits::Integer, f::MathLDA{:rel_x}, k::Union{Val{0}, Val{1}}, ::Vector) = bits <= 128 ? Val(8) : _wide_interleave(f, k, Val(1))
 _narrow_interleave(::Union{MathLDA{:ehwlrg_1_1d_xc}, MathLDA{:lp96_k}, MathLDA{:zlp_lda_xc}, MathGGA{:w94_c}}, ::Val{2}) = Val(2)
 
