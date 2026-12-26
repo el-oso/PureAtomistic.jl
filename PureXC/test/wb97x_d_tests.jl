@@ -49,8 +49,9 @@
     g(c, γ, s2) = sum(c[i + 1] * (γ * s2 / (1 + γ * s2))^i for i in 0:4)
 
     # (E2) in BigFloat from the spec with the plain difference of (E10), at channels n_a, n_b and
-    # σ_aa, σ_bb above every threshold; ε_c of `lda_c_pw(BigFloat)`.
-    function spec_e(na, nb, saa, sbb)
+    # σ_aa, σ_bb at or above every threshold; ε_c of `lda_c_pw(BigFloat)`. With `cutb` channel b is cut (rule 3 of
+    # section 7): it has no term of its own, and its same-spin energy is not taken from the opposite-spin energy.
+    function spec_e(na, nb, saa, sbb; cutb = false)
         pw = lda_c_pw(BigFloat)
         cx, css, cos = big_tuple(CX), big_tuple(CSS), big_tuple(COS)
         ω = parse(BigFloat, "0.2")
@@ -66,14 +67,15 @@
         n = na + nb
         ζ = (na - nb) / n
         ec = n * PureXC._pw92_eps(pw, rs(n), ζ, 2 * na / n, 2 * nb / n, big(2.220446049250313e-16))
+        cutb && return ta + (ec - ea) * g(cos, big(6) / 1000, (s2a + s2b) / 2)
         return ta + tb + (ec - ea - eb) * g(cos, big(6) / 1000, (s2a + s2b) / 2)
     end
 
     # (e, vrho, vsigma, v2rho2, v2rhosigma, v2sigma2) of `spec_e` polarized, by nested ForwardDiff on
     # BigFloat over (n_α, n_β, σ_αα, σ_ββ), in the layout of `xc_derivatives`.
-    function spec_polarized(ρ, σ)
+    function spec_polarized(ρ, σ; cutb = false)
         x = [big(ρ[1]), big(ρ[2]), big(σ[1]), big(σ[3])]
-        e(v) = spec_e(v[1], v[2], v[3], v[4])
+        e(v) = spec_e(v[1], v[2], v[3], v[4]; cutb)
         gr = ForwardDiff.gradient(e, x)
         H = ForwardDiff.hessian(e, x)
         z = zero(gr[1])
@@ -306,7 +308,8 @@ end
 # polarized channel is raised to n_thr, the energy takes the caller's n), rule 3 (a channel at or below
 # n_thr contributes nothing of its own; restricted n ≤ 2 n_thr), rule 4 (σ is raised to the floor and
 # the restricted floor is a quarter of the polarized one), σ_αβ unused.
-@testitem "wb97x_d threshold rules" begin
+@testitem "wb97x_d threshold rules" setup = [WB97Reference] begin
+    using .WB97Reference: spec_polarized, worst
     f = wb97x_d()
     t = f.thresholds
     nthr = t.density
@@ -325,6 +328,12 @@ end
     # move the last bits, so the outputs are compared at a density whose sum with n_thr rounds to itself.
     @test 200.0 + nthr == 200.0
     @test xc_derivatives(f, Val(2), (200.0, 0.0), (1.0e-3, 0.0, 0.0)) == xc_derivatives(f, Val(2), (200.0, nthr), (1.0e-3, 0.0, 0.0))
+    # The cut channel has no term of its own: every output is that of the spec without it, (a) within 1e-6 relative. Its own
+    # term would be 1.1e-4 of vrho[2].
+    setprecision(BigFloat, 512) do
+        ρ, σ = (0.01, nthr), (1.0e-3, 0.0, fl)
+        @test worst(xc_derivatives(f, Val(2), ρ, σ), spec_polarized(ρ, σ; cutb = true)) <= 1.0e-6
+    end
     # At a density where the sum differs the scales move the outputs by about 1 eps; the bound is 2 eps. The energy
     # takes the caller's n.
     a = xc_derivatives(f, Val(2), (0.01, 0.0), (1.0e-3, 0.0, 0.0))
