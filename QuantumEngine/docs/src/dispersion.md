@@ -44,39 +44,3 @@ The 237 reference atoms of H to Rn with the `C6` of all their pairs, `√Q` and 
 `d3_parameters(word)` has the published parameters of `hf`, `pbe`, `pbe0`, `blyp`, `b3lyp`, `tpss`, `b2plyp`, `dsd_pbep86` and `mpw2plyp`, and throws for every other method. Except for `hf`,
 which is not in it, they equal Table S3 of the supporting information of Goerigk et al. (2017), doi:10.1039/c7cp04913g, which lists `s6 = 0.66` for `mpw2plyp`. Other parameters are passed as `D3BJ(s6, s8, a1, a2)`.
 
-## Speed
-
-Whole calls, a workspace of their own included, with the parameters of PBE, against the faster of the two builds of the oracle. The kernel runs on the calling thread; the oracle uses its threads.
-Linux gate host, clock locked at 2000 MHz, medians of 30 calls in 3 rounds (`bench/results/oracle_gate_scf_measure_2026-12-22_d3.json`).
-
-| Kernel | Case | Threads | QuantumEngine (µs) | Oracle (µs) | Speed-up |
-|---|---|---|---|---|---|
-| `d3_energy` | benzene | 1 | 5.1 | 23.0 | 4.48 |
-| `d3_energy` | benzene | 4 | 5.3 | 16.9 | 3.16 |
-| `d3_energy` | tetraglycine | 1 | 23.7 | 105.8 | 4.46 |
-| `d3_energy` | tetraglycine | 4 | 23.9 | 41.7 | 1.74 |
-| `d3_gradient` | benzene | 1 | 8.2 | 27.8 | 3.35 |
-| `d3_gradient` | benzene | 4 | 8.3 | 19.7 | 2.37 |
-| `d3_gradient` | tetraglycine | 1 | 42.6 | 125.7 | 2.95 |
-| `d3_gradient` | tetraglycine | 4 | 43.3 | 57.0 | 1.31 |
-
-The `C6` table is contracted with the weights of each atom once per element of the molecule, which leaves one product of two short vectors per pair.
-
-## The oracle's dispersion code
-
-What the oracle at commit 8871d5f1 does. Line numbers are of that commit. No value it computes is a reference.
-
-| Oracle code | What it does | The published method |
-|---|---|---|
-| `dispersion/d3.rs:25` | Counts neighbors with `1/(1 + exp(16 (r/R − 1)))` | `1/(1 + exp(−16 (R/r − 1)))` |
-| `dispersion/parameters.rs:34-55` | Covalent radii without the factor 4/3 (C 1.32 bohr), and 1.50 for every element not listed | The factor 4/3 is part of the radius (C 1.89 bohr); without it a bonded neighbor counts as a fraction of one |
-| `dispersion/parameters.rs:6-31` | 18 reference `C6` values, for pairs of H, C, N, O and F | Other values, for all pairs of elements and up to five coordination numbers per atom |
-| `dispersion/d3.rs:99-100` | `C6 = 10` for every other pair | |
-| `dispersion/parameters.rs:70-81` | Numbers from 1.0 to 2.5 in the place of `√Q` (C 1.6), and 2.0 for every element not listed | `√Q` from the element's `⟨r⁴⟩/⟨r²⟩` (C 3.10) |
-| `dispersion/parameters.rs:59-67` | B3LYP with `s8 = 1.7030` and `a2 = 4.4859`; SCAN with rounded values; an unknown functional gets `s8 = 0`, `a1 = 0.4`, `a2 = 3` without a message | B3LYP: `s8 = 1.9889`, `a2 = 4.4211` |
-| `runners/context.rs:51-61` | `dispersion true` prints the energy (`Disp Energy:`) and does not add it to the total; B3LYP's parameters for every method but PBE, PBE0 and SCAN | |
-| `optimization/optimizer.rs:139-149` | The optimizer adds the energy and its gradient with PBE's parameters, whatever the functional | |
-| `dft/vdw.rs:22-45` | `vdw_kernel d3bj`, `d3`, `d2` and `b97x-d` add the same energy to the SCF energy, with the word itself as the name of the functional, so with the parameters of an unknown one | |
-
-The oracle has no charges fitted to the electrostatic potential by the CHELPG or RESP method; its `population.rs` has the fit that `OracleDDAPC` ports
-([Self-consistent field](scf.md)).

@@ -22,7 +22,7 @@ factor but not the per-component norm, which the consumer applies.
 ## Component order
 
 [`cartesian_component`](@ref QuantumEngine.Basis.cartesian_component)`(l, i)` gives the exponents `(lx, ly, lz)` of the `i`-th function of
-a shell, in the oracle's order, which is the order of the Molden format for `l ≤ 4`. No rule
+a shell, in the reference program's order, which is the order of the Molden format for `l ≤ 4`. No rule
 generates it (l = 3 lists `xyy` before `xxy`), so it is a table:
 
 | l | shell | components, in order |
@@ -56,19 +56,19 @@ normalized name first, then variants with `*`, `**`, `+`, `++`, `(d)` and `(d,p)
 (`_star`, `_star_star`, `_dp`, `plus`, `plusplus`). A name containing `/` or `\` is rejected on
 every platform; put the file in a directory on the search path instead.
 
-Four aliases differ from the oracle's table:
+Four aliases differ from the reference program's table:
 
-| names | file stem here | the oracle's file |
+| names | file stem here | the reference program's file |
 |---|---|---|
 | `6-31G**`, `6-31g(d,p)` and their spellings | `6-31g_star_star` | `6-31g_dp`, whose O d exponent differs |
 | `6-311++G**`, `6-311++g(d,p)` and their spellings | `6-311plusplusg_star_star` | `6-311plusplusg_dp`, with one shell fewer for C, N, O, F and Ne |
 | `6-311++G(2d,2p)` and its spellings | `6-311plusplusg(2d,2p)` | `6-311++g_2d2p`, which holds only H, C and N, identical to their blocks here |
-| `def2-SVP-JKFIT` | `def2-universal-jkfit` | the oracle's own placeholder file (H, C, N and O only) |
+| `def2-SVP-JKFIT` | `def2-universal-jkfit` | the reference program's own placeholder file (H, C, N and O only) |
 
-The oracle's three files have no Basis Set Exchange header and are not shipped; the aliases name
-the Basis Set Exchange files of the same basis. `def2-SVP-JKFIT` is the oracle's default auxiliary
+The reference program's three files have no Basis Set Exchange header and are not shipped; the aliases name
+the Basis Set Exchange files of the same basis. `def2-SVP-JKFIT` is the reference program's default auxiliary
 basis; here it is read as the universal JK fit, and `build_basis` with a `logger` writes the note
-`basis <name>: the oracle's def2-SVP-JKFIT is a placeholder; using def2-universal-jkfit`.
+`basis <name>: the reference program's def2-SVP-JKFIT is a placeholder; using def2-universal-jkfit`.
 
 ## Search order and shadowing
 

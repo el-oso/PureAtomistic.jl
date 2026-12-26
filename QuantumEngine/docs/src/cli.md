@@ -166,7 +166,7 @@ An option is `--name value`, `--name=value` or `-x value`:
 | `--resolution`, `-r` | number | the spacing of the density grid in bohr, 0.15 without it; `aimext`, `aimint` and `aimqb` only |
 | `--output`, `-o` | file | the report, a file `*.ext` or `*.int`; `aimext` and `aimint` only |
 | `--sumviz` | | none: the `.sumviz` file is always written; `aimqb` only |
-| `--lenient` | | reads the input as the oracle does, with warnings |
+| `--lenient` | | reads the input as the reference program does, with warnings |
 | `--memory-limit` | MB | the memory of the stored arrays, 512 without it |
 | `--help`, `-h` | | prints the options of the command |
 | `--kgrid` | | refused: plane waves are not built |
@@ -175,7 +175,7 @@ An option is `--name value`, `--name=value` or `-x value`:
 | `--no-rcp`, `--no-ccp` | | of `aimext`, refused: without the ring or cage points the Poincaré–Hopf sum of the report can be wrong |
 | `--no-deloc` | | of `aimint`, refused: the report always holds the delocalization indices |
 
-The options of the oracle that are refused give the exit code 3, as its commands `gui` and `plot` do. The options without a command in the table belong to
+The options of the reference program that are refused give the exit code 3, as its commands `gui` and `plot` do. The options without a command in the table belong to
 `run` and `md`; the reports take `--lenient`, `--memory-limit` and `--help` of these.
 
 The standard output of a run begins with a line that is not in the log: the version, the file and the number of threads;
@@ -184,7 +184,7 @@ charges and the dipole moment after `sp`, `opt`, `ts` and `neb`, but not with an
 
 An option that changes a setting of the input file replaces the value in the file; a setting without an option keeps it. `--hubbard` replaces the U of the elements it
 names and leaves the others. The changed input passes the checks of an input file, so `--method rhf` on a triplet is an error.
-`--lenient` reads the file as the oracle does: what the strict reader refuses and the oracle accepts is a warning on standard error, and a checkpoint that does not
+`--lenient` reads the file as the reference program does: what the strict reader refuses and the reference program accepts is a warning on standard error, and a checkpoint that does not
 fit the input is one in the log of a single point, which then starts from the guess of the input.
 
 ## Run modes

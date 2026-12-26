@@ -35,7 +35,7 @@ Each sphere carries the points of a Lebedev rule (`order`, 110 by default). The 
 main-group elements that Bondi does not list take the radii of Mantina et al. (J. Phys. Chem. A 113, 5806 (2009)), and an element
 in neither table needs `radii`, one radius per atom.
 
-- `switching = :none`, the default and the oracle's cavity: a point inside another sphere is left out, and the charges are
+- `switching = :none`, the default and the reference program's cavity: a point inside another sphere is left out, and the charges are
   points, `A_ij = 1/r_ij`, `A_ii = 1.07 √(4π/a_i)`. The energy jumps when a geometry change covers or uncovers a point, by 1e-6
   to 1e-5 Ha in the scan of H2 of the item "pcm: smooth scan"; the gradient is the one at a fixed set of points. Points of two
   spheres can come so close that `A` is indefinite (water at 110 points is such a case); the equations still have a
@@ -166,7 +166,7 @@ this package in a solvent of low permittivity, where M finds its difference to I
 
 An MP2 or double-hybrid energy in a solvent follows the PTE scheme ("perturbation theory on the energy only"): the
 correlation energy of the solvated orbitals and orbital energies is added to the energy of the solvated run, and the
-surface charges do not respond to it. The oracle does the same (`runners/single_point.rs:75-109`, `scf/scf_cycle.rs:391`).
+surface charges do not respond to it. The reference program does the same.
 The run logs the scheme. The correlation energies of RPA, BW-s2, CCSD and CCSD(T) are taken in the same way.
 There is no gradient of a correlation energy in a solvent: an input that asks for one throws `NotImplemented`.
 
@@ -194,7 +194,7 @@ switching function falls below 1e-8; on H2, at the distance where two of the 96 
 Hessian at a fixed density changes by 3e-8 of its 5e-3 Ha/bohr² (item "solvation hessian: a point leaves").
 
 A solvent does not change the masses: `Vibrations.analyze` takes those of the most abundant isotopes by default, and an
-input run (`freq_from_input`) the standard atomic weights, as the oracle does (`average_masses = true`).
+input run (`freq_from_input`) the standard atomic weights, as the reference program does (`average_masses = true`).
 
 The memory limit of a run (`memory_limit_bytes`) is not the peak of its process. In a Hessian it bounds, each on its own,
 the integrals kept at the surface points, or the buffers of one pass over them, the block of perturbed matrices and the
@@ -205,44 +205,6 @@ integration grid, the compiled code and Julia's own memory.
 
 The atomic polar tensor and the infrared intensities are those of the dipole of the solute alone, in the density the
 solvent has polarized: the dipole of the surface charges is not in them.
-
-## Speed
-
-Linux timing host locked at 2000 MHz, `bench/oracle_gate.jl measure --kernels
-scf_pcm,pcm_setup,pcm_first,pcm_iter,g_pcm,sasa,cds_gradient`
-(`bench/results/oracle_gate_scf_measure_2026-12-22_solvation.json`, raw samples included): QuantumEngine's median
-over 3 rounds of 10 calls in one warm process against the cached oracle cell, the faster of its two builds.
-Speed-up is oracle / QuantumEngine; the oracle's `pcm_first` and `g_pcm` of benzene and its `hessian_total` are one sample each. Hard cavity, 110 points per sphere, HF/6-31G; `sasa` and `cds_gradient` run on
-one thread.
-
-| Kernel | Case | Oracle, 1 thread | QuantumEngine | Speed-up | Oracle, 4 threads | QuantumEngine | Speed-up |
-|---|---|---|---|---|---|---|---|
-| `scf_pcm`, a whole SCF | water | 1.129 s | 7.54 ms | 150 | 436 ms | 3.76 ms | 116 |
-| `pcm_setup`, cavity and factorization | water | 0.962 ms | 0.281 ms | 3.4 | 0.959 ms | 0.262 ms | 3.7 |
-| | benzene | 7.66 ms | 1.92 ms | 4.0 | 5.19 ms | 1.73 ms | 3.0 |
-| `pcm_first`, integrals and first charges | water | 91.1 ms | 3.12 ms | 29 | 91.0 ms | 1.18 ms | 77 |
-| | benzene | 5.40 s | 153 ms | 35 | 5.42 s | 41.3 ms | 131 |
-| `pcm_iter`, charges and matrix of one iteration | water | 61.9 µs | 30.5 µs | 2.0 | 59.7 µs | 29.6 µs | 2.0 |
-| | benzene | 4.12 ms | 0.421 ms | 9.8 | 4.16 ms | 0.203 ms | 21 |
-| `g_pcm`, gradient | water | 1.498 s | 7.76 ms | 193 | 376 ms | 3.04 ms | 124 |
-| | benzene | 128.5 s | 358 ms | 359 | 32.8 s | 106 ms | 311 |
-| `sasa`, exposed areas | water | 1.60 µs | 1.24 µs | 1.30 | | | |
-| | benzene | 12.1 µs | 6.92 µs | 1.75 | | | |
-| `cds_gradient`, area gradient | water | 31.0 µs | 23.7 µs | 1.31 | | | |
-| | benzene | 912 µs | 182 µs | 5.0 | | | |
-| `hessian_total`, SCF, gradient and Hessian | water, STO-3G | 31.95 s | 37.8 ms | 846 | 8.22 s | 27.4 ms | 300 |
-
-The `sasa` and `cds_gradient` cells are in `bench/results/oracle_gate_scf_measure_2026-12-23_smd_areas.json`, and the `hessian_total` cell
-is in `bench/results/oracle_gate_scf_measure_2026-12-23_solvated_hessian.json`. The oracle's `hessian_total` starts from a
-converged SCF and is that of central differences of solvated gradients; QuantumEngine's holds its own SCF.
-
-The two `cds_gradient` arms do not compute the same number: the oracle differentiates the hard areas numerically and
-gets 0 ("Known oracle defects" in [Parity with the oracle](parity.md)), QuantumEngine differentiates the smooth areas
-analytically.
-
-`pcm_first`, `pcm_iter` and `g_pcm` of the code that computes the integrals of several densities in
-one pass are in `bench/results/oracle_gate_scf_measure_2026-12-22_solvation_stacks.json`: `g_pcm` of benzene takes 356 and 103 ms
-at 1 and 4 threads.
 
 ## Memory
 
@@ -259,53 +221,5 @@ The factorization grows with the square of the points, the integrals with the po
 kept when they fit the memory limit of the run and are computed in blocks when they do not. The surface term of SMD holds 0.4 MB for benzene and 3.1 MB for C32H66.
 
 The peak resident memory of the whole process on `scf_pcm` of water, in the timing files, is 1.43 and 1.87 GB at 1 and 4 threads, against 15 MB for the
-oracle at both. The arrays of the table are a small part of it.
+reference program at both. The arrays of the table are a small part of it.
 
-## The oracle's solvation code
-
-What the oracle at commit 8871d5f1 does, and how QuantumEngine treats each part: "same", "differs", or
-"defect" (a row under "Known oracle defects" in [Parity with the oracle](parity.md)). Line numbers are of
-that commit.
-
-| Oracle code | What it does | QuantumEngine |
-|---|---|---|
-| `solvation/mod.rs:33-42` | Defaults: ε 78.39, van der Waals spheres times 1.2, 110 points per sphere | Same |
-| `solvation/grid.rs:22-30` | Lebedev orders 6, 14, 26, 50, 110, 302; any other number means 110 | Differs: every order of `DFT.lebedev_orders`, and an error for another number |
-| `solvation/grid.rs:33-39` | Radii: Bondi times the scale, `(Bondi + 1.4 Å)` times the scale (`sas`), or the SMD radii (`smd`) | Same |
-| `solvation/grid.rs:88-114` | Radii of H to Ca; 1.50 Å for every heavier element, Zn and Cu included | Differs: Bondi's 1.39 and 1.40 Å for Zn and Cu, and an error for an element without a radius |
-| `solvation/grid.rs:55-70` | A point is dropped when it lies inside another sphere by more than 1e-8 bohr² in the squared distance | Same for the hard cavity; a smooth cavity is an option |
-| `solvation/grid.rs:75` | Area `w r²` | Same |
-| `solvation/pcm.rs:347-376` | `A_ii = 1.07 √(4π/a_i)`, `A_ij = 1/r_ij`; `B = −(1 − 1/ε) A⁻¹` by inversion, with a panic for a singular `A` | Same matrix, factorized instead of inverted; a singular `A` is an error |
-| `solvation/pcm.rs:62-95` | The integrals of every point as a full matrix per point, one thread, no use of the symmetry | Differs: packed matrices, or blocks when they do not fit the memory limit |
-| `solvation/pcm.rs:43-60`, `:97-122` | Charges `q = B V` of the potential of nuclei and electrons at the points; energy ½ q·V | Same |
-| `solvation/pcm.rs:183-193` | Fock contribution `Σ_i q_i ⟨μ|−1/|r − s_i||ν⟩` | Same |
-| `solvation/pcm.rs:202-341` | Gradient at fixed charges, points moving with their atoms; no term for points that appear or vanish | Same for the hard cavity |
-| `scf/scf_cycle.rs:459-482`, `scf/uhf.rs:183-210` | One update of the charges per iteration from the total density; the same matrix is added to both spins | Same |
-| `vibrations/hessian.rs:63-94` | Frequencies in solvent: central differences of solvated gradients | Differs: analytic second derivatives of the same energy |
-| `solvation/smd.rs:84-278` | 19 solvents. The surface tension is stored as `x · 14.3932` with x in mN/m, as cal mol⁻¹ Å⁻² | Defect: 1 mN/m is 1.43932 cal mol⁻¹ Å⁻² (10⁻²³ J Å⁻² · 6.02214·10²³ mol⁻¹ / 4.184 J cal⁻¹), so every stored value is ten times too large (water 1036.17 against 103.62) |
-| `solvation/smd.rs:358-388` | SMD radii per element, without the dependence of O on the solvent's acidity | Differs: the radii of M Table 3 and eq 16, those of the oracle in water |
-| `solvation/smd.rs:403-463` | Surface areas on the SMD Coulomb radii plus 0.4 Å, with the hard cut | Differs: Bondi's radii plus 0.4 Å (M p. 6382), smooth areas; `surface_areas` gives the oracle's numbers on its radii |
-| `solvation/smd.rs:473-548` | Surface tension per element from a linear table without a source and without the pair terms of the published model; the stored solvent tension divided by 100 | Defect; QuantumEngine has the published parameters |
-| `solvation/smd.rs:600-628` | Gradient of the surface term by central differences (1e-4 bohr) of hard-cut areas | Defect: the areas are constant between jumps, so the differences see only points that cross a surface; QuantumEngine differentiates smooth areas and the surface tensions |
-| `scf/scf_cycle.rs:622-627`, `scf/uhf.rs:328-333` | The SMD surface term is added to the total energy after the SCF; the `SCF converged` line does not hold it | The captured converged energy is compared, the total is a defect |
-| `runners/context.rs:29-50` | Report: `Solv Energy:` for C-PCM, the SMD table for SMD | Same layout, with ψ and `σ_M` added |
-
-## Captured solvation runs
-
-Water at `bench/oracle_cases/water.xyz` in 6-31G, ε = 78.39, 110 points per sphere unless stated (`[case.<name>]` in
-`test/oracle/references.toml`). `Solvation` is ½ q·V.
-
-| Case | Total energy (Ha) | Solvation (Ha) |
-|---|---|---|
-| `water_rhf_631g_pcm_1e10` | −75.997445075059 | −0.014617390969 |
-| `water_rhf_631g_pcm302_1e10` (302 points, radii times 1.1) | −76.001236134978 | −0.019059908309 |
-| `oh_uhf_631g_pcm_1e10` | −75.371619965816 | −0.009317036919 |
-| `water_pbe_631g_pcm_1e10` | −76.309816563178 | −0.012869111769 |
-| `water_rhf_631g_smd_1e10` (without its surface term, 9.577e-5) | −76.006347346936 | −0.02523889 |
-
-`water_rhf_sto3g_pcm_freq` gives 2167.1555, 4136.7131 and 4374.5265 cm⁻¹, against 2175.9902, 4141.0987 and 4391.0278 in the gas
-phase. In the same hard cavity and with the oracle's average atomic masses QuantumEngine gives
-2167.1570, 4136.7125 and 4374.5299 cm⁻¹, 0.002, −0.001 and 0.003 cm⁻¹ from the oracle (item "solvation freq: input"). In the gas phase, at the same geometry and with the same masses, it gives 6.1, 1.5 and 0.4 cm⁻¹ less than
-the capture, and central differences of its own gradient (0.001 bohr) agree with its analytic Hessian to 4e-7
-Ha/bohr². `[gradient.water_rhf_631g_pcm]` and `[gradient.oh_uhf_631g_pcm]` hold the solvent's part as `solvation_gradient`
-(`solvation` names the model).

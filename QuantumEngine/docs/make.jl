@@ -56,6 +56,7 @@ makedocs(;
         "Development" => [
             "Dependencies" => "dependencies.md",
             "Parity with the reference program" => "parity.md",
+            "Notes on the reference program" => "reference-notes.md",
         ],
     ],
 )

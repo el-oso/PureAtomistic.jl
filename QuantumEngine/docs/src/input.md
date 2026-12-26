@@ -7,7 +7,7 @@ for `parse_dict`, below); any other extension is the `.inp` format. An xyz file 
 several, with an `:xyz_frames` warning) and at least one atom (lenient reading keeps a frame of
 none, with an `:xyz_no_atoms` warning). A path that names a directory is an `InputError` (`io: the path is
 a directory`) whatever its extension. A path that ends in a separator (`d.xyz/`) has no extension, so
-it is dispatched as `.inp`, which rejects it as a directory when it is one; the oracle dispatches it as
+it is dispatched as `.inp`, which rejects it as a directory when it is one; the reference program dispatches it as
 xyz.
 
 ```@docs
@@ -28,10 +28,10 @@ p = parse_inp(read("h2.inp", String); source = "h2.inp")
 mol = molecule(p.input)
 ```
 
-Reading is strict by default: every input that the Rust `quantum_engine` (the oracle) accepts
+Reading is strict by default: every input that the Rust `quantum_engine` (the reference program) accepts
 silently but that is not valid is an `InputError` naming the file and the line, printed as
 `input: h2.inp:9: keyword `charge` given twice (lines 2 and 9)`. With `lenient = true` such an
-input is read as the oracle reads it and recorded as an `InputWarning`. An input that the oracle
+input is read as the reference program reads it and recorded as an `InputWarning`. An input that the reference program
 itself rejects is an error in both modes.
 
 ## Lines
@@ -57,7 +57,7 @@ line that starts with `- `, is rejected as YAML: YAML is loaded by the caller an
   `` `kpath` needs a value ``. A block opener that takes no value (`hubbard`, `cell`, `pbc`,
   `oniom`) and gets one is `` `hubbard` takes no value on its line ``.
 - **Booleans** are exactly `true` or `false`.
-- **Integers** are decimal, with an optional sign. The counts that the oracle stores unsigned
+- **Integers** are decimal, with an optional sign. The counts that the reference program stores unsigned
   (`multiplicity`, `max_iterations`, `ts_target_mode`, `neb_images`, `verbosity`, `pcm_grid`,
   `kpoints`, `dos_k_grid`, `irc_max_points`, `tddft_states`, `dmft_n_freq`, `dmft_n_bath` and the
   ONIOM model multiplicity) take no `-` sign: `-1` is `expected a non-negative integer`, and in
@@ -134,26 +134,26 @@ Every function that runs an input refuses, before it computes, the settings that
 - `checkpoint` without `load_checkpoint` outside a single point and `qtaim`: no file is written. The [command line](cli.md#Run-modes) writes it with the exports of
   an optimization, a transition-state search, frequencies and excited states.
 
-## Deviations from the oracle
+## Deviations from the reference program
 
-Besides rejecting what the oracle accepts silently, the parser reads these inputs differently in
-both modes, because the oracle misreads them:
+Besides rejecting what the reference program accepts silently, the parser reads these inputs differently in
+both modes, because the reference program misreads them:
 
-| input | QuantumEngine | oracle |
+| input | QuantumEngine | reference program |
 |---|---|---|
-| the text `cell` or `pbc` anywhere, as in `title supercell pbc test` | nothing; only a `cell` or `pbc` block sets the lattice or the periodicity | scans the whole file for the first `cell` and the first `pbc` and reads the lines after them (`parser.rs:622-657`): here the first three atom lines as lattice vectors and the first atom line as three `false` flags |
+| the text `cell` or `pbc` anywhere, as in `title supercell pbc test` | nothing; only a `cell` or `pbc` block sets the lattice or the periodicity | scans the whole file for the first `cell` and the first `pbc` and reads the lines after them: here the first three atom lines as lattice vectors and the first atom line as three `false` flags |
 | a `fragments` block of several lines | every line is added | each line replaces the fragments of the line before |
 | a block without a unit after `geometry bohr` | Å, the default | the unit of the last geometry block |
 | a `charges` block | takes an optional unit, Å by default | takes no unit and uses the unit of the last geometry block |
 | `title "a title"` | `a title`: one pair of surrounding double quotes is removed | the quotes are kept |
 | a geometry block without `end` | an error | closed by the next block opener or the end of the file |
-| the `pbc` values `1`, `0`, `T`, `F` | an error | `true`, `1` and `T` are true, every other token false (`parser.rs:649-653`) |
+| the `pbc` values `1`, `0`, `T`, `F` | an error | `true`, `1` and `T` are true, every other token false |
 
 ## Lenient reading
 
-With `lenient = true`, each input of the tables below is read as the oracle reads it and recorded
+With `lenient = true`, each input of the tables below is read as the reference program reads it and recorded
 as an `InputWarning` whose `case` names it; in strict mode each is an `InputError`. The tables are
-the complete record of what lenient reading accepts. An input the oracle itself rejects (marked
+the complete record of what lenient reading accepts. An input the reference program itself rejects (marked
 "error") is an error in both modes.
 
 ### A bad or missing value
@@ -228,17 +228,17 @@ parses as a non-finite number (`nan`, `inf`, `1e500`) is `:nonfinite` and keeps 
 | `:order_dependent` | solvation lines whose result depends on their order: `pcm_radii 1.1` or `epsilon 4.0` before `solvation pcm`, `solvent dcm` before `solvation smd`, `solvent dcm` with `solvation pcm` | the lines read in file order: `solvation` resets the options, `solvent` makes the model SMD, `epsilon` without a model makes it PCM, `pcm_radii` applies under PCM only; it is given beside another warning on those lines (`epsilon 4.0 x` before `solvation pcm` gives `:extra_values` and `:order_dependent`) |
 | `:option_without_model` | `pcm_radii 1.1` without a model | ignored |
 | `:casscf_shape` | `method casscf(4)` | CASSCF(2, 2); a word of two parts reads them as the counts (`casscf4,6`), which must be unsigned integers |
-| `:ghost_unchecked` | `Foo@ 0 0 0`, `Bq 0 0 0` | a ghost of Z = 0, the symbol as written, mass 0; `basis_element` of it throws. Only the oracle's ghost forms (a prefix `Bq` or `bq`, or a suffix `@`, case-sensitive) are read so: `BQx` is an unknown element in both modes |
+| `:ghost_unchecked` | `Foo@ 0 0 0`, `Bq 0 0 0` | a ghost of Z = 0, the symbol as written, mass 0; `basis_element` of it throws. Only the reference program's ghost forms (a prefix `Bq` or `bq`, or a suffix `@`, case-sensitive) are read so: `BQx` is an unknown element in both modes |
 | `:rhf_open_shell` | `method rhf`, `multiplicity 3` | `AutoReference` |
 | `:f12_option_alone` | `f12_gamma 0.9` without `f12 true` | the value is kept; F12 stays off |
 | `:yaml_in_inp` | YAML text in a `.inp` file | no line is read, so the input has no atoms: an error in both modes |
 | `:bool_fallback` | the `pbc` line `1 T F` | `true`, `1` and `T` are true, any other token false |
 
-The oracle keeps a separate flag for each block, and lenient reading keeps one open block, so it
+The reference program keeps a separate flag for each block, and lenient reading keeps one open block, so it
 does not reproduce these readings of an unclosed block: an unclosed `hubbard` block stays open in
-the oracle under a later `geometry`, `product_geometry`, `charges`, `cell` or `fragments` line,
+the reference program under a later `geometry`, `product_geometry`, `charges`, `cell` or `fragments` line,
 whose atom lines it then reads as U lines; `oniom` and `charges` do not end an open block in the
-oracle; and `pbc` is not a keyword of the oracle, which finds the `pbc` line by its text scan.
+reference program; and `pbc` is not a keyword of the reference program, which finds the `pbc` line by its text scan.
 
 ### The molecule files
 
@@ -256,8 +256,8 @@ oracle; and `pbc` is not a keyword of the oracle, which finds the `pbc` line by 
 | `:nonfinite` | a coordinate `nan`, `inf` or `1e400` | the parsed value |
 | `:cif_columns` | an `_atom_site` loop without `_atom_site_type_symbol` or one of `_atom_site_Cartn_x`, `_y`, `_z` | the loop's rows skipped |
 
-Lenient reading does not reproduce the oracle for an xyz frame with more atom lines than its
-count: the oracle reads one frame and ignores the lines after it, while `read_xyz` reads the next
+Lenient reading does not reproduce the reference program for an xyz frame with more atom lines than its
+count: the reference program reads one frame and ignores the lines after it, while `read_xyz` reads the next
 line as the count of the next frame, an error in both modes when it is not one.
 
 ## Keywords
@@ -270,7 +270,7 @@ The values are those of the field of `InputFile` named in the last column. Notat
 |---|---|---|
 | `title` | `1+ words`, joined by single spaces | `title` |
 | `run`, `run_mode`; `optimize` | `word`; none | `run_mode` |
-| `charge`; `multiplicity` | `Int` in the `Int32` range (the oracle's `i32`; outside it an error in strict mode and `x % Int32` with an `:int32_truncated` warning in lenient mode); `Int` | `charge`; `multiplicity` |
+| `charge`; `multiplicity` | `Int` in the `Int32` range (the reference program's `i32`; outside it an error in strict mode and `x % Int32` with an `:int32_truncated` warning in lenient mode); `Int` | `charge`; `multiplicity` |
 | `basis` | `word`, lowercased | `basis` |
 | `method` | `word`; `libxc_gga x c`, `libxc_mgga x c`: `word Int Int`; `libxc_hgga id exx`, `libxc_hmgga id exx`: `word Int Float`; `casscf(e,o)` | `method` |
 | `scf_convergence`; `max_iterations` | `Float`; `Int` | `scf_convergence`; `max_iterations` |
@@ -296,7 +296,7 @@ The values are those of the field of `InputFile` named in the last column. Notat
 | `output`; `verbosity` | `word`; `Int` | `output`; `verbosity` |
 | `export_molden`, `export_cube`, `export_wfx` | `Bool` | `export_molden`, `export_cube`, `export_wfx` |
 | `population`, `pop_analysis` | `1+` of `mulliken`, `lowdin` | `population` |
-| `bader_method` | `near_grid` (the default) or `grid`, the partition of the density into atoms of `Analysis.analysis_from_input`; no oracle counterpart | `bader_method` (`:near_grid` or `:grid_bader`) |
+| `bader_method` | `near_grid` (the default) or `grid`, the partition of the density into atoms of `Analysis.analysis_from_input`; no reference program counterpart | `bader_method` (`:near_grid` or `:grid_bader`) |
 | `pw_cutoff`, `cutoff` | `Float` | `pw_cutoff` |
 | `kpoints`, `k_points`, `kgrid`; `dos_k_grid`, `dos_kgrid`; `dos_sigma` | `Int Int Int`; `Int Int Int`; `Float` (eV) | `kpoints`; `dos_k_grid`; `dos_sigma` |
 | `kpath`, `k_path` | `1+ words` | `kpath` |
@@ -311,10 +311,10 @@ The values are those of the field of `InputFile` named in the last column. Notat
 | `compute_soc`, `soc`; `tddft_triplets`, `triplets` | `Bool` | `compute_soc`; `tddft_triplets` |
 | `dmft`, `use_dmft`; `dmft_temp`; `dmft_n_freq`, `dmft_matsubara`; `dmft_n_bath`, `dmft_bath` | `Bool`; `Float`; `Int`; `Int` | `use_dmft`; `dmft_temperature`; `dmft_n_freq`; `dmft_n_bath` |
 | `geometry`, `product_geometry`, `charges` | `[unit]`, then the block | `atoms`, `product_atoms`, `point_charges` |
-| `hubbard_projection` | `spherical` (the default) or `cartesian` (the oracle's form): the orbitals a Hubbard U acts on, an addition to the oracle's keywords | `hubbard_projection` |
+| `hubbard_projection` | `spherical` (the default) or `cartesian` (the reference program's form): the orbitals a Hubbard U acts on, an addition to the reference program's keywords | `hubbard_projection` |
 | `hubbard`; `cell`; `pbc`; `oniom` | none, then the block | `hubbard`; `lattice`; `pbc`; `oniom` |
 | `fragments` | fragments on the line, or none and a block | `fragments` |
-| `fragment_charges`; `fragment_multiplicities` | one `Int` per fragment; one `Int ≥ 0` per fragment; additions to the oracle's keywords | `fragment_charges`; `fragment_multiplicities` |
+| `fragment_charges`; `fragment_multiplicities` | one `Int` per fragment; one `Int ≥ 0` per fragment; additions to the reference program's keywords | `fragment_charges`; `fragment_multiplicities` |
 
 `accepted_keywords()` lists every keyword and alias.
 
@@ -331,7 +331,7 @@ QuantumEngine.Input._finalize_input
 the package's own JSON reader into a tree of `Node`s, and `parse_structured(root; source, lenient)` reads the tree into
 a `ParsedInput`. Any reader that builds a `Node` tree reaches the same schema. A JSON integer is
 an integer and a number with a fraction or an exponent is a number; a number beyond the `Float64`
-range is ±Inf. A key given twice in one object is an error in both modes, as the oracle's reader
+range is ±Inf. A key given twice in one object is an error in both modes, as the reference program's reader
 rejects it, and so is an integer outside the `Int64` range; both name the key path
 (`input: a.json: scf: duplicate key "a"`). Text that is not JSON is, in both modes,
 `not valid JSON (invalid JSON at byte position <n>: <reason>)`, with `<n>` the 1-based byte index of
@@ -369,7 +369,7 @@ listed is converted.
 | `irc_step_size`, `irc_step`; `irc_max_points`, `irc_points`; `irc_direction` | number; integer ≥ 0; a direction word | `irc_step_size`; `irc_max_points`; `irc_direction` |
 | `bomd` | a map of `time_step`, `thermostat_tau` or `relaxation_time`, `temperature` (numbers), `max_steps`, `thermostat_chain_length`, `md_seed` (integers ≥ 0), `thermostat` (a thermostat word of `.inp`), `remove_drift` (Boolean) and `trajectory_file` (string); an unknown thermostat is an error in both modes | `md`; `temperature` |
 | `constraints` | a list of `{freeze_atom: i}`, `{freeze_bond: [i, j], target}`, `{freeze_angle: [i, j, k], target}`, 0-based; a bond target in bohr, an angle target in degrees | `constraints` (1-based, radians) |
-| `fragments`; `fragment_charges`, `fragment_multiplicities` | a list of lists of atom indices, 0-based; a list of integers, one per fragment. Additions: the oracle reads no fragments from structured input, and a value of another kind is an error in lenient mode too | `fragments` (1-based); `fragment_charges`, `fragment_multiplicities` |
+| `fragments`; `fragment_charges`, `fragment_multiplicities` | a list of lists of atom indices, 0-based; a list of integers, one per fragment. Additions: the reference program reads no fragments from structured input, and a value of another kind is an error in lenient mode too | `fragments` (1-based); `fragment_charges`, `fragment_multiplicities` |
 | `f12` | Boolean, or a map of `gamma` or `f12_gamma` (number) and `model` or `approximation` (string), which turns F12 on | `use_f12`, `f12_gamma`, `f12_model` |
 | `f12_gamma`, `gamma`; `f12_model` | number, which needs F12; string | `f12_gamma`; `f12_model` |
 | `scf.max_iter` (fallback `max_iterations`); `scf.conv_energy` (fallback `scf_convergence`) | integer ≥ 0; number | `max_iterations`; `scf_convergence` |
@@ -395,20 +395,20 @@ listed is converted.
 | `tddft`: `num_states`, `method`, `soc`, `triplets` | integer ≥ 0; a TDDFT method word; Boolean; Boolean | `tddft_states`, `tddft_method`, `compute_soc`, `tddft_triplets` |
 | `exports`: `molden`, `cube`, `wfx` | Boolean | `export_molden`, `export_cube`, `export_wfx` |
 
-These are errors in both modes, as in the oracle: an empty document; a top-level value that is not
+These are errors in both modes, as in the reference program: an empty document; a top-level value that is not
 a map; a geometry entry without a string `symbol`, one with a `position` of fewer than 3 values and
 one with an unknown element; and an unknown ONIOM method or a malformed CASSCF active space in
-one. A negative integer where the oracle stores an unsigned count (`multiplicity`, the counts and
-the atom indices) is also an error in both modes: the oracle wraps it to a count near 2^64, which
+one. A negative integer where the reference program stores an unsigned count (`multiplicity`, the counts and
+the atom indices) is also an error in both modes: the reference program wraps it to a count near 2^64, which
 no field holds.
 
 ### Lenient reading of structured input
 
-| case | input | strict | lenient (oracle) |
+| case | input | strict | lenient (reference program) |
 |---|---|---|---|
 | `:yaml_unknown_key` | `"scf": {"foo": 1}` | `scf.foo: unknown key; accepted keys: …` | ignored |
 | `:yaml_wrong_type` | `"scf": {"max_iter": "many"}` | `scf.max_iter: expected an integer, got a string` | ignored, the default kept |
-| `:int32_truncated` | `"charge": 3000000000` | an error: expected an integer in the `Int32` range | `x % Int32`, as the oracle's `as i32` reads it; `oniom.model_charge` likewise; an `.inp` `charge` stays an error in both modes |
+| `:int32_truncated` | `"charge": 3000000000` | an error: expected an integer in the `Int32` range | `x % Int32`, as the reference program's `as i32` reads it; `oniom.model_charge` likewise; an `.inp` `charge` stays an error in both modes |
 | `:yaml_int_for_float` | `"scf": {"conv_energy": 1}` | accepted, converted to 1.0 | ignored, the default kept |
 | `:yaml_unknown_method` | `"method": "dft"`; `"method": "casscf"` | ``unknown value `dft` for `method` `` | ignored (HF); CASSCF(2, 2) for a `casscf` word, ignored when its counts are malformed |
 | `:yaml_unknown_mode` | `"mode": "zzz"` | ``unknown value `zzz` for `mode` `` | ignored |
@@ -421,7 +421,7 @@ no field holds.
 | `:yaml_missing_coordinate` | `{"symbol": "H", "x": 0, "y": 0}` | ``geometry[2]: missing key `z` `` | 0.0 |
 | `:yaml_unknown_unit` | `"unit": "nm"` | ``unit: unknown value `nm`; accepted: angstrom, ang, bohr, au`` | Å |
 | `:yaml_lattice_row` | a lattice row that is not 3 values | `lattice[2]: expected 3 numbers` | a row of zeros |
-| `:yaml_both_keys` | a key and its fallback (`scf.max_iter` and `max_iterations`), `geometry` and `atoms`, `gpu` and `compute_mode`, `position` and `x`, two of `model`, `pcm`, `smd` | `` `scf.max_iter` and `max_iterations` are both given; give one `` | as the oracle reads them: the key, or the fallback when the key is absent (for a scalar key, also when the key has another type); `compute_mode` after `gpu`; `position` before `x`, `y`, `z`; `model`, then `pcm`, then `smd` |
+| `:yaml_both_keys` | a key and its fallback (`scf.max_iter` and `max_iterations`), `geometry` and `atoms`, `gpu` and `compute_mode`, `position` and `x`, two of `model`, `pcm`, `smd` | `` `scf.max_iter` and `max_iterations` are both given; give one `` | as the reference program reads them: the key, or the fallback when the key is absent (for a scalar key, also when the key has another type); `compute_mode` after `gpu`; `position` before `x`, `y`, `z`; `model`, then `pcm`, then `smd` |
 | `:yaml_list_length` | `field` of other than 3 values; `lattice`, `pbc` or `kpoints` of other than 3; a `position` of more than 3 | `scf.field: expected 3 numbers, got 2` | `field`: the first 3, ignored when shorter; `position`: the first 3; the others ignored |
 | `:yaml_unknown_value` | an unknown word of `vdw_kernel`, `compute_mode`, `diis_method`, `hubbard_projection`, `population`, `irc_direction`, `tddft.method`, `solvation.model`, `solvation.switching` | ``unknown value `d9` for `vdw_kernel` `` | `nothing`; unchanged; CDIIS; the default list; Both; TDA; no solvation; no switching |
 | `:nonfinite` | `"damping": 1e400` | `scf.damping: expected a finite number, got Inf` | the value |
@@ -430,11 +430,11 @@ An entry of `pbc` that is not a Boolean is `:yaml_wrong_type` and reads as true,
 `kpath` or `population` that is not a string is dropped (a `population` list with a bad entry
 keeps the default analyses), and a `hubbard`, `u_map` or `j_map` value that is not a number is
 dropped. An option of the other solvation model (`epsilon` under SMD, `solvent` under PCM) and a
-`target` on `freeze_atom` are `:yaml_unknown_key`, ignored as the oracle ignores them.
+`target` on `freeze_atom` are `:yaml_unknown_key`, ignored as the reference program ignores them.
 
-The units `au` and `ang` mean bohr and Å in both modes; the oracle reads only `bohr` as bohr and
+The units `au` and `ang` mean bohr and Å in both modes; the reference program reads only `bohr` as bohr and
 every other unit as Å. A method word in an ONIOM map is read without regard to case, which the
-oracle does only for the top-level `method`.
+reference program does only for the top-level `method`.
 
 ### Dictionaries and YAML files
 
@@ -467,11 +467,11 @@ p = parse_dict(YAML.load_file("h2.yaml"); source = "h2.yaml")
 ```
 
 The reader decides the type of each scalar. Where YAML.jl differs from yaml-rust2 0.9.0, which the
-oracle uses for `.yaml`, `.yml` and `.json` files, the schema's type checks decide: a value of the
+reference program uses for `.yaml`, `.yml` and `.json` files, the schema's type checks decide: a value of the
 wrong type for its key is an error in strict mode and the lenient case of the table above in
 lenient mode. The JSON reader rejects each of these forms as invalid JSON: `not valid JSON (invalid JSON at byte position <n>: <reason>)`.
 
-| YAML scalar | YAML.jl reads | yaml-rust2 (the oracle) reads | QuantumEngine, e.g. |
+| YAML scalar | YAML.jl reads | yaml-rust2 (the reference program) reads | QuantumEngine, e.g. |
 |---|---|---|---|
 | `017` (leading zero) | 15, an octal integer | 17 | `max_iterations: 017` is 15 |
 | `08`, `09` | a string | 8, 9 | `max_iterations: 08` is `:yaml_wrong_type` |

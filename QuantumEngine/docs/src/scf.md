@@ -114,7 +114,7 @@ signs.
 
 The eigenvalue threshold of the overlap matrix is
 [`overlap_tol`](@ref QuantumEngine.SCF.overlap_tol)`(T, n, λ_max) = max(1e-10, n eps(T) λ_max)`,
-the larger of the oracle's threshold and the backward error of a symmetric eigensolve in `T`.
+the larger of the reference program's threshold and the backward error of a symmetric eigensolve in `T`.
 
 ## References and results
 
@@ -135,7 +135,7 @@ unrestricted result is computed, never stored; [`total_density`](@ref QuantumEng
 are an [`EnergyComponents`](@ref QuantumEngine.SCF.EnergyComponents), summed in field order by
 [`total`](@ref QuantumEngine.SCF.total); its `nuclear` term is
 [`nuclear_repulsion`](@ref QuantumEngine.System.nuclear_repulsion), which holds the interactions of
-the point charges with the nuclei and with each other, as the oracle's `V_nn` does. `history` holds one
+the point charges with the nuclei and with each other, as the reference program's `V_nn` does. `history` holds one
 [`IterationRecord`](@ref QuantumEngine.SCF.IterationRecord) per iteration, numbered from 1.
 [`SCFSummary`](@ref QuantumEngine.SCF.SCFSummary) holds the scalar outcome of a run.
 
@@ -167,7 +167,7 @@ With `t = overlap_tol(T, n, λ_max; tol)`, an eigenvalue below `−t` throws a `
 overlap matrix is not positive definite), and eigenvalues in `[−t, t)` throw a `NumericalError`
 naming their count and the smallest eigenvalue: the basis is nearly linearly dependent. With
 `lenient = true` those eigenvalues are raised to `t` and their count is stored in `ws.nfloored`; the
-caller logs it. Unlike the oracle, which raises them silently, no such floor happens without
+caller logs it. Unlike the reference program, which raises them silently, no such floor happens without
 `lenient`.
 
 [`roothaan!`](@ref QuantumEngine.SCF.roothaan!)`(C, ε, F, X, ws)` solves `F C = S C diag(ε)` through
@@ -184,18 +184,18 @@ is exactly symmetric and every occupation and array type takes the same arithmet
 ## Starting guesses
 
 [`DefaultGuess`](@ref QuantumEngine.SCF.DefaultGuess) is the superposition of atomic densities for a restricted
-run, where it is defined, and the generalized Wolfsberg–Helmholz guess otherwise (see "The default guess"). The oracle starts an unrestricted run from the core guess (`parity.md`; the
+run, where it is defined, and the generalized Wolfsberg–Helmholz guess otherwise (see "The default guess"). The reference program starts an unrestricted run from the core guess (`parity.md`; the
 reason is in "Unrestricted runs").
 [`GWHGuess`](@ref QuantumEngine.SCF.GWHGuess) and [`CoreGuess`](@ref QuantumEngine.SCF.CoreGuess)
 force either; [`DensityGuess`](@ref QuantumEngine.SCF.DensityGuess) starts from given densities,
 orbitals and occupations. [`gwh_guess!`](@ref QuantumEngine.SCF.gwh_guess!) solves the matrix with
 `H[i, i]` on the diagonal and `1.75 S[i, j] (H[i, i] + H[j, j]) / 2` off it;
 [`core_guess!`](@ref QuantumEngine.SCF.core_guess!) solves `H` and multiplies column 1 of the
-orbitals by `beta_break` (the oracle scales the first β orbital by 0.99 when the α and β counts
+orbitals by `beta_break` (the reference program scales the first β orbital by 0.99 when the α and β counts
 differ).
 
 [`SADGuess`](@ref QuantumEngine.SCF.SADGuess) is the superposition of atomic densities, beyond the
-oracle, which has only the core and GWH guesses (`parity.md`). Each atom with electrons contributes
+reference program, which has only the core and GWH guesses (`parity.md`). Each atom with electrons contributes
 the density of a restricted Hartree–Fock run of the atom alone in the molecule's functions on it,
 with fractional occupations fixed by angular momentum: the electrons of
 [`ground_state_configuration`](@ref QuantumEngine.SCF.ground_state_configuration)`(Z, q)` (NIST
@@ -240,15 +240,15 @@ stretched. An unrestricted run keeps the GWH guess, from which H3 (UHF/STO-3G) e
 ## DIIS
 
 [`DIIS`](@ref QuantumEngine.SCF.DIIS)`{T}(nao, subspace)` holds up to `subspace` pairs of a Fock
-matrix and its error, with the oracle's rules. [`push!`](@ref Base.push!(::QuantumEngine.SCF.DIIS, ::Any, ::Any))`(d, F, e)`
+matrix and its error, with the reference program's rules. [`push!`](@ref Base.push!(::QuantumEngine.SCF.DIIS, ::Any, ::Any))`(d, F, e)`
 stores a pair, then takes `min_err`, the smallest Frobenius norm of the stored errors, once, and
 drops the oldest pair while more than `subspace` are stored, or more than 3 with the oldest error's
 norm above `20 min_err`. [`extrapolate!`](@ref QuantumEngine.SCF.extrapolate!)`(F, d)` needs two
 pairs; it solves `[B −1; −1ᵀ 0][c; λ] = [0; −1]` with `B_ij = ⟨e_i, e_j⟩_F` and
-`max(1e-7, 8 eps(T)) · max(|B_11|, 1e-12)` added to the diagonal (the oracle's `1e-7` in Float64) by
+`max(1e-7, 8 eps(T)) · max(|B_11|, 1e-12)` added to the diagonal (the reference program's `1e-7` in Float64) by
 partial-pivot LU, and writes `F = Σ c_i F_i` when `Σ|c_i| ≤ 4` (the default of its argument `max_sum`,
 which a run raises near convergence, see below). A larger sum, or an exactly zero
-pivot, drops the oldest pair and repeats the solve. The oracle's solver (faer's partial-pivot LU)
+pivot, drops the oldest pair and repeats the solve. The reference program's solver (faer's partial-pivot LU)
 has no zero-pivot test; what it returns for an exactly singular matrix has not been checked. The
 errors are stored divided by a power of two near their largest entry and `B` is formed in units of
 the largest one's scale; the `extrapolate!` docstring lists the scales checked and the one range
@@ -258,7 +258,7 @@ A pushed `F` or `e` with an entry that is not finite in `T` throws a `NumericalE
 
 ### DIIS near convergence
 
-The oracle's limit `Σ|c_i| ≤ 4` rejects DIIS where it is needed most. When the plain iteration shrinks
+The reference program's limit `Σ|c_i| ≤ 4` rejects DIIS where it is needed most. When the plain iteration shrinks
 the error by a factor `ρ` per step, `e_2 = ρ e_1`, the solution of two pairs is `c = (−ρ, 1)/(1 − ρ)`, so
 `Σ|c_i| = (1 + ρ)/(1 − ρ)`, which is above 4 for `ρ > 0.6`. Every extrapolation of such a run is
 rejected, one pair is left, and the run goes on at the plain rate: `ρ = 0.82` for OH/STO-3G restarted
@@ -331,8 +331,8 @@ section "Finite Electric Fields", uses the same sign. Three consequences:
 - The potential of a uniform field has no lower bound. In a strong field and a large basis set the electrons of any
   molecule leave it, and the energy then falls without limit as the basis set grows.
 
-Both spins of an unrestricted reference feel the field. The oracle adds the electronic term to the core Hamiltonian
-(`scf_cycle.rs:347-358`) and has no nuclear term. Its first-iteration mixing `½F + ½H` and its guesses therefore see the
+Both spins of an unrestricted reference feel the field. The reference program adds the electronic term to the core Hamiltonian
+ and has no nuclear term. Its first-iteration mixing `½F + ½H` and its guesses therefore see the
 field; here `H` is the field-free core Hamiltonian and the field enters `F` only, which changes the path of the
 iterations and not the converged state.
 
@@ -340,18 +340,17 @@ The density-fitted paths build the [`HFBuilder`](@ref QuantumEngine.SCF.HFBuilde
 the auxiliary basis set: [`RIJ`](@ref QuantumEngine.SCF.RIJ) forms J by `ri_coulomb!` and K by the
 exact `exchange!` on the context's engine, [`RIJK`](@ref QuantumEngine.SCF.RIJK) J by `ri_coulomb!` and
 K by `ri_exchange!`, and [`RIK`](@ref QuantumEngine.SCF.RIK) J by the exact `coulomb!` and K by
-`ri_exchange!` (beyond the oracle, `parity.md`). Two densities take one J of `P_α + P_β`. RI-K reads
+`ri_exchange!` (beyond the reference program, `parity.md`). Two densities take one J of `P_α + P_β`. RI-K reads
 the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` of the builder's
 `nao × max_occupied` buffer (`g` = 2 restricted, 1 unrestricted), the other columns are zero, and
 `ri_exchange!` of the occupied columns is the exchange of `P/2` (restricted, so K is twice it) or of
 `P_σ`. More occupied orbitals than columns go through the buffer in batches, whose exchange matrices are added; only the first
 iteration from atomic densities has more. In an iteration whose input density is mixed (`½P_new + ½P`), RI-K reads the orbitals of
-`P_new` while J and the energy take the mixed density, as the oracle does (`scf_cycle.rs:437`,
-`:641-646`); at convergence the two agree. `max_occupied` is `nalpha(mol)`, or `nao` with smearing; the builder refuses a
+`P_new` while J and the energy take the mixed density, as the reference program does; at convergence the two agree. `max_occupied` is `nalpha(mol)`, or `nao` with smearing; the builder refuses a
 `memory_limit_bytes` below the exchange scratch of its context before building it. The tests
 (`test/scf_ri_tests.jl`, water/6-31G, `energy_tol = 1e-10`): RI-J lies −7.4e-13 Ha
 (def2-universal-jkfit) and −4.3e-14 Ha (oracle-def2-svp-jkfit) from the captures, RI-J+RI-K −6.3e-12
-Ha (def2-universal-jkfit, the RI-J+RI-K run built with `relative_cutoff = 0` as the oracle's has no
+Ha (def2-universal-jkfit, the RI-J+RI-K run built with `relative_cutoff = 0` as the reference program's has no
 relative cutoff); against the exact run RI-J+RI-K is +1.5587e-5 and +5.3454e-3 Ha above, RI-K +3.8723e-5 Ha and RI-J −2.3139e-5 Ha
 (def2-universal-jkfit, default `relative_cutoff`).
 
@@ -407,7 +406,7 @@ components: a turn by 45° about z takes `xx` to `½ xx + ½ yy + xy/√3`, whos
 All d shells of an atom form one block of `n_σ`, and all f shells another. In a split basis set the 3d orbital is a combination of
 several radial functions, and an occupied one has the eigenvalue 1 in the joint block only.
 
-The projection `:cartesian` is the form of the oracle: the components of all d and f shells of an atom in one block, in the
+The projection `:cartesian` is the form of the reference program: the components of all d and f shells of an atom in one block, in the
 Löwdin orbitals of the Cartesian basis. `U` then acts on s and p electrons too, and the energy depends on the orientation of the molecule:
 
 | | `:spherical` | `:cartesian` |
@@ -424,90 +423,29 @@ basis functions are one choice of localized orbitals; a `U` fitted with other pr
 
 An input file sets the values with the block `hubbard` and the projection with the keyword `hubbard_projection`.
 
-#### The oracle's form
-
-This record covers the oracle's `src/scf/hubbard.rs` at be9ed6b (115 lines; callers
-`scf_cycle.rs:654-716` and `:465` for RHF, `uhf.rs:170-208` for UHF). Its occupation matrices come from
-symmetric (Löwdin) orthogonalization, Löwdin, *J. Chem. Phys.* **18**, 365 (1950),
-doi:10.1063/1.1747632 (checked against Crossref): `P′ = S^{1/2} P S^{1/2}` is the density in the
-Löwdin-orthogonalized atomic orbitals, and `n_A` is its block on atom A's correlated orbitals.
-
-Every item was read in the source:
-
-- Projection set: on each atom whose geometry symbol is a key of the `hubbard` map, the atomic
-  orbitals of its shells with `l = 2` or `l = 3`, Cartesian components (6 per d shell, 10 per f
-  shell; `hubbard.rs:19-33`). s, p and `l ≥ 4` shells are not projected, so an atom with no d or f
-  shell contributes nothing. The map's keys are compared with `Atom.symbol` as written, case
-  included (`:56`; the parser keeps the case, `parser.rs:564-567`); a ghost atom's symbol (`Bq…`,
-  `…@`) never matches an element.
-- Units: `U` is read in eV and divided by 27.211386245988 (`:59`), which is `Units.HARTREE_TO_EV`.
-  An atom with `|U| < 1e-10` eV is skipped (`:57`); a negative `U` is accepted.
-- `S^{1/2}`: `faer_symmetric_orthogonalizer(S, 1e-12).1` (`:15`), rebuilt on every Fock build
-  (`:49`). Each eigenvalue `λ < −1e-12` panics; each `λ ∈ [−1e-12, 1e-12)` is replaced by 1e-12, so
-  its square root is 1e-6 (`math/linalg.rs:192-215`). `lowdin_population` uses the same call with the
-  same floor and panic (`population.rs:68`).
-- Restricted spin factor: with one density (the total `P`), both spins take `n = ½ (S^{1/2} P S^{1/2})_AA`
-  (`:76`); with two, `n^σ = (S^{1/2} P_σ S^{1/2})_AA`.
-- Energy: `E_U = Σ_A Σ_σ (U_A/2)(tr n_A^σ − tr(n_A^σ n_A^σ))` (`:81-86`), so restricted
-  `E_U = Σ_A U_A (tr n_A − tr n_A²)`.
-- Fock: `V_A^σ = U_A(½ I − n_A^σ)` on the block, zero elsewhere, mapped back as
-  `S^{1/2} V^σ S^{1/2}` (`:88-105`). Restricted adds the α potential once to `F` (`scf_cycle.rs:712`),
-  which is `∂E_U/∂P` (both spins' `½ S^{1/2} V S^{1/2}`). Unrestricted adds `V^σ` to `F_σ`
-  (`uhf.rs:177-178`), `∂E_U/∂P_σ`.
-- Total energy, unrestricted: `½ Σ_σ tr(P_σ (H + F_σ)) − ½ Σ_σ tr(P_σ V^σ) + E_U` (`uhf.rs:198-208`),
-  the Dudarev energy.
-- Total energy, restricted: `½ tr(P (H + F)) + E_U` with the +U potential inside `F`
-  (`scf_cycle.rs:465`), with no `−½ tr(P V)` term. The printed energy therefore exceeds the Dudarev
-  energy of the same density by `½ tr(P S^{1/2} V S^{1/2}) = Σ_A U_A (½ tr n_A − tr n_A²)`. The Fock
-  matrix is the derivative of the Dudarev energy, so the converged density is the Dudarev one;
-  only the printed restricted energy carries the extra term. This is an oracle defect.
-
-`WithHubbard(method, U; projection = :cartesian)` takes `symbol => U` pairs in hartree and
-has the projection set, the spin factors, `E_U` and the Fock terms above, for both references,
-returning `E_U` in the `hubbard` energy component; an atom with `U = 0` adds nothing. The input
-conversion applies the eV conversion and the `|U| < 1e-10` eV skip, and logs a warning naming the
-symbol and the basis for a U that selects no orbital (the oracle applies such a U silently, to no
-effect). Its
-[`HubbardBuilder`](@ref QuantumEngine.SCF.HubbardBuilder) forms the occupations `Qᵀ P Q` and the potential `Q V Qᵀ` from the `K`
-correlated columns `Q` only (`O(n² K)` per spin, not the `O(n³)` products of the whole matrices). Two departures:
-
-- The total energy is the Dudarev energy under both references, as the oracle's at 8871d5f1; at
-  be9ed6b the restricted oracle energy carried the term above (`parity.md`, "Known oracle defects").
-- `lowdin_orthogonalizer!` forms the Löwdin orbitals once per geometry for the run.
-  An overlap eigenvalue below its threshold throws a `NumericalError`, or is raised to the
-  threshold with `lenient` and logged. The spherical projection applies the same threshold to `Tᵀ S T`, whose eigenvalues differ from
-  those of `S`, and logs a raised one in a line of its own. The oracle's silent 1e-12 floor and its panic do not occur.
-  For a well-conditioned basis the two `S^{1/2}` agree to rounding.
-
-Parity is checked with the Cartesian projection, on an unrestricted case, whose oracle energy is the Dudarev energy at both commits: O2 triplet,
-6-31G* (a Cartesian d shell on each O), `hubbard` with `O 4.0` (`test/scf_input_tests.jl`,
-`energy_tol = 1e-10`): run minus the `o2_uhf_631gs_hubbard_1e10` capture -1.45e-9 Ha, within the
-UHF tolerance 1e-7 Ha. The restricted energy is checked on water RHF/6-31G* with `O 4.0`: run
-minus the `water_rhf_631gs_hubbard_1e10` capture −1.1e-12 Ha, within the HF tolerance 1e-9 Ha.
-
 ## The run
 
 [`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
 allocates every buffer of a run: it checks the options against what is built (`diis = :ediis` or
-`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`), copies a given `S` and `H` into
+`:adiis` throws `NotImplemented`), copies a given `S` and `H` into
 `Matrix{T}` or computes them on a `OneElectronWorkspace` with `nworkers` workers, closed
 before it goes on, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
 takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) for all spin channels and, last, the
 Fock builder, which may open a worker pool. The DIIS subspace is `diis_subspace` as given: the
-oracle caps its subspace at `min(max_vecs, 6)`, and QuantumEngine honors a larger value (the two
+reference program caps its subspace at `min(max_vecs, 6)`, and QuantumEngine honors a larger value (the two
 agree at the default 6).
 
 [`scf_step!`](@ref QuantumEngine.SCF.scf_step!)`(st)` is one iteration and allocates nothing: the
 Fock matrix of the input density and its energy, the DIIS error `FPS − SPF`, the DIIS push and,
 from iteration `diis_start` (0-based; a restart counts from 3, see below), the extrapolation, the mixing (for a restricted run the
-oracle's RHF schedule, [`mix!`](@ref QuantumEngine.SCF.mix!): `½F + ½H` at iteration 0,
+reference program's RHF schedule, [`mix!`](@ref QuantumEngine.SCF.mix!): `½F + ½H` at iteration 0,
 `0.7F + 0.3F_prev` at 1 and 2, `½F + ½F_prev` after them, a used extrapolation as it is, and a
 failed one mixed twice; for an unrestricted run none, see "Unrestricted runs"; a restart and a restricted
 run from atomic densities take the schedule as it is from iteration 3 on, see below and "The default guess"), the Roothaan
 solve of the mixed Fock matrix, the occupations, the density and the three criteria. The
 next input density is `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and the extrapolation was
 not used. The sign flips of ΔE are counted in the [`Stabilizer`](@ref QuantumEngine.SCF.Stabilizer)
-by the oracle's rule. Damping, the level shift and the stabilizer change this path as described
+by the reference program's rule. Damping, the level shift and the stabilizer change this path as described
 under "Level shift, damping and the stabilizer".
 
 The iterations 0 to 2 of the schedule lead a rough guess towards the solution. A run from a
@@ -533,9 +471,9 @@ different geometry is a choice of the starting state, and `stability = :follow` 
 checks `cancel` before each, logs one line per iteration at `Normal`, evaluates the floors after the
 first (an explicit threshold below its floor throws an `ArgumentError`; with `auto_tolerances` the
 thresholds become `FLOOR_MULTIPLE` times the floors), and stops when all three criteria hold, from
-iteration 2 on (with `converge_all = false`, by the oracle's rule). The result holds the energy of
+iteration 2 on (with `converge_all = false`, by the reference program's rule). The result holds the energy of
 the last iteration's input density and its unmixed Fock matrix, and the orbitals, orbital energies
-and density of that Fock matrix, as the oracle returns them. After `max_iterations` it throws
+and density of that Fock matrix, as the reference program returns them. After `max_iterations` it throws
 `SCFNotConverged` with the numbers of the last iteration.
 [`run_scf`](@ref QuantumEngine.SCF.run_scf) builds the state, runs it and closes it, whether the run
 returns or throws.
@@ -545,14 +483,14 @@ returns or throws.
 An unrestricted run has an α channel of `n_α` and a β channel of `n_β` electrons (`System.nalpha`,
 `System.nbeta`), one electron per orbital. Its default guess is the GWH guess in both channels;
 `CoreGuess()` takes the core guess in both channels, with column 1 of the β orbitals multiplied by
-`beta_break` when `n_α ≠ n_β`, the oracle's default (`uhf.rs:56-61`). `scf_step!` builds both
+`beta_break` when `n_α ≠ n_β`, the reference program's default. `scf_step!` builds both
 Fock matrices with one `fock!` call and pushes both Fock matrices and their errors onto one DIIS,
 from iteration 0, extrapolating from `diis_start[2]` (2 by default) with one set of coefficients
 for both channels, found from the errors of both channels together. It then treats each channel in
 turn: the level shift with the channel's spin density, the Roothaan solve, the occupations, the
 density and the density mixing rule above, judged by the extrapolation.
 
-The oracle keeps one DIIS per channel (`uhf.rs:354-392`); QuantumEngine does not port that. Each
+The reference program keeps one DIIS per channel; QuantumEngine does not port that. Each
 Fock matrix depends on both spin densities, so separate coefficients per channel combine the α
 iterations with one mixture of the β densities and the β iterations with another. Near convergence
 the two subspaces then reach a fixed point of the extrapolation that is not self-consistent: on the
@@ -563,7 +501,7 @@ not converge in 50 iterations on one host and took 40 on another. The Fock build
 density to 1e-13 there, so the stall was the extrapolation, not the problem's precision. With one
 set of coefficients the same run converges in 17 iterations on both hosts, to the same energy.
 
-The default guess is not the oracle's core guess because aufbau from the core orbitals can put an
+The default guess is not the reference program's core guess because aufbau from the core orbitals can put an
 open-shell molecule in a state of the wrong spatial symmetry. The Fock matrix of a density with the
 molecule's point-group symmetry keeps that symmetry, so the iteration cannot mix the symmetry
 blocks, and the state it converges to within them can be a saddle point of the UHF energy. Only
@@ -589,43 +527,23 @@ saddle point from it, which the stability analysis reports (lowest eigenvalue �
 restricted open-shell run defaults to the GWH guess for the same reason (OH, item "rohf: guesses").
 
 The mixed Fock matrix of an unrestricted channel is its Fock matrix, or its DIIS extrapolation, as it
-is: the oracle's UHF passes it to the Roothaan solve without the RHF schedule (`uhf.rs:354-392`; the
-schedule is RHF-only, `scf_cycle.rs:537-563`). Damping `d > 0` applies to both references. The
+is: the reference program's UHF passes it to the Roothaan solve without the RHF schedule (the
+schedule is RHF-only). Damping `d > 0` applies to both references. The
 schedule matters here: with it, the O2 triplet (6-31G) goes from the core guess to a stationary state
-0.2422 Ha above the oracle's, with ⟨S²⟩ − 2 = 0.0288.
+0.2422 Ha above the reference program's, with ⟨S²⟩ − 2 = 0.0288.
 
 The record of an iteration holds `√(Σ_σ ‖FPS − SPF‖_F²)` over the channels, the largest density
 change in either channel, and `diis_used` when the extrapolation was used. The floors
 take `‖F‖_F` and `‖P‖_F` of both channels together and the largest entry of either density. With
-`converge_all = false` an unrestricted run stops on `|ΔE| < energy_tol` alone, the oracle's rule
-(`uhf.rs:291`). A channel without electrons (`n_β = 0`, the H atom) has a zero density throughout,
+`converge_all = false` an unrestricted run stops on `|ΔE| < energy_tol` alone, the reference program's rule
+. A channel without electrons (`n_β = 0`, the H atom) has a zero density throughout,
 so its DIIS errors are zero. The result holds both densities, rebuilt from the orbitals of the final
-unmixed Fock matrices; the oracle returns the iteration's input densities.
+unmixed Fock matrices; the reference program returns the iteration's input densities.
 
 [`spin_contamination`](@ref QuantumEngine.SCF.spin_contamination)`(r, S)` returns
 `⟨S²⟩ − S(S+1) = n_β − Σ_ij |(C_αᵀ S C_β)_ij|²` over the occupied α and β orbitals. It is zero for a
 spin-pure determinant and positive otherwise. The occupations must be 0 or 1, with `n_α` and `n_β`
 ones.
-
-### The oracle's open-shell paths
-
-What the Rust oracle (`quantum_engine` at commit 8871d5f1) does for open-shell systems, read from
-its source; each item is ported or deliberately not ported, with the QE counterpart.
-
-| Oracle fact | File and line | QE |
-|---|---|---|
-| ROHF exists only as a GUI menu entry: the enum value, the sidebar item and the input-file writer, which writes `rohf` | `src/gui/app.rs:291`, `src/gui/panels/sidebar.rs:593`, `src/gui/file_io.rs:91` | `method rohf` (`Input.RestrictedOpen`), read and run (see `parity.md`) |
-| The input parser maps `rhf`, `hf` and `uhf` to one `Method::RHF` and rejects every other name (`Unknown method`), so `rohf` written by the GUI cannot be read back | `src/input/parser.rs:1127`, `:1165` | `rohf` is a method word; a row in `parity.md`: beyond the oracle |
-| `scf_dispatch` runs the closed-shell cycle for multiplicity 1 and `uhf_cycle` for any other multiplicity; there is no restricted open-shell cycle | `src/scf/scf_cycle.rs:318-332` | `RestrictedOpenReference` |
-| `core_hamiltonian_guess` diagonalizes the core Hamiltonian | `src/scf/guess.rs:11` | `CoreGuess` |
-| `gwh_guess` (Wolfsberg–Helmholz, factor 1.75) | `src/scf/guess.rs:23` | `GWHGuess` |
-| `initial_density_guess` is the GWH guess; the file header calls the guesses "SAD-like" and the restart-failure message says "SAD guess", but no atomic densities are formed anywhere | `src/scf/scf_cycle.rs:310`, `:499`, `src/scf/guess.rs:1` | `DefaultGuess` reproduces these starts; `SADGuess` is new and opt-in |
-| UHF starts from the core guess in both channels, column 0 of the β orbitals scaled by 0.99 when `n_α ≠ n_β` (and in the restart fallback at `:240`); a restart density is re-split by its trace | `src/scf/uhf.rs:38-61`, `:240` | `beta_break` |
-| UHF auto-stabilizer: on an energy jump or two sign flips the DIIS space is reset (size 6, or 4 after more than 3 flips), damping rises by 0.15 to at most 0.9, and the level shift by 0.1 to at most 2.0 Ha when `robust_convergence`, more than 2 jumps or an oscillation | `src/scf/uhf.rs:260-290` | the stabilizer (`stabilize.jl`) |
-| UHF DIIS per channel from iteration 2, damping, then the level shift `apply_level_shift`; the Fock matrix is passed on unmixed (the RHF mixing schedule is RHF-only) | `src/scf/uhf.rs:354-392`; the RHF mixing schedule, `src/scf/scf_cycle.rs:567-577` | `scf_step!` for `UnrestrictedReference`, with one DIIS for both channels (deliberately not ported: see "Unrestricted runs") |
-| Closed-shell stabilizer: damping raised by 0.20 to at most 0.6 after 8 sign flips with `|ΔE| > 0.10`, with a cooldown of 8 iterations | `src/scf/scf_cycle.rs:531-547` | ported |
-| No stability analysis, orbital Hessian, second-order or Newton step, and no SAD guess exist under `src/scf`; the only "stability" strings are the auto-stabilizer messages above | `src/scf/` (no analysis code: a search for `newton`, `second.order` and `orbital hessian` finds nothing, and `stabil` and `sad` find only the auto-stabilizer options and messages and the guess-file text above) | `stability`, `SADGuess`: beyond the oracle |
-| The element table of the input parser ends at argon: any geometry line with a symbol above Ar (`Cu`, `Zn`, …) is rejected as `Unknown element`, so the oracle runs no transition-metal case | `src/system/periodic_table.rs:4-33` (`atomic_number`, `_ => None` after `"AR"`), `src/input/parser.rs:591-592` | the Zn and Cu target cases have no oracle arm (no oracle parity item and no oracle arm of a gate row exists for them); they are checked against the independent references and the convergence tests only |
 
 ### Survey of the Zn and Cu target class
 
@@ -717,75 +635,6 @@ warm runs; the Roothaan solve of both channels takes 0.9 ms):
 The time of an iteration is the Fock build (`scf_step!` and `fock!` medians agree within the timing
 noise); `PackedJK` is 5.3 times faster per iteration than `DirectJK`, which recomputes the integrals
 each iteration. The target-class tests run on `PackedJK`.
-
-### Acceptance runs on Cu2(HCOO)4 and Zn4O(HCOO)6
-
-The unrestricted runs below were measured with one DIIS per spin channel and have not been measured
-again with the shared DIIS of "Unrestricted runs".
-
-Two metal–organic framework node models, def2-SVP, neutral, `energy_tol = 1e-8` (`bench/acceptance/open_shell.jl`,
-inputs in `bench/acceptance/inputs/`, geometries from `bench/acceptance/cut_clusters.jl`, raw results in
-`bench/results/open_shell_acceptance_2026-12-19.toml`). Cu2(HCOO)4 (18 atoms, 272 AOs, Cu–Cu 2.490 Å) is the copper
-paddlewheel of HKUST-1, Crystallography Open Database entry 4002052 (Peterson et al., Chem. Mater. 26, 4712
-(2014)). Zn4O(HCOO)6 (29 atoms, 459 AOs) is the Zn4O(CO2)6 node of MOF-5, entry 1516287 (Lock et al., J. Phys.
-Chem. C 114, 16181 (2010)). Both are cut from the Fm-3m crystal structures by symmetry expansion, and the ring
-carbon bonded to each carboxylate carbon is replaced by a hydrogen at 1.09 Å along the same bond.
-
-Unrestricted runs start from `SADGuess` with charge +2 on every Cu and Zn and spin +1 on each Cu (+1 and −1 for the
-broken-symmetry singlet); restricted open-shell runs start from the default guess, since the superposition refuses
-them. Hartree–Fock runs of open-shell states take Newton steps from `newton_below = 1e-2`; Kohn–Sham runs use DIIS
-alone. Cu2(HCOO)4 runs on `PackedJK` (the in-core store needs 5.5 GB), Zn4O(HCOO)6 on `DirectJK` (its in-core store
-would need about 44 GB) with four workers. Times are wall seconds on four threads; "stable" is the stability analysis
-at its default tolerance. The runs were made on two machines (a 12-core Linux host: the Cu2 Hartree–Fock rows,
-the Cu2 ROKS row and the 770-point singlet; a 12-core Apple-silicon Mac: the Zn4O rows, the level-1 UKS triplet and
-the 770-point triplet), so times are not comparable between rows of different machines. The Cu d population is
-the Mulliken population of the l = 2 shells of one Cu atom. The first Cu2 singlet run gave
-−4029.8423245735 Ha (3.05e-7 Ha above the value tabled, the same iteration count); the UHF splitting is
-good to that.
-
-| Run | Iterations | Energy (Ha) | ⟨S²⟩ − S(S+1) | Cu d population | Stable | SCF s | Peak MiB |
-|---|---|---|---|---|---|---|---|
-| Cu2 triplet UHF | 18 | −4029.8421845431 | 0.006716 | 9.2219 | yes (λ₁ = +9.06e-2, 79 products) | 1077 | 6191 |
-| Cu2 triplet ROHF | 64 | −4029.8353207607 | 0 | 9.2183 | yes (λ₁ = +8.93e-2, 102 products) | 3963 | 6424 |
-| Cu2 singlet UHF (broken symmetry) | 13 | −4029.8423248788 | 1.007376 | 9.2222 | yes (λ₁ = +9.11e-2, 76 products) | 1035 | 6064 |
-| Zn4O RHF | 25 | −8313.9035962271 | | Zn d 10.0482 | yes (λ₁ = +1.175, 129 products) | 733 | 1075 |
-| Cu2 triplet UKS PBE | 103 | −4035.5878162729 | 0.002089 | 9.5189 | skipped | 449 | 6328 |
-| Cu2 triplet ROKS PBE | 39 | −4035.5869525190 | 0 | 9.5189 | skipped | 453 | 6211 |
-| Cu2 singlet UKS PBE, 770 points | 184 | −4035.5930143749 | 0.762740 | 9.5313 | skipped | 2681 | 6261 |
-| Zn4O RKS PBE | 27 | −8324.0832047595 | | Zn d 10.0509 | skipped | 1342 | 1163 |
-
-The triplet and singlet Hartree–Fock states have a Cu d population of about 9.22 (two Cu²⁺ ions, d⁹) and the
-triplet is a pure spin state to 0.7 percent of a unit of ⟨S²⟩ in UHF. The broken-symmetry singlet has
-⟨S²⟩ = 1.007 (an equal mixture of singlet and triplet gives 1). The triplet–singlet splitting is E(triplet) − E(broken-symmetry singlet) = +1.403e-4 Ha in UHF
-(the singlet is lower) and +4.874e-3 Ha in UKS PBE, both states on the 770-point grid (triplet −4035.5881399978 Ha,
-103 iterations, 738 s, 6385 MiB); no reference value is claimed. The ROHF energy lies 6.9e-3 Ha above the UHF triplet and the
-ROKS energy 8.64e-4 Ha above the UKS triplet, as a restricted open-shell determinant must.
-
-The stability analyses of the broken-symmetry singlet UHF state and of Zn4O(HCOO)6 RHF run with the default
-`tol = sqrt(eps)` and `max_products = 200`; with the 64-vector Davidson subspace they converge in 76 and 129
-products and both states are stable. Both analyses are made on the SCF result of a rerun (the singlet energy
-agrees to the digits tabled, Zn4O to 3e-10 Ha).
-
-One run does not reach its result at the tolerances stated, and no tolerance was changed:
-
-- The singlet UKS PBE run on the default grid (level 1) did not converge in 200 iterations: the energy changed by
-  1e-10 Ha per iteration, and the commutator fell from 5e-5 at iteration 147 to 1.2e-5 at iteration 200 against
-  the threshold 1e-6. On the 75-shell, 770-point atomic grid the same run converges in 184 iterations. The
-  triplet UKS and ROKS runs and the Zn4O RKS run converge on level 1.
-
-  The grid error on the converged singlet density (`bench/acceptance/grid_probe.jl`; reference: 150 shells, 770
-  points, the largest Lebedev rule in the table) is, for level 1 (75, 302): XC energy +3.30e-4 Ha, electron count
-  −3.76e-4 per spin, largest potential-matrix entry error 2.98e-4; for (75, 770): +1.09e-5 Ha, +3.4e-5, 2.0e-6.
-  The two converged runs differ by 3.19e-4 Ha, the level-1 XC energy error. The commutator falls by a few percent
-  per iteration on both grids (the 770-point run needs 184 iterations, the triplet 103); the level-1 commutator
-  was still falling at iteration 200. Started from the converged 770-point density, the level-1 run converges in
-  13 iterations (200 s) to −4035.5926957229 Ha, ⟨S²⟩ − S(S+1) = 0.7625, Cu d population 9.5312, at the unchanged
-  tolerances: level 1 has a converged state, and the default-start run's stall is slow convergence of DIIS on this
-  broken-symmetry state, not a property of the grid.
-
-The oracle's element table stops at Ar, so none of these runs has an oracle arm: only the
-wall time and the peak memory of QuantumEngine are recorded. Zn4O(HCOO)6 on `DirectJK` takes 83 s per iteration on
-one worker after the first iteration (24 s) and holds 1.0 GiB.
 
 ### Citations of the open-shell design
 
@@ -889,12 +738,12 @@ go into `rohf_fock!` unchanged; no operator is specific to ROKS. The energy is t
 Kohn–Sham expression of `P_α`, `P_β` (`xc` included in `energy_components`), the result, the
 checkpoint, the level shift, DIIS and damping are those of the Hartree–Fock run. The default guess is
 `GWHGuess`. Smearing throws as for ROHF; a functional with a PT2 term (`pt2(spec) ≠ (0, 0)`: `b2plyp`,
-`dsd_pbep86`, `mpw2plyp`) throws `NotImplemented("09-post-hf §double hybrid", …)` in `SCFState`, before any
+`dsd_pbep86`, `mpw2plyp`) throws `NotImplemented` in `SCFState`, before any
 integral is computed, because the PT2 term of a restricted open-shell determinant is not defined here;
-hybrids are accepted. `stability` of a restricted open-shell Kohn–Sham result throws `NotImplemented("10 §ROKS stability", …)`
+hybrids are accepted. `stability` of a restricted open-shell Kohn–Sham result throws `NotImplemented`
 (its orbital Hessian is not built), and `run_scf(…; stability)` takes no request for the
 restricted open-shell reference. The input file converts only Hartree–Fock methods at present
-(`scf_from_input` throws `NotImplemented("05-dft", …)` for another one), so `reference restricted_open` with
+(`scf_from_input` throws `NotImplemented` for another one), so `reference restricted_open` with
 a functional method has no input route yet; the Julia call above is the only one.
 
 **Source.** T. V. Russo, R. L. Martin and P. J. Hay, J. Chem. Phys. 101, 7729–7737 (1994),
@@ -984,7 +833,7 @@ from the core guess (−0.525).
 A Kohn–Sham result is analyzed with the method of its run (`KohnSham`); with `HartreeFock` it is an `ArgumentError`. The Hessian is checked against
 second differences of the Kohn–Sham energy for LDA, PBE, PBE0 and TPSS ("ks stability: second derivative"), and against the triplet matrix `A + B` of the
 excitation energies, which is a quarter of it ("ks stability: tddft link"). A restricted open-shell Kohn–Sham result throws
-`NotImplemented("10 §ROKS stability", …)`. Another method, and a result with fractional occupations (smearing), throw an `ArgumentError`. So does a
+`NotImplemented`. Another method, and a result with fractional occupations (smearing), throw an `ArgumentError`. So does a
 restricted open-shell (ROHF) result passed to `StabilityWorkspace` (it takes a `ROHFStabilityWorkspace`), and
 `run_scf` with `RestrictedOpenReference()` and a stability request (call `stability` on its result).
 
@@ -1025,75 +874,47 @@ restricted solution unchanged ("stability: stable cases").
 
 [`population`](@ref QuantumEngine.SCF.population) returns one charge per atom of the molecule, in
 the iteration order of `mol.atoms`, from the total density of a result (both spin densities summed
-for an unrestricted one), as the oracle's `run_population_analysis` (`population.rs:102-151`) does:
+for an unrestricted one), as the reference program's `run_population_analysis` does:
 
-- `Mulliken()`: `q_A = Z_A − Σ_{μ on A} (P S)_μμ` (`population.rs:23-57`).
-- `Lowdin()`: `q_A = Z_A − Σ_{μ on A} (S½ P S½)_μμ`, with `S½` given; the oracle forms it with the
-  orthogonalizer at tolerance 1e-12 (`population.rs:68`).
+- `Mulliken()`: `q_A = Z_A − Σ_{μ on A} (P S)_μμ`.
+- `Lowdin()`: `q_A = Z_A − Σ_{μ on A} (S½ P S½)_μμ`, with `S½` given; the reference program forms it with the
+  orthogonalizer at tolerance 1e-12.
 
   `SCF.Mulliken` and `SCF.Lowdin` share their names with the values `Input.Mulliken` and
   `Input.Lowdin` of the input enum `PopulationKind`, which record the analyses an input file
   requests (`population mulliken lowdin`); the `SCF` kinds select the analysis `population`
   computes. `QuantumEngine` exports neither pair, so code that uses both modules qualifies them:
   `population(SCF.Mulliken(), r, S, bs, mol)` and `Input.Mulliken in inp.population`.
-- `OracleDDAPC()`: the oracle's `ddapc_population` (`population.rs:154-256`), a least-squares fit of
+- `OracleDDAPC()`: the reference program's `ddapc_population`, a least-squares fit of
   point charges on the atoms to the electrostatic potential `Σ_B Z_B/|r − R_B| − Σ P_μν ⟨μ|1/|r_e − r||ν⟩`
   at up to 26 × 4 points per atom: the 26 nonzero vectors of {−1, 0, 1}³, normalized, at 1.4, 1.6,
-  1.8 and 2.0 times the atom's van der Waals radius (`get_vdw_radius`, `:258-267`; the table is in
-  "The oracle's DDAPC fit" below), divided by `Units.BOHR_TO_ANGSTROM` = 0.529177210903, the oracle's
-  constant (`system/units.rs:7`). A point strictly inside another atom's sphere of its van der Waals
-  radius, `|r − R_B|² < r_B²`, is dropped (`:183-190`).
-  The normal equations `Σ_i w_ia w_ib` (`w_ia = 1/max(|r_i − R_a|, 1e-12)`, `:224`) carry `1e-8` on
-  the diagonal (`:237`) and a Lagrange row for the total charge `ΣZ − tr(P S)`, with `S` rebuilt
-  from the shells (`:208-211`), not the molecule's charge; the system is solved by LU. The oracle's
-  zero-charge fallback after the solve (`:244`) is unreachable, since `faer_solve_linear` returns
+  1.8 and 2.0 times the atom's van der Waals radius (`get_vdw_radius`; the table is in
+  [Notes on the reference program](reference-notes.md)), divided by `Units.BOHR_TO_ANGSTROM` = 0.529177210903, the reference program's
+  constant. A point strictly inside another atom's sphere of its van der Waals
+  radius, `|r − R_B|² < r_B²`, is dropped.
+  The normal equations `Σ_i w_ia w_ib` (`w_ia = 1/max(|r_i − R_a|, 1e-12)`) carry `1e-8` on
+  the diagonal and a Lagrange row for the total charge `ΣZ − tr(P S)`, with `S` rebuilt
+  from the shells, not the molecule's charge; the system is solved by LU. The reference program's
+  zero-charge fallback after the solve is unreachable, since `faer_solve_linear` returns
   `Some`. The potential is that of [`potential!`](@ref QuantumEngine.Integrals.potential!), which contracts the density in Hermite form with each point,
-  instead of a full `esp_matrix` per point as the oracle builds it (`integrals/esp.rs:90-125`). The normal equations are accumulated by the kernel of
+  instead of a full `esp_matrix` per point as the reference program builds it. The normal equations are accumulated by the kernel of
   `esp_charges` (below).
 
-The oracle's fourth set, "Bloechl", is `½(Mulliken + Löwdin)` (`population.rs:138-142`); it is not
+The reference program's fourth set, "Bloechl", is `½(Mulliken + Löwdin)`; it is not
 offered (below). [`dipole_moment`](@ref QuantumEngine.SCF.dipole_moment)`(r, dipole_ints, mol)` is
 `Σ_A Z_A (R_A − O) − Σ_ij P_ij D_ij` about the point `O` (keyword `origin`, default the coordinate
-origin, where it is the oracle's `calculate_dipole_moment`, `spectroscopy/dipole.rs:8-36`), with
+origin, where it is the reference program's `calculate_dipole_moment`), with
 the dipole matrices `D` built about the same point (`dipole(bs; origin)`).
 
-Parity on water RHF/6-31G (`test/scf_population_tests.jl`). The oracle's printed charges and dipole
+Parity on water RHF/6-31G (`test/scf_population_tests.jl`). The reference program's printed charges and dipole
 (`test/oracle/captured/water_rhf_631g.log`) belong to its state at `|ΔE| < 1e-10` alone, which
-QuantumEngine reproduces with the oracle's stopping rule (`converge_all = false`, 12 iterations):
+QuantumEngine reproduces with the reference program's stopping rule (`converge_all = false`, 12 iterations):
 there the Mulliken and Löwdin charges equal the 8871d5f1 harness's full-precision values within
 5.0e-14 and `OracleDDAPC` within 2.2e-14. QuantumEngine's own
-converged state lies 3.1e-7 from the oracle's in `max|ΔP|`: its O Mulliken charge is −0.7918058,
-which prints as −0.791806, as the oracle's 1e-12 capture also prints it
+converged state lies 3.1e-7 from the reference program's in `max|ΔP|`: its O Mulliken charge is −0.7918058,
+which prints as −0.791806, as the reference program's 1e-12 capture also prints it
 (`captured/water_rhf_631g_1e12.log`). The tests bound that difference by its linear propagation
-through each charge and the dipole. Its `OracleDDAPC` charges lie within 4.0e-7 of the oracle's.
-
-#### The oracle's DDAPC fit
-
-The oracle's fit is a least-squares fit of atom-centered point charges to the electrostatic
-potential, with the total charge as a constraint, on points around the molecule, not Blöchl's fit
-(below). The two choices that changed at 8871d5f1 were compared with the literature:
-
-- The radii. The oracle names its table "Bondi van der Waals radii" (`population.rs:259`). The
-  values were compared with A. Bondi, "van der Waals Volumes and Radii", *J. Phys. Chem.* **68**,
-  441 (1964), doi:10.1021/j100785a001, and M. Mantina, A. C. Chamberlin, R. Valero, C. J. Cramer and
-  D. G. Truhlar, "Consistent van der Waals Radii for the Whole Main Group", *J. Phys. Chem. A*
-  **113**, 5806 (2009), doi:10.1021/jp8111556, through the tables of Wikipedia's "Van der Waals
-  radius" article, which cite both; the papers' full texts were not reachable. By that source the
-  values of H 1.20, Li 1.82, C 1.70, N 1.55, O 1.52, F 1.47, Na 2.27, Mg 1.73, Si 2.10, P 1.80, S
-  1.80, Cl 1.75, K 2.75, Cu 1.40, Zn 1.39 and Br 1.85 Å are Bondi's, and those of Be 1.53, B 1.92, Al
-  1.84 and Ca 2.31 Å are Mantina's, not Bondi's. He 1.40, Ne 1.54, Ar 1.88 and Kr 2.02 Å match the
-  article's main table, which it does not attribute to either paper, and Fe 2.00 Å is not confirmed by
-  either source. Every other element takes 1.80 Å. The tests' molecules use H, C, N, O and F, whose
-  values are Bondi's.
-- The excluded points. The oracle's comment gives the reason, "to prevent 1/r nuclear
-  singularities" (`population.rs:182`): a point near a nucleus samples the steep nuclear potential.
-  No literature source for the rule was read. It drops a point inside another atom's sphere of 1
-  times its radius, while each atom's own points lie at 1.4 to 2.0 times its radius, so a point that
-  lies between 1 and 1.4 times another atom's radius is kept. This is the oracle's rule, ported as it
-  is.
-
-`OracleDDAPC` ports both. At be9ed6b the oracle used H 1.20, C 1.70, N 1.55, O 1.52 and 1.80 Å for
-every other element, divided by 0.529177, and kept every point.
+through each charge and the dipole. Its `OracleDDAPC` charges lie within 4.0e-7 of the reference program's.
 
 #### Blöchl's charges
 
@@ -1181,9 +1002,9 @@ dipoles, not charges.
 
 Verdict: `½(Mulliken + Löwdin)` is not Blöchl's charges. Blöchl's charges are fitted to the
 density's electrostatics; Mulliken and Löwdin charges are partitions of `tr(P S)` by basis function,
-which involve no electrostatics, and their mean is no fit. The oracle's own comment calls it an
-approximation ("approximated via symmetric Mulliken-Löwdin projection", `population.rs:138`). The
-oracle's DDAPC is a fit to the potential, but of point charges on a 26-point cube-and-octahedron set,
+which involve no electrostatics, and their mean is no fit. The reference program's own comment calls it an
+approximation ("approximated via symmetric Mulliken-Löwdin projection"). The
+reference program's DDAPC is a fit to the potential, but of point charges on a 26-point cube-and-octahedron set,
 not Blöchl's Gaussian fit.
 
 No literature test case exists for a molecular Gaussian code. The printed charges come from a
@@ -1305,7 +1126,7 @@ potential at the new points, `q` the old charges and `C` the inverse of the norm
 rotation) the charges move by at most 7.3e-4 for CHELPG and 5.6e-4 for the Merz–Kollman points, whose circles keep the z axis; the bound there is 0.037 and 0.035.
 
 **Time.** The charges beside the converged Hartree–Fock run they follow, 6-31G, milliseconds, Linux gate host at 2000 MHz, medians of 15 calls, CHELPG on benzene at one thread a single call
-(`bench/results/esp_charges_2026-12-22.jsonl`). The oracle has no such charges.
+(`bench/results/esp_charges_2026-12-22.jsonl`). The reference program has no such charges.
 
 | Molecule | Threads | SCF | CHELPG | Merz–Kollman |
 |---|---|---|---|---|
@@ -1322,19 +1143,19 @@ unmixed Fock matrix of the last input density, so a converged answer does not de
 with `damping = 0.5`).
 
 [`level_shift!`](@ref QuantumEngine.SCF.level_shift!)`(F, Shalf, P, shift, ws)` adds
-`shift · X⁻ᵀ(I − Shalf P Shalf)X⁻¹` to `F` in the AO basis, the oracle's form (`utils.rs:320-367`)
+`shift · X⁻ᵀ(I − Shalf P Shalf)X⁻¹` to `F` in the AO basis, the reference program's form
 with `X⁻¹ = Shalf`. With the total density of a restricted run (occupation 2) the occupied orbitals
 of `P` move by `−shift` and the virtual ones by `+shift`; with the spin density of one channel of an
 unrestricted run (occupation 1) the occupied ones stay and the virtual ones move by `+shift`, as the
-oracle's RHF and UHF apply it. `scf_step!` applies it from iteration 1 on to a copy of the mixed
+reference program's RHF and UHF apply it. `scf_step!` applies it from iteration 1 on to a copy of the mixed
 Fock matrix, with the input density, whenever the shift of the iteration is not zero:
 
     shift = options.level_shift + s_osc + stab.shift
 
 `s_osc = 0.20` Ha when the iteration oscillates (`sign_flips ≥ 8` and `|ΔE| > 0.1`, judged after the
 sign-flip count and before the stabilizer resets it) and 0 otherwise, and `stab.shift` is the
-stabilizer's. The oracle's RHF uses `level_shift` alone when it is positive and the oscillation
-shift only otherwise (`scf_cycle.rs:567-572`), and it has no stabilizer shift; the sum changes the
+stabilizer's. The reference program's RHF uses `level_shift` alone when it is positive and the oscillation
+shift only otherwise, and it has no stabilizer shift; the sum changes the
 path only.
 
 `damping = d > 0` replaces the Fock schedule of [`mix!`](@ref QuantumEngine.SCF.mix!) by
@@ -1342,22 +1163,22 @@ path only.
 stays. The damping in effect is `options.damping` as given while the stabilizer has added nothing
 (`stab.damping == 0`), any value in `[0, 1)` included; once the stabilizer has added damping it is
 `min(options.damping + stab.damping, 0.9)`, so the cap bounds what the stabilizer adds and a
-configured `options.damping > 0.9` is lowered to 0.9 by the first trigger. This is the oracle's UHF
-`current_damping` after the same triggers (`uhf.rs:108`, `:281`). The oracle's RHF reads neither
+configured `options.damping > 0.9` is lowered to 0.9 by the first trigger. This is the reference program's UHF
+`current_damping` after the same triggers. The reference program's RHF reads neither
 `damping` nor its stabilizer's damping.
 
 [`stabilize!`](@ref QuantumEngine.SCF.stabilize!) runs in every iteration of a run with
 `auto_stabilize` (the default), after the sign-flip count and before the DIIS push; Restricted and
-Unrestricted share the oracle's UHF stabilizer (`uhf.rs:215-289`):
+Unrestricted share the reference program's UHF stabilizer:
 
 - It triggers on an energy jump, with DIIS on, from iteration 6 (0-based `iter > 5`) and
   `|E_old| > 1e-10`, when the energy rises by more than `min(diis_reset_threshold, 0.01) |E_old|`;
   or on an oscillation, `sign_flips ≥ 2` from iteration 6.
 - A trigger keeps the newest 4 pairs of every DIIS (both spins under Unrestricted) when
   `sign_flips > 3`, otherwise the newest 6, and sets `sign_flips` to 0.
-- Each trigger counts one jump (`jumps`, the oracle's `n_jumps`, which counts every trigger, an
+- Each trigger counts one jump (`jumps`, the reference program's `n_jumps`, which counts every trigger, an
   oscillation included) and raises the damping by 0.15 up to 0.9. An oscillation also counts one
-  oscillation (`oscillations`, the oracle's `n_oscillations`, raised only on a trigger whose
+  oscillation (`oscillations`, the reference program's `n_oscillations`, raised only on a trigger whose
   oscillation condition holds). The level shift rises by 0.1 Ha up to 2.0 Ha on a trigger when
   `robust`, after it `jumps > 2` or `oscillations > 0`: the first oscillation trigger and every
   later trigger raise the shift, and jumps alone raise it from the third.
@@ -1368,31 +1189,29 @@ Unrestricted share the oracle's UHF stabilizer (`uhf.rs:215-289`):
   3, 5 or 10 quiet ones, was measured: a restricted open-shell PBE run of H2O⁺ then oscillates anew and does
   not converge in 200 iterations, nor, up to 5, one of OH.
 
-Differences from the oracle's UHF, each changing the path only:
+Differences from the reference program's UHF, each changing the path only:
 
-- The oracle's `set_max_vecs` (`uhf.rs:273-274`) also lowers the DIIS capacity for later pushes;
+- The reference program's `set_max_vecs` also lowers the DIIS capacity for later pushes;
   `reset!` keeps the newest pairs and the subspace stays `diis_subspace`.
-- The stabilizer's shift adds to `level_shift` and is capped on its own; the oracle raises
-  `current_level_shift`, which starts at `level_shift`, and caps the sum at 2.0 (`uhf.rs:109`,
-  `:285`).
-- The oracle applies Fock damping only under `use_fock_damping || robust_convergence`
-  (`uhf.rs:371`); QuantumEngine applies it whenever the damping in effect is positive.
-- The oracle damps only from iteration 1 (`iter > 0`, `uhf.rs:371`) and its `F_prev` is the
-  previous unmixed Fock matrix (`uhf.rs:380`); QuantumEngine damps from iteration 0, with `F_prev = H`
+- The stabilizer's shift adds to `level_shift` and is capped on its own; the reference program raises
+  `current_level_shift`, which starts at `level_shift`, and caps the sum at 2.0.
+- The reference program applies Fock damping only under `use_fock_damping || robust_convergence`; QuantumEngine applies it whenever the damping in effect is positive.
+- The reference program damps only from iteration 1 (`iter > 0`) and its `F_prev` is the
+  previous unmixed Fock matrix; QuantumEngine damps from iteration 0, with `F_prev = H`
   there, and its `F_prev` is the previous mixed matrix `Fp`.
-- The oracle's robust minimums, damping at least 0.4 (`uhf.rs:370`) and level shift at least 0.1
-  (`uhf.rs:384`), are not built; `robust` only lets the first trigger raise the shift.
-- The oracle cuts the DIIS subspaces and resets `sign_flips` on a trigger even with
-  `auto_stabilize = false` (`uhf.rs:273-276`); QuantumEngine calls `stabilize!` only under
+- The reference program's robust minimums, damping at least 0.4 and level shift at least 0.1
+, are not built; `robust` only lets the first trigger raise the shift.
+- The reference program cuts the DIIS subspaces and resets `sign_flips` on a trigger even with
+  `auto_stabilize = false`; QuantumEngine calls `stabilize!` only under
   `auto_stabilize`, so without it nothing is cut or reset.
-- QuantumEngine pushes each spin's DIIS pair from iteration 0; the oracle's UHF pushes from
-  iteration 2 (`uhf.rs:358`).
+- QuantumEngine pushes each spin's DIIS pair from iteration 0; the reference program's UHF pushes from
+  iteration 2.
 - QuantumEngine mixes each spin's density `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and
-  that spin's extrapolation was not used. The oracle's UHF has no such mixing; its only density
-  damping, `(1 − damping)P_new + damping P` without `use_fock_damping` (`uhf.rs:399-403`), is not
+  that spin's extrapolation was not used. The reference program's UHF has no such mixing; its only density
+  damping, `(1 − damping)P_new + damping P` without `use_fock_damping`, is not
   built.
-- QuantumEngine adds the oscillation shift (0.2 Ha) for both references; in the oracle it is
-  RHF-only, and its UHF shifts by `current_level_shift` alone (`uhf.rs:384`).
+- QuantumEngine adds the oscillation shift (0.2 Ha) for both references; in the reference program it is
+  RHF-only, and its UHF shifts by `current_level_shift` alone.
 
 ### Smearing
 
@@ -1479,57 +1298,33 @@ same cancellation), so `∂(Σ ε g f − TS)/∂ε_k = g f_k`: the free energy'
 energy is that orbital's occupation, as for integer occupations. The item "smearing: free energy
 derivative" checks it by automatic differentiation (PureTaylor) for every orbital and both kinds.
 
-**The oracle.** `src/scf/occupations.rs` holds `find_fermi_level` (`:10-46`),
-`fermi_dirac_occupations` (`:49-65`) and `calculate_electronic_entropy` (`:68-83`), none of which is
-called elsewhere in the oracle; its input keyword `smearing`/`smear <T>` (kelvin) sets
-`smearing_temp` (`parser.rs:165-166`; the structured input's `scf.smearing` sets it too, `parser.rs:766`),
+**The reference program.** holds `find_fermi_level`,
+`fermi_dirac_occupations` and `calculate_electronic_entropy`, none of which is
+called elsewhere in the reference program; its input keyword `smearing`/`smear <T>` (kelvin) sets
+`smearing_temp` (the structured input's `scf.smearing` sets it too),
 which no computation reads. It has Fermi–Dirac only: Gaussian
-smearing is named in the module comment (`:4`) and has no function and no keyword. Where the two
+smearing is named in the module comment and has no function and no keyword. Where the two
 differ:
 
 - No spin factor: occupations and the entropy sum are per orbital in `[0, 1]`
-  (`kT Σ_i [n_i ln n_i + (1 − n_i) ln(1 − n_i)]`, `:76-82`), so a closed-shell caller would pass
+  (`kT Σ_i [n_i ln n_i + (1 − n_i) ln(1 − n_i)]`), so a closed-shell caller would pass
   `N/2` and double them. QuantumEngine carries `g`.
-- Below 1 K (`:17-20`) `find_fermi_level` returns `ε[round(n) − 1]` (0-based) without bisecting, and
-  the entropy is 0 (`:72`). QuantumEngine has no such switch: a width `w > 0` is always smeared, and
+- Below 1 K `find_fermi_level` returns `ε[round(n) − 1]` (0-based) without bisecting, and
+  the entropy is 0. QuantumEngine has no such switch: a width `w > 0` is always smeared, and
   a small one gives integer occupations by rounding, as above.
-- The bisection (`:26-45`) runs on the fixed bracket `[ε_1 − 1, ε_last + 1]`, which is not checked
+- The bisection runs on the fixed bracket `[ε_1 − 1, ε_last + 1]`, which is not checked
   and does not contain the root when `k_B T` is not small against 1 Ha; it stops at
   `|Σ f − n| < 1e-9`, and after `max_iter` halvings returns the midpoint without an error. With
-  `n < 1e-10` it returns `ε_1 − 1` (`:16`). QuantumEngine checks its wider bracket and bisects until
+  `n < 1e-10` it returns `ε_1 − 1`. QuantumEngine checks its wider bracket and bisects until
   the count is exact or the bracket cannot shrink.
-- `k_B = 3.166811563e-6` Ha/K (`:22`, `:54`, `:73`); CODATA 2018 gives
+- `k_B = 3.166811563e-6` Ha/K; CODATA 2018 gives
   `Units.BOLTZMANN_K / Units.HARTREE_TO_JOULE` = 3.166811563455608e-6, a relative difference of
   −1.4e-10. QuantumEngine takes the width in Ha and uses `Units`' constants.
-- Occupations are set to exactly 0 and 1 beyond `|β(ε − μ)| > 50` (`:60-61`), and the entropy sums
-  only `1e-12 < n_i < 1 − 1e-12` (`:78`). QuantumEngine evaluates every orbital, with exact zeros
+- Occupations are set to exactly 0 and 1 beyond `|β(ε − μ)| > 50`, and the entropy sums
+  only `1e-12 < n_i < 1 − 1e-12`. QuantumEngine evaluates every orbital, with exact zeros
   only where `e^{−|x|}` underflows.
 
-Gaussian smearing is beyond the oracle and reachable from the Julia API only (`docs/src/parity.md`).
-
-### Parity
-
-Each run at `energy_tol = 1e-10` (`DirectJK`, one thread), against Fermi.jl and against the oracle's
-captures (`test/scf_rhf_tests.jl`):
-
-| Case | Iterations | E − Fermi.jl (Ha) | E − capture (Ha) |
-|---|---|---|---|
-| water RHF/STO-3G | 16 | −1.6e-13 | +1.4e-13 |
-| water RHF/6-31G | 18 | +7.1e-14 | −8.4e-13 |
-| H2 RHF/STO-3G, 1.4 bohr | 2 | −2.0e-14 | +2.3e-13 |
-| water RHF/6-31G with two point charges | 19 | — | −3.1e-12 |
-
-The point-charge case is `water_rhf_631g_charges_1e10`, read from its `charges` block by `parse_inp`;
-its point-charge terms add −1.2611 Ha to the nuclear term.
-
-The O2 triplet UHF/6-31G, default guess, `DirectJK`, accurate Boys function, against the 1e-10
-capture `o2_uhf_631g_1e10` (tolerance 1e-7 Ha): at `energy_tol = 1e-8` E − capture = −3.55e-9 Ha in
-13 iterations, and at 1e-10 the same energy, −149.5455536891 Ha. The capture stops on `|ΔE| < 1e-10`
-alone and lies 3.45e-9 Ha above the oracle's 1e-12 capture. ⟨S²⟩ − 2 = 0.03347. The core guess reaches the same state in 14 iterations.
-
-The DIIS error is formed as `A − Aᵀ` with `A = (F P) S`, which equals `FPS − SPF` in exact
-arithmetic but is rounded differently from the oracle's two products; this changes only the path,
-and the converged energies above agree with the captures within 8.4e-13 Ha.
+Gaussian smearing is beyond the reference program and reachable from the Julia API only (`docs/src/parity.md`).
 
 ### Iteration noise against the floors
 
@@ -1606,7 +1401,7 @@ inside J/K, and a run on it takes one worker throughout (the log line names the 
 density fitting the path follows `use_ri_j` and `use_ri_k` (`RIJK`, `RIJ`, `RIK`) on `aux_basis`, and
 an omitted `aux_basis` is `def2-universal-jkfit`, with a logged note.
 
-The input key `guess sad`, `guess gwh` or `guess core` (no oracle counterpart) selects
+The input key `guess sad`, `guess gwh` or `guess core` (no reference program counterpart) selects
 [`SADGuess`](@ref QuantumEngine.SCF.SADGuess), `GWHGuess` or `CoreGuess`; without it the run takes
 the `DefaultGuess`. `guess_charges` and `guess_spins` hold one integer per atom for `SADGuess`; the
 reader refuses them without `guess sad` or with another count than the atoms, and refuses an
@@ -1625,370 +1420,6 @@ the specification section: coupled cluster of an open shell, EOM-CCSD and the F1
 (`14-embedding §ECP`), a van der Waals kernel other than D3(BJ) (`14-embedding §dispersion`), DMFT
 (`25 DMFT and IQA`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a lattice (`15-planewaves`), F12 (`22 coupled-cluster extensions`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
 `compute_mode` `gpu` and `hybrid` run on the device of the `backend` that the caller gives ([Graphics processors](@ref)).
-
-## Speed gate
-
-Each SCF kernel and whole SCF run is timed against the Rust oracle `quantum_engine` through its
-timing harness (`bench/oracle_gate.jl`, `bench/oracle_harness`). The speed-up is
-`t_oracle / t_QE` (above 1: QuantumEngine is faster), each time the median of per-call times:
-`t_QE` pooled over 7 rounds of 10 calls, `t_oracle` over the 10 cached calls of the oracle build
-(`release`, or `native` with `-C target-cpu=native`) with the lower median. The reference is the
-oracle at 8871d5f1; a kernel whose timed oracle call reaches no function changed since be9ed6b keeps
-its be9ed6b timing (the commit column). The whole SCF runs stop at `scf_convergence` 1e-8 for the
-oracle and at `energy_tol = 1e-8` with the other criteria at their defaults for QuantumEngine;
-`scf_rik` (RI-K on exact J, which the oracle lacks) is timed against the oracle's exact `scf_rhf`
-run. Each whole SCF run is guarded: an untimed QuantumEngine run at `energy_tol = 1e-10` agrees with
-the oracle's 1e-10 capture within 1e-9 Ha (RHF, RI-J) or 1e-7 Ha (UHF), and the RI-J+RI-K and RI-K
-energies lie within the RI fitting bound of the auxiliary set from QuantumEngine's exact-exchange run.
-Every RI context of the gate is built with `relative_cutoff = 0`: the oracle drops metric eigenvalues
-at the absolute cutoff 1e-10 alone.
-
-Four whole-SCF rows have no oracle arm (`QE_ONLY_ROWS` in `bench/oracle_gate.jl`): the oracle stops at
-argon and has no restricted open-shell SCF. They are the UHF run of [CuCl4]2- (def2-SVP, doublet, from the
-`SADGuess` of Cu²⁺ with `newton_below = 1e-2`), its ROHF run (default guess, `newton_below = 1e-2`), the RHF run of
-[ZnCl4]2- (def2-SVP) and the ROHF run of O2
-triplet/6-31G, each on the in-core integral store at `energy_tol = 1e-8`. `measure` prints their median
-time, iteration count and time per iteration, and for ROHF the ratio of that time per iteration to the
-UHF run's of the same case; no speed-up and no verdict. The guard of the UHF run of [CuCl4]2- and of the RHF
-run of [ZnCl4]2- is the recorded energy (−3476.3373037740 and −3615.2057937466 Ha) within 1e-8 Ha; a ROHF energy
-must lie above the unrestricted energy of its case within 1e-7 Ha: the oracle's UHF capture
-(−149.545553684343 Ha) for O2, the recorded UHF energy for [CuCl4]2-.
-
-### Linux gate host
-
-AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
-(`bench/results/oracle_gate_scf_measure_2026-12-18.json`). Minimum speed-up of the 52 SCF cells:
-1.197 (benzene `level_shift`, 1 thread). This run predates the peak-RSS columns.
-
-| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
-|---|---|---|---|---|---|---|---|---|---|
-| water | — | `orthogonalizer` | 1 | 14.4 µs | 20.23 µs | native, be9ed6b | 1.4 | — | — |
-| water | — | `eigen` | 1 | 11.79 µs | 17.15 µs | native, be9ed6b | 1.46 | — | — |
-| water | — | `roothaan_x` | 1 | 13.55 µs | 19.08 µs | native, be9ed6b | 1.41 | — | — |
-| water | — | `roothaan` | 1 | 13.6 µs | 39.6 µs | native, be9ed6b | 2.91 | — | — |
-| water | — | `density` | 1 | 386 ns | 636 ns | release, be9ed6b | 1.65 | — | — |
-| water | — | `diis` | 1 | 1.95 µs | 21.25 µs | native, be9ed6b | 10.87 | — | — |
-| water | — | `level_shift` | 1 | 15.59 µs | 19.93 µs | native, be9ed6b | 1.28 | — | — |
-| water | — | `gwh` | 1 | 14.09 µs | 41.32 µs | native, be9ed6b | 2.93 | — | — |
-| water | — | `populations` | 1 | 4.22 ms | 82.98 ms | native, 8871d5f | 19.67 | — | — |
-| water | — | `orthogonalizer` | 4 | 14.37 µs | 20.37 µs | native, be9ed6b | 1.42 | — | — |
-| water | — | `eigen` | 4 | 11.81 µs | 16.66 µs | native, be9ed6b | 1.41 | — | — |
-| water | — | `roothaan_x` | 4 | 13.79 µs | 17.94 µs | native, be9ed6b | 1.3 | — | — |
-| water | — | `roothaan` | 4 | 13.72 µs | 39.31 µs | native, be9ed6b | 2.87 | — | — |
-| water | — | `density` | 4 | 355 ns | 676 ns | release, be9ed6b | 1.9 | — | — |
-| water | — | `diis` | 4 | 1.94 µs | 21.2 µs | native, be9ed6b | 10.91 | — | — |
-| water | — | `level_shift` | 4 | 15.68 µs | 19.69 µs | native, be9ed6b | 1.26 | — | — |
-| water | — | `gwh` | 4 | 14.12 µs | 41.78 µs | native, be9ed6b | 2.96 | — | — |
-| water | — | `populations` | 4 | 4.22 ms | 83.64 ms | native, 8871d5f | 19.81 | — | — |
-| benzene | — | `orthogonalizer` | 1 | 346.39 µs | 540.49 µs | native, be9ed6b | 1.56 | — | — |
-| benzene | — | `eigen` | 1 | 305.61 µs | 407.92 µs | native, be9ed6b | 1.33 | — | — |
-| benzene | — | `roothaan_x` | 1 | 372.75 µs | 473.97 µs | native, be9ed6b | 1.27 | — | — |
-| benzene | — | `roothaan` | 1 | 372.63 µs | 997.79 µs | native, be9ed6b | 2.68 | — | — |
-| benzene | — | `density` | 1 | 5.67 µs | 8.89 µs | native, be9ed6b | 1.57 | — | — |
-| benzene | — | `diis` | 1 | 17.16 µs | 468.73 µs | native, be9ed6b | 27.31 | — | — |
-| benzene | — | `level_shift` | 1 | 437.21 µs | 523.5 µs | native, be9ed6b | 1.2 | — | — |
-| benzene | — | `gwh` | 1 | 377.69 µs | 1.01 ms | native, be9ed6b | 2.67 | — | — |
-| benzene | — | `populations` | 1 | 284.65 ms | 6.57 s | native, 8871d5f | 23.09 | — | — |
-| benzene | — | `orthogonalizer` | 4 | 350.44 µs | 661.59 µs | native, be9ed6b | 1.89 | — | — |
-| benzene | — | `eigen` | 4 | 305.27 µs | 490.59 µs | native, be9ed6b | 1.61 | — | — |
-| benzene | — | `roothaan_x` | 4 | 376.04 µs | 578.07 µs | native, be9ed6b | 1.54 | — | — |
-| benzene | — | `roothaan` | 4 | 378.11 µs | 1.21 ms | native, be9ed6b | 3.21 | — | — |
-| benzene | — | `density` | 4 | 5.74 µs | 20.34 µs | release, be9ed6b | 3.54 | — | — |
-| benzene | — | `diis` | 4 | 16.86 µs | 466.9 µs | native, be9ed6b | 27.7 | — | — |
-| benzene | — | `level_shift` | 4 | 438.52 µs | 683.2 µs | native, be9ed6b | 1.56 | — | — |
-| benzene | — | `gwh` | 4 | 380.65 µs | 1.21 ms | native, be9ed6b | 3.18 | — | — |
-| benzene | — | `populations` | 4 | 284.48 ms | 6.76 s | native, 8871d5f | 23.75 | — | — |
-| water | — | `scf_rhf` | 1 | 7.9 ms | 946.53 ms | native, 8871d5f | 119.87 | — | — |
-| water | — | `scf_rhf` | 4 | 7.91 ms | 317.26 ms | native, 8871d5f | 40.09 | — | — |
-| benzene | — | `scf_rhf` | 1 | 1.46 s | 422.22 s | native, 8871d5f | 288.59 | — | — |
-| benzene | — | `scf_rhf` | 4 | 1.46 s | 112.9 s | native, 8871d5f | 77.09 | — | — |
-| o2 | — | `scf_uhf` | 1 | 19.86 ms | 4.95 s | native, 8871d5f | 249.25 | — | — |
-| o2 | — | `scf_uhf` | 4 | 19.79 ms | 1.54 s | native, 8871d5f | 77.83 | — | — |
-| water | def2-universal-jkfit | `scf_rij` | 1 | 45.52 ms | 2.68 s | native, 8871d5f | 58.89 | — | — |
-| water | def2-universal-jkfit | `scf_rij` | 4 | 21.54 ms | 907.17 ms | native, 8871d5f | 42.12 | — | — |
-| water | def2-svp-jkfit | `scf_rij` | 1 | 38.28 ms | 1.36 s | native, 8871d5f | 35.57 | — | — |
-| water | def2-svp-jkfit | `scf_rij` | 4 | 15.33 ms | 459.21 ms | native, 8871d5f | 29.96 | — | — |
-| water | def2-universal-jkfit | `scf_rijk` | 1 | 16.7 ms | 4.16 s | native, 8871d5f | 249.01 | — | — |
-| water | def2-universal-jkfit | `scf_rijk` | 4 | 14.4 ms | 1.66 s | native, 8871d5f | 115.57 | — | — |
-| water | def2-svp-jkfit | `scf_rijk` | 1 | 7.54 ms | 1.02 s | native, 8871d5f | 135.78 | — | — |
-| water | def2-svp-jkfit | `scf_rijk` | 4 | 6.55 ms | 443.99 ms | native, 8871d5f | 67.74 | — | — |
-| water | def2-universal-jkfit | `scf_rik` | 1 | 51 ms | 946.53 ms | native, 8871d5f | 18.56 | — | — |
-| water | def2-universal-jkfit | `scf_rik` | 4 | 25.03 ms | 317.26 ms | native, 8871d5f | 12.68 | — | — |
-
-The RI-J gradient cell `g_ri_j` (water, def2-svp-jkfit) was re-timed alone on the same host, clock
-locked at 2000 MHz before and after, at QuantumEngine commit b2548a4d, with the cached oracle arm
-(`bench/results/oracle_gate_scf_measure_2026-12-18_g_ri_j_svp.json`; the re-timed `g_ri_k` cells are
-in `..._g_ri_k.json`). Each cell is the median of 7 rounds of 10 calls.
-
-| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
-|---|---|---|---|---|---|---|---|---|---|
-| water | def2-svp-jkfit | `g_ri_j` | 1 | 5.94 ms | 484.95 ms | native, 8871d5f | 81.7 | — | — |
-| water | def2-svp-jkfit | `g_ri_j` | 4 | 5.03 ms | 157.19 ms | native, 8871d5f | 31.23 | — | — |
-
-### Open-shell cells, Linux gate host
-
-The whole-SCF rows of the open-shell work, timed alone on the Linux gate host at a clock locked at
-2000 MHz (checked before and after), 7 rounds of 10 calls (`bench/results/oracle_gate_scf_measure_2026-12-18_open_shell.json`,
-which holds every raw sample), at QuantumEngine commit baa5bb9f. Every row runs on the in-core
-integral store (`jk` = `packed`, `nworkers = 1`), so the thread count changes only the BLAS and
-population threads. No guard failed. The QuantumEngine arm of benzene, of the QE-only `cucl4` and
-`zncl4` rows and of the O2 `scf_rohf` pair (one kernel group with the `cucl4` rows, whose warm-up call
-exceeds 2 s) is a single call; the oracle arm uses its stored 10 calls. The oracle's peak resident memory is not recorded on this host
-(its Mac rows are below).
-
-The Julia runtime baseline, `using QuantumEngine` at `-t 4,0 --gcthreads=1,0`, is 332 MiB
-([Oracle timing measurements](gradients.md)). The peak resident set size of a QuantumEngine row
-(`Sys.maxrss`) is 1288 to 1369 MiB on every row below, the 8 ms water row and the 66 s `cucl4` row alike.
-
-| Case | Kernel | Threads | QuantumEngine | Oracle | Speed-up | QE peak RSS |
-|---|---|---|---|---|---|---|
-| water | `scf_rhf` | 1 | 8.09 ms | 946.53 ms | 117.07 | 1310 MiB |
-| water | `scf_rhf` | 4 | 7.98 ms | 317.26 ms | 39.78 | 1288 MiB |
-| benzene | `scf_rhf` | 1 | 1.49 s | 422.22 s | 282.65 | 1315 MiB |
-| benzene | `scf_rhf` | 4 | 1.47 s | 112.90 s | 76.99 | 1305 MiB |
-| o2 | `scf_uhf` | 1 | 19.99 ms | 4.95 s | 247.59 | 1311 MiB |
-| o2 | `scf_uhf` | 4 | 20.13 ms | 1.54 s | 76.51 | 1308 MiB |
-
-The oracle stops at argon and has no restricted open-shell SCF, so these rows have no oracle arm, no
-speed-up and no verdict: the time, the iteration count and the time per iteration. `vs UHF` is the time
-per iteration of the ROHF run over that of the UHF run of the same case and threads.
-
-| Case | Kernel | Threads | Time | Iterations | Time per iteration | vs UHF | QE peak RSS |
-|---|---|---|---|---|---|---|---|
-| [CuCl4]2- | `scf_uhf` | 1 | 55.86 s | 21 | 2.660 s | — | 1291 MiB |
-| [CuCl4]2- | `scf_uhf` | 4 | 55.84 s | 21 | 2.659 s | — | 1367 MiB |
-| [CuCl4]2- | `scf_rohf` | 1 | 65.17 s | 20 | 3.259 s | 1.225 | 1314 MiB |
-| [CuCl4]2- | `scf_rohf` | 4 | 65.72 s | 20 | 3.286 s | 1.236 | 1360 MiB |
-| [ZnCl4]2- | `scf_rhf` | 1 | 11.87 s | 20 | 0.593 s | — | 1292 MiB |
-| [ZnCl4]2- | `scf_rhf` | 4 | 12.00 s | 20 | 0.600 s | — | 1369 MiB |
-| O2 (6-31G) | `scf_rohf` | 1 | 16.58 ms | 12 | 1.382 ms | 1.452 | 1301 MiB |
-| O2 (6-31G) | `scf_rohf` | 4 | 17.14 ms | 12 | 1.428 ms | 1.490 | 1288 MiB |
-
-A ROHF iteration takes 1.23 to 1.49 times a UHF iteration on these cases; the whole ROHF run is
-shorter than the UHF run on O2 (16.58 ms against 19.99 ms) and longer on [CuCl4]2- (65.17 s against 55.86 s).
-The two runs of a case differ in iteration count and, for [CuCl4]2-, in guess.
-
-The cells above are not re-timed after later commits because the code they run is unchanged in effect: since dc2d5f72
-`resume_scf` calls `unpark!` and `park!` on the builder, which do nothing for a builder whose
-`jk` is not a `JKWorkspace` (every row here: packed store); the `ChunkWorkers` changes are not reached
-without a worker pool; `_newton_cg!` (the `[CuCl4]2-` rows) checks the same six lengths in two calls, once per
-conjugate-gradient solve; `resume_scf` is split into a `try`/`finally` wrapper and `_resume_scf`, and the
-state is built through `_assemble_state`, each once per run; `park!`/`unpark!` forwarders in the decorators and
-the stability analysis are not called by these rows; the remaining source changes are in the gradient, DFT,
-double-hybrid and RI paths, which these rows do not run.
-
-The Mac `scf_rhf` and `scf_uhf` rows below were timed at commit 2bd37641, before the restricted open-shell,
-SADGuess and Newton changes to `state.jl`, and the four QE-only rows have no Mac cell.
-
-### Open-shell cells re-timed at 06b28388
-
-Every cell above ran code that later commits changed (the packed J/K build, `state.jl`, `fock.jl`, and for
-`scf_roks` and `g_total` the XC and gradient paths), so each was re-timed at QuantumEngine commit 06b28388
-on both hosts, 3 rounds of 10 calls in one warm process per thread count, medians of the per-call times,
-oracle arms read from the cache (`bench/results/oracle_gate_open_shell_2026-12-19.json` holds every raw
-sample and both hosts' rows). The Linux host ran at a clock locked at 2000 MHz, checked before and after;
-the Apple M6 clock cannot be pinned. A call over 2 s is a single sample. The oracle's peak resident set
-size is recorded on the Mac only. The Julia runtime baseline is 332 MiB ([Oracle timing measurements](gradients.md)).
-No guard failed and no cell is at or below 1.
-
-The `g_total` cells of O2 are timed at QuantumEngine commit d263b1e0 (Linux and Apple M6, 1 and 4 threads);
-the timing arm closes the SCF state before the gradient workspace opens. `g_total` of O2 has no cached
-oracle entry for the Apple M6, so its two Apple M6 cells are QuantumEngine only. The 4-thread `g_total`
-time is slower than the 1-thread time on both hosts (Linux 53.81 vs 50.77 ms, Apple M6 16.29 vs 15.25 ms).
-
-#### Linux gate host
-
-| Case | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
-|---|---|---|---|---|---|---|---|---|
-| benzene | `scf_rhf` | 1 | 1.32 s | 422.22 s | native, 8871d5f | 320.73 | 1645 MiB | — |
-| benzene | `scf_rhf` | 4 | 600.07 ms | 112.9 s | native, 8871d5f | 188.15 | 1529 MiB | — |
-| O2 (6-31G) | `g_total` | 1 | 50.77 ms | 6.74 s | native, 8871d5f | 132.74 | — | — |
-| O2 (6-31G) | `g_total` | 4 | 53.81 ms | 2.06 s | release, 8871d5f | 38.35 | — | — |
-| O2 (6-31G) | `scf_uhf` | 1 | 19.59 ms | 4.95 s | native, 8871d5f | 252.67 | 1591 MiB | — |
-| O2 (6-31G) | `scf_uhf` | 4 | 11.8 ms | 1.54 s | native, 8871d5f | 130.48 | 1544 MiB | — |
-| water | `scf_rhf` | 1 | 7.81 ms | 946.53 ms | native, 8871d5f | 121.24 | 1592 MiB | — |
-| water | `scf_rhf` | 4 | 6.18 ms | 317.26 ms | native, 8871d5f | 51.32 | 1559 MiB | — |
-
-Rows with no oracle arm:
-
-| Case | Kernel | Threads | Time | Iterations | Time per iteration | QE peak RSS |
-|---|---|---|---|---|---|---|
-| [CuCl4]2- | `scf_rohf` | 1 | 57.14 s | 19 | 3.01 s | 1657 MiB |
-| [CuCl4]2- | `scf_rohf` | 4 | 18.06 s | 19 | 950.6 ms | 1391 MiB |
-| [CuCl4]2- | `scf_uhf` | 1 | 48.52 s | 21 | 2.31 s | 1656 MiB |
-| [CuCl4]2- | `scf_uhf` | 4 | 14.19 s | 21 | 675.86 ms | 1641 MiB |
-| O2 (6-31G) | `scf_rohf` | 1 | 16.43 ms | 13 | 1.26 ms | 1155 MiB |
-| O2 (6-31G) | `scf_rohf` | 4 | 10.39 ms | 13 | 799.38 µs | 1183 MiB |
-| O2 (6-31G) | `scf_roks` | 1 | 446.36 ms | 9 | 49.6 ms | 1585 MiB |
-| O2 (6-31G) | `scf_roks` | 4 | 173.34 ms | 9 | 19.26 ms | 1655 MiB |
-| [ZnCl4]2- | `scf_rhf` | 1 | 9.38 s | 20 | 469.03 ms | 1571 MiB |
-| [ZnCl4]2- | `scf_rhf` | 4 | 2.94 s | 20 | 146.76 ms | 1636 MiB |
-
-#### Apple M6
-
-| Case | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
-|---|---|---|---|---|---|---|---|---|
-| benzene | `scf_rhf` | 1 | 345.12 ms | 174.49 s | release, 8871d5f | 505.61 | 1637 MiB | 11 MiB |
-| benzene | `scf_rhf` | 4 | 171.99 ms | 50.78 s | native, 8871d5f | 295.27 | 1648 MiB | 15 MiB |
-| O2 (6-31G) | `scf_uhf` | 1 | 5.27 ms | 2.15 s | release, 8871d5f | 408.31 | 1543 MiB | 8 MiB |
-| O2 (6-31G) | `scf_uhf` | 4 | 3.6 ms | 732.05 ms | release, 8871d5f | 203.53 | 1546 MiB | 15 MiB |
-| water | `scf_rhf` | 1 | 1.96 ms | 388.93 ms | release, 8871d5f | 198.08 | 1571 MiB | 14 MiB |
-| water | `scf_rhf` | 4 | 1.8 ms | 146.1 ms | release, 8871d5f | 81.04 | 1536 MiB | 15 MiB |
-
-Rows with no oracle arm:
-
-| Case | Kernel | Threads | Time | Iterations | Time per iteration | QE peak RSS |
-|---|---|---|---|---|---|---|
-| [CuCl4]2- | `scf_rohf` | 1 | 20.33 s | 19 | 1.07 s | 1850 MiB |
-| [CuCl4]2- | `scf_rohf` | 4 | 9.13 s | 19 | 480.56 ms | 1852 MiB |
-| [CuCl4]2- | `scf_uhf` | 1 | 17.29 s | 21 | 823.41 ms | 1848 MiB |
-| [CuCl4]2- | `scf_uhf` | 4 | 6.72 s | 21 | 319.79 ms | 1851 MiB |
-| O2 (6-31G) | `g_total` | 1 | 15.25 ms | — | — | 1543 MiB |
-| O2 (6-31G) | `g_total` | 4 | 16.29 ms | — | — | 1530 MiB |
-| O2 (6-31G) | `scf_rohf` | 1 | 4.28 ms | 13 | 328.86 µs | 1543 MiB |
-| O2 (6-31G) | `scf_rohf` | 4 | 3 ms | 13 | 230.61 µs | 1546 MiB |
-| O2 (6-31G) | `scf_roks` | 1 | 158.68 ms | 9 | 17.63 ms | 1658 MiB |
-| O2 (6-31G) | `scf_roks` | 4 | 68.44 ms | 9 | 7.6 ms | 1671 MiB |
-| [ZnCl4]2- | `scf_rhf` | 1 | 2.84 s | 20 | 142.03 ms | 1839 MiB |
-| [ZnCl4]2- | `scf_rhf` | 4 | 1.23 s | 20 | 61.69 ms | 1853 MiB |
-
-### Cells of the step gate: reused and re-timed
-
-A speed gate needs one machine: QuantumEngine faster than the oracle on the Linux gate host is the verdict, and
-the Apple M6 is a second microarchitecture only, so the gate adds no Apple M6 cell. A cell is re-timed only when
-code it runs changed after its measurement. The gate covers the SCF kernels, the whole-SCF rows and the integral
-and Kohn–Sham rows that the SCF runs; the `g_*` rows belong to the gradient gate.
-
-- Kernels `orthogonalizer`, `eigen`, `roothaan_x`, `roothaan`, `density`, `diis`, `level_shift` and `gwh`: measured at QuantumEngine commit 68f9f8af
-  (`bench/results/oracle_gate_scf_measure_2026-12-18.json`), the code they run is unchanged at HEAD
-  (`orthogonal.jl`, `eigen.jl`, `diis.jl`, `stabilize.jl`, `gwh_guess!`, `density!` and `occupations!` without
-  smearing).
-- `populations`: measured at 3b86ceff, whose `OracleDDAPC` takes the shared kernel of the electrostatic potential
-  (`bench/results/oracle_gate_scf_measure_2026-12-22_populations.json`).
-- `scf_rhf` and `scf_uhf`: measured at 06b28388 (`oracle_gate_open_shell_2026-12-19.json`, above); `src/` is
-  identical at 06b28388 and at c2f283d9, and later commits change its formatting and one `public` declaration only.
-- `scf_rij`, `scf_rijk` and `scf_rik`: measured at c2f283d9 on the Linux gate host, 3 rounds, oracle arms from the
-  cache, `bench/results/oracle_gate_scf_measure_2026-12-19_scf_ri.json`. The clock lock read locked at 2000 MHz
-  before the run and the check after it read 3995 MHz achieved under load, so the lock after the run is not
-  verified; every speed-up is 13.4 or more. `scf_rijk` with `def2-universal-jkfit` takes 7.6 ms on one thread and
-  14.1 ms on four, and is 546.6 and 117.8 times faster than the oracle's respective runs.
-- The integral kernels `overlap`, `kinetic`, `nuclear_sweep`, `core_hamiltonian`, `h_overlap`, `h_kinetic`,
-  `h_nuclear`, `eri_sweep`, `j`, `jk`, `k`, `ri_j`, `ri_j_direct`, `ri_k`, `ri_k_direct`, `ri_2c`, `ri_3c_sweep`,
-  `ri_mo`, `mo_oovv` and `mo_ovov` (85 cells on water and benzene, 1 and 4 threads): measured at 28c2dad7, whose
-  `src/` equals c2f283d9's apart from formatting and the evaluator's refusal of non-Hartree–Fock inputs
-  (`bench/results/oracle_gate_scf_measure_2026-12-19_step03_kernels.json`). The smallest speed-up is 2.54
-  (`overlap`, water, 4 threads).
-- `scf_dft` on water with `pbe`, `pbe0`, `b3lyp` and `b2plyp` (`def2-svp-jkfit`), 1 and 4 threads: measured at
-  28c2dad7 (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`). The speed-ups are 8.37
-  and 6.81 (`pbe`), 11.16 and 8.04 (`pbe0`), 12.56 and 7.02 (`b3lyp`), 8.84 and 7.07 (`b2plyp`).
-- `scf_dft` on water with `tpss`, and on benzene and O2 with `pbe`: no stored oracle time; QuantumEngine only.
-- The clock was locked at 2000 MHz before each run of this section; no reading was taken after a run.
-- The Apple M6 cells of `oracle_gate_scf_mac_2026-12-18.json` stand as tabled above.
-
-| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Speed-up |
-|---|---|---|---|---|---|---|
-| water/6-31G | def2-universal-jkfit | `scf_rij` | 1 | 42.254 ms | 2680.61 ms | 63.44 |
-| water/6-31G | def2-universal-jkfit | `scf_rij` | 4 | 20.216 ms | 907.17 ms | 44.87 |
-| water/6-31G | def2-svp-jkfit | `scf_rij` | 1 | 27.628 ms | 1361.65 ms | 49.29 |
-| water/6-31G | def2-svp-jkfit | `scf_rij` | 4 | 15.319 ms | 459.21 ms | 29.98 |
-| water/6-31G | def2-universal-jkfit | `scf_rijk` | 1 | 7.607 ms | 4158.06 ms | 546.62 |
-| water/6-31G | def2-universal-jkfit | `scf_rijk` | 4 | 14.123 ms | 1663.95 ms | 117.82 |
-| water/6-31G | def2-svp-jkfit | `scf_rijk` | 1 | 7.638 ms | 1023.27 ms | 133.97 |
-| water/6-31G | def2-svp-jkfit | `scf_rijk` | 4 | 6.583 ms | 443.99 ms | 67.45 |
-| water/6-31G | def2-universal-jkfit | `scf_rik` | 1 | 29.327 ms | 946.53 ms | 32.28 |
-| water/6-31G | def2-universal-jkfit | `scf_rik` | 4 | 23.646 ms | 317.26 ms | 13.42 |
-
-### Apple M6
-
-Apple M6, clocks not pinnable, Julia 1.13.5, OpenBLAS 0.3.30, oracle harnesses built on the Mac
-with rustc 1.100.0 (`bench/results/oracle_gate_scf_mac_2026-12-18.json`). The rounds started at a
-1-minute load average of 2.36 and ended at 3.08. Minimum speed-up of the 52 SCF cells: 1.13 (water
-`level_shift`, 4 threads). A call over 2 s is timed once (the oracle's benzene `populations` and
-whole SCF runs). The peak resident set size is that of the process running one whole-SCF row: for
-QuantumEngine a Julia process, its runtime and compiled code included (`Sys.maxrss`); for the
-oracle the harness process (`/usr/bin/time -l`).
-
-| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
-|---|---|---|---|---|---|---|---|---|---|
-| water | — | `orthogonalizer` | 1 | 4 µs | 5.42 µs | native, be9ed6b | 1.35 | — | — |
-| water | — | `eigen` | 1 | 3.21 µs | 4.52 µs | release, be9ed6b | 1.41 | — | — |
-| water | — | `roothaan_x` | 1 | 4 µs | 5.1 µs | native, be9ed6b | 1.28 | — | — |
-| water | — | `roothaan` | 1 | 3.92 µs | 10.42 µs | native, be9ed6b | 2.66 | — | — |
-| water | — | `density` | 1 | 84 ns | 167 ns | release, be9ed6b | 1.99 | — | — |
-| water | — | `diis` | 1 | 584 ns | 6.5 µs | native, be9ed6b | 11.13 | — | — |
-| water | — | `level_shift` | 1 | 4.79 µs | 5.54 µs | release, be9ed6b | 1.16 | — | — |
-| water | — | `gwh` | 1 | 4.23 µs | 10.17 µs | release, be9ed6b | 2.4 | — | — |
-| water | — | `populations` | 1 | 1.15 ms | 26.88 ms | release, 8871d5f | 23.27 | — | — |
-| water | — | `orthogonalizer` | 4 | 3.96 µs | 5.48 µs | native, be9ed6b | 1.38 | — | — |
-| water | — | `eigen` | 4 | 3.29 µs | 4.52 µs | native, be9ed6b | 1.37 | — | — |
-| water | — | `roothaan_x` | 4 | 3.92 µs | 5.08 µs | native, be9ed6b | 1.3 | — | — |
-| water | — | `roothaan` | 4 | 4.56 µs | 10.48 µs | native, be9ed6b | 2.3 | — | — |
-| water | — | `density` | 4 | 84 ns | 167 ns | release, be9ed6b | 1.99 | — | — |
-| water | — | `diis` | 4 | 583 ns | 6.52 µs | native, be9ed6b | 11.18 | — | — |
-| water | — | `level_shift` | 4 | 4.88 µs | 5.5 µs | native, be9ed6b | 1.13 | — | — |
-| water | — | `gwh` | 4 | 4.46 µs | 10.58 µs | native, be9ed6b | 2.37 | — | — |
-| water | — | `populations` | 4 | 1.1 ms | 26.91 ms | native, 8871d5f | 24.52 | — | — |
-| benzene | — | `orthogonalizer` | 1 | 111.46 µs | 196.35 µs | release, be9ed6b | 1.76 | — | — |
-| benzene | — | `eigen` | 1 | 97.83 µs | 141.6 µs | release, be9ed6b | 1.45 | — | — |
-| benzene | — | `roothaan_x` | 1 | 132.23 µs | 175.46 µs | release, be9ed6b | 1.33 | — | — |
-| benzene | — | `roothaan` | 1 | 131.6 µs | 394.15 µs | release, be9ed6b | 2.99 | — | — |
-| benzene | — | `density` | 1 | 2.21 µs | 4.92 µs | release, be9ed6b | 2.23 | — | — |
-| benzene | — | `diis` | 1 | 8.67 µs | 146.98 µs | release, be9ed6b | 16.96 | — | — |
-| benzene | — | `level_shift` | 1 | 165.5 µs | 197.96 µs | native, be9ed6b | 1.2 | — | — |
-| benzene | — | `gwh` | 1 | 132.63 µs | 376.83 µs | release, be9ed6b | 2.84 | — | — |
-| benzene | — | `populations` | 1 | 82.55 ms | 2.22 s | release, 8871d5f | 26.88 | — | — |
-| benzene | — | `orthogonalizer` | 4 | 111.54 µs | 252.69 µs | native, be9ed6b | 2.27 | — | — |
-| benzene | — | `eigen` | 4 | 97.1 µs | 207.17 µs | native, be9ed6b | 2.13 | — | — |
-| benzene | — | `roothaan_x` | 4 | 130.17 µs | 236.52 µs | native, be9ed6b | 1.82 | — | — |
-| benzene | — | `roothaan` | 4 | 130.21 µs | 542.13 µs | native, be9ed6b | 4.16 | — | — |
-| benzene | — | `density` | 4 | 2.23 µs | 5.29 µs | release, be9ed6b | 2.37 | — | — |
-| benzene | — | `diis` | 4 | 8.73 µs | 155.94 µs | native, be9ed6b | 17.86 | — | — |
-| benzene | — | `level_shift` | 4 | 166.79 µs | 278.58 µs | native, be9ed6b | 1.67 | — | — |
-| benzene | — | `gwh` | 4 | 133.31 µs | 563.5 µs | native, be9ed6b | 4.23 | — | — |
-| benzene | — | `populations` | 4 | 91.93 ms | 2.21 s | native, 8871d5f | 24 | — | — |
-| water | — | `scf_rhf` | 1 | 2.15 ms | 388.93 ms | release, 8871d5f | 181.07 | 1124 MiB | 14 MiB |
-| water | — | `scf_rhf` | 4 | 2.17 ms | 146.1 ms | release, 8871d5f | 67.36 | 1056 MiB | 15 MiB |
-| benzene | — | `scf_rhf` | 1 | 401.33 ms | 174.49 s | release, 8871d5f | 434.79 | 1138 MiB | 11 MiB |
-| benzene | — | `scf_rhf` | 4 | 413.85 ms | 50.78 s | native, 8871d5f | 122.71 | 1122 MiB | 15 MiB |
-| o2 | — | `scf_uhf` | 1 | 5.88 ms | 2.15 s | release, 8871d5f | 366.08 | 1120 MiB | 8 MiB |
-| o2 | — | `scf_uhf` | 4 | 5.83 ms | 732.05 ms | release, 8871d5f | 125.57 | 1054 MiB | 15 MiB |
-| water | def2-universal-jkfit | `scf_rij` | 1 | 12.39 ms | 971.81 ms | native, 8871d5f | 78.44 | 1052 MiB | 16 MiB |
-| water | def2-universal-jkfit | `scf_rij` | 4 | 9.07 ms | 348.18 ms | release, 8871d5f | 38.41 | 1088 MiB | 17 MiB |
-| water | def2-svp-jkfit | `scf_rij` | 1 | 10.21 ms | 522.75 ms | release, 8871d5f | 51.2 | 1055 MiB | 15 MiB |
-| water | def2-svp-jkfit | `scf_rij` | 4 | 4.98 ms | 193.58 ms | release, 8871d5f | 38.91 | 1074 MiB | 16 MiB |
-| water | def2-universal-jkfit | `scf_rijk` | 1 | 5.49 ms | 1.4 s | release, 8871d5f | 254.28 | 1060 MiB | 16 MiB |
-| water | def2-universal-jkfit | `scf_rijk` | 4 | 6.17 ms | 563.45 ms | release, 8871d5f | 91.25 | 1081 MiB | 18 MiB |
-| water | def2-svp-jkfit | `scf_rijk` | 1 | 2.16 ms | 355.63 ms | native, 8871d5f | 165 | 1139 MiB | 15 MiB |
-| water | def2-svp-jkfit | `scf_rijk` | 4 | 1.92 ms | 156.99 ms | release, 8871d5f | 81.57 | 1054 MiB | 17 MiB |
-| water | def2-universal-jkfit | `scf_rik` | 1 | 14.35 ms | 388.93 ms | release, 8871d5f | 27.1 | 1124 MiB | 14 MiB |
-| water | def2-universal-jkfit | `scf_rik` | 4 | 11.31 ms | 146.1 ms | release, 8871d5f | 12.91 | 1152 MiB | 15 MiB |
-
-### `jk!` at converged densities
-
-`jk!` takes within 10% of the same time at a converged RHF density as at the densities of the
-integral gate (`bench/jk_bench.jl`, Apple M6, medians of 7 rounds, `bench/results/jk_mac_2026-12-18.json` and
-`jk_scfdensity_mac_2026-12-18.json`). The converged runs use the geometry of `bench/oracle_cases`;
-the captured PBE density of water is on the molden file's own, rotated geometry.
-
-| Case | Workers | Gate density | Converged RHF density | Ratio |
-|---|---|---|---|---|
-| water/6-31G | 1 | 0.824 ms (captured PBE) | 0.830 ms | 0.99 |
-| water/6-31G | 4 | 0.338 ms (captured PBE) | 0.353 ms | 0.96 |
-| benzene/6-31G | 1 | 251.9 ms (core guess) | 253.6 ms | 0.99 |
-| benzene/6-31G | 4 | 86.2 ms (core guess) | 78.9 ms | 1.09 |
-
-The ratio is the gate density's time over the converged density's.
-
-On the Linux timing host (AMD Ryzen AI 7 350, clock locked at 2000 MHz, medians of 7 rounds,
-`bench/results/jk_linux_2026-12-19.json` and `jk_scfdensity_linux_2026-12-19.json`) the two densities
-agree within 1%:
-
-| Case | Workers | Gate density | Converged RHF density | Ratio |
-|---|---|---|---|---|
-| water/6-31G | 1 | 2.226 ms (captured PBE) | 2.206 ms | 1.01 |
-| water/6-31G | 4 | 0.716 ms (captured PBE) | 0.714 ms | 1.00 |
-| benzene/6-31G | 1 | 682.6 ms (core guess) | 678.6 ms | 1.01 |
-| benzene/6-31G | 4 | 173.2 ms (core guess) | 173.9 ms | 1.00 |
 
 ## API
 
