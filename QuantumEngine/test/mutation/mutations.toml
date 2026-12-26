@@ -468,6 +468,13 @@ replace = "Pd[ν, μ] = zero(v)"
 expect = "ri: exchange against its formula"
 
 [[mutation]]
+name = "ri-metric-by-the-workers"
+file = "src/integrals/ri.jl"
+find = "_ri_metric(T, aux, boys, rc, Threads.nthreads(:default))"
+replace = "_ri_metric(T, aux, boys, rc, build_workers)"
+expect = "ri: workers of the setup"
+
+[[mutation]]
 name = "ri-device-orbital-count"
 file = "src/integrals/ri.jl"
 find = "_run_claimed!(d, _RI_COULOMB + nocc)"

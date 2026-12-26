@@ -270,7 +270,9 @@ therefore `==` to the serial ones; the direct J sums one packed accumulator per 
 order `1:w`, `w · npairs · sizeof(T)` bytes, so it is repeatable for a given `w` and differs from
 the serial J by summation order only. The contractions with the metric and the in-core products
 run on the calling task through BLAS, with BLAS's own threads. The metric is diagonalized before any worker
-starts, with at least `build_workers` threads of BLAS; the number before comes back. A caller that divides its workers between several
+starts, with at least as many threads of BLAS as the default pool of Julia has, whatever `nworkers` and `build_workers` are: its last
+digits depend on the number of BLAS threads, so the contexts of one process hold the same metric. Afterwards the number of BLAS threads is
+the one before. A caller that divides its workers between several
 pools gives `build_workers` all of them, since the others do not run yet. A context serves one call at a time.
 
 Throws an `ArgumentError` for an auxiliary shell with `l > 5` (checked first), for `nworkers < 1`,
@@ -319,7 +321,7 @@ function RIContext(
     max(nworkers, build_workers) > 1 && _check_nworkers(max(nworkers, build_workers))
     rc = Float64(relative_cutoff)
     (isfinite(rc) && rc >= 0) || throw(ArgumentError(@msg("integrals: relative_cutoff must be finite and ≥ 0, got $(relative_cutoff)")))
-    λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys, rc, build_workers)
+    λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys, rc, Threads.nthreads(:default))
     eng = MDEngine(bs; boys, deriv_order)
     E = typeof(eng)
     nao, naux = bs.nao, aux.nao

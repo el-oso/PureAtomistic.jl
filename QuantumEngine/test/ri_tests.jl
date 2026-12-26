@@ -260,6 +260,8 @@ end
     before = BLAS.get_num_threads()
     try
         BLAS.set_num_threads(1)
+        # The last digits of the metric depend on the number of BLAS threads, which is the same for every number of workers.
+        @test RIContext(bs, aux; build_workers = 2).Vinvhalf == RIContext(bs, aux).Vinvhalf
         @test _with_blas_threads(BLAS.get_num_threads, 2) == 2
         @test BLAS.get_num_threads() == 1
         @test_throws "inside" _with_blas_threads(() -> error("inside"), 2)
