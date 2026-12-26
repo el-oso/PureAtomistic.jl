@@ -1,5 +1,5 @@
 # Estimates of the defect of the oracle's Boys algorithm (`oracle_boys!`, test/reference/oracle_boys.jl),
-# the figures of "Boys function" in docs/src/integrals.md: its error against the BigFloat series at
+# the figures of "The reference program's algorithm (parity runs)" in docs/src/reference-notes.md: its error against the BigFloat series at
 # chosen (t, m), and the largest differences from `boys!` in V, the ERIs and J, K on water, and the relative
 # changes of ½ tr(P J) and ½ tr(P K) at each arm's own core-Hamiltonian guess density and at the
 # `boys!` arm's density (every screen off for the first, default thresholds for the second).

@@ -92,7 +92,7 @@ The oracle's "DDAPC" charges (`ddapc_population`, `population.rs:154-256`): poin
 the atoms fitted by least squares to the molecule's electrostatic potential at up to 104 points
 around each atom, 26 directions (the nonzero vectors of {−1, 0, 1}³, normalized) on spheres of 1.4,
 1.6, 1.8 and 2.0 times the atom's van der Waals radius (Bondi's, H 1.20, C 1.70, N 1.55, O 1.52 Å,
-with the table of `docs/src/scf.md`, "The oracle's DDAPC fit", and 1.80 Å for the elements it does
+with the table of `docs/src/reference-notes.md`, "The reference program's DDAPC fit", and 1.80 Å for the elements it does
 not list), with the total charge `ΣZ − tr(P S)` as a constraint and `1e-8` added to the diagonal of
 the normal equations. A point strictly inside another atom's van der Waals sphere is dropped.
 This is not Blöchl's fit (`docs/src/scf.md`, "Blöchl's charges"); it is kept to compare
@@ -244,7 +244,7 @@ end
 # The radii (Å) of the oracle's DDAPC spheres, `(Z, radius)` (`population.rs:258-267`): Bondi's
 # van der Waals radii (J. Phys. Chem. 68, 441 (1964)) for H, Li, C, N, O, F, Na, Mg, Si, P, S, Cl,
 # K, Cu, Zn and Br, those of Mantina et al. (J. Phys. Chem. A 113, 5806 (2009)) for Be, B, Al and
-# Ca; He, Ne, Ar, Kr and Fe are the oracle's (docs/src/scf.md, "The oracle's DDAPC fit"). Every
+# Ca; He, Ne, Ar, Kr and Fe are the oracle's (docs/src/reference-notes.md, "The reference program's DDAPC fit"). Every
 # other element takes 1.80 Å.
 const _DDAPC_RADII = (
     (1, 1.2), (2, 1.4), (3, 1.82), (4, 1.53), (5, 1.92), (6, 1.7), (7, 1.55), (8, 1.52), (9, 1.47), (10, 1.54),

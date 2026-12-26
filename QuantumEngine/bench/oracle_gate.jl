@@ -1904,7 +1904,7 @@ vibrations_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (k
 
 # The benzene RHF/6-31G `hessian_total` rows, timed on the QuantumEngine arm alone: the oracle has no cell for them.
 # Its central-difference Hessian is 72 gradients, each after its own SCF, so 72 times the oracle's `g_total` call
-# without the SCF (659.2 s at 1 thread, 206.0 s at 4, one release-build call recorded in `docs/src/gradients.md`) bounds its
+# without the SCF (659.2 s at 1 thread, 206.0 s at 4, one release-build call recorded in `docs/src/reference-notes.md`) bounds its
 # time from below. `derived_hessian_cells` reports that bound; it is not a gated cell.
 const DERIVED_HESSIAN_SETTINGS = (; basis = "6-31g", multiplicity = 1, scf_convergence = VIBRATIONS_CONVERGENCE)
 const DERIVED_HESSIAN_GRADIENT_S = Dict(1 => 659.2, 4 => 206.0)
