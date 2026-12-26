@@ -1760,3 +1760,51 @@ end
     end
     return test, limits[1], UInt64(0)
 end
+
+# --- ksdt_xc at low temperature --------------------------------------------------------------------------
+
+# An argument so far below zero that its exp, 0, and its expm1, −1, are exact to rounding, with every derivative zero.
+struct _FarBelowZero end
+@inline Base.:*(a::_FarBelowZero, ::Real) = a
+@inline _math_exp(::_FarBelowZero) = false
+@inline _math_expm1(::_FarBelowZero) = -1
+
+# The restricted formula takes expm1 of _q2·n^(2/3) = −2/θ and exp of _q5·n^(2/3) = −cP3/θ, with θ ∝ T·n^(−2/3). Where both
+# lie below −60, exp(−60)·60² < 10⁻²² is lost beside 1 up to second derivatives, and the formula is evaluated without the two:
+# at the lowest temperature, that of T = 0, from densities of about 10⁻¹¹ on. The expm1 of −2/√θ stays.
+const _KSDT = MathLDA{:ksdt_xc}
+_ksdt_cold(f::MathLDA{:ksdt_xc, T, P}) where {T, P} =
+    MathLDA{:ksdt_xc, T, P}(merge(f.params, (; _q2 = _FarBelowZero(), _q5 = _FarBelowZero())), f.components, f.thresholds)
+function _ksdt_cold_density(f::_KSDT)
+    q = min(-f.params._q2, -f.params._q5)
+    return q > 0 ? sqrt(60 / q)^3 : oftype(q, Inf)
+end
+
+# The largest input test of the l points behind point a.
+@inline function _ksdt_block!(po::Tuple, ::Type{R}, f::_KSDT, fe::_KSDT, k::Val, ρ::Vector, a::Int, l::Int, limits::Tuple{U, Vararg}) where {R, U}
+    test, px = zero(U), (pointer(ρ),)
+    @interleave _interleave_count(fe, k, ρ) @simd ivdep for i in Base.OneTo(l)
+        x = _dense_inputs(px, (ρ,), a + i)
+        _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), a + i)
+        test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits))
+    end
+    return test
+end
+@inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, f::_KSDT, fe::_KSDT, k::Union{Val{0}, Val{1}, Val{2}}, fs::Tuple{}, ρ::Vector{I}) where {R, I <: Base.IEEEFloat}
+    n = length(ρ)
+    z = _zero_inputs((ρ,))
+    U = _merged_type(_inputs_excess(f, k, z...), _inputs_key(f, k, z...))
+    limits = _merged_limits(U, _inputs_key_limit(f, k, z...))
+    test = zero(U)
+    S = _result_type(fe, z[1])
+    lo, cold = convert(S, _ksdt_cold_density(fe)), _ksdt_cold(fe)
+    GC.@preserve out ρ begin
+        po = _pointers(_fields(out))
+        for a in 0:_INTERIOR_BLOCK:(n - 1)
+            l = min(_INTERIOR_BLOCK, n - a)
+            t = _interior_block(pointer(ρ), a, l, lo, floatmax(S)) ? _ksdt_block!(po, R, f, cold, k, ρ, a, l, limits) : _ksdt_block!(po, R, f, fe, k, ρ, a, l, limits)
+            test = max(test, t)
+        end
+    end
+    return test, limits[1], UInt64(0)
+end

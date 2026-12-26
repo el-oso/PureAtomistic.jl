@@ -485,3 +485,33 @@ end
     asymmetric(f, k) = any(v -> v isa Matrix && v[begin, :] != v[end, :], values(xc_evaluate!(xc_outputs(f, k, ties), f, k, ties)))
     @test isempty([(name, K) for name in names for K in 1:2 if asymmetric(math_functional(Val(name)), Val(K))])
 end
+
+# ksdt_xc without the two exponentials that vanish at low temperature (`_ksdt_cold`) gives the outputs of the full formula from the
+# density `_ksdt_cold_density` on, and the loop those of the point call on both sides of it.
+@testitem "ksdt_xc: the loop at low temperature equals the full formula" tags = [:generated] begin
+    using Random
+    for name in (:ksdt_xc, :corrksdt_xc, :gdsmfb_xc), T in (Float64, Float32), temperature in (0.0, 1.0e-3)
+        f = math_functional(Val(name), T; temperature)
+        n0 = PureXC._ksdt_cold_density(f)
+        # The two parameters are the factors of −2/θ and −cP3/θ.
+        @test f.params._q5 / f.params._q2 ≈ f.params.cP3 / 2
+        ρ = T.(n0 .* exp10.(8 .* rand(Xoshiro(20261226), 3 * PureXC._INTERIOR_BLOCK) .- 1))
+        ρ[(PureXC._INTERIOR_BLOCK + 1):end] .= max.(ρ[(PureXC._INTERIOR_BLOCK + 1):end], nextfloat(T(n0)))
+        for K in 0:4
+            # In the number type that the loop evaluates in.
+            E = PureXC._evaluation_type(f, T, Val(K))
+            fe = PureXC._functional_in(f, T, E)
+            for n in (E(PureXC._ksdt_cold_density(fe)) .* E[1, 1.001, 1.5, 10, 1.0e4])
+                full, short = xc_derivatives(fe, Val(K), n), xc_derivatives(PureXC._ksdt_cold(fe), Val(K), n)
+                @test all(i -> isapprox(short[i], full[i]; rtol = 8 * eps(E)), keys(full))
+            end
+        end
+        for K in 0:2
+            out = xc_evaluate!(xc_outputs(f, Val(K), ρ), f, Val(K), ρ)
+            @test all(eachindex(ρ)) do j
+                point = xc_derivatives(f, Val(K), ρ[j])
+                all(i -> isapprox(out[i][j], point[i]; rtol = 8 * eps(T)), keys(out))
+            end
+        end
+    end
+end
