@@ -389,7 +389,9 @@ built from source. rustxc (commit 03d7ff0) uses glibc's libm on x86. No build us
 Each program evaluates 10^6 points of the test grid on one processor core. There are 3
 rounds in the gate records; in each, the programs run in a different order and every
 case is timed three times. The tables report the median speed-up over the rounds, and the targets are judged on it; the benchmark prints FAIL for a case whose median over the rounds is below a target, and the record keeps the minimum and maximum of every case. A case of order
-k computes every order from 0 to k, and PureXC's time includes its input check.
+k computes every order from 0 to k, and PureXC's time includes its input check. The time
+of a few cases also depends on the position of the stack, which the calls above the evaluation set: of 273 cases of 91
+functionals on the Apple M-series computer, 4 differ by more than 3 % (at most 10 %) between two neighboring positions.
 
 - `Float32` speed-ups divide the reference's `Float64` time by PureXC's `Float32` time, since
   Libxc and rustxc compute in `Float64` only.
