@@ -1330,28 +1330,29 @@ end
 
 # c[1] + Σ c[k + 1]·T_k(t) by Clenshaw's scheme: b_k = c_k + 2t·b_{k+1} − b_{k+2}, and the sum is
 # c_0 + t·b_1 − b_2. Unrolled over the tuple, with no loop. The tuple has at most 32 entries: beyond that `Base.tail`
-# is not inferred.
+# is not inferred. The sums take `_fma`, one rounding in every form of the code: `muladd` leaves it to the compiler whether to fuse, and a loop
+# over points and a call at one point then round differently.
 @inline _math_chebyshev_tail(y, c::Tuple{}) = (zero(y), zero(y))
 @inline function _math_chebyshev_tail(y, c::Tuple)
     b1, b2 = _math_chebyshev_tail(y, Base.tail(c))
-    return (muladd(y, b1, c[1] - b2), b1)
+    return (PureTaylor._fma(y, b1, c[1] - b2), b1)
 end
 @inline function _math_chebyshev_sum(t, c::NTuple{N, Any}) where {N}
     b1, b2 = _math_chebyshev_tail(2 * t, Base.tail(c))
-    return muladd(t, b1, c[1] - b2)
+    return PureTaylor._fma(t, b1, c[1] - b2)
 end
 # The same at a series t, a function of one variable: the scheme runs on the coefficients in y = 2t about the value of y, where a
 # term costs one product per order, and the result is composed into the variables of t once.
 @inline function _math_chebyshev_sum(t::Taylor{N, K, M, T}, c::NTuple{L, T}) where {N, K, M, T <: Union{Float32, Float64}, L}
     y = 2 * t
     b1, b2 = _math_chebyshev_series(value(y), Base.tail(c), Val(K + 1))
-    s = ntuple(@inline(i -> isone(i) ? muladd(value(t), b1[1], c[1] - b2[1]) : muladd(value(t), b1[i], b1[i - 1] / 2 - b2[i])), Val(K + 1))
+    s = ntuple(@inline(i -> isone(i) ? PureTaylor._fma(value(t), b1[1], c[1] - b2[1]) : PureTaylor._fma(value(t), b1[i], b1[i - 1] / 2 - b2[i])), Val(K + 1))
     return compose(y, s, one(T))
 end
 @inline _math_chebyshev_series(y::T, c::Tuple{}, ::Val{D}) where {T, D} = (ntuple(@inline(i -> zero(T)), Val(D)), ntuple(@inline(i -> zero(T)), Val(D)))
 @inline function _math_chebyshev_series(y::T, c::Tuple, d::Val{D}) where {T, D}
     b1, b2 = _math_chebyshev_series(y, Base.tail(c), d)
-    return (ntuple(@inline(i -> isone(i) ? muladd(y, b1[1], c[1] - b2[1]) : muladd(y, b1[i], b1[i - 1] - b2[i])), d), b1)
+    return (ntuple(@inline(i -> isone(i) ? PureTaylor._fma(y, b1[1], c[1] - b2[1]) : PureTaylor._fma(y, b1[i], b1[i - 1] - b2[i])), d), b1)
 end
 
 # The coefficients c_0/2, c_1, …, c_{N−1} of a function g on [−1, 1] from its values at the N zeros of T_N, in the
@@ -1545,8 +1546,8 @@ end
     b1, b2 = _math_clenshaw(x, Base.tail(c), Base.tail(up), Base.tail(down))
     return (_math_add_product(c[1] - down[1] * b2, up[1] * x, b1), b1)
 end
-# a + x·y, in one rounding for numbers.
-@inline _math_add_product(a::AbstractFloat, x::AbstractFloat, y::AbstractFloat) = muladd(x, y, a)
+# a + x·y, in one rounding for numbers (`_fma`, not `muladd`, as in the Chebyshev sums).
+@inline _math_add_product(a::AbstractFloat, x::AbstractFloat, y::AbstractFloat) = PureTaylor._fma(x, y, a)
 @inline _math_add_product(a, x, y) = a + x * y
 @inline _math_legendre(x, c::NTuple{N, Real}) where {N} = _math_through(@inline(u -> _math_legendre_sum(u, c)), x)
 @inline _math_legendre2(x, y, c::NTuple{N, Tuple}) where {N} = _math_legendre_sum(x, ntuple(@inline(i -> _math_legendre(y, c[i])), Val(N)))
