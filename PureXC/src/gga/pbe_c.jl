@@ -92,7 +92,7 @@ const _PBE_C_FLOAT32_MAX_ORDER = 1
 @inline _pow23(x::Taylor) = power_series(x, convert(typeof(value(x)), 2) / 3, _pow23(value(x)))
 
 # π/(16(3π²)^(1/3)): t² = c·σ/(φ² n^(7/3)) of (E1).
-@inline _pbe_c_t2_coefficient(::Type{R}) where {R} = convert(R, π) / (16 * cbrt(3 * convert(R, π)^2))
+@inline _pbe_c_t2_coefficient(::Type{R}) where {R} = convert(R, π) / (16 * _cbrt_3pi2(R))
 
 # (1 + x)^(2/3) for φ, or the constant ε_ζ^(2/3) with no series part where the value of 1 + x, a
 # u± of `_zeta_parts`, is below ε_ζ (rule 4, strict: at u± == ε_ζ the factor is kept). The argument
@@ -264,7 +264,7 @@ end
 end
 
 # The t-scale 16φ²k_F n²/π, the σ at which t² = 1, at the density n and the spin factor φ.
-@inline _pbe_t_scale(n::R, φ::R) where {R} = ((16 * φ^2 * cbrt(3 * convert(R, π)^2)) * fast_cbrt(n) * n^2) / convert(R, π)
+@inline _pbe_t_scale(n::R, φ::R) where {R} = ((16 * φ^2 * _cbrt_3pi2(R)) * fast_cbrt(n) * n^2) / convert(R, π)
 
 # (E1) with rules 2 to 5: r_s, ζ and φ are formed from the channels raised to n_thr (rule 2), each
 # σ_σσ is raised to the floor (rule 3) and so is the total σ_αα + 2σ_αβ + σ_ββ (rule 5), and the
@@ -660,7 +660,7 @@ end
 # largest of σαα, |σαβ|, σββ and the floor, which `_ratio_excess` takes as s with the factor 0.62·c/4.
 # Where the limit decides (n at least n_thr), the raised density is at most n_max restricted and
 # 2·n_max polarized.
-@inline _pbe_t_factor(::Type{R}) where {R} = 16 * cbrt(3 * convert(R, π)^2) / convert(R, π)
+@inline _pbe_t_factor(::Type{R}) where {R} = 16 * _cbrt_3pi2(R) / convert(R, π)
 
 @inline function _gga_domain_excess(f::PBECorrelation, ::Val{K}, ρ::Real, σ::Real) where {K}
     R = _domain_type(f, (ρ, σ))

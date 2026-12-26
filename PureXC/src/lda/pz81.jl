@@ -63,7 +63,7 @@ const _PZ81_FLOAT32 = (Float32.(_PZ81_BIG[1]), Float32.(_PZ81_BIG[2]))
 # precision.
 const _PZ81_FZ_DENOMINATOR_FLOAT64 = Float64(cbrt(big(16)) - 2)
 const _PZ81_FZ_DENOMINATOR_FLOAT32 = Float32(cbrt(big(16)) - 2)
-@inline _pz81_fz_denominator(::Type{R}) where {R} = cbrt(convert(R, 16)) - 2
+@inline _pz81_fz_denominator(::Type{R}) where {R} = _cbrt_16(R) - 2
 @inline _pz81_fz_denominator(::Type{Float64}) = _PZ81_FZ_DENOMINATOR_FLOAT64
 @inline _pz81_fz_denominator(::Type{Float32}) = _PZ81_FZ_DENOMINATOR_FLOAT32
 

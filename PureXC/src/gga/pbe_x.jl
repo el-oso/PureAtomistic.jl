@@ -79,8 +79,8 @@ end
 end
 
 # 4(3π²)^(2/3), restricted, and 4(6π²)^(2/3), per channel: s² = σ/(c·n^(8/3)) of (E3) and (E4).
-@inline _pbe_x_c3(::Type{R}) where {R} = 4 * cbrt(3 * convert(R, π)^2)^2
-@inline _pbe_x_c6(::Type{R}) where {R} = 4 * cbrt(6 * convert(R, π)^2)^2
+@inline _pbe_x_c3(::Type{R}) where {R} = 4 * _cbrt_3pi2(R)^2
+@inline _pbe_x_c6(::Type{R}) where {R} = 4 * _cbrt_6pi2(R)^2
 
 # n^(4/3)·F_x(s) with s² = σ/(c·n^(8/3)) and F_x = 1 + κ − κ/(1 + x), x = μs²/κ, of (E2). Two forms,
 # selected by the value of x, keep the series coefficients free of differences of nearly equal
@@ -121,7 +121,7 @@ end
     R = typeof(value(ρ))
     n = _raise(ρ, f.thresholds.density)
     g = _raise(σ, f.thresholds.sigma_floor)
-    return -(convert(R, 3) / 4 * cbrt(3 / convert(R, π))) * _pbe_x_term(f, n, g, _pbe_x_c3(R), Val(true))
+    return -(convert(R, 3) / 4 * _cbrt_3_over_pi(R)) * _pbe_x_term(f, n, g, _pbe_x_c3(R), Val(true))
 end
 
 # (E4): e = −(3/4)(6/π)^(1/3) Σ_σ n_σ^(4/3) F_x(s_σ), channel by channel; σ_αβ does not enter. It
@@ -135,7 +135,7 @@ end
 # −(3/4)(6/π)^(1/3)·c, the prefactor of (E4) applied to the sum of the channel terms c.
 @inline function _pbe_x_scaled(c)
     R = typeof(value(c))
-    return -(convert(R, 3) / 4 * cbrt(6 / convert(R, π))) * c
+    return -(convert(R, 3) / 4 * _cbrt_6_over_pi(R)) * c
 end
 
 # n_σ^(4/3) F_x(s_σ), or zero for n_σ ≤ n_thr (rule 2), with σ_σσ raised to the floor (rule 3). The

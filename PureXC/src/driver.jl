@@ -201,7 +201,7 @@ end
 
 # The natural size of a σ component at total density n: 4(3π²)^(2/3)·n^(8/3), the σ at which the
 # reduced gradient is 1. The density is raised to floatmin so that fast_cbrt stays in its domain.
-@inline _sigma_size(n::R) where {R <: Real} = 4 * cbrt(3 * convert(R, π)^2)^2 * _pow8(fast_cbrt(max(n, floatmin(R))))
+@inline _sigma_size(n::R) where {R <: Real} = 4 * _cbrt_3pi2(R)^2 * _pow8(fast_cbrt(max(n, floatmin(R))))
 
 # The seed scale of a density x evaluated as itself: max(|x|, n_thr, m).
 @inline _density_seed(f::AbstractFunctional, x::R, m::R) where {R} = max(abs(x), convert(R, f.thresholds.density), m)
@@ -215,7 +215,7 @@ end
 @inline function _tau_size(n::R) where {R <: Real}
     c = fast_cbrt(max(n, floatmin(R)))
     c2 = c * c
-    return 3 * cbrt(3 * convert(R, π)^2)^2 / 10 * (c2 * c2 * c)
+    return 3 * _cbrt_3pi2(R)^2 / 10 * (c2 * c2 * c)
 end
 
 # The seed scale of τ = τα + τβ at total density n: max(|τ|, `_tau_size(n)`, m). Polarized, τα and

@@ -38,7 +38,7 @@ end
 
 r_s = (3/(4π n))^(1/3), [PW92] Eq. (1), for a positive normal density `n`.
 """
-@inline _seitz_radius(n) = cbrt(3 / (4 * convert(typeof(value(n)), π))) * fast_invcbrt(n)
+@inline _seitz_radius(n) = _cbrt_3_over_4pi(typeof(value(n))) * fast_invcbrt(n)
 
 """
     _zeta_parts(a, b)
@@ -83,7 +83,7 @@ end
 # and rule 3 at the threshold εζ in the value type R of ζ.
 @inline function _zeta_f(ζ, up, um, εζ::R) where {R}
     p, m = _zeta_factors(ζ, up, um)
-    return (_zeta_pow43(p, εζ) + _zeta_pow43(m, εζ) - 2) / (cbrt(convert(R, 16)) - 2)
+    return (_zeta_pow43(p, εζ) + _zeta_pow43(m, εζ) - 2) / (_cbrt_16(R) - 2)
 end
 
 # 1 − ζ⁴ of (E4) as (1 − ζ)(1 + ζ)(1 + ζ²), with 1 ± ζ of `_zeta_factors` and `ζ2` = ζ²: near full

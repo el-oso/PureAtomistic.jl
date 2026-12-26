@@ -160,7 +160,7 @@ end
 end
 
 # C_x = (3/4)(6/π)^(1/3), the local spin-density exchange per channel (spec `lda/lda_x.md`, (E3)).
-@inline _lda_x_cx(::Type{R}) where {R} = convert(R, 3) / 4 * cbrt(6 / convert(R, π))
+@inline _lda_x_cx(::Type{R}) where {R} = convert(R, 3) / 4 * _cbrt_6_over_pi(R)
 
 # (E3): e(n, σ) = 2·e_σ(n/2, σ/4), with σ raised to the floor σ_thr² first (rule 3). The channel
 # n/2 is raised to n_thr only to keep fast_cbrt in its domain; every point that the raise moves is

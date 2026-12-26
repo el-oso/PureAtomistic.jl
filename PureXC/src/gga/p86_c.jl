@@ -133,7 +133,7 @@ constant ε_ζ^(5/3) where u± < εζ (rule 4).
 @inline _p86_phi_split(::Type{R}) where {R} = convert(R, 50)
 
 # 1/√c₀ with c₀ = (3/(4π))^(1/3), the factor of n^(−7/6) = m³·√r_s/√c₀, m = n^(−1/3), r_s = c₀·m.
-@inline _p86_isqrt_c0(::Type{R}) where {R} = inv(sqrt(cbrt(3 / (4 * convert(R, π)))))
+@inline _p86_isqrt_c0(::Type{R}) where {R} = inv(sqrt(_cbrt_3_over_4pi(R)))
 
 # The parts of (E1) at the raised total density `n`, its Seitz radius `rs`, the series `nε` of
 # n·ε_c^PZ, 1/d(ζ) (`nothing` restricted) and the raised σ_tot `g`: n·ε_c^PZ, the factors K = C·m⁴/d

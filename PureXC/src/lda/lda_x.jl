@@ -67,14 +67,14 @@ end
 @inline function _energy_density(f::LDAExchange, ρ)
     R = typeof(value(ρ))
     n = _raise(ρ, f.thresholds.density)
-    return -(convert(R, 3) / 4 * cbrt(3 / convert(R, π))) * _lda_x_pow43(n, Val(2))
+    return -(convert(R, 3) / 4 * _cbrt_3_over_pi(R)) * _lda_x_pow43(n, Val(2))
 end
 
 # (E3): e(n_α, n_β) = −(3/4)(6/π)^(1/3) (n_α^(4/3) + n_β^(4/3)), channel by channel.
 @inline function _energy_density(f::LDAExchange, ρ::Tuple)
     R = typeof(value(ρ[1]))
     thr = convert(R, f.thresholds.density)
-    return -(convert(R, 3) / 4 * cbrt(6 / convert(R, π))) * (_lda_x_channel(ρ[1], thr) + _lda_x_channel(ρ[2], thr))
+    return -(convert(R, 3) / 4 * _cbrt_6_over_pi(R)) * (_lda_x_channel(ρ[1], thr) + _lda_x_channel(ρ[2], thr))
 end
 
 # n_σ^(4/3), or zero for n_σ ≤ n_thr (rule 2). The channel is raised to n_thr first so that

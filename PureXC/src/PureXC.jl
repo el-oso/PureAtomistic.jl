@@ -64,6 +64,7 @@ function kind end
 include("codegen.jl")
 include("thresholds.jl")
 include("validate.jl")
+include("constants.jl")
 include("driver.jl")
 include("lda/lda_x.jl")
 include("lda/pw92.jl")
