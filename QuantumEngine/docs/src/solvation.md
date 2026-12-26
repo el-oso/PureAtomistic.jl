@@ -98,7 +98,7 @@ Kelly, Cramer and Truhlar, J. Chem. Theory Comput. 1, 1133 (2005), called K here
 B97-1/MG3S for the clusters with a water molecule (p. 22 of the authors' manuscript, `comp.chem.umn.edu/Truhlar/docs/final725.pdf`). The geometries here are
 ones of this package at these levels, not the coordinates of the database. MIDI! has 5 d functions per shell (the authors' GAMESSPLUS manual); this package has Cartesian shells only and used 6. For H and O, MG3S was taken as
 6-311+G(2df,2p), without a source for that. MIDI! (from the Basis Set Exchange), mPW1PW, B97-1 and M05-2X are not among the basis files and method words of this package: these runs used functionals of PureXC
-in a script outside the repository, and the test holds the resulting geometries.
+in a script outside the repository; `test/data/smd_solutes.xyz` holds the resulting geometries.
 
 | Solute | Solvent | M | `½ q·V` and distortion | `G_CDS` | Sum | Sum − M | in B3LYP |
 |---|---|---|---|---|---|---|---|
@@ -159,7 +159,7 @@ M (p. 6383) says that the clustered ions were corrected for it by RT ln 55.34 = 
 RT ln(2 · 55.34) = 2.79 instead, to −11.27. That M's statistics used −14.06 is inferred: no opened source says so.
 
 The cavity grid is not the cause of a difference: from 110 to 590 points per sphere, hard or smooth, the electrostatic part of the five solutes changes
-by at most 0.1 kcal/mol. The item "smd: published free energies" holds the five solutes, dimethyl sulfoxide with n = 1.4170. No single published value tests the C-PCM of
+by at most 0.1 kcal/mol. The item "smd: published free energy" holds dimethyl sulfoxide with n = 1.4170, the largest difference of the five solutes. No single published value tests the C-PCM of
 this package in a solvent of low permittivity, where M finds its difference to IEF-PCM largest.
 
 ## Correlation energies

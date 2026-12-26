@@ -4,22 +4,22 @@
 @testmodule XCSecondCheck begin
     using QuantumEngine: build_basis
     using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK, SCFOptions
-    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCWorkspace, xc_energy_potential!,
+    using QuantumEngine.DFT: build_grid, grid_level_spec, AtomicGridSpec, resolve_functional, XCWorkspace, xc_energy_potential!,
         XCSecondWorkspace, xc_kernel_contract!
 
     export setup_rhf, setup_uhf, perturbations, vxc, fd_kernel, kernel
 
     const OPTIONS = SCFOptions(energy_tol = 1.0e-10, max_iterations = 200)
 
-    # The basis, the level-1 grid and the converged Hartree–Fock run of `mol`: the kernel is checked at
-    # whatever density it is given, the run only supplies a realistic one.
-    function setup_rhf(mol)
+    # The basis, a grid and the converged Hartree–Fock run of `mol`: the kernel is checked at
+    # whatever density it is given, the run only supplies a realistic one, and on any grid the contraction is the exact derivative of the potential on that grid.
+    function setup_rhf(mol, grid = AtomicGridSpec(20, 50))
         bs = build_basis(mol, "sto-3g")
-        return bs, build_grid(mol, bs, grid_level_spec(1)), run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
+        return bs, build_grid(mol, bs, grid), run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
     end
     function setup_uhf(mol)
         bs = build_basis(mol, "sto-3g")
-        return bs, build_grid(mol, bs, grid_level_spec(1)), run_scf(UnrestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
+        return bs, build_grid(mol, bs, AtomicGridSpec(20, 50)), run_scf(UnrestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
     end
 
     # Three perturbed density matrices of the orbitals `C` with `nocc` occupied: two response densities
@@ -93,8 +93,8 @@ end
     P = total_density(r)
     D = XCSecondCheck.perturbations(r.mo_coefficients[1], r.n_alpha)
     npts = length(grid.weights)
-    # Within the bound of `fd_reference` for every entry; measured max |K − R| / bound 1.8e-5 (LDA) and
-    # 2.6e-5 (PBE), so the rounding term of the bound dominates.
+    # Within the bound of `fd_reference` for every entry; measured max |K − R| / bound 3.5e-4 (LDA) and
+    # 1.8e-4 (PBE), so the rounding term of the bound dominates.
     for method in (:lda, :pbe)
         K = XCSecondCheck.kernel(method, grid, bs, mol, P, D)
         worst = 0.0
@@ -107,7 +107,7 @@ end
         # One density per pass against eight (the default): each density is contracted on its own in
         # the same order, so the check takes the rounding of a repeat, 8 eps.
         @test all(isapprox.(XCSecondCheck.kernel(method, grid, bs, mol, P, D; nmax = 1), K; rtol = 8eps()))
-        # Two workers reduce their sums in another order: class (c); measured 8.7e-18 (LDA) and 2.1e-17
+        # Two workers reduce their sums in another order: class (c); measured 6.9e-18 (LDA) and 6.9e-18
         # (PBE) against max |K| ≈ 0.04.
         if Threads.nthreads() >= 2
             d2 = maximum(abs, XCSecondCheck.kernel(method, grid, bs, mol, P, D; nworkers = 2) .- K)
@@ -129,7 +129,7 @@ end
     P = total_density(r)
     D = XCSecondCheck.perturbations(r.mo_coefficients[1], r.n_alpha)
     npts = length(grid.weights)
-    # Measured max |K − R| / bound 2.9e-5.
+    # Measured max |K − R| / bound 3.4e-4.
     K = XCSecondCheck.kernel(:tpss, grid, bs, mol, P, D)
     ratios = Float64[]
     for k in axes(D, 3)
@@ -149,7 +149,7 @@ end
     Dα = XCSecondCheck.perturbations(r.mo_coefficients[1], r.n_alpha)
     Dβ = XCSecondCheck.perturbations(r.mo_coefficients[2], r.n_beta)
     npts = length(grid.weights)
-    # Measured max |K − R| / bound 3.4e-5 (PBE), 2.3e-5 (TPSS).
+    # Measured max |K − R| / bound 4.9e-4 (PBE), 3.0e-4 (TPSS).
     for method in (:pbe, :tpss, :b2plyp, :dsd_pbep86, :mpw2plyp)
         Kα, Kβ = XCSecondCheck.kernel(method, grid, bs, mol, Pα, Pβ, Dα, Dβ)
         worst = 0.0
@@ -185,7 +185,7 @@ end
     using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCSecondWorkspace, xc_kernel_contract!, _drop_overflow!
     using PureXC: xc_evaluate!
     mol = Fixtures.water()
-    bs, grid, r = XCSecondCheck.setup_rhf(mol)
+    bs, grid, r = XCSecondCheck.setup_rhf(mol, grid_level_spec(1))
     P = total_density(r)
     D = XCSecondCheck.perturbations(r.mo_coefficients[1], r.n_alpha)
     bs32 = build_basis(mol, "sto-3g", Float32)
@@ -309,10 +309,10 @@ end
 @testitem "xc kernel contract: errors" setup = [Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.System: Atom, Molecule
-    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCSecondWorkspace, xc_kernel_contract!
+    using QuantumEngine.DFT: build_grid, AtomicGridSpec, resolve_functional, XCSecondWorkspace, xc_kernel_contract!
     mol = Fixtures.water()
     bs = build_basis(mol, "sto-3g")
-    grid = build_grid(mol, bs, grid_level_spec(1))
+    grid = build_grid(mol, bs, AtomicGridSpec(20, 50))
     spec = resolve_functional(Val(:pbe), Float64)
     @test_throws "dft: nmax must be at least 1, got 0" XCSecondWorkspace(spec, grid, bs, mol; nmax = 0)
     @test_throws "dft: a shell of the basis is on atom 3, but the molecule has 2 atoms" XCSecondWorkspace(spec, grid, bs, Molecule(mol.atoms[1:2]; multiplicity = 2))
@@ -487,17 +487,17 @@ end
     using OffsetArrays: OffsetArray
     mol, P = XCDerivCheck.water(Fixtures.water())
     n3 = 3 * length(mol.atoms)
-    # Within the bound of `fd_reference` for every entry; measured max |Vx − R| / bound 2.3e-5 (LDA) and
-    # 2.7e-5 (PBE), so the rounding term of the bound dominates.
+    # Within the bound of `fd_reference` for every entry; measured max |Vx − R| / bound 7.5e-5 (LDA) and
+    # 5.3e-5 (PBE), so the rounding term of the bound dominates.
     for method in (:lda, :pbe)
-        Vx = XCDerivCheck.potential_derivative(mol, method, 1, P)
-        V0, npts = XCDerivCheck.vxc(mol, method, 1, P)
+        Vx = XCDerivCheck.potential_derivative(mol, method, 0, P)
+        V0, npts = XCDerivCheck.vxc(mol, method, 0, P)
         # The rounding of one potential entry: a sum over the grid points, `npts eps` times its
         # largest entry.
         δ = npts * eps() * maximum(abs, V0)
         worst = 0.0
         for x in 1:n3
-            R, bound = XCDerivCheck.fd(FDHessian.fd_reference, s -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, x, s), method, 1, P)[1], δ, 1.0e-3)
+            R, bound = XCDerivCheck.fd(FDHessian.fd_reference, s -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, x, s), method, 0, P)[1], δ, 1.0e-3)
             worst = max(worst, maximum(abs.(Vx[:, :, x] .- R) ./ bound))
             @test all(abs.(Vx[:, :, x] .- R) .<= bound)
         end
@@ -510,11 +510,11 @@ end
             @test s <= 1.0e-12 * maximum(abs, Vx)
         end
         # One coordinate per pass gives the same numbers, and so does a part of the coordinates.
-        @test all(isapprox.(XCDerivCheck.potential_derivative(mol, method, 1, P; nmax = 1), Vx; rtol = 8eps()))
-        @test all(isapprox.(XCDerivCheck.potential_derivative(mol, method, 1, P; coords = 4:6), Vx[:, :, 4:6]; rtol = 8eps()))
+        @test all(isapprox.(XCDerivCheck.potential_derivative(mol, method, 0, P; nmax = 1), Vx; rtol = 8eps()))
+        @test all(isapprox.(XCDerivCheck.potential_derivative(mol, method, 0, P; coords = 4:6), Vx[:, :, 4:6]; rtol = 8eps()))
         # Offset axes.
         Po = OffsetArray(P, 2, -2)
-        bs, grid = XCDerivCheck.setup(mol, 1)
+        bs, grid = XCDerivCheck.setup(mol, 0)
         ws = XCDerivCheck.XCSecondWorkspace{Float64}(XCDerivCheck.resolve_functional(Val(method), Float64), grid, bs, mol)
         Vo = OffsetArray(zeros(size(Vx)), -1, 3, 10)
         XCDerivCheck.xc_potential_derivative!(Vo, ws, Po)
@@ -529,16 +529,16 @@ end
     using OffsetArrays: OffsetArray
     mol, P = XCDerivCheck.water(Fixtures.water())
     for method in (:lda, :pbe)
-        # Measured max |H − R| / bound 9.5e-4 (LDA) and 8.0e-4 (PBE).
-        H, terms = XCDerivCheck.hessian(mol, method, 1, P)
-        R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, method, 1)
+        # Measured max |H − R| / bound 8.7e-4 (LDA) and 1.4e-3 (PBE).
+        H, terms = XCDerivCheck.hessian(mol, method, 0, P)
+        R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, method, 0)
         println("xc hessian fixed $(method): max |H − R| / bound = $(maximum(abs.(H .- R) ./ bound)), max |H| = $(maximum(abs, H))")
         @test all(abs.(H .- R) .<= bound)
         # The sum of the terms, symmetric up to rounding (class (c), pinned at 1e-12 max |H|).
         @test H ≈ sum(terms; dims = 3)[:, :, 1] rtol = 1.0e-14
         @test maximum(abs, H .- H') <= 1.0e-12 * maximum(abs, H)
         # Accumulates into H, through its axes.
-        bs, grid = XCDerivCheck.setup(mol, 1)
+        bs, grid = XCDerivCheck.setup(mol, 0)
         ws = XCDerivCheck.XCSecondWorkspace{Float64}(XCDerivCheck.resolve_functional(Val(method), Float64), grid, bs, mol)
         Ho = OffsetArray(copy(H), -1, 4)
         XCDerivCheck.xc_hessian_fixed!(Ho, ws, OffsetArray(P, 3, 0))
@@ -551,7 +551,7 @@ end
 @testitem "xc hessian fixed: translational sum rule" setup = [Fixtures, XCDerivCheck] begin
     mol, P = XCDerivCheck.water(Fixtures.water())
     for method in (:lda, :pbe)
-        H, terms = XCDerivCheck.hessian(mol, method, 1, P)
+        H, terms = XCDerivCheck.hessian(mol, method, 0, P)
         for t in 1:3
             M = terms[:, :, t]
             # Measured at most 1.7e-15 against max |H| ≈ 0.46; pinned at 1e-12 max |H|.
@@ -564,11 +564,11 @@ end
 
 @testitem "xc hessian fixed: weight terms load-bearing" setup = [Fixtures, FDHessian, XCDerivCheck] begin
     # Each term is unchanged by a rigid translation on its own, so the sum rule cannot see a dropped
-    # weight term; the reference can. Level 1, where the weight terms are large.
-    # Measured factors 3.3e7 (without the weight second derivatives) and 6.6e7 (without the cross terms).
+    # weight term; the reference can.
+    # Measured factors 1.3e8 (without the weight second derivatives) and 2.7e8 (without the cross terms).
     mol, P = XCDerivCheck.water(Fixtures.water())
-    H, terms = XCDerivCheck.hessian(mol, :pbe, 1, P)
-    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 1)
+    H, terms = XCDerivCheck.hessian(mol, :pbe, 0, P)
+    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 0)
     for (name, Hd) in (("weight second derivatives", H .- terms[:, :, 3]), ("cross terms", H .- terms[:, :, 2]))
         f = maximum(abs.(Hd .- R) ./ bound)
         println("xc hessian fixed without the $(name): max |H − R| / bound = $(f)")
@@ -577,18 +577,18 @@ end
 end
 
 @testitem "xc hessian fixed: tpss" tags = [:checks] setup = [Fixtures, FDHessian, XCDerivCheck] begin
-    # Measured max |H − R| / bound 7.3e-4, and max |Vx − R| / bound 4.7e-5 for the potential derivative.
+    # Measured max |H − R| / bound 1.8e-3, and max |Vx − R| / bound 9.2e-5 for the potential derivative.
     mol, P = XCDerivCheck.water(Fixtures.water())
-    H, _ = XCDerivCheck.hessian(mol, :tpss, 1, P)
-    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :tpss, 1)
+    H, _ = XCDerivCheck.hessian(mol, :tpss, 0, P)
+    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :tpss, 0)
     println("xc hessian fixed tpss: max |H − R| / bound = $(maximum(abs.(H .- R) ./ bound))")
     @test all(abs.(H .- R) .<= bound)
-    Vx = XCDerivCheck.potential_derivative(mol, :tpss, 1, P)
-    V0, npts = XCDerivCheck.vxc(mol, :tpss, 1, P)
+    Vx = XCDerivCheck.potential_derivative(mol, :tpss, 0, P)
+    V0, npts = XCDerivCheck.vxc(mol, :tpss, 0, P)
     δ = npts * eps() * maximum(abs, V0)
     ratios = Float64[]
     for x in axes(Vx, 3)
-        Rv, bv = XCDerivCheck.fd(FDHessian.fd_reference, s -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, x, s), :tpss, 1, P)[1], δ, 1.0e-3)
+        Rv, bv = XCDerivCheck.fd(FDHessian.fd_reference, s -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, x, s), :tpss, 0, P)[1], δ, 1.0e-3)
         push!(ratios, maximum(abs.(Vx[:, :, x] .- Rv) ./ bv))
         @test all(abs.(Vx[:, :, x] .- Rv) .<= bv)
     end
@@ -599,10 +599,10 @@ end
     if Threads.nthreads() >= 2
         mol, P = XCDerivCheck.water(Fixtures.water())
         for method in (:pbe, :tpss)
-            H, _ = XCDerivCheck.hessian(mol, method, 1, P)
-            H2, _ = XCDerivCheck.hessian(mol, method, 1, P; nworkers = 2)
-            Vx = XCDerivCheck.potential_derivative(mol, method, 1, P)
-            V2 = XCDerivCheck.potential_derivative(mol, method, 1, P; nworkers = 2)
+            H, _ = XCDerivCheck.hessian(mol, method, 0, P)
+            H2, _ = XCDerivCheck.hessian(mol, method, 0, P; nworkers = 2)
+            Vx = XCDerivCheck.potential_derivative(mol, method, 0, P)
+            V2 = XCDerivCheck.potential_derivative(mol, method, 0, P; nworkers = 2)
             # The workers' sums are reduced in another order: class (c); measured 1.0e-15 (PBE) and 1.4e-15
             # (TPSS) for H against max |H| ≈ 0.46, and 2.8e-16 for Vx; pinned at 1e-13 relative.
             println("xc second $(method) two workers: max |ΔH| = $(maximum(abs, H2 .- H)), max |ΔVx| = $(maximum(abs, V2 .- Vx))")
@@ -698,27 +698,27 @@ end
 
 @testitem "xc potential derivative: unrestricted" setup = [Fixtures, FDHessian, XCDerivCheck] begin
     # OH UHF, PBE: [Vxα; Vxβ] against the differences of [Vα; Vβ] on displaced molecules.
-    # Measured max |Vx − R| / bound 4.1e-5.
+    # Measured max |Vx − R| / bound 1.1e-4.
     mol, P = XCDerivCheck.oh(Fixtures.oh_radical())
-    Vx = XCDerivCheck.potential_derivative(mol, :pbe, 1, P)
-    V0, npts = XCDerivCheck.vxc(mol, :pbe, 1, P)
+    Vx = XCDerivCheck.potential_derivative(mol, :pbe, 0, P)
+    V0, npts = XCDerivCheck.vxc(mol, :pbe, 0, P)
     δ = npts * eps() * maximum(abs, V0)
     ratios = Float64[]
     for x in axes(Vx, 3)
-        R, bound = XCDerivCheck.fd(FDHessian.fd_reference, s -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, x, s), :pbe, 1, P)[1], δ, 1.0e-3)
+        R, bound = XCDerivCheck.fd(FDHessian.fd_reference, s -> XCDerivCheck.vxc(XCDerivCheck.moved(mol, x, s), :pbe, 0, P)[1], δ, 1.0e-3)
         push!(ratios, maximum(abs.(Vx[:, :, x] .- R) ./ bound))
         @test all(abs.(Vx[:, :, x] .- R) .<= bound)
     end
     println("xc potential derivative unrestricted pbe: max |Vx − R| / bound = $(maximum(ratios))")
-    @test all(isapprox.(XCDerivCheck.potential_derivative(mol, :pbe, 1, P; nmax = 1), Vx; rtol = 8eps()))
+    @test all(isapprox.(XCDerivCheck.potential_derivative(mol, :pbe, 0, P; nmax = 1), Vx; rtol = 8eps()))
     # A closed shell through the spin path: Pα = Pβ = P/2 gives the restricted derivative in each
     # spin, the same terms summed in another order (class (c)); measured at most 5.6e-17 against
     # max |Vx| ≈ 0.22, pinned at 1e-12 max |Vx|.
     wmol, Pw = XCDerivCheck.water(Fixtures.water())
     n = size(Pw, 1)
     for method in (:lda, :pbe, :tpss)
-        Vr = XCDerivCheck.potential_derivative(wmol, method, 1, Pw)
-        Vs = XCDerivCheck.potential_derivative(wmol, method, 1, (Pw ./ 2, Pw ./ 2))
+        Vr = XCDerivCheck.potential_derivative(wmol, method, 0, Pw)
+        Vs = XCDerivCheck.potential_derivative(wmol, method, 0, (Pw ./ 2, Pw ./ 2))
         d = max(maximum(abs, Vs[1:n, :, :] .- Vr), maximum(abs, Vs[(n + 1):end, :, :] .- Vr))
         println("xc potential derivative closed shell $(method): max |Vxσ − Vx| = $(d), max |Vx| = $(maximum(abs, Vr))")
         @test d <= 1.0e-12 * maximum(abs, Vr)
@@ -727,10 +727,10 @@ end
 
 @testitem "xc hessian fixed: unrestricted" setup = [Fixtures, FDHessian, XCDerivCheck] begin
     # OH UHF, PBE, against the differences of the spin form of `xc_gradient!`.
-    # Measured max |H − R| / bound 9.3e-4; the row sums of each term measured 0.
+    # Measured max |H − R| / bound 2.5e-3; the row sums of each term measured 0.
     mol, P = XCDerivCheck.oh(Fixtures.oh_radical())
-    H, terms = XCDerivCheck.hessian(mol, :pbe, 1, P)
-    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 1; system = :oh)
+    H, terms = XCDerivCheck.hessian(mol, :pbe, 0, P)
+    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :pbe, 0; system = :oh)
     println("xc hessian fixed unrestricted pbe: max |H − R| / bound = $(maximum(abs.(H .- R) ./ bound)), max |H| = $(maximum(abs, H))")
     @test all(abs.(H .- R) .<= bound)
     for t in 1:3
@@ -742,8 +742,8 @@ end
     # 1.2e-15 against max |H| ≈ 0.47, pinned at 1e-12 max |H|.
     wmol, Pw = XCDerivCheck.water(Fixtures.water())
     for method in (:lda, :pbe, :tpss)
-        Hr, _ = XCDerivCheck.hessian(wmol, method, 1, Pw)
-        Hs, _ = XCDerivCheck.hessian(wmol, method, 1, (Pw ./ 2, Pw ./ 2))
+        Hr, _ = XCDerivCheck.hessian(wmol, method, 0, Pw)
+        Hs, _ = XCDerivCheck.hessian(wmol, method, 0, (Pw ./ 2, Pw ./ 2))
         d = maximum(abs, Hs .- Hr)
         println("xc hessian fixed closed shell $(method): max |Hσ − H| = $(d), max |H| = $(maximum(abs, Hr))")
         @test d <= 1.0e-12 * maximum(abs, Hr)
@@ -751,10 +751,10 @@ end
 end
 
 @testitem "xc hessian fixed: unrestricted tpss" setup = [Fixtures, FDHessian, XCDerivCheck] begin
-    # Measured max |H − R| / bound 8.5e-4.
+    # Measured max |H − R| / bound 4.0e-3.
     mol, P = XCDerivCheck.oh(Fixtures.oh_radical())
-    H, _ = XCDerivCheck.hessian(mol, :tpss, 1, P)
-    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :tpss, 1; system = :oh)
+    H, _ = XCDerivCheck.hessian(mol, :tpss, 0, P)
+    R, bound = XCDerivCheck.hessian_reference(FDHessian.fd_reference, :tpss, 0; system = :oh)
     println("xc hessian fixed unrestricted tpss: max |H − R| / bound = $(maximum(abs.(H .- R) ./ bound))")
     @test all(abs.(H .- R) .<= bound)
 end

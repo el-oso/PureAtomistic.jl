@@ -1121,23 +1121,24 @@ end
     end
 end
 
-# The d shell of Cu in [CuCl4]²⁻: the occupation of the correlated orbitals and E_U of both projections at two orientations 45° apart
+# The d shell of Cu²⁺ in the field of four charges −1, 4.3 bohr from it in a square: the occupation of the correlated orbitals and E_U of both projections at two orientations 45° apart
 # about the axis of the ion, on one density without a U and on that density turned with the ion. The numbers of any density turn with it, so
 # the run stops at a loose threshold. The spherical projection gives the same numbers, class (b) within the bound of
 # "hubbard: builder", 4 n eps √κ λ_max of the numbers; measured 3.6e-15 in tr n and 3.5e-18 Ha in E_U. Those of the
 # Cartesian one hold the s function of each d shell, and differ by 4.4e-5 in tr n and 4.5e-5 Ha in E_U.
-@testitem "hubbard: copper chloride" tags = [:checks] setup = [Fixtures, HubbardRef] begin
-    using QuantumEngine.SCF: UnrestrictedReference, HartreeFock, PackedJK, DirectJK, WithHubbard, SCFOptions, SADGuess, fock_builder, fock!, run_scf
+@testitem "hubbard: copper in four charges" tags = [:checks] setup = [Fixtures, HubbardRef] begin
+    using QuantumEngine.SCF: UnrestrictedReference, HartreeFock, PackedJK, DirectJK, WithHubbard, SCFOptions, fock_builder, run_scf
     using QuantumEngine.Integrals: overlap, core_hamiltonian
     using QuantumEngine.Units: HARTREE_TO_EV
-    using QuantumEngine.Input: parse_input, molecule
+    using QuantumEngine: PointCharge
+    using StaticArrays: SVector
     using QuantumEngine.Basis: ao_range, ncart, cartesian_component, primitive_norm
-    ion = molecule(parse_input(joinpath(pkgdir(QuantumEngine), "bench", "survey", "inputs", "cucl4.inp")).input)
+    corners(θ) = [PointCharge(-1.0, 4.3 .* SVector(cos(θ + k * π / 2), sin(θ + k * π / 2), 0.0)) for k in 0:3]
+    ion(θ = 0.0) = Molecule([Atom("Cu", zeros(3))]; charge = 2, multiplicity = 2, point_charges = corners(θ))
     ref = UnrestrictedReference()
     basis(mol) = build_basis(mol, "def2-svp")
     r = run_scf(
-        ref, ion, basis(ion), HartreeFock(PackedJK()); options = SCFOptions(energy_tol = 1.0e-3, commutator_tol = 2.0e-2, density_tol = 1.0e-1, max_iterations = 200, nworkers = 2),
-        guess = SADGuess(; charges = [2, 0, 0, 0, 0], spins = [1, 0, 0, 0, 0]),
+        ref, ion(), basis(ion()), HartreeFock(PackedJK()); options = SCFOptions(energy_tol = 1.0e-3, commutator_tol = 2.0e-2, density_tol = 1.0e-1, max_iterations = 200, nworkers = 2),
     )
     # The components of a function turned by θ about z: xᵃ yᵇ zᶜ becomes (x cos θ + y sin θ)ᵃ (y cos θ − x sin θ)ᵇ zᶜ.
     function component_rotation(l, θ)
@@ -1151,7 +1152,7 @@ end
         return D
     end
     D = zeros(size(r.density[1]))
-    for sh in basis(ion).shells
+    for sh in basis(ion()).shells
         D[ao_range(sh), ao_range(sh)] = component_rotation(sh.l, π / 4)
     end
     function numbers(mol, P, projection)
@@ -1166,9 +1167,9 @@ end
         return (sum(sum(p .* S) for p in P), sum(n[1][i, i] for i in axes(n[1], 1)), sum(n[2][i, i] for i in axes(n[2], 1)), E_U)
     end
     for projection in (:spherical, :cartesian)
-        a = numbers(ion, r.density, projection)
-        b = numbers(turned(ion, (0, 0, 1), π / 4), map(p -> D * p * D', r.density), projection)
-        println("hubbard: [CuCl4]²⁻, $(projection), tr n = $(a[2:3]), E_U = $(a[4]); turned by 45°: change $(b .- a)")
+        a = numbers(ion(), r.density, projection)
+        b = numbers(ion(π / 4), map(p -> D * p * D', r.density), projection)
+        println("hubbard: Cu²⁺ in four charges, $(projection), tr n = $(a[2:3]), E_U = $(a[4]); turned by 45°: change $(b .- a)")
         @test b[1] ≈ a[1] rtol = 1.0e-12
         if projection === :spherical
             @test maximum(abs, b .- a) <= 1.0e-13

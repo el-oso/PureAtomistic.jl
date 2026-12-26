@@ -312,23 +312,24 @@ end
 end
 
 # The first-order energy-weighted density of water RHF/STO-3G against central differences of
-# `W = 2 C_o ε C_oᵀ` from displaced SCFs, with `F^x` and `S^x` from the AD probe kernels. `:checks`:
-# it takes about 90 s; "response: against the formulas" checks `energy_weighted_derivative!` per
+# `W = 2 C_o ε C_oᵀ` from displaced SCFs, with `F^x` and `S^x` from the kernels of the coupled-perturbed
+# equations. "response: against the formulas" checks `energy_weighted_derivative!` per
 # push, restricted and unrestricted, against its formula in dense matrix algebra.
 @testitem "energy-weighted derivative: fd" tags = [:checks] setup = [Fixtures, FDHessian, RespRef] begin
     using QuantumEngine
     using QuantumEngine.SCF: ResponseWorkspace, solve_response!, response_rhs!, perturbed_density!,
         energy_weighted_derivative!, RestrictedReference, HartreeFock, PackedJK, run_scf
     fd_reference, with_positions = FDHessian.fd_reference, FDHessian.with_positions
-    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "ad_scf_probe_b.jl"))
+    using QuantumEngine.Integrals: MDEngine, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!
     mol = Fixtures.water_rhf_sto3g_min()
     r, st, bs = RespRef.shared_state(:water_min, RestrictedReference(), mol)
     n, na = bs.nao, length(mol.atoms)
     N = 3na
-    # S^x and h^x from the analytic first-derivative integrals, J^x[P] − ½ K^x[P] by first-order
-    # Taylor centers: the route-B probe's reference kernels.
-    Sx, hx = ADSCFProbeB.one_electron_first(bs, mol)
-    Fx = hx + ADSCFProbeB.fock_derivative_2e(bs, r.density[1], na)
+    pws = PerturbedWorkspace(bs, mol)
+    Sx, hx, Gx = (zeros(n, n, N) for _ in 1:3)
+    perturbed_one_electron!(Sx, hx, pws, bs, mol)
+    fock_derivative!((Gx,), pws, MDEngine(bs), (r.density[1],); exx = 1.0)
+    Fx = hx + Gx
     Co, Cv = RespRef.occ_virt(r)[1]
     rws = ResponseWorkspace(r, st.builder; nrhs = N, memory_limit_bytes = 2^30)
     Q = (zeros(size(Cv, 2), size(Co, 2), N),)
@@ -403,7 +404,7 @@ end
     using QuantumEngine
     using QuantumEngine.SCF: SCFState, resume_scf, KohnSham, PackedJK, fock!, ResponseWorkspace, response_apply!,
         solve_response!
-    using QuantumEngine.DFT: resolve_functional, grid_level_spec, build_grid, XCSecondWorkspace
+    using QuantumEngine.DFT: resolve_functional, AtomicGridSpec, build_grid, XCSecondWorkspace
     using LinearAlgebra: cond, norm
     using ..RespRef: TIGHT, occ_virt, dense_operator
 
@@ -412,7 +413,7 @@ end
     """
         ks_check(fd_reference, method, ref, mol, rng) -> (r, st, xc)
 
-    Kohn–Sham `method` on the level-1 grid for `mol` in STO-3G with reference `ref`: the operator of
+    Kohn–Sham `method` on a small grid for `mol` in STO-3G with reference `ref`: the operator of
     `response_apply!` (J, K and the exchange-correlation kernel) on two random response densities
     against central differences of the builder's Fock matrices along them (`fd_reference`), and the
     solver on two random right-hand sides against a dense solve of the operator built column by column.
@@ -422,10 +423,10 @@ end
         bs = build_basis(mol, "sto-3g")
         n = bs.nao
         spec = resolve_functional(Val(method), Float64)
-        st = SCFState(ref, mol, bs, KohnSham(spec, PackedJK(); grid = grid_level_spec(1)); options = TIGHT)
+        st = SCFState(ref, mol, bs, KohnSham(spec, PackedJK(); grid = AtomicGridSpec(20, 50)); options = TIGHT)
         r = resume_scf(st)
         N = length(r.density)
-        grid = build_grid(mol, bs, grid_level_spec(1))
+        grid = build_grid(mol, bs, AtomicGridSpec(20, 50))
         xc = XCSecondWorkspace{Float64}(spec, grid, bs, mol)
         rws = ResponseWorkspace(r, st.builder; nrhs = 2, memory_limit_bytes = 2^30, xc)
         ov = occ_virt(r)
@@ -433,8 +434,7 @@ end
         Gr(D) = (V = ntuple(_ -> zeros(n, n, 1), N); response_apply!(V, rws, map(A -> reshape(A, n, n, 1), D)); map(A -> A[:, :, 1], V))
         # The Fock matrices at `P + s D`; their derivative at 0 is `G[D]`. `δ`, the rounding of one
         # entry, is that of the exchange-correlation potential, a sum over the grid points:
-        # `npts eps` times the largest entry. Within the bound of `fd_reference` for every entry; on
-        # water and its cation measured max |G − R| / bound 2.3e-5, so the rounding term dominates.
+        # `npts eps` times the largest entry. Within the bound of `fd_reference` for every entry.
         function F(D, s)
             Fs = ntuple(_ -> zeros(n, n), N)
             fock!(Fs, st.builder, map((P, d) -> P .+ s .* d, r.density, D), r.mo_coefficients, r.occupations)

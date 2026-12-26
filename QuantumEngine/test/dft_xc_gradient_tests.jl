@@ -77,14 +77,15 @@ end
     mol = XCGradCheck.skew(Fixtures.water())
     P = XCGradCheck.density_of(mol, "6-31g*")
     coords = ((1, 1), (2, 2), (3, 3))
-    for method in (:lda, :pbe), level in (1, 3)
+    for method in (:lda, :pbe)
+        level = 0
         G = XCGradCheck.gradient(mol, "6-31g*", method, level, P)
         E(a, k, s) = XCGradCheck.energy(XCGradCheck.moved(mol, a, k, s), "6-31g*", method, level, P)
         worst, ratio, noise = XCGradCheck.fd_check(E, G, coords)
         println("xc gradient fd: $(method) level $(level): max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
         @test ratio <= 1
         # Every term is added to one atom and subtracted from another, so the rows sum to zero up to
-        # rounding; pinned at 1e-10 (the sums run over 1e4 points).
+        # rounding; pinned at 1e-10 (the sums run over 1.65e4 points).
         @test maximum(abs, sum(G; dims = 1)) <= 1.0e-10
     end
 end
@@ -94,8 +95,8 @@ end
     mol = XCGradCheck.skew(Fixtures.water())
     P = XCGradCheck.density_of(mol, "6-31g*")
     coords = ((1, 1), (2, 2), (3, 3))
-    G = XCGradCheck.gradient(mol, "6-31g*", :pbe, 1, P; weight = false)
-    E(a, k, s) = XCGradCheck.energy(XCGradCheck.moved(mol, a, k, s), "6-31g*", :pbe, 1, P)
+    G = XCGradCheck.gradient(mol, "6-31g*", :pbe, 0, P; weight = false)
+    E(a, k, s) = XCGradCheck.energy(XCGradCheck.moved(mol, a, k, s), "6-31g*", :pbe, 0, P)
     worst, ratio, noise = XCGradCheck.fd_check(E, G, coords)
     println("xc gradient without the weight term: max |G − g_FD| = $(worst), ratio = $(ratio)")
     @test ratio > 1

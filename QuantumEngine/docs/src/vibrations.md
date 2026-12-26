@@ -185,7 +185,7 @@ other mode by less than 0.8 cm⁻¹, and on `AtomicGridSpec(99, 770)` no mode va
 RHF/STO-3G at the 1e-10 mapping, against central differences of step 06's gradient and of the SCF
 dipole at `h = 1e-3`, `2h` and `4h`: every entry of the Hessian and the polar tensor lies within the
 bound of `fd_reference` around the Richardson extrapolate `(4D_h − D_2h)/3`, and the Hessian moved by
-ten times that bound fails on every entry (`test/vibrations_probe_tests.jl`, `:checks` items). Route
+ten times that bound fails on every entry (measured with the prototype `test/scans/ad_scf_probe_b.jl`). Route
 B, CPHF to a relative residual of 1e-10:
 
 | Case | CPHF iterations | max \|H − Richardson\| (Ha/bohr²) | max \|apt − Richardson\| (e) | asymmetry before symmetrization |

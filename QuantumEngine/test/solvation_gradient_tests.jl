@@ -82,8 +82,8 @@ end
 @testitem "solvation gradient: ks" tags = [:checks] setup = [Fixtures, FDHessian, SolvatedGradients] begin
     using .SolvatedGradients
     using QuantumEngine.SCF: KohnSham, PackedJK
-    using QuantumEngine.DFT: resolve_functional, grid_level_spec
-    lda = KohnSham(resolve_functional(Val(:lda)), PackedJK(); grid = grid_level_spec(1))
+    using QuantumEngine.DFT: resolve_functional, AtomicGridSpec
+    lda = KohnSham(resolve_functional(Val(:lda)), PackedJK(); grid = AtomicGridSpec(20, 50))
     ev = evaluator(options(; switching = :iswig); method = lda)
     mol = Fixtures.water_rhf_sto3g_min()
     E, G = ev(mol)

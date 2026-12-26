@@ -190,7 +190,7 @@ end
 
     options(tol) = SCFOptions(; energy_tol = tol, max_iterations = 300)
     hf(basis; tol = 1.0e-11, dispersion = false) = Evaluator(HartreeFock(PackedJK()), basis; dispersion, scf_options = options(tol))
-    dft(name, basis; tol = 1.0e-11, dispersion = false) = Evaluator(KohnSham(resolve_functional(Val(name), Float64), PackedJK(); grid = grid_level_spec(1)), basis; dispersion, scf_options = options(tol))
+    dft(name, basis; tol = 1.0e-11, dispersion = false, grid = grid_level_spec(1)) = Evaluator(KohnSham(resolve_functional(Val(name), Float64), PackedJK(); grid), basis; dispersion, scf_options = options(tol))
 
     "The largest deviation of the gradient of `ev` from finite differences over `coordinates`, and the largest bound of the differences."
     function check_gradient(ev, mol, coordinates; h = 5.0e-3, δ = 2.0e-11)
@@ -224,8 +224,9 @@ end
 # which moves the gradient by more than the bound of the differences.
 @testitem "oniom: gradient" tags = [:checks] setup = [GeometryModels, OniomModels, FDHessian, OniomRuns] begin
     using QuantumEngine.Embedding: ONIOMPartition, ONIOMEvaluator
+    using QuantumEngine.DFT: AtomicGridSpec
     mol = methanol()
-    run(dispersion) = ONIOMEvaluator(dft(:pbe0, "sto-3g"; dispersion), hf("sto-3g"; dispersion), hf("sto-3g"; dispersion), ONIOMPartition(mol, [2, 3]))
+    run(dispersion) = ONIOMEvaluator(dft(:pbe0, "sto-3g"; dispersion, grid = AtomicGridSpec(20, 50)), hf("sto-3g"; dispersion), hf("sto-3g"; dispersion), ONIOMPartition(mol, [2, 3]))
     ev = run(true)
     worst, bound = check_gradient(ev, mol, ((1, 1), (2, 1), (3, 2)))
     @test maximum(abs, ev(mol)[2] - run(false)(mol)[2]) > 10 * bound

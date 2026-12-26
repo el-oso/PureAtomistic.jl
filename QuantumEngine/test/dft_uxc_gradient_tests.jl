@@ -53,8 +53,8 @@ end
     mol = XCGradCheck.skew(Fixtures.water())
     P = XCGradCheck.density_of(mol, "6-31g")
     for method in (:lda, :pbe, :b3lyp)
-        G = XCGradCheck.gradient(mol, "6-31g", method, 1, P)
-        Gu = UXCGradCheck.gradient(mol, "6-31g", method, 1, P ./ 2, P ./ 2)
+        G = XCGradCheck.gradient(mol, "6-31g", method, 0, P)
+        Gu = UXCGradCheck.gradient(mol, "6-31g", method, 0, P ./ 2, P ./ 2)
         d = maximum(abs, G .- Gu)
         println("uxc gradient closed shell: $(method) max |G − Gu| = $(d), max |G| = $(maximum(abs, G))")
         # Class (c): the two forms sum the same terms in a different order; measured max |G − Gu| 5e-14 to
@@ -69,8 +69,8 @@ end
                 (XCGradCheck.skew(Fixtures.oh_radical()), ((1, 1), (2, 2), (2, 3)), "OH"),
             ), method in (:pbe, :b3lyp)
         Pα, Pβ = UXCGradCheck.densities(mol, "6-31g")
-        G = UXCGradCheck.gradient(mol, "6-31g", method, 1, Pα, Pβ)
-        E(a, k, s) = UXCGradCheck.energy(UXCGradCheck.moved(mol, a, k, s), "6-31g", method, 1, Pα, Pβ)
+        G = UXCGradCheck.gradient(mol, "6-31g", method, 0, Pα, Pβ)
+        E(a, k, s) = UXCGradCheck.energy(UXCGradCheck.moved(mol, a, k, s), "6-31g", method, 0, Pα, Pβ)
         worst, ratio, noise = XCGradCheck.fd_check(E, G, coords)
         println("uxc gradient fd: $(name) $(method): max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
         @test ratio <= 1
@@ -86,9 +86,9 @@ end
     Pα, Pβ = UXCGradCheck.densities(mol, "6-31g")
     @test iszero(Pβ)
     for method in (:lda, :pbe, :b3lyp)
-        G = UXCGradCheck.gradient(mol, "6-31g", method, 1, Pα, Pβ)
+        G = UXCGradCheck.gradient(mol, "6-31g", method, 0, Pα, Pβ)
         @test all(isfinite, G)
-        E(a, k, s) = UXCGradCheck.energy(UXCGradCheck.moved(mol, a, k, s), "6-31g", method, 1, Pα, Pβ)
+        E(a, k, s) = UXCGradCheck.energy(UXCGradCheck.moved(mol, a, k, s), "6-31g", method, 0, Pα, Pβ)
         worst, ratio, noise = XCGradCheck.fd_check(E, G, ((1, 3), (2, 3)))
         println("uxc gradient one electron: $(method): max |G − g_FD| = $(worst), ratio = $(ratio)")
         @test ratio <= 1

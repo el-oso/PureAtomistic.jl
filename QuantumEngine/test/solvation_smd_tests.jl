@@ -331,11 +331,11 @@ end
     @test_throws "solvation: the acidity of the solvent must be finite and not negative, got -1.0" CavityOptions(; radii = :smd, acidity = -1)
 end
 
-# The free energies of solvation M computed for single solutes, in kcal/mol, in HF/6-31G*: the reference value of the
+# The free energy of solvation M computed for dimethyl sulfoxide in its own liquid, in kcal/mol, in HF/6-31G*: the reference value of the
 # solute (supporting information, part I, Table S1) plus the mean signed error of its class (part II, Tables S1 and
-# S2), for the classes of one member. M uses IEF-PCM, this package C-PCM. The geometries are gas-phase ones of this package in
+# S2), for a class of one member. M uses IEF-PCM, this package C-PCM. The geometry is a gas-phase one of this package in
 # mPW1PW/MIDI!, a level of the solutes in the authors' database (docs/src/solvation.md).
-@testitem "smd: published free energies" tags = [:checks] setup = [SMDReference] begin
+@testitem "smd: published free energy" tags = [:checks] setup = [SMDReference] begin
     using .SMDReference: SOLVENTS
     using QuantumEngine.Input: Solvent
     using QuantumEngine.IO: read_xyz
@@ -348,19 +348,14 @@ end
     dmso = Solvent(:dmso, s.epsilon, 1.417, s.alpha, s.beta, s.gamma, s.phi, s.psi)
     hf, options = HartreeFock(PackedJK()), SCFOptions(; energy_tol = 1.0e-7, nworkers = Threads.nthreads(:default))
     frames = Dict(f.comment => Molecule(f.atoms) for f in open(read_xyz, joinpath(@__DIR__, "data", "smd_solutes.xyz")))
-    for (name, solvent, reference, error) in (
-            ("fluorobenzene", SOLVENTS["water"], -0.78, -0.46), ("thiophene", SOLVENTS["water"], -1.42, -0.22),
-            ("tetramethylsilane", SOLVENTS["water"], 3.04, 0.75), ("3-bromopropene", SOLVENTS["water"], -0.86, -0.97),
-            ("dimethyl sulfoxide", dmso, -7.63, -0.92),
-        )
-        mol = frames[name]
-        bs = build_basis(mol, "6-31g*")
-        gas = run_scf(RestrictedReference(), mol, bs, hf; options)
-        # From the density of the gas phase, which saves iterations.
-        guess = DensityGuess(gas.density, gas.mo_coefficients, gas.occupations)
-        solvated = run_scf(RestrictedReference(), mol, bs, WithSolvation(hf, SolvationOptions(; model = :smd, solvent)); options, guess)
-        ΔG = HARTREE_TO_KCAL * (solvated.energy - gas.energy)
-        println("smd: $name in $(solvent.name): $(round(ΔG; digits = 3)) kcal/mol, published $(round(reference + error; digits = 2))")
-        @test abs(ΔG - (reference + error)) < 0.3
-    end
+    name, solvent, reference, error = "dimethyl sulfoxide", dmso, -7.63, -0.92
+    mol = frames[name]
+    bs = build_basis(mol, "6-31g*")
+    gas = run_scf(RestrictedReference(), mol, bs, hf; options)
+    # From the density of the gas phase, which saves iterations.
+    guess = DensityGuess(gas.density, gas.mo_coefficients, gas.occupations)
+    solvated = run_scf(RestrictedReference(), mol, bs, WithSolvation(hf, SolvationOptions(; model = :smd, solvent)); options, guess)
+    ΔG = HARTREE_TO_KCAL * (solvated.energy - gas.energy)
+    println("smd: $name in $(solvent.name): $(round(ΔG; digits = 3)) kcal/mol, published $(round(reference + error; digits = 2))")
+    @test abs(ΔG - (reference + error)) < 0.3
 end

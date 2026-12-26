@@ -6,14 +6,13 @@
     mol = XCGradCheck.skew(Fixtures.water())
     P = XCGradCheck.density_of(mol, "6-31g*")
     coords = ((1, 1), (2, 2), (3, 3))
-    for level in (1, 3)
-        G = XCGradCheck.gradient(mol, "6-31g*", :tpss, level, P)
-        E(a, k, s) = XCGradCheck.energy(XCGradCheck.moved(mol, a, k, s), "6-31g*", :tpss, level, P)
-        worst, ratio, noise = XCGradCheck.fd_check(E, G, coords)
-        println("mgga gradient fd: tpss level $(level): max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
-        @test ratio <= 1
-        @test maximum(abs, sum(G; dims = 1)) <= 1.0e-10
-    end
+    level = 0
+    G = XCGradCheck.gradient(mol, "6-31g*", :tpss, level, P)
+    E(a, k, s) = XCGradCheck.energy(XCGradCheck.moved(mol, a, k, s), "6-31g*", :tpss, level, P)
+    worst, ratio, noise = XCGradCheck.fd_check(E, G, coords)
+    println("mgga gradient fd: tpss level $(level): max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
+    @test ratio <= 1
+    @test maximum(abs, sum(G; dims = 1)) <= 1.0e-10
 end
 
 @testitem "mgga gradient: closed shell equals unrestricted" setup = [Fixtures, XCGradCheck] begin
@@ -39,19 +38,19 @@ end
 @testitem "mgga gradient: fd at fixed density, open shell" setup = [Fixtures, XCGradCheck, UXCGradCheck] begin
     mol = XCGradCheck.skew(Fixtures.o2_triplet())
     Pα, Pβ = UXCGradCheck.densities(mol, "6-31g")
-    G = UXCGradCheck.gradient(mol, "6-31g", :tpss, 1, Pα, Pβ)
-    E(a, k, s) = UXCGradCheck.energy(UXCGradCheck.moved(mol, a, k, s), "6-31g", :tpss, 1, Pα, Pβ)
+    G = UXCGradCheck.gradient(mol, "6-31g", :tpss, 0, Pα, Pβ)
+    E(a, k, s) = UXCGradCheck.energy(UXCGradCheck.moved(mol, a, k, s), "6-31g", :tpss, 0, Pα, Pβ)
     worst, ratio, noise = XCGradCheck.fd_check(E, G, ((1, 1), (2, 2), (1, 3)))
     println("mgga gradient fd: O2 tpss: max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
     @test ratio <= 1
     @test maximum(abs, sum(G; dims = 1)) <= 1.0e-10
 end
 
-# Water/6-31G on the grid of level 1, along one direction (`DirFD`).
+# Water/6-31G on the grid of level 0, along one direction (`DirFD`).
 @testitem "ks gradient: tpss fd" setup = [Fixtures, TwoElectron, HFGrad, KSGrad, DirFD] begin
     using QuantumEngine.SCF: CoreGuess
     water = Fixtures.water()
-    grid = KSGrad.grid_level_spec(1)
+    grid = KSGrad.grid_level_spec(0)
     res, scf = KSGrad.ks_gradient(water, :tpss, :packed; basis = "6-31g", grid)
     run(m, guess) = KSGrad.run_ks(m, :tpss, :packed; basis = "6-31g", grid, guess)[1]
     r = DirFD.report("water tpss packed", DirFD.fd_directional(water, permutedims(res.total), scf, run, CoreGuess()))

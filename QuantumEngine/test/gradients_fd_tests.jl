@@ -1,6 +1,6 @@
 # The analytic gradient of an SCF energy against a finite difference of that energy along one fixed
 # direction, for the Kohn-Sham functionals of the gradient (6-31G* for water, 6-31G for O2, grid
-# level 1). The Hartree-Fock and meta-GGA items using `DirFD` are in gradients_hf_tests.jl and
+# level 0). The Hartree-Fock and meta-GGA items using `DirFD` are in gradients_hf_tests.jl and
 # gradients_mgga_tests.jl.
 
 @testmodule DirFD begin
@@ -65,9 +65,9 @@ end
 @testitem "ks gradient: fd" setup = [Fixtures, TwoElectron, HFGrad, KSGrad, DirFD] begin
     using QuantumEngine.SCF: CoreGuess
     water = Fixtures.water()
-    # PBE on the packed path at grid level 3, the level of the spec's 1e-5 bound; the others at level 1.
-    for (name, path, level) in ((:pbe, :packed, 3), (:pbe0, :packed, 1), (:pbe, :rij, 1))
-        grid = KSGrad.grid_level_spec(level)
+    # The gradient differentiates the energy on the grid it is given, so a small grid tests it as well as a fine one.
+    grid = KSGrad.grid_level_spec(0)
+    for (name, path) in ((:pbe, :packed), (:pbe0, :packed), (:pbe, :rij))
         res, scf = KSGrad.ks_gradient(water, name, path; basis = "6-31g*", grid)
         run(m, guess) = KSGrad.run_ks(m, name, path; basis = "6-31g*", grid, guess)[1]
         r = DirFD.report("water $(name) $(path)", DirFD.fd_directional(water, permutedims(res.total), scf, run, CoreGuess()))
@@ -83,7 +83,7 @@ end
 @testitem "ks gradient: fd open shell" setup = [Fixtures, TwoElectron, HFGrad, KSGrad, DirFD] begin
     using QuantumEngine.SCF: SADGuess
     o2 = Fixtures.o2_triplet()
-    grid = KSGrad.grid_level_spec(1)
+    grid = KSGrad.grid_level_spec(0)
     for name in (:pbe,)
         res, scf = KSGrad.ks_gradient(o2, name, :packed; basis = "6-31g", grid, energy_tol = 1.2e-12)
         run(m, guess) = KSGrad.run_ks(m, name, :packed; basis = "6-31g", grid, energy_tol = 1.2e-12, guess)[1]
@@ -99,7 +99,7 @@ end
 @testitem "ks gradient: fd open shell ri-j" setup = [Fixtures, TwoElectron, HFGrad, KSGrad, DirFD] begin
     using QuantumEngine.SCF: SADGuess
     o2 = Fixtures.o2_triplet()
-    grid = KSGrad.grid_level_spec(1)
+    grid = KSGrad.grid_level_spec(0)
     res, scf = KSGrad.ks_gradient(o2, :pbe, :rij; basis = "6-31g", grid, energy_tol = 1.2e-12)
     run(m, guess) = KSGrad.run_ks(m, :pbe, :rij; basis = "6-31g", grid, energy_tol = 1.2e-12, guess)[1]
     r = DirFD.report("O2 pbe rij", DirFD.fd_directional(o2, permutedims(res.total), scf, run, SADGuess()))

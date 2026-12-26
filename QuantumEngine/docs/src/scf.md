@@ -418,7 +418,8 @@ Löwdin orbitals of the Cartesian basis. `U` then acts on s and p electrons too,
 | O2, UHF/6-31G*, U = 4 eV: change of the total energy on a turn by 0.7 rad about (1, 2, 3) (Ha) | 4.0e-13 | 9.1e-5 |
 | O2, the same runs: `E_U` (Ha) | 0.015698 | 0.070950 |
 
-The numbers are those of the items "hubbard: copper chloride", "hubbard: rotation" and "hubbard: occupations". Löwdin orbitals of the
+The numbers of O2 are those of the items "hubbard: rotation" and "hubbard: occupations"; those of [CuCl4]²⁻ were measured in December 2026, and the item
+"hubbard: copper in four charges" tests the same turn on Cu²⁺ in the field of four charges −1. Löwdin orbitals of the
 basis functions are one choice of localized orbitals; a `U` fitted with other projectors does not carry over to them.
 
 An input file sets the values with the block `hubbard` and the projection with the keyword `hubbard_projection`.

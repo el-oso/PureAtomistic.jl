@@ -8,7 +8,7 @@
     using QuantumEngine.SCF: HartreeFock, KohnSham, PackedJK, SCFOptions
 
     const OPTIONS = SCFOptions(energy_tol = 1.0e-11, commutator_tol = 1.0e-9, max_iterations = 200)
-    ks(word) = KohnSham(resolve_functional(Val(word)), PackedJK(); grid = grid_level_spec(0))
+    ks(word; grid = grid_level_spec(0)) = KohnSham(resolve_functional(Val(word)), PackedJK(); grid)
     evaluator(method, basis = "sto-3g"; kw...) = Evaluator(method, basis; scf_options = OPTIONS, kw...)
 
     # The D3 energy and gradient alone.
@@ -60,6 +60,7 @@ end
 end
 
 @testitem "dispersion: total gradient fd" setup = [FDHessian, D3Run] tags = [:checks] begin
+    using QuantumEngine.DFT: AtomicGridSpec
     # Two water molecules, 2.9 Å between the oxygen atoms, every atom off the symmetry elements (Å).
     s = QuantumEngine.Units.ANGSTROM_TO_BOHR
     dimer = Molecule(
@@ -68,14 +69,14 @@ end
             Atom("O", s .* [2.9, 0.1, 0.15]), Atom("H", s .* [3.2, -0.7, 0.55]), Atom("H", s .* [3.35, 0.8, 0.5]),
         ]
     )
-    ev = D3Run.evaluator(D3Run.ks(:pbe); dispersion = true)
+    ev = D3Run.evaluator(D3Run.ks(:pbe; grid = AtomicGridSpec(20, 50)); dispersion = true)
     function moved(x, h)
         a, k = fldmod1(x, 3)
         return Molecule([n == a ? Atom(b.symbol, [b.position[i] + h * (i == k) for i in 1:3]) : b for (n, b) in enumerate(dimer.atoms)])
     end
     E0, G = ev(dimer)
-    # The rounding of the energy: a sum over the `50 · 110` points of every atom.
-    δ, h = 5500 * 6 * eps() * abs(E0), 2.0e-3
+    # The rounding of the energy: a sum over the `20 · 50` points of every atom.
+    δ, h = 1000 * 6 * eps() * abs(E0), 2.0e-3
     ratios = map((1, 11, 15)) do x
         D(t) = (ev(moved(x, t))[1] - ev(moved(x, -t))[1]) / 2t
         R, bound = FDHessian.fd_reference(D(h), D(2h), D(4h), δ, h)

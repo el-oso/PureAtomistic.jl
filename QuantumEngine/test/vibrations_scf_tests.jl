@@ -19,7 +19,7 @@
     using Test
     using QuantumEngine.Integrals: dipole
     using QuantumEngine.SCF: SCFOptions, HartreeFock, KohnSham, PackedJK, RIJ, RIJK, RIK, RestrictedReference, UnrestrictedReference, SCFState, WithSolvation, resume_scf, dipole_moment
-    using QuantumEngine.DFT: resolve_functional, grid_level_spec
+    using QuantumEngine.DFT: resolve_functional, AtomicGridSpec, grid_level_spec
     using QuantumEngine.Gradients: Evaluator, GradientWorkspace, GradientResult, gradient!
     using QuantumEngine.Vibrations: hessian
     using QuantumEngine: build_basis
@@ -34,16 +34,19 @@
     # The method of `name` at `mol`: a functional name on PackedJK, or a tuple of it, a density-fitted path (`RIJ`,
     # `RIJK` or `RIK`), an auxiliary basis set, which moves with the atoms (STO-3G when the tuple names none), and the
     # `SolvationOptions` of a solvent.
-    # Hartree–Fock for `:hf`, Kohn–Sham on the level-1 grid otherwise. The metric of STO-3G is well conditioned and
+    # Hartree–Fock for `:hf`, Kohn–Sham otherwise, on a small grid: the energy on any grid that moves with the atoms has an exact gradient and
+    # Hessian on that grid. The metric of STO-3G is well conditioned and
     # keeps every eigenvalue, so the gradient is the derivative of the fitted energy and carries no more rounding than
     # an unfitted one; that of a fitting set (`FITTING_SET`) discards some and amplifies the rounding.
     method_of(name, mol) = method_of((name, nothing), mol)
     function method_of(case::Tuple, mol)
         name, path = case
         jk = isnothing(path) ? PackedJK() : path(build_basis(mol, aux_of(case)))
-        method = name === :hf ? HartreeFock(jk) : KohnSham(resolve_functional(Val(name), Float64), jk; grid = grid_level_spec(1))
+        method = name === :hf ? HartreeFock(jk) : KohnSham(resolve_functional(Val(name), Float64), jk; grid = grid_of(name, mol))
         return length(case) < 4 ? method : WithSolvation(method, case[4])
     end
+    # The unrestricted TPSS run of H3 does not converge on the smaller grid.
+    grid_of(name, mol) = name === :tpss && mol.multiplicity > 1 ? grid_level_spec(0) : AtomicGridSpec(20, 50)
     aux_of(case) = case isa Tuple && length(case) >= 3 ? case[3] : "sto-3g"
     const FITTING_SET = "def2-universal-jkfit"
 
@@ -170,9 +173,7 @@
 end
 
 # The FD comparisons are :checks items (each runs 6N + 1 SCF pairs at three steps); the per-push item
-# checks the invariances of the same Hessians. Six of them are :uncounted items, which the nightly job of those runs without line
-# counting: every line they reach under src is also reached by the per-push list, the xc test files, or the one item
-# of this file that keeps counting ("fitted uhf and pbe0", it reaches 11 lines of the unrestricted xc Hessian path that no other test reaches).
+# checks the invariances of the same Hessians.
 @testitem "scf hessian: rhf h2 fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     hr = SCFHessianCheck.check(Fixtures.h2_rhf_sto3g_min(); h = 5.0e-4)
     @test hr.route === :scf
@@ -182,28 +183,28 @@ end
     SCFHessianCheck.check(Fixtures.h3_ts_guess())
 end
 
-# Restricted Kohn–Sham on the level-1 grid: LDA, GGA, a hybrid and a meta-GGA.
-@testitem "scf hessian: rks water lda fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+# Restricted Kohn–Sham: LDA, GGA, a hybrid and a meta-GGA.
+@testitem "scf hessian: rks water lda fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :lda)
 end
 
-@testitem "scf hessian: rks water pbe fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: rks water pbe fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :pbe)
 end
 
-@testitem "scf hessian: rks water pbe0 fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: rks water pbe0 fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :pbe0)
 end
 
-@testitem "scf hessian: rks water tpss fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: rks water tpss fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.water_rhf_sto3g_min(); name = :tpss)
 end
 
-# Unrestricted Kohn–Sham: the H3 doublet in PBE on the level-1 grid. Its ground state is not
+# Unrestricted Kohn–Sham: the H3 doublet in PBE. Its ground state is not
 # degenerate. The OH radical (X ²Π) is not used: at geometries stretched along its axis the SCF stops
 # moving the energy (ΔE 1e-14) while the density still changes by 1e-7 and ‖[F, P]‖ stays near 4e-8
 # after 500 iterations, consistent with a rotation within its degenerate π pair.
-@testitem "scf hessian: uks h3 pbe fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: uks h3 pbe fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.h3_ts_guess(); name = :pbe)
 end
 
@@ -212,7 +213,7 @@ end
     SCFHessianCheck.check(Fixtures.nh2_radical())
 end
 
-@testitem "scf hessian: uks nh2 pbe fd" tags = [:checks, :uncounted] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
+@testitem "scf hessian: uks nh2 pbe fd" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck] begin
     SCFHessianCheck.check(Fixtures.nh2_radical(); name = :pbe)
 end
 
@@ -665,16 +666,17 @@ end
 @testitem "scf hessian: words of every kind" tags = [:checks] setup = [Fixtures, FDHessian, SCFHessianCheck, SolvatedGradients] begin
     using QuantumEngine.Vibrations: hessian
     using QuantumEngine.SCF: SCFOptions, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RIJK, WithSolvation
-    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.DFT: resolve_functional, AtomicGridSpec
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine: build_basis
     opts = SCFOptions(; energy_tol = 1.0e-10)
+    grid = AtomicGridSpec(20, 50)
     h2, h3 = Fixtures.h2_rhf_sto3g_min(), Fixtures.h3_ts_guess()
     solvent = SolvatedGradients.options(; switching = :iswig)
     for (name, mol, jk, o) in ((:pbe0, h3, RIJK(build_basis(h3, "sto-3g")), nothing), (:tpss, h2, PackedJK(), nothing), (:pbe, h3, PackedJK(), solvent))
         wrap(m) = isnothing(o) ? m : WithSolvation(m, o)
-        word = KohnShamWord(findfirst(==(Val(name)), KOHN_SHAM_WORDS), jk)
-        spec = KohnSham(resolve_functional(Val(name), Float64), jk)
+        word = KohnShamWord(findfirst(==(Val(name)), KOHN_SHAM_WORDS), jk; grid)
+        spec = KohnSham(resolve_functional(Val(name), Float64), jk; grid)
         a, b = map(m -> hessian(Evaluator(wrap(m), "sto-3g"; aux_basis = "sto-3g", scf_options = opts), mol), (word, spec))
         println("word ", name, ": largest difference ", maximum(abs, a.hessian - b.hessian))
         @test all(isapprox.(a.hessian, b.hessian; rtol = 8eps(), atol = 1.0e-13)) && all(isapprox.(a.apt, b.apt; rtol = 8eps(), atol = 1.0e-13))

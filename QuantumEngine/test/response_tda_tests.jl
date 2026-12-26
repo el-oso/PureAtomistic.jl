@@ -16,16 +16,16 @@
 
     const RUNS = Dict{Any, Any}()
     """
-        converged(mol; basis = "sto-3g", xc = nothing, ref = RestrictedReference(), path = PackedJK()) -> (r, builder, mol, bs)
+        converged(mol; basis = "sto-3g", xc = nothing, ref = RestrictedReference(), path = PackedJK(), grid = grid_level_spec(1)) -> (r, builder, mol, bs)
 
     The converged result of `mol` and the builder of its run, built once per test process and argument set.
     """
-    function converged(mol; basis = "sto-3g", xc = nothing, ref = RestrictedReference(), path = PackedJK())
-        key = ([(a.Z, a.position) for a in mol.atoms], mol.charge, mol.multiplicity, basis, xc, ref, nameof(typeof(path)))
+    function converged(mol; basis = "sto-3g", xc = nothing, ref = RestrictedReference(), path = PackedJK(), grid = grid_level_spec(1))
+        key = ([(a.Z, a.position) for a in mol.atoms], mol.charge, mol.multiplicity, basis, xc, ref, nameof(typeof(path)), grid)
         return get!(RUNS, key) do
             dir = joinpath(pkgdir(QuantumEngine), "test", "reference", "crawford")
             bs = basis == "sto-3g-emsl" ? build_basis(mol, basis; paths = [dir]) : build_basis(mol, basis)
-            m = isnothing(xc) ? HartreeFock(path) : KohnSham(resolve_functional(Val(xc), Float64), path; grid = grid_level_spec(1))
+            m = isnothing(xc) ? HartreeFock(path) : KohnSham(resolve_functional(Val(xc), Float64), path; grid)
             st = SCFState(ref, mol, bs, m; options = TIGHT)
             (resume_scf(st), st.builder, mol, bs)
         end

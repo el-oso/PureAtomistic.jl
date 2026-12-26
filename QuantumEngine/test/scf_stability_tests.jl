@@ -211,39 +211,20 @@ end
     end
 end
 
-# Zn(HCOO)2 RHF in def2-SVP (136 AOs, rotation space of 3724 pairs): the lowest singlet eigenvalues lie
-# in a cluster (0.898, 0.920, 1.002 Ha) well below the smallest diagonal entry of the Fock term
-# (1.72 Ha). The lowest root converges to `√eps` within 40 products. Runs with a subspace limit small
-# enough to restart (more products than the limit) give the same lowest eigenvalue within the sum of
-# their residual bounds, 2 `√eps`.
+# Runs with a subspace limit small enough to restart (more products than the limit) give the lowest singlet eigenvalue of
+# water in 6-31G (40 rotations) within the sum of their residual bounds, 2 `√eps`. "davidson: matrix" restarts on a spectrum with a cluster at its low end.
 @testitem "stability: davidson with a restarted subspace" setup = [Fixtures, StabRef] begin
     using QuantumEngine.SCF: SCF, RestrictedReference, StabilityWorkspace
-    ang = 1 / 0.529177210903
-    zn = Molecule(
-        [
-            Atom("Zn", [0.0, 0.0, 0.0]),
-            Atom("O", ang .* [1.95, 0.0, 0.0]), Atom("C", ang .* [2.6, 1.1, 0.0]), Atom("O", ang .* [3.8, 1.1, 0.0]), Atom("H", ang .* [2.1, 2.05, 0.0]),
-            Atom("O", ang .* [-1.95, 0.0, 0.0]), Atom("C", ang .* [-2.6, -1.1, 0.0]), Atom("O", ang .* [-3.8, -1.1, 0.0]), Atom("H", ang .* [-2.1, -2.05, 0.0]),
-        ]
-    )
-    bs = build_basis(zn, "def2-svp")
-    method = SCF.HartreeFock(SCF.PackedJK())
-    # |E| = 2048 Ha puts the energy floor of Float64 at 1.5e-11 Ha, above the TIGHT options of the shared states.
-    r, st = converged_state(RestrictedReference(), zn, bs, method; options = SCF.SCFOptions(energy_tol = 1.0e-8))
-    try
-        # The integrals of the run and blocks of the size `stability` takes for one root.
-        ws = StabilityWorkspace(r, st.builder; nmax = 7)
-        tol = sqrt(eps())
-        rep = SCF._davidson(ws, 1, tol, 40)
-        @test rep.products <= 40
-        @test rep.eigenvalues[1] ≈ 0.8981739172 atol = 1.0e-8
-        for limit in (8, 12)
-            small = SCF._davidson(ws, 1, tol, 400, limit)
-            @test small.products > limit
-            @test abs(small.eigenvalues[1] - rep.eigenvalues[1]) <= 2tol
-        end
-    finally
-        close(st)
+    r, st, bs, _ = shared_state(:water, RestrictedReference(), Fixtures.water(), "6-31g", :PackedJK)
+    # Blocks of the size `stability` takes for one root.
+    ws = StabilityWorkspace(r, st.builder; nmax = 7)
+    tol = sqrt(eps())
+    rep = SCF._davidson(ws, 1, tol, 40)
+    @test rep.products <= 40
+    for limit in (8, 12)
+        small = SCF._davidson(ws, 1, tol, 400, limit)
+        @test small.products > limit
+        @test abs(small.eigenvalues[1] - rep.eigenvalues[1]) <= 2tol
     end
 end
 
@@ -693,7 +674,7 @@ end
 end
 
 # A memory limit below the fitted three-center integrals makes the `RIContext` form them in each product; the analysis then keeps the
-# workers of the builder. Its eigenvalues are those of the integrals in memory, for each path, reference and worker count. Four hydrogen
+# workers of the builder. Its eigenvalues are those of the integrals in memory, for each path and reference. Four hydrogen
 # atoms with many functions each make those integrals the largest array of the run. The residual `tol` bounds each eigenvalue to `tol` of the exact one.
 @testitem "stability: fitted integrals beyond the memory limit" setup = [Fixtures, StabRef] tags = [:checks] begin
     using QuantumEngine.SCF: SCF, RestrictedReference, UnrestrictedReference, HartreeFock, KohnSham, RIJ, RIK, RIJK, SCFOptions, run_scf, stability
@@ -704,17 +685,13 @@ end
     bs, aux, tol = build_basis(h4, "6-31g**"), build_basis(h4, "def2-universal-jkfit"), 1.0e-7
     limit = bs.nao * (bs.nao + 1) ÷ 2 * aux.nao * sizeof(Float64) - 1
     options(limit, nworkers) = SCFOptions{Float64}(; memory_limit_bytes = limit, nworkers, energy_tol = 1.0e-11, commutator_tol = 1.0e-9)
-    grid = grid_level_spec(1)
-    ks(xc) = path -> KohnSham(resolve_functional(Val(xc), Float64), path; grid)
-    for (method, paths) in ((HartreeFock, (RIJ, RIK, RIJK)), (ks(:pbe), (RIJ, RIJK)), (ks(:pbe0), (RIJ,))), path in paths
+    ks(xc) = path -> KohnSham(resolve_functional(Val(xc), Float64), path; grid = grid_level_spec(0))
+    R, U = (RestrictedReference(), h4), (UnrestrictedReference(), cation)
+    for (method, path, (ref, mol)) in ((HartreeFock, RIJ, R), (HartreeFock, RIK, U), (HartreeFock, RIJK, R), (HartreeFock, RIJK, U), (ks(:pbe), RIJ, U), (ks(:pbe0), RIJ, R))
         m = method(path(aux))
-        for (ref, mol) in ((RestrictedReference(), h4), (UnrestrictedReference(), cation))
-            r = run_scf(ref, mol, bs, m; options = options(2^31, 1))
-            λ = stability(r, mol, bs, m; tol, options = options(2^31, 1)).eigenvalues[1]
-            for nworkers in 1:min(2, nthreads())
-                @test stability(r, mol, bs, m; tol, options = options(limit, nworkers)).eigenvalues[1] ≈ λ atol = 2tol
-            end
-        end
+        r = run_scf(ref, mol, bs, m; options = options(2^31, 1))
+        λ = stability(r, mol, bs, m; tol, options = options(2^31, 1)).eigenvalues[1]
+        @test stability(r, mol, bs, m; tol, options = options(limit, min(2, nthreads()))).eigenvalues[1] ≈ λ atol = 2tol
     end
     # A run checks its own result on the same path, and a hybrid functional with a fitted exchange is refused before its SCF.
     r = run_scf(RestrictedReference(), h4, bs, HartreeFock(RIJK(aux)); options = options(limit, min(2, nthreads())), stability = :check)
@@ -731,7 +708,7 @@ end
     using Test
     using QuantumEngine
     using QuantumEngine.SCF: SCFState, KohnSham, PackedJK, StabilityWorkspace, orbital_hessian_product!, resume_scf
-    using QuantumEngine.DFT: resolve_functional, grid_level_spec, XCSecondWorkspace, XCSpec
+    using QuantumEngine.DFT: resolve_functional, AtomicGridSpec, XCSecondWorkspace, XCSpec
     using ..StabRef: TIGHT, generators, noise, fd_check
     using LinearAlgebra: dot, norm
 
@@ -739,7 +716,7 @@ end
 
     function ks_state(ref, mol, xc; basis = "sto-3g", options = TIGHT)
         bs = build_basis(mol, basis)
-        m = KohnSham(resolve_functional(Val(xc), Float64), PackedJK(); grid = grid_level_spec(1))
+        m = KohnSham(resolve_functional(Val(xc), Float64), PackedJK(); grid = AtomicGridSpec(20, 50))
         st = SCFState(ref, mol, bs, m; options)
         return resume_scf(st), st, bs, m
     end

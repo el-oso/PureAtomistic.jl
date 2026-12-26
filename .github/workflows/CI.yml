@@ -310,9 +310,8 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
-  # The items tagged :uncounted (the code-shape items and six finite-difference Hessian items), without coverage: the
-  # child processes of the code-shape items build the package with other flags than the coverage jobs, and the Hessian
-  # items take six times longer under line counting. Every night, not on a push.
+  # The items tagged :uncounted (the code-shape items), without coverage: their child processes build the package with
+  # other flags than the coverage jobs. Every night, not on a push.
   quantumengine-uncounted:
     name: QuantumEngine items without line counting (nightly)
     needs: plan

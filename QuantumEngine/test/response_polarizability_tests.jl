@@ -53,7 +53,7 @@ end
 # symmetric to well below 1e-8.
 @testitem "polarizability: finite field" tags = [:checks] setup = [Fixtures, FDHessian, PolarRef, TDARef] begin
     using QuantumEngine.SCF: HartreeFock, KohnSham, PackedJK, RestrictedReference, UnrestrictedReference
-    using QuantumEngine.DFT: resolve_functional, grid_level_spec
+    using QuantumEngine.DFT: resolve_functional, AtomicGridSpec
     using QuantumEngine.Response: cphf_electric, polarizability, _polarizability
     using QuantumEngine.Integrals: dipole
     fd = (FDHessian.fd_reference, FDHessian.rounding_scale)
@@ -62,13 +62,14 @@ end
     # The hole in the π shell of OH turns freely about the axis, so its response is defined for a field along the axis alone.
     oh = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.8324])]; multiplicity = 2)
     R, U = RestrictedReference(), UnrestrictedReference()
+    grid = AtomicGridSpec(20, 50)
     for (mol, ref, basis, xc, along) in (
             (water, R, "6-31g", nothing, 1:3), (water, R, "sto-3g", :lda, 1:3), (water, R, "sto-3g", :pbe0, 1:3),
             (cation, U, "sto-3g", nothing, 1:3), (cation, U, "sto-3g", :pbe0, 1:3),
             (Fixtures.h3o_plus(), R, "sto-3g", :pbe0, 1:3), (Fixtures.nh3_cation(), U, "sto-3g", nothing, 1:3), (oh, U, "6-31g", nothing, 3:3),
         )
-        r, b, _, bs = run = converged(mol; basis, xc, ref)
-        method = isnothing(xc) ? HartreeFock(PackedJK()) : KohnSham(resolve_functional(Val(xc), Float64), PackedJK(); grid = grid_level_spec(1))
+        r, b, _, bs = run = converged(mol; basis, xc, ref, grid)
+        method = isnothing(xc) ? HartreeFock(PackedJK()) : KohnSham(resolve_functional(Val(xc), Float64), PackedJK(); grid)
         ref_α, bound = fd_polarizability(fd, r, mol, bs, method; along)
         # The unsymmetrized matrix of the response.
         α = _polarizability(cphf_electric(run...; tol = 1.0e-10), dipole(bs))

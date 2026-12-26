@@ -244,8 +244,8 @@ end
     using QuantumEngine.SCF: KohnSham, PackedJK, WithSolvation, SCFOptions
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.Vibrations: hessian
-    using QuantumEngine.DFT: resolve_functional, grid_level_spec
-    lda = KohnSham(resolve_functional(Val(:lda)), PackedJK(); grid = grid_level_spec(1))
+    using QuantumEngine.DFT: resolve_functional, AtomicGridSpec
+    lda = KohnSham(resolve_functional(Val(:lda)), PackedJK(); grid = AtomicGridSpec(20, 50))
     mol, o = Fixtures.water_rhf_sto3g_min(), options(; switching = :iswig)
     hr = SolvatedHessians.check(mol, o; method = lda)
     # The integrals at the points kept and computed in each use, on four workers.
