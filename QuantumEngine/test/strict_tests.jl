@@ -15,7 +15,7 @@
             open(cmd) do io
                 for l in eachline(io; keep = true)
                     write(buf, l)
-                    startswith(l, "TIME ") && (print(stderr, "strict check: ", l); flush(stderr))
+                    occursin(r"^(TIME|CLASSES|UNCOMPILED|CALLS|CHECKED|UNJUDGED|SKIPPED|OPEN) ", l) && (print(stderr, "strict check: ", l); flush(stderr))
                 end
             end
         end
@@ -53,8 +53,10 @@ end
     @test isempty(failures)
     @test occursin(r"^UNJUDGED 0$"m, out)
     @test occursin(r"^CHECK_BOUNDS 0$"m, out)
-    # The findings skipped for the optimizers over evaluators that run an SCF are exactly these functions.
-    @test match(r"^SKIPPED noalloc \d+ (\S*)$"m, out)[1] == ("Geometry" in shard_modules(out) ? join(EVALUATOR_FUNCTIONS, ",") : "")
+    # Only these functions are skipped. The scan judges one representative of each class, so a function whose representative
+    # holds a model evaluator is judged and not skipped.
+    skipped = split(match(r"^SKIPPED noalloc \d+ (\S*)$"m, out)[1], ",", keepempty = false)
+    @test issubset(skipped, EVALUATOR_FUNCTIONS)
     for M in MODULES
         @test occursin(Regex("^POLICY $M typestable,noboxing\$", "m"), out)
     end
