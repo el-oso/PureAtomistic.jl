@@ -3,11 +3,12 @@
 
 # The orbitals of the first `nstored` blocks are evaluated here, once.
 function device_xc(backend::Backend, h::DeviceBasis{T}, b::DeviceBlocks, points::Matrix{T}, nao::Int, tau::Bool, nstored::Int) where {T}
-    D, C, Φ, Pb, X, B, S, M = _buffer_lengths(size(points, 2), b, tau)
+    D, C, Φ, Pb, X, B, S, M = map(n -> buffer(backend, T, n), _buffer_lengths(size(points, 2), b, tau))
+    stored = [buffer(backend, T, _orbital_length(b.blocks[ib])) for ib in 1:nstored]
+    arrays = [block_arrays(ib <= nstored ? stored[ib] : Φ, Pb, X, B, M, _rows(k.nφ), k.n, tau ? 4 : 1) for (ib, k) in enumerate(b.blocks)]
     dev = DeviceXC(
         backend, upload(backend, h), upload(backend, b), upload(backend, points), allocate(backend, T, nao, nao), allocate(backend, T, nao, nao),
-        buffer(backend, T, D), buffer(backend, T, C), buffer(backend, T, Φ), buffer(backend, T, Pb), buffer(backend, T, X), buffer(backend, T, B),
-        buffer(backend, T, S), buffer(backend, T, M), [buffer(backend, T, _orbital_length(b.blocks[ib])) for ib in 1:nstored], tau,
+        D, C, Φ, Pb, X, B, S, M, stored, arrays, tau,
     )
     for ib in 1:nstored
         device_aos(dev.basis, dev.stored[ib], dev.blocks, ib, dev.points, 1, _rows(b.blocks[ib].nφ))
@@ -15,12 +16,16 @@ function device_xc(backend::Backend, h::DeviceBasis{T}, b::DeviceBlocks, points:
     return dev
 end
 
-# The buffer that holds the orbitals of the block `ib` and their gradient in `_rows(nφ)` rows: the stored one, or `Φ` after the
-# launch of their evaluation.
+# The arrays of a block of `n` points with `m` rows, whose orbitals are at the front of `Φ`.
+block_arrays(Φ, Pb, X, B, M, m::Int, n::Int, layers::Int) = BlockArrays(
+    front(Φ, (m, n, 4)), front(Φ, (m, n * layers)), front(Pb, (m, m)), front(X, (m, n, layers)), front(X, (m, n * layers)),
+    front(B, (m, n, layers)), front(B, (m, n * layers)), front(M, (m, m)),
+)
+
+# The arrays of the block `ib`, with its orbitals in `Φ`: stored, or after the launch of their evaluation.
 function block_orbitals(dev::DeviceXC, ib::Int)
-    ib <= length(dev.stored) && return dev.stored[ib]
-    device_aos(dev.basis, dev.Φ, dev.blocks, ib, dev.points, 1, _rows(dev.blocks.blocks[ib].nφ))
-    return dev.Φ
+    ib <= length(dev.stored) || device_aos(dev.basis, dev.Φ, dev.blocks, ib, dev.points, 1, _rows(dev.blocks.blocks[ib].nφ))
+    return dev.arrays[ib]
 end
 
 start_xc(backend::Backend, h::DeviceBasis{T}, b::DeviceBlocks, points::Matrix{T}, nao::Int, host::Vector{Matrix{T}}, tau::Bool, nstored::Int) where {T} =
@@ -88,15 +93,12 @@ spin_offset(spin::Int) = spin == 2 ? 5 : 0
 function DFT.device_density(dev::DeviceXC, P::Matrix, spin::Int, tau::Bool)
     copyto!(dev.P, P)
     D = front(dev.D, (spin_rows(spin), size(dev.points, 2)))
-    layers = tau ? 4 : 1
     for (ib, b) in enumerate(dev.blocks.blocks)
         m = _rows(b.nφ)
-        orbitals = block_orbitals(dev, ib)
-        Φ = front(orbitals, (m, b.n, 4))
-        Pb = front(dev.Pb, (m, m))
-        launch(gather_kernel!, dev.backend, (m, m), Pb, b.i0, b.nφ, dev.P, dev.blocks.idx)
-        m > 0 && mul!(front(dev.X, (m, b.n * layers)), Pb, front(orbitals, (m, b.n * layers)))
-        point_density(dev.backend, D, dev.S, spin_offset(spin), b.p0, m, b.n, tau, Φ, front(dev.X, (m, b.n, layers)))
+        a = block_orbitals(dev, ib)
+        launch(gather_kernel!, dev.backend, (m, m), a.Pb, b.i0, b.nφ, dev.P, dev.blocks.idx)
+        m > 0 && mul!(a.X2, a.Pb, a.Φ2)
+        point_density(dev.backend, D, dev.S, spin_offset(spin), b.p0, m, b.n, tau, a.Φ, a.X)
     end
     return nothing
 end
@@ -104,16 +106,12 @@ end
 function DFT.device_potential(dev::DeviceXC{T}, V::Matrix, spin::Int, tau::Bool) where {T}
     fill!(dev.V, zero(T))
     C = front(dev.C, (spin_rows(spin), size(dev.points, 2)))
-    layers = tau ? 4 : 1
     for (ib, b) in enumerate(dev.blocks.blocks)
         b.nφ > 0 || continue
-        m = _rows(b.nφ)
-        orbitals = block_orbitals(dev, ib)
-        Φ = front(orbitals, (m, b.n, 4))
-        launch(b_kernel!, dev.backend, (m, b.n), front(dev.B, (m, b.n, layers)), spin_offset(spin), b.p0, tau, Φ, C)
-        M = front(dev.M, (m, m))
-        tile_product(dev.backend, M, dev.S, front(orbitals, (m, b.n * layers)), front(dev.B, (m, b.n * layers)))
-        launch(scatter_kernel!, dev.backend, (b.nφ, b.nφ), dev.V, b.i0, M, dev.blocks.idx)
+        a = block_orbitals(dev, ib)
+        launch(b_kernel!, dev.backend, (_rows(b.nφ), b.n), a.B, spin_offset(spin), b.p0, tau, a.Φ, C)
+        tile_product(dev.backend, a.M, dev.S, a.Φ2, a.B2)
+        launch(scatter_kernel!, dev.backend, (b.nφ, b.nφ), dev.V, b.i0, a.M, dev.blocks.idx)
     end
     copyto!(V, dev.V)
     return nothing

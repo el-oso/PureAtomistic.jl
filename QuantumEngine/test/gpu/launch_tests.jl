@@ -101,7 +101,7 @@ end
     # Nothing fails, and each of the named functions was judged and passed.
     passes(fs, names) = all(f -> f.status !== :fail, fs) && names ⊆ [Symbol(f.func) for f in fs if f.status === :pass]
     # What touches a device is judged for `:typestable` in its own module, the rest of the extension for both guarantees.
-    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :block_orbitals, :tile_product, :point_density, :device_density, :device_potential, :density_passes, :density_pass, :density_arrays, :refill, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
+    @test passes(audit(ext.Launch; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:has_float64, :upload, :buffer, :front, :launch, :device_aos, :start_xc, :device_xc, :block_arrays, :block_orbitals, :tile_product, :point_density, :device_density, :device_potential, :density_passes, :density_pass, :density_arrays, :refill, :ri_task, :upload_tensor, :device_work, :device_coulomb, :device_exchange])
     @test passes(audit(LaunchProbe; sweep = true, guarantees = (:typestable,), dispatch_suggest = false), [:device_work])
     host_side = audit(ext; sweep = true, guarantees = (:typestable, :noboxing), dispatch_suggest = false)
     # The core method that makes the device of a workspace.

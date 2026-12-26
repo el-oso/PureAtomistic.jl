@@ -18,6 +18,23 @@ const DENSITY_SLICE = 8
 _rows(nφ::Int) = cld(nφ, TILE) * TILE
 
 """
+    BlockArrays
+
+The arrays of one block as fronts of the buffers of a `DeviceXC`, made once: a front is an array of its own on the host, so making it in every evaluation
+would allocate. `Φ`, `X` and `B` have a layer for each derivative; `Φ2`, `X2` and `B2` are the same numbers as the two factors of a matrix product.
+"""
+struct BlockArrays{A <: AbstractArray{<:AbstractFloat, 3}, M <: AbstractMatrix{<:AbstractFloat}}
+    Φ::A
+    Φ2::M
+    Pb::M
+    X::A
+    X2::M
+    B::A
+    B2::M
+    M::M
+end
+
+"""
     DeviceXC
 
 The arrays of the exchange-correlation term on a device: the basis, the blocks and the `points` of the grid, the density
@@ -25,9 +42,9 @@ matrix `P`, the potential `V`, the densities `D` and the coefficients `C` of all
 a buffer for two spins), and the buffers of one block: the orbitals `Φ` and their gradient, the density matrix `Pb`,
 `X = Pb Φ`, `B`, the slices `S` of the density and of `M = Φ Bᵀ`, and `M`. With `tau`, `X` and `B` have a layer for each layer of `Φ`.
 `stored` holds the orbitals and their gradient of the first blocks, one buffer each, which every evaluation reads; those of the
-other blocks are formed in `Φ` whenever a pass needs them.
+other blocks are formed in `Φ` whenever a pass needs them. `arrays` has the `BlockArrays` of each block.
 """
-struct DeviceXC{T, K <: Backend, DB <: DeviceBasis{T}, DL <: DeviceBlocks, M <: AbstractMatrix{T}, F <: AbstractVector{T}}
+struct DeviceXC{T, K <: Backend, DB <: DeviceBasis{T}, DL <: DeviceBlocks, M <: AbstractMatrix{T}, F <: AbstractVector{T}, A <: BlockArrays}
     backend::K
     basis::DB
     blocks::DL
@@ -43,6 +60,7 @@ struct DeviceXC{T, K <: Backend, DB <: DeviceBasis{T}, DL <: DeviceBlocks, M <: 
     S::F
     M::F
     stored::Vector{F}
+    arrays::Vector{A}
     tau::Bool
 end
 
