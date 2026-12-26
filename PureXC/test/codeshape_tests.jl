@@ -64,11 +64,13 @@
     # chunk, marked `chunk`. A reason is the loop-vectorize remarks LLVM emits when it compiles the
     # kernel (`JULIA_LLVM_ARGS="-pass-remarks-missed=loop-vectorize -pass-remarks-analysis=loop-vectorize"`),
     # with the call the optimizer leaves out of line in the loop where there is one, as measured on
-    # M1. The table may only shrink: on a vetted host, a loop that does not vectorize and whose entry
+    # M1. A loop that vectorizes with fewer lanes than a register holds counts as not vectorizing. The
+    # table may only shrink: on a vetted host, a loop that does not vectorize and whose entry
     # does not name the host fails, and a loop that vectorizes and whose entry names the host fails
     # until the host is removed from the entry (and the entry, when no host is left); the table may
     # hold no more than KNOWN_SCALAR_MAX entries.
     const COST = "LLVM: the cost-model indicates that vectorization is not beneficial"
+    const HALF = "vectorizes with half of the Float32 lanes of a register"
     const SELECT = "LLVM: Control flow cannot be substituted for a select; call instruction cannot be vectorized; instruction cannot be vectorized"
     const CONTROL = "LLVM: Control flow cannot be substituted for a select"
     const CALL_P86_RESTRICTED = "calls `_p86_scaled_restricted`, not inlined; " * CONTROL
@@ -114,7 +116,7 @@
         "fused dsd_pbep86 polarized 2 Float32" => (CALL_P86_POLARIZED, BOTH),
         "fused dsd_pbep86 polarized 2 Float64" => (CALL_P86_POLARIZED, BOTH),
         "gathered mpw91_x restricted 0 Float64" => (COST, AARCH64),
-        "raised mpw91_x restricted 0 Float32" => (COST, BOTH),
+        "raised mpw91_x restricted 0 Float32" => (HALF, BOTH),
         "gathered mpw91_x restricted 0 Float32" => (COST, BOTH),
         "gathered mpw91_x polarized 0 Float64" => (COST, AARCH64),
         "gathered mpw91_x polarized 0 Float32" => (COST, AARCH64),

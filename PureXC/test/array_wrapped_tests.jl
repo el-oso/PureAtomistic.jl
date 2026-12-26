@@ -143,17 +143,19 @@ end
     end
 end
 
-# `@marked` adds its name to the loop metadata of the `@simd` loop and to nothing else, and refuses
+# `@marked` adds its name to the loop metadata of the `@simd` loop, the name `chunk` also the hint to
+
+# vectorize, and nothing else, and refuses
 
 # a loop without loop metadata.
 
 @testitem "marked macro names the loop" begin
     loopinfos(e) = e isa Expr ? vcat(e.head === :loopinfo ? [e] : Expr[], reduce(vcat, loopinfos.(e.args); init = Expr[])) : Expr[]
-    ex = macroexpand(PureXC, Meta.parse("PureXC.@marked chunk Base.@simd ivdep for i in 1:n; s += i; end"))
+    expanded(name) = macroexpand(PureXC, Meta.parse("PureXC.@marked $name Base.@simd ivdep for i in 1:n; s += i; end"))
     plain = macroexpand(PureXC, Meta.parse("Base.@simd ivdep for i in 1:n; s += i; end"))
-    infos = loopinfos(ex)
-    @test length(infos) == 1
-    @test infos[1].args == [only(loopinfos(plain)).args..., (Symbol("purexc.chunk"),)]
+    base = only(loopinfos(plain)).args
+    @test only(loopinfos(expanded("gathered"))).args == [base..., (Symbol("purexc.gathered"),)]
+    @test only(loopinfos(expanded("chunk"))).args == [base..., (Symbol("purexc.chunk"),), (Symbol("llvm.loop.vectorize.enable"), true)]
     @test_throws "@marked: no loop metadata in the expansion of the loop" macroexpand(PureXC, Meta.parse("PureXC.@marked chunk for i in 1:n; s += i; end"))
     @eval function marked_sum(n)
         s = 0

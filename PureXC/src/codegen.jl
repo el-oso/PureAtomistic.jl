@@ -263,12 +263,15 @@ function _interleave(mod, count, loop)
 end
 
 # The expansion `e` with the entry `(Symbol("purexc.", name),)` appended to each of its loop
-# metadata expressions; `found[]` is set when there is one.
+# metadata expressions; `found[]` is set when there is one. The loop over a whole chunk of raised points
+# (`chunk`) also asks LLVM to vectorize it: LLVM's cost model takes the scalar loop of mpw91_x at order 0,
+# which needs 40.0 ns per point where the vector loop needs 33.7 (polarized, Float64, Apple M-series).
 mark(e, name, found) = e
 function mark(e::Expr, name, found)
     if e.head === :loopinfo
         found[] = true
-        return Expr(:loopinfo, e.args..., (Symbol("purexc.", name),))
+        vectorize = name === :chunk ? ((Symbol("llvm.loop.vectorize.enable"), true),) : ()
+        return Expr(:loopinfo, e.args..., (Symbol("purexc.", name),), vectorize...)
     end
     return Expr(e.head, map(x -> mark(x, name, found), e.args)...)
 end

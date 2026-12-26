@@ -389,9 +389,10 @@ _wide_interleave(f, ::Val{K}, ::Val{N}) where {K, N} = Val(max(4 ÷ ((K + 1) * (
     @marked name @simd ivdep for ... end
 
 Expand the `@simd ivdep` loop and add the entry `!{!"purexc.<name>"}` to its loop metadata. No LLVM
-pass reads the entry, so the code is that of the plain loop; the vectorized loop keeps it, which
-lets the code-shape tests (`test/codeshape_tests.jl`) tell that loop apart from the others of its
-function in the optimized IR.
+pass reads this entry; the vectorized loop keeps it, which lets the code-shape tests
+(`test/codeshape_tests.jl`) tell that loop apart from the others of its function in the optimized IR.
+The name `chunk` also adds the hint `llvm.loop.vectorize.enable`, which makes LLVM vectorize the loop
+where its cost model prefers the scalar one. With every other name the code is that of the plain loop.
 """
 macro marked(name::Symbol, loop)
     return CodeGen._marked(__module__, name, loop)
