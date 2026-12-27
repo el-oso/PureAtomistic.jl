@@ -31,9 +31,9 @@ end
         @inline(
             function (_u1)
                 local _v2 = _c1 * fast_sqrt(_u1)
-                local _v3 = _math_max(_v2, _r1_10000)
+                local _v3 = _math_max_from(Val(2), _v2, _r1_10000)
                 local _v4 = fast_log1p(_v3)
-                local F = _math_select(_math_lt(_v2, _r1_10000), 1 + _q1 * (_u1 * _math_poly(_v2, (1, _q2, _q3, _q4))), 1 + mu * fast_div(_v3 * _v4, 1 + c * _v4))
+                local F = _math_select(_math_lt_from(Val(2), _v2, _r1_10000), 1 + _q1 * (_u1 * _math_poly(_v2, (1, _q2, _q3, _q4))), 1 + mu * fast_div(_v3 * _v4, 1 + c * _v4))
                 return F
             end
         ), _sigma_s * _math_rpow(_n_s, Val(-8), Val(3))

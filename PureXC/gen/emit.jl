@@ -227,10 +227,11 @@ function node_text(e::Emitter, i::Int)::Text
         return call_text("_math_ipow", [x.s, ref(e, n.args[2]).s])
     elseif op === :call
         n.name === :zeta_of && return call_text("_math_zeta", [argument(e, n.args[1]), ref(e, n.args[2]).s])
+        n.p > 0 && return call_text(concat("_math_", n.name, "_from"), appended([concat("Val(", n.p, ')')], String[ref(e, a).s for a in n.args]))
         return call_text(function_name(e, n.name, n.args[1]), String[ref(e, a).s for a in n.args])
     elseif op === :select
         is_branch(e, i) && return branch_text(e, n)
-        c = call_text(String(n.name), String[ref(e, n.args[1]).s, ref(e, n.args[2]).s])
+        c = comparison_text(e, n)
         return call_text("_math_select", [c.s, ref(e, n.args[3]).s, ref(e, n.args[4]).s])
     elseif op === :poly || op === :poly2 || op === :legendre || op === :legendre2
         return call_text(concat("_math_", op), String[ref(e, a).s for a in n.args])
@@ -476,8 +477,14 @@ function is_branch(e::Emitter, i::Int)::Bool
     n = e.st.g.nodes[i]
     return e.series !== :none && n.op === :select && isempty(n.bound) && (has_loop(e.st.g, n.args[3]) || has_loop(e.st.g, n.args[4]))
 end
+# The comparison of the selection n.
+function comparison_text(e::Emitter, n::Node)::Text
+    sides = String[ref(e, n.args[1]).s, ref(e, n.args[2]).s]
+    n.p > 0 && return call_text(concat(n.name, "_from"), appended([concat("Val(", n.p, ')')], sides))
+    return call_text(String(n.name), sides)
+end
 function branch_text(e::Emitter, n::Node)::Text
-    c = call_text(String(n.name), String[ref(e, n.args[1]).s, ref(e, n.args[2]).s])
+    c = comparison_text(e, n)
     sides = String[lambda_text(e, inner_emitter(e, copy(e.names), e.series), [i], Symbol[], Statement[], concat("_math_type(", e.series, ')')) for i in n.args[3:4]]
     return call_text("_math_branch", [c.s, sides[1], sides[2], concat("zero(", use!(e, e.series).s, ')')])
 end

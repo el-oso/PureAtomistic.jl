@@ -7,4 +7,5 @@ enhancement = "F"
 [limit.F]
 variable = "s"
 switch = "1//10000"
+from = "2"
 series = "1 + mu * s^2 * poly(s, 1, -(1//2 + c), 1//3 + c + c^2, -(1//4 + 11 * c / 12 + 3 * c^2 / 2 + c^3))"

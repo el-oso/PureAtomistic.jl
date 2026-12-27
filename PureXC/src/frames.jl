@@ -1294,6 +1294,12 @@ end
     return ifelse(c, x, y)
 end
 @inline _math_max(a, b) = _math_select(value(a) >= value(b), a, b)
+# A limit of a formula that its derivatives need only from order M on (`from` of a hint): below that order the comparison is false
+# and the variable is not held, so that the expansion is not evaluated.
+@inline _math_order(::Real) = 0
+@inline _math_order(::Taylor{N, K}) where {N, K} = K
+@inline _math_lt_from(::Val{M}, a, b) where {M} = _math_order(a) >= M && _math_lt(a, b)
+@inline _math_max_from(::Val{M}, a, b) where {M} = _math_order(a) >= M ? _math_max(a, b) : a
 @inline _math_min(a, b) = _math_select(value(a) <= value(b), a, b)
 # A series at a constant bound up to rounding keeps its derivatives: τ_W/τ is 1 up to rounding in every density of one
 # electron, and the bound would otherwise set the derivatives to zero at some of these points.

@@ -283,9 +283,10 @@ end
     for case in cases, r in MATH_FUNCTIONALS
         r.name in case.names || continue
         f, g = GeneratedSupport.functional(r, Float64), GeneratedSupport.functional(r, BigFloat)
-        for n in case.n, s in case.s, ζ in case.ζ
+        # Outputs of order 0 and 1 come from another form of the formula than those of order 2 in these.
+        for K in (r.name in (:ak13_x, :cap_x) ? (0, 1, 2) : (2,)), n in case.n, s in case.s, ζ in case.ζ
             x = GeneratedSupport.inputs(r, point(n, s, ζ, case.l, case.t))
-            a, b = xc_derivatives(f, Val(2), x...), xc_derivatives(g, Val(2), map(v -> big.(v), x)...)
+            a, b = xc_derivatives(f, Val(K), x...), xc_derivatives(g, Val(K), map(v -> big.(v), x)...)
             for k in keys(a)
                 m = maximum(abs, GeneratedSupport.entries(b[k]))
                 close = all(zip(GeneratedSupport.entries(a[k]), GeneratedSupport.entries(b[k]))) do (u, v)
@@ -293,7 +294,7 @@ end
                     # normal numbers of Float64 it has no digits.
                     abs(u - v) <= max(1.0e-6 * (abs(v) <= big"1e-50" * m ? m : abs(v)), floatmin(Float64))
                 end
-                close || println(r.name, " ", k, " at n = ", n, ", s = ", s, ", zeta = ", ζ)
+                close || println(r.name, " ", k, " of order ", K, " at n = ", n, ", s = ", s, ", zeta = ", ζ)
                 @test close
             end
         end

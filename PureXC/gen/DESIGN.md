@@ -175,7 +175,9 @@ series = "1 + mu * s^2 - alpha * s^4"
 ```
 
 The entry is the series for s < switch (`side = "above"`: for s > switch) and its own expression elsewhere, evaluated
-with the variable held at the switch, so that the branch not taken stays finite. Hints may call `attenuation_erf(a)`,
+with the variable held at the switch, so that the branch not taken stays finite. With `from = "2"` the limit holds only for
+derivatives of order 2 and above, and the expression of the entry is evaluated everywhere below: in `ak13_x` and `cap_x` the first
+derivative of s·log(1 + s) with respect to s² is a sum of two positive terms, and only the second one subtracts equal terms. Hints may call `attenuation_erf(a)`,
 `attenuation_yukawa(a)`, `attenuation_j2(a)` and `attenuation_j3(a)` of `src/attenuation.jl`, a = ω/(2k), which hold
 the series at large a, and `attenuation_erf_scaled(a)` and `attenuation_yukawa_scaled(a)`, the first two times 4a². Where
 k² = c·n^(2/3)/F depends on the gradient through the enhancement F, att·F is written as the scaled function times

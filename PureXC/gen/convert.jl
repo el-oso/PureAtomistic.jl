@@ -36,12 +36,13 @@ module ConvertMath
 
     # --- files ----------------------------------------------------------------------------------------
 
-    # A hint's expansion of an entry where `variable` is below (or above) `switch`.
+    # A hint's expansion of an entry where `variable` is below (or above) `switch`, for derivatives of order `from` and above.
     struct Limit
         variable::Symbol
         switch::String
         series::String
         above::Bool
+        from::Int
     end
 
     # A component: the functional `of`, its changed parameters and replaced inputs, as (name, expression).
@@ -147,7 +148,7 @@ module ConvertMath
                 all(k -> haskey(e, k), ("variable", "switch", "series")) || throw(NotGenerated(path, concat("[", t, "] needs variable, switch and series")))
                 side = get(e, "side", "below")
                 side == "below" || side == "above" || throw(NotGenerated(path, concat("[", t, "].side is `below` or `above`")))
-                limits[Symbol(t[7:end])] = Limit(Symbol(e["variable"]), e["switch"], e["series"], side == "above")
+                limits[Symbol(t[7:end])] = Limit(Symbol(e["variable"]), e["switch"], e["series"], side == "above", parse(Int, get(e, "from", "0")))
             else
                 throw(NotGenerated(path, concat("a hints file has no table [", t, "]")))
             end
@@ -221,8 +222,8 @@ module ConvertMath
     #   :scaled    args = (coefficient of parameters alone, factor that depends on the inputs)
     #   :add :mul :div    sum of the args, product and quotient of two
     #   :pow       args[1]^(p/q); :gpow, args[1]^args[2]; :ipow, args[1]^args[2] with an integer array element
-    #   :call      the function `name` of the args
-    #   :select    `name`(args[1], args[2]) ? args[3] : args[4]
+    #   :call      the function `name` of the args; p > 0: a bound that holds only for derivatives of order p and above
+    #   :select    `name`(args[1], args[2]) ? args[3] : args[4]; p > 0: args[4] at every point below order p
     #   :poly :horner :poly2 :legendre :legendre2    the array functions; :horner has its coefficients in args[2:end]
     #   :sum       args = (summand, arrays...); :root, :integral, args = (expression, lower end, upper end, variable)
     #   :particle :energy :channel :value :opposite :major   the forms of the component `name`
@@ -659,7 +660,7 @@ module ConvertMath
     end
 
     # max(a, b) or min(a, b).
-    function extreme!(g::Graph, f::Symbol, a::Int, b::Int)::Int
+    function extreme!(g::Graph, f::Symbol, a::Int, b::Int; from::Int = 0)::Int
         a == b && return a
         if is_number(g, a) && is_number(g, b)
             return (g.values[a] >= g.values[b]) == (f === :max) ? a : b
@@ -668,23 +669,23 @@ module ConvertMath
         m = f === :max ? max(sa, sb) : min(sa, sb)
         # One side decides where it has the sign of the result; otherwise both signs must be known.
         decided = f === :max ? m >= 1 : m <= -1
-        return node!(g, :call, f, [a, b], decided || !(iszero(sa) || iszero(sb)) ? m : 0)
+        return node!(g, :call, f, [a, b], decided || !(iszero(sa) || iszero(sb)) ? m : 0; p = from)
     end
 
-    function select!(g::Graph, f::Symbol, a::Int, b::Int, x::Int, y::Int)::Int
-        f === :> && return select!(g, :<, b, a, x, y)
-        f === :>= && return select!(g, :<=, b, a, x, y)
+    function select!(g::Graph, f::Symbol, a::Int, b::Int, x::Int, y::Int; from::Int = 0)::Int
+        f === :> && return select!(g, :<, b, a, x, y; from)
+        f === :>= && return select!(g, :<=, b, a, x, y; from)
         x == y && return x
         if is_number(g, a) && is_number(g, b)
             u, v = g.values[a], g.values[b]
             return (f === :< ? u < v : f === :<= ? u <= v : u == v) ? x : y
         end
-        merged = merge_branches!(g, f, a, b, x, y)
+        merged = from > 0 ? 0 : merge_branches!(g, f, a, b, x, y)
         merged > 0 && return merged
         sx, sy = node_sign(g, x), node_sign(g, y)
         s = sx >= 1 && sy >= 1 ? min(sx, sy) : sx <= -1 && sy <= -1 ? max(sx, sy) : 0
         name = f === :< ? :_math_lt : f === :<= ? :_math_le : :_math_eq
-        return node!(g, :select, name, [a, b, x, y], s)
+        return node!(g, :select, name, [a, b, x, y], s; p = from)
     end
 
     # The selection of x or y where both are a coefficient times one factor, one function or one power: the coefficient
@@ -1004,10 +1005,10 @@ module ConvertMath
         c.kind === :numbers && merge!(inner.names, given_names(st, c))
         union!(inner.unlimited, c.unlimited)
         push!(inner.unlimited, name)
-        inner.names[l.variable] = extreme!(st.g, l.above ? :min : :max, v, a)
+        inner.names[l.variable] = extreme!(st.g, l.above ? :min : :max, v, a; l.from)
         outside = lower_text!(st, inner, text, true)
         series = lower_text!(st, c, l.series, true)
-        return select!(st.g, l.above ? :> : :<, v, a, series, outside)
+        return select!(st.g, l.above ? :> : :<, v, a, series, outside; l.from)
     end
 
     # `name` = <stem>_a or <stem>_b of an entry <stem>_s of [spin] or of a component's channel value, or that value

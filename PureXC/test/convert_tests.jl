@@ -206,8 +206,14 @@ end
             ("gga", "t_int_x", named("t_int_x", F("1 + integral(v, 0, 1, s^2 / (1 + s^2 * v)) + integral(v, 0, inf, exp(-v * (1 + s^2)))"))),
             ("gga", "t_log_x", named("t_log_x", F("1 + log1p(s^2) + 1 / (1 + s^2)"))),
             ("gga", "t_lim_x", named("t_lim_x", F("-expm1(-s^2) / s^2"))),
+            ("gga", "t_from_x", named("t_from_x", F("1 + s^2 + s^4"))),
+            ("gga", "t_one_x", named("t_one_x", F("1 + s^2 + s^4"))),
+            ("gga", "t_two_x", named("t_two_x", F("1 + 2 * s^2 + s^4"))),
         ],
-        [("t_lim_x", "[limit.F]\nvariable = \"s\"\nswitch = \"1//10\"\nseries = \"1 - s^2 / 2 + s^4 / 6 - s^6 / 24 + s^8 / 120\"\n")],
+        [
+            ("t_lim_x", "[limit.F]\nvariable = \"s\"\nswitch = \"1//10\"\nseries = \"1 - s^2 / 2 + s^4 / 6 - s^6 / 24 + s^8 / 120\"\n"),
+            ("t_from_x", "[limit.F]\nvariable = \"s\"\nswitch = \"1//10\"\nfrom = \"2\"\nseries = \"1 + 2 * s^2 + s^4\"\n"),
+        ],
     )
     points = ((0.3, 0.01), (0.3, 2.0), (0.02, 0.01))
     for (n, g) in points, (a, b, tol) in ((:t_sum_x, :t_poly_x, 1.0e-13), (:t_root_x, :t_w_x, 1.0e-10), (:t_start_x, :t_w_x, 1.0e-10), (:t_int_x, :t_log_x, 1.0e-9))
@@ -221,6 +227,11 @@ end
         x = s2(n, g)
         @test enhancement(get_functional(:t_if_x), n, g) ≈ (x < 1 ? 1 + x : 2 + x^2 / 3) rtol = 1.0e-13
         @test enhancement(get_functional(:t_lim_x), n, g) ≈ -expm1(-x) / x rtol = 1.0e-10
+    end
+    # A limit from order 2 on, with a series of another value so that the outputs show which side was taken: s = 0.08 at the first
+    # point lies below the switch and s = 1.1 at the second above it.
+    for (p, below) in ((points[1], :t_two_x), (points[2], :t_one_x)), k in 0:2
+        @test agree(derivatives_of(get_functional(:t_from_x), k, p...), derivatives_of(get_functional(k < 2 ? :t_one_x : below), k, p...), 1.0e-13)
     end
     # At zero gradient the closed form of `t_lim_x` is 0/0.
     @test enhancement(get_functional(:t_lim_x), 0.3, 0.0) ≈ 1
