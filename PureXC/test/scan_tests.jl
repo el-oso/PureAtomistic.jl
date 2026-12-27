@@ -253,19 +253,11 @@ end
 
 # Per entry (`PerEntry.entries_ok`: 1e-6 relative in Float64, the accuracy floor; `float32_bound` in
 # Float32, (b)) over the points of `sweep` and of the skewed τ splits, orders 0 to 3.
-@testitem "scan_x per entry at orders 0 to 3" setup = [SCANReference, PerEntry] begin
+@testitem "scan_x per entry at orders 0 to 4" setup = [SCANReference, PerEntry] begin
     using .SCANReference: sweep, skewed
-    for T in (Float64, Float32), K in 0:3
+    for T in (Float64, Float32), K in 0:4
         sweep(T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
         skewed(T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-# The same at order 4. Run only with PUREXC_SWEEP=1.
-@testitem "scan_x per entry at order 4" tags = [:sweep] setup = [SCANReference, PerEntry] begin
-    for T in (Float64, Float32)
-        SCANReference.sweep(T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
-        SCANReference.skewed(T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
     end
 end
 
@@ -415,39 +407,6 @@ end
     end
 end
 
-# Equal to the point calls (==) with Array, strided view, OffsetArray and reshaped inputs and
-# outputs, both spins, orders 0 to 3, over several blocks of points (209); the output axes follow
-# the inputs.
-@testitem "scan_x array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays, SCANArrays] begin
-    using OffsetArrays
-    using .MGGAArrays: agrees
-    using .SCANArrays: functionals, inputs
-    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:3
-        x = inputs(T, 30; polarized)
-        k = Val(K)
-        out = xc_outputs(f, k, x...)
-        @test xc_evaluate!(out, f, k, x...) === out
-        @test agrees(out, f, k, x...)
-        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:60) : Colon(), ndims(a))...)
-        xv = map(sv, x)
-        outv = map(sv, xc_outputs(f, k, xv...))
-        xc_evaluate!(outv, f, k, xv...)
-        @test agrees(outv, f, k, xv...)
-        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
-        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
-        xc_evaluate!(outo, f, k, xo...)
-        @test all(n -> parent(outo[n]) == out[n], keys(out))
-        @test all(a -> axes(a, 2) == axes(xo[1], ndims(xo[1])), values(xc_outputs(f, k, xo...)))
-        rs(a) = reshape(view(vec(copy(a)), :), size(a))
-        xr = map(rs, x)
-        outr = map(rs, xc_outputs(f, k, x...))
-        xc_evaluate!(outr, f, k, xr...)
-        @test all(n -> outr[n] == out[n], keys(out))
-        y = inputs(T, 209; polarized)
-        @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
-    end
-end
-
 # The dense loop (`Array`s) and the checked loop (views of them) agree bit for bit at point counts
 # that are not multiples of the vector width times the interleave count.
 @testitem "scan_x dense and checked loops agree" setup = [MGGAFixtures, MGGAArrays, SCANArrays] begin
@@ -543,10 +502,10 @@ end
     f64 = PureXC._functional_in(f32, Float32, Float64)
     @test PureXC._float32_max_order(typeof(f32)) == -1
     for x in (
-            (1.0f-12, 1.0f10, 1.0f20), (2.0f0, 1.0f3, 5.0f0),
-            ((5.0f-16, 5.0f-16), (1.5231511f24, 0.0f0, 1.5231511f24), (1.9039388f38, 1.9039388f38)),
-            ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.05f0, 0.02f0)),
-        ), K in 0:2
+                (1.0f-12, 1.0f10, 1.0f20), (2.0f0, 1.0f3, 5.0f0),
+                ((5.0f-16, 5.0f-16), (1.5231511f24, 0.0f0, 1.5231511f24), (1.9039388f38, 1.9039388f38)),
+                ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.05f0, 0.02f0)),
+            ), K in 0:2
         PureXC._inputs_ok(f32, Val(K), x...) || continue
         got = xc_derivatives(f32, Val(K), x...)
         want = xc_derivatives(f64, Val(K), map(a -> a isa Tuple ? Float64.(a) : Float64(a), x)...)

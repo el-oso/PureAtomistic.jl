@@ -259,7 +259,7 @@ end
         push!(sigs, (PureXC._vv10_kappa, (PureXC.VV10Correlation{T}, T)))
         push!(sigs, (PureXC._vv10_omega0, (PureXC.VV10Correlation{T}, T, T)))
     end
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 

@@ -422,19 +422,11 @@ end
 
 # Per entry (`PerEntry.entries_ok`: 1e-6 relative in Float64; `float32_bound` in Float32, (b)) over
 # the points of `sweep` and of the skewed τ splits, orders 0 to 3.
-@testitem "m06l_x per entry at orders 0 to 3" setup = [M06Reference, PerEntry] begin
+@testitem "m06l_x per entry at orders 0 to 4" setup = [M06Reference, PerEntry] begin
     using .M06Reference: sweep, skewed
-    for T in (Float64, Float32), K in 0:3
+    for T in (Float64, Float32), K in 0:4
         sweep(m06l_x, T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
         skewed(m06l_x, T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-# The same at order 4. Run only with PUREXC_SWEEP=1.
-@testitem "m06l_x per entry at order 4" tags = [:sweep] setup = [M06Reference, PerEntry] begin
-    for T in (Float64, Float32)
-        M06Reference.sweep(m06l_x, T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
-        M06Reference.skewed(m06l_x, T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
     end
 end
 
@@ -545,18 +537,11 @@ end
     @test isapprox(sum(b.a), big"1.04487492"; rtol = 1.0e-70) && isapprox(sum(i -> (-1)^(i - 1) * b.a[i], 1:12), big"1.67551732"; rtol = 1.0e-70)
 end
 
-@testitem "m062x_x per entry at orders 0 to 3" setup = [M06Reference, PerEntry] begin
+@testitem "m062x_x per entry at orders 0 to 4" setup = [M06Reference, PerEntry] begin
     using .M06Reference: sweep, skewed
-    for T in (Float64, Float32), K in 0:3
+    for T in (Float64, Float32), K in 0:4
         sweep(m062x_x, T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
         skewed(m062x_x, T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-@testitem "m062x_x per entry at order 4" tags = [:sweep] setup = [M06Reference, PerEntry] begin
-    for T in (Float64, Float32)
-        M06Reference.sweep(m062x_x, T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
-        M06Reference.skewed(m062x_x, T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
     end
 end
 
@@ -654,39 +639,6 @@ end
     end
 end
 
-# Equal to the point calls (==) with Array, strided view, OffsetArray and reshaped inputs and
-# outputs, both spins, orders 0 to 3, over several blocks of points (209); the output axes follow
-# the inputs.
-@testitem "m06l_x array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays, M06Arrays] begin
-    using OffsetArrays
-    using .MGGAArrays: agrees
-    using .M06Arrays: functionals, inputs
-    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:3
-        x = inputs(T, 30; polarized)
-        k = Val(K)
-        out = xc_outputs(f, k, x...)
-        @test xc_evaluate!(out, f, k, x...) === out
-        @test agrees(out, f, k, x...)
-        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:60) : Colon(), ndims(a))...)
-        xv = map(sv, x)
-        outv = map(sv, xc_outputs(f, k, xv...))
-        xc_evaluate!(outv, f, k, xv...)
-        @test agrees(outv, f, k, xv...)
-        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
-        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
-        xc_evaluate!(outo, f, k, xo...)
-        @test all(n -> parent(outo[n]) == out[n], keys(out))
-        @test all(a -> axes(a, 2) == axes(xo[1], ndims(xo[1])), values(xc_outputs(f, k, xo...)))
-        rs(a) = reshape(view(vec(copy(a)), :), size(a))
-        xr = map(rs, x)
-        outr = map(rs, xc_outputs(f, k, x...))
-        xc_evaluate!(outr, f, k, xr...)
-        @test all(n -> outr[n] == out[n], keys(out))
-        y = inputs(T, 209; polarized)
-        @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
-    end
-end
-
 # An XC of m06l_x terms equals its weighted terms: each term evaluated in the evaluation type of the
 # XC and the sum rounded once to the result type (exact: 1·a and 0.5·b are exact, then one rounding
 # of the sum and one to T).
@@ -730,39 +682,6 @@ end
             r = xc_derivatives(f, Val(K), (ρp[1, j], ρp[2, j]), (σp[1, j], σp[2, j], σp[3, j]), (τp[1, j], τp[2, j]))
             @test all(name -> Tuple(outp[name][:, j]) === M06Reference.flat(getfield(r, name)), keys(r))
         end
-    end
-end
-
-# The m06l_c and m062x_c array layer equals the point calls (==) with Array, strided view, OffsetArray and
-# reshaped inputs and outputs, both spins, orders 0 to 3 (an XC of it, orders 0 to 2), over several
-# blocks of points (209); the output axes follow the inputs.
-@testitem "m06l_c array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays, M06Arrays] begin
-    using OffsetArrays
-    using .MGGAArrays: agrees
-    using .M06Arrays: inputs
-    for T in (Float64, Float32), polarized in (false, true), f in (m06l_c(T), m062x_c(T), XC(((1, m06l_c(T)), (0.5, m062x_c(T))))), K in 0:(f isa XC ? 2 : 3)
-        x = inputs(T, 30; polarized)
-        k = Val(K)
-        out = xc_outputs(f, k, x...)
-        @test xc_evaluate!(out, f, k, x...) === out
-        @test agrees(out, f, k, x...)
-        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:60) : Colon(), ndims(a))...)
-        xv = map(sv, x)
-        outv = map(sv, xc_outputs(f, k, xv...))
-        xc_evaluate!(outv, f, k, xv...)
-        @test agrees(outv, f, k, xv...)
-        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
-        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
-        xc_evaluate!(outo, f, k, xo...)
-        @test all(n -> parent(outo[n]) == out[n], keys(out))
-        @test all(a -> axes(a, 2) == axes(xo[1], ndims(xo[1])), values(xc_outputs(f, k, xo...)))
-        rs(a) = reshape(view(vec(copy(a)), :), size(a))
-        xr = map(rs, x)
-        outr = map(rs, xc_outputs(f, k, x...))
-        xc_evaluate!(outr, f, k, xr...)
-        @test all(n -> outr[n] == out[n], keys(out))
-        y = inputs(T, 209; polarized)
-        @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
     end
 end
 

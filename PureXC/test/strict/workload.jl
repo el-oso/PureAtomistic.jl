@@ -43,10 +43,10 @@ function exercise_arrays(f, k::Val, x)
     return nothing
 end
 
-# Orders 0, 1 and the first order above the default `_float32_max_order` for Float32 (the Float64 route), orders
+# Orders 0 to 2 (the last order evaluated in Float32) and the first order above the default `_float32_max_order` for Float32 (the Float64 route), orders
 # 0 to 2 for Float64. Tests stop at order 4. The Float32 functionals whose own limit differs from the
 # default add order 4: PBE (order 4 is above its limit) and lda_x (order 4 is below its limit).
-point_orders(::Type{Float32}) = (Val(0), Val(1), Val(3))
+point_orders(::Type{Float32}) = (Val(0), Val(1), Val(2), Val(3))
 point_orders(::Type{Float64}) = (Val(0), Val(1), Val(2))
 array_orders(::Type{Float32}) = (Val(0), Val(2))
 array_orders(::Type{Float64}) = (Val(0), Val(2))

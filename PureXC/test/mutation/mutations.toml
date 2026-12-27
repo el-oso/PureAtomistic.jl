@@ -2224,7 +2224,7 @@ name = "tpss-x-switch-big-r"
 file = "src/mgga/tpss_x.jl"
 find = '    big_r = value(r) > 1'
 replace = '    big_r = false'
-expect = "tpss_x per entry at orders 0 to 3"
+expect = "tpss_x per entry at orders 0 to 4"
 
 [[mutation]]
 name = "tpss-x-switch-small-x"
@@ -2509,7 +2509,7 @@ name = "scan-c-h1-form"
 file = "src/mgga/scan_c.jl"
 find = '(t2 * _scan_through(_scan_c_h14, y))'
 replace = '(t2 * (_scan_c_om14(y) / y))'
-expect = "scan_c per entry at orders 0 to 3"
+expect = "scan_c per entry at orders 0 to 4"
 
 # The larger channel's u₊ = 2n_σ/n of `scan_c` formed as 2n_σ/n instead of 2 − u₋ has no entry: it is
 # an equivalent mutant. On 20000 near-fully-polarized points at order 2 (e, vrho, v2rho2, vtau) the

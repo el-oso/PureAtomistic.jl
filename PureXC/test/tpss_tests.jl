@@ -258,17 +258,10 @@ end
 
 # Per entry (`PerEntry.entries_ok`: 1e-6 relative in Float64, the accuracy floor; `float32_bound` in
 # Float32, (b)) over the points of `sweep`, orders 0 to 3.
-@testitem "tpss_x per entry at orders 0 to 3" setup = [TPSSReference, PerEntry] begin
+@testitem "tpss_x per entry at orders 0 to 4" setup = [TPSSReference, PerEntry] begin
     using .TPSSReference: sweep
-    for T in (Float64, Float32), K in 0:3
+    for T in (Float64, Float32), K in 0:4
         sweep(T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-# The same at order 4. Runs only with PUREXC_SWEEP=1.
-@testitem "tpss_x per entry at order 4" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
-    for T in (Float64, Float32)
-        TPSSReference.sweep(T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
     end
 end
 
@@ -337,12 +330,6 @@ end
         f = tpss_x(T)
         x = (T(0.3), T(0.02), T(0.1))
         xp = ((T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01)), (T(0.1), T(0.05)))
-        for K in (1, 2)
-            xc_derivatives(f, Val(K), x...)
-            xc_derivatives(f, Val(K), xp...)
-            @test (@test_noalloc xc_derivatives(f, Val(K), x[1], x[2], x[3])) isa NamedTuple
-            @test (@test_noalloc xc_derivatives(f, Val(K), xp[1], xp[2], xp[3])) isa NamedTuple
-        end
         for a in (map(v -> fill(v, 4), x), map(v -> repeat(collect(v), 1, 4), xp))
             out = xc_outputs(f, Val(2), a...)
             xc_evaluate!(out, f, Val(2), a...)
@@ -352,8 +339,8 @@ end
     f0 = tpss_x()
     μ = variable(Val(1), Val(1), Val(1), f0.μ)
     f = PureXC.TPSSExchange{typeof(μ)}(f0.κ, μ, f0.c, f0.e, f0.b, f0.thresholds, f0.tau_threshold)
-    energy_density(f, 0.3, 0.02, 0.1)
-    @test (@test_noalloc energy_density(f, 0.3, 0.02, 0.1)) isa Taylor
+    fs = test_signatures(Any[(energy_density, (typeof(f), Float64, Float64, Float64))]; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
 # The array call equals the point calls (==), restricted and polarized, at ordinary points and at

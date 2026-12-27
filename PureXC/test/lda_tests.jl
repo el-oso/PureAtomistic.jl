@@ -453,29 +453,6 @@ end
     end
 end
 
-@testitem "LDA functionals allocate nothing" tags = [:checks] begin
-    using StrictModeTest
-    for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod)
-        f = build(T)
-        ρ, ρp = T(0.3), (T(0.3), T(0.1))
-        xc_derivatives(f, Val(2), ρ)
-        xc_derivatives(f, Val(2), ρp)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp)) isa NamedTuple
-    end
-    # Float32 at the last order evaluated in Float32, `_float32_max_order`, and the first evaluated
-    # in Float64.
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod), ρ in (0.3f0, (0.3f0, 0.1f0))
-        f = build(Float32)
-        k32 = PureXC._float32_max_order(typeof(f))
-        for K in (build === lda_x ? (4,) : (k32, k32 + 1))
-            xc_derivatives(f, Val(K), ρ)
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρ)) isa NamedTuple
-        end
-    end
-end
-
 # _pw92_eps promotes the value types of r_s and ζ, so a plain ζ, 1 + ζ and 1 − ζ of another type are
 # accepted.
 @testitem "_pw92_eps with a plain ζ" begin

@@ -1,16 +1,3 @@
-@testitem "array layer equals the point calls over several blocks" setup = [ArrayFixtures] begin
-    using .ArrayFixtures
-    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.functionals(T), K in 0:2
-        ρ, σ = ArrayFixtures.inputs(T, 209; polarized)
-        args = ArrayFixtures.call(f, Val(K), ρ, σ)
-        out = xc_evaluate!(xc_outputs(args...), args...)
-        @test ArrayFixtures.agrees(out, f, Val(K), ρ, σ, axes(ρ, ndims(ρ)))
-        vargs = (args[1], args[2], map(a -> view(a, axes(a)...), args[3:end])...)
-        outv = xc_evaluate!(xc_outputs(vargs...), vargs...)
-        @test all(n -> outv[n] == out[n], keys(out))
-    end
-end
-
 # An XC term is its own weighted sum in the evaluation type of the outer XC, rounded once with the
 
 # outer sum, so the nested XC equals its flattened form exactly. With x and c the outputs of pbe_x
@@ -22,7 +9,6 @@ end
 # `_float32_max_order`: both forms are evaluated in Float64 and rounded once.
 
 @testitem "an XC term evaluates as its weighted sum" begin
-    using StrictModeTest: @test_noalloc
     for T in (Float64, Float32)
         cases = (
             (XC(((1, pbe(T)), (1, pbe_x(T)))), XC(((1, pbe_x(T)), (1, pbe_c(T)), (1, pbe_x(T))))),
@@ -39,8 +25,6 @@ end
         end
     end
     nested = XC(((1, pbe()), (1, pbe_x())))
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc xc_derivatives(nested, Val(2), (0.3, 0.1), (0.02, 0.005, 0.01))) isa NamedTuple
     @test_throws "xc: ρ = -1.0 is negative" xc_derivatives(nested, Val(1), -1.0, 0.1)
 end
 

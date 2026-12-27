@@ -251,6 +251,7 @@ jobs:
       PUREXC_JULIAC_BUILD: '1'
       PUREXC_CHECKS: '1'
       PUREXC_SWEEP: '1'
+      PUREXC_ITEM_TABLE: '1'
       PUREXC_NIGHT_SHARD: ${{ matrix.job.shard }}
       QUANTUMENGINE_ALL_TESTS: '1'
       QUANTUMENGINE_NOT_ENABLED: '1'

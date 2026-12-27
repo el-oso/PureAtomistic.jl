@@ -162,15 +162,11 @@ end
     end
 end
 
-@testitem "tpss_c per entry at orders 0 to 3" setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 0:3)
+@testitem "tpss_c per entry at orders 0 to 4" setup = [TPSSCReference, PerEntry] begin
+    @test TPSSCReference.check_entries(PerEntry, 0:4)
 end
 
 # Order 4. Runs only with PUREXC_SWEEP=1.
-@testitem "tpss_c per entry at order 4" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 4:4)
-end
-
 @testitem "tpss_c rules 1 to 4" setup = [TPSSCReference] begin
     using .TPSSCReference: tauw
     f = tpss_c()
@@ -555,15 +551,6 @@ end
     @test_throws "xc: TPSS correlation needs pbe.β == β" PureXC.TPSSCorrelation{Float64}(0.07, f.d, f.C0, f.pbe, f.thresholds, f.tau_threshold)
     @test_throws "xc: TPSS correlation parameters must be finite" PureXC.TPSSCorrelation{Float64}(f.β, Inf, f.C0, f.pbe, f.thresholds, f.tau_threshold)
     @test_throws "xc: a meta-GGA takes (ρ, σ, τ)" xc_derivatives(f, Val(1), 0.3, 0.02)
-end
-
-@testitem "tpss_c xc_derivatives allocates nothing" tags = [:checks] begin
-    using StrictModeTest
-    f = tpss_c()
-    xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))
-    @test (@test_noalloc xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))) isa NamedTuple
-    xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)
-    @test (@test_noalloc xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)) isa NamedTuple
 end
 
 # σ_αβ above √(σ_αα·σ_ββ) by the rounding that the input check accepts: the outputs are those of the

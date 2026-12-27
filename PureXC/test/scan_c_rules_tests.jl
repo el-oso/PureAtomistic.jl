@@ -213,14 +213,9 @@ end
     end
 end
 
-@testitem "scan_c per entry at orders 0 to 3" setup = [SCANCReference, PerEntry] begin
-    @test SCANCReference.check_entries(PerEntry, 0:3)
-    @test SCANCReference.check_skewed(PerEntry, 0:3)
-end
-
-@testitem "scan_c per entry at order 4" tags = [:sweep] setup = [SCANCReference, PerEntry] begin
-    @test SCANCReference.check_entries(PerEntry, 4:4)
-    @test SCANCReference.check_skewed(PerEntry, 4:4)
+@testitem "scan_c per entry at orders 0 to 4" setup = [SCANCReference, PerEntry] begin
+    @test SCANCReference.check_entries(PerEntry, 0:4)
+    @test SCANCReference.check_skewed(PerEntry, 0:4)
 end
 
 # Spec section 7, the formula's values under the PureXC rule (not Libxc's at low density), (a) 1e-6
@@ -407,14 +402,12 @@ end
     @test_throws "xc: total density n = " xc_derivatives(f, Val(2), 2 * n, 0.0, 1.0)
 end
 
-@testitem "scan_c allocates nothing and is type stable" tags = [:checks] begin
+@testitem "scan_c is type stable and unboxed" tags = [:checks] begin
     using StrictModeTest
     using PureXC.PureTaylor: variable
     f = scan_c()
     xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))
-    @test (@test_noalloc xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))) isa NamedTuple
     xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)
-    @test (@test_noalloc xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)) isa NamedTuple
     # Every Float64 and Float32 specialization of the functions of scan_c.jl and scan_switch.jl that
     # the evaluations at orders 0 to 4 compile, both spin cases and number types.
     for T in (Float64, Float32), K in 0:4
@@ -445,26 +438,12 @@ end
     end
     @test all(g -> any(s -> s[1] === g, sigs), functions)
     @test count(s -> s[1] === PureXC._derivatives_at, sigs) >= 10
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
-    @test length(fs) == 3 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
     # The value-free scan that `@strict_policy` applies, on the same signatures: it also rejects a
     # non-concrete value that the optimizer leaves in the code, where the proofs above see no call.
     scan = reduce(vcat, [StrictModeTest.StrictMode.findings(g, s; guarantees = (:typestable, :noboxing)) for (g, s) in sigs])
     @test iszero(StrictModeTest.StrictMode.nfailures(scan))
     iszero(StrictModeTest.StrictMode.nfailures(scan)) ||
         println(StrictModeTest.StrictMode.format_findings(filter(f -> f.status === :fail, scan); format = :text))
-end
-
-# `xc_evaluate!` of the SCAN functionals, on dense arrays of both number types and spin cases.
-@testitem "scan_x and scan_c xc_evaluate! allocates nothing" tags = [:checks] begin
-    using StrictModeTest
-    for T in (Float64, Float32), f in (scan_x(T), scan_c(T)), polarized in (false, true)
-        ρ = polarized ? repeat(T[0.2, 0.1], 1, 8) : fill(T(0.3), 8)
-        σ = polarized ? repeat(T[0.01, 0.002, 0.005], 1, 8) : fill(T(0.02), 8)
-        τ = polarized ? repeat(T[0.25, 0.15], 1, 8) : fill(T(0.5), 8)
-        out = xc_outputs(f, Val(1), ρ, σ, τ)
-        xc_evaluate!(out, f, Val(1), ρ, σ, τ)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_evaluate!(out, f, Val(1), ρ, σ, τ)) === out
-    end
 end

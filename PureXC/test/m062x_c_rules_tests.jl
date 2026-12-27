@@ -81,12 +81,8 @@ end
     end
 end
 
-@testitem "m062x_c per entry at orders 0 to 3" setup = [M06Reference, M062XReference, PerEntry] begin
-    @test M062XReference.check_entries(PerEntry, 0:3)
-end
-
-@testitem "m062x_c per entry at order 4" tags = [:sweep] setup = [M06Reference, M062XReference, PerEntry] begin
-    @test M062XReference.check_entries(PerEntry, 4:4)
+@testitem "m062x_c per entry at orders 0 to 4" setup = [M06Reference, M062XReference, PerEntry] begin
+    @test M062XReference.check_entries(PerEntry, 0:4)
 end
 
 # The limits of section 7: the uniform gas is PW92 (`lda_c_pw_mod`) within (b) 64 eps; at τ = τ^W

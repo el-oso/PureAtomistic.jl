@@ -30,7 +30,7 @@ const NIGHT_SHARDS = [
     ],
     [
         "array_alloc_tests.jl", "array_tests.jl", "codeshape_alloc_10_tests.jl", "codeshape_alloc_9_tests.jl", "codeshape_part_1_tests.jl",
-        "codeshape_part_2_tests.jl", "contract_tests.jl", "hybrid_tests.jl", "m06_c_evaluate_checks_tests.jl",
+        "codeshape_part_2_tests.jl", "contract_tests.jl", "hybrid_tests.jl",
         "meta_scan_scan_float32_tests.jl", "meta_scan_tpss_4_point_float32_tests.jl", "meta_scan_tpss_c_3_float64_tests.jl", "mgga_tests.jl",
         "mpw91_tests.jl", "p86_tests.jl", "rounding_bound_tests.jl", "scan_x_rules_tests.jl", "spin_symmetry_tests.jl", "tpss_tests.jl",
         "trim_tests.jl", "vdw_tests.jl", "vv10_potential_tests.jl", "wb97m_v_tests.jl",

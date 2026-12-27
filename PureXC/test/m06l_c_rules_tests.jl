@@ -18,12 +18,8 @@
     end
 end
 
-@testitem "m06l_c per entry at orders 0 to 3" setup = [M06Reference, PerEntry] begin
-    @test M06Reference.check_entries(PerEntry, 0:3)
-end
-
-@testitem "m06l_c per entry at order 4" tags = [:sweep] setup = [M06Reference, PerEntry] begin
-    @test M06Reference.check_entries(PerEntry, 4:4)
+@testitem "m06l_c per entry at orders 0 to 4" setup = [M06Reference, PerEntry] begin
+    @test M06Reference.check_entries(PerEntry, 0:4)
 end
 
 # The limits of section 5: the uniform gas is PW92 (`lda_c_pw_mod`) within (b) 64 eps, the rounding

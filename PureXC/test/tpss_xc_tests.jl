@@ -113,5 +113,4 @@ end
     @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
     xc_derivatives(f, Val(2), ρ, σ, τ)
     @test PureXC._terms_called(Val(2), ρ, σ, τ) && !PureXC._terms_called(Val(1), ρ, σ, τ) && !PureXC._terms_called(Val(2), ρ, σ)
-    @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ, τ)) isa NamedTuple
 end

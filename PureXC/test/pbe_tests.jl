@@ -759,36 +759,15 @@ end
     end
 end
 
-@testitem "PBE functionals allocate nothing" tags = [:checks] begin
+@testitem "pbe_x with a series parameter is type stable and unboxed" tags = [:checks] begin
     using StrictModeTest, PureTaylor
-    for T in (Float32, Float64), build in (pbe_x, pbe_c)
-        f = build(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(2), ρ, σ)
-        xc_derivatives(f, Val(2), ρp, σp)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
-    end
-    # Float32 at the last order evaluated in Float32, `_float32_max_order`, and the first evaluated
-    # in Float64.
-    for build in (pbe_x, pbe_c, pbe), (ρ, σ) in ((0.3f0, 0.02f0), ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0)))
-        f = build(Float32)
-        k32 = PureXC._float32_max_order(typeof(f))
-        for K in (k32, k32 + 1)
-            xc_derivatives(f, Val(K), ρ, σ)
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ)) isa NamedTuple
-        end
-    end
     # The energy density with κ as a series variable.
     f0 = pbe_x()
     κ = variable(Val(1), Val(1), Val(1), f0.κ)
     f = PureXC.PBEExchange{typeof(κ)}(κ, f0.μ, f0.thresholds)
-    energy_density(f, 0.3, 0.02)
-    energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))
-    @test (@test_noalloc energy_density(f, 0.3, 0.02)) isa Taylor
-    @test (@test_noalloc energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))) isa Taylor
+    sigs = Any[(energy_density, (typeof(f), Float64, Float64)), (energy_density, (typeof(f), NTuple{2, Float64}, NTuple{3, Float64}))]
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
 # Oracle: the same functional built for BigFloat (256 bits), on the same Float64 inputs converted
@@ -1350,7 +1329,7 @@ end
 end
 
 # Per-entry accuracy of polarized pbe_c over the fraction of the smaller channel, x_min = r for
-# r = 10^−1 … 10^−30 at total densities n (both orderings of the channels), at σ = 0, at t² = 1 and
+# r = 10^−j, j ∈ (1, 2, 4, 8, 12, 13, 15, 16, 17, 18, 24, 30), at total densities n (both orderings of the channels), at σ = 0, at t² = 1 and
 # at s² = 1 (each σ_σσ at s_σ² = 1, the convention of pbe_x in `gradient`; t² grows with it as
 # n^(1/3)), orders 1 to 4: Float64 at
 # n ∈ 10^(0, 10, 26, 30, 48, 80, 110) and Float32 at n ∈ 10^(0, 2, 8, 12). Points outside the domain
@@ -1361,9 +1340,30 @@ end
     using .PerEntry: entries_ok
     grid(::Type{Float64}) = (1.0, 1.0e10, 1.0e26, 1.0e30, 1.0e48, 1.0e80, 1.0e110)
     grid(::Type{Float32}) = (1.0f0, 1.0f2, 1.0f8, 1.0f12)
+    # The fractions r = 10^-j that the loop visits. The rules that depend on r are the density floor
+    # on the smaller channel (rule 2) and the spin threshold on 1 - |ζ| (rule 4), which switches near
+    # r = eps; `regimes` counts the points on each side of both over a set of fractions, and the
+    # visited set reaches every regime of the full range 1:30 at least twice, or as often as the full
+    # range does.
+    js = (1, 2, 4, 8, 12, 13, 15, 16, 17, 18, 24, 30)
+    function regimes(T, js)
+        f = pbe_c(T)
+        count = Dict{Tuple{Bool, Bool}, Int}()
+        for n in grid(T), j in js
+            r = T(10.0^-j)
+            ρ = (n * (1 - r), n * r)
+            key = (min(ρ...) < f.thresholds.density, 2 * min(ρ...) / (ρ[1] + ρ[2]) < f.thresholds.zeta)
+            count[key] = get(count, key, 0) + 1
+        end
+        return count
+    end
+    for T in (Float64, Float32)
+        full, visited = regimes(T, 1:30), regimes(T, js)
+        @test all(k -> get(visited, k, 0) >= min(2, full[k]), keys(full))
+    end
     for T in (Float64, Float32)
         f = pbe_c(T)
-        for n in grid(T), j in 1:30, K in 1:4
+        for n in grid(T), j in js, K in 1:4
             r = T(10.0^-j)
             for ρ in ((n * (1 - r), n * r), (n * r, n * (1 - r))), (h, g) in ((f, big(0)), (f, big(1)), (pbe_x(T), big(1)))
                 σ = gradient(h, T, ρ, g)

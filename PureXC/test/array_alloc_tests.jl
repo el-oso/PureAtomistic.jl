@@ -1,27 +1,3 @@
-@testitem "array layer allocates nothing" tags = [:checks] setup = [ArrayFixtures] begin
-    using .ArrayFixtures
-    using StrictModeTest
-    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.functionals(T)
-        ρ, σ = ArrayFixtures.inputs(T, 50; polarized)
-        k = Val(1)
-        args = ArrayFixtures.call(f, k, ρ, σ)
-        out = xc_outputs(args...)
-        xc_evaluate!(out, args...)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        if ArrayFixtures.isgga(f)
-            @test (@test_noalloc xc_evaluate!(out, f, k, ρ, σ)) === out
-        else
-            @test (@test_noalloc xc_evaluate!(out, f, k, ρ)) === out
-        end
-    end
-    # The dense point loop that `xc_evaluate!` calls.
-    f = pbe_x()
-    ρ, σ = ArrayFixtures.inputs(Float64, 50; polarized = false)
-    out = xc_outputs(f, Val(1), ρ, σ)
-    PureXC._evaluate_points!(out, f, Val(1), ρ, σ)
-    @test_noalloc PureXC._evaluate_points!(out, f, Val(1), ρ, σ)
-end
-
 # Outputs that are not `Matrix`es take the checked point loop: views, `OffsetArray`s (with offset
 
 # inputs, since the point axes must match) and reshaped views of a vector.
@@ -39,15 +15,19 @@ end
         x = map(a -> OffsetArray(a, ntuple(_ -> 3, ndims(a))...), args[3:end])
         return map(a -> OffsetArray(a, 3, 3), out), (args[1], args[2], x...)
     end
-    function check(::Type{T}) where {T}
-        for polarized in (false, true), f in ArrayFixtures.functionals(T), K in (0, 2)
+    # `functionals` is the list of functionals (default: one per code path of the loop), `proof` whether AllocCheck proves each call as well.
+    # The wrapper code does not depend on the functional: every functional is checked with view outputs, and pbe_c alone with OffsetArray and
+    # reshaped outputs as well.
+    function check(::Type{T}; functionals = ArrayFixtures.paths(T), proof = true) where {T}
+        for polarized in (false, true), f in functionals, K in (0, 2)
             ρ, σ = ArrayFixtures.inputs(T, 6; polarized)
             dense = ArrayFixtures.call(f, Val(K), ρ, σ)
-            for kind in (:view, :offset, :reshape)
+            for kind in (f isa PureXC.PBECorrelation ? (:view, :offset, :reshape) : (:view,))
                 out, args = wrapped(kind, xc_outputs(dense...), dense)
                 @test xc_evaluate!(out, args...) === out
                 @test allocated(out, args) == 0
                 # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+                proof || continue
                 if ArrayFixtures.isgga(f)
                     @test (@test_noalloc xc_evaluate!(out, f, Val(K), args[3], args[4])) === out
                 else

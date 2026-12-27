@@ -344,18 +344,6 @@ end
     @test_throws "xc: " xc_derivatives(f, Val(1), (1.0, 2.0), (0.25, 0.0, 0.25), (0.125, 0.125))
 end
 
-@testitem "meta-GGA xc_derivatives allocates nothing" tags = [:checks] setup = [MGGAFixtures] begin
-    using StrictModeTest
-    using .MGGAFixtures: ToyTau, ToyCoupled
-    for f in (ToyTau(), ToyCoupled())
-        xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))) isa NamedTuple
-        xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)
-        @test (@test_noalloc xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)) isa NamedTuple
-    end
-end
-
 @testmodule MGGASeeds begin
     using PureXC
     using Test
@@ -420,6 +408,8 @@ end
 @testmodule MGGAArrays begin
     using PureXC
     using Random
+    using Test
+    using OffsetArrays
     using ..MGGAFixtures: ToyTau, ToyCoupled
 
     # The toys, an XC of the two, the XC of two ToyTau of the sum item, and the shipped meta-GGAs.
@@ -468,6 +458,31 @@ end
             end
         end
         return ok
+    end
+
+    # The array call equals the point calls (==) with dense, strided view, OffsetArray and reshaped inputs and outputs; the output
+    # axes follow the inputs. With `wrapped = false` only the dense and strided view forms are checked.
+    function check_layer(f, k, x; wrapped = true)
+        out = xc_outputs(f, k, x...)
+        @test xc_evaluate!(out, f, k, x...) === out
+        @test agrees(out, f, k, x...)
+        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:(2 * size(a, d))) : Colon(), ndims(a))...)
+        xv = map(sv, x)
+        outv = map(sv, xc_outputs(f, k, xv...))
+        xc_evaluate!(outv, f, k, xv...)
+        @test agrees(outv, f, k, xv...)
+        wrapped || return nothing
+        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
+        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
+        xc_evaluate!(outo, f, k, xo...)
+        @test all(n -> parent(outo[n]) == out[n], keys(out))
+        @test all(a -> axes(a, 2) == axes(xo[1], ndims(xo[1])), values(xc_outputs(f, k, xo...)))
+        rs(a) = reshape(view(vec(copy(a)), :), size(a))
+        xr = map(rs, x)
+        outr = map(rs, xc_outputs(f, k, x...))
+        xc_evaluate!(outr, f, k, xr...)
+        @test all(n -> outr[n] == out[n], keys(out))
+        return nothing
     end
 end
 

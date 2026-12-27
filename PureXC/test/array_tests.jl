@@ -7,6 +7,8 @@
     functionals(T) = (
         lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
     )
+    # One functional per code path of the point loop: the LDAs, each GGA that tests its seeds, sums of them and the hybrids.
+    paths(T) = (lda_x(T), lda_c_pw(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), dsd_pbep86(T))
     # One functional per code path of the point loop's input test: an LDA, a GGA with reduced-gradient
     # limits, and a sum of an LDA and a GGA term (the merged keys and limits of a sum). The domain code
     # of each shipped functional is checked per point by "the input predicate agrees with the input
@@ -70,14 +72,33 @@
     call(f, k, ρ, σ) = isgga(f) ? (f, k, ρ, σ) : (f, k, ρ)
 end
 
+# The array layer equals the point calls (==), both spins, over 209 points (three blocks of 64 and a rest, with points at the density
+# thresholds): through Array and a strided view in Float64 at orders 0 to 2, for one functional per code path of the loop (the LDAs, each
+# GGA that tests its seeds, sums of them and the hybrids). The wrapper code and the evaluation type do not depend on the functional, so
+# order 3, Float32, OffsetArray and reshaped vectors are checked for pbe_c alone.
 @testitem "array layer equals the point calls" setup = [ArrayFixtures] begin
     using .ArrayFixtures
-    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.functionals(T), K in 0:3
-        ρ, σ = ArrayFixtures.inputs(T, 40; polarized)
+    using OffsetArrays
+    cases = Tuple[(Float64, f, K) for f in ArrayFixtures.paths(Float64) for K in 0:2]
+    push!(cases, (Float64, pbe_c(Float64), 3))
+    append!(cases, [(Float32, pbe_c(Float32), K) for K in 0:3])
+    for polarized in (false, true), (T, f, K) in cases
+        ρ, σ = ArrayFixtures.inputs(T, 209; polarized)
         args = ArrayFixtures.call(f, Val(K), ρ, σ)
         out = xc_outputs(args...)
         @test xc_evaluate!(out, args...) === out
         @test ArrayFixtures.agrees(out, f, Val(K), ρ, σ, axes(ρ, ndims(ρ)))
+        vargs = (args[1], args[2], map(a -> view(a, axes(a)...), args[3:end])...)
+        outv = xc_evaluate!(xc_outputs(vargs...), vargs...)
+        @test all(n -> outv[n] == out[n], keys(out))
+        if f isa PureXC.PBECorrelation
+            oargs = (args[1], args[2], map(a -> OffsetArray(a, ntuple(d -> d == ndims(a) ? 6 : 0, ndims(a))...), args[3:end])...)
+            outo = xc_evaluate!(xc_outputs(oargs...), oargs...)
+            @test all(n -> parent(outo[n]) == out[n], keys(out))
+            rargs = (args[1], args[2], map(a -> reshape(view(vec(copy(a)), :), size(a)), args[3:end])...)
+            outr = xc_evaluate!(xc_outputs(rargs...), rargs...)
+            @test all(n -> outr[n] == out[n], keys(out))
+        end
     end
 end
 

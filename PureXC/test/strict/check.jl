@@ -113,11 +113,11 @@ for g in (:noalloc, :noboxing)
 end
 
 # Every function of another package the package adds methods to (the methods `@contract` writes, the array
-# methods of the block vectors of vdW-DF, the product with a vanishing exponent), with the guarantees its methods are held to.
+# methods of the block vectors of vdW-DF), with the guarantees its methods are held to.
 # A method of a function missing here fails the item, so a new one is listed when it is written.
 const OTHER_FUNCTIONS = (
     TypeContracts.interface_trait, TypeContracts._contract_specs, TypeContracts._contract_desc,
-    size, getindex, setindex!, *,
+    size, getindex, setindex!,
 )
 const OTHER_GUARANTEES = (:typestable, :noboxing)
 const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for f in OTHER_FUNCTIONS)

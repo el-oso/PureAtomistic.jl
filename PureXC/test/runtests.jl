@@ -10,14 +10,40 @@ include(joinpath(@__DIR__, "shards.jl"))
 # fails the run; without it the slowest items are only printed.
 const ITEM_SETS = Test.DefaultTestSet[]
 const ITEM_NAMES = Set{String}()
-item_testset(args...; kw...) = (ts = Test.DefaultTestSet(args...; kw...); push!(ITEM_SETS, ts); ts)
+# The compile time (seconds, compile and recompile) of each item: the process compiles while one item runs at a time, so the
+# counter of compile time between the start of an item and the start of the next one is that of the first.
+Base.cumulative_compile_timing(true)
+const ITEM_COMPILE = Dict{String, Float64}()
+const OPEN_ITEM = Ref{Union{Nothing, Tuple{String, Int}}}(nothing)
+compile_ns() = Int(sum(Base.cumulative_compile_time_ns()))
+function close_item!()
+    isnothing(OPEN_ITEM[]) || (ITEM_COMPILE[OPEN_ITEM[][1]] = (compile_ns() - OPEN_ITEM[][2]) / 1.0e9)
+    OPEN_ITEM[] = nothing
+    return nothing
+end
+function item_testset(args...; kw...)
+    close_item!()
+    ts = Test.DefaultTestSet(args...; kw...)
+    push!(ITEM_SETS, ts)
+    OPEN_ITEM[] = (ts.description, compile_ns())
+    return ts
+end
 named(select) = ti -> (keep = select(ti)::Bool; keep && push!(ITEM_NAMES, ti.name); keep)
 
 function check_item_budget()
     raw = get(ENV, "TEST_ITEM_BUDGET", "")
     budget = isempty(raw) ? Inf : parse(Float64, raw)
     exceptions = get(TOML.parsefile(joinpath(@__DIR__, "item_budget.toml")), "exceptions", Dict{String, Any}())
+    close_item!()
     times = ItemBudget.Times([(ts.description, ts.time_end - ts.time_start) for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64])
+    # PUREXC_ITEM_TABLE=1 prints every item that ran: run seconds, compile seconds (included in the run seconds) and the name.
+    if get(ENV, "PUREXC_ITEM_TABLE", "") == "1"
+        println("\nITEM TABLE (run s, compile s, name)")
+        for ts in sort(ITEM_SETS; by = ts -> ts.time_start - ts.time_end)
+            ts.description in ITEM_NAMES && ts.time_end isa Float64 || continue
+            println("ITEM\t", round(ts.time_end - ts.time_start; digits = 2), "\t", round(get(ITEM_COMPILE, ts.description, NaN); digits = 2), "\t", ts.description)
+        end
+    end
     shown = ItemBudget.slowest(times, budget)
     isempty(shown) || println("\nTest items ", isinf(budget) ? "(20 slowest)" : "over the $(budget) s budget", ":\n", join((string(rpad(round(t; digits = 2), 9), n, haskey(exceptions, n) ? "  [exception: $(exceptions[n])]" : "") for (n, t) in shown), "\n"))
     over = ItemBudget.violations(shown, collect(String, keys(exceptions)), budget)

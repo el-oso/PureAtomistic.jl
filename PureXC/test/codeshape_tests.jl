@@ -153,7 +153,11 @@
     # `--check-bounds=yes` keeps bounds checks that stop vectorization, coverage adds a counter update to
     # every loop body, and the checks compare the code with the width and the budget of the host's CPU,
     # while `julia_cmd` hands on the `-C` of the test process, which CI sets to haswell.
+    # On a host that is not in VETTED only the checks that hold on any CPU run (check_vectorize), which need the dense IR of every cell and
+    # the raised-point IR of the cells that KNOWN_SCALAR names; the assembly and the other IR serve the width and budget checks.
     function child_script(dir, part, parts)
+        vetted = host_key() in VETTED
+        known = [last(split(k, ' '; limit = 2)) for k in keys(KNOWN_SCALAR)]
         return """
         using PureXC, InteractiveUtils
         iszero(Base.JLOptions().check_bounds) || error("the child process does not run with --check-bounds=auto")
@@ -197,8 +201,8 @@
                     out = xc_outputs(f, Val(k), x...)
                     println("EVALTYPE\\t", key, "\\t", PureXC._evaluation_type(f, R, Val(k)))
                     write(joinpath($(repr(dir)), "dense " * key * ".ll"), ir(PureXC._evaluate_points!, Base.typesof(out, f, Val(k), x...)))
-                    write(joinpath($(repr(dir)), "dense " * key * ".s"), native(PureXC._evaluate_points!, Base.typesof(out, f, Val(k), x...)))
-                    if !(fs isa Tuple{})
+                    $vetted && write(joinpath($(repr(dir)), "dense " * key * ".s"), native(PureXC._evaluate_points!, Base.typesof(out, f, Val(k), x...)))
+                    if !(fs isa Tuple{}) && ($vetted || key in $(repr(known)))
                         fused = PureXC._any_raised_scalar(fs, Val(k), typeof(first(PureXC._zero_inputs(x))))
                         g = fused ? PureXC._raised_points_fused! : PureXC._raised_points_dense!
                         write(joinpath($(repr(dir)), (fused ? "fused " : "raised ") * key * ".ll"), ir(g, Base.typesof(out, R, fe, Val(k), fs, UInt64(0), x...); raw = true))

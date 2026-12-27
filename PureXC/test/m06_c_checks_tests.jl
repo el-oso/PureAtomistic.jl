@@ -1,16 +1,8 @@
 # Allocation, type-stability and boxing proofs of the point evaluations of `m06l_c` and of every
 # compiled specialization of m06_c.jl.
 
-@testitem "m06l_c allocates nothing and is type stable" tags = [:checks] begin
+@testitem "m06l_c is type stable and unboxed" tags = [:checks] begin
     using StrictModeTest
-    for T in (Float64, Float32), build in (m06l_c, m062x_c), K in (1, 2)
-        f = build(T)
-        ρ, σ, τ = (T(0.2), T(0.1)), (T(0.01), T(0.002), T(0.005)), (T(0.25), T(0.15))
-        xc_derivatives(f, Val(K), ρ, σ, τ)
-        @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ, τ)) isa NamedTuple
-        xc_derivatives(f, Val(K), T(0.3), T(0.02), T(0.5))
-        @test (@test_noalloc xc_derivatives(f, Val(K), T(0.3), T(0.02), T(0.5))) isa NamedTuple
-    end
     # Every Float64 and Float32 specialization of the functions of m06_c.jl that the evaluations at
     # orders 0 to 2 compile, both spin cases, both polarized forms of e_αβ^UEG, and the declared
     # instantiations of its kernels at orders 0 to 4 (`_M06_C_SIGNATURES`).

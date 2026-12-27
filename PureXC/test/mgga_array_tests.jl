@@ -1,36 +1,23 @@
 # The meta-GGA array layer against the point calls, on dense and wrapped arrays, with its input
 # errors (fixtures of mgga_tests.jl).
 
+# The shipped meta-GGAs and the toys, one functional per code path of the loop (tpss_x, tpss_c, scan_x, scan_c, m06l_x, m06l_c, and sums
+# of terms of one type or of two), both spins, over 209 points: three blocks of 64 and a rest, with points at the density thresholds.
+# Every functional is checked with Array and strided view inputs and outputs in Float64 at orders 0 to 2. The wrapper code does not
+# depend on the functional, so OffsetArray and reshaped inputs and outputs, Float32 and order 3 are checked for tpss_x alone. The
+# output axes follow the inputs.
 @testitem "meta-GGA array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays] begin
-    using OffsetArrays
-    using .MGGAArrays: functionals, inputs, agrees, istoy
-    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:(istoy(f) || f isa PureXC.TPSSExchange ? 3 : 2)
-        x = inputs(T, 30; polarized, thresholds = !istoy(f))
-        k = Val(K)
-        out = xc_outputs(f, k, x...)
-        @test xc_evaluate!(out, f, k, x...) === out
-        @test agrees(out, f, k, x...)
-        # Views of a larger buffer with a stride, inputs and outputs.
-        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:60) : Colon(), ndims(a))...)
-        xv = map(sv, x)
-        outv = map(sv, xc_outputs(f, k, xv...))
-        xc_evaluate!(outv, f, k, xv...)
-        @test agrees(outv, f, k, xv...)
-        # OffsetArrays: offset points, and an offset spin dimension.
-        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
-        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
-        xc_evaluate!(outo, f, k, xo...)
-        @test all(n -> parent(outo[n]) == out[n], keys(out))
-        @test axes(xc_outputs(f, k, xo...).e, 2) == axes(xo[1], ndims(xo[1]))
-        # Reshaped views of vectors.
-        rs(a) = reshape(view(vec(copy(a)), :), size(a))
-        xr = map(rs, x)
-        outr = map(rs, xc_outputs(f, k, x...))
-        xc_evaluate!(outr, f, k, xr...)
-        @test all(n -> outr[n] == out[n], keys(out))
-        # Several blocks of points, the last one ragged.
-        y = inputs(T, 209; polarized, thresholds = !istoy(f))
-        @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
+    using .MGGAArrays: functionals, inputs, check_layer, istoy
+    # The last of `functionals` is m062x_c, which differs from m06l_c in its parameters only; it enters through the sum below.
+    shipped(T) = (
+        Base.front(functionals(T))..., scan_x(T), XC(((1, scan_x(T)), (0.5, scan_x(T)))), m06l_x(T), XC(((1, m06l_x(T)), (0.5, m06l_x(T)))),
+        XC(((1, m06l_c(T)), (0.5, m062x_c(T)))),
+    )
+    for polarized in (false, true), f in shipped(Float64), K in 0:2
+        check_layer(f, Val(K), inputs(Float64, 209; polarized, thresholds = !istoy(f)); wrapped = false)
+    end
+    for T in (Float64, Float32), polarized in (false, true), K in 0:3
+        check_layer(tpss_x(T), Val(K), inputs(T, 209; polarized, thresholds = true))
     end
 end
 

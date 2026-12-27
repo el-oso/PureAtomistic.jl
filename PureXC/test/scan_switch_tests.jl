@@ -61,7 +61,7 @@ end
     end
 end
 
-@testitem "SCAN switch and series helpers are type stable, unboxed and allocation-free" tags = [:checks] begin
+@testitem "SCAN switch and series helpers are type stable and unboxed" tags = [:checks] begin
     using StrictModeTest
     using PureXC.PureTaylor: variable, fast_exp
     sigs = Any[]
@@ -82,8 +82,8 @@ end
             push!(sigs, (PureXC._scan_through, (typeof(fast_exp), S)))
         end
     end
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
-    @test length(fs) == 3 * length(sigs) && StrictModeTest.StrictMode.nfailures(fs) == 0
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 * length(sigs) && StrictModeTest.StrictMode.nfailures(fs) == 0
 end
 
 # The series helpers on a series in three variables at orders 0 to 4, against the same operations
