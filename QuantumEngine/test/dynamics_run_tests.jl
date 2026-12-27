@@ -305,24 +305,3 @@ end
     @test_throws "dynamics: external point charges do not conserve the momentum" run_md(M.free, charged; options = MDOptions(; nsteps = 1))
     @test run_md(M.free, charged; options = MDOptions(; nsteps = 1, remove_drift = false)).dof == 6
 end
-
-@testitem "TrimCheck: molecular-dynamics runs" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
-            using QuantumEngine.Dynamics, QuantumEngine.Gradients
-            using QuantumEngine.SCF: HartreeFock, JKPath
-            const Mol = Molecule{Float64, Vector{Atom{Float64}}}
-            const Ev = Evaluator{Float64, HartreeFock{JKPath{Float64}}}
-            options(dt, n, T, th, path) = MDOptions(; dt_fs = dt, nsteps = n, temperature_K = T, thermostat = th, trajectory_path = path)
-            run_it(ev, mol, o) = run_md(ev, mol; options = o)
-            run_from(ev, mol, o, v) = run_md(ev, mol; options = o, velocities = v)
-        end,
-        options(Float64, Int, Float64, Symbol, String),
-        options(Float64, Int, Float64, Symbol, Nothing),
-        run_it(Ev, Mol, MDOptions),
-        run_from(Ev, Mol, MDOptions, Matrix{Float64}),
-    )
-end

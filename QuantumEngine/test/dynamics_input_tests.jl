@@ -195,17 +195,3 @@ end
         @test sort(readdir(dir)) == ["a.inp", "m.xyz"]
     end
 end
-
-@testitem "TrimCheck: molecular dynamics from an input file" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
-            using QuantumEngine.Dynamics: md_from_input
-            run_input(path, output) = md_from_input(path; output)
-        end,
-        run_input(String, Nothing),
-        run_input(String, String),
-    )
-end

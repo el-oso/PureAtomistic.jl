@@ -1,11 +1,11 @@
-# The entry points of the readers, the writers, the inputs and the kernels, validated in one `@validate` block: TrimCheck starts one
-# worker process per block, and that start-up, not the number of calls, dominates its run time.
-# Each call is still validated and reported on its own.
+# The entry points of the readers, the writers, the inputs, the kernels, the runs of input files, the command line, the molecular-dynamics
+# steps and runs, validated in one `@validate` block: TrimCheck starts one worker process per block, and that start-up, not the number of
+# calls, dominates its run time. Each call is still validated and reported on its own.
 #
 # Constructors are validated through functions (`new_atom`, `new_molecule`, `new_shell`, ...): the
 # verifier builds no entry point for a call whose callee is a `UnionAll` type
 # (`unresolved ccallable for Tuple{UnionAll, ...}`). Keyword calls are validated through functions
-# that pass the keywords (`*_kw`).
+# that pass the keywords (`*_kw`). The names defined in `init` are shared by all calls.
 @testitem "TrimCheck: entry points" tags = [:checks] begin
     using TrimCheck
     @validate(
@@ -276,7 +276,41 @@
             optimize_bfgs(ev, mol) = optimize(ev, mol; optimizer = CartesianBFGS())
             optimize_lbfgs(ev, mol) = optimize(ev, mol; optimizer = CartesianLBFGS())
             optimize_bfgs_constrained(ev, mol, constraints) = optimize(ev, mol; constraints, optimizer = CartesianBFGS())
+            freq_kw(path, output, nworkers) = QuantumEngine.Vibrations.freq_from_input(path; output, nworkers)
+            gradient_kw(path, output, nworkers) = QuantumEngine.Gradients.gradient_from_input(path; output, nworkers)
+            optimize_kw(path, output, nworkers) = QuantumEngine.Geometry.optimize_from_input(path; output, nworkers)
+            analysis_kw(path, output, nworkers) = QuantumEngine.Analysis.analysis_from_input(path; output, nworkers)
+            report_kw(a, format) = QuantumEngine.Analysis.report(a; format)
+            const Whole = QuantumEngine.Analysis.DensityAnalysis{Float64, Float64, Molecule{Float64, Vector{Atom{Float64}}}}
+            tddft_kw(path, output, nworkers) = QuantumEngine.Response.tddft_from_input(path; output, nworkers)
+            spectroscopy_kw(path, output, nworkers) = QuantumEngine.Response.spectroscopy_from_input(path; output, nworkers)
+            log_kw(path, echo, append) = QuantumEngine.IO.with_run_log(Returns(nothing), path; echo, append)
+            using QuantumEngine.Dynamics: md_from_input
+            run_input(path, output) = md_from_input(path; output)
+            using QuantumEngine, PureAtomistic, Random
+            using QuantumEngine.Dynamics, QuantumEngine.Gradients
+            using QuantumEngine.SCF: HartreeFock, JKPath
+            const Mol = Molecule{Float64, Vector{Atom{Float64}}}
+            const Ev = Evaluator{Float64, HartreeFock{JKPath{Float64}}}
+            const Pot = EvaluatorPotential{Float64, Ev}
+            const M = Matrix{Float64}
+            const Sys = PureAtomistic.Systems.System{Float64, M, M, Vector{Float64}, Vector{Int}, M}
+            const Sim = PureAtomistic.Simulation{Float64, Sys, Pot, PureAtomistic.VelocityVerlet, Nothing, Xoshiro, Nothing}
+            new_potential(ev, mol) = EvaluatorPotential(ev, mol)
+            new_system(mol) = molecule_system(mol)
+            new_simulation(sys, p, vv, rng) = PureAtomistic.Simulation(sys, p, vv; rng)
+            using QuantumEngine.Dynamics, QuantumEngine.Gradients
+            using QuantumEngine.SCF: HartreeFock, JKPath
+            const Mol = Molecule{Float64, Vector{Atom{Float64}}}
+            const Ev = Evaluator{Float64, HartreeFock{JKPath{Float64}}}
+            options(dt, n, T, th, path) = MDOptions(; dt_fs = dt, nsteps = n, temperature_K = T, thermostat = th, trajectory_path = path)
+            run_it(ev, mol, o) = run_md(ev, mol; options = o)
+            run_from(ev, mol, o, v) = run_md(ev, mol; options = o, velocities = v)
+            bsse_kw(path, output, nworkers) = QuantumEngine.Embedding.bsse_from_input(path; output, nworkers)
+            oniom_kw(path, output, nworkers) = QuantumEngine.Embedding.oniom_from_input(path; output, nworkers)
+            oniom_optimize_kw(path, output, nworkers) = QuantumEngine.Embedding.oniom_optimize_from_input(path; output, nworkers)
         end,
+        errors_limit = Inf,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`;
         # the element lookups by symbol and by atomic number; and the atom and
         # molecule constructors, the element-number lookup, the electron counts and the nuclear
@@ -1015,27 +1049,6 @@
         optimize_bfgs(TrimQuad, Mol),
         optimize_lbfgs(TrimQuad, Mol),
         optimize_bfgs_constrained(TrimQuad, Mol, CS64),
-    )
-end
-
-# The runs of an input file by its path, validated in one block of their own: frequencies; the gradient and the optimization, whose evaluators
-# are those of every method, MP2 and the double hybrids among them; the analysis with its SCF, grid evaluations, reports and cube file; and
-# the excited states and all spectra.
-@testitem "TrimCheck: input functions" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
-            freq_kw(path, output, nworkers) = QuantumEngine.Vibrations.freq_from_input(path; output, nworkers)
-            gradient_kw(path, output, nworkers) = QuantumEngine.Gradients.gradient_from_input(path; output, nworkers)
-            optimize_kw(path, output, nworkers) = QuantumEngine.Geometry.optimize_from_input(path; output, nworkers)
-            analysis_kw(path, output, nworkers) = QuantumEngine.Analysis.analysis_from_input(path; output, nworkers)
-            report_kw(a, format) = QuantumEngine.Analysis.report(a; format)
-            const Whole = QuantumEngine.Analysis.DensityAnalysis{Float64, Float64, Molecule{Float64, Vector{Atom{Float64}}}}
-            tddft_kw(path, output, nworkers) = QuantumEngine.Response.tddft_from_input(path; output, nworkers)
-            spectroscopy_kw(path, output, nworkers) = QuantumEngine.Response.spectroscopy_from_input(path; output, nworkers)
-        end,
         freq_kw(String, String, Int),
         gradient_kw(String, String, Int),
         optimize_kw(String, String, Int),
@@ -1043,21 +1056,21 @@ end
         report_kw(Whole, Symbol),
         tddft_kw(String, String, Int),
         spectroscopy_kw(String, String, Int),
-    )
-end
-
-# The whole command line, which is what the trimmed executable runs: every run mode with its log, its reports and its errors. The log
-# is also validated for a function that computes nothing.
-@testitem "TrimCheck: run_command" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
-            log_kw(path, echo, append) = QuantumEngine.IO.with_run_log(Returns(nothing), path; echo, append)
-        end,
-        errors_limit = Inf,
         QuantumEngine.CLI.main(Vector{String}),
         log_kw(String, Bool, Bool),
+        run_input(String, Nothing),
+        run_input(String, String),
+        new_potential(Ev, Mol),
+        new_system(Mol),
+        PureAtomistic.energy_forces!(Pot, M, M),
+        new_simulation(Sys, Pot, PureAtomistic.VelocityVerlet, Xoshiro),
+        PureAtomistic.step!(Sim),
+        options(Float64, Int, Float64, Symbol, String),
+        options(Float64, Int, Float64, Symbol, Nothing),
+        run_it(Ev, Mol, MDOptions),
+        run_from(Ev, Mol, MDOptions, Matrix{Float64}),
+        bsse_kw(String, String, Int),
+        oniom_kw(String, String, Int),
+        oniom_optimize_kw(String, String, Int),
     )
 end

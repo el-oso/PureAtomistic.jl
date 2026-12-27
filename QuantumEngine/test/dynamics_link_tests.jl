@@ -160,30 +160,3 @@ end
         end
     end
 end
-
-@testitem "TrimCheck: a molecular-dynamics step" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            include(joinpath(pkgdir(QuantumEngine), "test", "trim_patches.jl"))
-            using QuantumEngine, PureAtomistic, Random
-            using QuantumEngine.Dynamics, QuantumEngine.Gradients
-            using QuantumEngine.SCF: HartreeFock, JKPath
-            const Mol = Molecule{Float64, Vector{Atom{Float64}}}
-            const Ev = Evaluator{Float64, HartreeFock{JKPath{Float64}}}
-            const Pot = EvaluatorPotential{Float64, Ev}
-            const M = Matrix{Float64}
-            const Sys = PureAtomistic.Systems.System{Float64, M, M, Vector{Float64}, Vector{Int}, M}
-            const Sim = PureAtomistic.Simulation{Float64, Sys, Pot, PureAtomistic.VelocityVerlet, Nothing, Xoshiro, Nothing}
-            new_potential(ev, mol) = EvaluatorPotential(ev, mol)
-            new_system(mol) = molecule_system(mol)
-            new_simulation(sys, p, vv, rng) = PureAtomistic.Simulation(sys, p, vv; rng)
-        end,
-        new_potential(Ev, Mol),
-        new_system(Mol),
-        PureAtomistic.energy_forces!(Pot, M, M),
-        new_simulation(Sys, Pot, PureAtomistic.VelocityVerlet, Xoshiro),
-        PureAtomistic.step!(Sim),
-    )
-end
