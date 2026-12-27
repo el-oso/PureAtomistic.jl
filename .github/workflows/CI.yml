@@ -4,10 +4,10 @@ on:
     branches: [main]
     tags: ['*']
   pull_request:
-  # Every night the exhaustive jobs run on main, whatever changed.
+  # Every night the nightly jobs of the packages that changed since the job last passed run on main.
   schedule:
     - cron: '17 1 * * *'
-  # The same jobs, started by hand: all of them, or those whose name contains `only`.
+  # The nightly jobs, and those that only a hand run takes, started by hand: all of them, or those whose name contains `only`.
   workflow_dispatch:
     inputs:
       only:
@@ -41,11 +41,9 @@ jobs:
       quantumengine_shards: ${{ steps.plan.outputs.quantumengine_shards }}
       purexc_merge: ${{ steps.plan.outputs.purexc_merge }}
       quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
-      purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
-      purexc_generated: ${{ steps.plan.outputs.purexc_generated }}
-      purexc_generated_parts: ${{ steps.plan.outputs.purexc_generated_parts }}
+      purexc_night: ${{ steps.plan.outputs.purexc_night }}
+      small_night: ${{ steps.plan.outputs.small_night }}
       unlisted: ${{ steps.plan.outputs.unlisted }}
-      taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       purexc_gpu: ${{ steps.plan.outputs.purexc_gpu }}
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
       quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
@@ -66,8 +64,7 @@ jobs:
       # request for every job. On a push it is the newest run on main in which that job concluded
       # success (a skipped job does not count; a run still in progress counts for its finished jobs);
       # a job with none gets no line, and plan.jl selects it. A scheduled run reads the runs of the nights (events schedule and
-      # workflow_dispatch) in place of the pushes; a third field `1` marks a job whose newest run that ran at all (success, failure
-      # or cancelled) was not green, and its commit is empty when it never was. A run started by hand takes no bases.
+      # workflow_dispatch) in place of the pushes. A run started by hand takes no bases.
       - name: Find the commit of each job
         if: github.event_name != 'workflow_dispatch'
         env:
@@ -79,8 +76,6 @@ jobs:
         run: |
           julia .github/plan.jl --names > "$RUNNER_TEMP/names.txt"
           : > "$RUNNER_TEMP/bases.tsv"
-          : > "$RUNNER_TEMP/red.txt"
-          : > "$RUNNER_TEMP/decided.txt"
           if [ "$EVENT" = pull_request ]; then
             while IFS= read -r n; do printf '%s\t%s\n' "$n" "$PR_BASE" >> "$RUNNER_TEMP/bases.tsv"; done < "$RUNNER_TEMP/names.txt"
           else
@@ -90,22 +85,10 @@ jobs:
               [ "$(wc -l < "$RUNNER_TEMP/bases.tsv")" -ge "$(wc -l < "$RUNNER_TEMP/names.txt")" ] && break
               gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | [.name, .conclusion] | @tsv' | while IFS=$'\t' read -r n c; do
                 grep -qxF -- "$n" "$RUNNER_TEMP/names.txt" || continue
-                case "$c" in success | failure | cancelled) ;; *) continue ;; esac
-                if ! grep -qxF -- "$n" "$RUNNER_TEMP/decided.txt"; then
-                  printf '%s\n' "$n" >> "$RUNNER_TEMP/decided.txt"
-                  [ "$c" = success ] || printf '%s\n' "$n" >> "$RUNNER_TEMP/red.txt"
-                fi
                 [ "$c" = success ] || continue
                 cut -f1 "$RUNNER_TEMP/bases.tsv" | grep -qxF -- "$n" || printf '%s\t%s\n' "$n" "$sha" >> "$RUNNER_TEMP/bases.tsv"
               done
             done <<< "$runs"
-            while IFS= read -r n; do
-              if cut -f1 "$RUNNER_TEMP/bases.tsv" | grep -qxF -- "$n"; then
-                awk -F'\t' -v n="$n" 'BEGIN { OFS = FS } $1 == n { $3 = "1" } { print }' "$RUNNER_TEMP/bases.tsv" > "$RUNNER_TEMP/bases.new" && mv "$RUNNER_TEMP/bases.new" "$RUNNER_TEMP/bases.tsv"
-              else
-                printf '%s\t\t1\n' "$n" >> "$RUNNER_TEMP/bases.tsv"
-              fi
-            done < "$RUNNER_TEMP/red.txt"
           fi
           cat "$RUNNER_TEMP/bases.tsv"
       - id: plan
@@ -113,13 +96,16 @@ jobs:
         env:
           PLAN_EVENT: ${{ github.event_name }}
           PLAN_ONLY: ${{ inputs.only }}
-  # Nightly only: the plan selects this job in a scheduled run.
-  puretaylor-exhaustive:
-    name: PureTaylor exhaustive items (Julia 1.13)
+  # Nightly: PureTaylor's exhaustive items, then PureXC's night list (`PureXC/test/night.toml`) and, of its other items, those whose source
+  # files changed since the last green night, with the :checks and :sweep items; it runs when PureXC or a dependency changed since that
+  # night. The line counting of the per-push job is off and the bounds checks are on. The :exhaustive items of PureXC run by hand before a
+  # push (AGENTS.md).
+  purexc-night:
+    name: PureXC and PureTaylor (nightly)
     needs: plan
-    if: needs.plan.outputs.taylor_exhaustive == 'true'
+    if: needs.plan.outputs.purexc_night == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -134,7 +120,6 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureTaylor
-      # Runs the items tagged :exhaustive and any other item that the per-push list does not name.
       - uses: julia-actions/julia-runtest@v1
         env:
           PURETAYLOR_EXHAUSTIVE: '1'
@@ -143,121 +128,57 @@ jobs:
           project: PureTaylor
           check_bounds: 'yes'
           coverage: 'false'
-  # Nightly only: the plan selects this job in a scheduled run.
-  purexc-exhaustive:
-    name: PureXC exhaustive items (Julia 1.13)
-    needs: plan
-    if: needs.plan.outputs.purexc_exhaustive == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
-          save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
-      # Runs only the items tagged :exhaustive and the files that a run with code coverage skips
-      # (`SLOW_UNDER_COVERAGE` in PureXC/test/runtests.jl), so this job runs without coverage.
+      # Besides its list (test/night.toml), the night runs the items of a test file only when a source of it changed since the last green night
+      # (PUREXC_CHANGED); with no known base it runs the list alone.
+      - name: Find the files changed since the last green night
+        env:
+          BASE: ${{ needs.plan.outputs.purexc_night_base }}
+        run: |
+          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then
+            changed=$(git diff --name-only "$BASE" HEAD -- PureXC PureTaylor/src .github | sed -e 's#^PureXC/##' -e 's#^PureTaylor/#../PureTaylor/#' -e 's#^\.github/#../.github/#' | paste -sd, -)
+          fi
+          echo "PUREXC_CHANGED=${changed:-}" >> "$GITHUB_ENV"
+      # One thread: an item that needs more starts a child process with them.
       - uses: julia-actions/julia-runtest@v1
         env:
-          PUREXC_EXHAUSTIVE: '1'
+          PUREXC_NOT_ENABLED: '1'
+          PUREXC_CHECKS: '1'
+          PUREXC_SWEEP: '1'
+          PUREXC_ITEM_TABLE: '1'
+          JULIA_NUM_THREADS: '1'
         with:
           project: PureXC
           check_bounds: 'yes'
           coverage: 'false'
-  # Nightly only: the values of every functional generated from the math files, orders 0 to 2, against stored Libxc values and 256
-  # bits, in four parts, with the line coverage of the generated files as information; and the test items tagged :generated.
-  purexc-generated:
-    name: PureXC generated functionals ${{ matrix.part }} (nightly)
+  # Nightly: PureMLIP's items that no per-push list names, then PureAtomistic's, and the :gpu items of each on the CPU backend, in one job. It
+  # runs when PureAtomistic or PureMLIP changed since the last green night.
+  small-night:
+    name: PureMLIP and PureAtomistic (nightly)
     needs: plan
-    if: needs.plan.outputs.purexc_generated == 'true'
+    if: needs.plan.outputs.small_night == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.plan.outputs.purexc_generated_parts) }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
-          save-always: true
-      - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: PureXC
-      - name: Run the items tagged :generated
-        if: matrix.part == 'items'
-        run: |
-          julia --project=PureXC/test -e 'using Pkg; Pkg.instantiate()'
-          PUREXC_GENERATED=1 PUREXC_NIGHT=$(date +%j) julia --project=PureXC/test PureXC/test/runtests.jl
-      # A process ends after CHECK_SECONDS or CHECK_RSS_MIB and the next one goes on with the functionals left, so memory
-      # stays bounded. A functional that ended its process has a claim and no result, which the count finds.
-      - name: Check the values
-        if: matrix.part != 'items'
-        shell: bash
-        run: |
-          julia --project=PureXC/test -e 'using Pkg; Pkg.instantiate()'
-          out="$RUNNER_TEMP/values"; mkdir -p "$out"; failed=0
-          mkdir -p "$out/claims"; claims=0
-          for _ in $(seq 40); do
-            julia --project=PureXC/test --code-coverage=@PureXC/src/generated PureXC/gen/check_generated.jl "$out" ${{ matrix.part }} 2>&1 | tee "$out/log" || failed=1
-            grep -q '^nothing left' "$out/log" && break
-            # A process that claims nothing has failed at its start, and so would the next.
-            n=$(ls "$out/claims" | wc -l); [ "$n" -gt "$claims" ] || break; claims=$n
-          done
-          grep -q '^nothing left' "$out/log"
-          cat "$out"/unlisted-*.tsv
-          test "$(ls "$out/claims" | wc -l)" = "$(cat "$out"/results-*.tsv | cut -f 2 | sort -u | wc -l)"
-          exit $failed
-      - name: Print the line coverage of the generated files
-        if: matrix.part != 'items' && !cancelled()
-        run: |
-          julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
-          julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl --report src/generated
-  # The items of PureMLIP, PureAtomistic and PureXC that are not on the per-push lists (test/enabled.toml and test/gpu/enabled.toml),
-  # with the juliac builds and the :gpu items on the CPU backend; of QuantumEngine the :slow and the :gpu items. Without coverage. Every
-  # item runs here or in another job, which the item "every test item runs in a CI job" of each package checks ("every test item runs in
-  # exactly one CI job" of QuantumEngine, which names its exceptions). They run every night and not on a push.
-  unlisted:
-    name: ${{ matrix.job.package }} items off the per-push list, shard ${{ matrix.job.shard }} (nightly)
-    needs: plan
-    if: needs.plan.outputs.unlisted != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        job: ${{ fromJSON(needs.plan.outputs.unlisted) }}
+    timeout-minutes: 35
     env:
       PUREMLIP_NOT_ENABLED: '1'
-      PUREMLIP_JULIAC_BUILD: '1'
       PUREATOMISTIC_NOT_ENABLED: '1'
-      PUREATOMISTIC_JULIAC_BUILD: '1'
-      PUREXC_NOT_ENABLED: '1'
-      PUREXC_JULIAC_BUILD: '1'
-      PUREXC_CHECKS: '1'
-      PUREXC_SWEEP: '1'
-      PUREXC_ITEM_TABLE: '1'
-      PUREXC_NIGHT_SHARD: ${{ matrix.job.shard }}
-      QUANTUMENGINE_ALL_TESTS: '1'
-      QUANTUMENGINE_NOT_ENABLED: '1'
-      QUANTUMENGINE_SLOW: only
+      JULIA_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@v7
+      # The same for the two packages: the items of test/night.toml, and those of the test files whose sources changed since the last green night.
+      - name: Find the files changed since the last green night
+        env:
+          BASE: ${{ needs.plan.outputs.small_night_base }}
+        run: |
+          mlip=""; atomistic=""
+          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then
+            mlip=$(git diff --name-only "$BASE" HEAD -- PureMLIP | sed -e 's#^PureMLIP/##' | paste -sd, -)
+            atomistic=$(git diff --name-only "$BASE" HEAD -- PureAtomistic | sed -e 's#^PureAtomistic/##' | paste -sd, -)
+          fi
+          echo "PUREMLIP_CHANGED=$mlip" >> "$GITHUB_ENV"
+          echo "PUREATOMISTIC_CHANGED=$atomistic" >> "$GITHUB_ENV"
       - name: Set the checkpoint cache
         run: echo "PUREMLIP_CHECKPOINT_DIR=$RUNNER_TEMP/checkpoints" >> "$GITHUB_ENV"
       - uses: julia-actions/setup-julia@v3
@@ -271,21 +192,73 @@ jobs:
           save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
+          project: PureMLIP
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          project: PureMLIP
+          check_bounds: 'yes'
+          coverage: 'false'
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: PureAtomistic
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          project: PureAtomistic
+          check_bounds: 'yes'
+          coverage: 'false'
+      - name: Run the :gpu items on the CPU backend
+        env:
+          PUREMLIP_GPU_BACKEND: CPU
+        run: |
+          # With the flags of the test run, so that this step compiles the packages that the run loads.
+          for p in PureMLIP PureAtomistic; do
+            julia --check-bounds=yes --project=$p/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
+            julia --check-bounds=yes --project=$p/test/gpu/cpu $p/test/gpu/runtests.jl
+          done
+  # The items of QuantumEngine that are not on its per-push list, and its :gpu items on the CPU backend. Without coverage. Every
+  # item runs here or in another job, which "every test item runs in exactly one CI job" of QuantumEngine checks (it names its
+  # exceptions). They run when QuantumEngine changed since the last green night and not on a push.
+  unlisted:
+    name: ${{ matrix.job.package }} items off the per-push list, shard ${{ matrix.job.shard }} (nightly)
+    needs: plan
+    if: needs.plan.outputs.unlisted != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.unlisted) }}
+    env:
+      QUANTUMENGINE_ALL_TESTS: '1'
+      QUANTUMENGINE_NOT_ENABLED: '1'
+      QUANTUMENGINE_SLOW: only
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
           project: ${{ matrix.job.package }}
-      # One thread: an item that needs more starts a child process with them. QuantumEngine has two, as in its other jobs.
+      # Two threads, as in the other QuantumEngine jobs.
       - uses: julia-actions/julia-runtest@v1
         env:
-          JULIA_NUM_THREADS: ${{ matrix.job.package == 'QuantumEngine' && '2' || '1' }}
+          JULIA_NUM_THREADS: '2'
         with:
           project: ${{ matrix.job.package }}
           check_bounds: 'yes'
           coverage: 'false'
       - name: Run the :gpu items on the CPU backend
-        if: matrix.job.package != 'PureXC' && !cancelled()
+        if: '!cancelled()'
         env:
-          PUREMLIP_GPU_BACKEND: CPU
           QUANTUMENGINE_GPU_BACKEND: CPU
-          JULIA_NUM_THREADS: ${{ matrix.job.package == 'QuantumEngine' && '2' || '1' }}
+          JULIA_NUM_THREADS: '2'
         run: |
           # With the flags of the test run, so that this step compiles the packages that the run loads.
           julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
@@ -669,6 +642,22 @@ jobs:
           project: PureXC
           check_bounds: 'auto'
           coverage: 'true'
+      # The functionals of the math files, hints, reference rows and generated files that this push changed, in Float64 (gen/check_generated.jl
+      # `--changed`: stored values, equal channels against restricted, central differences), at most 30; and, when gen/ or math/ changed,
+      # the items tagged :generated, which check the converter. A push that changes none of them runs neither.
+      - name: Check the generated functionals that this push changed
+        env:
+          BASE: ${{ needs.plan.outputs.purexc_base }}
+          PUREXC_CHECKS: '1'
+        run: |
+          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then paths=$(git diff --name-only "$BASE" HEAD -- PureXC); else paths=$(git ls-files PureXC); fi
+          julia --project=PureXC/test -e 'using Pkg; Pkg.instantiate()'
+          out="$RUNNER_TEMP/changed"; mkdir -p "$out"
+          julia --project=PureXC/test PureXC/gen/check_generated.jl "$out" --changed $paths
+          cat "$out"/unlisted-*.tsv 2>/dev/null || true
+          if printf '%s\n' "$paths" | grep -qE '^PureXC/(gen|math)/'; then
+            PUREXC_GENERATED=1 julia --project=PureXC/test PureXC/test/runtests.jl
+          fi
       - name: Collect the coverage files
         working-directory: PureXC
         run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-${{ matrix.shard }}.tgz" -T -

@@ -1,0 +1,31 @@
+name: Spin symmetry on Apple silicon
+# The comparison of the point loop at equal channels (spin_symmetry_tests.jl) on an Apple runner, with the bounds checks of a normal run: its
+# result depends on the vector code, which differs between CPU types, and the nightly job runs on x86 only. Started by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  spin-symmetry:
+    name: Spin symmetry (macOS, Julia 1.13)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show the CPU
+        run: sysctl -n machdep.cpu.brand_string
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: PureXC
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          PUREXC_ALL_TESTS: '1'
+          PUREXC_TEST_FILES: spin_symmetry_tests.jl
+        with:
+          project: PureXC
+          check_bounds: 'auto'
+          coverage: 'false'
