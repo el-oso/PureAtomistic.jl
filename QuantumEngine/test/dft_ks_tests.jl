@@ -300,7 +300,8 @@ end
     b, h = builder(m), builder(HartreeFock(PackedJK()))
     KS, HF, X = typeof(b), typeof(h), typeof(b.xc)
     @test typeof(b.hf) === HF
-    whole = Any[(fock!, (T, B, T, T, NTuple{N, V})) for B in (KS, HF) for (N, T) in ((1, T1), (2, T2))]
+    # The two-density `fock!` of the Kohn-Sham builder is the representative of its class in the StrictMode scan (`strict/check.jl`), which proves it.
+    whole = Any[(fock!, (T, B, T, T, NTuple{N, V})) for (B, N, T) in ((KS, 1, T1), (HF, 1, T1), (HF, 2, T2))]
     built = (Core.kwcall, (NamedTuple{(:nworkers, :memory_limit_bytes), Tuple{Int, Int}}, typeof(fock_builder), typeof(m), RestrictedReference, typeof(bs), typeof(mol), M, M))
     @test all(f -> f.status === :pass, test_signatures([whole; built]; guarantees = (:typestable, :noboxing)))
     close(b)
