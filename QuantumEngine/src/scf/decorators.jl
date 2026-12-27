@@ -293,10 +293,11 @@ const PURE_TRANSFORMS = let d = _pure_transform(2, ones(1, 1)), f = _pure_transf
 end
 
 # The inverse transposes of `PURE_TRANSFORMS`: `Tᵀ G T = I` for the overlap matrix `G` of the components, so `T⁻ᵀ = G T`.
-const PURE_DUALS = map((2, 3, 4, 5), PURE_TRANSFORMS) do l, T
+function _pure_dual(l::Int, T::Matrix{Float64})
     c = [cartesian_component(l, i) for i in 1:ncart(l)]
     return [_component_overlap(a, b) for a in c, b in c] * T
 end
+const PURE_DUALS = map(_pure_dual, (2, 3, 4, 5), PURE_TRANSFORMS)
 
 # Whether the components of the shell mix functions of several angular momenta. An s or p shell holds pure functions already.
 _mixes(sh) = sh.l >= 2

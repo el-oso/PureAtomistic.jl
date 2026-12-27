@@ -1052,10 +1052,14 @@ end
     using QuantumEngine
     using QuantumEngine.Basis: Shell, BasisSet, ncart, cartesian_component, primitive_norm
     using QuantumEngine.Integrals: overlap
-    using QuantumEngine.SCF: PURE_TRANSFORMS, PURE_DUALS
+    using QuantumEngine.SCF: SCF, PURE_TRANSFORMS, PURE_DUALS
     using LinearAlgebra: I
-    for l in 2:5
-        T = PURE_TRANSFORMS[l - 1]
+    # The constants are built while the package loads, where line counting does not see them; the same constructions run again here.
+    d = SCF._pure_transform(2, ones(1, 1))
+    f = SCF._pure_transform(3, Matrix(1.0I, 3, 3))
+    rebuilt = (d, f, SCF._pure_transform(4, d), SCF._pure_transform(5, f))
+    for (transforms, duals) in ((PURE_TRANSFORMS, PURE_DUALS), (rebuilt, map(SCF._pure_dual, 2:5, rebuilt))), l in 2:5
+        T = transforms[l - 1]
         n = ncart(l)
         bs = BasisSet{Float64}([Shell{Float64}([0.1, -0.4, 0.2], 1, l, [0.9], [1.0], 0)], n, "one shell")
         @test size(T) == (n, n)
@@ -1071,12 +1075,19 @@ end
         harmonic = [maximum(abs, laplacian[:, q]) for q in 1:n]
         println("hubbard: transform, l = $(l), overlap − 1 = $(dev), largest Laplacian of a pure column $(maximum(harmonic[1:(2l + 1)])), smallest of the others $(minimum(harmonic[(2l + 2):n]))")
         @test dev <= 16 * eps()
-        @test maximum(abs, PURE_DUALS[l - 1]' * T - I) <= 16 * eps()
+        @test maximum(abs, duals[l - 1]' * T - I) <= 16 * eps()
         @test count(<(1.0e-12), harmonic) == 2l + 1
         @test all(<(1.0e-12), harmonic[1:(2l + 1)])
     end
     d = PURE_TRANSFORMS[1][:, 6]
     @test all(isapprox.(d[1:3], 1 / sqrt(5); rtol = 4 * eps())) && all(iszero, d[4:6])
+end
+
+@testitem "hubbard: the spherical transform holds the StrictMode policy" tags = [:checks] begin
+    using QuantumEngine.SCF: SCF
+    using StrictModeTest: test_signatures
+    sigs = Any[(SCF._pure_transform, (Int, Matrix{Float64})), (SCF._pure_dual, (Int, Matrix{Float64}))]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
 # The energy does not depend on the orientation of the molecule. The bound is the stopping error of two runs, each converged to
