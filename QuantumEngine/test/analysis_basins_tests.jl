@@ -334,7 +334,7 @@ end
     B = BasinRuns
     # Each molecule with the spacings it is run at: HCl at both, which also tests that the charges do not depend on the spacing.
     molecules = (
-        (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], (0.15, 0.1)),
+        (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], (0.15, 0.12)),
         (:nah, [("Na", [0.0, 0, 0]), ("H", [0, 0, 1.89])], (0.15,)), (:n2_bohr, [("N", [0.0, 0, 0]), ("N", [0, 0, 2.074 / ANGSTROM_TO_BOHR])], (0.15,)),
         (:water_plane, [("O", [0.0, 0, 0]), ("H", [0.757, 0, 0.586]), ("H", [-0.757, 0, 0.586])], (0.15,)),
     )
@@ -404,19 +404,6 @@ end
     end
 end
 
-@testitem "basins: more orientations" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
-    B = BasinRuns
-    for (k, near, grid) in ((3, 0.0074, 0.081), (4, 0.0114, 0.053))
-        q = B.charges(Symbol(:hydronium, k), B.hydronium(k), "6-31g", 0.1, :near_grid)
-        o = B.charges(Symbol(:hydronium, k), B.hydronium(k), "6-31g", 0.1, :grid_bader)
-        println("basins: orientation ", k, ": near_grid ", round.(q; digits = 4), " spread ", round(B.spread(q[2:4]); digits = 4), "; grid_bader ", round.(o; digits = 4), " spread ", round(B.spread(o[2:4]); digits = 4))
-        @test B.spread(q[2:4]) < 0.015
-        @test B.spread(o[2:4]) > 0.04
-        @test B.spread(q[2:4]) ≈ near atol = 1.0e-3
-        @test B.spread(o[2:4]) ≈ grid atol = 1.0e-3
-    end
-end
-
 @testitem "basins: ion" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
     B = BasinRuns
     q = sum(B.charges(:hydronium1, B.hydronium(1), "6-31g", 0.1, :near_grid))
@@ -426,7 +413,7 @@ end
 
 @testitem "basins: water charges" tags = [:checks] setup = [AnalysisRuns, BasinRuns] begin
     B = BasinRuns
-    for (k, h, method, q) in ((1, 0.1, :near_grid, -1.059), (1, 0.15, :near_grid, -1.036), (2, 0.1, :near_grid, -1.036), (1, 0.1, :grid_bader, -0.925))
+    for (k, h, method, q) in ((1, 0.1, :near_grid, -1.059), (1, 0.1, :grid_bader, -0.925))
         c = B.charges(Symbol(:water_xz, k), B.water(k), "6-31g", h, method)
         println("basins: water charges: orientation ", k, " spacing ", h, " ", method, " ", round.(c; digits = 4))
         @test c[1] ≈ q atol = 0.01

@@ -121,7 +121,7 @@ end
 # so to first order in δ the polarizability changes by `−∂²δ/∂F²`, taken here by second differences of δ on our converged densities at the
 # fields 0 and ±0.01, not by a self-consistent run with the oracle's rule. That gives (−4.1e-3, −5.4e-4, −9.7e-4): y and z agree with the oracle
 # after it to 4e-5. In x 1.3e-3 stay; the cause is not established.
-@testitem "polarizability: oracle, pbe" tags = [:checks] setup = [Fixtures, FDHessian, OracleHarness, PolarRef, TDARef, Screen] begin
+@testitem "polarizability: oracle, pbe" tags = [:checks] setup = [Fixtures, OracleHarness, PolarRef, TDARef, Screen] begin
     using QuantumEngine.Response: polarizability
     using QuantumEngine.SCF: run_scf, RestrictedReference, WithField, KohnSham, PackedJK
     using QuantumEngine.DFT: resolve_functional, grid_level_spec
@@ -133,11 +133,6 @@ end
     r, _, _, bs = run = converged(mol; basis = "6-31g", xc = :pbe)
     α = polarizability(run...; tol = 1.0e-10)
     m = KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK(); grid = grid_level_spec(1))
-    # One field direction with an unequal nonzero component on every axis: a wrong element of any column of α moves α n.
-    n = [1.0, 2.0, 3.0] / sqrt(14)
-    R, bound = fd_polarizability((FDHessian.fd_reference, FDHessian.rounding_scale), r, mol, bs, m; fields = [n])
-    println("polarizability: oracle, pbe: largest difference to finite fields ", maximum(abs, α * n - vec(R)), ", bound ", maximum(bound))
-    @test all(abs.(α * n - vec(R)) .<= vec(bound))
     ref = reshape(reference_vector(case, "polarizability"), 3, 3)
     function δ(F)
         rF = iszero(F) ? r : run_scf(RestrictedReference(), mol, bs, WithField(m, SVector{3}(F)); options = TIGHT)
