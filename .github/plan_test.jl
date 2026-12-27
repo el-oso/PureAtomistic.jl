@@ -193,3 +193,16 @@ green(commit = "A") = Dict(n => commit for n in NIGHTLY)
         @test isdisjoint(night(green(), Dict("A" => [".github/workflows/CI.yml"])), MANUAL_JOBS)
     end
 end
+
+@testset "CI.yml reads the outputs that plan.jl writes" begin
+    ci = read(joinpath(@__DIR__, "workflows", "CI.yml"), String)
+    declared = Set(m[1] for m in eachmatch(r"^      (\w+): \$\{\{ steps\.plan\.outputs\.\1 \}\}$"m, ci))
+    written = Set(first(split(o, "=")) for o in outputs(Set{String}(), Dict("x" => "y")))
+    used = Set(m[1] for m in eachmatch(r"needs\.plan\.outputs\.(\w+)", ci))
+    @test used ⊆ declared
+    @test declared ⊆ written
+    @test used ⊆ written
+    # A job reads the base of its plan only when the plan declares it.
+    @test all(in(declared), ("purexc_base", "purexc_night_base", "small_night_base"))
+    @test "purexc_base=821f370da" in outputs(Set{String}(), Dict(shard_job("PureXC", 1) => "821f370da"))
+end

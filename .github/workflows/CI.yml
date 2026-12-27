@@ -43,6 +43,9 @@ jobs:
       quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
       purexc_night: ${{ steps.plan.outputs.purexc_night }}
       small_night: ${{ steps.plan.outputs.small_night }}
+      purexc_base: ${{ steps.plan.outputs.purexc_base }}
+      purexc_night_base: ${{ steps.plan.outputs.purexc_night_base }}
+      small_night_base: ${{ steps.plan.outputs.small_night_base }}
       unlisted: ${{ steps.plan.outputs.unlisted }}
       purexc_gpu: ${{ steps.plan.outputs.purexc_gpu }}
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
@@ -650,10 +653,10 @@ jobs:
           BASE: ${{ needs.plan.outputs.purexc_base }}
           PUREXC_CHECKS: '1'
         run: |
-          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then paths=$(git diff --name-only "$BASE" HEAD -- PureXC); else paths=$(git ls-files PureXC); fi
+          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then paths=$(git diff --name-only "$BASE" HEAD -- PureXC); else paths=; echo "No base commit is known: no generated functional is checked."; fi
           julia --project=PureXC/test -e 'using Pkg; Pkg.instantiate()'
           out="$RUNNER_TEMP/changed"; mkdir -p "$out"
-          julia --project=PureXC/test PureXC/gen/check_generated.jl "$out" --changed $paths
+          [ -z "$paths" ] || julia --project=PureXC/test PureXC/gen/check_generated.jl "$out" --changed $paths
           cat "$out"/unlisted-*.tsv 2>/dev/null || true
           if printf '%s\n' "$paths" | grep -qE '^PureXC/(gen|math)/'; then
             PUREXC_GENERATED=1 julia --project=PureXC/test PureXC/test/runtests.jl

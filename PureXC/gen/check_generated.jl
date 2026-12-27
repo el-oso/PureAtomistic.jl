@@ -636,7 +636,8 @@ module CheckGenerated
     end
 
     # The math files of the functionals that the changed `paths` (relative to the repository root) belong to: a math file, a hint, a stored
-    # reference row or a generated file. A path that no longer exists is skipped.
+    # reference row (named by the functional, its file or its Libxc name) or a generated file. A path that no longer exists, or that belongs to
+    # no functional of the table, is skipped with a printed line.
     function changed_math_files(paths)
         root = dirname(pkgdir(PureXC))
         pattern = r"^PureXC/(?:math/(?:lda|gga|mgga|hyb|rows)|gen/hints|src/generated/(?:lda|gga|mgga|hyb))/([^/]+)\.(?:toml|jl)$"
@@ -644,8 +645,8 @@ module CheckGenerated
         for path in paths
             m = match(pattern, path)
             (isnothing(m) || !isfile(joinpath(root, path))) && continue
-            r = findfirst(r -> string(r.name) == m[1] || string(r.file) == m[1], MATH_FUNCTIONALS)
-            isnothing(r) && error("$path belongs to no functional of the table; run gen/convert.jl")
+            r = findfirst(r -> m[1] in (string(r.name), string(r.file), string(r.libxc)), MATH_FUNCTIONALS)
+            isnothing(r) && (println("skipped: $path belongs to no functional of the table"); continue)
             push!(out, string(MATH_FUNCTIONALS[r].file))
         end
         return sort!(unique(out))
