@@ -241,3 +241,23 @@ end
     end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
+
+@testitem "pruning: partitions are hashed by name and orders" begin
+    using QuantumEngine.DFT: ShellPartition
+    part = ShellPartition(:part, ((110, 3), (302, 2)))
+    same = ShellPartition(:part, ((110, 3), (302, 2)))
+    @test hash(part) == hash(same) && hash(part, UInt(7)) == hash(same, UInt(7))
+    @test hash(part) != hash(ShellPartition(:other, ((110, 3), (302, 2)))) && hash(part) != hash(ShellPartition(:part, ((110, 2), (302, 3))))
+    @test length(Set([part, same])) == 1
+end
+
+# The tables by atomic number are built while the package loads, where line counting does not see them; the same construction runs again here.
+@testitem "pruning: the tables of the SG-like rows" begin
+    using QuantumEngine.DFT: DFT
+    for (rows, table) in ((DFT.SG2_LIKE_ROWS, DFT.SG2_LIKE_TABLE), (DFT.SG3_LIKE_ROWS, DFT.SG3_LIKE_TABLE))
+        built = DFT._sg_table(rows)
+        @test sort(collect(keys(built))) == sort(reduce(vcat, first.(rows)))
+        @test built == table
+        @test all(((zs, as, runs),) -> all(z -> built[z] == (as[findfirst(==(z), zs)], runs), zs), rows)
+    end
+end
