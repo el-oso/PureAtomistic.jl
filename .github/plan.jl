@@ -10,8 +10,13 @@
 # outside the package folders selects nothing: people and agents read it, no test does. Any other
 # changed file outside the package folders (a root file, `.github/`, `docs/`), a job with no commit in
 # the file (or a commit that is not known), or a failing `git diff` selects the job. With
-# PLAN_EVENT=schedule or workflow_dispatch only the exhaustive and the nightly jobs run, all of them or those whose name contains
-# PLAN_ONLY; no push or pull request selects them.
+# PLAN_EVENT=workflow_dispatch only the exhaustive and the nightly jobs run, all of them or those whose name contains
+# PLAN_ONLY; no push or pull request selects them. With PLAN_EVENT=schedule the nightly jobs are chosen by `select_nightly`:
+# a job is due when its package or a dependency changed since its last green run (the commit in the bases file) or when its last
+# run was red; of the due jobs of PureXC at most one item shard and about 40 minutes of the other parts run, red parts first, then
+# the oldest green run first; a group with nothing due runs its part with the oldest green run when that run is 7 days old. A
+# line of the bases file may have a third field `1`: the newest run of that job in which it ran was not green (the commit may be
+# empty: no green run known).
 # `--names` prints every job name, for the workflow to look up. Writes to $GITHUB_OUTPUT (stdout when
 # unset):
 #   coverage              JSON array of the packages whose single coverage job runs
@@ -20,7 +25,8 @@
 #   purexc_merge          `true` when the job that merges the PureXC coverage files runs
 #   quantumengine_merge   the same for QuantumEngine
 #   purexc_exhaustive     `true` when the PureXC exhaustive job runs
-#   purexc_generated      `true` when the jobs of the generated PureXC functionals run (a scheduled run only)
+#   purexc_generated      `true` when a job of the generated PureXC functionals runs (a scheduled run only)
+#   purexc_generated_parts  JSON array of the parts of the check of the generated functionals that run (`1/4` ... `items`)
 #   unlisted              JSON array, a package and a shard per element, of the jobs that run the items off the per-push lists of PureMLIP,
 #                         PureAtomistic and PureXC (a scheduled run only)
 #   taylor_exhaustive     `true` when the PureTaylor exhaustive job runs
@@ -53,7 +59,8 @@ const QE_FULL_JOB = "QuantumEngine full-suite coverage (nightly)"
 const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
 const QE_UNCOUNTED_JOB = "QuantumEngine items without line counting (nightly)"
 # The parts of the check of the generated functionals, and the test items tagged :generated.
-const PUREXC_GENERATED_JOBS = ["PureXC generated functionals $k (nightly)" for k in ("1/4", "2/4", "3/4", "4/4", "items")]
+const GENERATED_PARTS = ["1/4", "2/4", "3/4", "4/4", "items"]
+const PUREXC_GENERATED_JOBS = ["PureXC generated functionals $k (nightly)" for k in GENERATED_PARTS]
 const TAYLOR_JOB = "PureTaylor exhaustive items (Julia 1.13)"
 # The jobs of the items that no per-push list names, `(package, shard)`; the shards of PureXC are those of PureXC/test/shards.jl, and the
 # job of QuantumEngine runs its items tagged :slow and its :gpu items, the other ones being in its full-suite and scan jobs.
@@ -149,6 +156,90 @@ function select_scheduled(only = "")
     return run
 end
 
+# A part of the nightly work: the jobs that run together on the same night or not at all, the package whose change makes it due,
+# and its minutes (the run of 27 Dec 2026), which weigh it against the budget of its group.
+struct Unit
+    jobs::Vector{String}
+    package::String
+    minutes::Int
+    shard::Bool
+end
+# The units of a package's nightly work, and what one night takes of them: at most `max_shards` units that are item shards, and of the
+# others the first due unit, and further ones while the sum of their minutes stays within `max_minutes`.
+struct Group
+    units::Vector{Unit}
+    max_shards::Int
+    max_minutes::Int
+end
+
+const PUREXC_SHARD_MINUTES = [48, 42, 52, 51, 45]
+const GENERATED_MINUTES = [18, 21, 15, 18, 24]
+const PUREXC_EXHAUSTIVE_JOB = "PureXC exhaustive items (Julia 1.13)"
+const UNBOUNDED = typemax(Int)
+const STALE_DAYS = 7
+
+single(job, package, minutes) = Group([Unit([job], package, minutes, false)], UNBOUNDED, UNBOUNDED)
+const NIGHTLY_GROUPS = [
+    Group(
+        [
+            [Unit([unlisted_job(("PureXC", k))], "PureXC", m, true) for (k, m) in zip(1:5, PUREXC_SHARD_MINUTES)]...,
+            Unit([PUREXC_EXHAUSTIVE_JOB], "PureXC", 12, false),
+            [Unit([j], "PureXC", m, false) for (j, m) in zip(PUREXC_GENERATED_JOBS, GENERATED_MINUTES)]...,
+        ], 1, 40,
+    ),
+    single(unlisted_job(("PureMLIP", 1)), "PureMLIP", 31),
+    single(unlisted_job(("PureAtomistic", 1)), "PureAtomistic", 49),
+    single(TAYLOR_JOB, "PureTaylor", 10),
+    Group(
+        [
+            Unit([unlisted_job(("QuantumEngine", 1))], "QuantumEngine", 24, false),
+            # The coverage job merges the files of both shards of the same night.
+            Unit([QE_FULL_PICK_JOB, full_shard_job.(QE_FULL_SHARDS)..., QE_FULL_JOB], "QuantumEngine", 149, false),
+            Unit([QE_SCAN_JOB], "QuantumEngine", 42, false),
+            Unit([QE_UNCOUNTED_JOB], "QuantumEngine", 21, false),
+        ], UNBOUNDED, 90,
+    ),
+]
+
+# The jobs of a scheduled run. A unit is due when a job of it has no green run on record, when its package changed since the
+# newest green run of one of its jobs (`bases`: job => commit; `files_of(base)` gives the files changed from `base` to the head,
+# `nothing` when not known) or when `red` names one of its jobs. A group takes its due units, red first, then the oldest green run
+# first (`time_of(commit)`, seconds, -Inf when unknown), as far as its limits allow. A group with no due unit takes the unit with
+# the oldest green run when that run is `STALE_DAYS` days older than `now`.
+function select_nightly(bases, files_of, deps, red, time_of, now; groups = NIGHTLY_GROUPS)
+    cache = Dict{String, Any}()
+    selected(base) = get!(() -> plan(isempty(base) ? nothing : files_of(base), deps), cache, base)
+    run = Set{String}()
+    for g in groups
+        rows = map(enumerate(g.units)) do (i, u)
+            age = minimum(j -> haskey(bases, j) ? time_of(bases[j]) : -Inf, u.jobs)
+            due = any(j -> u.package in selected(get(bases, j, "")), u.jobs)
+            (; u, i, age, red = any(in(red), u.jobs), due)
+        end
+        due = sort!(filter(r -> r.due || r.red, rows); by = r -> (!r.red, r.age, r.i))
+        chosen = empty(rows)
+        shards = minutes = 0
+        for r in due
+            if r.u.shard
+                shards < g.max_shards || continue
+                shards += 1
+            else
+                minutes == 0 || minutes + r.u.minutes <= g.max_minutes || continue
+                minutes += r.u.minutes
+            end
+            push!(chosen, r)
+        end
+        if isempty(due)
+            oldest = rows[argmin([r.age for r in rows])]
+            now - oldest.age >= STALE_DAYS * 86400 && push!(chosen, oldest)
+        end
+        for r in chosen
+            union!(run, r.u.jobs)
+        end
+    end
+    return run
+end
+
 json(v) = "[" * join(("\"$x\"" for x in v), ",") * "]"
 
 function outputs(run)
@@ -160,7 +251,8 @@ function outputs(run)
         "purexc_merge=" * string(merge_job("PureXC") in run),
         "quantumengine_merge=" * string(merge_job("QuantumEngine") in run),
         "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
-        "purexc_generated=" * string(PUREXC_GENERATED_JOBS ⊆ run),
+        "purexc_generated=" * string(!isdisjoint(PUREXC_GENERATED_JOBS, run)),
+        "purexc_generated_parts=" * json([p for (p, j) in zip(GENERATED_PARTS, PUREXC_GENERATED_JOBS) if j in run]),
         "unlisted=[" * join(("{\"package\":\"$p\",\"shard\":\"$k\"}" for (p, k) in UNLISTED if unlisted_job((p, k)) in run), ",") * "]",
         "taylor_exhaustive=" * string(TAYLOR_JOB in run),
         "purexc_gpu=" * string(PUREXC_GPU_JOB in run),
@@ -176,10 +268,26 @@ function read_bases(path)
     bases = Dict{String, String}()
     for line in eachline(path)
         isempty(line) && continue
-        name, sha = split(line, '\t')
-        bases[name] = sha
+        f = split(line, '\t')
+        isempty(f[2]) || (bases[f[1]] = f[2])
     end
     return bases
+end
+
+# The jobs whose newest run that ran at all was not green: a third field `1`.
+function read_red(path)
+    red = Set{String}()
+    for line in eachline(path)
+        f = split(line, '\t')
+        length(f) >= 3 && f[3] == "1" && push!(red, f[1])
+    end
+    return red
+end
+
+commit_time(sha) = try
+    parse(Float64, readchomp(setenv(`git log -1 --format=%ct $sha`; dir = ROOT)))
+catch
+    -Inf
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
@@ -190,7 +298,9 @@ if abspath(PROGRAM_FILE) == @__FILE__
     length(ARGS) == 2 || error("usage: plan.jl <head commit> <bases file> | plan.jl --names")
     head, path = ARGS
     deps = Dict(p => dependencies(p) for p in PACKAGES)
-    run = if get(ENV, "PLAN_EVENT", "") in ("schedule", "workflow_dispatch")
+    run = if get(ENV, "PLAN_EVENT", "") == "schedule"
+        select_nightly(read_bases(path), base -> changed_files(base, head), deps, read_red(path), commit_time, time())
+    elseif get(ENV, "PLAN_EVENT", "") == "workflow_dispatch"
         select_scheduled(get(ENV, "PLAN_ONLY", ""))
     else
         select_jobs(read_bases(path), base -> changed_files(base, head), deps)

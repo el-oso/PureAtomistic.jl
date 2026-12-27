@@ -43,6 +43,7 @@ jobs:
       quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
       purexc_generated: ${{ steps.plan.outputs.purexc_generated }}
+      purexc_generated_parts: ${{ steps.plan.outputs.purexc_generated_parts }}
       unlisted: ${{ steps.plan.outputs.unlisted }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       purexc_gpu: ${{ steps.plan.outputs.purexc_gpu }}
@@ -64,9 +65,11 @@ jobs:
       # One line per job, `<name><TAB><commit>`. On a pull request the commit is the base of the pull
       # request for every job. On a push it is the newest run on main in which that job concluded
       # success (a skipped job does not count; a run still in progress counts for its finished jobs);
-      # a job with none gets no line, and plan.jl selects it.
+      # a job with none gets no line, and plan.jl selects it. A scheduled run reads the runs of the nights (events schedule and
+      # workflow_dispatch) in place of the pushes; a third field `1` marks a job whose newest run that ran at all (success, failure
+      # or cancelled) was not green, and its commit is empty when it never was. A run started by hand takes no bases.
       - name: Find the commit of each job
-        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
@@ -76,17 +79,33 @@ jobs:
         run: |
           julia .github/plan.jl --names > "$RUNNER_TEMP/names.txt"
           : > "$RUNNER_TEMP/bases.tsv"
+          : > "$RUNNER_TEMP/red.txt"
+          : > "$RUNNER_TEMP/decided.txt"
           if [ "$EVENT" = pull_request ]; then
             while IFS= read -r n; do printf '%s\t%s\n' "$n" "$PR_BASE" >> "$RUNNER_TEMP/bases.tsv"; done < "$RUNNER_TEMP/names.txt"
           else
-            runs=$(gh api "repos/$REPO/actions/workflows/CI.yml/runs?branch=main&event=push&per_page=100" --jq ".workflow_runs[] | select(.id != $RUN_ID) | [.id, .head_sha] | @tsv")
+            if [ "$EVENT" = schedule ]; then events="schedule workflow_dispatch"; else events=push; fi
+            runs=$(for ev in $events; do gh api "repos/$REPO/actions/workflows/CI.yml/runs?branch=main&event=$ev&per_page=40" --jq ".workflow_runs[] | select(.id != $RUN_ID) | [.created_at, .id, .head_sha] | @tsv"; done | sort -r | cut -f2,3)
             while read -r id sha; do
               [ "$(wc -l < "$RUNNER_TEMP/bases.tsv")" -ge "$(wc -l < "$RUNNER_TEMP/names.txt")" ] && break
-              gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' | while IFS= read -r n; do
+              gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | [.name, .conclusion] | @tsv' | while IFS=$'\t' read -r n c; do
                 grep -qxF -- "$n" "$RUNNER_TEMP/names.txt" || continue
+                case "$c" in success | failure | cancelled) ;; *) continue ;; esac
+                if ! grep -qxF -- "$n" "$RUNNER_TEMP/decided.txt"; then
+                  printf '%s\n' "$n" >> "$RUNNER_TEMP/decided.txt"
+                  [ "$c" = success ] || printf '%s\n' "$n" >> "$RUNNER_TEMP/red.txt"
+                fi
+                [ "$c" = success ] || continue
                 cut -f1 "$RUNNER_TEMP/bases.tsv" | grep -qxF -- "$n" || printf '%s\t%s\n' "$n" "$sha" >> "$RUNNER_TEMP/bases.tsv"
               done
             done <<< "$runs"
+            while IFS= read -r n; do
+              if cut -f1 "$RUNNER_TEMP/bases.tsv" | grep -qxF -- "$n"; then
+                awk -F'\t' -v n="$n" 'BEGIN { OFS = FS } $1 == n { $3 = "1" } { print }' "$RUNNER_TEMP/bases.tsv" > "$RUNNER_TEMP/bases.new" && mv "$RUNNER_TEMP/bases.new" "$RUNNER_TEMP/bases.tsv"
+              else
+                printf '%s\t\t1\n' "$n" >> "$RUNNER_TEMP/bases.tsv"
+              fi
+            done < "$RUNNER_TEMP/red.txt"
           fi
           cat "$RUNNER_TEMP/bases.tsv"
       - id: plan
@@ -165,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['1/4', '2/4', '3/4', '4/4', 'items']
+        part: ${{ fromJSON(needs.plan.outputs.purexc_generated_parts) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
