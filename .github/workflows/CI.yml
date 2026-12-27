@@ -324,11 +324,80 @@ jobs:
           project: QuantumEngine
           check_bounds: 'auto'
           coverage: 'false'
+  # Compile jobs of the nightly QuantumEngine jobs, as the per-push job above is for its shards: each builds QuantumEngine and its test
+  # environment once with the flags of the jobs that restore its cache (`check_bounds: yes`; with line counting for the full-suite shards,
+  # without for the items without line counting), so that those jobs compile nothing. The one item they run only loads the package.
+  quantumengine-compile-full:
+    name: Compile (QuantumEngine, full-suite shards)
+    needs: [plan, quantumengine-full-pick]
+    if: needs.plan.outputs.quantumengine_full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.quantumengine-full-pick.outputs.sha }}
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-full
+          include-matrix: 'false'
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_CHECKS: '1'
+          QUANTUMENGINE_TEST_ITEMS: 'units: constants'
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'yes'
+          coverage: 'true'
+  quantumengine-compile-plain:
+    name: Compile (QuantumEngine, without line counting)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_uncounted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: ./.github/actions/portable-julia
+      - uses: julia-actions/cache@v3
+        with:
+          key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-plain
+          include-matrix: 'false'
+          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
+          save-always: true
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_CHECKS: '1'
+          QUANTUMENGINE_TEST_ITEMS: 'units: constants'
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'yes'
+          coverage: 'false'
   # The items tagged :uncounted (the code-shape items), without coverage: their child processes build the package with
   # other flags than the coverage jobs. Every night, not on a push.
   quantumengine-uncounted:
     name: QuantumEngine items without line counting (nightly)
-    needs: plan
+    needs: [plan, quantumengine-compile-plain]
     if: needs.plan.outputs.quantumengine_uncounted == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -341,6 +410,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-plain
+          include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: julia-actions/julia-buildpkg@v1
@@ -397,7 +468,7 @@ jobs:
           exit 1
   quantumengine-full-shard:
     name: QuantumEngine full-suite shard ${{ matrix.shard }} (nightly)
-    needs: [plan, quantumengine-full-pick]
+    needs: [plan, quantumengine-full-pick, quantumengine-compile-full]
     if: needs.plan.outputs.quantumengine_full == 'true'
     runs-on: ubuntu-latest
     # Each shard holds about half of the items: 115 to 130 minutes with the install.
@@ -417,6 +488,8 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-full
+          include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: julia-actions/julia-buildpkg@v1
