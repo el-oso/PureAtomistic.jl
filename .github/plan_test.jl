@@ -149,7 +149,8 @@ const NOW = 1.8e9
 const DAY = 86400.0
 const NIGHTLY = [n for n in ALL if occursin(r"exhaustive|nightly", n)]
 const XC_SHARDS = unlisted_job.([("PureXC", k) for k in 1:5])
-const XC_PARTS = [PUREXC_EXHAUSTIVE_JOB; PUREXC_GENERATED_JOBS]
+const XC_PARTS = [PUREXC_GENERATED_JOBS[5]]
+const SCHEDULED = setdiff(NIGHTLY, MANUAL_JOBS)
 const QE_FULL_JOBS = [QE_FULL_PICK_JOB; full_shard_job.(QE_FULL_SHARDS)...; QE_FULL_JOB]
 # The jobs of a scheduled run for the commits of the last green runs (`bases`), the files changed since each commit, the jobs whose
 # newest run was red and the time of each commit in days before `NOW` (default one day).
@@ -162,7 +163,8 @@ xc_minutes(run) = sum(u.minutes for u in NIGHTLY_GROUPS[1].units if !u.shard && 
 @testset "nightly selection" begin
     @testset "every nightly job belongs to exactly one unit" begin
         jobs_of_units = reduce(vcat, [u.jobs for g in NIGHTLY_GROUPS for u in g.units])
-        @test sort(jobs_of_units) == sort(NIGHTLY)
+        @test sort(jobs_of_units) == sort(SCHEDULED)
+        @test sort(MANUAL_JOBS) == sort(intersect(NIGHTLY, MANUAL_JOBS)) && isdisjoint(MANUAL_JOBS, jobs_of_units)
         @test all(u -> u.package in PACKAGES, [u for g in NIGHTLY_GROUPS for u in g.units])
     end
 
@@ -175,10 +177,11 @@ xc_minutes(run) = sum(u.minutes for u in NIGHTLY_GROUPS[1].units if !u.shard && 
         run = night(green(); changes = Dict("A" => [".github/workflows/CI.yml"]))
         @test count(in(run), XC_SHARDS) == 1
         @test 0 < xc_minutes(run) <= 40
-        for j in NIGHTLY
+        for j in SCHEDULED
             j in XC_SHARDS || j in XC_PARTS || j in QE_FULL_JOBS || @test j in run
         end
-        @test "purexc_generated_parts=[\"1/4\"]" in outputs(run)
+        @test "purexc_generated_parts=[\"items\"]" in outputs(run)
+        @test isdisjoint(run, MANUAL_JOBS)
         # The full suite of QuantumEngine (149 minutes) is above its budget of 90 and waits for the night after the smaller parts.
         @test isdisjoint(run, QE_FULL_JOBS)
     end
@@ -194,15 +197,12 @@ xc_minutes(run) = sum(u.minutes for u in NIGHTLY_GROUPS[1].units if !u.shard && 
             bases[j] = "S$k"
             days["S$k"] = k == 4 ? 9.0 : float(k)
         end
-        age = Dict("exhaustive" => 1.0, "1/4" => 2.0, "2/4" => 3.0, "3/4" => 6.0, "4/4" => 4.0, "items" => 5.0)
-        for (j, p) in zip(XC_PARTS, ["exhaustive"; GENERATED_PARTS])
-            bases[j] = "P$p"
-            days["P$p"] = age[p]
-        end
+        bases[XC_PARTS[1]] = "Pitems"
+        days["Pitems"] = 5.0
         changes = Dict(c => ["PureXC/src/PureXC.jl"] for c in keys(days))
         run = night(bases; changes, days)
-        @test Set(filter(j -> j in XC_SHARDS || j in XC_PARTS, run)) == Set([XC_SHARDS[4], PUREXC_GENERATED_JOBS[3], PUREXC_GENERATED_JOBS[5]])
-        @test "purexc_generated_parts=[\"3/4\",\"items\"]" in outputs(run)
+        @test Set(filter(j -> j in XC_SHARDS || j in XC_PARTS, run)) == Set([XC_SHARDS[4], PUREXC_GENERATED_JOBS[5]])
+        @test "purexc_generated_parts=[\"items\"]" in outputs(run)
     end
 
     @testset "a red part comes first, and a dependency change makes a package due" begin
