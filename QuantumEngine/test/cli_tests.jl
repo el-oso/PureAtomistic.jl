@@ -315,6 +315,35 @@ end
     end
 end
 
+# The run modes that "cli: runs" leaves to their own functions, each on the smallest input that runs it: a band, a saddle point search, the excited
+# states and the spectra, a counterpoise run and an ONIOM point and optimization. Each ends with the code 0 and a log of its mode.
+@testitem "cli: runs of the other modes" tags = [:checks] setup = [CommandLine] begin
+    using .CommandLine: command
+    h2 = "basis sto-3g\nmethod rhf\ngeometry bohr\nH 0 0 -0.75\nH 0 0 0.75\nend\n"
+    h2_6 = replace(h2, "sto-3g" => "6-31g")
+    pair = "basis sto-3g\nmethod rhf\ngeometry bohr\nH 0.0 0.0 -0.7\nH 0.0 0.0 0.7\nH 3.58 0.0 -0.56\nH 4.42 0.0 0.56\nend\n"
+    saddle = "charge 0\nmultiplicity 2\nbasis sto-3g\nmethod uhf\ngeometry angstrom\nH 0.0 0.0 0.514879\nH 0.0 0.0 1.42877847\nH 0.0 0.0 2.34267794\nend\n"
+    oniom = "oniom\nhigh hf\nlow hf\nmodel_atoms 1 2\nend\n"
+    water = "basis sto-3g\nmethod rhf\ngeometry angstrom\nO 0.0 0.0 0.0\nH 0.96 0.0 0.0\nH -0.24 0.93 0.0\nend\n"
+    cases = (
+        ("neb", "run neb\nneb_images 3\n" * h2 * "product_geometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\n", "NudgedElasticBand"),
+        ("ts", "run ts\n" * saddle, "TransitionStateSearch"),
+        ("tddft", "run tddft\nnum_tddft_states 1\n" * h2_6, "TDDFT"),
+        ("spectroscopy", "run spectroscopy\nnum_tddft_states 1\n" * h2_6, "Spectroscopy"),
+        ("bsse", "run bsse\nfragments 0,1;2,3\n" * pair, "BSSE"),
+        ("oniom", oniom * pair, "SinglePoint"),
+        ("oniom_opt", "run opt\n" * oniom * water, "Optimization"),
+    )
+    cd(mktempdir()) do
+        for (name, text, mode) in cases
+            write("$name.inp", text)
+            c, out, err = command("$name.inp")
+            @test c == 0 && (isempty(err) || startswith(err, "warning: the band is not converged"))
+            @test occursin("Run Mode:     $mode\n", read("$name.log", String))
+        end
+    end
+end
+
 # The runner prints its progress lines (QE_PROGRESS=1) from a task of its own; a command that redirects the streams of the process, as `command`
 # does, must not capture them as its standard error.
 @testitem "cli: a redirect of the streams does not capture the progress lines" tags = [:checks] begin
