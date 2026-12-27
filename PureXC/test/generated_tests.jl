@@ -251,6 +251,24 @@ end
     end
 end
 
+# The TPSS-like correlations evaluate their formula without the hints at restricted points at orders 1 and 2 at most (`_math_plain_form`): each entry
+# is within 1e-6 of that of the hinted formula in 256 bits, from zero gradient to a large one and with τ from its lower bound on.
+@testitem "TPSS-like correlations: the plain form at restricted points" tags = [:generated] setup = [GeneratedSupport] begin
+    c = 4 * cbrt(3 * π^2)^2
+    for name in (:tm_c, :revtm_c, :revtpss_c, :tpss_c, :tpss_gaussian_c, :tpssloc_c)
+        f, g = math_functional(Val(name)), math_functional(Val(name), BigFloat)
+        for n in (1.0e-10, 1.0e-3, 1.0e3), s in (0.0, 1.0e-4, 1.0, 10.0), t in (0.0, 0.003, 1.0)
+            σ = c * cbrt(n)^8 * s^2
+            x = (n, σ, σ / (8 * n) + t * cbrt(n)^5)
+            PureXC._inputs_ok(f, Val(2), x...) || continue
+            for K in 1:2
+                a, b = xc_derivatives(f, Val(K), x...), xc_derivatives(g, Val(3), big.(x)...)
+                @test all(k -> abs(a[k] - b[k]) <= max(1.0e-6 * abs(b[k]), floatmin(Float64)), keys(a))
+            end
+        end
+    end
+end
+
 # Each entry of orders 0 to 2 within 1e-6 of itself against 256 bits, at points where the plain formulas of these functionals
 # subtract terms that agree to all digits. In turn: attenuation times enhancement factor at low density, the short-range
 # correlation, and factors that start with s⁴; enhancement factors and iso-orbital indicators at zero gradient; an empty

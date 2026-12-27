@@ -14,7 +14,7 @@ _math_constants(::Val{:tpssloc_c}, ::Type{BigFloat}) = (; b0l = big"0.0375", _c2
 @inline function _math_construct(::Val{:tpssloc_c}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
     (; c0) = _q
     _q1 = 1 + c0
-    return MathMGGA{:tpssloc_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    return MathMGGA{:tpssloc_c, _T, _P}((; _q..., _q1), (; lda_c_pw_mod = lda_c_pw_mod(_P), plain = _math_construct(Val(:tpssloc_c_plain), _P, _P, _q, _d)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:tpssloc_c}, _s::MathChannel)
@@ -235,3 +235,39 @@ end
 
 _math_shape(::MathMGGA{:tpssloc_c}) = _ChannelsAndTotal()
 kind(::MathMGGA{:tpssloc_c}) = :correlation
+
+# The formula without the hints, at restricted points (`_math_plain_form`).
+_math_constants(::Val{:tpssloc_c_plain}, ::Type{Float64}) = (; _r1_8 = 0.125, _r1_2 = 0.5)
+_math_constants(::Val{:tpssloc_c_plain}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _r1_2 = 0.5f0)
+_math_constants(::Val{:tpssloc_c_plain}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r1_2 = big"5e-01")
+
+@inline function _math_construct(::Val{:tpssloc_c_plain}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    (; c0) = _q
+    _q1 = 2 * (1 + c0)
+    return MathMGGA{:tpssloc_c_plain, _T, _P}((; _q..., _q1), (; pbeloc_c = _math_build(Val(:pbeloc_c), _P, _P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+end
+
+@inline function _math_channel(_f::MathMGGA{:tpssloc_c_plain}, _s::MathChannel)
+    _c = _f.components
+    return (; energy = nothing, pbeloc_c = _component_alone(_c.pbeloc_c, _s))
+end
+
+@inline function _math_total(_f::MathMGGA{:tpssloc_c_plain}, _p::_MathRestricted, _a, _b)
+    _c = _f.components
+    _R = _math_type(_p.n)
+    (; _r1_2, _r1_8) = _math_constants(Val(:tpssloc_c_plain), _R)
+    (; _q1, c0, d) = _f.params
+    n = _p.n
+    pbeloc_c_a = _a.pbeloc_c
+    sigma = _p.sigma
+    tau = _p.tau
+    _v1 = _component_per_particle(_c.pbeloc_c, _p)
+    z = _math_min(_r1_8 * fast_div(fast_div(sigma, n), tau), 1)
+    _v2 = z^2
+    e_a = _math_max(pbeloc_c_a, _r1_2 * (n * _v1))
+    e_pkzb = _v1 * (1 + c0 * _v2) - _q1 * fast_div(_v2 * e_a, n)
+    return n * (e_pkzb * (1 + d * (e_pkzb * z^3)))
+end
+
+_math_shape(::MathMGGA{:tpssloc_c_plain}) = _ChannelsAndTotal()
+@inline _math_form(f::MathMGGA{:tpssloc_c}, p::_MathRestricted) = _math_plain_form(f, p)

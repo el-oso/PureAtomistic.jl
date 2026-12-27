@@ -912,6 +912,7 @@ function construct_function(st::State, type::String, sum::Bool)::String
         components = String[concat(k.alias, " = ", component_constructor(st, e, k, "_P")) for k in st.file.components if k.alias in st.used_components]
         q = isempty(derived) ? "_q" : concat("(; _q..., ", joined(derived, ", "), ')')
         tau = type == "MathLDA" || type == "MathGGA" ? "" : ", _math_tau_default(_T)"
+        haskey(st.library.plain, st.file.name) && push!(components, concat("plain = _math_construct(Val(:", st.file.name, "_plain), _P, _P, _q, _d)"))
         concat(type, "{:", st.file.name, ", _T, _P}(", q, ", ", fields_text(components), ", _math_thresholds(_T, _d)", tau, ')')
     end
     head = prelude(st, Context(:numbers), Symbol[u for u in e.used if !(u in derived)], "_P", "_q")
@@ -1066,6 +1067,32 @@ function convert_file(file::MathFile, library::Library)::Tuple{String, Info}
     return String(take!(io)), Info(st.needs[], :functional, reduced)
 end
 
+# The methods of `file`, the math file of the functional `name` without its hints, that evaluate a restricted point: the numbers, the constructor, the
+# channel and the total part. The functional carries it as the component `plain`.
+function plain_text(file::MathFile, library::Library, name::String)::String
+    st = State(file, library)
+    energy, restricted = channel_energy!(st), Context(:restricted)
+    total = total_energy!(st, restricted)
+    type = struct_name(st.needs[])
+    (type == "MathMGGA" && total > 0 && !isempty(st.exports)) || return fail(st, "the form without hints at restricted points is generated for meta-GGAs of channels and total")
+    functions = String[
+        # A channel alone without the floor of 1 - ζ, which the hints do not have either.
+        replace(channel_function(st, energy, type), "_component_channel(" => "_component_alone("),
+        value_function(st, restricted, concat("_math_total(_f::", type, "{:", file.name, "}, _p::_MathRestricted, _a, _b)"), total, "_p.n"),
+        concat("_math_shape(::", type, "{:", file.name, "}) = _ChannelsAndTotal()\n@inline _math_form(f::", type, "{:", name, "}, p::_MathRestricted) = _math_plain_form(f, p)\n"),
+    ]
+    io = IOBuffer()
+    write(io, concat("\n# The formula without the hints, at restricted points (`_math_plain_form`).\n"))
+    for T in TABLE_TYPES
+        write(io, concat("_math_constants(::Val{:", file.name, "}, ::Type{", T, "}) = ", constants_text(st, T), '\n'))
+    end
+    write(io, concat('\n', construct_function(st, type, false)))
+    for f in functions
+        write(io, concat('\n', f))
+    end
+    return String(take!(io))
+end
+
 # `_math_value` of a file: the result of its frame at given arguments, for a correlation also at ζ = 0.
 function value_functions(st::State, type::String)::Vector{String}
     frame = st.file.frame
@@ -1130,6 +1157,10 @@ function add_file!(library::Library, root::String, hints::String, path::String):
         haskey(library.owner, name) && throw(NotGenerated(f.path, concat("the name `", name, "` is also that of a functional of `", library.owner[name], "`")))
     end
     library.files[f.name] = f
+    if haskey(f.doc[""], "plain")
+        p = read_file(root, "", path)
+        library.plain[f.name] = MathFile(concat(f.name, "_plain"), path, p.frame, p.dimension, p.doc, p.limits, p.components, String[])
+    end
     for name in names
         library.owner[name] = f.name
     end
@@ -1138,6 +1169,7 @@ end
 function add_generated!(out::Dict{String, String}, library::Library, f::MathFile)::Nothing
     text, info = convert_file(f, library)
     library.infos[f.name] = info
+    haskey(library.plain, f.name) && (text = concat(text, plain_text(library.plain[f.name], library, f.name)))
     out[concat(f.path, ".jl")] = text
     return nothing
 end
@@ -1149,7 +1181,7 @@ Every math file below `root` with its hints from the directory `hints`, and the 
 read.
 """
 function read_library(root::String, hints::String)::Tuple{Library, Vector{String}}
-    library = Library(Dict{String, MathFile}(), Dict{String, String}(), Dict{String, Info}(), Set{String}(), Dict{String, String}())
+    library = Library(Dict{String, MathFile}(), Dict{String, String}(), Dict{String, Info}(), Set{String}(), Dict{String, String}(), Dict{String, MathFile}())
     failures = String[]
     for family in FAMILIES
         dir = path_to(root, family)
@@ -1169,8 +1201,8 @@ function convert_one!(out::Dict{String, String}, failures::Vector{String}, libra
     name in active && return nothing
     push!(active, name)
     f = library.files[name]
-    for k in f.components
-        is_used(f, k) && isempty(kernel_of(f, k)) && haskey(library.owner, k.of) && convert_one!(out, failures, library, library.owner[k.of], active)
+    for g in (haskey(library.plain, name) ? MathFile[f, library.plain[name]] : MathFile[f]), k in g.components
+        is_used(g, k) && isempty(kernel_of(g, k)) && haskey(library.owner, k.of) && convert_one!(out, failures, library, library.owner[k.of], active)
     end
     message = attempt(add_generated!, out, library, f)
     isempty(message) || push!(failures, message)

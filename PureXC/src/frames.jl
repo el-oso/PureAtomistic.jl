@@ -434,9 +434,8 @@ end
 end
 
 # The gas that holds the channel s alone: ζ = 1, the other channel at its floors and cut.
-@inline function _math_single(t::Thresholds, tt, s::MathChannel)
+@inline function _math_single(t::Thresholds, tt, s::MathChannel, ε = _math_epsilon(t, s.n))
     R = typeof(value(s.n))
-    ε = _math_epsilon(t, s.n)
     e = MathChannel(convert(R, t.density), _like(s.sigma, R, t.sigma_floor), _like(s.lapl, R, 0), _like(s.tau, R, tt), true)
     z = MathZeta(one(R), 2 * one(R), zero(R), 2 * one(R), ε, ε)
     return MathPoint(s, e, s.n, z, s.sigma, _like(s.sigma, R, 0), s.lapl, s.tau)
@@ -476,7 +475,14 @@ end
 @inline _math_with_channels(a, b, t) = (a + b) + t
 
 # The energy per volume of the generated functional f at the point p.
-@inline _math_energy(f::_MathFunctional, p::MathPoint) = _math_energy(_math_shape(f), f, p)
+@inline _math_energy(f::_MathFunctional, p::MathPoint) = _math_energy_of(_math_form(f, p), p)
+@inline _math_energy_of(f, p) = _math_energy(_math_shape(f), f, p)
+# The form of f evaluated at p. The hints of the TPSS-like correlations keep the digits of the derivatives where one channel is nearly empty.
+# A restricted point has two equal channels, and at order 2 their formula without the hints is as accurate there and faster; at order 1 it is
+# faster on Apple M-series and slower on x86-64 (AVX-512).
+const _PLAIN_FORM_FROM = Sys.ARCH === :aarch64 ? 1 : 2
+@inline _math_form(f, p) = f
+@inline _math_plain_form(f, p::_MathRestricted) = _PLAIN_FORM_FROM <= _math_order(p.n) <= 2 ? f.components.plain : f
 @inline function _math_energy(::_ChannelSum, f, p::MathPoint)
     a, b = _math_channel(f, p.a), _math_channel(f, p.b)
     return _math_uncut(a.energy, p.a.cut) + _math_uncut(b.energy, p.b.cut)
@@ -588,6 +594,10 @@ end
 # The energy per volume of the component c in the gas that holds the channel s alone, zero for a cut channel. There
 # is no method for a hand-written GGA or meta-GGA: it would raise the empty channel to n_thr, so that ζ is not 1.
 @inline _component_channel(c, s::MathChannel) = _math_uncut(_component_single(c, s), s.cut)
+# The same with (1 - ζ)^(2//3) exact to rounding: the fourth power of the floor ε of 1 - ζ adds less than 1e-17 to φ(1) = 2^(-1//3), ε itself 2e-11.
+# Formed with `abs2`: with `^4` orders 1 and 2 of the TPSS-like correlations take twice the time at restricted points (Apple M6).
+@inline _component_alone(c, s::MathChannel) =
+    _math_uncut(_math_energy(c, _math_single(c.thresholds, _math_tau_threshold(c), s, abs2(abs2(_math_epsilon(c.thresholds, s.n))))), s.cut)
 # x/e_σ with that energy: zero where the channel is cut, whose energy is zero.
 @inline _component_over_channel(x, c, s::MathChannel) = _math_uncut(x / _component_single(c, s), s.cut)
 @inline _component_single(c::PW92Correlation, s::MathChannel) = _ueg_same(c, s.n)

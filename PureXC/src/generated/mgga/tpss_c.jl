@@ -25,7 +25,7 @@ _math_constants(::Val{:tpss_c}, ::Type{BigFloat}) = (; _c1 = big"-6.432793688582
     _q4 = _q3^2
     _q6 = 1 + c0
     _q5 = ct * beta
-    return MathMGGA{:tpss_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q6, _q5), (; lda_c_pw_mod = lda_c_pw_mod(_P)), _math_thresholds(_T, _d), _math_tau_default(_T))
+    return MathMGGA{:tpss_c, _T, _P}((; _q..., _q1, _q2, _q3, _q4, _q6, _q5), (; lda_c_pw_mod = lda_c_pw_mod(_P), plain = _math_construct(Val(:tpss_c_plain), _P, _P, _q, _d)), _math_thresholds(_T, _d), _math_tau_default(_T))
 end
 
 @inline function _math_channel(_f::MathMGGA{:tpss_c}, _s::MathChannel)
@@ -202,3 +202,39 @@ end
 
 _math_shape(::MathMGGA{:tpss_c}) = _ChannelsAndTotal()
 kind(::MathMGGA{:tpss_c}) = :correlation
+
+# The formula without the hints, at restricted points (`_math_plain_form`).
+_math_constants(::Val{:tpss_c_plain}, ::Type{Float64}) = (; _r1_8 = 0.125, _r1_2 = 0.5)
+_math_constants(::Val{:tpss_c_plain}, ::Type{Float32}) = (; _r1_8 = 0.125f0, _r1_2 = 0.5f0)
+_math_constants(::Val{:tpss_c_plain}, ::Type{BigFloat}) = (; _r1_8 = big"1.25e-01", _r1_2 = big"5e-01")
+
+@inline function _math_construct(::Val{:tpss_c_plain}, ::Type{_T}, ::Type{_P}, _q::NamedTuple, _d::Float64) where {_T, _P}
+    (; beta, c0) = _q
+    _q1 = 2 * (1 + c0)
+    return MathMGGA{:tpss_c_plain, _T, _P}((; _q..., _q1), (; pbe = _math_build(Val(:pbe_c), _P, _P, (; beta = beta))), _math_thresholds(_T, _d), _math_tau_default(_T))
+end
+
+@inline function _math_channel(_f::MathMGGA{:tpss_c_plain}, _s::MathChannel)
+    _c = _f.components
+    return (; energy = nothing, pbe = _component_alone(_c.pbe, _s))
+end
+
+@inline function _math_total(_f::MathMGGA{:tpss_c_plain}, _p::_MathRestricted, _a, _b)
+    _c = _f.components
+    _R = _math_type(_p.n)
+    (; _r1_2, _r1_8) = _math_constants(Val(:tpss_c_plain), _R)
+    (; _q1, c0, d) = _f.params
+    n = _p.n
+    pbe_a = _a.pbe
+    sigma = _p.sigma
+    tau = _p.tau
+    _v1 = _component_per_particle(_c.pbe, _p)
+    z = _math_min(_r1_8 * fast_div(fast_div(sigma, n), tau), 1)
+    _v2 = z^2
+    e_a = _math_max(pbe_a, _r1_2 * (n * _v1))
+    e_pkzb = _v1 * (1 + c0 * _v2) - _q1 * fast_div(_v2 * e_a, n)
+    return n * (e_pkzb * (1 + d * (e_pkzb * z^3)))
+end
+
+_math_shape(::MathMGGA{:tpss_c_plain}) = _ChannelsAndTotal()
+@inline _math_form(f::MathMGGA{:tpss_c}, p::_MathRestricted) = _math_plain_form(f, p)

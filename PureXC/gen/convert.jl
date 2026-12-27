@@ -136,6 +136,11 @@ module ConvertMath
                 # A hint may use further components.
                 more = top_list(hints, "use")
                 isempty(more) || (doc[""]["use"] = Item(:strings, "", 0, appended(top_list(doc, "use"), more)))
+                # `plain = "restricted"`: see `plain_text`.
+                if haskey(hints[t], "plain")
+                    hints[t]["plain"].text == "restricted" || throw(NotGenerated(path, "`plain` is `restricted`"))
+                    doc[""]["plain"] = hints[t]["plain"]
+                end
             elseif t in ("constants", "spin", "define", "result")
                 # The energy of a hint takes the place of the file's, whichever of the two keys each uses: both together are a sum.
                 energies = ("energy_per_particle", "energy_per_volume")
@@ -168,6 +173,7 @@ module ConvertMath
             # The checker knows no hint calls: they pass as components.
             extended = copy(doc)
             extended[""] = copy(doc[""])
+            delete!(extended[""], "plain")
             extended[""]["use"] = Item(:strings, "", 0, appended(top_list(doc, "use"), String[String(h) for h in HINT_CALLS]))
             volume = Symbol(top_text(doc, "frame")) === :lda_x && haskey(doc["result"], "energy_per_volume")
             if volume
@@ -802,6 +808,8 @@ module ConvertMath
         called::Set{String}
         # The density thresholds of `density_thresholds.txt` by name.
         densities::Dict{String, String}
+        # The files without their hints whose form is evaluated at restricted points (`plain_text`), by name.
+        plain::Dict{String, MathFile}
     end
 
     # The state of the conversion of one file.

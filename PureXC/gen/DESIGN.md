@@ -189,7 +189,10 @@ The hints of the TPSS-like correlations form the energy per particle less that o
 the smaller channel, near full polarization: that difference is much smaller than its terms, and it multiplies the derivatives
 of C(ζ, ξ), which are large there. The gap interpolation of `kcis_c` and `gaploc_c` has c₁ = ε₀c₂ + d₁, and c₂ is large at low
 density: at small g the hint subtracts ε₀ before the division. In functionals that take τ from a kinetic energy functional the hint
-forms α from its terms without τ_W. A hints file may name further components under `use`.
+forms α from its terms without τ_W. A hints file may name further components under `use`. With
+`plain = "restricted"` the functional carries its formula without the hints and evaluates it at restricted points at order 2, on
+aarch64 at order 1 as well (`_PLAIN_FORM_FROM`): the two channels are equal there, no energy of a nearly empty one is subtracted,
+and the shorter formula has the digits too.
 
 Hints also keep the derivatives finite and accurate in the uniform gas. An even function of s formed from exponentials (`lkt_k`)
 has a slope at s = 0 that is a difference of two equal terms, and the derivative with respect to σ divides it by s; the hint is
