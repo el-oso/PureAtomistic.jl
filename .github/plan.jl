@@ -175,6 +175,8 @@ end
 const PUREXC_SHARD_MINUTES = [48, 42, 52, 51, 45]
 const GENERATED_MINUTES = [18, 21, 15, 18, 24]
 const PUREXC_EXHAUSTIVE_JOB = "PureXC exhaustive items (Julia 1.13)"
+# Nightly jobs that no scheduled night takes: a run started by hand takes them, alone with `only`, or with every other nightly job.
+const MANUAL_JOBS = [PUREXC_EXHAUSTIVE_JOB, QE_SCAN_JOB, QE_UNCOUNTED_JOB, PUREXC_GENERATED_JOBS[1:4]...]
 const UNBOUNDED = typemax(Int)
 const STALE_DAYS = 7
 
@@ -183,8 +185,7 @@ const NIGHTLY_GROUPS = [
     Group(
         [
             [Unit([unlisted_job(("PureXC", k))], "PureXC", m, true) for (k, m) in zip(1:5, PUREXC_SHARD_MINUTES)]...,
-            Unit([PUREXC_EXHAUSTIVE_JOB], "PureXC", 12, false),
-            [Unit([j], "PureXC", m, false) for (j, m) in zip(PUREXC_GENERATED_JOBS, GENERATED_MINUTES)]...,
+            Unit([PUREXC_GENERATED_JOBS[5]], "PureXC", GENERATED_MINUTES[5], false),
         ], 1, 40,
     ),
     single(unlisted_job(("PureMLIP", 1)), "PureMLIP", 31),
@@ -195,8 +196,6 @@ const NIGHTLY_GROUPS = [
             Unit([unlisted_job(("QuantumEngine", 1))], "QuantumEngine", 24, false),
             # The coverage job merges the files of both shards of the same night.
             Unit([QE_FULL_PICK_JOB, full_shard_job.(QE_FULL_SHARDS)..., QE_FULL_JOB], "QuantumEngine", 149, false),
-            Unit([QE_SCAN_JOB], "QuantumEngine", 42, false),
-            Unit([QE_UNCOUNTED_JOB], "QuantumEngine", 21, false),
         ], UNBOUNDED, 90,
     ),
 ]
