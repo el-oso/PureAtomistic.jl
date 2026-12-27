@@ -182,6 +182,14 @@ known = [
     { name = "wpbeh_x", kind = "extreme", output = "vrho", points = ["extreme 7", "extreme 8", "extreme 9", "extreme 26", "extreme 44"], size = 4.6e-5, reason = "the formula jumps at s = 1, where the published hole changes its form, and the rounding of s decides the side" },
     { name = "wpbeh_x", kind = "extreme", output = "vsigma", points = ["extreme 7", "extreme 8", "extreme 9", "extreme 26", "extreme 44"], size = 0.000345, reason = "the formula jumps at s = 1, where the published hole changes its form, and the rounding of s decides the side" },
 ]
+# The accepted differences at orders 0 to 4 of the nightly item "generated functionals: orders 3 and 4 against BigFloat", at its two points `item`;
+# `size` is the difference from 256 bits relative to the largest entry of the field. One that grows or shrinks by more than a factor 10 or
+# disappears fails the item.
+orders34 = [
+    { name = "csk_loc4_k", output = "v2rholapl", points = ["item 2"], size = 2.35e6, reason = "the terms of vlapl/n cancel exactly in the formula, and their rounding is 1e-16 of them; the form without that loss is slower than this one in some cells" },
+    { name = "csk_loc4_k", output = "v3rho2lapl", points = ["item 2"], size = 1.69e4, reason = "as v2rholapl" },
+    { name = "csk_loc4_k", output = "v4rho3lapl", points = ["item 2"], size = 237.0, reason = "as v2rholapl" },
+]
 # Differences whose cause is not known, in the same format and checked in the same way. They are not accepted: each functional here
 # has the status `values_off` (gen/status.txt).
 off = []

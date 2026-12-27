@@ -19,17 +19,18 @@
     entries(x::Tuple) = x
     # The order of the derivatives in the field `k`: `v2rhosigma` holds second ones.
     order(k::Symbol) = k === :e ? 0 : (d = String(k)[2]; isdigit(d) ? parse(Int, d) : 1)
-    # The largest difference of a field relative to its largest entry, over the fields of `a`. A derivative that is zero
+    # The difference of each field of `a` relative to its largest entry. A derivative that is zero
     # identically, of an energy linear in ∇²ρ for one, has the rounding error of 256 bits in `b`: it is compared
     # with the largest entry of its order.
-    function distance(a::NamedTuple, b::NamedTuple)
+    function distances(a::NamedTuple, b::NamedTuple)
         largest(k) = maximum(abs, big.(entries(b[k])))
-        return maximum(keys(a)) do k
+        return map(keys(a)) do k
             d = maximum(abs, big.(entries(a[k])) .- big.(entries(b[k])))
             m, top = largest(k), maximum(largest(j) for j in keys(b) if order(j) == order(k))
             iszero(d) ? big(0.0) : d / (m <= big"1e-50" * top ? top : m)
         end
     end
+    distance(a::NamedTuple, b::NamedTuple) = maximum(distances(a, b))
     functional(r, T) = math_functional(Val(r.name), T)
 
     # The largest difference of the outputs of the row `r` at orders 0 and 1 from its stored values (`gen/DESIGN.md`), relative
@@ -194,19 +195,29 @@ end
     @test_throws "xc: nonlocal_term: PureXC has no rVV10 kernel" nonlocal_term(math_functional(Val(:vcml_rvv10_xc)))
 end
 
-# Orders 3 and 4 of a tenth of the files, another one each night: PUREXC_NIGHT is a day number; without it, all files. The bound
-# is relative to the largest entry of a field.
+# Orders 3 and 4 of a tenth of the files and a twentieth of the functionals that share a file, others each night: PUREXC_NIGHT is a day
+# number; without it, all. The bound is relative to the largest entry of a field.
 @testitem "generated functionals: orders 3 and 4 against BigFloat" tags = [:generated] setup = [GeneratedSupport] begin
-    using .GeneratedSupport: POINTS, inputs, functional, distance
-    files = [r for r in MATH_FUNCTIONALS if r.name === r.file && r.inputs !== :potential]
+    using TOML
+    using .GeneratedSupport: POINTS, inputs, functional, distances
+    # The accepted differences: (name, point, field) => size.
+    known = Dict((d["name"], p, d["output"]) => d["size"] for d in TOML.parsefile(joinpath(@__DIR__, "known_differences.toml"))["orders34"] for p in d["points"])
     night = tryparse(Int, get(ENV, "PUREXC_NIGHT", ""))
-    for r in (isnothing(night) ? files : files[(mod(night, 10) + 1):10:end]), p in POINTS[1:2]
+    # With PUREXC_NIGHT, the night's share of the rows when all are spread over n nights.
+    share(rows, n) = isnothing(night) ? rows : rows[(mod(night, n) + 1):n:end]
+    rows = [r for r in MATH_FUNCTIONALS if r.inputs !== :potential]
+    # hse06_xc takes 4 minutes and is checked by hand: on 27 Dec 2026 its largest differences at the two points were 2.8e-14 and 3.8e-14.
+    shared = [r for r in rows if r.name !== r.file && r.name !== :hse06_xc]
+    for r in vcat(share([r for r in rows if r.name === r.file], 10), share(shared, 20)), (j, p) in enumerate(POINTS[1:2])
         x = inputs(r, p)
         a = xc_derivatives(functional(r, Float64), Val(4), x...)
         b = xc_derivatives(functional(r, BigFloat), Val(4), map(v -> big.(v), x)...)
-        d = distance(a, b)
-        d <= 1.0e-7 || println(r.name, " at ", x, ": ", Float64(d))
-        @test d <= 1.0e-7
+        off = filter(collect(zip(keys(a), distances(a, b)))) do (k, d)
+            size = get(known, (string(r.name), "item $j", string(k)), nothing)
+            return isnothing(size) ? !(d <= 1.0e-7) : !(size / 10 <= d <= 10 * size)
+        end
+        isempty(off) || println(r.name, " at ", x, ": ", [k => Float64(d) for (k, d) in off])
+        @test isempty(off)
     end
 end
 
