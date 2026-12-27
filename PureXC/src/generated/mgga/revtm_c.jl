@@ -35,7 +35,7 @@ end
     Em = _math_expm1(_c3 * em)
     _ym_ = fast_div(_bm_ * _tm2_, Em)
     ym = _c4 * _ym_
-    no = _math_min(n_a, n_b)
+    no = _math_select(_math_lt(n_a, n_b), n_a, n_b)
     v = fast_div(no, n)
     _v2 = fast_invcbrt(n)
     cr = fast_cbrt(nm) * _v2

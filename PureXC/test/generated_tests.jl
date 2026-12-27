@@ -82,6 +82,32 @@ end
     end
 end
 
+# Formulas that choose one of the two channels by its density. At equal channels both choices must be the same channel in every term; the
+# reference is the restricted call, as the rule for equal channels makes the two entries of a pair equal whether they are right or not.
+@testitem "equal spin channels: derivatives of the formulas that choose a channel" begin
+    # The weights with which the polarized entries add up to the restricted one, for σ_αα = σ_αβ = σ_ββ.
+    weights = (;
+        vrho = (1, 1) ./ 2, vsigma = (1, 1, 1) ./ 4, vtau = (1, 1) ./ 2,
+        v2rho2 = (1, 2, 1) ./ 4, v2rhosigma = (1, 1, 1, 1, 1, 1) ./ 8, v2rhotau = (1, 1, 1, 1) ./ 4,
+        v2sigma2 = (1, 2, 2, 1, 2, 1) ./ 16, v2sigmatau = (1, 1, 1, 1, 1, 1) ./ 8, v2tau2 = (1, 2, 1) ./ 4,
+    )
+    failures = String[]
+    for name in (:tm_c, :revtm_c, :revtpss_c, :tpss_c, :tpss_gaussian_c, :tpssloc_c, :w94_c)
+        f = math_functional(Val(name))
+        count_ = family(f) === :gga ? 2 : 3
+        restricted(n, σ, τ) = (n, σ, τ)[1:count_]
+        polarized(n, σ, τ) = ((n / 2, n / 2), (σ / 4, σ / 4, σ / 4), (τ / 2, τ / 2))[1:count_]
+        r, p = xc_derivatives(f, Val(2), restricted(0.02, 1.0e-4, 2.0e-3)...), xc_derivatives(f, Val(2), polarized(0.02, 1.0e-4, 2.0e-3)...)
+        for key in keys(r)
+            key === :e && continue
+            terms = weights[key] .* p[key]
+            abs(sum(terms) - r[key]) <= 1.0e-6 * max(abs(r[key]), maximum(abs, terms)) || push!(failures, "$name $key: restricted $(r[key]), from the channels $(sum(terms))")
+        end
+    end
+    foreach(println, failures)
+    @test isempty(failures)
+end
+
 # What a caller adds to a generated mix, from the parameters of its math file, and the evaluation of a mix and of a
 # functional of the Laplacian on arrays.
 @testitem "generated functionals: exact exchange, nonlocal terms and arrays" begin

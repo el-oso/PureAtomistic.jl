@@ -9,7 +9,7 @@ tiny = "1e-12"
 
 [define]
 nm = "max(n_a, n_b)"
-no = "min(n_a, n_b)"
+no = "ifelse(n_a < n_b, n_a, n_b)"
 sm = "ifelse(zeta < 0, sigma_b, sigma_a)"
 so = "ifelse(zeta < 0, sigma_a, sigma_b)"
 em = "ifelse(zeta < 0, lda_c_pw_mod_b, lda_c_pw_mod_a) / nm"

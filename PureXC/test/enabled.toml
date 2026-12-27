@@ -49,6 +49,7 @@ items = [
     # The generated functionals: every other check of them runs at night.
     "generated files carry the digest of their inputs",
     "generated functionals: one of each kind against its reference values",
+    "equal spin channels: derivatives of the formulas that choose a channel",
     "generated functionals: exact exchange, nonlocal terms and arrays",
     "generated functionals: number types, replaced inputs and errors",
     "attenuation functions: series and closed forms",
