@@ -439,7 +439,13 @@ _plus(x::Tuple, y::Tuple) = ntuple(i -> x[i] + y[i], Val(length(x)))
     head = _weighted(terms[1][1], _term_outputs(ev, terms[1][2], k, x...))
     return _sum(head, _term_sum(ev, Base.tail(terms), k, x...))
 end
-@inline _term_outputs(ev::E, f, k::Val, x::Vararg{Any, N}) where {E, N} = _in_layout(f, k, ev(f, k, _term_inputs(f, x...)...), x...)
+@inline _term_outputs(ev::E, f, k::Val, x::Vararg{Any, N}) where {E, N} =
+    _in_layout(f, k, _mirror_term(ev(f, k, _term_inputs(f, x...)...), f, _ruled_fields(f, k), _term_inputs(f, x...)...), x...)
+# The rule for equal channels for a term whose own evaluator leaves it out: the loops of the sums are faster with it, except that of scan
+# (`_SCAN_UNRULED`).
+@inline _mirror_term(r::NamedTuple, f, ::Any, x::Vararg{Any, N}) where {N} = r
+@inline _mirror_term(r::NamedTuple, f, ::Val{()}, x::Vararg{Any, N}) where {N} = _mirror_ties(r, x...)
+@inline _mirror_term(r::NamedTuple, ::Union{SCANExchange, SCANCorrelation}, ::Val{()}, x::Vararg{Any, N}) where {N} = r
 _term_outputs(ev::E, ::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {E, N} = _throw_taylor_parameter()
 # An XC term is its own weighted sum, not rounded: `_terms_in` has already converted its terms to
 # the evaluation type of the outer XC, so the outputs are rounded once, by the outer XC.
@@ -488,7 +494,7 @@ end
 end
 @inline function _term_outputs_flagged(ev::E, f, k::Val, x::Vararg{Any, N}) where {E, N}
     r, flag = ev(f, k, _term_inputs(f, x...)...)
-    return _in_layout(f, k, r, x...), flag
+    return _in_layout(f, k, _mirror_term(r, f, _ruled_fields(f, k), _term_inputs(f, x...)...), x...), flag
 end
 _term_outputs_flagged(ev::E, ::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {E, N} = _throw_taylor_parameter()
 @inline _term_outputs_flagged(ev::E, xc::XC, k::Val, x::Vararg{Any, N}) where {E, N} =

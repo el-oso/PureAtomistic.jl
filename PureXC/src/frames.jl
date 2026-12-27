@@ -1720,8 +1720,6 @@ _tie_fields(::_JointTotal, ::MathLDA, ::Val{2}) = Val((:v2rho2,))
 _tie_fields(::_JointTotal, ::Union{MathLDA{:pk09_c}, MathLDA{:pmgb06_c}, MathLDA{:pw_erf_c}}, ::Val{2}) = Val((:vrho, :v2rho2))
 _tie_fields(::_JointTotal, ::MathLDA{:pk09_c}, ::Val{1}) = Val((:vrho,))
 _tie_fields(::_JointTotal, ::_EQUAL_SECOND_DERIVATIVES, ::Val{2}) = Val(())
-@inline _mirror_fields(r::NamedTuple, ::Val{()}, ρ::NTuple{2, Real}) = r
-@inline _mirror_fields(r::NamedTuple, ::Val{names}, ρ::NTuple{2, Real}) where {names} = merge(r, _mirror_ties(NamedTuple{names}(r), ρ))
 
 # Whether lo < x ≤ hi for the l numbers behind the first c at p.
 @inline function _interior_block(p::Ptr, c::Int, l::Int, lo::S, hi::S) where {S}

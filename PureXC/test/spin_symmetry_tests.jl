@@ -71,6 +71,48 @@
             end
         end
     end
+
+    # N points with equal channels in the type T, over the whole domain of order K: densities log-uniform from a tenth of the threshold of
+    # `f` to the largest one, and 1 in 16 at or next to the threshold, half of it, or zero; σαα = σββ zero, tiny, or at a reduced
+    # gradient from 1e-8 to 1e4, σαβ zero, at either bound, or between; τ zero, at or below its lower bound, or up to 1e6 times it. A point
+    # outside the domain of `f` is replaced.
+    function ties(f, ::Val{K}, ::Type{T}, N::Int, rng) where {K, T}
+        thr = T(f isa PureXC.XC ? 1.0e-15 : f.thresholds.density)
+        lo, hi = log10(Float64(thr)) - 1, log10(Float64(family(f) === :lda ? PureXC._lda_density_max(T, Val(K)) : PureXC._gga_density_max(T, Val(K)))) - 0.5
+        edge = (zero(T), thr / 2, nextfloat(thr / 2), thr, prevfloat(thr), nextfloat(thr), 2 * thr, floatmin(T))
+        ρ, σ, τ = zeros(T, 2, N), zeros(T, 3, N), zeros(T, 2, N)
+        for j in axes(ρ, 2)
+            # Half of the densities between 1e-6 and 1e3, where a calculation has most of its points.
+            n = rand(rng, 1:16) == 1 ? rand(rng, edge) : T(exp10(rand(rng, Bool) ? lo + (hi - lo) * rand(rng) : 9 * rand(rng) - 6))
+            g = rand(rng, 1:6)
+            s = g == 1 ? zero(T) : g == 2 ? floatmin(T) : T(min(exp10(12 * rand(rng) - 8) * Float64(n)^(8 / 3), Float64(floatmax(T)) / 16))
+            c = rand(rng, (zero(T), one(T), -one(T), T(2 * rand(rng) - 1)))
+            w = iszero(n) ? zero(T) : T(min(Float64(s) / (8 * Float64(n)), Float64(floatmax(T)) / 16))
+            t = min(rand(rng, (zero(T), w, w / 2, w * (1 + T(exp10(8 * rand(rng) - 2))))), floatmax(T) / 16)
+            x = inputs(f, (n, n), (s, c * s, s), (t, t))
+            PureXC._inputs_ok(f, Val(K), x...) || ((n, s, t) = (one(T), one(T) / 4, one(T)))
+            ρ[:, j] .= n
+            σ[1, j], σ[2, j], σ[3, j] = s, c * s, s
+            τ[:, j] .= t
+        end
+        return inputs(f, ρ, σ, τ)
+    end
+
+    # The number of points, of `blocks` times 50000 with equal channels, at which an output of `xc_evaluate!` differs in a bit from its mirror, by field.
+    function unequal(f, k::Val, ::Type{T}, blocks::Int) where {T}
+        rng = Xoshiro(blocks)
+        found = Dict{Symbol, Int}()
+        for _ in 1:blocks
+            x = ties(f, k, T, 50000, rng)
+            out = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+            for (name, a) in pairs(out)
+                p = mirror_positions(name, size(a, 1))
+                d = count(j -> any(i -> a[i, j] !== a[p[i], j], eachindex(p)), axes(a, 2))
+                iszero(d) || (found[name] = get(found, name, 0) + d)
+            end
+        end
+        return found
+    end
 end
 
 @testitem "spin symmetry: LDA" setup = [SpinSymmetry] begin
@@ -104,6 +146,44 @@ end
 @testitem "spin symmetry: composites" setup = [SpinSymmetry] begin
     for (label, f) in ("b3lyp" => b3lyp(), "tpss" => tpss(), "m062x" => m062x())
         SpinSymmetry.check(label, f, 0:2)
+    end
+end
+
+# The evaluators leave out the rule for equal channels where the two mirrored entries come out equal without it (`_ruled_fields`). This
+# compares the outputs of the point loop, which LLVM vectorizes for the CPU it runs on, at many more points than the items above.
+# PUREXC_TIE_BLOCKS sets the number of blocks of 50000 points of each functional, order and type.
+@testitem "spin symmetry: the point loop at equal channels" tags = [:exhaustive] setup = [SpinSymmetry] begin
+    blocks = parse(Int, get(ENV, "PUREXC_TIE_BLOCKS", "4"))
+    for name in (
+                :lda_x, :lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :lda_c_pz, :pbe_x, :pbe_c, :b88_x, :lyp_c, :p86_c, :mpw91_x, :wb97x_d,
+                :tpss_x, :tpss_c, :scan_x, :scan_c, :m06l_x, :m06l_c, :m062x_x, :m062x_c, :wb97m_v, :pbe, :b3lyp, :b2plyp, :dsd_pbep86, :mpw2plyp,
+                :tpss, :scan, :m06l, :m062x, :pbe_vdw, :b88_vdw,
+            ), T in (Float64, Float32), K in 1:2
+        @testset "$name $T order $K" begin
+            @test SpinSymmetry.unequal(getproperty(PureXC, name)(T), Val(K), T, blocks) == Dict{Symbol, Int}()
+        end
+    end
+end
+
+# scan_c takes σ and τ only as totals over the channels, so at equal densities the two density derivatives are equal also where the
+# channels differ in σ and τ, with equal bits on aarch64 (`_SCAN_UNRULED`). The reference is the BigFloat series at order 2, which evaluates each of the two by itself.
+@testitem "spin symmetry: scan_c at equal densities with unequal gradients" tags = [:exhaustive] begin
+    using PureXC, Random
+    rng = Xoshiro(27)
+    g = PureXC.scan_c(BigFloat)
+    for T in (Float64, Float32)
+        f = PureXC.scan_c(T)
+        for _ in 1:500
+            n = T(exp10(7 * rand(rng) - 4))
+            ga, gb = T(exp10(4 * rand(rng) - 2)) * n^(T(8) / 3), T(exp10(4 * rand(rng) - 2)) * n^(T(8) / 3)
+            σ = (ga, T(1.8 * rand(rng) - 0.9) * sqrt(ga) * sqrt(gb), gb)
+            τ = (ga / (8 * n) * T(1 + 5 * rand(rng)), gb / (8 * n) * T(1 + 5 * rand(rng)))
+            r = xc_derivatives(f, Val(1), (n, n), σ, τ)
+            b = xc_derivatives(g, Val(2), big.((n, n)), big.(σ), big.(τ))
+            @test σ[1] != σ[3] && τ[1] != τ[2] && (!PureXC._SCAN_UNRULED || r.vrho[1] === r.vrho[2])
+            @test isapprox(b.vrho[1], b.vrho[2]; rtol = 1.0e-60)
+            @test all(isapprox.(r.vrho, b.vrho; rtol = 1.0e-6))
+        end
     end
 end
 
@@ -196,6 +276,17 @@ end
         (PureXC._mirror_ties, (R, NTuple{2, Float64}, NTuple{3, Float64})),
         (PureXC._mirror_ties, (R, NTuple{2, Float64}, NTuple{3, Float64}, NTuple{2, Float64})),
     ]
+    # An evaluator applies the rule to the fields that need it (`_ruled_fields`).
+    @test PureXC._mirror_fields(r, Val((:vrho,)), (0.3, 0.3)) === merge(r, (vrho = (1.0, 1.0),))
+    @test PureXC._mirror_fields(r, Val(()), (0.3, 0.3)) === r && PureXC._mirror_fields(r, nothing, (0.3, 0.3)) === t
+    P = NTuple{2, Float64}
+    for V in (Nothing, Val{()}, Val{(:vrho,)})
+        push!(sigs, (PureXC._mirror_fields, (R, V, P)), (PureXC._mirror_fields, (R, V, Float64)))
+    end
+    push!(sigs, (PureXC._ruled_fields, (typeof(scan_c()), Val{1})))
+    # A sum applies the rule to a term that leaves it out, except to the terms of scan.
+    @test PureXC._mirror_term(r, lda_c_pw(), Val(()), (0.3, 0.3)) === t && PureXC._mirror_term(r, scan_c(), Val(()), (0.3, 0.3)) === r
+    push!(sigs, (PureXC._mirror_term, (R, typeof(lda_c_pw()), Val{()}, P)), (PureXC._mirror_term, (R, typeof(scan_c()), Val{()}, P)))
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end

@@ -334,7 +334,8 @@ _float32_max_order(::Type{<:AbstractFunctional}) = 2
 # not rounded to the result type R.
 @inline function _evaluate_unrounded(f, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(f, x...)
-    return _mirror_ties(_derivatives_at(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...), x...)
+    fe = _functional_in(f, R, _evaluation_type(f, R, k))
+    return _mirror_fields(_derivatives_at(fe, k, x...), _ruled_fields(fe, k), x...)
 end
 
 # At a polarized input equal to its α↔β mirror (ρα = ρβ, σαα = σββ, τα = τβ; σαβ is its own
@@ -352,6 +353,12 @@ end
 @generated function _mirror_entries(r::NamedTuple{names, T}, tie::Bool) where {names, T}
     return CodeGen._mirrored(names, fieldtypes(T))
 end
+
+# The output fields to which the evaluators apply `_mirror_ties`: `nothing` for all, or the names in a `Val`.
+@inline _ruled_fields(f, ::Val) = nothing
+@inline _mirror_fields(r::NamedTuple, ::Nothing, x::Vararg{Any, N}) where {N} = _mirror_ties(r, x...)
+@inline _mirror_fields(r::NamedTuple, ::Val, x::Vararg{Any, N}) where {N} = r
+@inline _mirror_fields(r::NamedTuple, ::Val{names}, ρ::Tuple, x::Vararg{Tuple, N}) where {names, N} = merge(r, _mirror_ties(NamedTuple{names}(r), ρ, x...))
 
 @inline _functional_in(f, ::Type{R}, ::Type{R}) where {R} = f
 @inline _functional_in(f, ::Type, ::Type{S}) where {S} = _with_number_type(f, S)
@@ -541,8 +548,9 @@ end
 # `_derivatives_default`.
 @inline function _evaluate_unrounded_default(f, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(f, x...)
-    r, raised = _derivatives_default(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
-    return _mirror_ties(r, x...), raised
+    fe = _functional_in(f, R, _evaluation_type(f, R, k))
+    r, raised = _derivatives_default(fe, k, x...)
+    return _mirror_fields(r, _ruled_fields(fe, k), x...), raised
 end
 @inline function _xc_derivatives_default(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N}
     r, raised = _evaluate_unrounded_default(f, k, x...)
@@ -589,7 +597,8 @@ end
 # `_evaluate_unrounded` and `_xc_derivatives_unchecked` with `_derivatives_raised`.
 @inline function _evaluate_unrounded_raised(f, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(f, x...)
-    return _mirror_ties(_derivatives_raised(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...), x...)
+    fe = _functional_in(f, R, _evaluation_type(f, R, k))
+    return _mirror_fields(_derivatives_raised(fe, k, x...), _ruled_fields(fe, k), x...)
 end
 @inline _xc_derivatives_raised(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N} =
     _outputs_in(_result_type(f, x...), _evaluate_unrounded_raised(f, k, x...))

@@ -1,7 +1,9 @@
 name: Code shape on Apple silicon
 # The six code-shape items of PureXC on an Apple runner. On the Linux runners their vector-width and operation-budget checks skip,
 # since those hold for the CPU types that PureXC/test/codeshape_budget.toml records. The log of each budget item says how many
-# counts equal the record. Started by hand.
+# counts equal the record. Then the comparison of the point loop at equal channels
+# (`:exhaustive` in spin_symmetry_tests.jl), with the bounds checks of a normal run, since its result depends on the vector code. Started
+# by hand.
 on:
   workflow_dispatch:
 permissions:
@@ -29,4 +31,12 @@ jobs:
         with:
           project: PureXC
           check_bounds: 'yes'
+          coverage: 'false'
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          PUREXC_EXHAUSTIVE: '1'
+          PUREXC_TEST_FILES: spin_symmetry_tests.jl
+        with:
+          project: PureXC
+          check_bounds: 'auto'
           coverage: 'false'

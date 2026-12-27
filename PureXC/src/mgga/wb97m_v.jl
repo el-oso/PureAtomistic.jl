@@ -131,13 +131,17 @@ end
     return Δ * (c[1] + c[2] * w + c[3] * w2 + c[4] * w6) + (Δ * u) * (c[5] * w2 + c[6] * w6)
 end
 
+# ∛n: at order 2 without spin polarization from `fast_cbrt_twostep`, with which that point loop is faster (Apple M-series).
+@inline _wb97m_cbrt(n) = fast_cbrt(n)
+@inline _wb97m_cbrt(n::Taylor{3, 2, M, T}) where {M, T <: Base.IEEEFloat} = power_series(n, inv(T(3)), fast_cbrt_twostep(value(n)))
+
 # The exchange and same-spin terms of one channel at its density n, σ_σσ and τ_σ after the floors and
 # the cap, (E2), with s², w and p of the channel. The channel is zero where `cut` holds (R3, P2).
 @inline function _wb97m_v_channel(f::WB97MV, n, σ, τ, cut::Bool)
     R = typeof(value(n))
     k = _wb97_constants(R)
     γx, γss, _ = _wb97_gammas(R)
-    c = fast_cbrt(n)
+    c = _wb97m_cbrt(n)
     s2 = σ / _pow8(c)
     F = _scan_through(_attenuation, (k.kf / f.ω) * c)
     ex = -(k.cx * (n * c)) * F

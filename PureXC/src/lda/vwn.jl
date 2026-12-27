@@ -339,7 +339,8 @@ end
     εP = _vwn_G(x, f.sets[1])
     εF = _vwn_G(x, f.sets[2])
     αc = _vwn_G(x, f.sets[3])
-    fz = _zeta_f(ζ, up, um, convert(R, εζ))
+    # `_xpow43`: the point loops at orders 0 and 1 are faster with it, and the energy has the same bits at both.
+    fz = _zeta_f(ζ, up, um, convert(R, εζ), _xpow43)
     ζ2 = ζ * ζ
     return εP + αc * fz / f.fz20 * _one_minus_zeta4(ζ, ζ2, up, um) + (εF - εP) * fz * (ζ2 * ζ2)
 end
@@ -396,7 +397,7 @@ end
     ys = _vwn_y_series(f, R)
     εP = _vwn_G(x, f.sets[1], ys)
     εF = _vwn_G(x, f.sets[2], ys)
-    return εP + (εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ))
+    return εP + (εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ), _xpow43)
 end
 
 # h(t)/t³ = Σₖ w^k/(2k + 3), w = t², for `_vwn_h`: the minimax polynomial P on w ∈ [0, 1/4]

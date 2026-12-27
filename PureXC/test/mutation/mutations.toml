@@ -1160,8 +1160,8 @@ expect = "reference values of the VWN functionals"
 [[mutation]]
 name = "vwn-rpa-interpolation"
 file = "src/lda/vwn.jl"
-find = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ))'
-replace = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ)) * ζ^4'
+find = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ), _xpow43)'
+replace = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ), _xpow43) * ζ^4'
 expect = "reference values of the VWN functionals|VWN-RPA spin interpolation without spin stiffness"
 
 # The total σ of polarized pbe_c, formed so that no partial sum overflows, and the domain check's t²

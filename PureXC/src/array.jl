@@ -241,6 +241,21 @@ end
     return R, _functional_in(f, R, _evaluation_type(f, R, k))
 end
 
+# The functionals whose evaluators leave out the rule for equal channels at order 1 in the IEEE types: it costs their point loops up to 16 %
+# of the time, and their mirrored entries have equal bits without it, since they come from the same operations or from products and
+# two-term sums that do not depend on the order of the channels. The test "spin symmetry: the point loop at equal channels" decides: a
+# functional whose entries differ there keeps the rule. That is so for
+# - wb97x_d and wb97m_v, which form the opposite-spin energy from the larger and the smaller channel, by different operations (in wb97m_v
+#   this is not the only step whose rounding depends on the channel);
+# - lyp_c, which adds its three gradient terms from αα to ββ and takes n_σ/n of the larger channel as 1 − x_min;
+# - tpss_c, at order 2, which adds the three terms of |v∇n_α − u∇n_β|² from αα to ββ (for v2sigma2 another step matters too);
+# - scan_c, which uses different forms for the powers of n_σ/n of the two channels; at order 1 on aarch64 it
+#   has a rule of its own that compares the densities alone (`_scan_c_mirrored`).
+# The other functionals keep it because their loops are not faster at every order without it (Apple M-series), and a sum applies it to its
+# terms (`_mirror_term`). scan_x is with scan_c (`_SCAN_UNRULED`).
+const _EqualChannels{T} = Union{PW92Correlation{T}, VWNCorrelation{T}, VWNRPACorrelation{T}, PBECorrelation{T}, M06Exchange{T}}
+@inline _ruled_fields(::_EqualChannels{<:Base.IEEEFloat}, ::Val{1}) = Val(())
+
 # One loop over the points evaluates each point, tests its inputs (see `_throw_invalid`) and, where a
 # functional that `fe` evaluates can raise a seed (`_raise_tested` is not empty), tests whether it
 # raises one. The points are then evaluated at the default seeds (`_xc_derivatives_default`) and

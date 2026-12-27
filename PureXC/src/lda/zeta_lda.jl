@@ -73,17 +73,18 @@ end
 # value of 1 + x, a u± of `_zeta_parts`, is below ε_ζ (rule 3, strict: at u± == ε_ζ the factor is
 # kept). The argument is raised to ε_ζ first so that fast_cbrt stays in its domain where the result
 # is discarded.
-@inline function _zeta_pow43(y, εζ)
-    x = _raise(y, εζ)
-    t = _pow43(x)
+@inline _zeta_pow43(y, εζ) = _zeta_pow43(y, εζ, _pow43)
+@inline function _zeta_pow43(y, εζ, pow43::P) where {P}
+    t = pow43(_raise(y, εζ))
     return ifelse(value(y) < εζ, zero(t) + εζ * fast_cbrt(εζ), t)
 end
 
 # (E3): f(ζ) = [(1 + ζ)^(4/3) + (1 − ζ)^(4/3) − 2]/(2^(4/3) − 2), with 1 ± ζ of `_zeta_factors`
 # and rule 3 at the threshold εζ in the value type R of ζ.
-@inline function _zeta_f(ζ, up, um, εζ::R) where {R}
+# `pow43` forms x^(4/3).
+@inline function _zeta_f(ζ, up, um, εζ::R, pow43::P = _pow43) where {R, P}
     p, m = _zeta_factors(ζ, up, um)
-    return (_zeta_pow43(p, εζ) + _zeta_pow43(m, εζ) - 2) / (_cbrt_16(R) - 2)
+    return (_zeta_pow43(p, εζ, pow43) + _zeta_pow43(m, εζ, pow43) - 2) / (_cbrt_16(R) - 2)
 end
 
 # 1 − ζ⁴ of (E4) as (1 − ζ)(1 + ζ)(1 + ζ²), with 1 ± ζ of `_zeta_factors` and `ζ2` = ζ²: near full

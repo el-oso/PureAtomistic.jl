@@ -267,12 +267,25 @@ end
     n = x[1] + x[2]
     s = (max(x[1], m), max(x[2], m), max(x[3], _sigma_size(n), m), max(x[4], _tau_size(n), m))
     v = _seed(Val(K), x, s)
-    d = derivatives(_scan_c_piece(f, v..., D), map(inv, s))
+    d = _scan_c_mirrored(derivatives(_scan_c_piece(f, v..., D), map(inv, s)), Val(K), x[1] == x[2])
     cut = _mgga_total_cut(f, r)
     e = d[1] * ((r[1] + r[2]) / n)
     d4 = ntuple(i -> ifelse(cut, zero(d[i]), i == 1 ? e : d[i]), Val(length(d)))
     return _outputs(Val(K), Val(2), Val(3), Val(2), _scan_c_merge(Val(K), d4))
 end
+
+# Whether the evaluators of scan_x and scan_c, also in the sum scan, leave out the rule for equal channels at order 1: on aarch64 the loop of scan_c is 1.2
+# times faster without it (Apple M-series), on x86-64 it is slower (AVX-512). At equal channels the outputs have the same bits either way;
+# at equal densities with unequal σ or τ the two entries of vrho have equal bits only on aarch64, and differ by rounding elsewhere.
+const _SCAN_UNRULED = Sys.ARCH === :aarch64
+
+# The piece takes σ and τ only as their totals over the channels (σ_tot, τ_tot, and D formed from them), so that at equal densities its two
+# density derivatives of order 1 are equal for any σ and τ of the channels; the forms of the smaller and the larger channel round them
+# differently. The second takes the value of the first at equal densities, and the rule for equal channels (`_mirror_ties`), which
+# compares σ and τ too, has nothing left to do. A piece that took σ or τ of one channel would need the rule.
+@inline _scan_c_mirrored(d::Tuple, ::Val, tie::Bool) = d
+@inline _scan_c_mirrored(d::NTuple{5, Real}, ::Val{1}, tie::Bool) = _SCAN_UNRULED ? (d[1], d[2], ifelse(tie, d[2], d[3]), d[4], d[5]) : d
+@inline _ruled_fields(::Union{SCANExchange{<:Base.IEEEFloat}, SCANCorrelation{<:Base.IEEEFloat}}, ::Val{1}) = _SCAN_UNRULED ? Val(()) : nothing
 
 # The derivatives over the seven inputs (ρα, ρβ, σαα, σαβ, σββ, τα, τβ), in
 # `multi_indices(Val(7), Val(K))` order, from those over (n_α, n_β, σ_tot, τ_tot): with
