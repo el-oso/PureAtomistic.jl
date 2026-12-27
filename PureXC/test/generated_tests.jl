@@ -486,32 +486,73 @@ end
     @test isempty([(name, K) for name in names for K in 1:2 if asymmetric(math_functional(Val(name)), Val(K))])
 end
 
-# ksdt_xc without the two exponentials that vanish at low temperature (`_ksdt_cold`) gives the outputs of the full formula from the
-# density `_ksdt_cold_density` on, and the loop those of the point call on both sides of it.
+# The short form of ksdt_xc (`_ksdt_short`), which the loop evaluates at orders 0 to 2, equals the entries of 256 bits and the full formula
+# from the density `_ksdt_short_density` on, and the loop the point call on both sides of it.
 @testitem "ksdt_xc: the loop at low temperature equals the full formula" tags = [:generated] begin
     using Random
-    for name in (:ksdt_xc, :corrksdt_xc, :gdsmfb_xc), T in (Float64, Float32), temperature in (0.0, 1.0e-3)
+    # In units of rounding, by order. Two forms agree no closer than their own errors allow: at order 2 each is up to 18 away from the exact entry.
+    exact, apart = (8, 8, 24), (8, 8, 40)
+    # Of 8000 densities for each functional and temperature, those with the largest error of the short form at orders 0, 1 and 2 and with
+    # the largest distances of the two forms.
+    worst = Dict(
+        (:ksdt_xc, 0.0) => (5.226205358046032e-10, 1.6588681848064505e-11, 8.994881028205596e-11, 1.6858294192157108e-11, 1.6569589641721384e-11),
+        (:ksdt_xc, 1.0e-3) => (14882.472653055693, 0.0009525255724755296, 0.0005138183703816773, 0.000731725199814305, 0.0010194924663206, 0.0007250150330342097),
+        (:corrksdt_xc, 0.0) => (9.486614893261436e-11, 2.5835688980944486e-10, 1.4839178034029759e-8, 2.3413123559583147e-9),
+        (:corrksdt_xc, 1.0e-3) => (0.05175120569715372, 0.014053320060767155, 0.0015471747814465862, 0.0884053630199167, 0.006709631476764037, 0.002178093465606832),
+        (:gdsmfb_xc, 0.0) => (6.020519122740646e-10, 2.737148479273623e-10, 3.023842534023632e-10, 6.454929526693924e-11, 4.198506265640629e-7),
+        (:gdsmfb_xc, 1.0e-3) => (0.007194958428145672, 0.014966071257478904, 0.013508175080518318, 0.1165012577233493, 0.07722998986947831),
+    )
+    for ((name, temperature), densities) in worst, T in (Float64, Float32)
         f = math_functional(Val(name), T; temperature)
-        n0 = PureXC._ksdt_cold_density(f)
+        n0 = PureXC._ksdt_short_density(f)
         # The two parameters are the factors of −2/θ and −cP3/θ.
         @test f.params._q5 / f.params._q2 ≈ f.params.cP3 / 2
         ρ = T.(n0 .* exp10.(8 .* rand(Xoshiro(20261226), 3 * PureXC._INTERIOR_BLOCK) .- 1))
         ρ[(PureXC._INTERIOR_BLOCK + 1):end] .= max.(ρ[(PureXC._INTERIOR_BLOCK + 1):end], nextfloat(T(n0)))
-        for K in 0:4
+        for K in 0:2
             # In the number type that the loop evaluates in.
             E = PureXC._evaluation_type(f, T, Val(K))
             fe = PureXC._functional_in(f, T, E)
-            for n in (E(PureXC._ksdt_cold_density(fe)) .* E[1, 1.001, 1.5, 10, 1.0e4])
-                full, short = xc_derivatives(fe, Val(K), n), xc_derivatives(PureXC._ksdt_cold(fe), Val(K), n)
-                @test all(i -> isapprox(short[i], full[i]; rtol = 8 * eps(E)), keys(full))
+            n1 = PureXC._ksdt_short_density(fe)
+            fb = math_functional(Val(name), BigFloat; temperature = big(E(temperature)))
+            for n in E.((n1, 1.001 * n1, 1.5 * n1, 10 * n1, 1.0e4 * n1, densities...))
+                full, short, x = xc_derivatives(fe, Val(K), n), xc_derivatives(PureXC._ksdt_short(fe, Val(K)), Val(K), n), xc_derivatives(fb, Val(K), big(n))
+                @test all(i -> isapprox(short[i], x[i]; rtol = exact[K + 1] * eps(E)), keys(full))
+                @test all(i -> isapprox(short[i], full[i]; rtol = apart[K + 1] * eps(E)), keys(full))
             end
-        end
-        for K in 0:2
             out = xc_evaluate!(xc_outputs(f, Val(K), ρ), f, Val(K), ρ)
             @test all(eachindex(ρ)) do j
                 point = xc_derivatives(f, Val(K), ρ[j])
-                all(i -> isapprox(out[i][j], point[i]; rtol = 8 * eps(T)), keys(out))
+                all(i -> isapprox(out[i][j], point[i]; rtol = (T === Float64 ? apart[K + 1] : 8) * eps(T)), keys(out))
             end
         end
     end
+    # (1 + 2w)(3 + w)(1 + w + w²) = 3 + 10w + 12w² + 9w³ + 2w⁴.
+    @test PureXC._poly_product((1.0, 2.0), (3.0, 1.0), (1.0, 1.0, 1.0)) === (3.0, 10.0, 12.0, 9.0, 2.0)
+end
+
+@testitem "ksdt_xc at low temperature: StrictMode signatures" tags = [:checks] begin
+    using StrictModeTest
+    X = PureXC
+    over = Tuple[]
+    bang = Tuple[]
+    for T in (Float64, Float32), k in (Val(0), Val(1), Val(2))
+        E = X._evaluation_type(math_functional(Val(:ksdt_xc), T), T, k)
+        f = math_functional(Val(:ksdt_xc), T)
+        fe = X._functional_in(f, T, E)
+        short = X._ksdt_short(fe, k)
+        Y = typeof(X.variable(Val(1), k, Val(1), one(E)))
+        push!(
+            over, (X._ksdt_short_density, (typeof(fe),)), (X._ksdt_short, (typeof(fe), typeof(k))), (X._ksdt_orders, (NTuple{7, E}, Int, typeof(k))),
+            (X._poly_product, (NTuple{3, E}, NTuple{3, E})), (X._poly_product, (NTuple{3, E}, NTuple{3, E}, NTuple{3, E})),
+            (X._ksdt_poly, (NTuple{7, E}, E)), (X._ksdt_series, (typeof(X._ksdt_poly.(short.params.g, one(E))),)),
+            (X._ksdt_short_energy, (typeof(short.params), E, E, Y)), (X._ksdt_unit, (Y,)), (X._ksdt_unscaled, (NTuple{typeof(k).parameters[1], E}, E, E)),
+            (X._math_shape, (typeof(short),)), (kind, (typeof(short),)), (X._xc_derivatives_unchecked, (typeof(short), typeof(k), E)),
+        )
+        push!(bang, (xc_evaluate!, (typeof(xc_outputs(f, k, T[1])), typeof(f), typeof(k), Vector{T})))
+    end
+    fs = test_signatures(unique(over); guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+    fs = test_signatures(bang; guarantees = (:typestable, :noboxing, :noalloc))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end

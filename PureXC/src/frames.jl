@@ -826,6 +826,8 @@ _round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _mat
 # 10^5 points); most longer ones lose with either.
 _narrow_interleave(::Union{MathLDA{:lp96_c}, MathLDA{:lp96_k}, MathLDA{:rae_x}, MathLDA{:zlp_lda_xc}, MathGGA{:wi_c}, MathGGA{:wl_c}}, ::Union{Val{0}, Val{1}}) = Val(8)
 _narrow_interleave(::Union{MathLaplacian{:br89_explicit_x}, MathLaplacian{:lp90_xc}, MathLDA{:pk09_c}}, ::Val{0}) = Val(8)
+# The short form of `ksdt_xc`: the restricted cells of orders 0 and 1 are 7 to 14 % faster than with four, order 2 1 to 3 % faster than as emitted.
+_narrow_interleave(::MathLDA{:ksdt_short}, ::Val) = Val(8)
 _interleave_count(bits::Integer, f::MathLDA{:rel_x}, k::Union{Val{0}, Val{1}}, ::Vector) = bits <= 128 ? Val(8) : _wide_interleave(f, k, Val(1))
 _narrow_interleave(::Union{MathLDA{:ehwlrg_1_1d_xc}, MathLDA{:lp96_k}, MathLDA{:zlp_lda_xc}, MathGGA{:w94_c}}, ::Val{2}) = Val(2)
 
@@ -1764,25 +1766,80 @@ end
 
 # --- ksdt_xc at low temperature --------------------------------------------------------------------------
 
-# An argument so far below zero that its exp, 0, and its expm1, −1, are exact to rounding, with every derivative zero.
-struct _FarBelowZero end
-@inline Base.:*(a::_FarBelowZero, ::Real) = a
-@inline _math_exp(::_FarBelowZero) = false
-@inline _math_expm1(::_FarBelowZero) = -1
-
-# The restricted formula takes expm1 of _q2·n^(2/3) = −2/θ and exp of _q5·n^(2/3) = −cP3/θ, with θ ∝ T·n^(−2/3). Where both
-# lie below −60, exp(−60)·60² < 10⁻²² is lost beside 1 up to second derivatives, and the formula is evaluated without the two:
-# at the lowest temperature, that of T = 0, from densities of about 10⁻¹¹ on. The expm1 of −2/√θ stays.
+# With t = n^(−1/6), √rs ∝ t and θ ∝ T·t⁴, the restricted energy per volume of `ksdt_xc` is −(A + B·√rs + C·rs)/(rs·(1 + D·√rs + E·rs)) times n.
+# Where θ is small, tanh(1/θ) and exp(−cP3/θ) are 1 and 0 to rounding. The energy, with numerator and denominator multiplied by the
+# denominators of A, B, D and E, is then a quotient of two sums of polynomials in θ² with powers of t before them and one exponential,
+# that of tanh(1/√θ). The array loop at orders 0 to 2 evaluates this short form, `:ksdt_short`, with one inverse cube root, one square
+# root and one division, in each block of densities that lies wholly above `_ksdt_short_density`; every other block, every higher order
+# and the point call use the formula of the math file.
 const _KSDT = MathLDA{:ksdt_xc}
-_ksdt_cold(f::MathLDA{:ksdt_xc, T, P}) where {T, P} =
-    MathLDA{:ksdt_xc, T, P}(merge(f.params, (; _q2 = _FarBelowZero(), _q5 = _FarBelowZero())), f.components, f.thresholds)
-function _ksdt_cold_density(f::_KSDT)
-    q = min(-f.params._q2, -f.params._q5)
-    return q > 0 ? sqrt(60 / q)^3 : oftype(q, Inf)
+_math_shape(::MathLDA{:ksdt_short}) = _JointTotal()
+kind(::MathLDA{:ksdt_short}) = :exchange_correlation
+
+# The density above which 2/θ and cP3/θ exceed 60, where exp(−60)·60² < 10⁻²² is lost beside 1 up to second derivatives: about 10⁻¹¹ at
+# the lowest temperature, that of T = 0.
+function _ksdt_short_density(f::MathLDA{:ksdt_xc, T, P}) where {T, P}
+    (; _q1, cP3) = f.params
+    return sqrt(60 * _q1 / min(2, cP3))^3
 end
 
+# The coefficients of the product of polynomials with the coefficients a and b, that of the constant term first.
+_poly_product(a::Tuple{T, Vararg{T, N}}, b::Tuple{T, Vararg{T, M}}) where {N, M, T} =
+    ntuple(k -> sum(ntuple(i -> 1 <= k + 1 - i <= M + 1 ? a[i] * b[min(max(k + 1 - i, 1), M + 1)] : zero(T), Val(N + 1))), Val(N + M + 1))
+_poly_product(a::Tuple, b::Tuple, c::Tuple, d::Tuple...) = _poly_product(_poly_product(a, b), c, d...)
+
+# At n = n₀(1 + h) the term c_j·θ^(2j)·t^m is c_j·θ₀^(2j)·t₀^m·(1 + h)^(−(8j + m)/6). For each order in h up to K, the coefficients of
+# the polynomial in θ₀² of Σ c_j·θ^(2j)·t^m.
+function _ksdt_orders(c::Tuple{T, Vararg{T, N}}, m::Int, ::Val{K}) where {N, T, K}
+    y = variable(Val(1), Val(K), Val(1), one(T))
+    s = ntuple(j -> power_series(y, -convert(T, 8 * (j - 1) + m) / 6, one(T)).c, Val(N + 1))
+    return ntuple(i -> ntuple(j -> c[j] * s[j][i], Val(N + 1)), Val(K + 1))
+end
+# The short form for derivatives up to order K. A = (a + θ³·u)/h, and with g the product of the denominators of B, D and E: b, d and e for
+# g·√rs·B, g·√rs·D and g·rs·E.
+function _ksdt_short(f::MathLDA{:ksdt_xc, T, P}, k::Val) where {T, P}
+    (; _c10, _c7, a0, a2, a3, a4, aexch, h2, h4) = _math_constants(Val(:ksdt_xc), P)
+    (; _q1, _q3, bP, bPd, cP1, dP, dPd, eP, ePd) = f.params
+    q = (;
+        a = _ksdt_orders(map(x -> aexch * x, (a0, a2, a4)), 0, k), u = _ksdt_orders((aexch * a3,), 12, k), h = _ksdt_orders((one(P), h2, h4), 0, k),
+        b = _ksdt_orders(_poly_product(map(x -> _c7 * x, bP), dPd, ePd), 1, k), d = _ksdt_orders(_poly_product(map(x -> _c7 * x, dP), bPd, ePd), 1, k),
+        e = _ksdt_orders(_poly_product(map(x -> _c7^2 * x, eP), bPd, dPd), 2, k), g = _ksdt_orders(_poly_product(bPd, dPd, ePd), 0, k),
+        cP1, _q1, _q3, scale = -_c10,
+    )
+    return MathLDA{:ksdt_short, T, P}(q, (;), f.thresholds)
+end
+
+@inline _ksdt_poly(c::Tuple{Any}, w) = c[1]
+@inline _ksdt_poly(c::Tuple, w) = muladd(_ksdt_poly(Base.tail(c), w), w, c[1])
+@inline _ksdt_series(c::Tuple{T, Vararg{T, K}}) where {K, T} = Taylor{1, K, 1, T, K + 1}(c)
+# The energy per volume at n₀(1 + h) over n₀^(4/3), as a series in h of the order of y = 1 + h.
+@inline function _ksdt_short_energy(q::NamedTuple, n::T, r::T, y::Taylor) where {T}
+    t = fast_sqrt(r)
+    theta = q._q1 * (r * r)
+    w = theta * theta
+    theta3 = theta * w
+    a, u, h, b, d, e, g = map(@inline(s -> map(@inline(x -> _ksdt_poly(x, w)), s)), (q.a, q.u, q.h, q.b, q.d, q.e, q.g))
+    v = _math_exp((q._q3 * (n * (r * r))) * power_series(y, one(T) / 3, one(T))) # tanh(1/√θ) = (1 − v)/(1 + v)
+    A, H, G = _ksdt_series(map(@inline((x, z) -> muladd(theta3, z, x)), a, u)), _ksdt_series(h), _ksdt_series(g)
+    B, D, E = _ksdt_series(map(@inline(s -> t * s), b)), _ksdt_series(map(@inline(s -> t * s), d)), _ksdt_series(map(@inline(s -> r * s), e))
+    C, F = q.cP1 * E, G + E
+    top = (1 + v) * (A * G) + H * ((C + B) + v * (C - B))
+    low = H * ((F + D) + v * (F - D))
+    return power_series(y, 4 * one(T) / 3, one(T)) * fast_div(top, low)
+end
+@inline function _math_total(f::MathLDA{:ksdt_short}, p::_MathRestricted, _a, _b)
+    n, r = value(p.n), fast_invcbrt(value(p.n))
+    e = _ksdt_short_energy(f.params, n, r, _ksdt_unit(p.n))
+    g = f.params.scale * (n * (r * r))
+    return compose(p.n, (g * n * e.c[1], _ksdt_unscaled(Base.tail(e.c), g, r * r * r)...), one(n))
+end
+@inline _ksdt_unit(n::Taylor{N, K, M, T}) where {N, K, M, T} = variable(Val(1), Val(K), Val(1), one(T))
+# The coefficients c of h, h², … times g, the k-th divided by n₀^(k − 1), i = 1/n₀.
+@inline _ksdt_unscaled(c::Tuple{}, g, i) = ()
+@inline _ksdt_unscaled(c::Tuple, g, i) = (g * c[1], _ksdt_unscaled(Base.tail(c), g * i, i)...)
+
 # The largest input test of the l points behind point a.
-@inline function _ksdt_block!(po::Tuple, ::Type{R}, f::_KSDT, fe::_KSDT, k::Val, ρ::Vector, a::Int, l::Int, limits::Tuple{U, Vararg}) where {R, U}
+@inline function _ksdt_block!(po::Tuple, ::Type{R}, f::_KSDT, fe::Union{_KSDT, MathLDA{:ksdt_short}}, k::Val, ρ::Vector, a::Int, l::Int, limits::Tuple{U, Vararg}) where {R, U}
     test, px = zero(U), (pointer(ρ),)
     @interleave _interleave_count(fe, k, ρ) @simd ivdep for i in Base.OneTo(l)
         x = _dense_inputs(px, (ρ,), a + i)
@@ -1798,12 +1855,12 @@ end
     limits = _merged_limits(U, _inputs_key_limit(f, k, z...))
     test = zero(U)
     S = _result_type(fe, z[1])
-    lo, cold = convert(S, _ksdt_cold_density(fe)), _ksdt_cold(fe)
+    lo, short = convert(S, _ksdt_short_density(fe)), _ksdt_short(fe, k)
     GC.@preserve out ρ begin
         po = _pointers(_fields(out))
         for a in 0:_INTERIOR_BLOCK:(n - 1)
             l = min(_INTERIOR_BLOCK, n - a)
-            t = _interior_block(pointer(ρ), a, l, lo, floatmax(S)) ? _ksdt_block!(po, R, f, cold, k, ρ, a, l, limits) : _ksdt_block!(po, R, f, fe, k, ρ, a, l, limits)
+            t = _interior_block(pointer(ρ), a, l, lo, floatmax(S)) ? _ksdt_block!(po, R, f, short, k, ρ, a, l, limits) : _ksdt_block!(po, R, f, fe, k, ρ, a, l, limits)
             test = max(test, t)
         end
     end
