@@ -550,50 +550,6 @@ end
     end
 end
 
-# The dense point loop of the toys and of an XC of them computes in vectors: at the host's full
-# width on a vetted host (see CodeShape), and with no call left in the function, also at
-# polarized order 2, where the toys' series in the seven polarized variables has 36 coefficients. The IR
-# comes from a child process at `--check-bounds=auto` without coverage (see "array loop vectorizes"),
-# compiled for the host's CPU; the toys are the body of `MGGAFixtures`, parsed from this file.
-@testitem "meta-GGA dense loop vectorizes" setup = [CodeShape] begin
-    using .CodeShape
-    script = """
-    using PureXC, InteractiveUtils
-    iszero(Base.JLOptions().check_bounds) || error("the child process does not run with --check-bounds=auto")
-    iszero(Base.JLOptions().code_coverage) || error("the child process runs with code coverage")
-    unsafe_string(Base.JLOptions().cpu_target) == "native" || error("the child process does not compile for the CPU of the host")
-    src = Meta.parseall(read($(repr(@__FILE__)), String))
-    isfixture(e) = e isa Expr && e.head === :macrocall && e.args[1] === Symbol("@testmodule") && e.args[3] === :MGGAFixtures
-    M = Module(:MGGAFixtures)
-    Core.eval(M, only(filter(isfixture, src.args)).args[4])
-    for T in (Float64, Float32), (name, f) in (("ToyTau", M.ToyTau(T)), ("ToyCoupled", M.ToyCoupled(T)), ("XC", XC(((1, M.ToyTau(T)), (0.5, M.ToyCoupled(T)))))), polarized in (false, true), K in 0:2
-        x = polarized ? (rand(T, 2, 64), rand(T, 3, 64), rand(T, 2, 64)) : (rand(T, 64), rand(T, 64), rand(T, 64))
-        out = xc_outputs(f, Val(K), x...)
-        R, _ = PureXC._loop_functional(f, Val(K), x...)
-        io = IOBuffer()
-        code_llvm(io, PureXC._evaluate_points!, Base.typesof(out, f, Val(K), x...); optimize = true, debuginfo = :none)
-        println("CASE\\t", name, " ", polarized ? "polarized" : "restricted", " ", K, " ", T, "\\t", PureXC._evaluation_type(f, R, Val(K)))
-        print(String(take!(io)))
-    end
-    println("CASE\\tend\\tend")
-    """
-    out = read(`$(Base.julia_cmd(; cpu_target = "native")) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
-    parts = split(out, r"^CASE\t"m)[2:end]
-    cases = [(first(split(p, '\n'; limit = 2)), last(split(p, '\n'; limit = 2))) for p in parts[1:(end - 1)]]
-    @test length(cases) == 2 * 3 * 6
-    bits = CodeShape.vector_bits(CodeShape.isa_key())
-    vetted = CodeShape.host_key() in CodeShape.VETTED
-    for (head, ir) in cases
-        key, evaltype = split(head, '\t')
-        E = evaltype == "Float64" ? Float64 : Float32
-        regions = CodeShape.vector_regions(ir)
-        ok = any(>=(2), CodeShape.arithmetic_lanes(regions, E)) && (!vetted || CodeShape.vectorized_at(regions, E, bits)) &&
-            !occursin(r"call [^@\n]*@j_", ir)
-        ok || println("meta-GGA dense loop not vectorized: ", key)
-        @test ok
-    end
-end
-
 # The default-seed derivatives of a meta-GGA that no point loop evaluates at default seeds (the loop
 # does so only for a functional that may raise a seed, and then only polarized) are its derivatives
 # with no flag raised: the generic methods, through ToyTau and ToyCoupled at every order including

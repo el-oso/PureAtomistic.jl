@@ -332,41 +332,6 @@ end
     end
 end
 
-@testitem "TrimCheck: system functions" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic.Systems, Random
-            import PureAtomistic.Systems: wrap!
-            new_system64(p, v, m, z, c) = System{Float64}(p, v, m, z, c)
-            new_system32(p, v, m, z, c) = System{Float32}(p, v, m, z, c)
-            fcc64(a, n, e) = fcc_cell(a, n, e)
-            fcc32(a, n, e) = fcc_cell(a, n, e)
-        end,
-        new_system64(Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}),
-        new_system32(Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}),
-        natoms(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}),
-        volume(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}),
-        wrap!(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}),
-        wrap!(System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}),
-        kinetic_energy(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}),
-        kinetic_energy(System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}),
-        total_momentum(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}),
-        total_momentum(System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}),
-        temperature(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}),
-        temperature(System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}),
-        pressure(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}, Matrix{Float64}),
-        pressure(System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}, Matrix{Float32}),
-        maxwell_boltzmann!(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}, Float64, Xoshiro),
-        maxwell_boltzmann!(System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}, Float64, Xoshiro),
-        fcc64(Float64, Int, Symbol),
-        fcc32(Float32, Int, Symbol),
-        remove_atom(System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}, Int),
-        atomic_mass(Symbol),
-        atomic_number(Int),
-    )
-end
-
 @testmodule RotationFixtures begin
     using PureAtomistic.Systems
 

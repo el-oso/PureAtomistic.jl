@@ -20,11 +20,11 @@
         end
         return ti -> withenv(() -> Base.invokelatest(isdefined(runner, :selected) ? runner.selected : runner.FILTER, ti), cleared..., env...)
     end
-    nightly = ("PUREMLIP_NOT_ENABLED" => "1", "PUREMLIP_JULIAC_BUILD" => "1")
+    nightly = ("PUREMLIP_NOT_ENABLED" => "1",)
     @test all(occursin("$k: '$v'", ci) for (k, v) in nightly)
     plan = Module()
     Base.include(plan, joinpath(root, "..", ".github", "plan.jl"))
-    @test ("PureMLIP", 1) in plan.UNLISTED
+    @test plan.SMALL_NIGHT_JOB in first.(plan.job_table())
     jobs = [selection("runtests.jl"), selection("runtests.jl", nightly...), selection("gpu/runtests.jl"), selection("gpu/runtests.jl", nightly...)]
     @test [ti.name for ti in items if !any(job -> job(ti), jobs)] == String[]
 end

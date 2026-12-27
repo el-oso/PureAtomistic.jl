@@ -76,4 +76,6 @@ items = [
     "Aqua",
     "layer graph holds",
     "mutation entries: each find occurs exactly once",
+    # Every test item is selected by some CI job.
+    "every test item runs in a CI job",
 ]

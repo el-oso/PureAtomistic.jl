@@ -268,27 +268,6 @@ end
     @test_throws "offset arrays are not supported" neb(off, N.CELL, p)
 end
 
-@testitem "TrimCheck: neb" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic, PureMLIP
-            const PP = PureAtomistic.Potentials
-            const IN = PureAtomistic.Integrators
-            neb64(i, c, p) = IN.neb(i, c, p; fmax = 1.0e-3, maxsteps = 5)
-            neb32(i, c, p) = IN.neb(i, c, p; fmax = 1.0e-3, maxsteps = 5)
-            neb2_64(i, c, p, o) = IN.neb(i, c, p; climb = false, fixed = [1], opt = o)
-            neb2_32(i, c, p, o) = IN.neb(i, c, p; climb = false, fixed = [1], opt = o)
-        end,
-        neb64(Vector{Matrix{Float64}}, Matrix{Float64}, PP.LennardJones{Float64}),
-        neb32(Vector{Matrix{Float32}}, Matrix{Float32}, PP.LennardJones{Float32}),
-        neb64(Vector{Matrix{Float64}}, Matrix{Float64}, PP.MACEPotential{Float64}),
-        neb32(Vector{Matrix{Float32}}, Matrix{Float32}, PP.MACEPotential{Float32}),
-        neb2_64(Vector{Matrix{Float64}}, Matrix{Float64}, PP.MACEPotential{Float64}, IN.FIRE2{Float64}),
-        neb2_32(Vector{Matrix{Float32}}, Matrix{Float32}, PP.MACEPotential{Float32}, IN.FIRE2{Float32}),
-    )
-end
-
 @testitem "neb return types are concrete" tags = [:checks] setup = [RelaxFixtures] begin
     F = RelaxFixtures
     for T in (Float64, Float32)

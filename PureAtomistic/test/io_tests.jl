@@ -446,37 +446,6 @@ end
     end
 end
 
-@testitem "io: TrimCheck validates the writer and the readers" tags = [:io, :checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic.IO
-            new_writer(p, n, s) = TrajectoryWriter(p, n, s)
-            new_reader(p) = TrajectoryReader(p)
-            put_frame(w, t, x, v, c) = write_frame(w, t, x; velocities = v, cell = c, energy = 1.0)
-            new_frame64(s, x) = Frame{Float64}(s, x)
-            new_frame32(s, x) = Frame{Float32}(s, x)
-            import PureAtomistic
-            pack(w, t, x, v, c) = PureAtomistic.IO.pack_frame!(w, t, x; velocities = v, cell = c, energy = 1.0)
-        end,
-        write_extxyz(IOStream, Frame{Float64}),
-        write_extxyz(IOStream, Frame{Float32}),
-        read_extxyz(IOStream),
-        read_extxyz(String),
-        new_writer(String, Int, Vector{String}),
-        new_reader(String),
-        put_frame(TrajectoryWriter, Float64, Matrix{Float64}, Matrix{Float64}, Matrix{Float64}),
-        put_frame(TrajectoryWriter, Float64, Matrix{Float32}, Matrix{Float32}, Matrix{Float32}),
-        pack(TrajectoryWriter, Float64, Matrix{Float64}, Matrix{Float64}, Matrix{Float64}),
-        pack(TrajectoryWriter, Float64, Matrix{Float32}, Matrix{Float32}, Matrix{Float32}),
-        write_frame(TrajectoryWriter, Frame{Float64}),
-        read_frame(TrajectoryReader, Int, Type{Float64}),
-        read_frame(TrajectoryReader, Int, Type{Float32}),
-        new_frame64(Vector{String}, Matrix{Float64}),
-        new_frame32(Vector{String}, Matrix{Float32}),
-    )
-end
-
 @testitem "io: exported functions are type-stable" tags = [:io, :checks] begin
     using PureAtomistic.IO, StrictModeTest, StrictMode
     if StrictMode.checks_enabled()

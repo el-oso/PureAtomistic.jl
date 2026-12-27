@@ -1,0 +1,23 @@
+# The items that the nightly job always runs (with `PUREMLIP_NOT_ENABLED=1`); every other item that the per-push list does not name
+# runs there only when a source file of its test file changed since the last green night (`night_sources.toml`, `PUREMLIP_CHANGED`).
+# One comment per entry: what it guards. Names must match `@testitem` names exactly; a name no item carries fails the run.
+items = [
+    # The forces and the virial equal the external reference values.
+    "forces and virial match LAMMPS-MACE",
+    # The energies equal the external reference values.
+    "energies match LAMMPS-MACE",
+    # The forces are minus the energy gradient and the stress is the strain derivative.
+    "forces are minus the energy gradient; stress is the strain derivative",
+    # The chunked evaluation equals the one-chunk evaluation.
+    "forces: receiver chunks give the one-chunk result",
+    # The evaluation of energies and forces allocates nothing.
+    "StrictMode: mace_energy_forces! is allocation-free",
+    # The neighbor-list fill allocates nothing.
+    "StrictMode: neighbor_list! is allocation-free",
+    # The exported entry points are type stable.
+    "StrictMode: public API is type-stable",
+    # The device forward and backward passes equal the CPU ones, and the device entry points are type stable (the :gpu items on the CPU backend).
+    "forward: energy and node energies agree with CPU mace_energy! on the reference structures",
+    "backward: forces, virial and stress agree with CPU mace_energy_forces! on the reference structures",
+    "backward: device entry points are type-stable, and every compiled signature resolves",
+]

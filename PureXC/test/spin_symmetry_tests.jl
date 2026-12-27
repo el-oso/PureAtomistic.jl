@@ -128,7 +128,7 @@ end
 end
 
 # Compiling orders 3 and 4 takes most of the time of this check.
-@testitem "spin symmetry: GGA, orders 3 and 4" tags = [:exhaustive] setup = [SpinSymmetry] begin
+@testitem "spin symmetry: GGA, orders 3 and 4" setup = [SpinSymmetry] begin
     for (label, f) in ("pbe_x" => pbe_x(), "pbe_c" => pbe_c(), "b88_x" => b88_x(), "lyp_c" => lyp_c(), "p86_c" => p86_c(), "mpw91_x" => mpw91_x(), "wb97x_d" => wb97x_d())
         SpinSymmetry.check(label, f, 3:4)
     end
@@ -152,7 +152,7 @@ end
 # The evaluators leave out the rule for equal channels where the two mirrored entries come out equal without it (`_ruled_fields`). This
 # compares the outputs of the point loop, which LLVM vectorizes for the CPU it runs on, at many more points than the items above.
 # PUREXC_TIE_BLOCKS sets the number of blocks of 50000 points of each functional, order and type.
-@testitem "spin symmetry: the point loop at equal channels" tags = [:exhaustive] setup = [SpinSymmetry] begin
+@testitem "spin symmetry: the point loop at equal channels" setup = [SpinSymmetry] begin
     blocks = parse(Int, get(ENV, "PUREXC_TIE_BLOCKS", "4"))
     for name in (
                 :lda_x, :lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :lda_c_pz, :pbe_x, :pbe_c, :b88_x, :lyp_c, :p86_c, :mpw91_x, :wb97x_d,
@@ -167,7 +167,7 @@ end
 
 # scan_c takes σ and τ only as totals over the channels, so at equal densities the two density derivatives are equal also where the
 # channels differ in σ and τ, with equal bits on aarch64 (`_SCAN_UNRULED`). The reference is the BigFloat series at order 2, which evaluates each of the two by itself.
-@testitem "spin symmetry: scan_c at equal densities with unequal gradients" tags = [:exhaustive] begin
+@testitem "spin symmetry: scan_c at equal densities with unequal gradients" begin
     using PureXC, Random
     rng = Xoshiro(27)
     g = PureXC.scan_c(BigFloat)

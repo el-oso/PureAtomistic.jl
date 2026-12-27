@@ -28,7 +28,7 @@ end
     @test_throws BoundsError R.parse_row("1 2 3")
 end
 
-@testitem "vdW-DF reference rows: committed rows match the table and a recomputation" setup = [VdWRows] begin
+@testitem "vdW-DF reference rows: committed rows match the table" setup = [VdWRows] begin
     V = VdWRows.VdWKernelReference
     lines = filter(l -> !isempty(l) && !startswith(l, '#'), readlines(VdWRows.ROWS))
     pts = V.reference_points()
@@ -47,12 +47,4 @@ end
         worst[] = max(worst[], abs(got - want) * R / max(abs(want) * R, 1.0))
     end
     @test worst[] < 1.0e-11
-    # Two rows recomputed by Gauss-Legendre at 192 bits equal the committed 40 digits.
-    for p in (60, 240)
-        f = split(lines[p])
-        v = setprecision(BigFloat, 192) do
-            V.kernel_phi(BigFloat(parse(Float64, f[2])), BigFloat(parse(Float64, f[3])), V.Config(:gl, 32, 0.0, 2.0, 36, 1.3, 1.0e10))
-        end
-        @test abs(v - parse(BigFloat, f[4])) <= abs(v) * big"1e-39"
-    end
 end

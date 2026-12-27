@@ -1,0 +1,23 @@
+# The items that the nightly job always runs (with `PUREATOMISTIC_NOT_ENABLED=1`); every other item that the per-push list does not name
+# runs there only when a source file of its test file changed since the last green night (`night_sources.toml`, `PUREATOMISTIC_CHANGED`).
+# One comment per entry: what it guards. Names must match `@testitem` names exactly; a name no item carries fails the run.
+items = [
+    # The integrator's public API: concrete return types and the integrator contract.
+    "driver return types are concrete and the integrator contract holds",
+    # Velocity Verlet on a harmonic oscillator follows the exact discrete solution.
+    "velocity Verlet follows the exact discrete oscillator",
+    # One run through every thermostat and the barostat.
+    "run_md runs every thermostat and the barostat",
+    # The forces of the potentials are minus the finite-difference gradient of the energy.
+    "potential forces equal minus the finite-difference gradient",
+    # The default relaxer converges on the MACE potential.
+    "TrustRegionLBFGS with a MACE potential",
+    # Seeded thermostatted runs repeat bit for bit.
+    "seeded thermostatted runs reproduce bit for bit",
+    # The hot loops allocate nothing: the MD step, the relaxation step, the observables and the in-place updates.
+    "step! does not allocate",
+    "relax! does not allocate",
+    "StrictMode: observables and in-place updates are allocation-free",
+    # The device MD path tracks the CPU trajectory (the :gpu items on the CPU backend).
+    "md step: 10 device steps track the CPU trajectory",
+]

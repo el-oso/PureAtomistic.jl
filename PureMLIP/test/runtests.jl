@@ -24,8 +24,6 @@ function check_item_budget()
     return nothing
 end
 
-# The juliac build is slow; it runs only when PUREMLIP_JULIAC_BUILD=1.
-#
 # An item runs only if test/enabled.toml lists it, unless PUREMLIP_ALL_TESTS=1 (the mutation runner
 # sets it, since a mutation's `expect` names items outside the list). A listed name that no item
 # carries fails the run.
@@ -33,10 +31,22 @@ end
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const ALL_TESTS = get(ENV, "PUREMLIP_ALL_TESTS", "") == "1"
 const NOT_ENABLED = get(ENV, "PUREMLIP_NOT_ENABLED", "") == "1"
+# The nightly job (PUREMLIP_NOT_ENABLED=1) runs the items of test/night.toml, and every other item that the per-push list leaves out only
+# when a source file of its test file changed since the last green night. PUREMLIP_CHANGED, a comma-separated list of the changed files
+# relative to PureMLIP/, says which. The sources of a test file are its entry in test/night_sources.toml (a name ending in `/` stands for
+# every file below it); a test file with no entry runs when anything in the package changed. Unset, nothing is narrowed.
+const CHANGED = haskey(ENV, "PUREMLIP_CHANGED") ? split(ENV["PUREMLIP_CHANGED"], ','; keepempty = false) : nothing
+const NIGHT = Set{String}(TOML.parsefile(joinpath(@__DIR__, "night.toml"))["items"])
+const FILE_SOURCES = TOML.parsefile(joinpath(@__DIR__, "night_sources.toml"))["files"]
+const is_source = (changed, source) -> endswith(source, '/') ? startswith(changed, source) : changed == source
+const covers_changed = file -> isnothing(CHANGED) || (
+    sources = get(FILE_SOURCES, file, nothing);
+    isnothing(sources) ? !isempty(CHANGED) : any(c -> c == "test/$file" || any(s -> is_source(c, s), sources), CHANGED)
+)
 const SEEN = Set{String}()
 const FILTER = ti -> (
-    push!(SEEN, ti.name); (:gpu ∉ ti.tags) && ((:juliac ∉ ti.tags) || get(ENV, "PUREMLIP_JULIAC_BUILD", "") == "1") &&
-        (NOT_ENABLED ? ti.name ∉ ENABLED : ALL_TESTS || ti.name in ENABLED)
+    push!(SEEN, ti.name); (:gpu ∉ ti.tags) &&
+        (NOT_ENABLED ? ti.name ∉ ENABLED && (ti.name in NIGHT || covers_changed(basename(ti.filename))) : ALL_TESTS || ti.name in ENABLED)
 )
 
 failure = try
@@ -49,5 +59,5 @@ end
 check_item_budget()
 unseen = sort!(collect(setdiff(ENABLED, NOT_ENABLED ? SEEN : ITEM_NAMES)))
 isempty(unseen) || error("test/enabled.toml names items that do not exist or are filtered out: ", join(unseen, "; "))
-isempty(ITEM_NAMES) && error("no test item ran; the selection was ", NOT_ENABLED ? "PUREMLIP_NOT_ENABLED=1" : ALL_TESTS ? "PUREMLIP_ALL_TESTS=1" : "the $(length(ENABLED)) items of test/enabled.toml", ", after the :gpu and :juliac tags")
+isempty(ITEM_NAMES) && error("no test item ran; the selection was ", NOT_ENABLED ? "PUREMLIP_NOT_ENABLED=1" : ALL_TESTS ? "PUREMLIP_ALL_TESTS=1" : "the $(length(ENABLED)) items of test/enabled.toml", ", after the :gpu tag")
 isnothing(failure) || throw(failure)

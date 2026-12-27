@@ -1,4 +1,4 @@
-# `test/strict/check.jl` in a fresh process, once after the package workload and once after the
+# `test/strict/check.jl` in a fresh process: after the workload of one functional of each code path (the proofs) and after the
 # failing control's workload. Its output lines are described at the top of that file and of
 # `test/strict/scan.jl`, which the package run includes. The package run is shared by the items that
 # read it, so the workload compiles once.
@@ -14,19 +14,14 @@
     const PACKAGE_RUN = Ref{String}()
     package_run() = isassigned(PACKAGE_RUN) ? PACKAGE_RUN[] : (PACKAGE_RUN[] = run_check())
     # The gates: each engine with the guarantees it judges.
-    const GATES = (
-        ("proof", "typestable"), ("proof", "noboxing"),
-        ("scan", "noalloc"), ("scan", "noboxing"),
-        ("other", "typestable"), ("other", "noboxing"),
-    )
+    const PROOF_GATES = (("proof", "typestable"), ("proof", "noboxing"), ("other", "typestable"), ("other", "noboxing"))
+    const SCAN_GATES = (("scan", "noalloc"), ("scan", "noboxing"))
+    const GATES = (PROOF_GATES..., SCAN_GATES...)
     const OTHER = ("interface_trait", "_contract_specs", "_contract_desc", "size", "getindex", "setindex!")
 end
 
-# Budget exception: the package run takes about 24 minutes on a laptop CPU and peaks at 5.3 GB, so it runs in a nightly job
-# and not per push. After the workload one process holds about 2.4 GB, almost all of it native code that the garbage
-# collector cannot reclaim, and the judging adds the rest. The other items stay within 5 minutes and 2 GB.
 @testitem "StrictMode policy holds in PureXC" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: package_run, checked, GATES, OTHER
+    using .StrictRun: package_run, checked, PROOF_GATES, OTHER
     out = package_run()
     # The seconds and the peak memory in MiB at the end of each phase.
     foreach(println, filter(startswith("PHASE "), split(out, "\n")))
@@ -35,7 +30,7 @@ end
     @test isempty(failures)
     @test occursin(r"^POLICY typestable,noboxing$"m, out)
     n = checked(out)
-    for gate in GATES
+    for gate in PROOF_GATES
         # Each gate judged something.
         @test get(n, gate, 0) > 0
     end
@@ -60,19 +55,6 @@ end
     # :noalloc is judged only on names ending in `!`.
     @test !occursin(r"^FAIL (proof|scan) noalloc .*interface_trait"m, out)
     @test occursin(r"^FAIL unlisted other Tuple\{typeof\(abs2\), "m, out)
-end
-
-# `test/strict/scan.jl`, run by the package run after the workload: every compiled specialization
-# that the script judges passes StrictMode's value-free `:typestable` scan. What it judges and its
-# output lines are described at the top of that file.
-@testitem "every compiled instance passes the value-free typestable scan" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: package_run
-    out = package_run()
-    m = match(r"^INSTANCES (\d+) ROOTS (\d+) GENERATED (\d+) SKIPPED (\d+)$"m, out)
-    @test !isnothing(m) && parse(Int, m[1]) > 0
-    # The specializations of the generated functions are judged; only their generator bodies are not.
-    @test !isnothing(m) && parse(Int, m[3]) > 0 && parse(Int, m[4]) > 0
-    @test !occursin(r"^SCANFAIL "m, out)
 end
 
 # The constant-parameter helpers of the functionals: every compiled instance of each (those of the

@@ -21,11 +21,23 @@ ENV["JULIA_REVISE"] = "manual"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const ALL_TESTS = get(ENV, "PUREMLIP_ALL_TESTS", "") == "1"
 const NOT_ENABLED = get(ENV, "PUREMLIP_NOT_ENABLED", "") == "1"
+# The nightly job (PUREMLIP_NOT_ENABLED=1) runs the items of test/night.toml, and every other item that the per-push list leaves out only
+# when a source file of its test file changed since the last green night. PUREMLIP_CHANGED, a comma-separated list of the changed files
+# relative to PureMLIP/, says which. The sources of a test file are its entry in test/night_sources.toml (a name ending in `/` stands for
+# every file below it); a test file with no entry runs when anything in the package changed. Unset, nothing is narrowed.
+const CHANGED = haskey(ENV, "PUREMLIP_CHANGED") ? split(ENV["PUREMLIP_CHANGED"], ','; keepempty = false) : nothing
+const NIGHT = Set{String}(TOML.parsefile(joinpath(@__DIR__, "..", "night.toml"))["items"])
+const FILE_SOURCES = TOML.parsefile(joinpath(@__DIR__, "..", "night_sources.toml"))["files"]
+const is_source = (changed, source) -> endswith(source, '/') ? startswith(changed, source) : changed == source
+const covers_changed = file -> isnothing(CHANGED) || (
+    sources = get(FILE_SOURCES, file, nothing);
+    isnothing(sources) ? !isempty(CHANGED) : any(c -> c == "test/gpu/$file" || any(s -> is_source(c, s), sources), CHANGED)
+)
 const SEEN = Set{String}()
 function selected(ti)
     :gpu in ti.tags || return false
     push!(SEEN, ti.name)
-    return NOT_ENABLED ? ti.name ∉ ENABLED : ALL_TESTS || ti.name in ENABLED
+    return NOT_ENABLED ? ti.name ∉ ENABLED && (ti.name in NIGHT || covers_changed(basename(ti.filename))) : ALL_TESTS || ti.name in ENABLED
 end
 TestItemRunner.run_tests(joinpath(@__DIR__, "..", ".."); filter = selected)
 unseen = sort!(collect(setdiff(ENABLED, SEEN)))

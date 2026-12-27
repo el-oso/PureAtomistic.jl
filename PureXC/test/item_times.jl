@@ -4,7 +4,7 @@
 using TestItemRunner
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
 const SWEEP = get(ENV, "PUREXC_SWEEP", "") == "1"
-ok(ti) = basename(ti.filename) in ARGS && !(:exhaustive in ti.tags) && !(:juliac in ti.tags) &&
+ok(ti) = basename(ti.filename) in ARGS && !(:exhaustive in ti.tags) &&
     (CHECKS || !(:checks in ti.tags)) && (:sweep in ti.tags) == SWEEP
 names = String[]
 TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> (ok(ti) && push!(names, ti.name); false))

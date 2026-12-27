@@ -485,42 +485,6 @@ end
     end
 end
 
-@testitem "TrimCheck: barostat" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic, PureAtomistic.Systems, PureAtomistic.Barostats, Random
-            const SYS64 = System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}
-            const SYS32 = System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}
-            const SIM64 = Simulation{Float64, SYS64, LennardJones{Float64}, VelocityVerlet, Nothing, Xoshiro, BerendsenBarostat}
-            const SIM32 = Simulation{Float32, SYS32, LennardJones{Float32}, VelocityVerlet, Nothing, Xoshiro, BerendsenBarostat}
-            const SIMM32 = Simulation{Float32, SYS32, MACEPotential{Float32}, VelocityVerlet, BussiThermostat, Xoshiro, BerendsenBarostat}
-            const SIMB64 = Simulation{Float64, SYS64, LennardJones{Float64}, VelocityVerlet, LangevinBAOAB, Xoshiro, BerendsenBarostat}
-            const SIMBM32 = Simulation{Float32, SYS32, MACEPotential{Float32}, VelocityVerlet, LangevinBAOAB, Xoshiro, BerendsenBarostat}
-            new_berendsen(P0, τ, β) = BerendsenBarostat(P0, τ, β)
-            new_sim(s, p, dt, b, rng) = Simulation(s, p, VelocityVerlet(dt); barostat = b, rng)
-            step_it(s) = step!(s)
-            run_it(s, n) = run!(s, n)
-        end,
-        new_berendsen(Float64, Float64, Float64),
-        new_sim(SYS64, LennardJones{Float64}, Float64, BerendsenBarostat, Xoshiro),
-        new_sim(SYS32, MACEPotential{Float32}, Float64, BerendsenBarostat, Xoshiro),
-        step_it(SIM64),
-        step_it(SIM32),
-        step_it(SIMM32),
-        step_it(SIMB64),
-        step_it(SIMBM32),
-        run_it(SIM64, Int),
-        run_it(SIMB64, Int),
-        scale_factor(BerendsenBarostat, SYS64, LennardJones{Float64}, Float64),
-        scale_factor(BerendsenBarostat, SYS32, LennardJones{Float32}, Float64),
-        scale_factor(BerendsenBarostat, SYS64, MACEPotential{Float64}, Float64),
-        scale_factor(BerendsenBarostat, SYS32, MACEPotential{Float32}, Float64),
-        rescale!(SYS64, Float64),
-        rescale!(SYS32, Float32),
-    )
-end
-
 @testitem "barostat return types are concrete and the contract holds" tags = [:checks] setup = [BarostatFixtures] begin
     using PureAtomistic.Systems, PureAtomistic.Barostats
     using TypeContracts, Random

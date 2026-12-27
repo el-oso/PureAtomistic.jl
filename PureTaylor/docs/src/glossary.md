@@ -84,8 +84,7 @@ is reserved and released by moving one pointer, with no *allocation*.
 require that its functions are *type-stable* and allocate nothing.
 
 **Trimming.** Building a standalone program that contains only the code it can reach
-(`juliac --trim`). It requires that every call can be resolved at compile time. TrimCheck is the
-package that tests this.
+(`juliac --trim`). It requires that every call can be resolved at compile time.
 
 **Tuple.** A fixed-length, immutable list of values, written `(1.0, 2.0, 3.0)`. Its length is
 part of its type.

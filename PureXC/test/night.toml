@@ -1,0 +1,25 @@
+# The items that the nightly job always runs (with `PUREXC_NOT_ENABLED=1`); every other item that the per-push list does not name
+# runs there only when a source file of its test file changed since the last green night (`night_sources.toml`, `PUREXC_CHANGED`).
+# One comment per entry: what it guards. Names must match `@testitem` names exactly; a name no item carries fails the run.
+items = [
+    # The entry points and hot loops are type stable, unboxed, and the in-place ones allocation-free (the reduced workload).
+    "StrictMode policy holds in PureXC",
+    # The array layer gives the point calls' results, dense and through wrapped arrays, for a GGA, a hybrid and two meta-GGAs.
+    "night: array layer equals the point calls",
+    # The dense and the checked point loops give the same bits.
+    "dense and checked point loops agree bit for bit",
+    # The wrapped array layer allocates nothing.
+    "night: the wrapped array layer allocates nothing",
+    # The loop's input test equals the input checks.
+    "the loop's input test agrees with the input checks",
+    # Polarized at equal channels equals restricted, and each derivative is the difference of the order below, for every functional.
+    "night: equal channels and the energy derivative of the hand-written functionals",
+    # Per-entry accuracy against 256-bit values at orders 0 to 4: the GGA exchange reference and the meta-GGA exchange.
+    "pbe_x: per-entry accuracy at the reproducer points",
+    "scan_x per entry at orders 0 to 4",
+    # The nonlocal terms against the stored reference values.
+    "vdW-DF reference rows: committed rows match the table",
+    "vdW-DF grid sums equal the committed exact-kernel reference",
+    "VV10 energy on the committed 300-point cluster",
+    "VV10 potential on the committed cluster",
+]

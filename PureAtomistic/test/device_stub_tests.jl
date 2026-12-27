@@ -37,27 +37,6 @@ end
     @test_throws "positions have size (3, 2) and (3, 4)" copy_state!(other, src)
 end
 
-@testitem "copy_state! is allocation-free and trims" tags = [:checks] setup = [SystemFixtures] begin
-    using StrictModeTest, StrictMode, TrimCheck, PureAtomistic.Systems
-    @noinline cp!(d, s) = copy_state!(d, s)
-    for T in (Float64, Float32)
-        a = SystemFixtures.small_system(T); b = SystemFixtures.small_system(T)
-        cp!(b, a)
-        @test_noalloc cp!(b, a)
-    end
-    @validate(
-        init = begin
-            using PureAtomistic.Systems
-            cp64(d, s) = copy_state!(d, s)
-            cp32(d, s) = copy_state!(d, s)
-            const S64 = System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}
-            const S32 = System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}
-        end,
-        cp64(S64, S64),
-        cp32(S32, S32),
-    )
-end
-
 # The core closure holds no binary besides the standard libraries': KernelAbstractions and the
 # `_jll` packages it brings enter only through the weak dependency.
 @testitem "core closure is binary-free" tags = [:checks] begin

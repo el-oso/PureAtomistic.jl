@@ -1,8 +1,9 @@
-# Run in a fresh process by the items "StrictMode policy holds in PureXC" (no argument) and
-# "StrictMode gates reject the failing control" (argument `control`): loads the package, runs the
-# workload of `workload.jl` (with `control`, the failing control's workload instead, a method of
-# an unlisted Base function, `abs2`, and a type-unstable method of a listed function), then judges
-# the package with two engines.
+# Run in a fresh process by the items "StrictMode policy holds in PureXC" (no argument),
+# "StrictMode scan holds in PureXC" (argument `scan`) and "StrictMode gates reject the failing control"
+# (argument `control`): loads the package, runs the workload of `workload.jl` (with `control`, the
+# failing control's workload instead, a method of an unlisted Base function, `abs2`, and a
+# type-unstable method of a listed function), then judges the package with two engines. The scan runs
+# only with `scan` or `control`; the proofs and the methods of other packages always run.
 #
 # The scan that `@strict_policy` itself applies (`audit` with `sweep = true`) judges `:noalloc` and
 # `:noboxing` on every compiled specialization of the package. The proof (JET for `:typestable`,
@@ -31,6 +32,7 @@ StrictMode.assert_enabled()
 include(joinpath(@__DIR__, "workload.jl"))
 
 const CONTROL = "control" in ARGS
+const SCAN = CONTROL || FULL_WORKLOAD
 const T0 = time()
 phase(name) = println("PHASE ", name, " ", round(time() - T0; digits = 1), " ", Sys.maxrss() >> 20)
 CONTROL ? run_control_workload() : run_workload()
@@ -40,8 +42,8 @@ const P = PureXC
 
 # The value-free `:typestable` scan (scan.jl) of the instances the workload compiled, before the proofs run.
 # The control skips it.
-CONTROL || include(joinpath(@__DIR__, "scan.jl"))
-phase("instances")
+SCAN && !CONTROL && include(joinpath(@__DIR__, "scan.jl"))
+SCAN && phase("instances")
 
 # `:noalloc` is judged only on functions whose names end in `!`.
 const NOALLOC_ONLY = r"!$"
@@ -51,8 +53,10 @@ only_for(g) = g === :noalloc ? NOALLOC_ONLY : nothing
 # analyze the call tree under each. The control adds its allocating function.
 const ENTRY_POINTS = (
     "energy_density", "xc_derivatives", "xc_outputs", "xc_evaluate!", "zk", "exx_fraction", "pt2_fractions",
-    "_check_inputs", "_evaluate_points!", "_loop_functional", "_evaluate",
+    "_check_inputs", "_evaluate_points!", "_loop_functional", "_evaluate", "xc_potential!", "nlc_prepare!", "nlc_accumulate!", "nlc_evaluate!",
 )
+# The entry points whose argument types are not those of a functional; every compiled specialization of them is judged.
+const ANY_TYPES = ("xc_potential!", "nlc_prepare!", "nlc_accumulate!", "nlc_evaluate!")
 const PROOF_ONLY = Regex("^(?:" * join(ENTRY_POINTS, "|") * ")\$")
 
 # The failing control of the `:noalloc` gate: a function whose name ends in `!` that allocates.
@@ -72,7 +76,7 @@ is_representative(T) = T isa DataType && (
 )
 function proof_signatures(g)
     items = StrictMode._compiled_items(P; guarantees = (g,), only = PROOF_ONLY)
-    return [(f, tt) for (f, tt, _) in items if any(is_representative, tt)]
+    return [(f, tt) for (f, tt, _) in items if any(is_representative, tt) || string(nameof(f)) in ANY_TYPES]
 end
 
 for g in (:typestable, :noboxing)
@@ -103,7 +107,7 @@ function scan_findings(g)
     return fs
 end
 
-for g in (:noalloc, :noboxing)
+for g in (SCAN ? (:noalloc, :noboxing) : ())
     fs = scan_findings(g)
     for f in fs
         f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)

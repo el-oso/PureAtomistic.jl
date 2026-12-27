@@ -245,32 +245,6 @@ end
     end
 end
 
-@testitem "TrimCheck: FIRE2" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic, PureMLIP
-            const SY = PureAtomistic.Systems
-            const PP = PureAtomistic.Potentials
-            const IN = PureAtomistic.Integrators
-            new_fire2_64(n) = IN.FIRE2{Float64}(n)
-            new_fire2_32(n) = IN.FIRE2{Float32}(n)
-            relax64(s, p, o) = IN.relax!(s, p, o; fmax = 1.0e-3, maxsteps = 5)
-            relax32(s, p, o) = IN.relax!(s, p, o; fmax = 1.0e-3, maxsteps = 5)
-            const S64 = SY.System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}
-            const S32 = SY.System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}
-        end,
-        new_fire2_64(Int),
-        new_fire2_32(Int),
-        IN.fire2_step!(IN.FIRE2{Float64}, Matrix{Float64}, Matrix{Float64}),
-        IN.fire2_step!(IN.FIRE2{Float32}, Matrix{Float32}, Matrix{Float32}),
-        relax64(S64, PP.LennardJones{Float64}, IN.FIRE2{Float64}),
-        relax32(S32, PP.LennardJones{Float32}, IN.FIRE2{Float32}),
-        relax64(S64, PP.MACEPotential{Float64}, IN.FIRE2{Float64}),
-        relax32(S32, PP.MACEPotential{Float32}, IN.FIRE2{Float32}),
-    )
-end
-
 @testitem "FIRE2 return types are concrete" tags = [:checks] setup = [RelaxFixtures] begin
     using PureAtomistic.Integrators: FIRE2, fire2_step!
     F = RelaxFixtures

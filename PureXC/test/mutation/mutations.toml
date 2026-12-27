@@ -385,45 +385,6 @@ find = 'elseif all(iszero, (α[1], α[3], α[4]))'
 replace = 'elseif all(iszero, (α[1], α[3]))'
 expect = "pbe_x polarized entries that couple the channels are zero"
 
-# The dense stores of pbe_x, b88_x and mpw91_x go round robin over the fields; stored field by
-# field, the polarized order-2 loop does not vectorize. Each entry drops one of the three from the
-# round-robin method, which sends it to the field-by-field stores.
-
-[[mutation]]
-name = "pbe-x-dense-store-order"
-file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-replace = '_round_robin_stores(::Union{B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-expect = "array loop vectorizes"
-
-[[mutation]]
-name = "b88-x-dense-store-order"
-file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-replace = '_round_robin_stores(::Union{PBEExchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-expect = "array loop vectorizes"
-
-[[mutation]]
-name = "mpw91-x-dense-store-order"
-file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-expect = "array loop vectorizes"
-
-[[mutation]]
-name = "wb97x-d-dense-store-order"
-file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97MV}) = true'
-expect = "array loop vectorizes"
-
-[[mutation]]
-name = "wb97m-v-dense-store-order"
-file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
-replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD}) = true'
-expect = "array loop vectorizes"
-
 [[mutation]]
 name = "pbe-x-embed-mask"
 file = "src/codegen.jl"
@@ -832,30 +793,6 @@ file = "src/array.jl"
 find = 'ntuple(t -> unsafe_load(p, N * (j - 1) + t), Val(N))'
 replace = 'ntuple(t -> unsafe_load(p, N * (j - 1) + 1), Val(N))'
 expect = "array layer equals the point calls|plain disjoint Arrays take the dense point loop"
-
-# PureTaylor's forced inlining of the Taylor operations up to the limits of `_inlined`, which
-# lets PureXC's point loop vectorize.
-
-[[mutation]]
-name = "taylor-inline-gating"
-file = "../PureTaylor/src/arith.jl"
-find = '_mul_operation(Val(_inlined(K, max(L, length(b.c)))), a, b)'
-replace = '_mul_operation(Val(false), a, b)'
-expect = "array loop vectorizes"
-
-[[mutation]]
-name = "taylor-inline-max"
-file = "../PureTaylor/src/loops.jl"
-find = 'const _INLINE_MAX_ORDER_2 = 55'
-replace = 'const _INLINE_MAX_ORDER_2 = 5'
-expect = "array loop vectorizes"
-
-[[mutation]]
-name = "laplacian-dense-store-order"
-file = "src/frames.jl"
-find = '_round_robin_stores(f::MathLaplacian) = _math_uses_tau(f) === Val(false) || _math_shape(f) !== _ReducedTotal()'
-replace = '_round_robin_stores(f::MathLaplacian) = _math_channel_zeros(_math_shape(f))'
-expect = "array loop vectorizes"
 
 # Constants of section 5 of `specs/lda/lda_c_vwn.md` and `specs/lda/lda_c_vwn_rpa.md`, the derived Q
 # and b·x₀/X(x₀), and the choice of f''(0) and of the sets.

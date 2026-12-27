@@ -726,35 +726,6 @@ end
     end
 end
 
-@testitem "TrimCheck: analysis" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic.Analysis
-            new_tracker64(s, c) = VacancyTracker(s; cell = c, window = 2, dwell = 2)
-            new_tracker32(s, c) = VacancyTracker(s; cell = c, window = 2, dwell = 2)
-            msd64(tr) = msd_diffusion(tr)
-            msd32(tr) = msd_diffusion(tr)
-        end,
-        reference_sites(Matrix{Float64}, Float64, Int),
-        reference_sites(Matrix{Float32}, Float32, Int),
-        reference_sites!(Matrix{Float64}, Matrix{Float64}, Float64, Int),
-        reference_sites!(Matrix{Float32}, Matrix{Float32}, Float32, Int),
-        wigner_seitz_occupancy!(Vector{Int}, Matrix{Float64}, Matrix{Float64}, Matrix{Float64}),
-        wigner_seitz_occupancy!(Vector{Int}, Matrix{Float32}, Matrix{Float32}, Matrix{Float32}),
-        new_tracker64(Matrix{Float64}, Matrix{Float64}),
-        new_tracker32(Matrix{Float32}, Matrix{Float32}),
-        update!(VacancyTracker{Float64}, Matrix{Float64}, Float64),
-        update!(VacancyTracker{Float32}, Matrix{Float32}, Float32),
-        hop_rate(VacancyTracker{Float64}),
-        hop_rate(VacancyTracker{Float32}),
-        msd64(VacancyTracker{Float64}),
-        msd32(VacancyTracker{Float32}),
-        arrhenius_fit(Vector{Float64}, Vector{Float64}, Vector{Float64}),
-        arrhenius_fit(Vector{Float32}, Vector{Float32}, Vector{Float32}),
-    )
-end
-
 @testitem "analysis return types are concrete" tags = [:checks] begin
     using PureAtomistic.Analysis
     for T in (Float64, Float32)

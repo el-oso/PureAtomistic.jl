@@ -193,6 +193,5 @@ The reasons for the two limits, with their measurements, are on
 - **Values.** The tests compare results with exact integer arithmetic, with closed-form
   derivatives in `BigFloat`, and with nested ForwardDiff (`test/arith_tests.jl`,
   `test/univariate_tests.jl`, `test/substitute_tests.jl`, `test/type_tests.jl`).
-- **Standalone programs.** The item "TrimCheck: exported functions" (`test/trim_tests.jl`) runs
-  TrimCheck, the check for programs built with *trimming*, on every exported function in `Float64`
-  and `Float32`.
+- **Standalone programs.** A program that uses PureTaylor builds with *trimming* when every call resolves at compile
+  time; no test builds one.

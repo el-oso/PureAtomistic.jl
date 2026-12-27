@@ -5,8 +5,15 @@ using PureXC
 using PureTaylor: variable
 using TypeContracts: TypeContracts, interface_trait
 
-# Every shipped functional in the number type `T`.
-functionals(::Type{T}) where {T} = (
+# Under `scan` (an argument of `check.jl`) the workload compiles every shipped functional for the whole-package scan. Otherwise it
+# compiles one functional of each code path that the proofs of `check.jl` judge: the LDA exchange, the PBE exchange, the TPSS
+# exchange and the composite of four terms.
+const FULL_WORKLOAD = "scan" in ARGS
+
+# The shipped functionals in the number type `T` that the workload runs.
+functionals(::Type{T}) where {T} = FULL_WORKLOAD ? all_functionals(T) : (lda_x(T), pbe_x(T), tpss_x(T), b3lyp(T))
+
+all_functionals(::Type{T}) where {T} = (
     lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
     tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T), m06l_x(T), m06l_c(T), m06l(T), m062x_x(T), m062x_c(T), m062x(T), wb97x_d(T), wb97m_v(T), pbe_vdw(T), b88_vdw(T),
 )
@@ -70,6 +77,8 @@ function strict_workload(::Type{T}) where {T}
     # The array path above the Float32 limit takes the Float64 route, and the same call below a
     # functional's own limit does not; the code is shared across functionals, so one of each kind reaches it.
     T === Float32 && each(exercise_array_order4, (lda_x(T), pbe_x(T), pbe(T), b3lyp(T)), arrays)
+    # Orders 3 and 4 in Float64: one functional of each family.
+    T === Float64 && each(exercise_high_orders, (lda_x(T), pbe_x(T), tpss_x(T)), points)
     return nothing
 end
 
@@ -88,6 +97,7 @@ function exercise_point(x, f)
 end
 
 exercise_order(k, f, points) = each(derivatives_at, points, f, k)
+exercise_high_orders(f, points) = each(exercise_order, (Val(3), Val(4)), f, points)
 derivatives_at(x, f, k) = (xc_derivatives(f, k, point_args(f, x)...); nothing)
 exercise_array_order(k, f, arrays) = each(exercise_arrays_at, arrays, f, k)
 exercise_array_order4(f, arrays) = exercise_array_order(Val(4), f, arrays)
@@ -122,16 +132,20 @@ end
 function number_type_workload(::Type{T}) where {T}
     strict_workload(T)
     nlc_workload(T)
+    potential_workload(T)
     PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
     XC(((1, pbe_x(T)), (1, pbe_c(T))))
     exx_fraction(b3lyp(T))
     exact_exchange(wb97x_d(T)); exact_exchange(lda_x(T))
-    pt2_fractions(b2plyp(T))
-    pt2_fractions(dsd_pbep86(T))
-    pt2_fractions(dsd_pbep86(T; DSD_PBEP86_SET_A...))
-    pt2_fractions(mpw2plyp(T))
     pt2_fractions(lda_x(T))
-    pt2_fractions(XC(((T(0.5), b2plyp(T)),); pt2 = (T(0.1), T(0.2))))
+    pt2_fractions(XC(((T(0.5), b3lyp(T)),); pt2 = (T(0.1), T(0.2))))
+    if FULL_WORKLOAD
+        pt2_fractions(b2plyp(T))
+        pt2_fractions(dsd_pbep86(T))
+        pt2_fractions(dsd_pbep86(T; DSD_PBEP86_SET_A...))
+        pt2_fractions(mpw2plyp(T))
+        pt2_fractions(XC(((T(0.5), b2plyp(T)),); pt2 = (T(0.1), T(0.2))))
+    end
     # An XC with an XC term, Float32 above its `_float32_max_order` included, and a nested
     # hybrid: a mixed-family XC whose hybrid term carries an exact-exchange fraction.
     nested = XC(((1, pbe(T)), (1, pbe_x(T))))
@@ -140,6 +154,14 @@ function number_type_workload(::Type{T}) where {T}
     each(exercise_xc, (nested, hybrid), T, point_inputs(T))
     # The densities lie in the range of the short form of `ksdt_xc` (`_ksdt_short`).
     each(exercise_array_order, (Val(0), Val(1), Val(2)), math_functional(Val(:ksdt_xc), T), array_inputs(T, 4))
+    return nothing
+end
+
+# The array call of a potential without an energy (`bj06_x` takes ρ, σ, lapl and τ), at four points.
+function potential_workload(::Type{T}) where {T}
+    n = 4
+    ρ, σ, l, τ = (fill(T(x), n) for x in (0.3, 0.02, 0.1, 0.1))
+    xc_potential!(zeros(T, 1, n), math_functional(Val(:bj06_x), T), ρ, σ, l, τ)
     return nothing
 end
 
@@ -191,24 +213,26 @@ function run_workload()
     ft = PureXC.TPSSExchange{typeof(μ)}(t0.κ, μ, t0.c, t0.e, t0.b, t0.thresholds, t0.tau_threshold)
     energy_density(ft, 0.3, 0.02, 0.1)
     energy_density(ft, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
-    # The energy density of SCAN exchange in k₁ (b₄ follows k₁).
-    s0 = scan_x()
-    k1 = variable(Val(1), Val(1), Val(1), s0.k1)
-    fs = PureXC.SCANExchange{typeof(k1)}(s0.c1, s0.c2, s0.d, k1, s0.thresholds, s0.tau_threshold)
-    energy_density(fs, 0.3, 0.02, 0.1)
-    energy_density(fs, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
-    # The energy density of M06-L exchange in d₁.
-    m0 = m06l_x()
-    d1 = variable(Val(1), Val(1), Val(1), m0.d[2])
-    fm = PureXC.M06Exchange{typeof(d1)}(m0.a, Base.setindex(m0.d, d1, 2), m0.αx, m0.κ, m0.μ, m0.exx, m0.thresholds, m0.tau_threshold)
-    energy_density(fm, 0.3, 0.02, 0.1)
-    energy_density(fm, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
-    # M06-2X exchange in a₃ (no VS98 term).
-    m2 = m062x_x()
-    a3 = variable(Val(1), Val(1), Val(1), m2.a[4])
-    f2 = PureXC.M06Exchange{typeof(a3)}(Base.setindex(m2.a, a3, 4), m2.d, m2.αx, m2.κ, m2.μ, m2.exx, m2.thresholds, m2.tau_threshold)
-    energy_density(f2, 0.3, 0.02, 0.1)
-    energy_density(f2, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
+    if FULL_WORKLOAD
+        # The energy density of SCAN exchange in k₁ (b₄ follows k₁).
+        s0 = scan_x()
+        k1 = variable(Val(1), Val(1), Val(1), s0.k1)
+        fs = PureXC.SCANExchange{typeof(k1)}(s0.c1, s0.c2, s0.d, k1, s0.thresholds, s0.tau_threshold)
+        energy_density(fs, 0.3, 0.02, 0.1)
+        energy_density(fs, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
+        # The energy density of M06-L exchange in d₁.
+        m0 = m06l_x()
+        d1 = variable(Val(1), Val(1), Val(1), m0.d[2])
+        fm = PureXC.M06Exchange{typeof(d1)}(m0.a, Base.setindex(m0.d, d1, 2), m0.αx, m0.κ, m0.μ, m0.exx, m0.thresholds, m0.tau_threshold)
+        energy_density(fm, 0.3, 0.02, 0.1)
+        energy_density(fm, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
+        # M06-2X exchange in a₃ (no VS98 term).
+        m2 = m062x_x()
+        a3 = variable(Val(1), Val(1), Val(1), m2.a[4])
+        f2 = PureXC.M06Exchange{typeof(a3)}(Base.setindex(m2.a, a3, 4), m2.d, m2.αx, m2.κ, m2.μ, m2.exx, m2.thresholds, m2.tau_threshold)
+        energy_density(f2, 0.3, 0.02, 0.1)
+        energy_density(f2, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
+    end
     xc = XC(((1, f), (1, pbe_c())))
     energy_density(xc, 0.3, 0.02)
     energy_density(xc, (0.3, 0.1), (0.02, 0.005, 0.01))
@@ -229,15 +253,17 @@ function run_workload()
     energy_density(hb, 0.3, 0.02)
     energy_density(hb, (0.3, 0.1), (0.02, 0.005, 0.01))
     exx_fraction(hb)
-    # B2PLYP with a series variable as its exact-exchange fraction ax and as its PT2 fraction c.
-    each(exercise_hybrid, (b2plyp(Float64; ax = w), b2plyp(Float64; c = w)))
-    # DSD-PBEP86 with a series variable as each of its four fractions, and mPW2PLYP as its ax and c.
-    each(
-        exercise_hybrid, (
-            dsd_pbep86(Float64; ax = w), dsd_pbep86(Float64; cc = w), dsd_pbep86(Float64; co = w), dsd_pbep86(Float64; cs = w),
-            mpw2plyp(Float64; ax = w), mpw2plyp(Float64; c = w),
+    if FULL_WORKLOAD
+        # B2PLYP with a series variable as its exact-exchange fraction ax and as its PT2 fraction c.
+        each(exercise_hybrid, (b2plyp(Float64; ax = w), b2plyp(Float64; c = w)))
+        # DSD-PBEP86 with a series variable as each of its four fractions, and mPW2PLYP as its ax and c.
+        each(
+            exercise_hybrid, (
+                dsd_pbep86(Float64; ax = w), dsd_pbep86(Float64; cc = w), dsd_pbep86(Float64; co = w), dsd_pbep86(Float64; cs = w),
+                mpw2plyp(Float64; ax = w), mpw2plyp(Float64; c = w),
+            )
         )
-    )
+    end
     return nothing
 end
 

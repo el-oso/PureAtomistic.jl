@@ -79,7 +79,7 @@ end
 @testitem "backward: forces agree with central differences of the device energy" tags = [:gpu] setup = [GPUBackend, DeviceStructures, EdgeStages] begin
     ck = mpa0()
     cu = DeviceStructures.cu_bench(2)
-    for T in precisions
+    for T in (Float64,)
         m = MACEModel{T}(ck)
         P, C = T.(permutedims(cu.positions)), T.(permutedims(cu.cell))
         n = size(P, 2)

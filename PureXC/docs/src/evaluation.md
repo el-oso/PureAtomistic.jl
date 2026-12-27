@@ -116,11 +116,8 @@ are separate. The full rule is in the documentation of [`xc_evaluate!`](@ref).
   StrictMode (0.5.28 or later): every function is type-stable and free of boxing, and every
   function whose name ends in `!` allocates nothing. PureXC has no exemptions; `xc_outputs` and
   its helper `_outputs_like` return new arrays, and their names have no `!`.
-- **Trimmed programs.** `energy_density`, `xc_derivatives` and `xc_evaluate!` at order 2 pass
-  TrimCheck for every functional in `Float64` and `Float32`. The program
-  `PureXC/juliac/entry.jl`, which evaluates `pbe()`, `b3lyp()` and `dsd_pbep86()` with
-  `xc_evaluate!`, builds with
-  `juliac --trim=safe` and writes the same output as the untrimmed run, bit for bit.
+- **Trimmed programs.** The program `PureXC/juliac/entry.jl`, which evaluates `pbe()`, `b3lyp()` and `dsd_pbep86()` with
+  `xc_evaluate!`, is built by hand with `PureXC/juliac/build.jl` (`juliac --trim=safe`) before a release; no test builds it.
 - **Interface of a functional.** The methods a functional type must define (`family`, `kind`,
   `_with_number_type`, `_float32_max_order`, and `_energy_density` and `_cutoff` for each spin
   case) are TypeContracts (0.14.7 or later) contracts of [`AbstractFunctional`](@ref),

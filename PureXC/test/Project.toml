@@ -16,7 +16,6 @@ StrictModeTest = "a64655d1-1e86-453c-b761-1219f9f51c2b"
 TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
-TrimCheck = "f940d764-e397-4179-96e0-76ce55cfe39b"
 TypeContracts = "c7a3f1e2-84b5-4d69-9e0a-1f2b3c4d5e6f"
 
 [compat]
@@ -34,7 +33,6 @@ StrictMode = "0.5.28"
 StrictModeTest = "0.5.24"
 TOML = "1.0"
 TestItemRunner = "1.3"
-TrimCheck = "0.1.5"
 TypeContracts = "0.14.7"
 
 [preferences.StrictMode]

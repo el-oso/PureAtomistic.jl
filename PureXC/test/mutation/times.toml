@@ -49,8 +49,6 @@
 "pbe-x-channel-rule" = 33
 "pbe-x-merge-beta-index" = 32
 "pbe-x-merge-mixed" = 35
-"pbe-x-dense-store-order" = 36
-"b88-x-dense-store-order" = 36
 "pbe-x-embed-mask" = 35
 "pbe-x-domain-channel-restricted" = 133
 "pbe-x-domain-channel-alpha" = 132
@@ -101,8 +99,6 @@
 "views-in-bounds" = 29
 "dense-store-offset" = 492
 "dense-load-offset" = 571
-"taylor-inline-gating" = 38
-"taylor-inline-max" = 36
 "vwn-A-set-P" = 29
 "vwn-b-set-P" = 29
 "vwn-c-set-F" = 29
@@ -272,7 +268,6 @@
 "raised-block-end-overflows" = 15
 
 # The mpw91 rows are measured on aarch64 macOS with one runner.
-"mpw91-x-dense-store-order" = 12
 "mpw91-b" = 10
 "mpw91-d" = 10
 "mpw91-c" = 10
@@ -539,8 +534,6 @@
 "wb97x-d-opposite-given-g" = 30
 "wb97m-v-delta-gos-split" = 30
 "wb97m-v-derived-scale" = 30
-"wb97x-d-dense-store-order" = 30
-"wb97m-v-dense-store-order" = 30
 "wb97x-d-hermite-sign" = 30
 "wb97x-d-series-term" = 30
 "wb97x-d-closed-form" = 30
@@ -630,7 +623,6 @@
 "rounding-bound-log-factor" = 60
 "rounding-bound-convert-rounds" = 60
 "rounding-bound-row-sum" = 60
-"laplacian-dense-store-order" = 60
 "two-sum-below-rounded" = 90
 "differences-below-rounded" = 90
 # The pbe-x-raised and pbe-x-steep rows are measured on aarch64 macOS with one runner.

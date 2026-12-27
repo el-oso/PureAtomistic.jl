@@ -77,7 +77,6 @@ items = [
     "Float32, Float64 and BigFloat results match the reference checksums",
     "StrictMode gates reject the failing control",
     "StrictMode policy holds in PureTaylor",
-    "TrimCheck: exported functions",
     "fast kernels: Float32 accuracy, sampled",
     "fast kernels: Float64 accuracy, sampled",
     "kernels switch to the loop form above the threshold",
@@ -90,4 +89,6 @@ items = [
     "loop product with sparse factors equals the unrolled product",
     "loop substitute equals the unrolled substitute",
     "products with a zero value keep the sign of the unrolled chain",
+    # Every test item is selected by some CI job.
+    "every test item runs in a CI job",
 ]

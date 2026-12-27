@@ -63,4 +63,4 @@ in all, for the reciprocal of the value of `b`; the value of the result has a se
 series with only a value, they are the division. `value(b)` and its reciprocal must be normal.
 
 Source: the test items "fast kernels: Float32 accuracy, exhaustive" and "fast kernels: Float64
-accuracy, 10^7 samples" in `test/fast_tests.jl`.
+accuracy, sampled" in `test/fast_tests.jl`.

@@ -329,42 +329,6 @@ end
     end
 end
 
-@testitem "TrimCheck: integrator and driver" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic, PureAtomistic.Systems, Random
-            const SYS64 = System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}
-            const SYS32 = System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}
-            const SIM64 = Simulation{Float64, SYS64, HarmonicPotential{Float64}, VelocityVerlet, Nothing, Xoshiro, Nothing}
-            const SIM32 = Simulation{Float32, SYS32, HarmonicPotential{Float32}, VelocityVerlet, Nothing, Xoshiro, Nothing}
-            const SIML64 = Simulation{Float64, SYS64, LennardJones{Float64}, VelocityVerlet, Nothing, Xoshiro, Nothing}
-            const SIML32 = Simulation{Float32, SYS32, LennardJones{Float32}, VelocityVerlet, Nothing, Xoshiro, Nothing}
-            new_vv(dt) = VelocityVerlet(dt)
-            new_sim(s, p, dt, rng) = Simulation(s, p, VelocityVerlet(dt); rng)
-            step_it(s) = step!(s)
-            run_it(s, n) = run!(s, n; every = 2, observer = x -> nothing)
-            run_plain(s, n) = run!(s, n)
-        end,
-        new_vv(Float64),
-        new_sim(SYS64, HarmonicPotential{Float64}, Float64, Xoshiro),
-        new_sim(SYS32, HarmonicPotential{Float32}, Float64, Xoshiro),
-        new_sim(SYS64, LennardJones{Float64}, Float64, Xoshiro),
-        new_sim(SYS32, LennardJones{Float32}, Float64, Xoshiro),
-        step_it(SIM64),
-        step_it(SIM32),
-        step_it(SIML64),
-        step_it(SIML32),
-        run_it(SIM64, Int),
-        run_it(SIM32, Int),
-        run_plain(SIML64, Int),
-        total_energy(SIM64),
-        total_energy(SIM32),
-        total_energy(SIML64),
-        total_energy(SIML32),
-    )
-end
-
 @testitem "driver return types are concrete and the integrator contract holds" tags = [:checks] begin
     using PureAtomistic.Systems, PureAtomistic.Integrators
     using TypeContracts, Random

@@ -24,14 +24,14 @@ function check_item_budget()
     return nothing
 end
 
-# The items tagged :exhaustive (every Float32, 10^7 Float64 samples, the largest series) are skipped unless
+# The items tagged :exhaustive (every Float32, the largest series) are skipped unless
 # PURETAYLOR_EXHAUSTIVE=1, which runs them and every other item that test/enabled.toml does not name: the nightly job sets it.
 const EXHAUSTIVE = get(ENV, "PURETAYLOR_EXHAUSTIVE", "") == "1"
 # Otherwise only the items named in test/enabled.toml run, unless PURETAYLOR_ALL_TESTS=1.
 const ALL_TESTS = get(ENV, "PURETAYLOR_ALL_TESTS", "") == "1"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const SEEN = Set{String}()
-const FILTER = ti -> (push!(SEEN, ti.name); EXHAUSTIVE ? ti.name ∉ ENABLED : :exhaustive ∉ ti.tags && (ALL_TESTS || ti.name in ENABLED))
+const FILTER = ti -> (push!(SEEN, ti.name); (EXHAUSTIVE ? ti.name ∉ ENABLED : :exhaustive ∉ ti.tags && (ALL_TESTS || ti.name in ENABLED)))
 
 failure = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = named(FILTER), testset = item_testset)

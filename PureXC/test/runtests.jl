@@ -3,7 +3,6 @@ using PureXC
 using Test, TOML
 
 include(joinpath(@__DIR__, "item_budget.jl"))
-include(joinpath(@__DIR__, "shards.jl"))
 
 # Each item's wall time is the lifetime of its test set, created through `item_testset`. With
 # TEST_ITEM_BUDGET=<seconds> set, an item over budget that is not listed in test/item_budget.toml
@@ -21,8 +20,15 @@ function close_item!()
     OPEN_ITEM[] = nothing
     return nothing
 end
+# With PUREXC_ITEM_TABLE=1 each item's line is printed as soon as its test set has ended, so that a run that is stopped keeps its table.
+function print_item(ts)
+    println("ITEM\t", round(ts.time_end - ts.time_start; digits = 2), "\t", round(get(ITEM_COMPILE, ts.description, NaN); digits = 2), "\t", ts.description)
+    flush(stdout)
+    return nothing
+end
 function item_testset(args...; kw...)
     close_item!()
+    get(ENV, "PUREXC_ITEM_TABLE", "") == "1" && !isempty(ITEM_SETS) && ITEM_SETS[end].time_end isa Float64 && print_item(ITEM_SETS[end])
     ts = Test.DefaultTestSet(args...; kw...)
     push!(ITEM_SETS, ts)
     OPEN_ITEM[] = (ts.description, compile_ns())
@@ -52,9 +58,8 @@ function check_item_budget()
 end
 
 # The items tagged :exhaustive take minutes; PUREXC_EXHAUSTIVE=1 runs only them and the files that a
-# run with code coverage skips (`SLOW_UNDER_COVERAGE`), otherwise they are skipped. The juliac build
-# is slow; it runs only when PUREXC_JULIAC_BUILD=1. Items tagged :checks
-# (the StrictMode, TrimCheck, allocation, Aqua and other gate checks) run only with PUREXC_CHECKS=1,
+# run with code coverage skips (`SLOW_UNDER_COVERAGE`), otherwise they are skipped. Items tagged :checks
+# (the StrictMode, allocation, Aqua and other gate checks) run only with PUREXC_CHECKS=1,
 # and items tagged :sweep (the BigFloat comparisons at order 4) only with PUREXC_SWEEP=1; CI sets
 # both. Items tagged :generated check the converter of the math files and the generated functionals; PUREXC_GENERATED=1 runs only
 # them, and nothing else runs them. PUREXC_TEST_FILES, a comma-separated list of test file names, runs only the
@@ -64,8 +69,8 @@ end
 # The per-push suite runs only the items listed in test/enabled.toml. An item runs regardless of the
 # list when PUREXC_TEST_ITEMS names it, and every item runs (subject to the tags above) with
 # PUREXC_EXHAUSTIVE=1, PUREXC_GENERATED=1 or PUREXC_ALL_TESTS=1. PUREXC_NOT_ENABLED=1 runs exactly the items the
-# per-push suite leaves out (subject to the tags above), and with PUREXC_NIGHT_SHARD=k those of the files of shard k of test/shards.jl:
-# the nightly jobs set both. A listed name that no test item has, or such a name
+# per-push suite leaves out (subject to the tags above): the nightly job sets it.
+# A listed name that no test item has, or such a name
 # in PUREXC_TEST_ITEMS, fails the run.
 #
 # With PUREXC_SWEEP=1 the :sweep items run first, in a second Julia process with this process's
@@ -76,12 +81,10 @@ end
 #
 # The items that start Julia processes of their own run next, before the other items, so that those
 # processes run while this process holds only what it has loaded so far: the items of
-# strict_tests.jl (test/strict/check.jl), the TrimCheck item (its `@validate` runs in a Distributed
-# worker), "Aqua" and "Aqua: persistent tasks" (they load PureXC in new processes) and "core
+# strict_tests.jl (test/strict/check.jl), "Aqua" and "Aqua: persistent tasks" (they load PureXC in new processes) and "core
 # closure is binary-free".
 const EXHAUSTIVE = get(ENV, "PUREXC_EXHAUSTIVE", "") == "1"
 const GENERATED = get(ENV, "PUREXC_GENERATED", "") == "1"
-const JULIAC = get(ENV, "PUREXC_JULIAC_BUILD", "") == "1"
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
 const SWEEP = get(ENV, "PUREXC_SWEEP", "") == "1"
 const SWEEP_ONLY = get(ENV, "PUREXC_SWEEP", "") == "only"
@@ -89,10 +92,35 @@ const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 const ALL_TESTS = get(ENV, "PUREXC_ALL_TESTS", "") == "1"
 const NOT_ENABLED = get(ENV, "PUREXC_NOT_ENABLED", "") == "1"
-const NIGHT_SHARD = parse(Int, get(ENV, "PUREXC_NIGHT_SHARD", "0"))
-0 <= NIGHT_SHARD <= length(NIGHT_SHARDS) || error("PUREXC_NIGHT_SHARD=$NIGHT_SHARD is not a shard: 0 (all) or 1 to $(length(NIGHT_SHARDS))")
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const ALL_ITEM_NAMES = Set{String}()
+
+# The nightly job (PUREXC_NOT_ENABLED=1) runs the items of test/night.toml, and every other item that the per-push list leaves out
+# only when a source file of its test file changed. PUREXC_CHANGED, a comma-separated list of the files that changed since the last
+# green night, relative to PureXC/ (`src/lda/lda_x.jl`, `../PureTaylor/src/arith.jl`, `test/lda_tests.jl`, `../.github/workflows/CI.yml`),
+# says which. The sources of a test file are the rows of the table [tests] of mutation/mutations.toml that name it and the entry of
+# test/night_sources.toml; a name ending in `/` stands for every file below it. Unset, nothing is narrowed.
+const CHANGED = haskey(ENV, "PUREXC_CHANGED") ? split(ENV["PUREXC_CHANGED"], ','; keepempty = false) : nothing
+const NIGHT = Set{String}(TOML.parsefile(joinpath(@__DIR__, "night.toml"))["items"])
+const FILE_SOURCES = let rows = Dict{String, Vector{String}}()
+    for (src, files) in TOML.parsefile(joinpath(@__DIR__, "mutation", "mutations.toml"))["tests"], file in files
+        push!(get!(rows, file, String[]), src)
+    end
+    for (file, srcs) in TOML.parsefile(joinpath(@__DIR__, "night_sources.toml"))["files"]
+        append!(get!(rows, file, String[]), srcs)
+    end
+    rows
+end
+
+# Whether a changed file is the source (a file, or a directory with its files).
+is_source(changed, source) = endswith(source, '/') ? startswith(changed, source) : changed == source
+
+# Whether a source file of the test file changed, or the test file.
+function covers_changed(file)
+    isnothing(CHANGED) && return true
+    sources = get(FILE_SOURCES, file, String[])
+    return any(c -> c == "test/$file" || any(s -> is_source(c, s), sources), CHANGED)
+end
 
 # These files regenerate the vdW-DF continuation grid with the generator of test/scans, which is too slow
 # under coverage instrumentation: a run with code coverage and the nightly jobs skip them, and only the exhaustive run that names
@@ -104,16 +132,14 @@ function selected(ti)
     f = basename(ti.filename)
     # The :gpu items need KernelAbstractions and run in environments of their own (`gpu/runtests.jl`).
     :gpu in ti.tags && return false
-    # Throws for a file in no shard, also in a run that sets no shard, so that a new test file cannot drop out of the nightly jobs.
-    in_shard = night_shard_of(f) == NIGHT_SHARD || iszero(NIGHT_SHARD)
     push!(ALL_ITEM_NAMES, ti.name)
-    NOT_ENABLED && (!in_shard || ti.name in ENABLED) && return false
+    NOT_ENABLED && ti.name in ENABLED && return false
+    NOT_ENABLED && !(ti.name in NIGHT) && !covers_changed(f) && return false
     isempty(ITEMS) && !ALL_TESTS && !NOT_ENABLED && !EXHAUSTIVE && !GENERATED && !(ti.name in ENABLED) && return false
     slow = f in SLOW_UNDER_COVERAGE
     slow && (COVERAGE || NOT_ENABLED) && return false
     (:generated in ti.tags) == GENERATED || return false
     (:exhaustive in ti.tags) == EXHAUSTIVE || (slow && EXHAUSTIVE && !isempty(FILES)) || return false
-    (:juliac in ti.tags) && !JULIAC && return false
     (:checks in ti.tags) && !CHECKS && return false
     isempty(FILES) || basename(ti.filename) in FILES || return false
     isempty(ITEMS) || ti.name in ITEMS || return false
@@ -129,7 +155,7 @@ else
     true
 end
 
-run_early(ti) = basename(ti.filename) in ("strict_tests.jl", "trim_tests.jl") || ti.name in ("Aqua", "Aqua: persistent tasks", "core closure is binary-free")
+run_early(ti) = basename(ti.filename) in ("strict_tests.jl",) || ti.name in ("Aqua", "Aqua: persistent tasks", "core closure is binary-free")
 
 early_passed = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = named(ti -> selected(ti) && run_early(ti)), testset = item_testset)
@@ -150,12 +176,14 @@ end
 check_item_budget()
 missing_enabled = sort!(collect(setdiff(ENABLED, ALL_ITEM_NAMES)))
 isempty(missing_enabled) || error("test/enabled.toml names no test item: ", join(missing_enabled, "; "))
+missing_night = sort!(collect(setdiff(NIGHT, ALL_ITEM_NAMES)))
+isempty(missing_night) || error("test/night.toml names no test item: ", join(missing_night, "; "))
 unknown_items = sort!(collect(setdiff(ITEMS, ALL_ITEM_NAMES)))
 isempty(unknown_items) || error("PUREXC_TEST_ITEMS names no test item: ", join(unknown_items, "; "))
 # A process that only selects the :sweep items (PUREXC_SWEEP=1 or only) may legitimately select none here.
 SWEEP || SWEEP_ONLY || !isempty(ITEM_NAMES) || error(
     "no test item ran; the selection was ", isempty(ITEMS) ? "" : "PUREXC_TEST_ITEMS=$(join(ITEMS, "; ")) ", isempty(FILES) ? "" : "PUREXC_TEST_FILES=$(join(FILES, ",")) ",
-    ALL_TESTS ? "PUREXC_ALL_TESTS=1 " : "", NOT_ENABLED ? "PUREXC_NOT_ENABLED=1 " : "", EXHAUSTIVE ? "PUREXC_EXHAUSTIVE=1 " : "", GENERATED ? "PUREXC_GENERATED=1 " : "", "(the tags :checks, :juliac and :sweep and the enabled list also select)",
+    ALL_TESTS ? "PUREXC_ALL_TESTS=1 " : "", NOT_ENABLED ? "PUREXC_NOT_ENABLED=1 " : "", EXHAUSTIVE ? "PUREXC_EXHAUSTIVE=1 " : "", GENERATED ? "PUREXC_GENERATED=1 " : "", "(the tags :checks and :sweep and the enabled list also select)",
 )
 isnothing(late_failure) || throw(late_failure)
 sweep_passed || error("the :sweep items failed; their test summary is above")

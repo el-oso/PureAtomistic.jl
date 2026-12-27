@@ -16,7 +16,6 @@ StrictModeTest = "a64655d1-1e86-453c-b761-1219f9f51c2b"
 TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
-TrimCheck = "f940d764-e397-4179-96e0-76ce55cfe39b"
 WignerSymbols = "9f57e263-0b3d-5e2e-b1be-24f2bb48858b"
 
 [compat]
@@ -28,7 +27,6 @@ OffsetArrays = "1.17"
 StrictMode = "0.5.28"
 StrictModeTest = "0.5.24"
 TestItemRunner = "1.3"
-TrimCheck = "0.1.5"
 WignerSymbols = "2.0"
 
 [preferences.StrictMode]

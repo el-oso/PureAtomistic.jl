@@ -7,7 +7,7 @@
 # functional, under CI conditions (coverage, :checks, :sweep).
 #
 # Not listed, to add back once slimmed, per batch of new functionals, or nightly: strict_tests.jl,
-# the TrimCheck items, the codeshape items, the meta_scan items, the per-entry BigFloat items
+# the meta_scan items, the per-entry BigFloat items
 # (per_entry_tests.jl and the PerEntry items of the family files), the :sweep order-4 items, the
 # vdW-DF continuation items and the remaining rule, array, nonlocal and driver items.
 items = [
@@ -82,4 +82,6 @@ items = [
     # The loop's input test of a meta-GGA and the constants of the formulas.
     "the input excess of the meta-GGAs at a valid and a steep point",
     "the cube roots of constants are those of 256 bits rounded",
+    # Every test item is selected by some CI job.
+    "every test item runs in a CI job",
 ]

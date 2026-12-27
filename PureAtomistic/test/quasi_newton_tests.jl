@@ -377,34 +377,6 @@ end
     end
 end
 
-@testitem "TrimCheck: TrustRegionBFGS" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic, PureMLIP
-            const SY = PureAtomistic.Systems
-            const PP = PureAtomistic.Potentials
-            const IN = PureAtomistic.Integrators
-            const Q64 = typeof(IN.TrustRegionBFGS{Float64}(4))
-            const Q32 = typeof(IN.TrustRegionBFGS{Float32}(4))
-            new_qn64(n) = IN.TrustRegionBFGS{Float64}(n)
-            new_qn32(n) = IN.TrustRegionBFGS{Float32}(n)
-            relax64(s, p, o) = IN.relax!(s, p, o; fmax = 1.0e-3, maxsteps = 5)
-            relax32(s, p, o) = IN.relax!(s, p, o; fmax = 1.0e-3, maxsteps = 5)
-            const S64 = SY.System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}
-            const S32 = SY.System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}
-        end,
-        new_qn64(Int),
-        new_qn32(Int),
-        IN._trust_step!(Q64),
-        IN._trust_step!(Q32),
-        relax64(S64, PP.LennardJones{Float64}, Q64),
-        relax32(S32, PP.LennardJones{Float32}, Q32),
-        relax64(S64, PP.MACEPotential{Float64}, Q64),
-        relax32(S32, PP.MACEPotential{Float32}, Q32),
-    )
-end
-
 @testitem "TrustRegionBFGS return types are concrete" tags = [:checks] setup = [RelaxFixtures] begin
     using PureAtomistic.Integrators: TrustRegionBFGS, _trust_step!
     F = RelaxFixtures

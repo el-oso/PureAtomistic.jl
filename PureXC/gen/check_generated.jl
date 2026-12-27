@@ -1,6 +1,7 @@
 # Checks generated functionals one after the other and writes one line per functional as soon as it is known.
 #
 #     julia --project=PureXC/test PureXC/gen/check_generated.jl DIR [K/N | NAME...]
+#     julia --project=PureXC/test PureXC/gen/check_generated.jl DIR --changed PATH...
 #
 # The names are math files; K/N is part K of N of all files. Without either, all files of the table in the order LDA, GGA, hybrid GGA, meta-GGA, hybrid
 # meta-GGA. A file is claimed by creating DIR/claims/<file>, so that several processes share one DIR, and a file that
@@ -25,6 +26,11 @@
 #
 # Second derivatives have no stored values: they are compared with the 256-bit evaluation, and that with central
 # differences of the 256-bit first derivatives at two points of each spin case.
+#
+# With `--changed` the functionals of the changed math files, hints, rows and generated files (paths relative to the repository root, at
+# most `CHANGED_LIMIT` math files) are checked in Float64 alone: against their stored values, against the restricted outputs at equal
+# channels, and against fourth-order differences of the energy and of the first derivatives at two points of each spin case. A result is
+# accepted by the same lists as above, those of the kinds `value`, `small` and `atom`.
 module CheckGenerated
 
     using PureXC, TOML, StrictMode, StrictModeTest
@@ -32,6 +38,10 @@ module CheckGenerated
     StrictMode.assert_enabled()
 
     const DIR = ARGS[1]
+    # `--changed PATH...` checks the functionals of the math files that these paths of a push belong to, in Float64 (`check_changed`).
+    const LEAN = length(ARGS) >= 2 && ARGS[2] == "--changed"
+    # The most math files that a run of `--changed` checks; a push that changes more leaves the rest to the run on a host.
+    const CHANGED_LIMIT = 30
     const MATH = joinpath(pkgdir(PureXC), "math")
     const GENERATED = joinpath(pkgdir(PureXC), "src", "generated")
     const FAMILY = Dict(chop(f; tail = 5) => d for d in ("lda", "gga", "mgga", "hyb") for f in readdir(joinpath(MATH, d)) if endswith(f, ".toml"))
@@ -249,15 +259,23 @@ module CheckGenerated
         return abs(d) * x / abs(e * sum(entries(p[1])))
     end
 
-    # The largest relative difference between second derivatives and central differences of the first ones, in 256 bits.
-    function against_differences(r, f, p, w, at, l)
+    # The point `p` with the component i of its input q moved by h.
+    shifted(p, q, i, h) = ntuple(a -> a != q ? p[a] : p[a] isa Real ? p[a] + h : ntuple(b -> b == i ? p[a][b] + h : p[a][b], length(p[a])), 4)
+
+    # The slope of the output `key[i]` from its values at the points moved by 2h, h, -h and -2h: the fourth-order difference when the
+    # outer values are given, else the central one.
+    slope(lo, up, down, far, key, i, h) = isnothing(lo) ? (up[key][i] - down[key][i]) / 2h : (-lo[key][i] + 8 * up[key][i] - 8 * down[key][i] + far[key][i]) / 12h
+
+    # The largest relative difference between second derivatives and central differences of the first ones, with steps of `step` of the
+    # input (1e-22 in 256 bits).
+    function against_differences(r, f, p, w, at, l; step = big"1e-22")
         ins = which_inputs(r)
         o = outputs(r, f, Val(2), p)
-        shifted(q, i, h) = ntuple(a -> a != q ? p[a] : p[a] isa Real ? p[a] + h : ntuple(b -> b == i ? p[a][b] + h : p[a][b], length(p[a])), 4)
         for q in ins, j in 1:w[q]
             x = entries(p[q])[j]
-            h = (iszero(x) ? big(1.0) : abs(x)) * big"1e-22"
-            up, down = outputs(r, f, Val(1), shifted(q, j, h)), outputs(r, f, Val(1), shifted(q, j, -h))
+            h = (iszero(x) ? one(x) : abs(x)) * step
+            first_at(c) = outputs(r, f, Val(1), shifted(p, q, j, c * h))
+            lo, up, down, far = step isa Float64 ? (first_at(2), first_at(1), first_at(-1), first_at(-2)) : (nothing, first_at(1), first_at(-1), nothing)
             for a in ins
                 a <= q || continue
                 key = a == q ? "v2$(KEYS[a])2" : "v2$(KEYS[a])$(KEYS[q])"
@@ -266,7 +284,7 @@ module CheckGenerated
                 for i in 1:w[a]
                     a == q && i > j && continue
                     pos = a == q ? (i - 1) * w[a] - (i - 1) * (i - 2) ÷ 2 + (j - i + 1) : (i - 1) * w[q] + j
-                    d = (up["v$(KEYS[a])"][i] - down["v$(KEYS[a])"][i]) / 2h
+                    d = slope(lo, up, down, far, "v$(KEYS[a])", i, h)
                     abs(d - o[key][pos]) <= big"1e-18" * m && continue
                     note!(l, relative(d, o[key][pos], m), "$at $key[$pos]")
                 end
@@ -285,7 +303,7 @@ module CheckGenerated
     end
     # What `seen` and the list of known differences disagree on: a difference that is not listed, is at another point or
     # has grown, and a listed one that has become smaller or is gone.
-    function disagreements(name, seen::Seen, io)
+    function disagreements(name, seen::Seen, io; kinds = nothing)
         out = String[]
         for ((kind, output), (size, points)) in sort!(collect(seen); by = first)
             k = get(KNOWN, (name, kind, output), nothing)
@@ -301,7 +319,7 @@ module CheckGenerated
             end
         end
         for (n, kind, output) in sort!(collect(keys(KNOWN)))
-            n == name && !haskey(seen, (kind, output)) && push!(out, "$kind $output is listed and does not differ")
+            n == name && (isnothing(kinds) || kind in kinds) && !haskey(seen, (kind, output)) && push!(out, "$kind $output is listed and does not differ")
         end
         return out
     end
@@ -460,9 +478,125 @@ module CheckGenerated
         )
     end
 
+    # --- the check of the functionals that a push changed: Float64 only, no 256 bits ----------------------------------
+    # The tolerance of the relations below: fourth-order differences have errors far below it.
+    const RELATION_TOL = 1.0e-6
+    # The step of the fourth-order differences, relative to the input: the truncation error is of the order of STEP^4 and the rounding
+    # error of the order of eps(Float64) / STEP, both far below RELATION_TOL.
+    const STEP = 2.0e-4
+    # The polarized point at equal channels that has the same total inputs as the restricted point `p`.
+    equal_channels(p) = (map(v -> (v / 2, v / 2), p[1]), (p[2] / 4, p[2] / 4, p[2] / 4), map(v -> (v / 2, v / 2), p[3]), map(v -> (v / 2, v / 2), p[4]))
+    # The share of the restricted input q that each of its polarized components holds at equal channels: ρ, lapl and τ half, σ a quarter.
+    channel_weight(q) = q == 2 ? 1 / 4 : 1 / 2
+
+    # The largest relative difference between the outputs of order 2 at the restricted point `p` and those of the polarized point at equal
+    # channels, combined by the chain rule: the polarized entries of each pair of inputs, weighted by the shares of their channels.
+    function against_restricted(r, f, p, l, at)
+        w = (2, 3, 2, 2)
+        res, pol = outputs(r, f, Val(2), p), outputs(r, f, Val(2), equal_channels(p))
+        note!(l, relative(pol["e"][1], res["e"][1], abs(res["e"][1])), "$at e")
+        for key in keys(pol)
+            key == "e" && continue
+            total = 0.0
+            for i in eachindex(pol[key])
+                pairs = input_of(key, i, w)
+                twice = order(key) == 2 && length(unique(first.(pairs))) == 1 && pairs[1][2] != pairs[2][2]
+                total += (twice ? 2 : 1) * prod(channel_weight(q) for (q, _) in pairs) * pol[key][i]
+            end
+            note!(l, relative(total, res[key][1], largest(res, key)), "$at $key")
+        end
+        return nothing
+    end
+
+    # The largest relative difference between the first derivatives at `p` and central differences of the energy per volume.
+    function against_energy(r, f, p, w, at, l)
+        o = outputs(r, f, Val(1), p)
+        volume(x) = outputs(r, f, Val(0), x)["e"][1] * sum(entries(x[1]))
+        for q in which_inputs(r), j in 1:w[q]
+            x = entries(p[q])[j]
+            h = (iszero(x) ? 1.0 : abs(x)) * STEP
+            d = try
+                (-volume(shifted(p, q, j, 2h)) + 8 * volume(shifted(p, q, j, h)) - 8 * volume(shifted(p, q, j, -h)) + volume(shifted(p, q, j, -2h))) / 12h
+            catch err
+                err isa Union{ArgumentError, DomainError} || rethrow()      # a shifted input outside the domain
+                continue
+            end
+            note!(l, relative(d, o["v$(KEYS[q])"][j], largest(o, "v$(KEYS[q])")), "$at v$(KEYS[q])[$j]")
+        end
+        return nothing
+    end
+
+    # The result of `check` for a functional that a push changed, with the checks of `check` that need no 256 bits: the stored values of
+    # Libxc, the rows of the hydrogen atom, the relation between the restricted and the polarized outputs at equal channels, and the
+    # relation between each output and the central differences of the one below it.
+    function check_changed(r, io_entries, io_findings, io_unlisted)
+        t0 = time()
+        path = joinpath(MATH, "rows", "$(r.name).toml")
+        reference = isfile(path) ? TOML.parsefile(path) : Dict{String, Any}()
+        f = math_functional(Val(r.name), Float64)
+        libxc, restricted, energy, differences = ntuple(_ -> Largest(), 4)
+        count_ = off = 0
+        seen = Seen()
+        finite = true
+        for (set, w, points) in SETS, (j, p) in enumerate(points)
+            o = outputs(r, f, Val(2), p)
+            n_points = length(points)
+            for key in sort!(collect(keys(o)); by = field_order)
+                finite &= all(isfinite, o[key])
+                want = Float64[]
+                if haskey(reference, set) && haskey(reference[set], key)
+                    v = numbers(reference[set][key])
+                    want = v[((j - 1) * (length(v) ÷ n_points) + 1):(j * (length(v) ÷ n_points))]
+                end
+                isempty(want) && continue
+                for i in eachindex(o[key])
+                    isnan(want[i]) && continue
+                    count_ += 1
+                    el = relative(o[key][i], want[i], maximum(x -> isnan(x) ? 0.0 : abs(x), want))
+                    note!(libxc, el, "$set $j $key[$i]")
+                    el > TOL || continue
+                    off += 1
+                    u = Float64(energy_fraction(big(o[key][i]) - big(want[i]), key, i, w, p, o["e"][1]))
+                    u <= NEGLIGIBLE ? observe!(seen, "small", key, "$set $j", u) : observe!(seen, "value", key, "$set $j", el)
+                end
+            end
+            r.inputs === :potential && continue
+            set == "closed" && against_restricted(r, f, p, restricted, "$set $j")
+            j <= 2 && against_energy(r, f, p, w, "$set $j", energy)
+            j <= 2 && try
+                against_differences(
+                    r, f, p, w, "$set $j", differences; step = STEP
+                )
+            catch err
+                err isa ArgumentError || rethrow()      # a shifted input outside the domain
+            end
+        end
+        for (j, p) in enumerate(ONE_ELECTRON["points"])
+            r.inputs === :potential && break
+            o = outputs(r, f, Val(1), ((p[1], 0.0), (p[2], 0.0, 0.0), (p[3], 0.0), (p[4], 0.0)))
+            for (i, key) in enumerate(("e", "vrho", "vsigma", "vlapl", "vtau"))
+                want = ONE_ELECTRON["values"][string(r.name)][j][i]
+                isnan(want) && continue
+                d = o[key][1] - want
+                # A difference that changes the energy per particle by less than 1e-12 Hartree does not count.
+                abs(d * (1.0, p...)[i]) <= 1.0e-12 * (i == 1 ? 1.0 : p[1]) && continue
+                el = abs(d / want)
+                el <= TOL || observe!(seen, "atom", key, "atom $j", el)
+            end
+        end
+        bad = disagreements(string(r.name), seen, io_unlisted; kinds = ("value", "small", "atom"))
+        finite || push!(bad, "an entry is not finite at a point of the rows")
+        for (l, what) in ((restricted, "the restricted outputs are not those of the polarized point at equal channels"), (energy, "a first derivative is not that of the energy"), (differences, "a second derivative is not that of the first"))
+            l.value <= RELATION_TOL || push!(bad, "$what: $(l.at) by $(short(l.value))")
+        end
+        rows = isempty(reference) || iszero(count_) ? "no" : "yes"
+        status = !finite ? "not_finite" : !isempty(bad) ? "off" : string(r.name) in OFF ? "marked_off" : !isempty(seen) ? "known" : rows == "no" ? "no_rows" : "ok"
+        return (status, rows, count_, off, short(libxc.value), libxc.at, short(restricted.value), restricted.at, short(energy.value), energy.at, short(differences.value), differences.at, round(time() - t0; digits = 1), join(bad, "; "))
+    end
+
     function run_all(files)
         mkpath(joinpath(DIR, "claims"))
-        seconds, rss = parse(Float64, get(ENV, "CHECK_SECONDS", "480")), parse(Int, get(ENV, "CHECK_RSS_MIB", "3000"))
+        seconds, rss = LEAN ? (Inf, typemax(Int)) : (parse(Float64, get(ENV, "CHECK_SECONDS", "480")), parse(Int, get(ENV, "CHECK_RSS_MIB", "3000")))
         new_instances(METHODS)
         t0 = time()
         left = false
@@ -484,7 +618,7 @@ module CheckGenerated
             rows = [r for r in MATH_FUNCTIONALS if string(r.file) == file]
             for r in sort!(rows; by = r -> (r.name !== r.file, r.name))
                 line = try
-                    Base.invokelatest(check, r, io_entries, io_findings, io_unlisted)
+                    Base.invokelatest((LEAN ? check_changed : check), r, io_entries, io_findings, io_unlisted)
                 catch err
                     ("error", fill("-", 17)..., first(replace(sprint(showerror, err), r"\s+" => " "), 400))
                 end
@@ -501,7 +635,30 @@ module CheckGenerated
         return failed
     end
 
+    # The math files of the functionals that the changed `paths` (relative to the repository root) belong to: a math file, a hint, a stored
+    # reference row or a generated file. A path that no longer exists is skipped.
+    function changed_math_files(paths)
+        root = dirname(pkgdir(PureXC))
+        pattern = r"^PureXC/(?:math/(?:lda|gga|mgga|hyb|rows)|gen/hints|src/generated/(?:lda|gga|mgga|hyb))/([^/]+)\.(?:toml|jl)$"
+        out = String[]
+        for path in paths
+            m = match(pattern, path)
+            (isnothing(m) || !isfile(joinpath(root, path))) && continue
+            r = findfirst(r -> string(r.name) == m[1] || string(r.file) == m[1], MATH_FUNCTIONALS)
+            isnothing(r) && error("$path belongs to no functional of the table; run gen/convert.jl")
+            push!(out, string(MATH_FUNCTIONALS[r].file))
+        end
+        return sort!(unique(out))
+    end
+
     function main(names)
+        if LEAN
+            files = changed_math_files(names[2:end])
+            isempty(files) && return (println("no functional changed"); 0)
+            over = length(files) - CHANGED_LIMIT
+            over > 0 && println("$(length(files)) math files changed: the first $CHANGED_LIMIT are checked; the other $over are left to the run of check_generated.jl on a host before the push")
+            return run_all(files[1:min(end, CHANGED_LIMIT)])
+        end
         files = [r for r in MATH_FUNCTIONALS if r.name === r.file]
         all_files() = [string(r.file) for r in sort(files; by = r -> (findfirst(==(group(r)), ORDER), string(r.file)))]
         isempty(names) && return run_all(all_files())

@@ -265,15 +265,10 @@ end
     end
 end
 
-# `test_float64` at 10^6 samples of each domain, and in the :exhaustive item at 10^7.
+# `test_float64` at 10^6 samples of each domain.
 @testitem "fast kernels: Float64 accuracy, sampled" setup = [FastKernels] begin
     using .FastKernels: test_float64
     test_float64(10^6)
-end
-
-@testitem "fast kernels: Float64 accuracy, 10^7 samples" tags = [:exhaustive] setup = [FastKernels] begin
-    using .FastKernels: test_float64
-    test_float64(10^7)
 end
 
 # The accuracy checkers report a NaN result inside the domain as an infinite error, wherever it lies

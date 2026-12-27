@@ -367,49 +367,6 @@ end
     end
 end
 
-@testitem "TrimCheck: thermostats" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using PureAtomistic, PureAtomistic.Systems, PureAtomistic.Thermostats, Random
-            const SYS64 = System{Float64, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Int}, Matrix{Float64}}
-            const SYS32 = System{Float32, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Int}, Matrix{Float32}}
-            const SIMB64 = Simulation{Float64, SYS64, HarmonicPotential{Float64}, VelocityVerlet, LangevinBAOAB, Xoshiro, Nothing}
-            const SIMB32 = Simulation{Float32, SYS32, HarmonicPotential{Float32}, VelocityVerlet, LangevinBAOAB, Xoshiro, Nothing}
-            const SIMS64 = Simulation{Float64, SYS64, LennardJones{Float64}, VelocityVerlet, BussiThermostat, Xoshiro, Nothing}
-            const SIMS32 = Simulation{Float32, SYS32, LennardJones{Float32}, VelocityVerlet, BussiThermostat, Xoshiro, Nothing}
-            const SIMN64 = Simulation{Float64, SYS64, HarmonicPotential{Float64}, VelocityVerlet, NoseHooverChain{3}, Xoshiro, Nothing}
-            const SIMN32 = Simulation{Float32, SYS32, LennardJones{Float32}, VelocityVerlet, NoseHooverChain{3}, Xoshiro, Nothing}
-            const SIMW64 = Simulation{Float64, SYS64, LennardJones{Float64}, VelocityVerlet, BerendsenThermostat, Xoshiro, Nothing}
-            new_chain(t, τ, state) = NoseHooverChain(t, τ, state)
-            new_berendsen(t, τ) = BerendsenThermostat(t, τ)
-            new_baoab(t, g) = LangevinBAOAB(t, g)
-            new_bussi(t, τ) = BussiThermostat(t, τ)
-            new_sim(s, p, dt, th, rng) = Simulation(s, p, VelocityVerlet(dt); thermostat = th, rng)
-            step_it(s) = step!(s)
-            run_it(s, n) = run!(s, n)
-        end,
-        new_baoab(Float64, Float64),
-        new_bussi(Float64, Float64),
-        new_chain(Float64, Float64, Vector{Float64}),
-        new_berendsen(Float64, Float64),
-        new_sim(SYS64, HarmonicPotential{Float64}, Float64, LangevinBAOAB, Xoshiro),
-        new_sim(SYS32, LennardJones{Float32}, Float64, BussiThermostat, Xoshiro),
-        step_it(SIMB64),
-        step_it(SIMB32),
-        step_it(SIMS64),
-        step_it(SIMS32),
-        step_it(SIMN64),
-        step_it(SIMN32),
-        step_it(SIMW64),
-        extended_energy(NoseHooverChain{3}, SYS64),
-        run_it(SIMB64, Int),
-        run_it(SIMS32, Int),
-        randgamma(Xoshiro, Float64),
-        randgamma(Xoshiro, Float32),
-    )
-end
-
 @testitem "thermostat return types are concrete and the contract holds" tags = [:checks] begin
     using PureAtomistic.Systems, PureAtomistic.Thermostats
     using TypeContracts, Random
