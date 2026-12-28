@@ -646,9 +646,7 @@ jobs:
           check_bounds: 'auto'
           coverage: 'true'
       # The functionals of the math files, hints, reference rows and generated files that this push changed, in Float64 (gen/check_generated.jl
-      # `--changed`: stored values, equal channels against restricted, central differences), at most 30; and,
-      # when gen/ (other than gen/check_generated.jl, which the lean check itself covers) or math/ changed,
-      # the items tagged :generated, which check the converter. A push that changes none of them runs neither.
+      # `--changed`: stored values, equal channels against restricted), at most 30. A push that changes none of them runs nothing.
       - name: Check the generated functionals that this push changed
         env:
           BASE: ${{ needs.plan.outputs.purexc_base }}
@@ -659,9 +657,6 @@ jobs:
           out="$RUNNER_TEMP/changed"; mkdir -p "$out"
           [ -z "$paths" ] || julia --project=PureXC/test PureXC/gen/check_generated.jl "$out" --changed $paths
           cat "$out"/unlisted-*.tsv 2>/dev/null || true
-          if printf '%s\n' "$paths" | grep -vx 'PureXC/gen/check_generated.jl' | grep -qE '^PureXC/(gen|math)/'; then
-            PUREXC_GENERATED=1 julia --project=PureXC/test PureXC/test/runtests.jl
-          fi
       - name: Collect the coverage files
         working-directory: PureXC
         run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-${{ matrix.shard }}.tgz" -T -

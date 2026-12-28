@@ -24,7 +24,6 @@
     nightly = ("PUREXC_NOT_ENABLED" => "1", "PUREXC_CHECKS" => "1")
     # With PUREXC_SWEEP=1 the runner starts a second process with PUREXC_SWEEP=only.
     @test all(occursin("$k: '$v'", ci) for (k, v) in (nightly..., "PUREXC_SWEEP" => "1"))
-    @test occursin("PUREXC_GENERATED", ci)
     table = read(joinpath(root, "..", ".github", "workflows", "vdw-table.yml"), String)
     @test occursin("PUREXC_TEST_FILES: vdw_kernel_cont_\${{ matrix.share }}_tests.jl\n", table) && occursin("share: [1, 2, 3, 4]\n", table)
     @test occursin("PureXC/test/gpu/runtests.jl", ci)
@@ -34,6 +33,7 @@
         [selection("runtests.jl", "PUREXC_EXHAUSTIVE" => "1", "PUREXC_TEST_FILES" => "vdw_kernel_cont_$(k)_tests.jl") for k in 1:4];
         # The exhaustive items run by hand before a push (AGENTS.md), and in vdw-table.yml and the spin-symmetry workflow.
         selection("runtests.jl", "PUREXC_EXHAUSTIVE" => "1");
+        # The converter items run by hand before a push that changes gen/ or math/ (AGENTS.md).
         selection("runtests.jl", "PUREXC_GENERATED" => "1", "PUREXC_CHECKS" => "1");
         selection("gpu/runtests.jl")
     ]

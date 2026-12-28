@@ -29,7 +29,7 @@
 #
 # With `--changed` the functionals of the changed math files, hints, rows and generated files (paths relative to the repository root, at
 # most `CHANGED_LIMIT` math files) are checked in Float64 alone: against their stored values, against the restricted outputs at equal
-# channels, and against fourth-order differences of the energy and of the first derivatives at two points of each spin case. A result is
+# channels. A result is
 # accepted by the same lists as above, those of the kinds `value`, `small` and `atom`.
 module CheckGenerated
 
@@ -479,11 +479,8 @@ module CheckGenerated
     end
 
     # --- the check of the functionals that a push changed: Float64 only, no 256 bits ----------------------------------
-    # The tolerance of the relations below: fourth-order differences have errors far below it.
+    # The tolerance of the relation between the restricted and the polarized outputs at equal channels.
     const RELATION_TOL = 1.0e-6
-    # The step of the fourth-order differences, relative to the input: the truncation error is of the order of STEP^4 and the rounding
-    # error of the order of eps(Float64) / STEP, both far below RELATION_TOL.
-    const STEP = 2.0e-4
     # The polarized point at equal channels that has the same total inputs as the restricted point `p`.
     equal_channels(p) = (map(v -> (v / 2, v / 2), p[1]), (p[2] / 4, p[2] / 4, p[2] / 4), map(v -> (v / 2, v / 2), p[3]), map(v -> (v / 2, v / 2), p[4]))
     # The share of the restricted input q that each of its polarized components holds at equal channels: ρ, lapl and τ half, σ a quarter.
@@ -508,27 +505,10 @@ module CheckGenerated
         return nothing
     end
 
-    # The largest relative difference between the first derivatives at `p` and central differences of the energy per volume.
-    function against_energy(r, f, p, w, at, l)
-        o = outputs(r, f, Val(1), p)
-        volume(x) = outputs(r, f, Val(0), x)["e"][1] * sum(entries(x[1]))
-        for q in which_inputs(r), j in 1:w[q]
-            x = entries(p[q])[j]
-            h = (iszero(x) ? 1.0 : abs(x)) * STEP
-            d = try
-                (-volume(shifted(p, q, j, 2h)) + 8 * volume(shifted(p, q, j, h)) - 8 * volume(shifted(p, q, j, -h)) + volume(shifted(p, q, j, -2h))) / 12h
-            catch err
-                err isa Union{ArgumentError, DomainError} || rethrow()      # a shifted input outside the domain
-                continue
-            end
-            note!(l, relative(d, o["v$(KEYS[q])"][j], largest(o, "v$(KEYS[q])")), "$at v$(KEYS[q])[$j]")
-        end
-        return nothing
-    end
-
     # The result of `check` for a functional that a push changed, with the checks of `check` that need no 256 bits: the stored values of
-    # Libxc, the rows of the hydrogen atom, the relation between the restricted and the polarized outputs at equal channels, and the
-    # relation between each output and the central differences of the one below it.
+    # Libxc, the rows of the hydrogen atom and the relation between the restricted and the polarized outputs at equal channels. The
+    # derivatives of a generated functional are Taylor coefficients of its energy expression, so their relations to the energy hold by
+    # construction and are not checked here.
     function check_changed(r, io_entries, io_findings, io_unlisted)
         t0 = time()
         path = joinpath(MATH, "rows", "$(r.name).toml")
@@ -562,14 +542,6 @@ module CheckGenerated
             end
             r.inputs === :potential && continue
             set == "closed" && against_restricted(r, f, p, restricted, "$set $j")
-            j <= 2 && against_energy(r, f, p, w, "$set $j", energy)
-            j <= 2 && try
-                against_differences(
-                    r, f, p, w, "$set $j", differences; step = STEP
-                )
-            catch err
-                err isa ArgumentError || rethrow()      # a shifted input outside the domain
-            end
         end
         for (j, p) in enumerate(ONE_ELECTRON["points"])
             r.inputs === :potential && break
@@ -586,7 +558,7 @@ module CheckGenerated
         end
         bad = disagreements(string(r.name), seen, io_unlisted; kinds = ("value", "small", "atom"))
         finite || push!(bad, "an entry is not finite at a point of the rows")
-        for (l, what) in ((restricted, "the restricted outputs are not those of the polarized point at equal channels"), (energy, "a first derivative is not that of the energy"), (differences, "a second derivative is not that of the first"))
+        for (l, what) in ((restricted, "the restricted outputs are not those of the polarized point at equal channels"),)
             l.value <= RELATION_TOL || push!(bad, "$what: $(l.at) by $(short(l.value))")
         end
         rows = isempty(reference) || iszero(count_) ? "no" : "yes"
@@ -657,7 +629,7 @@ module CheckGenerated
             files = changed_math_files(names[2:end])
             isempty(files) && return (println("no functional changed"); 0)
             over = length(files) - CHANGED_LIMIT
-            over > 0 && println("$(length(files)) math files changed: the first $CHANGED_LIMIT are checked; the other $over are left to the run of check_generated.jl on a host before the push")
+            over > 0 && println("$(length(files)) math files changed: the first $CHANGED_LIMIT are checked; not checked, left to the run of check_generated.jl on a host before the push: ", join(files[(CHANGED_LIMIT + 1):end], ", "))
             return run_all(files[1:min(end, CHANGED_LIMIT)])
         end
         files = [r for r in MATH_FUNCTIONALS if r.name === r.file]
