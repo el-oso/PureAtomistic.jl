@@ -194,10 +194,14 @@
 "yaml_tests.jl" = ["src/input/", "src/units/", "src/QuantumEngine.jl", "Project.toml"]
 
 # The files that the :gpu items outside test/gpu/enabled.toml use: the extension, the device paths of the sources, the test folder of the
-# items and the exchange-correlation functionals. test/gpu/changed.jl runs the items on the CPU backend only when one of them changed.
+# items and the PureXC array and kernel layer with the LDA, PBE and TPSS functionals that they evaluate. test/gpu/changed.jl runs the items on the CPU backend only when one of them changed.
 [gpu]
 sources = [
     "ext/QuantumEngineGPUExt/", "test/gpu/", "src/analysis/density.jl", "src/analysis/report.jl", "src/dft/device.jl", "src/dft/xc.jl",
     "src/integrals/device.jl", "src/integrals/ri.jl", "src/scf/device.jl", "src/scf/fock.jl", "src/scf/kohn_sham.jl", "src/scf/input.jl",
-    "../PureXC/src/", "Project.toml",
+    "../PureXC/src/PureXC.jl", "../PureXC/src/array.jl", "../PureXC/src/codegen.jl", "../PureXC/src/composite.jl", "../PureXC/src/constants.jl",
+    "../PureXC/src/contracts.jl", "../PureXC/src/device.jl", "../PureXC/src/driver.jl", "../PureXC/src/frames.jl", "../PureXC/src/special.jl",
+    "../PureXC/src/thresholds.jl", "../PureXC/src/validate.jl", "../PureXC/src/lda/lda_x.jl", "../PureXC/src/lda/pw92.jl", "../PureXC/src/lda/vwn.jl",
+    "../PureXC/src/lda/zeta_lda.jl", "../PureXC/src/gga/pbe_x.jl", "../PureXC/src/gga/pbe_c.jl", "../PureXC/src/mgga/mgga_rules.jl",
+    "../PureXC/src/mgga/tpss_x.jl", "../PureXC/src/mgga/tpss_c.jl", "Project.toml",
 ]
