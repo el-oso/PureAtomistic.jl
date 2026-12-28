@@ -109,6 +109,22 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      # Besides its list (test/night.toml), the night runs the items of a test file only when a source of it changed since the last green night
+      # (PUREXC_CHANGED); with no known base it runs the list alone. PureTaylor's items (all exhaustive) run only when PureTaylor/src or
+      # PureTaylor/test changed since then, or when no base is known.
+      - name: Find the files changed since the last green night
+        env:
+          BASE: ${{ needs.plan.outputs.purexc_night_base }}
+        run: |
+          set -o pipefail
+          taylor=true
+          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then
+            files=$(git diff --name-only "$BASE" HEAD -- PureXC PureTaylor/src PureTaylor/test .github)
+            changed=$(printf '%s\n' "$files" | sed -e '/^PureTaylor\/test\//d' -e 's#^PureXC/##' -e 's#^PureTaylor/#../PureTaylor/#' -e 's#^\.github/#../.github/#' | paste -sd, -)
+            printf '%s\n' "$files" | sed -n '/^PureTaylor\//p' | paste -sd, - | grep -q . || taylor=false
+          fi
+          echo "PUREXC_CHANGED=${changed:-}" >> "$GITHUB_ENV"
+          echo "TAYLOR_DUE=$taylor" >> "$GITHUB_ENV"
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -119,9 +135,11 @@ jobs:
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: julia-actions/julia-buildpkg@v1
+        if: env.TAYLOR_DUE == 'true'
         with:
           project: PureTaylor
       - uses: julia-actions/julia-runtest@v1
+        if: env.TAYLOR_DUE == 'true'
         env:
           PURETAYLOR_EXHAUSTIVE: '1'
           JULIA_NUM_THREADS: auto
@@ -132,16 +150,6 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
-      # Besides its list (test/night.toml), the night runs the items of a test file only when a source of it changed since the last green night
-      # (PUREXC_CHANGED); with no known base it runs the list alone.
-      - name: Find the files changed since the last green night
-        env:
-          BASE: ${{ needs.plan.outputs.purexc_night_base }}
-        run: |
-          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then
-            changed=$(git diff --name-only "$BASE" HEAD -- PureXC PureTaylor/src .github | sed -e 's#^PureXC/##' -e 's#^PureTaylor/#../PureTaylor/#' -e 's#^\.github/#../.github/#' | paste -sd, -)
-          fi
-          echo "PUREXC_CHANGED=${changed:-}" >> "$GITHUB_ENV"
       # One thread: an item that needs more starts a child process with them.
       - uses: julia-actions/julia-runtest@v1
         env:
@@ -173,13 +181,17 @@ jobs:
         env:
           BASE: ${{ needs.plan.outputs.small_night_base }}
         run: |
-          mlip=""; atomistic=""
+          set -o pipefail
+          mlip=""; atomistic=""; gpu=true
           if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then
-            mlip=$(git diff --name-only "$BASE" HEAD -- PureMLIP | sed -e 's#^PureMLIP/##' | paste -sd, -)
-            atomistic=$(git diff --name-only "$BASE" HEAD -- PureAtomistic | sed -e 's#^PureAtomistic/##' | paste -sd, -)
+            files=$(git diff --name-only "$BASE" HEAD -- PureMLIP PureAtomistic)
+            mlip=$(printf '%s\n' "$files" | sed -n 's#^PureMLIP/##p' | paste -sd, -)
+            atomistic=$(printf '%s\n' "$files" | sed -n 's#^PureAtomistic/##p' | paste -sd, -)
+            printf '%s\n' "$files" | sed -n -E '/^Pure(MLIP|Atomistic)\/(ext|src|test\/gpu)\//p' | paste -sd, - | grep -q . || gpu=false
           fi
           echo "PUREMLIP_CHANGED=$mlip" >> "$GITHUB_ENV"
           echo "PUREATOMISTIC_CHANGED=$atomistic" >> "$GITHUB_ENV"
+          echo "GPU_DUE=$gpu" >> "$GITHUB_ENV"
       - name: Set the checkpoint cache
         run: echo "PUREMLIP_CHECKPOINT_DIR=$RUNNER_TEMP/checkpoints" >> "$GITHUB_ENV"
       - uses: julia-actions/setup-julia@v3
@@ -208,6 +220,7 @@ jobs:
           check_bounds: 'yes'
           coverage: 'false'
       - name: Run the :gpu items on the CPU backend
+        if: env.GPU_DUE == 'true'
         env:
           PUREMLIP_GPU_BACKEND: CPU
         run: |
