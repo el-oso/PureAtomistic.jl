@@ -259,3 +259,24 @@ end
         @test occursin("scf: on the device: exchange-correlation; on the CPU: J\n", read(logfile, String))
     end
 end
+
+@testitem "on device: exchange fraction and a failing log" setup = [Fixtures, HostDevices] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.SCF: SCF, HartreeFock, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RestrictedReference, _val_symbol, fock_builder
+    using QuantumEngine.IO: Logger
+    word(name) = findfirst(w -> _val_symbol(w) === name, KOHN_SHAM_WORDS)
+    path = SCF.JKPath{Float64}(PackedJK())
+    @test SCF._exchange_fraction(Float64, HartreeFock(path)) == 1.0
+    @test SCF._exchange_fraction(Float64, KohnSham(resolve_functional(Val(:pbe), Float64), path)) == 0.0
+    @test SCF._exchange_fraction(Float64, KohnSham(resolve_functional(Val(:b3lyp), Float64), path)) ≈ 0.2
+    @test SCF._exchange_fraction(Float64, KohnShamWord(word(:pbe), path)) == 0.0
+    @test SCF._exchange_fraction(Float64, KohnShamWord(word(:b3lyp), path)) ≈ 0.2
+    struct BrokenLog <: IO end
+    Base.write(::BrokenLog, ::UInt8) = error("log closed")
+    Base.unsafe_write(::BrokenLog, ::Ptr{UInt8}, ::UInt) = error("log closed")
+    mol = Fixtures.h2()
+    bs = build_basis(mol, "sto-3g")
+    b = fock_builder(HartreeFock(path), RestrictedReference(), bs, mol, zeros(2, 2), zeros(2, 2); nworkers = 1, memory_limit_bytes = 10^8)
+    @test_throws "log closed" SCF._log_device(Logger(BrokenLog(), BrokenLog()), b, false)
+end

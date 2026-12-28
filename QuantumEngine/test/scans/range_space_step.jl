@@ -6,7 +6,7 @@
 # the solution of the KKT system `[H Cᵀ; C 0] [d; λ] = [−g; −r]`, with an `m × m` Cholesky
 # factorization in place of a factorization of the `(n + m)²` KKT matrix. The products with `C` skip
 # its zero entries: a constraint row has at most twelve nonzeros. The module depends on nothing but
-# StrictMode, so that the code-shape check of `test/codeshape_tests.jl` can load it.
+# StrictMode.
 module RangeSpaceStep
 
 using StrictMode: @strict_policy

@@ -13,7 +13,7 @@ Sys.isapple() && get!(ENV, "HWLOC_COMPONENTS", "-darwin")
 # An item runs only if test/gpu/enabled.toml lists it, unless QUANTUMENGINE_ALL_TESTS=1.
 # QUANTUMENGINE_TEST_ITEMS, a newline-separated list of names, replaces the list (the mutation runner
 # sets it). A listed name that no :gpu item carries fails the run.
-# QUANTUMENGINE_NOT_ENABLED=1 runs exactly the items that are not on the list: the nightly job sets it.
+# QUANTUMENGINE_NOT_ENABLED=1 runs exactly the items that are not on the list.
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
 const ENABLED = Set{String}(isempty(ITEMS) ? TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"] : ITEMS)
 const ALL_TESTS = isempty(ITEMS) && get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"

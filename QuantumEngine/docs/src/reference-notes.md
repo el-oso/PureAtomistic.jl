@@ -810,9 +810,6 @@ recorded as unproven and not timed. `ipnewton_step` has about 172 runtime dispat
 Optimization.jl and Optim.jl and fails agreement, so it is not timed either. The arms that allocate
 have no `!` in the name; a `!` name must not allocate.
 
-**Code shape.** The code-shape check applies to `kkt_rhs!`, the only kernel with a vectorized
-arithmetic point loop; the other kernels call LAPACK or copy a matrix and have no such loop.
-
 **Timing and verdict.** One warm process per thread count; in each of 7 rounds every arm is timed in
 turn (a warm-up call, then `time_calls`), with an A/A pair of each PureQP arm in the same rounds. A
 candidate replaces PureQP only if on every cell its median is below the faster PureQP arm's by more

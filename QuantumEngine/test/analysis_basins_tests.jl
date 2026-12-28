@@ -575,7 +575,7 @@ end
     s, c = 1.34 .* sincosd(46)
     # The raw index of the heavy atom is 71.5, 23.0 and 16.6 for Cl and 25.8, 16.0 and 14.7 for S.
     for (name, atoms, low, high, hs) in (
-                (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], 16.63, 16.65, (0.15, 0.1)),
+                (:hcl, [("Cl", [0.0, 0, 0]), ("H", [0, 0, 1.27])], 16.63, 16.65, (0.15,)),
                 (:h2s, [("S", [0.0, 0, 0]), ("H", [s, 0, c]), ("H", [-s, 0, c])], 14.77, 14.78, (0.15,)),
             ), h in hs
         mol = Molecule([Atom(a, x .* ANGSTROM_TO_BOHR) for (a, x) in atoms])

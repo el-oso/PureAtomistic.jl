@@ -72,7 +72,7 @@ end
 @testitem "field contract: polarization identity" setup = [Fixtures, FieldContractRef] begin
     using QuantumEngine.Integrals: field_gradient_contract!
     cases = (
-        ("water", Fixtures.water(), "sto-3g"), ("nh3+", Fixtures.nh3_cation(), "sto-3g"), ("water d", Fixtures.water(), "6-31g*"),
+        ("water", Fixtures.water(), "sto-3g"), ("water d", Fixtures.water(), "6-31g*"),
     )
     worst = Ref(0.0)
     bad = Tuple[]

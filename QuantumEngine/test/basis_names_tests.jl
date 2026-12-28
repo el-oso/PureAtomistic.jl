@@ -92,3 +92,18 @@ end
     end
     rm(root; recursive = true)
 end
+
+@testitem "search path: roots and trailing separators" begin
+    using QuantumEngine.Basis: _root_length, _collapse_dots
+    @test _root_length("\\\\host\\share\\dir", true) == 13
+    @test _root_length("\\\\host\\share", true) == 12
+    @test _root_length("\\\\host", true) == 6
+    @test _root_length("C:\\dir", true) == 3
+    @test _root_length("C:dir", true) == 2
+    @test _root_length("/dir", true) == 1
+    @test _root_length("dir", true) == 0
+    @test _root_length("\\dir", false) == 0
+    @test _root_length("", false) == 0
+    @test _collapse_dots("/a/b/") == abspath("/a/b/")
+    @test _collapse_dots("/a/./b/..") == abspath("/a/./b/..")
+end

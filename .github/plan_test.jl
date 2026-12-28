@@ -84,38 +84,28 @@ same(base) = Dict(n => base for n in ALL)
     @testset "a scheduled run is the exhaustive and the nightly jobs" begin
         run = select_scheduled()
         @test run == Set(n for n in ALL if occursin(r"exhaustive|nightly", n))
-        listed = only(filter(startswith("unlisted="), outputs(run)))
-        @test occursin("{\"package\":\"QuantumEngine\",\"shard\":\"1\"}", listed) && count("{", listed) == length(UNLISTED)
         @test "purexc_night=true" in outputs(run) && "small_night=true" in outputs(run)
-        @test "quantumengine_full=true" in outputs(run)
-        @test "quantumengine_full_shards=[\"1\",\"2\"]" in outputs(run)
-        @test "quantumengine_scan=true" in outputs(run)
-        @test "quantumengine_uncounted=true" in outputs(run)
+        @test "quantumengine_night=true" in outputs(run) && "quantumengine_counted=true" in outputs(run)
         @test "coverage=[]" in outputs(run)
     end
 
     @testset "a run started by hand can name the jobs" begin
-        run = select_scheduled("off the per-push list")
-        @test run == Set(unlisted_job.(UNLISTED))
-        @test "quantumengine_full_shards=[]" in outputs(run)
+        run = select_scheduled("counted items")
+        @test run == Set([QE_COUNTED_JOB])
+        @test "quantumengine_night=false" in outputs(run)
         @test_throws "no nightly job" select_scheduled("no such job")
     end
 
     @testset "a run started by hand takes every part, a scheduled run with no history every nightly job but the manual ones" begin
         plan(event, only = "") = readlines(setenv(`$(Base.julia_cmd()) --startup-file=no $(joinpath(@__DIR__, "plan.jl")) HEAD /dev/null`, "PLAN_EVENT" => event, "PLAN_ONLY" => only, "PATH" => ENV["PATH"], "HOME" => ENV["HOME"]))
         @test plan("workflow_dispatch") == outputs(select_scheduled())
-        @test plan("workflow_dispatch", "off the per-push list") == outputs(select_scheduled("off the per-push list"))
+        @test plan("workflow_dispatch", "counted items") == outputs(select_scheduled("counted items"))
         @test plan("schedule") == outputs(select_nightly(Dict{String, String}(), _ -> nothing, DEPS))
     end
 
     @testset "no push or pull request selects the nightly job" begin
-        @test QE_FULL_JOB ∉ jobs(Dict{String, String}(), Dict())
-        @test isdisjoint([QE_FULL_PICK_JOB; full_shard_job.(QE_FULL_SHARDS)], jobs(Dict{String, String}(), Dict()))
-        @test QE_SCAN_JOB ∉ jobs(Dict{String, String}(), Dict())
-        @test QE_UNCOUNTED_JOB ∉ jobs(Dict{String, String}(), Dict())
-        @test isdisjoint([PUREXC_NIGHT_JOB, SMALL_NIGHT_JOB], jobs(Dict{String, String}(), Dict()))
-        @test "unlisted=[]" in outputs(jobs(Dict{String, String}(), Dict()))
-        @test "quantumengine_full=false" in outputs(jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"])))
+        @test isdisjoint([QE_NIGHT_JOB, QE_COUNTED_JOB, PUREXC_NIGHT_JOB, SMALL_NIGHT_JOB], jobs(Dict{String, String}(), Dict()))
+        @test "quantumengine_night=false" in outputs(jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"])))
     end
 end
 
@@ -165,7 +155,7 @@ green(commit = "A") = Dict(n => commit for n in NIGHTLY)
 
     @testset "a changed package selects the jobs of its entries and of its dependents" begin
         run = night(green(), Dict("A" => ["PureXC/src/PureXC.jl"]))
-        @test PUREXC_NIGHT_JOB in run && unlisted_job(("QuantumEngine", 1)) in run
+        @test PUREXC_NIGHT_JOB in run && QE_NIGHT_JOB in run && QE_COUNTED_JOB in run
         @test SMALL_NIGHT_JOB ∉ run
         run = night(green(), Dict("A" => ["PureTaylor/src/fast.jl"]))
         @test PUREXC_NIGHT_JOB in run
@@ -181,10 +171,10 @@ green(commit = "A") = Dict(n => commit for n in NIGHTLY)
         @test night(bases, Dict("A" => String[])) == Set([PUREXC_NIGHT_JOB])
     end
 
-    @testset "the jobs of the QuantumEngine full suite run on the same night" begin
-        full = [QE_FULL_PICK_JOB; full_shard_job.(QE_FULL_SHARDS); QE_FULL_JOB]
+    @testset "the two jobs of QuantumEngine run on the same night" begin
+        full = [QE_NIGHT_JOB, QE_COUNTED_JOB]
         bases = green()
-        bases[QE_FULL_JOB] = "B"
+        bases[QE_NIGHT_JOB] = "B"
         @test night(bases, Dict("A" => String[], "B" => ["QuantumEngine/src/QuantumEngine.jl"])) == Set(full)
     end
 

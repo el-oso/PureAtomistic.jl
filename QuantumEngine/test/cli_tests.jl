@@ -576,3 +576,20 @@ end
     @test occursin(r"the run mode `nmr`\nbacktrace:\n_run_file at .*:\d+", message) && count("backtrace:", message) == 1
     @test occursin("not implemented (24 magnetic properties): the run mode `nmr`", message) && occursin("io: opening file \"none.inp\"", message)
 end
+
+@testitem "cli: openblas does not serve dgemm" begin
+    using LinearAlgebra: BLAS
+    using QuantumEngine.CLI: _openblas_serves
+    @test _openblas_serves()
+    forward = BLAS.lbt_get_forward("dgemm_", :ilp64)
+    other = BLAS.lbt_get_forward("dgemv_", :ilp64)
+    @test forward != other
+    # Pointing dgemm_ at another function stands for a second BLAS taking over the forward.
+    BLAS.lbt_set_forward("dgemm_", other, :ilp64)
+    try
+        @test !_openblas_serves()
+    finally
+        BLAS.lbt_set_forward("dgemm_", forward, :ilp64)
+    end
+    @test _openblas_serves()
+end

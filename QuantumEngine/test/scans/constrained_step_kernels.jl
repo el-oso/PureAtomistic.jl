@@ -7,7 +7,7 @@
 # by an LU with partial pivoting (`kkt_lu_step` through `lu!`, `kkt_getrf_step!` through LAPACK with
 # preallocated buffers) and by a Bunch–Kaufman factorization (`kkt_bk_step` through
 # `bunchkaufman!`); the two that call the high-level factorizations allocate. The module depends on
-# LinearAlgebra alone, so that the code-shape check of `test/codeshape_tests.jl` can load it.
+# LinearAlgebra alone.
 module ConstrainedStepKernels
 
 using LinearAlgebra: BlasInt, SingularException, Symmetric, bunchkaufman!, ldiv!, lu!

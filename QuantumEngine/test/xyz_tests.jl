@@ -221,3 +221,13 @@ end
     @test XYZFiles.xyz_text(view(atoms, [3, 1]); comment = "w") == XYZFiles.xyz_text(atoms[[3, 1]]; comment = "w")
     @test startswith(ref, "3\nw\nO ")
 end
+
+@testitem "xyz: file ends after the count line" setup = [XYZFiles] begin
+    @test_throws "input: t.xyz:1: xyz: the frame declares 2 atoms but has 0" XYZFiles.frames("2\n")
+    w = InputWarning[]
+    fr = XYZFiles.frames("2\n"; lenient = true, warnings = w)
+    @test length(fr) == 1
+    @test isempty(fr[1].atoms)
+    @test fr[1].comment == ""
+    @test only(w).case === :xyz_count
+end

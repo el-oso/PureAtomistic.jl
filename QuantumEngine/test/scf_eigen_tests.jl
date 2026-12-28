@@ -343,3 +343,21 @@ end
     symmetric_eigen!(λ, V, [0.0 0.0; 0.0 -0.0], EigenWorkspace{Float64}(2))
     @test issorted(λ) && λ == [0.0, 0.0] && all(x -> !signbit(x), λ)
 end
+
+@testitem "density: occupied columns that do not lead" begin
+    using LinearAlgebra: Diagonal
+    using QuantumEngine.SCF: EigenWorkspace, density!
+    C = [1.0 2.0 0.5 -1.0; 0.0 1.0 -2.0 0.5; 3.0 -1.0 1.0 1.0; 0.5 0.5 0.25 2.0]
+    occ = [0.0, 2.0, 0.0, 1.0]
+    P = zeros(4, 4)
+    @test density!(P, C, occ, EigenWorkspace{Float64}(4)) === P
+    @test P ≈ C * Diagonal(occ) * C'
+    @test P == P'
+    # A view of a larger array takes the copying path.
+    P2 = zeros(4, 4)
+    density!(P2, view(vcat(C, C), 1:4, :), occ, EigenWorkspace{Float64}(4))
+    @test P2 == P
+    bad = copy(C)
+    bad[2, 2] = NaN
+    @test_throws "density! needs finite occupations and occupied orbital coefficients" density!(zeros(4, 4), bad, occ, EigenWorkspace{Float64}(4))
+end

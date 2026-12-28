@@ -2,8 +2,7 @@
 # differentiation: `evaluate_ad!` runs the AO on second-order Taylor numbers (PureTaylor) in the
 # three offsets of the point. It is the reference of the closed form in `DFT.evaluate_aos!`
 # (`derivatives = 2`), which is faster on the batches of a grid. The second derivatives are stored
-# in the order xx, xy, xz, yy, yz, zz. Its radial loop `radial_ad!` passes the code-shape check on
-# x86-64 (vectorized, no calls); on aarch64 it is scalar with 5 calls. It is the test reference
+# in the order xx, xy, xz, yy, yz, zz. It is the test reference
 # only and is not timed again.
 module AOHessianForms
 

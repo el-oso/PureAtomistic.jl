@@ -119,8 +119,7 @@ include(joinpath(@__DIR__, "shards.jl"))
 # :blocked_on_purexc items (waiting for a PureXC functional) only with
 # QUANTUMENGINE_PUREXC_BLOCKED=1, :checks items (the StrictMode, TrimCheck, Aqua, layer and other
 # gate checks) only with QUANTUMENGINE_CHECKS=1, which CI sets, and :gpu items never in this suite.
-# :scan items (the whole-package StrictMode scan) run only with QUANTUMENGINE_SCAN=1, :uncounted items (those that
-# run without line counting) only with QUANTUMENGINE_UNCOUNTED=1, and then only they run, unless an item, file or ONLY selection names them. Items tagged :reference (they write a stored reference file) run only when
+# :scan items (the whole-package StrictMode scan) run only with QUANTUMENGINE_SCAN=1, and then only they run, unless an item, file or ONLY selection names them. Items tagged :reference (they write a stored reference file) run only when
 # QUANTUMENGINE_TEST_ITEMS names them.
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
 # comma-separated list of test file names, runs only the items of those files, and
@@ -134,7 +133,8 @@ const PUREXC_BLOCKED = get(ENV, "QUANTUMENGINE_PUREXC_BLOCKED", "") == "1"
 const ORACLE_SRC = !isempty(get(ENV, "QUANTUM_ENGINE_ORACLE_SRC", ""))
 const CHECKS = get(ENV, "QUANTUMENGINE_CHECKS", "") == "1"
 const SCAN = get(ENV, "QUANTUMENGINE_SCAN", "") == "1"
-const UNCOUNTED = get(ENV, "QUANTUMENGINE_UNCOUNTED", "") == "1"
+const COUNTED_MODE = get(ENV, "QUANTUMENGINE_COUNTED", "")
+COUNTED_MODE in ("", "only", "without") || error("QUANTUMENGINE_COUNTED=$COUNTED_MODE is not only or without")
 const ONLY = get(ENV, "QUANTUMENGINE_ONLY", "")
 const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
@@ -147,6 +147,30 @@ const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = 
 const ALL_TESTS = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
 const NOT_ENABLED = get(ENV, "QUANTUMENGINE_NOT_ENABLED", "") == "1"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
+# The items of test/counted.toml are the ones that run under line counting at night: QUANTUMENGINE_COUNTED=only runs exactly them, `without` runs the others.
+const COUNTED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "counted.toml"))["items"])
+# The nightly job without line counting (QUANTUMENGINE_NOT_ENABLED=1, COUNTED=without) runs the items of test/night.toml, and every other item that the
+# per-push list leaves out only when a source of its test file changed. QUANTUMENGINE_CHANGED, a comma-separated list of the files that changed since
+# the last green night, relative to QuantumEngine/ (`src/scf/rohf.jl`, `../PureXC/src/PureXC.jl`, `test/cif_tests.jl`, `../.github/workflows/CI.yml`),
+# says which. The sources of a test file are the entry of test/night_sources.toml; a name ending in `/` stands for every file below it.
+# Unset, nothing is narrowed.
+const CHANGED = haskey(ENV, "QUANTUMENGINE_CHANGED") ? split(ENV["QUANTUMENGINE_CHANGED"], ','; keepempty = false) : nothing
+const NIGHT = Set{String}(TOML.parsefile(joinpath(@__DIR__, "night.toml"))["items"])
+const FILE_SOURCES = TOML.parsefile(joinpath(@__DIR__, "night_sources.toml"))["files"]
+
+# Whether a changed file is the source (a file, or a directory with its files).
+is_source(changed, source) = endswith(source, '/') ? startswith(changed, source) : changed == source
+
+# A changed file of the test folder that holds no items and is no list or script of its own (a fixture, a setup, the test environment) changes every test file.
+is_shared_test_file(c) = startswith(c, "test/") && !endswith(c, "_tests.jl") && !any(p -> startswith(c, p), ("test/gpu/", "test/scans/", "test/coverage/")) &&
+    basename(c) ∉ ("night.toml", "night_sources.toml", "counted.toml", "enabled.toml", "shards.jl")
+
+# Whether a source file of the test file changed, or the test file, or a shared file of the test folder.
+function covers_changed(file)
+    isnothing(CHANGED) && return true
+    sources = get(FILE_SOURCES, file, String[])
+    return any(c -> c == "test/$file" || is_shared_test_file(c) || any(s -> is_source(c, s), sources), CHANGED)
+end
 const ALLOWLIST_ACTIVE = !(ALL_TESTS || !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY))
 
 # QE_SHARD=k (1 to `length(SHARDS)`, `test/shards.jl`) runs only the items of the test files of shard k:
@@ -154,19 +178,15 @@ const ALLOWLIST_ACTIVE = !(ALL_TESTS || !isempty(ITEMS) || !isempty(FILES) || !i
 const SHARD = parse(Int, get(ENV, "QE_SHARD", "0"))
 0 <= SHARD <= length(SHARDS) || error("QE_SHARD=$SHARD is not a shard: 0 (all) or 1 to $(length(SHARDS))")
 in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
-# QE_NIGHT_SHARD=k (1 to `length(NIGHT_SHARDS)`, `test/shards.jl`) is the same split for the nightly full-suite job.
-const NIGHT_SHARD = parse(Int, get(ENV, "QE_NIGHT_SHARD", "0"))
-0 <= NIGHT_SHARD <= length(NIGHT_SHARDS) || error("QE_NIGHT_SHARD=$NIGHT_SHARD is not a nightly shard: 0 (all) or 1 to $(length(NIGHT_SHARDS))")
-in_night_shard(file) = iszero(NIGHT_SHARD) || night_shard_of(file) == NIGHT_SHARD
-
 function selected(ti)
     explicit = !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY)
-    own = :scan in ti.tags || :uncounted in ti.tags
-    (SCAN ? (:scan in ti.tags) : UNCOUNTED ? (:uncounted in ti.tags) : (explicit || !own)) || return false
+    (SCAN ? (:scan in ti.tags) : (explicit || !(:scan in ti.tags))) || return false
+    COUNTED_MODE == "only" && !(ti.name in COUNTED) && return false
+    COUNTED_MODE == "without" && ti.name in COUNTED && return false
     ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
     NOT_ENABLED && ti.name in ENABLED && return false
+    NOT_ENABLED && COUNTED_MODE != "only" && !(ti.name in NIGHT) && !covers_changed(basename(ti.filename)) && return false
     in_shard(basename(ti.filename)) || return false
-    in_night_shard(basename(ti.filename)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:oracle in ti.tags) && !ORACLE && return false
     (:oracle_src in ti.tags) && !ORACLE_SRC && return false
@@ -197,11 +217,13 @@ if ALLOWLIST_ACTIVE
     missing_items = sort!(collect(setdiff(ENABLED, COLLECTED_NAMES)))
     isempty(missing_items) || error("test/enabled.toml names items that do not exist: ", join(missing_items, "; "))
 end
+NOT_ENABLED && (missing_night = sort!(collect(setdiff(NIGHT, COLLECTED_NAMES))); isempty(missing_night) || error("test/night.toml names items that do not exist: ", join(missing_night, "; ")))
+COUNTED_MODE == "only" && (missing_counted = sort!(collect(setdiff(COUNTED, COLLECTED_NAMES))); isempty(missing_counted) || error("test/counted.toml names items that do not exist: ", join(missing_counted, "; ")))
 unknown_items = sort!(collect(setdiff(ITEMS, COLLECTED_NAMES)))
 isempty(unknown_items) || error("QUANTUMENGINE_TEST_ITEMS names items that do not exist: ", join(unknown_items, "; "))
 isempty(ITEM_NAMES) && error(
     "no test item ran; the selection was ", isempty(ITEMS) ? "" : "QUANTUMENGINE_TEST_ITEMS=$(join(ITEMS, "; ")) ", isempty(FILES) ? "" : "QUANTUMENGINE_TEST_FILES=$(join(FILES, ",")) ",
-    isempty(ONLY) ? "" : "QUANTUMENGINE_ONLY=$ONLY ", ALLOWLIST_ACTIVE ? "the items of test/enabled.toml " : "", SHARD == 0 ? "" : "QE_SHARD=$SHARD ", NIGHT_SHARD == 0 ? "" : "QE_NIGHT_SHARD=$NIGHT_SHARD ", "(the tags also select)",
+    isempty(ONLY) ? "" : "QUANTUMENGINE_ONLY=$ONLY ", ALLOWLIST_ACTIVE ? "the items of test/enabled.toml " : "", SHARD == 0 ? "" : "QE_SHARD=$SHARD ", "(the tags also select)",
 )
 check_item_budget()
 item_report("Run ended") || error("selected items did not finish; see the report above")

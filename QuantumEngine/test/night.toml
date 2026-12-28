@@ -1,0 +1,38 @@
+# The items that the nightly job without line counting always runs (QUANTUMENGINE_NOT_ENABLED=1); every other item that the per-push list
+# leaves out runs there only when a source file of its test file changed since the last green night (`night_sources.toml`,
+# QUANTUMENGINE_CHANGED). Names must match `@testitem` names exactly; a name no item carries fails the run, and a name must not be
+# on `enabled.toml` or `counted.toml`.
+items = [
+    # The entry points and the hot kernels are type stable and unboxed, and the in-place ones allocation-free.
+    "entry points and hot kernels: judged",
+    # One reference per method: the converged energy of a closed-shell, an unrestricted, an open-shell and a restricted open-shell run, and the
+    # density-fitted exchange against the exact one.
+    "uhf: default guess reaches the ground state",
+    "rohf: closed shell equals rhf",
+    "roks: above uks",
+    "ri: rijk against exact exchange",
+    "newton: rohf run reaches a stable state",
+    "ks: o2 reference, pbe",
+    "mgga: tau term",
+    "mp2: o2 parity",
+    "ccsd: fermi",
+    "dh evaluator: energy",
+    "rpa: crawford",
+    "tda: uhf equals rhf",
+    "polarizability: workers and float32",
+    "pcm: published",
+    "solvation hessian: uhf",
+    "oniom: size consistency",
+    # The finite-difference checks of the first and second derivatives.
+    "hf gradient: components",
+    "ks gradient: fd",
+    "mgga gradient: fd at fixed density",
+    "second derivatives against differences of first derivatives",
+    # Geometry steps.
+    "irc: quadratic step",
+    "saddle: constraints",
+    # The threaded paths give the same result as the serial ones, repeatably.
+    "jk threads: repeatable",
+    "threads: repeatable",
+    "hf gradient: determinism at four workers",
+]

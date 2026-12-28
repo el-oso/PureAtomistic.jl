@@ -23,17 +23,14 @@
 #   quantumengine_merge   the same for QuantumEngine
 #   purexc_night          `true` when the nightly job of PureXC and PureTaylor runs (a scheduled run only)
 #   small_night           `true` when the nightly job of PureMLIP and PureAtomistic runs (a scheduled run only)
-#   unlisted              JSON array, a package and a shard per element, of the jobs that run the items off the per-push list of QuantumEngine
-#                         (a scheduled run only)
 #   purexc_base           the commit against which the PureXC coverage job is planned (empty: none known), where the job reads the files that a push changed
 #   purexc_night_base     the commit of the newest green run of the PureXC night job (empty: none known), against which the night narrows its items
 #   small_night_base      the same for the PureMLIP and PureAtomistic night job
 #   purexc_gpu            `true` when the job of the PureXC extension runs
 #   quantumengine_gpu     `true` when the job of the QuantumEngine extension runs
-#   quantumengine_full    `true` when the QuantumEngine full-suite coverage job runs (a scheduled run only)
-#   quantumengine_full_shards  JSON array of the shards of the QuantumEngine full-suite job that run (a scheduled run only)
-#   quantumengine_scan         true when the QuantumEngine whole-package StrictMode scan job runs (a scheduled run only)
-#   quantumengine_uncounted  `true` when the QuantumEngine job of the items that run without line counting runs (a scheduled run only)
+#   quantumengine_night   `true` when the QuantumEngine night job without line counting runs (a scheduled run only)
+#   quantumengine_counted `true` when the QuantumEngine job of the counted items and the coverage gate runs (a scheduled run only)
+#   quantumengine_night_base  the commit of the newest green run of the QuantumEngine night job (empty: none known), against which the night narrows its items
 #
 # A merge job needs the coverage files of every shard, so it runs only when every shard runs, and when it
 # is selected on its own commit every shard runs.
@@ -50,16 +47,8 @@ shard_job(pkg, k) = "Coverage ($pkg shard $k)"
 merge_job(pkg) = "Coverage ($pkg)"
 const PUREXC_GPU_JOB = "PureXC GPU kernels (CPU backend)"
 const QE_GPU_JOB = "QuantumEngine GPU kernels (CPU backend)"
-const QE_FULL_PICK_JOB = "QuantumEngine full-suite pick (nightly)"
-const QE_FULL_SHARDS = 1:2
-full_shard_job(k) = "QuantumEngine full-suite shard $k (nightly)"
-const QE_FULL_JOB = "QuantumEngine full-suite coverage (nightly)"
-const QE_SCAN_JOB = "QuantumEngine StrictMode scan (nightly)"
-const QE_UNCOUNTED_JOB = "QuantumEngine items without line counting (nightly)"
-# The job of the items that no per-push list of QuantumEngine names, `(package, shard)`: its items tagged :slow and its :gpu items, the
-# other ones being in its full-suite and scan jobs.
-const UNLISTED = [("QuantumEngine", 1)]
-unlisted_job((pkg, k)) = "$pkg items off the per-push list, shard $k (nightly)"
+const QE_NIGHT_JOB = "QuantumEngine (nightly)"
+const QE_COUNTED_JOB = "QuantumEngine counted items and coverage gate (nightly)"
 const PUREXC_NIGHT_JOB = "PureXC and PureTaylor (nightly)"
 const SMALL_NIGHT_JOB = "PureMLIP and PureAtomistic (nightly)"
 
@@ -72,12 +61,8 @@ function job_table()
     end
     push!(t, PUREXC_NIGHT_JOB => :nightly)
     push!(t, SMALL_NIGHT_JOB => :nightly)
-    append!(t, [unlisted_job(j) => :nightly for j in UNLISTED])
-    push!(t, QE_FULL_PICK_JOB => :nightly)
-    append!(t, [full_shard_job(k) => :nightly for k in QE_FULL_SHARDS])
-    push!(t, QE_FULL_JOB => :nightly)
-    push!(t, QE_SCAN_JOB => :nightly)
-    push!(t, QE_UNCOUNTED_JOB => :nightly)
+    push!(t, QE_NIGHT_JOB => :nightly)
+    push!(t, QE_COUNTED_JOB => :nightly)
     for (pkg, shards) in MERGES
         for k in shards
             push!(t, shard_job(pkg, k) => pkg)
@@ -155,12 +140,11 @@ end
 const NIGHTLY_JOBS = [
     ([PUREXC_NIGHT_JOB], "PureXC"),
     ([SMALL_NIGHT_JOB], "PureAtomistic"),
-    ([unlisted_job(("QuantumEngine", 1))], "QuantumEngine"),
-    # The coverage job merges the files of both shards of the same night.
-    ([QE_FULL_PICK_JOB, full_shard_job.(QE_FULL_SHARDS)..., QE_FULL_JOB], "QuantumEngine"),
+    # The counted items run with the coverage gate on the same night as the others.
+    ([QE_NIGHT_JOB, QE_COUNTED_JOB], "QuantumEngine"),
 ]
 # The nightly jobs that no scheduled night selects: a run started by hand takes them, alone with `only`, or with every other nightly job.
-const MANUAL_JOBS = [QE_SCAN_JOB, QE_UNCOUNTED_JOB]
+const MANUAL_JOBS = String[]
 
 # The jobs of a scheduled run: the jobs of an entry of `NIGHTLY_JOBS` run together when one of them has no green run on record or its
 # package changed since the newest green run of one of them (`bases`: job => commit; `files_of(base)` gives the files changed from
@@ -187,16 +171,14 @@ function outputs(run, bases = Dict{String, String}())
         "quantumengine_merge=" * string(merge_job("QuantumEngine") in run),
         "purexc_night=" * string(PUREXC_NIGHT_JOB in run),
         "small_night=" * string(SMALL_NIGHT_JOB in run),
-        "unlisted=[" * join(("{\"package\":\"$p\",\"shard\":\"$k\"}" for (p, k) in UNLISTED if unlisted_job((p, k)) in run), ",") * "]",
         "purexc_base=" * get(bases, shard_job("PureXC", 1), ""),
         "purexc_night_base=" * get(bases, PUREXC_NIGHT_JOB, ""),
         "small_night_base=" * get(bases, SMALL_NIGHT_JOB, ""),
         "purexc_gpu=" * string(PUREXC_GPU_JOB in run),
         "quantumengine_gpu=" * string(QE_GPU_JOB in run),
-        "quantumengine_full=" * string(QE_FULL_JOB in run),
-        "quantumengine_full_shards=" * json([k for k in QE_FULL_SHARDS if full_shard_job(k) in run]),
-        "quantumengine_scan=" * string(QE_SCAN_JOB in run),
-        "quantumengine_uncounted=" * string(QE_UNCOUNTED_JOB in run),
+        "quantumengine_night=" * string(QE_NIGHT_JOB in run),
+        "quantumengine_counted=" * string(QE_COUNTED_JOB in run),
+        "quantumengine_night_base=" * get(bases, QE_NIGHT_JOB, ""),
     ]
 end
 

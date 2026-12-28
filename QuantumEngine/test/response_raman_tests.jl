@@ -199,7 +199,8 @@ end
 
 # The points of the grid move with the atoms and their weights change. A translation leaves α unchanged; the terms of the weights sum to zero over the atoms
 # by themselves, so what shows them is the derivative without them, which misses the finite differences.
-@testitem "raman: ks translation" tags = [:checks] setup = [Fixtures, FDHessian, RamanRef] begin
+@testitem "raman: ks translation" tags = [:checks] setup = [Fixtures, RamanRef] begin
+    using TOML
     using QuantumEngine.Response: Response, polarizability_gradient
     using QuantumEngine.DFT: xc_gradient_field!
     using QuantumEngine.SCF: SCFOptions, SCFState, resume_scf, RestrictedReference
@@ -227,8 +228,9 @@ end
         i == j || (without[j, i, 3(a - 1) + k] += weights[a, k, q])
     end
     @test moved(without) <= 1.0e-8 * maximum(abs, dα)
-    loose = ks_evaluator(:pbe, "6-31g"; options = SCFOptions(; energy_tol = 1.0e-11, commutator_tol = 1.0e-9, density_tol = 1.0e-9))
-    R, bound = fd_gradient((FDHessian.fd_reference, FDHessian.with_positions), ev, loose, mol)
+    # The finite differences of "raman: ks gradient of alpha" for this molecule and functional.
+    stored = TOML.parsefile(RamanRef.ALPHA_GRADIENT_FILE)["h2 pbe 6-31g PackedJK"]
+    R, bound = (reshape(Vector{Float64}(stored[k]), size(dα)) for k in ("reference", "bound"))
     @test all(abs.(dα - R) .<= bound)
     @test maximum(abs, without - R) > 100 * maximum(bound)
 end

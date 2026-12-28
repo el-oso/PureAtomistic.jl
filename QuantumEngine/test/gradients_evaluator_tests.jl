@@ -360,3 +360,17 @@ end
     @test strict.guess1 === ev.guess1
     @test iszero(strict.iterations)
 end
+
+# A solvated run from an input builds the continuum around the builder of its method; the forces still sum to zero, and the solvent changes them.
+@testitem "gradient from input: solvated" begin
+    using QuantumEngine.Gradients: GradientResult, gradient_from_input
+    body = "geometry angstrom\nH 0 0 0\nH 0 0 0.85\nend\nbasis sto-3g\nmethod hf\nscf_convergence 1e-10\n"
+    mktempdir() do dir
+        forces(extra) = (path = joinpath(dir, "h2.inp"); write(path, extra * body); gradient_from_input(path; output = joinpath(dir, "h2.extxyz")).total)
+        gas = forces("")
+        wet = forces("solvation pcm\npcm_switching iswig\n")
+        @test wet isa Matrix{Float64}
+        @test maximum(abs, sum(wet; dims = 2)) < 1.0e-8
+        @test maximum(abs, wet - gas) > 1.0e-6
+    end
+end

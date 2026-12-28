@@ -16,22 +16,6 @@
     @test_throws "is in no shard of shards.jl" shards.shard_of("no_such_tests.jl")
 end
 
-@testitem "every test file is in a nightly shard and the thread sections are in one" begin
-    shards = Module()
-    Base.include(shards, joinpath(pkgdir(QuantumEngine), "test", "shards.jl"))
-    files = String[]
-    sectioned = String[]
-    for (root, _, names) in walkdir(joinpath(pkgdir(QuantumEngine), "test")), n in names
-        endswith(n, ".jl") || continue
-        text = read(joinpath(root, n), String)
-        occursin(r"^@testitem"m, text) && push!(files, n)
-        occursin(r"^@testitem [^\n]*setup = \[[^\]]*ThreadSections"m, text) && push!(sectioned, n)
-    end
-    @test sort(files) == sort(collect(keys(shards.NIGHT_FILE_SHARD)))
-    @test length(unique(shards.night_shard_of.(sectioned))) == 1
-    @test_throws "is in no nightly shard" shards.night_shard_of("no_such_tests.jl")
-end
-
 # `item_report` of runtests.jl on made-up runs of the items a, b and c: each test set is a name and its end, `nothing` for a set
 # that has not ended (`nothing`, or 0.0 as Julia 1.13 holds it).
 @testitem "a test run is complete when every item has ended" begin
@@ -59,26 +43,20 @@ end
     @test !complete()
 end
 
-# An item tagged `:scan` or `:uncounted` runs only in the nightly scan job (QUANTUMENGINE_SCAN=1) or the nightly job without
-# line counting (QUANTUMENGINE_UNCOUNTED=1) and never in the per-push or the full-suite jobs, so every item is in exactly
-# one selection only if no item of the per-push list (enabled.toml) carries either tag.
-@testitem "scan and uncounted items are not on the per-push list" begin
+# An item tagged `:scan` runs only with QUANTUMENGINE_SCAN=1, by hand, and never in a CI job, so no item of the per-push list (enabled.toml) may carry the tag.
+@testitem "scan items are not on the per-push list" begin
     using TOML
     dir = joinpath(pkgdir(QuantumEngine), "test")
     scan = String[]
-    codeshape = String[]
     for n in readdir(dir)
         endswith(n, "_tests.jl") || continue
         for m in eachmatch(r"^@testitem \"([^\"]+)\"([^\n]*)"m, read(joinpath(dir, n), String))
-            occursin(r":(scan|uncounted)", m[2]) && push!(scan, m[1])
-            n == "codeshape_tests.jl" && push!(codeshape, m[1])
+            occursin(":scan", m[2]) && push!(scan, m[1])
         end
     end
     enabled = Set(TOML.parsefile(joinpath(dir, "enabled.toml"))["items"])
     @test isempty(intersect(enabled, scan))
-    # Every codeshape item is an uncounted item: the child processes of the file build the package with other flags than the coverage jobs.
-    @test length(codeshape) == 8
-    @test issubset(codeshape, scan)
+    @test isempty(intersect(enabled, Set(TOML.parsefile(joinpath(dir, "counted.toml"))["items"])))
 end
 
 # An item that no CI job selects would never run, and one that two jobs select costs twice. The jobs are the ones that CI.yml starts, by
@@ -91,6 +69,7 @@ end
         :oracle_src => "needs the source checkout of the reference program, which CI does not have",
         :reference => "writes a stored reference file",
         :juliac => "the build of the bundle, run by hand with QUANTUMENGINE_JULIAC_BUILD=1",
+        :scan => "the whole-package StrictMode scan, run by hand with QUANTUMENGINE_SCAN=1",
     )
     root = pkgdir(QuantumEngine)
     items = []
@@ -115,25 +94,34 @@ end
         return ti -> withenv(() -> Base.invokelatest(runner.selected, ti)::Bool, cleared..., env...)
     end
     all_tests, checks = "QUANTUMENGINE_ALL_TESTS" => "1", "QUANTUMENGINE_CHECKS" => "1"
-    night = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", checks)
-    scan = ("QUANTUMENGINE_SCAN" => "1", all_tests, checks)
-    uncounted = ("QUANTUMENGINE_UNCOUNTED" => "1", all_tests, checks)
-    unlisted = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", "QUANTUMENGINE_SLOW" => "only")
-    @test all(occursin("$k: '$v'", ci) || occursin("$k: $v\n", ci) for (k, v) in (night..., scan..., uncounted..., unlisted...))
-    @test ("QuantumEngine", 1) in plan.UNLISTED
-    # The scan judges every module that `check.jl` lists, and the plan has one scan job.
-    @test plan.QE_SCAN_JOB == "QuantumEngine StrictMode scan (nightly)"
+    night = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", checks, "QUANTUMENGINE_SLOW" => "1")
+    @test all(occursin("$k: '$v'", ci) || occursin("$k: $v\n", ci) for (k, v) in night)
     @test !occursin("QE_STRICT_SHARD", ci)
     shards = Module()
     Base.include(shards, joinpath(root, "test", "shards.jl"))
-    @test plan.QE_SHARDS == eachindex(shards.SHARDS) && plan.QE_FULL_SHARDS == eachindex(shards.NIGHT_SHARDS)
+    @test plan.QE_SHARDS == eachindex(shards.SHARDS)
     jobs = [
         [selection("runtests.jl", checks, "QE_SHARD" => string(k)) for k in plan.QE_SHARDS];
-        [selection("runtests.jl", night..., "QE_NIGHT_SHARD" => string(k)) for k in plan.QE_FULL_SHARDS];
-        selection("runtests.jl", scan...); selection("runtests.jl", uncounted...); selection("runtests.jl", unlisted...); selection("gpu/runtests.jl"); selection("gpu/runtests.jl", unlisted...)
+        selection("runtests.jl", night..., "QUANTUMENGINE_COUNTED" => "without"); selection("runtests.jl", night..., "QUANTUMENGINE_COUNTED" => "only");
+        selection("gpu/runtests.jl"); selection("gpu/runtests.jl", all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1")
     ]
     counts = [ti.name => count(job -> job(ti), jobs) for ti in items]
     excepted(ti) = any(in(keys(exceptions)), ti.tags)
     @test [n for (ti, (n, c)) in zip(items, counts) if c != 1 && !excepted(ti)] == String[]
     @test [n for (ti, (n, c)) in zip(items, counts) if c != 0 && excepted(ti)] == String[]
+end
+
+# The night runs a test file's items when a source of it changed, so every test file needs an entry in night_sources.toml, and every source
+# it names must exist. The three lists of items are disjoint: a night item runs in the night job, a counted item in the counted job.
+@testitem "night lists name real sources and disjoint items" begin
+    using TOML
+    dir = joinpath(pkgdir(QuantumEngine), "test")
+    pkg = pkgdir(QuantumEngine)
+    files = TOML.parsefile(joinpath(dir, "night_sources.toml"))["files"]
+    tests = sort!([n for n in readdir(dir) if endswith(n, "_tests.jl")])
+    @test sort!(collect(keys(files))) == tests
+    @test [(f, s) for (f, ss) in files for s in ss if !ispath(joinpath(pkg, s))] == Tuple{String, String}[]
+    night = Set(TOML.parsefile(joinpath(dir, "night.toml"))["items"])
+    @test isdisjoint(night, TOML.parsefile(joinpath(dir, "enabled.toml"))["items"])
+    @test isdisjoint(night, TOML.parsefile(joinpath(dir, "counted.toml"))["items"])
 end

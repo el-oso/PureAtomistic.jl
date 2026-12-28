@@ -46,13 +46,11 @@ jobs:
       purexc_base: ${{ steps.plan.outputs.purexc_base }}
       purexc_night_base: ${{ steps.plan.outputs.purexc_night_base }}
       small_night_base: ${{ steps.plan.outputs.small_night_base }}
-      unlisted: ${{ steps.plan.outputs.unlisted }}
       purexc_gpu: ${{ steps.plan.outputs.purexc_gpu }}
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
-      quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
-      quantumengine_full_shards: ${{ steps.plan.outputs.quantumengine_full_shards }}
-      quantumengine_scan: ${{ steps.plan.outputs.quantumengine_scan }}
-      quantumengine_uncounted: ${{ steps.plan.outputs.quantumengine_uncounted }}
+      quantumengine_night: ${{ steps.plan.outputs.quantumengine_night }}
+      quantumengine_counted: ${{ steps.plan.outputs.quantumengine_counted }}
+      quantumengine_night_base: ${{ steps.plan.outputs.quantumengine_night_base }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -218,25 +216,30 @@ jobs:
             julia --check-bounds=yes --project=$p/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
             julia --check-bounds=yes --project=$p/test/gpu/cpu $p/test/gpu/runtests.jl
           done
-  # The items of QuantumEngine that are not on its per-push list, and its :gpu items on the CPU backend. Without coverage. Every
-  # item runs here or in another job, which "every test item runs in exactly one CI job" of QuantumEngine checks (it names its
-  # exceptions). They run when QuantumEngine changed since the last green night and not on a push.
-  unlisted:
-    name: ${{ matrix.job.package }} items off the per-push list, shard ${{ matrix.job.shard }} (nightly)
+  # Nightly: the QuantumEngine items that the per-push list and the counted list (QuantumEngine/test/counted.toml) do not name, without line
+  # counting and with the bounds checks on: the items of QuantumEngine/test/night.toml, and those of the test files whose sources changed
+  # since the last green night (QUANTUMENGINE_CHANGED; `night_sources.toml`). With no known base it runs the list alone. Then the :gpu items
+  # on the CPU backend. It runs when QuantumEngine or a dependency changed since that night, and not on a push. "every test item runs in
+  # exactly one CI job" of QuantumEngine checks that every item has a job (it names its exceptions).
+  quantumengine-night:
+    name: QuantumEngine (nightly)
     needs: plan
-    if: needs.plan.outputs.unlisted != '[]'
+    if: needs.plan.outputs.quantumengine_night == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        job: ${{ fromJSON(needs.plan.outputs.unlisted) }}
-    env:
-      QUANTUMENGINE_ALL_TESTS: '1'
-      QUANTUMENGINE_NOT_ENABLED: '1'
-      QUANTUMENGINE_SLOW: only
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Find the files changed since the last green night
+        env:
+          BASE: ${{ needs.plan.outputs.quantumengine_night_base }}
+        run: |
+          # An empty list selects nothing beyond the night list; a missing variable would select every item.
+          set -o pipefail
+          changed=
+          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then
+            changed=$(git diff --name-only "$BASE" HEAD -- QuantumEngine PureXC/src PureTaylor/src PureAtomistic/src .github | sed -e 's#^QuantumEngine/##' -e 's#^PureXC/#../PureXC/#' -e 's#^PureTaylor/#../PureTaylor/#' -e 's#^PureAtomistic/#../PureAtomistic/#' -e 's#^\.github/#../.github/#' | paste -sd, -)
+          fi
+          echo "QUANTUMENGINE_CHANGED=${changed:-}" >> "$GITHUB_ENV"
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -244,186 +247,57 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-night
+          include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
       - uses: julia-actions/julia-buildpkg@v1
         with:
-          project: ${{ matrix.job.package }}
-      # Two threads, as in the other QuantumEngine jobs.
+          project: QuantumEngine
+      # Two threads: items build workspaces with nworkers = 2, which need two threads in the default pool.
       - uses: julia-actions/julia-runtest@v1
         env:
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_NOT_ENABLED: '1'
+          QUANTUMENGINE_COUNTED: without
+          QUANTUMENGINE_CHECKS: '1'
+          QUANTUMENGINE_SLOW: '1'
+          QE_PROGRESS: '1'
+          # The item table, written to one file after the items end; the step below prints it.
+          QE_REPORT_FILE: ${{ runner.temp }}/report-night.txt
+          # Writes the table and stops about 5 minutes before the job limit; the seconds count from the end of the install.
+          QE_DEADLINE_S: '2400'
           JULIA_NUM_THREADS: '2'
         with:
-          project: ${{ matrix.job.package }}
+          project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
+      - name: Print the item table
+        if: always()
+        run: cat "$RUNNER_TEMP/report-night.txt" || echo "no item table was written"
       - name: Run the :gpu items on the CPU backend
         if: '!cancelled()'
         env:
           QUANTUMENGINE_GPU_BACKEND: CPU
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_NOT_ENABLED: '1'
           JULIA_NUM_THREADS: '2'
         run: |
           # With the flags of the test run, so that this step compiles the packages that the run loads.
-          julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
-          julia --check-bounds=yes --project=${{ matrix.job.package }}/test/gpu/cpu ${{ matrix.job.package }}/test/gpu/runtests.jl
-  # The whole-package StrictMode scan (the items tagged :scan), without
-  # coverage and apart from the full-suite job. It runs every night and not on a push.
-  quantumengine-scan:
-    name: QuantumEngine StrictMode scan (nightly)
+          julia --check-bounds=yes --project=QuantumEngine/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
+          julia --check-bounds=yes --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/gpu/runtests.jl
+  # Nightly: the items of QuantumEngine/test/counted.toml under line counting, on the commit of the newest per-push run that holds coverage
+  # files. The coverage of the per-push items is added, and the union is judged at the 0.95 per-file floor of the ratchet table
+  # ratchet_full.toml; the per-push gate judges the listed items at 0.75. It runs on the same night as the job above and not on a push.
+  quantumengine-counted:
+    name: QuantumEngine counted items and coverage gate (nightly)
     needs: plan
-    if: needs.plan.outputs.quantumengine_scan == 'true'
+    if: needs.plan.outputs.quantumengine_counted == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
-          save-always: true
-      - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: QuantumEngine
-      - uses: julia-actions/julia-runtest@v1
-        env:
-          QUANTUMENGINE_SCAN: '1'
-          QUANTUMENGINE_ALL_TESTS: '1'
-          QUANTUMENGINE_CHECKS: '1'
-          QE_PROGRESS: '1'
-          # Prints the item table and the items still running about 5 minutes before the job limit; the seconds count from the end of the 15-minute install.
-          QE_DEADLINE_S: '6000'
-          JULIA_NUM_THREADS: '2'
-        with:
-          project: QuantumEngine
-          check_bounds: 'auto'
-          coverage: 'false'
-  # Compile jobs of the nightly QuantumEngine jobs, as the per-push job above is for its shards: each builds QuantumEngine and its test
-  # environment once with the flags of the jobs that restore its cache (`check_bounds: yes`; with line counting for the full-suite shards,
-  # without for the items without line counting), so that those jobs compile nothing. The one item they run only loads the package.
-  quantumengine-compile-full:
-    name: Compile (QuantumEngine, full-suite shards)
-    needs: [plan, quantumengine-full-pick]
-    if: needs.plan.outputs.quantumengine_full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.quantumengine-full-pick.outputs.sha }}
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-full
-          include-matrix: 'false'
-          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
-          save-always: true
-      - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: QuantumEngine
-      - uses: julia-actions/julia-runtest@v1
-        env:
-          QUANTUMENGINE_ALL_TESTS: '1'
-          QUANTUMENGINE_CHECKS: '1'
-          QUANTUMENGINE_TEST_ITEMS: 'units: constants'
-          JULIA_NUM_THREADS: '2'
-        with:
-          project: QuantumEngine
-          check_bounds: 'yes'
-          coverage: 'true'
-  quantumengine-compile-plain:
-    name: Compile (QuantumEngine, without line counting)
-    needs: plan
-    if: needs.plan.outputs.quantumengine_uncounted == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-plain
-          include-matrix: 'false'
-          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
-          save-always: true
-      - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: QuantumEngine
-      - uses: julia-actions/julia-runtest@v1
-        env:
-          QUANTUMENGINE_ALL_TESTS: '1'
-          QUANTUMENGINE_CHECKS: '1'
-          QUANTUMENGINE_TEST_ITEMS: 'units: constants'
-          JULIA_NUM_THREADS: '2'
-        with:
-          project: QuantumEngine
-          check_bounds: 'yes'
-          coverage: 'false'
-  # The items tagged :uncounted (the code-shape items), without coverage: their child processes build the package with
-  # other flags than the coverage jobs. Every night, not on a push.
-  quantumengine-uncounted:
-    name: QuantumEngine items without line counting (nightly)
-    needs: [plan, quantumengine-compile-plain]
-    if: needs.plan.outputs.quantumengine_uncounted == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-plain
-          include-matrix: 'false'
-          # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
-          save-always: true
-      - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: QuantumEngine
-      - uses: julia-actions/julia-runtest@v1
-        env:
-          QUANTUMENGINE_UNCOUNTED: '1'
-          QUANTUMENGINE_ALL_TESTS: '1'
-          QUANTUMENGINE_CHECKS: '1'
-          QE_PROGRESS: '1'
-          # Prints the item table and the items still running about 5 minutes before the job limit; the seconds count from the end of the 15-minute install.
-          QE_DEADLINE_S: '4100'
-          JULIA_NUM_THREADS: '2'
-        with:
-          project: QuantumEngine
-          check_bounds: 'yes'
-          coverage: 'false'
-  # The QuantumEngine items that are not on the per-push list (with the :checks items) under coverage, in two jobs
-  # side by side (QE_NIGHT_SHARD, `NIGHT_SHARDS` in QuantumEngine/test/shards.jl) on the commit of the newest per-push
-  # run that holds coverage files. The job after them adds the coverage of the per-push items and judges the union
-  # at the 0.95 per-file floor of the ratchet table ratchet_full.toml; the per-push gate judges the listed items at
-  # 0.75. They run every night and not on a push.
-  quantumengine-full-pick:
-    name: QuantumEngine full-suite pick (nightly)
-    needs: plan
-    if: needs.plan.outputs.quantumengine_full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      run: ${{ steps.perpush.outputs.run }}
-      sha: ${{ steps.perpush.outputs.sha }}
-    steps:
-      # The newest per-push run on main whose coverage artifact exists: the jobs below test that run's commit, whose
-      # source and per-push list the artifact matches, and print how far main is ahead of it.
+      # The newest per-push run on main whose coverage artifact exists: this job tests that run's commit, whose source and per-push
+      # list the artifact matches, and prints how far main is ahead of it.
       - name: Find the commit of the newest per-push coverage
         id: perpush
         env:
@@ -443,21 +317,9 @@ jobs:
           done
           echo "no per-push run of the last 50 holds the coverage files"
           exit 1
-  quantumengine-full-shard:
-    name: QuantumEngine full-suite shard ${{ matrix.shard }} (nightly)
-    needs: [plan, quantumengine-full-pick, quantumengine-compile-full]
-    if: needs.plan.outputs.quantumengine_full == 'true'
-    runs-on: ubuntu-latest
-    # Each shard holds about half of the items: 115 to 130 minutes with the install.
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.quantumengine_full_shards) }}
-    steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.quantumengine-full-pick.outputs.sha }}
+          ref: ${{ steps.perpush.outputs.sha }}
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -465,7 +327,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           key-prefix: haswell
-          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-full
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine-counted
           include-matrix: 'false'
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
@@ -476,14 +338,13 @@ jobs:
         env:
           QUANTUMENGINE_ALL_TESTS: '1'
           QUANTUMENGINE_NOT_ENABLED: '1'
-          QE_NIGHT_SHARD: ${{ matrix.shard }}
-          QE_PROGRESS: '1'
+          QUANTUMENGINE_COUNTED: only
           QUANTUMENGINE_CHECKS: '1'
-          # The item table, written to one file after the items end; the step below prints it.
-          QE_REPORT_FILE: ${{ runner.temp }}/report-${{ matrix.shard }}.txt
-          # Writes the table and stops about 5 minutes before the job limit; the seconds count from the end of the install.
-          QE_DEADLINE_S: '9600'
-          # Items build workspaces with nworkers = 2, which need two threads in the default pool.
+          QUANTUMENGINE_SLOW: '1'
+          QE_PROGRESS: '1'
+          QE_REPORT_FILE: ${{ runner.temp }}/report-counted.txt
+          # Writes the item table and stops about 5 minutes before the job limit; the seconds count from the end of the install.
+          QE_DEADLINE_S: '2400'
           JULIA_NUM_THREADS: '2'
         with:
           project: QuantumEngine
@@ -491,67 +352,19 @@ jobs:
           coverage: 'true'
       - name: Print the item table
         if: always()
-        run: cat "$RUNNER_TEMP/report-${{ matrix.shard }}.txt" || echo "no item table was written"
-      - name: Collect the coverage files
-        working-directory: QuantumEngine
-        run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-n${{ matrix.shard }}.tgz" -T -
-      - uses: actions/upload-artifact@v7
-        with:
-          name: quantumengine-full-cov-${{ matrix.shard }}
-          path: ${{ runner.temp }}/cov-n${{ matrix.shard }}.tgz
-          if-no-files-found: error
-  quantumengine-full-coverage:
-    name: QuantumEngine full-suite coverage (nightly)
-    needs: [plan, quantumengine-full-pick, quantumengine-full-shard]
-    # Runs after a failed or cut-off shard too, and fails then: the gate never judges the coverage of fewer items.
-    if: ${{ always() && needs.plan.outputs.quantumengine_full == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Every shard ended without failure
-        env:
-          RESULTS: ${{ needs.quantumengine-full-pick.result }} ${{ needs.quantumengine-full-shard.result }}
-        run: |
-          echo "results: $RESULTS"
-          test "$RESULTS" = "success success"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.quantumengine-full-pick.outputs.sha }}
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: ./.github/actions/portable-julia
-      - uses: julia-actions/cache@v3
-        with:
-          key-prefix: haswell
-          cache-name: julia-cache;workflow=${{ github.workflow }};job=quantumengine
-          include-matrix: 'false'
-          save-always: true
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: quantumengine-full-cov-*
-          path: ${{ runner.temp }}/cov
-          merge-multiple: true
-      # The coverage of the listed items comes from the per-push run whose commit the shards test.
+        run: cat "$RUNNER_TEMP/report-counted.txt" || echo "no item table was written"
+      # A .cov file is named <source>.<pid>.cov and CoverageTools merges files that differ in the pid; the prefix `p` keeps the
+      # per-push files apart from those of this run.
       - name: Add the coverage of the per-push items
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ needs.quantumengine-full-pick.outputs.run }}
+          RUN_ID: ${{ steps.perpush.outputs.run }}
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n quantumengine-cov-1 -D "$RUNNER_TEMP/perpush"
-          cp "$RUNNER_TEMP/perpush/cov-1.tgz" "$RUNNER_TEMP/cov/cov-p1.tgz"
-      # A .cov file is named <source>.<pid>.cov and CoverageTools merges files that differ in the pid;
-      # the shard name prefixed to the pid keeps the files of different shards apart.
-      - name: Merge the coverage files
-        run: |
-          test "$(ls "$RUNNER_TEMP"/cov/cov-n*.tgz | wc -l)" = "2"
-          for t in "$RUNNER_TEMP"/cov/cov-*.tgz; do
-            n=$(basename "$t" .tgz); n=${n#cov-}; d="$RUNNER_TEMP/cov/$n"
-            mkdir -p "$d" && tar -xzf "$t" -C "$d"
-            (cd "$d" && find src -name '*.cov') | while read -r f; do
-              base=${f%.cov}
-              cp "$d/$f" "QuantumEngine/${base%.*}.$n${base##*.}.cov"
-            done
+          mkdir "$RUNNER_TEMP/perpush/files" && tar -xzf "$RUNNER_TEMP/perpush/cov-1.tgz" -C "$RUNNER_TEMP/perpush/files"
+          (cd "$RUNNER_TEMP/perpush/files" && find src -name '*.cov') | while read -r f; do
+            base=${f%.cov}
+            cp "$RUNNER_TEMP/perpush/files/$f" "QuantumEngine/${base%.*}.p${base##*.}.cov"
           done
       - name: Install coverage checker
         run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate()'
