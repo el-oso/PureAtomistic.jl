@@ -516,7 +516,7 @@ Every case with a valid reference time meets the targets of 1.75 against Libxc a
 |---|---|---|---|---|---|
 | LDA | 47 | 2.92 | 9.7 | 3.73 | 20 |
 | GGA | 167 | 3.34 | 10.7 | 4.56 | 17.3 |
-| meta-GGA | 115 | 2.05 | 10.3 | 2.30 | 20 |
+| meta-GGA | 115 | 2.05 | 10.3 | 2.30 | 20.1 |
 | hybrids | 80 | 5.41 | 10.2 | 5.27 | 13.8 |
 
 The lowest cases against Libxc are `hltapw_c` (polarized, order 2: 2.05 and 2.14), `th_x` (restricted, order 0: 2.66 and 2.71) and
@@ -525,7 +525,7 @@ The lowest cases against Libxc are `hltapw_c` (polarized, order 2: 2.05 and 2.14
 - `prhg07_2d_x` has no speed-up against Libxc: Libxc writes a message for about every second point, and most of its time is that
   output.
 - `csc_1d_c`, `mk00_x` and `mvsb_x` are not available in rustxc and are judged against Libxc alone.
-- 69 cases of 54 functionals were timed a second time by the rule above.
+- 74 cases of 55 functionals were timed a second time by the rule above.
 - Load on the second hardware thread of the core changed the times little: over 13176 rounds, the median time of a round relative to
   the fastest of its case is 1.001 both where that thread was busy for less than 3 % and where it was busy for more than 50 %. Single rounds
   were up to 24 % slower.
