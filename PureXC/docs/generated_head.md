@@ -21,7 +21,8 @@ What their status means:
 - **differs from Libxc for a reason not known**: the 256-bit evaluation confirms the values of PureXC, but Libxc gives other ones at
   some of the 16 points and the cause is not known. The list `off` in `known_differences.toml` says where.
 - **values and speed checked**: it has also passed the speed gate of the functionals written by hand
-  ([Accuracy and speed](accuracy.md)), on x86 and on Apple silicon. No generated functional has this status yet.
+  ([Accuracy and speed](accuracy.md)), on x86 and on Apple silicon. 394 of the 409 measured ones have this status;
+  for the other 15 there are no stored Libxc values, so they stay "values checked against 256 bits only".
 
 Speed: 409 of these functionals have been measured on Linux (x86) and on Apple silicon (M6). Every case meets the speed targets on x86, and all but one case each of `rlda_x`, `wl_c` and `xalpha_c` do on Apple
 silicon, where their target is 1.0 ([list](accuracy.md#Cases-with-the-target-1.0)); `prhg07_2d_x` is judged against rustxc only.
