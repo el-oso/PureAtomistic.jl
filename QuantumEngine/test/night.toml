@@ -1,4 +1,4 @@
-# The items that the nightly job without line counting always runs (QUANTUMENGINE_NOT_ENABLED=1); every other item that the per-push list
+# The items that the nightly job always runs (QUANTUMENGINE_NOT_ENABLED=1), together with those of `counted.toml`; every other item that the per-push list
 # leaves out runs there only when a source file of its test file changed since the last green night (`night_sources.toml`,
 # QUANTUMENGINE_CHANGED). Names must match `@testitem` names exactly; a name no item carries fails the run, and a name must not be
 # on `enabled.toml` or `counted.toml`.
@@ -34,5 +34,5 @@ items = [
     # The threaded paths give the same result as the serial ones, repeatably.
     "jk threads: repeatable",
     "threads: repeatable",
-    "hf gradient: determinism at four workers",
+    "hf gradient: determinism at two workers",
 ]

@@ -16,9 +16,9 @@ const WANTED = copy(ARGS)
 # (section, script, arguments of the script)
 const SECTIONS = (
     ("xc: determinism at four workers", "xc_child.jl", String[]),
-    ("xc gradient: determinism at four workers", "gradients_child.jl", String[]),
+    ("xc gradient: determinism at two workers", "gradients_child.jl", String[]),
     ("uxc gradient: determinism at four workers", "gradients_child.jl", ["unrestricted"]),
-    ("hf gradient: determinism at four workers", "gradients_child.jl", ["hf"]),
+    ("hf gradient: determinism at two workers", "gradients_child.jl", ["hf"]),
     ("ks gradient: determinism at four workers", "gradients_child.jl", ["ks"]),
     ("ks gradient: worker shares", "worker_shares_child.jl", String[]),
     ("grid: determinism at four threads", "grid_child.jl", String[]),

@@ -17,9 +17,9 @@
         run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))
         return String(take!(buf))
     end
-    const OUT = run_child()
-    """Whether section `s` of `out` ran to its end with no failing check; prints the output otherwise."""
-    function passed(s, out = OUT)
+    const OUT = Dict{String, String}()
+    """Whether section `s` of `out` ran to its end with no failing check; prints the output otherwise. Without `out`, the section runs in a child of its own."""
+    function passed(s, out = get!(() -> run_child(s), OUT, s))
         ok = occursin("DONE $s\n", out) && !occursin("FAIL $s:", out) && !occursin("FAIL child:", out)
         ok || print(out)
         return ok

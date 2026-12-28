@@ -1,18 +1,16 @@
 # The threaded J/K and one-electron paths of `Integrals` and their worker pool, each run in a child
 # process with four default threads, since every worker needs a thread of its own.
 
-# Runs `test/threads/merged_child.jl` once and keeps its output, whose lines `DONE <section>` and
-# `FAIL <section>: <check>` the items of the thread-determinism sections read. A full run
-# (QUANTUMENGINE_ALL_TESTS=1) runs every section in one child; otherwise each section asked for runs in a
-# child of its own. A child that dies before its last line, `END`, fails every section it was to run.
+# Runs `test/threads/merged_child.jl` for one section and keeps its output, whose lines `DONE <section>` and
+# `FAIL <section>: <check>` the items of the thread-determinism sections read. Each section runs in a
+# child of its own, so a run pays for the sections it lists only. A child that dies before its last line, `END`, fails every section it was to run.
 @testmodule ThreadSections begin
     using QuantumEngine
     const OUTPUTS = Dict{String, String}()
     function output(s)
-        everything = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
-        return get!(OUTPUTS, everything ? "" : s) do
+        return get!(OUTPUTS, s) do
             child = joinpath(pkgdir(QuantumEngine), "test", "threads", "merged_child.jl")
-            cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --startup-file=no --project=$(Base.active_project()) $child $(everything ? String[] : [s])`
+            cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --startup-file=no --project=$(Base.active_project()) $child $s`
             env = ("JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"),)
             buf = IOBuffer()
             run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))
@@ -29,17 +27,15 @@
 end
 
 # Runs `test/threads/integrals_threads_child.jl` and keeps its output, whose lines
-# `DONE <section>` and `FAIL <section>: <check>` the items read. A full run (QUANTUMENGINE_ALL_TESTS=1)
-# runs every section in one child; otherwise each section asked for runs in a child of its own, so a
-# push that lists one section pays for that section only.
+# `DONE <section>` and `FAIL <section>: <check>` the items read. Each section runs in a child of its own,
+# so a run pays for the sections it lists only.
 @testmodule IntegralsThreads begin
     using QuantumEngine
     const OUTPUTS = Dict{String, String}()
     function output(s)
-        everything = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
-        return get!(OUTPUTS, everything ? "" : s) do
+        return get!(OUTPUTS, s) do
             child = joinpath(pkgdir(QuantumEngine), "test", "threads", "integrals_threads_child.jl")
-            cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child $(everything ? String[] : [s])`
+            cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child $s`
             env = ("JULIA_NUM_THREADS" => "4", "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
             buf = IOBuffer()
             run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))

@@ -85,13 +85,13 @@ same(base) = Dict(n => base for n in ALL)
         run = select_scheduled()
         @test run == Set(n for n in ALL if occursin(r"exhaustive|nightly", n))
         @test "purexc_night=true" in outputs(run) && "small_night=true" in outputs(run)
-        @test "quantumengine_night=true" in outputs(run) && "quantumengine_counted=true" in outputs(run)
+        @test "quantumengine_night=true" in outputs(run)
         @test "coverage=[]" in outputs(run)
     end
 
     @testset "a run started by hand can name the jobs" begin
-        run = select_scheduled("counted items")
-        @test run == Set([QE_COUNTED_JOB])
+        run = select_scheduled("PureXC and PureTaylor")
+        @test run == Set([PUREXC_NIGHT_JOB])
         @test "quantumengine_night=false" in outputs(run)
         @test_throws "no nightly job" select_scheduled("no such job")
     end
@@ -99,12 +99,12 @@ same(base) = Dict(n => base for n in ALL)
     @testset "a run started by hand takes every part, a scheduled run with no history every nightly job but the manual ones" begin
         plan(event, only = "") = readlines(setenv(`$(Base.julia_cmd()) --startup-file=no $(joinpath(@__DIR__, "plan.jl")) HEAD /dev/null`, "PLAN_EVENT" => event, "PLAN_ONLY" => only, "PATH" => ENV["PATH"], "HOME" => ENV["HOME"]))
         @test plan("workflow_dispatch") == outputs(select_scheduled())
-        @test plan("workflow_dispatch", "counted items") == outputs(select_scheduled("counted items"))
+        @test plan("workflow_dispatch", "PureXC and PureTaylor") == outputs(select_scheduled("PureXC and PureTaylor"))
         @test plan("schedule") == outputs(select_nightly(Dict{String, String}(), _ -> nothing, DEPS))
     end
 
     @testset "no push or pull request selects the nightly job" begin
-        @test isdisjoint([QE_NIGHT_JOB, QE_COUNTED_JOB, PUREXC_NIGHT_JOB, SMALL_NIGHT_JOB], jobs(Dict{String, String}(), Dict()))
+        @test isdisjoint([QE_NIGHT_JOB, PUREXC_NIGHT_JOB, SMALL_NIGHT_JOB], jobs(Dict{String, String}(), Dict()))
         @test "quantumengine_night=false" in outputs(jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"])))
     end
 end
@@ -155,7 +155,7 @@ green(commit = "A") = Dict(n => commit for n in NIGHTLY)
 
     @testset "a changed package selects the jobs of its entries and of its dependents" begin
         run = night(green(), Dict("A" => ["PureXC/src/PureXC.jl"]))
-        @test PUREXC_NIGHT_JOB in run && QE_NIGHT_JOB in run && QE_COUNTED_JOB in run
+        @test PUREXC_NIGHT_JOB in run && QE_NIGHT_JOB in run
         @test SMALL_NIGHT_JOB ∉ run
         run = night(green(), Dict("A" => ["PureTaylor/src/fast.jl"]))
         @test PUREXC_NIGHT_JOB in run
@@ -171,8 +171,8 @@ green(commit = "A") = Dict(n => commit for n in NIGHTLY)
         @test night(bases, Dict("A" => String[])) == Set([PUREXC_NIGHT_JOB])
     end
 
-    @testset "the two jobs of QuantumEngine run on the same night" begin
-        full = [QE_NIGHT_JOB, QE_COUNTED_JOB]
+    @testset "the QuantumEngine night is selected when QuantumEngine changed since its last green run" begin
+        full = [QE_NIGHT_JOB]
         bases = green()
         bases[QE_NIGHT_JOB] = "B"
         @test night(bases, Dict("A" => String[], "B" => ["QuantumEngine/src/QuantumEngine.jl"])) == Set(full)
@@ -193,6 +193,8 @@ end
     @test declared ⊆ written
     @test used ⊆ written
     # A job reads the base of its plan only when the plan declares it.
-    @test all(in(declared), ("purexc_base", "purexc_night_base", "small_night_base"))
+    @test all(in(declared), ("purexc_base", "purexc_night_base", "small_night_base", "quantumengine_gpu_base"))
     @test "purexc_base=821f370da" in outputs(Set{String}(), Dict(shard_job("PureXC", 1) => "821f370da"))
+    @test "quantumengine_gpu_base=11ef28520" in outputs(Set{String}(), Dict(QE_GPU_JOB => "11ef28520"))
+    @test "quantumengine_gpu_base=" in outputs(Set{String}())
 end

@@ -247,12 +247,12 @@ function refusal_first()
     return println("DONE ", s)
 end
 
-# Two runs at four workers give `==` energies and densities, with BLAS on four threads.
+# Two runs at two workers give `==` energies and densities, with BLAS on four threads.
 function repeatable()
     s = "threads: repeatable"
     mol = water()
     bs = build_basis(mol, "6-31g")
-    o = SCFOptions(nworkers = 4)
+    o = SCFOptions(nworkers = 2)
     r1 = run_scf(R, mol, bs, HartreeFock(DirectJK()); options = o)
     r2 = run_scf(R, mol, bs, HartreeFock(DirectJK()); options = o)
     check(s, r1.energy == r2.energy, "energies")

@@ -28,9 +28,9 @@
 #   small_night_base      the same for the PureMLIP and PureAtomistic night job
 #   purexc_gpu            `true` when the job of the PureXC extension runs
 #   quantumengine_gpu     `true` when the job of the QuantumEngine extension runs
-#   quantumengine_night   `true` when the QuantumEngine night job without line counting runs (a scheduled run only)
-#   quantumengine_counted `true` when the QuantumEngine job of the counted items and the coverage gate runs (a scheduled run only)
+#   quantumengine_night   `true` when the QuantumEngine night job runs (a scheduled run only)
 #   quantumengine_night_base  the commit of the newest green run of the QuantumEngine night job (empty: none known), against which the night narrows its items
+#   quantumengine_gpu_base    the commit of the newest green run of the QuantumEngine extension job (empty: none known), against which that job decides whether the :gpu items outside the per-push list run
 #
 # A merge job needs the coverage files of every shard, so it runs only when every shard runs, and when it
 # is selected on its own commit every shard runs.
@@ -48,7 +48,6 @@ merge_job(pkg) = "Coverage ($pkg)"
 const PUREXC_GPU_JOB = "PureXC GPU kernels (CPU backend)"
 const QE_GPU_JOB = "QuantumEngine GPU kernels (CPU backend)"
 const QE_NIGHT_JOB = "QuantumEngine (nightly)"
-const QE_COUNTED_JOB = "QuantumEngine counted items and coverage gate (nightly)"
 const PUREXC_NIGHT_JOB = "PureXC and PureTaylor (nightly)"
 const SMALL_NIGHT_JOB = "PureMLIP and PureAtomistic (nightly)"
 
@@ -62,7 +61,6 @@ function job_table()
     push!(t, PUREXC_NIGHT_JOB => :nightly)
     push!(t, SMALL_NIGHT_JOB => :nightly)
     push!(t, QE_NIGHT_JOB => :nightly)
-    push!(t, QE_COUNTED_JOB => :nightly)
     for (pkg, shards) in MERGES
         for k in shards
             push!(t, shard_job(pkg, k) => pkg)
@@ -140,8 +138,7 @@ end
 const NIGHTLY_JOBS = [
     ([PUREXC_NIGHT_JOB], "PureXC"),
     ([SMALL_NIGHT_JOB], "PureAtomistic"),
-    # The counted items run with the coverage gate on the same night as the others.
-    ([QE_NIGHT_JOB, QE_COUNTED_JOB], "QuantumEngine"),
+    ([QE_NIGHT_JOB], "QuantumEngine"),
 ]
 # The nightly jobs that no scheduled night selects: a run started by hand takes them, alone with `only`, or with every other nightly job.
 const MANUAL_JOBS = String[]
@@ -177,8 +174,8 @@ function outputs(run, bases = Dict{String, String}())
         "purexc_gpu=" * string(PUREXC_GPU_JOB in run),
         "quantumengine_gpu=" * string(QE_GPU_JOB in run),
         "quantumengine_night=" * string(QE_NIGHT_JOB in run),
-        "quantumengine_counted=" * string(QE_COUNTED_JOB in run),
         "quantumengine_night_base=" * get(bases, QE_NIGHT_JOB, ""),
+        "quantumengine_gpu_base=" * get(bases, QE_GPU_JOB, ""),
     ]
 end
 

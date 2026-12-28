@@ -102,7 +102,7 @@ end
     @test plan.QE_SHARDS == eachindex(shards.SHARDS)
     jobs = [
         [selection("runtests.jl", checks, "QE_SHARD" => string(k)) for k in plan.QE_SHARDS];
-        selection("runtests.jl", night..., "QUANTUMENGINE_COUNTED" => "without"); selection("runtests.jl", night..., "QUANTUMENGINE_COUNTED" => "only");
+        selection("runtests.jl", night...);
         selection("gpu/runtests.jl"); selection("gpu/runtests.jl", all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1")
     ]
     counts = [ti.name => count(job -> job(ti), jobs) for ti in items]
@@ -112,7 +112,7 @@ end
 end
 
 # The night runs a test file's items when a source of it changed, so every test file needs an entry in night_sources.toml, and every source
-# it names must exist. The three lists of items are disjoint: a night item runs in the night job, a counted item in the counted job.
+# it names must exist. The lists of items are disjoint, and the files the :gpu items use exist.
 @testitem "night lists name real sources and disjoint items" begin
     using TOML
     dir = joinpath(pkgdir(QuantumEngine), "test")
@@ -124,4 +124,6 @@ end
     night = Set(TOML.parsefile(joinpath(dir, "night.toml"))["items"])
     @test isdisjoint(night, TOML.parsefile(joinpath(dir, "enabled.toml"))["items"])
     @test isdisjoint(night, TOML.parsefile(joinpath(dir, "counted.toml"))["items"])
+    gpu = TOML.parsefile(joinpath(dir, "night_sources.toml"))["gpu"]["sources"]
+    @test [s for s in gpu if !ispath(joinpath(pkg, s))] == String[]
 end

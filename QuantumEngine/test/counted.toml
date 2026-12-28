@@ -1,5 +1,5 @@
-# Items run in the nightly counted job; with the per-push coverage they bring every source file to the 0.95 line floor.
-# Each name is an item of a test file and is not on enabled.toml.
+# Items that the nightly job runs for their coverage: with the per-push coverage they bring every source file to the 0.95 line floor of the
+# nightly gate. Each name is an item of a test file and is not on enabled.toml.
 items = [
     "stability: running builder of a restricted result",
     "ri: generic indexing",
@@ -30,7 +30,7 @@ items = [
     "saddle: start at a minimum",
     "smearing: edges",
     "grid levels",
-    "xc gradient: determinism at four workers",
+    "xc gradient: determinism at two workers",
     "ks gradient: rhf limit",
     "json scanner: numbers",
     "input: lenient restart fallback",
@@ -55,6 +55,8 @@ items = [
     "pruning: the tables of the SG-like rows",
     "hubbard: spherical transform",
     "checkpoint: round trip",
+    "integrals threads: chunk workers",
+    "threads: worker start failure",
     "format: errors",
     "format: BigFloat and Float16",
     "density: occupied columns that do not lead",

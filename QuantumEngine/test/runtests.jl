@@ -133,8 +133,6 @@ const PUREXC_BLOCKED = get(ENV, "QUANTUMENGINE_PUREXC_BLOCKED", "") == "1"
 const ORACLE_SRC = !isempty(get(ENV, "QUANTUM_ENGINE_ORACLE_SRC", ""))
 const CHECKS = get(ENV, "QUANTUMENGINE_CHECKS", "") == "1"
 const SCAN = get(ENV, "QUANTUMENGINE_SCAN", "") == "1"
-const COUNTED_MODE = get(ENV, "QUANTUMENGINE_COUNTED", "")
-COUNTED_MODE in ("", "only", "without") || error("QUANTUMENGINE_COUNTED=$COUNTED_MODE is not only or without")
 const ONLY = get(ENV, "QUANTUMENGINE_ONLY", "")
 const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
@@ -147,9 +145,9 @@ const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = 
 const ALL_TESTS = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
 const NOT_ENABLED = get(ENV, "QUANTUMENGINE_NOT_ENABLED", "") == "1"
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
-# The items of test/counted.toml are the ones that run under line counting at night: QUANTUMENGINE_COUNTED=only runs exactly them, `without` runs the others.
+# The items of test/counted.toml bring every source file to the 0.95 floor of the nightly coverage gate together with the per-push items.
 const COUNTED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "counted.toml"))["items"])
-# The nightly job without line counting (QUANTUMENGINE_NOT_ENABLED=1, COUNTED=without) runs the items of test/night.toml, and every other item that the
+# The nightly job (QUANTUMENGINE_NOT_ENABLED=1) runs the items of test/night.toml and test/counted.toml, and every other item that the
 # per-push list leaves out only when a source of its test file changed. QUANTUMENGINE_CHANGED, a comma-separated list of the files that changed since
 # the last green night, relative to QuantumEngine/ (`src/scf/rohf.jl`, `../PureXC/src/PureXC.jl`, `test/cif_tests.jl`, `../.github/workflows/CI.yml`),
 # says which. The sources of a test file are the entry of test/night_sources.toml; a name ending in `/` stands for every file below it.
@@ -181,11 +179,9 @@ in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
 function selected(ti)
     explicit = !isempty(ITEMS) || !isempty(FILES) || !isempty(ONLY)
     (SCAN ? (:scan in ti.tags) : (explicit || !(:scan in ti.tags))) || return false
-    COUNTED_MODE == "only" && !(ti.name in COUNTED) && return false
-    COUNTED_MODE == "without" && ti.name in COUNTED && return false
     ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
     NOT_ENABLED && ti.name in ENABLED && return false
-    NOT_ENABLED && COUNTED_MODE != "only" && !(ti.name in NIGHT) && !covers_changed(basename(ti.filename)) && return false
+    NOT_ENABLED && !(ti.name in NIGHT) && !(ti.name in COUNTED) && !covers_changed(basename(ti.filename)) && return false
     in_shard(basename(ti.filename)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:oracle in ti.tags) && !ORACLE && return false
@@ -218,7 +214,7 @@ if ALLOWLIST_ACTIVE
     isempty(missing_items) || error("test/enabled.toml names items that do not exist: ", join(missing_items, "; "))
 end
 NOT_ENABLED && (missing_night = sort!(collect(setdiff(NIGHT, COLLECTED_NAMES))); isempty(missing_night) || error("test/night.toml names items that do not exist: ", join(missing_night, "; ")))
-COUNTED_MODE == "only" && (missing_counted = sort!(collect(setdiff(COUNTED, COLLECTED_NAMES))); isempty(missing_counted) || error("test/counted.toml names items that do not exist: ", join(missing_counted, "; ")))
+NOT_ENABLED && (missing_counted = sort!(collect(setdiff(COUNTED, COLLECTED_NAMES))); isempty(missing_counted) || error("test/counted.toml names items that do not exist: ", join(missing_counted, "; ")))
 unknown_items = sort!(collect(setdiff(ITEMS, COLLECTED_NAMES)))
 isempty(unknown_items) || error("QUANTUMENGINE_TEST_ITEMS names items that do not exist: ", join(unknown_items, "; "))
 isempty(ITEM_NAMES) && error(

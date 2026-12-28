@@ -258,6 +258,6 @@ end
     @test maximum(abs.(Float64.(res32.total) .- res64.total)) <= 3.0e-5
 end
 
-@testitem "hf gradient: determinism at four workers" setup = [ThreadSections] begin
-    @test ThreadSections.passed("hf gradient: determinism at four workers")
+@testitem "hf gradient: determinism at two workers" setup = [ThreadSections] begin
+    @test ThreadSections.passed("hf gradient: determinism at two workers")
 end

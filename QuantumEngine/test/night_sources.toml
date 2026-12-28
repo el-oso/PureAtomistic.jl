@@ -192,3 +192,12 @@
 "vibrations_types_tests.jl" = ["src/system/", "src/units/", "src/vibrations/", "src/QuantumEngine.jl", "Project.toml"]
 "xyz_tests.jl" = ["src/io/", "src/units/", "src/QuantumEngine.jl", "Project.toml"]
 "yaml_tests.jl" = ["src/input/", "src/units/", "src/QuantumEngine.jl", "Project.toml"]
+
+# The files that the :gpu items outside test/gpu/enabled.toml use: the extension, the device paths of the sources, the test folder of the
+# items and the exchange-correlation functionals. test/gpu/changed.jl runs the items on the CPU backend only when one of them changed.
+[gpu]
+sources = [
+    "ext/QuantumEngineGPUExt/", "test/gpu/", "src/analysis/density.jl", "src/analysis/report.jl", "src/dft/device.jl", "src/dft/xc.jl",
+    "src/integrals/device.jl", "src/integrals/ri.jl", "src/scf/device.jl", "src/scf/fock.jl", "src/scf/kohn_sham.jl", "src/scf/input.jl",
+    "../PureXC/src/", "Project.toml",
+]

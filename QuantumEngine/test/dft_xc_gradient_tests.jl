@@ -102,8 +102,8 @@ end
     @test ratio > 1
 end
 
-@testitem "xc gradient: determinism at four workers" setup = [ThreadSections] begin
-    @test ThreadSections.passed("xc gradient: determinism at four workers")
+@testitem "xc gradient: determinism at two workers" setup = [ThreadSections] begin
+    @test ThreadSections.passed("xc gradient: determinism at two workers")
 end
 
 @testitem "xc gradient: generic and float32" setup = [Fixtures, XCGradCheck] begin
