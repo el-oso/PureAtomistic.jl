@@ -32,8 +32,8 @@ import{_ as i,o as a,c as n,ao as p}from"./chunks/framework.BlxJsvfP.js";const g
 <span class="line"><span>DIPOLE MOMENT</span></span>
 <span class="line"><span>-------------</span></span>
 <span class="line"><span></span></span>
-<span class="line"><span>  X:    -0.000000 au</span></span>
-<span class="line"><span>  Y:     0.000000 au</span></span>
+<span class="line"><span>  X:     0.000000 au</span></span>
+<span class="line"><span>  Y:    -0.000000 au</span></span>
 <span class="line"><span>  Z:    -1.034828 au</span></span>
 <span class="line"><span>  Total:     1.034828 au    (2.6303 Debye)</span></span>
 <span class="line"><span></span></span>
