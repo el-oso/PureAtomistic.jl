@@ -982,7 +982,7 @@ circle:hover,path.m1:hover,path.m2:hover{stroke:var(--ink);stroke-width:2}
 <path class="m2" d="M954.0945454545455 222.71090626559956L959.5945454545455 228.21090626559956 L954.0945454545455 233.71090626559956L948.5945454545455 228.21090626559956 Z"><title>Apple silicon: b88_vdw, polarized, Float32, order 1: 3.25×</title></path>
 <path class="m2" d="M954.0945454545455 217.79278325536697L959.5945454545455 223.29278325536697 L954.0945454545455 228.79278325536697L948.5945454545455 223.29278325536697 Z"><title>Apple silicon: b88_vdw, polarized, Float32, order 2: 3.64×</title></path>
 <line class="med" x1="946.0945454545455" x2="962.0945454545455" y1="211.0889757836231" y2="211.0889757836231"><title>Apple silicon: b88_vdw, median of the 12 cells 4.80×</title></line>
-<circle class="m1" cx="62" cy="364" r="4.5"/><text x="72" y="368">x86: AMD Ryzen AI 7 350, Linux, PureXC commit per cell</text>
-<path class="m2" d="M386 358.5L391.5 364 L386 369.5L380.5 364 Z"/><text x="396" y="368">Apple silicon: Apple M6, Darwin, PureXC commit per cell</text>
+<circle class="m1" cx="62" cy="364" r="4.5"/><text x="72" y="368">x86: AMD Ryzen AI 7 350, Linux</text>
+<path class="m2" d="M386 358.5L391.5 364 L386 369.5L380.5 364 Z"/><text x="396" y="368">Apple silicon: Apple M6, Darwin</text>
 <line class="med" x1="762" x2="778" y1="364" y2="364"/><text x="784" y="368">median of the 12 cells</text>
 </svg>
