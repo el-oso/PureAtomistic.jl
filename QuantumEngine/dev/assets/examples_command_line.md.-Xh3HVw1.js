@@ -48,8 +48,8 @@ import{_ as n,o as a,c as p,ao as i}from"./chunks/framework.BlxJsvfP.js";const o
 <span class="line"><span>SCF iter   4  E = -74.962923208468  ΔE = 4.141e-4  ‖[F,P]‖ = 8.481e-3  max|ΔP| = 8.823e-3  DIIS</span></span>
 <span class="line"><span>SCF iter   5  E = -74.962946675057  ΔE = 2.347e-5  ‖[F,P]‖ = 9.239e-5  max|ΔP| = 9.103e-5  DIIS</span></span>
 <span class="line"><span>SCF iter   6  E = -74.962946679924  ΔE = 4.867e-9  ‖[F,P]‖ = 3.417e-5  max|ΔP| = 4.722e-5  DIIS</span></span>
-<span class="line"><span>SCF iter   7  E = -74.962946680898  ΔE = 9.741e-10  ‖[F,P]‖ = 6.667e-6  max|ΔP| = 1.213e-5  DIIS</span></span>
-<span class="line"><span>SCF iter   8  E = -74.962946680936  ΔE = 3.756e-11  ‖[F,P]‖ = 2.685e-7  max|ΔP| = 3.849e-7  DIIS</span></span>
+<span class="line"><span>SCF iter   7  E = -74.962946680898  ΔE = 9.740e-10  ‖[F,P]‖ = 6.667e-6  max|ΔP| = 1.213e-5  DIIS</span></span>
+<span class="line"><span>SCF iter   8  E = -74.962946680936  ΔE = 3.764e-11  ‖[F,P]‖ = 2.685e-7  max|ΔP| = 3.849e-7  DIIS</span></span>
 <span class="line"><span></span></span>
 <span class="line"><span>╔═════════════════╗</span></span>
 <span class="line"><span>║  FINAL RESULTS  ║</span></span>
@@ -95,7 +95,7 @@ import{_ as n,o as a,c as p,ao as i}from"./chunks/framework.BlxJsvfP.js";const o
 <span class="line"><span>DIPOLE MOMENT</span></span>
 <span class="line"><span>-------------</span></span>
 <span class="line"><span></span></span>
-<span class="line"><span>  X:    -0.000000 au</span></span>
+<span class="line"><span>  X:     0.000000 au</span></span>
 <span class="line"><span>  Y:     0.000000 au</span></span>
 <span class="line"><span>  Z:    -0.678943 au</span></span>
 <span class="line"><span>  Total:     0.678943 au    (1.7257 Debye)</span></span>
@@ -133,8 +133,8 @@ import{_ as n,o as a,c as p,ao as i}from"./chunks/framework.BlxJsvfP.js";const o
 <span class="line"><span>SCF iter   4  E = -74.962923208468  ΔE = 4.141e-4  ‖[F,P]‖ = 8.481e-3  max|ΔP| = 8.823e-3  DIIS</span></span>
 <span class="line"><span>SCF iter   5  E = -74.962946675057  ΔE = 2.347e-5  ‖[F,P]‖ = 9.239e-5  max|ΔP| = 9.103e-5  DIIS</span></span>
 <span class="line"><span>SCF iter   6  E = -74.962946679924  ΔE = 4.867e-9  ‖[F,P]‖ = 3.417e-5  max|ΔP| = 4.722e-5  DIIS</span></span>
-<span class="line"><span>SCF iter   7  E = -74.962946680898  ΔE = 9.741e-10  ‖[F,P]‖ = 6.667e-6  max|ΔP| = 1.213e-5  DIIS</span></span>
-<span class="line"><span>SCF iter   8  E = -74.962946680936  ΔE = 3.756e-11  ‖[F,P]‖ = 2.685e-7  max|ΔP| = 3.849e-7  DIIS</span></span>
+<span class="line"><span>SCF iter   7  E = -74.962946680898  ΔE = 9.740e-10  ‖[F,P]‖ = 6.667e-6  max|ΔP| = 1.213e-5  DIIS</span></span>
+<span class="line"><span>SCF iter   8  E = -74.962946680936  ΔE = 3.764e-11  ‖[F,P]‖ = 2.685e-7  max|ΔP| = 3.849e-7  DIIS</span></span>
 <span class="line"><span></span></span>
 <span class="line"><span>╔═════════════════╗</span></span>
 <span class="line"><span>║  FINAL RESULTS  ║</span></span>
@@ -180,7 +180,7 @@ import{_ as n,o as a,c as p,ao as i}from"./chunks/framework.BlxJsvfP.js";const o
 <span class="line"><span>DIPOLE MOMENT</span></span>
 <span class="line"><span>-------------</span></span>
 <span class="line"><span></span></span>
-<span class="line"><span>  X:    -0.000000 au</span></span>
+<span class="line"><span>  X:     0.000000 au</span></span>
 <span class="line"><span>  Y:     0.000000 au</span></span>
 <span class="line"><span>  Z:    -0.678943 au</span></span>
 <span class="line"><span>  Total:     0.678943 au    (1.7257 Debye)</span></span>
