@@ -546,17 +546,11 @@ jobs:
         run: julia --startup-file=no QuantumEngine/test/gpu/changed.jl
       - name: Install the test environment
         run: julia --project=QuantumEngine/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
+      # The listed items, and every other :gpu item too when GPU_DUE is true, in one process so that nothing compiles twice.
       - name: Run the :gpu items on the CPU backend
         env:
           QUANTUMENGINE_GPU_BACKEND: CPU
-          JULIA_NUM_THREADS: '2'
-        run: julia --code-coverage=user --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/gpu/runtests.jl
-      - name: Run the :gpu items that the list leaves out
-        if: env.GPU_DUE == 'true'
-        env:
-          QUANTUMENGINE_GPU_BACKEND: CPU
-          QUANTUMENGINE_ALL_TESTS: '1'
-          QUANTUMENGINE_NOT_ENABLED: '1'
+          QUANTUMENGINE_ALL_TESTS: ${{ env.GPU_DUE == 'true' && '1' || '' }}
           JULIA_NUM_THREADS: '2'
         run: julia --code-coverage=user --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/gpu/runtests.jl
       - name: Check the coverage gate of the extension
