@@ -50,7 +50,6 @@ jobs:
       quantumengine_gpu: ${{ steps.plan.outputs.quantumengine_gpu }}
       quantumengine_night: ${{ steps.plan.outputs.quantumengine_night }}
       quantumengine_night_base: ${{ steps.plan.outputs.quantumengine_night_base }}
-      quantumengine_gpu_base: ${{ steps.plan.outputs.quantumengine_gpu_base }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -233,8 +232,8 @@ jobs:
   # sources changed since the last green night (QUANTUMENGINE_CHANGED; `night_sources.toml`), in one process under line counting with the
   # bounds checks on, on the commit of the newest per-push run that holds coverage files. The coverage of the per-push items is added and the
   # union is judged at the 0.95 per-file floor of the ratchet table ratchet_full.toml; the per-push gate judges the listed items at 0.75. With
-  # no known base only the two lists run. The :gpu items outside the per-push list run in the job
-  # "QuantumEngine GPU kernels (CPU backend)". The night runs when QuantumEngine or a dependency changed since that night, and not on a push. "every
+  # no known base only the two lists run. The :gpu items outside the per-push list run in its last step,
+  # in the environment of their own (GPU_DUE). The night runs when QuantumEngine or a dependency changed since that night, and not on a push. "every
   # test item runs in exactly one CI job" of QuantumEngine checks that every item has a job (it names its exceptions).
   quantumengine-night:
     name: QuantumEngine (nightly)
@@ -333,6 +332,24 @@ jobs:
         run: julia --check-bounds=yes --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
         run: julia --check-bounds=yes --project=QuantumEngine/test/coverage QuantumEngine/test/coverage/check.jl --floor 0.95 --ratchet ratchet_full
+      # The :gpu items that the per-push list leaves out run when no night is known or when a file they use changed (`[gpu]` of
+      # night_sources.toml), in the environment of their own. The seconds of its install and of its items are printed.
+      - name: Decide whether the :gpu items run
+        if: '!cancelled()'
+        run: julia --startup-file=no QuantumEngine/test/gpu/changed.jl
+      - name: Run the :gpu items on the CPU backend
+        if: '!cancelled() && env.GPU_DUE == ''true'''
+        env:
+          QUANTUMENGINE_GPU_BACKEND: CPU
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_NOT_ENABLED: '1'
+          JULIA_NUM_THREADS: '2'
+        run: |
+          t0=$SECONDS
+          julia --check-bounds=yes --project=QuantumEngine/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
+          t1=$SECONDS
+          julia --check-bounds=yes --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/gpu/runtests.jl
+          echo ":gpu step: install and compile $((t1 - t0)) s, items $((SECONDS - t1)) s"
   # The test gate: the suite runs with coverage on, with the :checks and :sweep items enabled, and
   # the per-file coverage floor and the public-API coverage are checked after it. PureXC and QuantumEngine run below, one job per shard.
   coverage:
@@ -510,29 +527,15 @@ jobs:
         run: julia --project=PureXC/test/gpu/cpu PureXC/test/coverage/check.jl --root ext/PureXCGPUExt
   # The items of QuantumEngine/test/gpu/enabled.toml on the CPU backend of KernelAbstractions, with the coverage gate of the
   # extension files. A job of its own, so that KernelAbstractions and its binaries stay out of the environments of the test job. The :gpu
-  # items that the list leaves out run in it too, when a file they use changed (`[gpu]` of night_sources.toml) since the newest green run of
-  # this job, or when no such run is known (GPU_DUE); the coverage gate only gains lines from them.
+  # items that the list leaves out run in the nightly job.
   quantumengine-gpu:
     name: QuantumEngine GPU kernels (CPU backend)
     needs: plan
     if: needs.plan.outputs.quantumengine_gpu == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - name: Find the :gpu items that are due
-        env:
-          BASE: ${{ needs.plan.outputs.quantumengine_gpu_base }}
-        run: |
-          # No known base, or one that cannot be fetched, makes every item due; a failing `git diff` stops the step.
-          set -o pipefail
-          changed=
-          if [ -n "$BASE" ] && git fetch --no-tags --depth=1 -q origin "$BASE"; then
-            files=$(git diff --name-only "$BASE" HEAD -- QuantumEngine PureXC/src)
-            changed=$(printf '%s\n' "$files" | sed -e 's#^QuantumEngine/##' -e 's#^PureXC/#../PureXC/#' | paste -sd, -)
-            echo "QUANTUMENGINE_CHANGED_KNOWN=1" >> "$GITHUB_ENV"
-          fi
-          echo "QUANTUMENGINE_CHANGED=${changed:-}" >> "$GITHUB_ENV"
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -542,15 +545,11 @@ jobs:
           key-prefix: haswell
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
-      - name: Decide whether they run
-        run: julia --startup-file=no QuantumEngine/test/gpu/changed.jl
       - name: Install the test environment
         run: julia --project=QuantumEngine/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
-      # The listed items, and every other :gpu item too when GPU_DUE is true, in one process so that nothing compiles twice.
       - name: Run the :gpu items on the CPU backend
         env:
           QUANTUMENGINE_GPU_BACKEND: CPU
-          QUANTUMENGINE_ALL_TESTS: ${{ env.GPU_DUE == 'true' && '1' || '' }}
           JULIA_NUM_THREADS: '2'
         run: julia --code-coverage=user --project=QuantumEngine/test/gpu/cpu QuantumEngine/test/gpu/runtests.jl
       - name: Check the coverage gate of the extension

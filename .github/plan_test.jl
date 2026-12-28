@@ -193,10 +193,8 @@ end
     @test declared ⊆ written
     @test used ⊆ written
     # A job reads the base of its plan only when the plan declares it.
-    @test all(in(declared), ("purexc_base", "purexc_night_base", "small_night_base", "quantumengine_gpu_base"))
+    @test all(in(declared), ("purexc_base", "purexc_night_base", "small_night_base"))
     @test "purexc_base=821f370da" in outputs(Set{String}(), Dict(shard_job("PureXC", 1) => "821f370da"))
-    @test "quantumengine_gpu_base=11ef28520" in outputs(Set{String}(), Dict(QE_GPU_JOB => "11ef28520"))
-    @test "quantumengine_gpu_base=" in outputs(Set{String}())
 end
 
 @testset "CI.yml installs Julia before a step runs it" begin

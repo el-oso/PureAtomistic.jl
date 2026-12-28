@@ -30,7 +30,6 @@
 #   quantumengine_gpu     `true` when the job of the QuantumEngine extension runs
 #   quantumengine_night   `true` when the QuantumEngine night job runs (a scheduled run only)
 #   quantumengine_night_base  the commit of the newest green run of the QuantumEngine night job (empty: none known), against which the night narrows its items
-#   quantumengine_gpu_base    the commit of the newest green run of the QuantumEngine extension job (empty: none known), against which that job decides whether the :gpu items outside the per-push list run
 #
 # A merge job needs the coverage files of every shard, so it runs only when every shard runs, and when it
 # is selected on its own commit every shard runs.
@@ -175,7 +174,6 @@ function outputs(run, bases = Dict{String, String}())
         "quantumengine_gpu=" * string(QE_GPU_JOB in run),
         "quantumengine_night=" * string(QE_NIGHT_JOB in run),
         "quantumengine_night_base=" * get(bases, QE_NIGHT_JOB, ""),
-        "quantumengine_gpu_base=" * get(bases, QE_GPU_JOB, ""),
     ]
 end
 

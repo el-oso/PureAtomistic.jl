@@ -97,8 +97,6 @@ end
     night = (all_tests, "QUANTUMENGINE_NOT_ENABLED" => "1", checks, "QUANTUMENGINE_SLOW" => "1")
     @test all(occursin("$k: '$v'", ci) || occursin("$k: $v\n", ci) for (k, v) in night)
     @test !occursin("QE_STRICT_SHARD", ci)
-    # The extension job runs the listed items, and every other :gpu item in the same process when GPU_DUE is true.
-    @test occursin("QUANTUMENGINE_ALL_TESTS: \${{ env.GPU_DUE == 'true' && '1' || '' }}", ci)
     shards = Module()
     Base.include(shards, joinpath(root, "test", "shards.jl"))
     @test plan.QE_SHARDS == eachindex(shards.SHARDS)
