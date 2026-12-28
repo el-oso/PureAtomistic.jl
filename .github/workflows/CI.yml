@@ -533,8 +533,6 @@ jobs:
             echo "QUANTUMENGINE_CHANGED_KNOWN=1" >> "$GITHUB_ENV"
           fi
           echo "QUANTUMENGINE_CHANGED=${changed:-}" >> "$GITHUB_ENV"
-      - name: Decide whether they run
-        run: julia --startup-file=no QuantumEngine/test/gpu/changed.jl
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -544,6 +542,8 @@ jobs:
           key-prefix: haswell
           # The compiled packages are saved also when the job fails or is cut off, so that the next run starts from them.
           save-always: true
+      - name: Decide whether they run
+        run: julia --startup-file=no QuantumEngine/test/gpu/changed.jl
       - name: Install the test environment
         run: julia --project=QuantumEngine/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
       - name: Run the :gpu items on the CPU backend

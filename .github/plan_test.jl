@@ -198,3 +198,20 @@ end
     @test "quantumengine_gpu_base=11ef28520" in outputs(Set{String}(), Dict(QE_GPU_JOB => "11ef28520"))
     @test "quantumengine_gpu_base=" in outputs(Set{String}())
 end
+
+@testset "CI.yml installs Julia before a step runs it" begin
+    ci = read(joinpath(@__DIR__, "workflows", "CI.yml"), String)
+    jobs = split(split(ci, "\njobs:\n"; limit = 2)[2], r"^  [\w-]+:\n"m)[2:end]
+    @test length(jobs) >= 10
+    runs_julia(step) = any(
+        l -> occursin(r"(^|[\s;(&|])julia\s", l) && !startswith(strip(l), "#"),
+        split(step, '\n'),
+    ) && occursin(r"^        run:"m, step)
+    for job in jobs
+        steps = split(job, r"^      - "m)[2:end]
+        first_use = findfirst(runs_julia, steps)
+        first_use === nothing && continue
+        setup = findfirst(s -> occursin("julia-actions/setup-julia", s), steps)
+        @test setup !== nothing && setup < first_use
+    end
+end
