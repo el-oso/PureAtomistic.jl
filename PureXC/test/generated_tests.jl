@@ -83,7 +83,8 @@ end
 end
 
 # Formulas that choose one of the two channels by its density. At equal channels both choices must be the same channel in every term; the
-# reference is the restricted call, as the rule for equal channels makes the two entries of a pair equal whether they are right or not.
+# reference is the restricted call, as the rule for equal channels makes the two entries of a pair equal whether they are right or not. Where
+# both channels are at or below the density threshold and the total is above it, the outputs must be finite.
 @testitem "equal spin channels: derivatives of the formulas that choose a channel" begin
     # The weights with which the polarized entries add up to the restricted one, for σ_αα = σ_αβ = σ_ββ.
     weights = (;
@@ -103,9 +104,40 @@ end
             terms = weights[key] .* p[key]
             abs(sum(terms) - r[key]) <= 1.0e-6 * max(abs(r[key]), maximum(abs, terms)) || push!(failures, "$name $key: restricted $(r[key]), from the channels $(sum(terms))")
         end
+        for x in ((1.5 * f.thresholds.density, 1.0e-40, 1.0e-22), (2 * f.thresholds.density, 1.0e-40, 1.0e-22))
+            for o in (xc_derivatives(f, Val(2), restricted(x...)...), xc_derivatives(f, Val(2), polarized(x...)...))
+                all(v -> all(isfinite, v), o) || push!(failures, "$name: not finite at $(x[1])")
+            end
+        end
     end
     foreach(println, failures)
     @test isempty(failures)
+end
+
+# Every function of the five files, at the signatures that a restricted call at order 0 and a polarized one at order 1 compile. A
+# restricted call at orders 1 and 2 takes the plain form.
+@testitem "TPSS-like correlations: StrictMode signatures" tags = [:checks] begin
+    using StrictModeTest
+    X = PureXC
+    files = (:tm_c, :revtm_c, :revtpss_c, :tpss_c, :tpssloc_c)
+    for name in files
+        f = math_functional(Val(name))
+        xc_derivatives(f, Val(0), 0.02, 1.0e-4, 2.0e-3)
+        xc_derivatives(f, Val(1), (0.012, 0.008), (3.0e-5, 1.0e-5, 2.0e-5), (1.2e-3, 8.0e-4))
+    end
+    sources = [Symbol(joinpath(pkgdir(X), "src", "generated", "mgga", "$name.jl")) for name in files]
+    over = Tuple[]
+    functions = [getfield(X, n) for n in names(X; all = true) if isdefined(X, n) && getfield(X, n) isa Function]
+    for f in functions, m in methods(f, X)
+        m.file in sources || continue
+        for mi in Base.specializations(m)
+            Base.isdispatchtuple(mi.specTypes) && push!(over, (f, Tuple(mi.specTypes.parameters[2:end])))
+        end
+    end
+    judged = Set(nameof(first(s)) for s in over)
+    @test issubset((:_math_channel, :_math_total, (Symbol("_", name, "_", part) for name in files for part in ("polarized_part1", "restricted_part1"))...), judged)
+    fs = test_signatures(over; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 * length(over) && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
 # What a caller adds to a generated mix, from the parameters of its math file, and the evaluation of a mix and of a

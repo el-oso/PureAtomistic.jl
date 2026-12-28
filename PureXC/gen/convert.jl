@@ -1216,9 +1216,18 @@ module ConvertMath
     # The component c where x is c - min(c_a / n_a, c_b / n_b), the energy per particle less that of the larger channel, and c has
     # a form of that without cancellation, else :none.
     function major_component(st::State, c::Context, x::Tree)::Symbol
-        is_point(c) && is_call(x, :-, 2) && x.args[1].kind === :name && is_call(x.args[2], :min, 2) || return :none
-        name = x.args[1].name
-        for (q, tail) in zip(x.args[2].args, (:_a, :_b))
+        is_call(x, :-, 2) && x.args[1].kind === :name || return :none
+        name = one_channel(st, c, x.args[2], :min)
+        return name === x.args[1].name ? name : :none
+    end
+    # The component c of `MAJOR_KERNELS` where x is f(c_a / n_a, c_b / n_b), the energy per particle of one channel alone, else :none: the
+    # larger channel for f = min, the smaller one for f = max, as |c| of the fully polarized gas grows with the density.
+    function one_channel(st::State, c::Context, x::Tree, f::Symbol)::Symbol
+        is_point(c) && is_call(x, f, 2) && is_call(x.args[1], :/, 2) && x.args[1].args[1].kind === :name || return :none
+        tree = String(x.args[1].args[1].name)
+        endswith(tree, "_a") || return :none
+        name = Symbol(chop(tree; tail = 2))
+        for (q, tail) in zip(x.args, (:_a, :_b))
             is_call(q, :/, 2) && all(t -> t.kind === :name, q.args) || return :none
             q.args[1].name === symbol(name, tail) && q.args[2].name === symbol(:n, tail) || return :none
         end
@@ -1265,6 +1274,15 @@ module ConvertMath
             u, v = lower!(st, c, t.args[1], own), lower!(st, c, t.args[2], own)
             return select!(g, t.name, u, v, lower!(st, c, x.args[2], own), lower!(st, c, x.args[3], own))
         elseif f === :min || f === :max
+            o = own ? one_channel(st, c, x, f) : :none
+            if o !== :none
+                # The energies of the channels before the density threshold, as `_component_major_difference` takes them: with it the
+                # larger channel's adds up to c.
+                need_component!(st, c, component(st, o))
+                a, b = lower!(st, c, x.args[1].args[2], own), lower!(st, c, x.args[2].args[2], own)
+                ea, eb = same_spin_of!(st, o, :_a), same_spin_of!(st, o, c.kind === :polarized ? :_b : :_a)
+                return f === :min ? select!(g, :<, a, b, eb, ea) : select!(g, :<, a, b, ea, eb)
+            end
             return extreme!(g, f, lower!(st, c, x.args[1], own), lower!(st, c, x.args[2], own))
         elseif f === :poly
             return polynomial!(st, c, x, own)

@@ -104,7 +104,9 @@ arguments, or whose energy in the gas of one channel is used, comes from its mat
 polarized point (`TERM_KERNELS`) where the file is not a sum. The correlations of r_s and ζ can be called in both cases. A component's
 channel value is its energy in the gas of that channel alone, zero for a channel at or below n_thr.
 `n * c - c_a - c_b` with PW92 or VWN becomes `_component_opposite`, which does not cancel. With PW92, `c - min(c_a / n_a, c_b / n_b)` becomes
-`_component_major_difference` in the same way. The energy per particle of each
+`_component_major_difference` in the same way, and `min(c_a / n_a, c_b / n_b)` alone is the energy per particle of the larger channel
+before the density threshold: the two add up to `c` also where both channels are at or below n_thr.
+`max(c_a / n_a, c_b / n_b)` is the same for the smaller channel. The energy per particle of each
 channel's fully polarized gas is formed once, in `_math_channel` (`_component_same`): the channel energies and the
 opposite-spin part share it. Replaced inputs give the component
 its own point. A mix that is one function adds the energies per volume of its components (`_component_energy`): energies per

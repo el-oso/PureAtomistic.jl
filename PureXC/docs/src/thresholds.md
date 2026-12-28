@@ -282,6 +282,8 @@ measured from its outputs. Each term of a weighted sum has its own n_thr. The ru
 4. `op_b88_c`, `op_g96_c`, `op_pbe_c` and `op_xalpha_c`, the correlation of pairs of opposite spin, are zero where one channel
    has n_σ ≤ n_thr. Libxc decides this on a rounded density and keeps the term, about 1e-6 Hartree per particle, at some
    densities. `op_pw91_c` follows rule 3, as in Libxc.
+5. `tm_c`, `revtm_c`, `revtpss_c`, `tpss_c`, `tpss_gaussian_c`, `tpssloc_c`, `revtpssh_xc` and `otpss_d_xc` compare the correlation energy
+   per particle of the gas with that of each channel alone. A channel with n_σ ≤ n_thr has there the energy per particle at n_thr.
 
 ### An empty spin channel
 
