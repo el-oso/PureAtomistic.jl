@@ -263,9 +263,9 @@ to 5.6 on the 12 cores). The times per multiply-add are the measurement recorded
 
 PureXC, the package of exchange-correlation functionals in this repository, computes all its
 derivatives with PureTaylor and is timed against two other libraries, Libxc and rustxc. In
-`Float64` on its x86 test computer, PureXC is 4.33 to 30.4
-times faster than Libxc 7.0.0 and 3.49 to 91.2 times faster than rustxc; on Apple silicon it is
-1.79 to 12.2 times faster than Libxc and 1.48 to 30.1 times faster than rustxc.
+`Float64` on its x86 test computer, PureXC is 4.50 to 32.5
+times faster than Libxc 7.0.0 and 3.48 to 236 times faster than rustxc; on Apple silicon it is
+1.84 to 12.4 times faster than Libxc and 1.60 to 84.8 times faster than rustxc.
 
 These figures measure PureXC as a whole, including its own input checks and loop over points, not
 PureTaylor alone.

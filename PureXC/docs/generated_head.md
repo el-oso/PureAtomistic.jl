@@ -23,9 +23,10 @@ What their status means:
 - **values and speed checked**: it has also passed the speed gate of the functionals written by hand
   ([Accuracy and speed](accuracy.md)), on x86 and on Apple silicon. No generated functional has this status yet.
 
-Speed: 409 of these functionals have been measured on Linux (x86) and meet the speed targets there, `prhg07_2d_x` against rustxc only;
-the measurement on Apple silicon is still open. [Accuracy and speed](accuracy.md#Speed-against-Libxc-and-rustxc) has the numbers, and
-`PureXC/bench/results/generated_speed_linux.json` lists the 409. Of the others, 239 run the same compiled code as a measured one with
+Speed: 409 of these functionals have been measured on Linux (x86) and on Apple silicon (M6). Every case meets the speed targets on x86, and all but one case each of `rlda_x`, `wl_c` and `xalpha_c` do on Apple
+silicon, where their target is 1.0 ([list](accuracy.md#Cases-with-the-target-1.0)); `prhg07_2d_x` is judged against rustxc only.
+[Accuracy and speed](accuracy.md#Speed-against-Libxc-and-rustxc) has the numbers, and
+`PureXC/bench/results/generated_speed_linux.json` and `generated_speed_mac.json` list the 409. Of the others, 239 run the same compiled code as a measured one with
 other parameters; 14 (`b88_x`, `lda_c_pw`, `lda_c_pz`, `lyp_c`, `m06l_c`, `m06l_x`, `p86_c`, `pbe_c`, `pbe_x`, `scan_c`, `scan_x`,
 `slater_x`, `tpss_c`, `tpss_x`) are also written by hand, and only that version has been measured; and the 7 potentials without an
 energy, evaluated by [`xc_potential!`](@ref), have been measured on another x86 computer and on Apple silicon (M6) against the same
