@@ -180,14 +180,7 @@ function _rebuild(opt::RICOptimizer{T}, X::Matrix{T}, memory_limit_bytes::Int) w
 end
 
 # The atoms of the molecule bound into the optimizer `opt` moved to the positions `X` (`3 × natom`, bohr).
-function _set_atoms!(opt::AbstractOptimizer, X::Matrix{T}) where {T}
-    atoms = opt.mol.atoms
-    for a in eachindex(atoms)
-        p = atoms[a]
-        atoms[a] = Atom{T}(p.Z, p.symbol, SVector{3, T}(X[1, a], X[2, a], X[3, a]), p.ghost, p.mass)
-    end
-    return nothing
-end
+_set_atoms!(opt::AbstractOptimizer, X::Matrix) = _place_atoms!(opt.mol, X)
 
 # The energy and gradient of the evaluator bound into `opt` at `X`. Throws an `ArgumentError` for a non-finite energy
 # and a `DimensionMismatch` for a gradient that is not `3 × natom`.

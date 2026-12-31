@@ -85,10 +85,7 @@ _tie_width(::Type{T}) where {T} = T(1.0e-4)
 # The unit transition vector `v = Z V[:, 1]` of the mass-weighted coordinates into `v`, signed so that the
 # first of its largest-magnitude components (the tied ones included) is positive.
 function _transition_vector!(v::AbstractVector{T}, Z::AbstractMatrix{T}, V::AbstractMatrix{T}) where {T}
-    fill!(v, zero(T))
-    for j in axes(Z, 2), i in eachindex(v)
-        v[i] += Z[i, j] * V[j, 1]
-    end
+    mul!(v, Z, view(V, axes(Z, 2), 1))
     vmax = zero(T)
     for x in v
         vmax = max(vmax, abs(x))

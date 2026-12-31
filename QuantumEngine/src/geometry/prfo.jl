@@ -93,13 +93,7 @@ function prfo_step!(h, ws::PRFOWorkspace{T}, b, V, g, followed::Int, trust; kick
     tr = convert(T, trust)
     tr > 0 || throw(ArgumentError(@msg("geometry: the trust radius must be positive, got $(Float64(tr))")))
     F, c = ws.F, ws.c
-    for i in 1:n
-        s = zero(T)
-        for j in 1:n
-            s += V[j, i] * g[j]
-        end
-        F[i] = s
-    end
+    mul!(F, V', g)
     all(isfinite, F) || throw(ArgumentError(@msg("geometry: the P-RFO gradient and eigenvectors must be finite")))
     p = followed
     Fp, bp = F[p], b[p]
@@ -150,13 +144,7 @@ function prfo_step!(h, ws::PRFOWorkspace{T}, b, V, g, followed::Int, trust; kick
     for i in 1:n
         predicted += F[i] * c[i] + b[i] * c[i]^2 / 2
     end
-    for j in 1:n
-        s = zero(T)
-        for i in 1:n
-            s += V[j, i] * c[i]
-        end
-        h[j] = s
-    end
+    mul!(h, V, c)
     return h, predicted
 end
 

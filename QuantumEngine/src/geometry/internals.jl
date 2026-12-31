@@ -104,6 +104,16 @@ function _coordinates(mol::Molecule{T}) where {T}
     return X
 end
 
+# The atoms of `mol` moved in place to the positions `X` (`3 × natom`, bohr).
+function _place_atoms!(mol::Molecule{T}, X::AbstractMatrix{T}) where {T}
+    atoms = mol.atoms
+    for a in eachindex(atoms)
+        p = atoms[a]
+        atoms[a] = Atom{T}(p.Z, p.symbol, SVector{3, T}(X[1, a], X[2, a], X[3, a]), p.ghost, p.mass)
+    end
+    return nothing
+end
+
 # --- the coordinates as functions of the atom positions -------------------------------------------
 # One formula per kind, written for any real number type: evaluated on floats it gives the value,
 # on PureTaylor series seeded in the atom coordinates it gives the B-matrix row.

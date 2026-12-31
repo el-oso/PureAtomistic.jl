@@ -80,16 +80,6 @@ function _saddle_bytes(::Type{T}, n::Int, m::Int) where {T}
     return _reduced_bytes(T, n, m) + sizeof(T) * (4 * N^2 + 22 * N + 8) + _constraint_bytes(T, n, m) + 2048
 end
 
-# The atoms of `mol` moved in place to the positions `X`.
-function _place_atoms!(mol::Molecule{T}, X::AbstractMatrix{T}) where {T}
-    atoms = mol.atoms
-    for a in eachindex(atoms)
-        p = atoms[a]
-        atoms[a] = Atom{T}(p.Z, p.symbol, SVector{3, T}(X[1, a], X[2, a], X[3, a]), p.ghost, p.mass)
-    end
-    return nothing
-end
-
 # The energy of `evaluator` at the geometry of `mol` and its gradient as a new `3 × natom` matrix. The
 # user's evaluator is called here and in `saddle_point` only, so the in-place steps below take its results
 # as arguments.
@@ -143,18 +133,8 @@ end
 # The gradient in the reduced space `Z` into `gz` and its projection into `Gp`; the buffers have the
 # reduced dimension.
 function _saddle_project!(run::_SaddleRun{T}, Z) where {T}
-    nz = size(Z, 2)
-    for j in 1:nz
-        s = zero(T)
-        for i in eachindex(run.g)
-            s += Z[i, j] * run.g[i]
-        end
-        run.gz[j] = s
-    end
-    fill!(run.hc, zero(T))
-    for j in 1:nz, i in eachindex(run.hc)
-        run.hc[i] += Z[i, j] * run.gz[j]
-    end
+    mul!(run.gz, Z', run.g)
+    mul!(run.hc, Z, run.gz)
     for a in axes(run.Gp, 2), k in 1:3
         run.Gp[k, a] = run.hc[3 * (a - 1) + k]
     end
@@ -232,10 +212,7 @@ function _saddle_step!(run::_SaddleRun{T}, b, V, Z, p::Int, kick::Bool, tau::T, 
     for x in h
         steplen = hypot(steplen, x)
     end
-    fill!(run.hc, zero(T))
-    for j in axes(Z, 2), i in eachindex(run.hc)
-        run.hc[i] += Z[i, j] * h[j]
-    end
+    mul!(run.hc, Z, h)
     for a in axes(run.X, 2), k in 1:3
         run.Xn[k, a] = run.X[k, a] + run.hc[3 * (a - 1) + k]
     end
