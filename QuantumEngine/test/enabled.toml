@@ -264,7 +264,6 @@ items = [
     "logger: paths",
     "logger: tables and lines",
     "logger: verbosity mapping",
-    "mo: ovov and oovv against the AO sum",
     "molden: constructor errors",
     "molden: round trip",
     "molden: written text",

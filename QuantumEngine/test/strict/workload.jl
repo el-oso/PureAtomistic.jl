@@ -1820,15 +1820,12 @@ function workload_part_5(B, atom, d, gdir, io)
                 e isa Union{ArgumentError, DimensionMismatch, NotImplemented} || rethrow()
             end
         end
-        # The MO transforms: (ia|jb) and (ij|ab) on the engine, the density-fitted MO tensor on the
-        # in-core and the direct context, and the error of a coefficient matrix without nao rows.
+        # The density-fitted MO tensor on the in-core and the direct context, and the error of a
+        # coefficient matrix without nao rows.
         Cvir = P[:, 4:5]
-        Integrals.mo_eri_ovov(eng, Cocc, Cvir)
-        Integrals.mo_eri_oovv(eng, Cocc, Cvir)
         Integrals.ri_mo_tensor(ric, Cocc, Cvir)
         Integrals.ri_mo_tensor(rid, Cocc, Cvir)
         for f in (
-                () -> Integrals.mo_eri_ovov(eng, Cocc[1:2, :], Cvir), () -> Integrals.mo_eri_oovv(eng, Cocc, Cvir[1:2, :]),
                 () -> Integrals.ri_mo_tensor(ric, Cocc[1:2, :], Cvir), () -> Integrals.ri_mo_tensor(ric, Cocc, Cvir[1:2, :]),
             )
             try

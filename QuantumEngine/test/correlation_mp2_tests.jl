@@ -6,11 +6,13 @@
 @testmodule MP2Ref begin
     using QuantumEngine
     using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK, SCFOptions, DefaultGuess, SADGuess
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov
+    using QuantumEngine.Integrals: MDEngine
     using QuantumEngine.Correlation: MOIntegrals
     using LinearAlgebra: Symmetric, eigen
 
-    export hf, exact_mo, ri_sums, conventional_sums, DefaultGuess, SADGuess
+    export hf, exact_mo, ri_sums, conventional_sums, DefaultGuess, SADGuess, mo_eri_ovov, mo_eri_oovv
+
+    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "mo_four.jl"))
 
     """
         hf(ref, mol, basis; tol = 1e-12, max_iterations = 100, guess = DefaultGuess()) -> SCFResult
@@ -27,7 +29,7 @@
     """
         exact_mo(bs, C, nocc, f) -> MOIntegrals
 
-    `MOIntegrals` whose `ov` block factors the exact `(ia|jb)` of `mo_eri_ovov`: the eigenvectors of
+    `MOIntegrals` whose `ov` block factors the exact `(ia|jb)` of `mo_eri_ovov` (`mo_four.jl`): the eigenvectors of
     the `(ia) × (jb)` matrix with a positive eigenvalue `λ`, scaled by `√λ`, so that
     `Σ_P ov[a, i, P] ov[b, j, P] = (ia|jb)` up to the dropped eigenvalues at rounding level.
     """

@@ -16,7 +16,7 @@ of `AbstractIntegralEngine`; the in-core packed integral store `PackedERI`, with
 density fitting: the metric `two_center` and the three-center integrals `three_center!` of an
 auxiliary basis set (`three_center_block!` for the columns of a range of auxiliary shells), and the Coulomb and exchange matrices `ri_coulomb!` and `ri_exchange!` of an
 `RIContext`, with the metric cutoffs `RI_J_METRIC_CUTOFF`, `RI_INVSQRT_CUTOFF` and `RI_RELATIVE_CUTOFF`; and the
-molecular-orbital transforms `mo_eri_ovov`, `mo_eri_oovv` and `ri_mo_tensor`; and the first
+molecular-orbital transform `ri_mo_tensor`; and the first
 derivatives: `overlap_gradient!`, `kinetic_gradient!` and `nuclear_attraction_gradient!` of the
 one-electron matrices, the ERI gradient contracted with densities `eri_gradient_contract!` on an
 `ERIGradientWorkspace`, and the density-fitting gradients `ri_three_center_gradient!` and
@@ -84,7 +84,7 @@ export JKWorkspace, jk!, coulomb!, exchange!
 export PackedERI, PackedJKWorkspace
 export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, RI_RELATIVE_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!, three_center_block!
 export ri_coulomb!, ri_exchange!
-export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
+export ri_mo_tensor
 export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGradientWorkspace, eri_gradient_contract!
 export ThreeCenterGradientWorkspace, ri_three_center_gradient!, ri_two_center_gradient!
 export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!

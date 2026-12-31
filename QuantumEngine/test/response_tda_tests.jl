@@ -8,7 +8,9 @@
     using QuantumEngine.DFT: resolve_functional, grid_level_spec
     using QuantumEngine.Response: tddft, TDOptions
 
-    export TIGHT, converged, states, crawford_molecule, aux_basis
+    export TIGHT, converged, states, crawford_molecule, aux_basis, mo_eri_ovov, mo_eri_oovv
+
+    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "mo_four.jl"))
 
     "`energy_tol` lies above the Float64 floor `32 eps |E|` of the heaviest molecule here (O2, |E| = 150 Ha: 1.07e-12)."
     const TIGHT = SCFOptions(; energy_tol = 2.0e-12, commutator_tol = 1.0e-10, density_tol = 1.0e-10, max_iterations = 300)
@@ -85,7 +87,7 @@ end
 
 # The matrices column by column against the molecular-orbital integrals of `mo_eri_ovov` and `mo_eri_oovv`.
 @testitem "tda: operator" setup = [Fixtures, TDARef] begin
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv
+    using QuantumEngine.Integrals: MDEngine
     using QuantumEngine.Response: ResponseOperator
     using QuantumEngine.SCF: products!
     using LinearAlgebra: I
@@ -209,7 +211,7 @@ end
 # H2/STO-3G has one pair: `ω = ε_u − ε_g + 2(gu|gu) − (gg|uu)`, `μ = √2 ⟨g|z|u⟩`, `f = ⅔ ω μ²`.
 @testitem "tda: small space" setup = [Fixtures, TDARef] begin
     using QuantumEngine.Response: tddft, TDOptions
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv, dipole
+    using QuantumEngine.Integrals: MDEngine, dipole
     using QuantumEngine.IO: Logger, Normal
     r, b, mol, bs = run = converged(Fixtures.h2())
     err = IOBuffer()
@@ -346,7 +348,7 @@ end
 # A hybrid functional: `A` from the kernel matrices, the molecular-orbital integrals and `c_x = 1/4`, for singlets
 # and triplets; the kernel matrices come from `xc_kernel_contract!` on each orbital pair, projected in the test.
 @testitem "tda: pbe0 scaling" tags = [:checks] setup = [Fixtures, TDARef] begin
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv
+    using QuantumEngine.Integrals: MDEngine
     using QuantumEngine.DFT: XCSecondWorkspace, XCSpec, xc_kernel_contract!
     using QuantumEngine.Response: ResponseOperator
     using QuantumEngine.SCF: products!
@@ -397,7 +399,7 @@ end
 # eigenvalues between 50 × 110 and 75 × 302 points. The rebuilt PBE0 energies lie 1.9e-4 to 6.5e-4 Ha below the oracle's, beyond that
 # bound (7e-6); the cause is not established.
 @testitem "tda: oracle" tags = [:checks] setup = [Fixtures, OracleHarness, TDARef] begin
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv
+    using QuantumEngine.Integrals: MDEngine
     using QuantumEngine.DFT: AOBatch, ao_values, evaluate_aos!, density!, batch_rho, batch_sigma, build_grid, grid_level_spec, resolve_functional, XCSpec
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using PureXC: xc_outputs, xc_evaluate!

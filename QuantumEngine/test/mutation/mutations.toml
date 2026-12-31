@@ -495,15 +495,6 @@ find = "    foreach(close, b.device)\n"
 replace = ""
 expect = "ri: errors"
 
-# The MO transforms.
-
-[[mutation]]
-name = "mo-ovov-swap-virtuals"
-file = "src/integrals/mo.jl"
-find = 'out[r, s, p, q] = Z[r, s]'
-replace = 'out[r, q, p, s] = Z[r, s]'
-expect = "mo: ovov and oovv against the AO sum"
-
 # First-derivative integrals.
 
 [[mutation]]

@@ -85,7 +85,7 @@ end
 # The two-level system: `U = −d/(A + B)`, `α_zz = 4 d²/(A + B)`, `A + B = ε_u − ε_g + 3(gu|gu) − (gg|uu)`, `d = ⟨g|z|u⟩`.
 @testitem "polarizability: h2 closed form" setup = [Fixtures, TDARef] begin
     using QuantumEngine.Response: cphf_electric, polarizability
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv, dipole
+    using QuantumEngine.Integrals: MDEngine, dipole
     using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.SCF: HartreeFock, PackedJK
     r, b, mol, bs = run = converged(Fixtures.h2())

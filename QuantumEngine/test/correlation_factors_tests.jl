@@ -2,7 +2,7 @@
 
 @testitem "exact factors: integrals" setup = [Fixtures, MP2Ref] begin
     using QuantumEngine.SCF: RestrictedReference
-    using QuantumEngine.Integrals: MDEngine, PackedERI, mo_eri_ovov, mo_eri_oovv
+    using QuantumEngine.Integrals: MDEngine, PackedERI
     using QuantumEngine.Correlation: FrozenCore, exact_mo_integrals
     mol = Fixtures.water()
     bs = build_basis(mol, "sto-3g")

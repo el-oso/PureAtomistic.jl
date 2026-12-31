@@ -55,7 +55,7 @@ end
 # H2/STO-3G: `ω² = (A − B)(A + B)` with `A = Δε + 2K − J`, `B = K` (singlet) and `A = Δε − J`, `B = −K` (triplet), and
 # `X ± Y = ((A − B)/(A + B))^{±1/4}`. At 4 bohr `A + B` of the triplet is negative: no real root.
 @testitem "rpa: two level" setup = [Fixtures, TDARef] begin
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv
+    using QuantumEngine.Integrals: MDEngine
     using QuantumEngine.Errors: NumericalError
     using QuantumEngine.Response: _paired_states
     r, b, mol, bs = run = converged(Fixtures.h2())

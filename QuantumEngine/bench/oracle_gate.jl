@@ -86,7 +86,7 @@ using QuantumEngine.Input: parse_inp, molecule
 using QuantumEngine: DFT, Analysis, Dispersion, Dynamics, Units, Vibrations
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, eri_shell_quartet!,
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
-    mo_eri_ovov, mo_eri_oovv, ri_mo_tensor,
+    ri_mo_tensor,
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!, core_hamiltonian
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
@@ -102,7 +102,7 @@ using PureAtomistic.Analysis: vacf, velocity_spectrum
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
-    "jk", "j", "k", "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "mo_ovov", "mo_oovv", "ri_mo", "mp2",
+    "jk", "j", "k", "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "ri_mo", "mp2",
     "g_one", "g_pulay", "g_eri", "g_eri_uhf", "g_ri_j", "g_ri_k", "h_overlap", "h_kinetic", "h_nuclear",
 )
 const RI_KERNELS = (
@@ -1167,12 +1167,6 @@ function _arm(args, io::IO = stdout)
             close(ws)
             checks = kernel == "jk" ? (; check_j = half_trace(P, X), check_k = half_trace(P, K)) :
                 (; check = half_trace(P, X))
-        elseif kernel in ("mo_ovov", "mo_oovv")
-            Cvir = C[:, (nocc + 1):end]
-            local M
-            mo = kernel == "mo_ovov" ? mo_eri_ovov : mo_eri_oovv
-            mn, md = time_calls(() -> (M = mo(eng, Cocc, Cvir)), reps)
-            checks = (; check = sum_squares(M))
         elseif kernel == "ri_mo"
             # All MOs, from a direct context: each call computes the 3-center integrals, as the
             # oracle's `build_ri_mo_tensors` does. The check is Σ x² of the occupied-virtual block.
@@ -1754,10 +1748,6 @@ const GRAD_GROUPS = (
     (CASES, nothing, 1, GRADIENTS), (("water",), nothing, 1, ERI_GRADIENTS), (("water",), :aux, 1, RI_GRADIENTS),
     (CASES, nothing, 4, GRADIENTS), (("water",), nothing, 4, ERI_GRADIENTS), (("water",), :aux, 4, RI_GRADIENTS),
 )
-
-# The four-index MO transforms run on water only: the oracle's `transform_eri_mo` loops over every
-# AO quartet times every (i, a, j, b), a cost of order nao⁴ nocc² nvir² per call.
-const MO_GROUPS = (("water", 1, ("mo_ovov", "mo_oovv")), ("water", 4, ("mo_ovov", "mo_oovv")))
 
 # The nuclear-attraction second derivatives run on water only: the oracle differentiates the analytic
 # gradient by finite differences, about 362 s per call on benzene/6-31G (1 thread).
@@ -2450,7 +2440,7 @@ function integral_runs(orbdir)
             push!(runs, gate_run(case, aux, threads, kernels))
         end
     end
-    for (case, threads, kernels) in (MO_GROUPS..., NUCLEAR_HESSIAN_GROUPS...)
+    for (case, threads, kernels) in NUCLEAR_HESSIAN_GROUPS
         push!(runs, gate_run(case, nothing, threads, kernels))
     end
     for case in CASES

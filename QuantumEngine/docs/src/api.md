@@ -466,8 +466,6 @@ The molecular-orbital transforms: the four-index integrals `(ia|jb)` and `(ij|ab
 and the density-fitted three-index tensor of a density-fitting context.
 
 ```@docs
-QuantumEngine.Integrals.mo_eri_ovov
-QuantumEngine.Integrals.mo_eri_oovv
 QuantumEngine.Integrals.ri_mo_tensor
 ```
 

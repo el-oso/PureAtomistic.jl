@@ -3,7 +3,7 @@
 
 @testitem "spin flip: dense" setup = [Fixtures, TDARef] begin
     using QuantumEngine.SCF: UnrestrictedReference, PackedJK, DirectJK, RIJ, RIJK, RIK, SCF
-    using QuantumEngine.Integrals: MDEngine, mo_eri_oovv, ri_exchange_density!
+    using QuantumEngine.Integrals: MDEngine, ri_exchange_density!
     using LinearAlgebra: Symmetric, eigvals
     mol = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.3, 0.5, 1.7])]; multiplicity = 2)
     aux = aux_basis(mol)
@@ -55,7 +55,7 @@ end
 @testitem "spin flip: h2 triplet" setup = [Fixtures, TDARef, NTORef] begin
     using QuantumEngine.SCF: UnrestrictedReference
     using QuantumEngine.Response: spin_square
-    using QuantumEngine.Integrals: MDEngine, mo_eri_ovov, mo_eri_oovv, core_hamiltonian, overlap
+    using QuantumEngine.Integrals: MDEngine, core_hamiltonian, overlap
     using LinearAlgebra: Symmetric, eigvals
     mol = Molecule(Fixtures.h2().atoms; multiplicity = 3)
     r, b, _, bs = run = converged(mol; ref = UnrestrictedReference())
@@ -149,7 +149,7 @@ end
 # differences minus that fraction of the exchange.
 @testitem "spin flip: pure functional" setup = [Fixtures, TDARef] begin
     using QuantumEngine.SCF: UnrestrictedReference
-    using QuantumEngine.Integrals: MDEngine, mo_eri_oovv
+    using QuantumEngine.Integrals: MDEngine
     using LinearAlgebra: Symmetric, eigvals
     mol = Fixtures.h3_reactant()
     r, b, _, bs = run = converged(mol; xc = :lda, ref = UnrestrictedReference())
