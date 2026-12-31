@@ -341,7 +341,7 @@ end
     grid = build_grid(mol, bs, grid_level_spec(0))
     workspace(nworkers) = XCWorkspace(resolve_functional(Val(:pbe), Float64), grid, bs; nworkers)
     ws = workspace(1)
-    W, J = typeof(ws), typeof(ws.job)
+    W, J = typeof(ws.job.workers), typeof(ws.job)
     branch_xc = (:xc_energy_potential!, :_evaluate!, :_run_job!)
     proven_xc = Any[
         (DFT._copy_through_axes!, (M, M)), (DFT.chunk!, (J, Int, Int)), (DFT._run_workers!, (Integrals.ChunkWorkers{J}, J, Int)),

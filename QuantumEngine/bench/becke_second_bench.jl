@@ -17,7 +17,7 @@ include(joinpath(PROJECT_DIR, "test", "scans", "becke_second_series.jl"))
 module BeckeSecondBench
 
     using StrictMode: @strict_policy
-    using QuantumEngine.DFT: MolecularGrid, _XCSecondWorker, _XCSecondJob, _hessian_weights!, _becke_load_point!, _becke_point!
+    using QuantumEngine.DFT: MolecularGrid, _XCSecondWorker, _hessian_weights!, _becke_load_point!, _becke_point!
     using ..BeckeSecondSeries: Work, weight_second!
 
     sample(idx::Vector{Int}, i::Int) = idx[i]
@@ -57,12 +57,11 @@ module BeckeSecondBench
         return nothing
     end
 
-    function present_loop!(w::_XCSecondWorker{T}, job::_XCSecondJob{T}, idx::Vector{Int}, o::NamedTuple{(:e,), Tuple{Matrix{T}}}) where {T}
+    function present_loop!(w::_XCSecondWorker{T}, grid::MolecularGrid{T}, idx::Vector{Int}, o::NamedTuple{(:e,), Tuple{Matrix{T}}}) where {T}
         fill!(w.Hb, zero(T))
-        grid = job.grid
         for i in eachindex(idx)
             r = grid.batches[sample(idx, i)]
-            _hessian_weights!(w, job, r, grid.atom_of_point[first(r)], o)
+            _hessian_weights!(w, grid, r, grid.atom_of_point[first(r)], o)
         end
         return nothing
     end
@@ -94,10 +93,10 @@ idx = unique!(round.(Int, range(1, nb; length = min(nb, 40))))
 npoints = sum(length(grid.batches[i]) for i in idx)
 sigs = Any[
     (BeckeSecondBench.series_loop!, typeof.((s, Hb, Wd, grid, idx, e))),
-    (BeckeSecondBench.present_loop!, typeof.((w, job, idx, o))),
+    (BeckeSecondBench.present_loop!, typeof.((w, grid, idx, o))),
 ]
 all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing))) || error("bench: a bench loop is not type-stable")
-BeckeSecondBench.present_loop!(w, job, idx, o)
+BeckeSecondBench.present_loop!(w, grid, idx, o)
 BeckeSecondBench.series_loop!(s, Hb, Wd, grid, idx, e)
 diff = maximum(abs, w.Hb[:, :, 3] .- Hb[:, :, 3])
 scale = maximum(abs, Hb[:, :, 3])
@@ -106,7 +105,7 @@ ts = Float64[]
 for _ in 1:rounds
     b = @be BeckeSecondBench.series_loop!($s, $Hb, $Wd, $grid, $idx, $e) evals = 1 samples = 1 seconds = Inf
     push!(ts, b.samples[1].time / npoints * 1.0e9)
-    b = @be BeckeSecondBench.present_loop!($w, $job, $idx, $o) evals = 1 samples = 1 seconds = Inf
+    b = @be BeckeSecondBench.present_loop!($w, $grid, $idx, $o) evals = 1 samples = 1 seconds = Inf
     push!(tp, b.samples[1].time / npoints * 1.0e9)
 end
 println(json_line((; run_meta()..., case, natoms = nat, points = npoints, series_median_ns = med(ts), present_median_ns = med(tp), speedup = med(ts) / med(tp), series_samples_ns = ts, present_samples_ns = tp, max_abs_diff = diff, max_abs_term = scale)))

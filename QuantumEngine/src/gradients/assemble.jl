@@ -167,16 +167,16 @@ end
 _electron_counts(scf::SCFResult{R, 1}) where {R} = (scf.n_alpha + scf.n_beta,)
 _electron_counts(scf::SCFResult{R, 2}) where {R} = (scf.n_alpha, scf.n_beta)
 
-# `scf.density` summed over the spin channels, and the energy-weighted density of every channel, into
-# `ws.P` and `ws.Wd`. The electron count each channel's occupations must sum to is set by the reference.
-function _total_densities!(ws::GradientWorkspace{T}, scf::SCFResult{R, N}) where {T, R, N}
-    fill!(ws.P, zero(T))
-    fill!(ws.Wd, zero(T))
+# `scf.density` summed over the spin channels, and the energy-weighted density of every channel, into `P` and `Wd`, with the buffers `Wb` and
+# `X` of `energy_weighted_density!`. The electron count each channel's occupations must sum to is set by the reference.
+function _total_densities!(P::Matrix{T}, Wd::Matrix{T}, Wb::Matrix{T}, X::Matrix{T}, scf::SCFResult{R, N}) where {T, R, N}
+    fill!(P, zero(T))
+    fill!(Wd, zero(T))
     counts = _electron_counts(scf)
     for s in 1:N
-        _accumulate!(ws.P, scf.density[s])
-        energy_weighted_density!(ws.Wb, ws.X, scf.mo_coefficients[s], scf.mo_energies[s], scf.occupations[s], counts[s])
-        _accumulate!(ws.Wd, ws.Wb)
+        _accumulate!(P, scf.density[s])
+        energy_weighted_density!(Wb, X, scf.mo_coefficients[s], scf.mo_energies[s], scf.occupations[s], counts[s])
+        _accumulate!(Wd, Wb)
     end
     return nothing
 end
@@ -221,7 +221,7 @@ function gradient!(res::GradientResult{T}, ws::GradientWorkspace{T}, scf::SCFRes
         throw(DimensionMismatch(@msg("gradients: res must be 3 × $(nat), got $(size(res.total, 1)) × $(size(res.total, 2))")))
     size(scf.density[1]) == size(ws.P) ||
         throw(DimensionMismatch(@msg("gradients: the SCF result is for $(size(scf.density[1], 1)) basis functions, the workspace for $(size(ws.P, 1))")))
-    _total_densities!(ws, scf)
+    _total_densities!(ws.P, ws.Wd, ws.Wb, ws.X, scf)
     fill!(res.total, zero(T))
     fill!(res.components.correlation, zero(T))
     fill!(res.components.dispersion, zero(T))
@@ -241,21 +241,21 @@ function gradient!(res::GradientResult{T}, ws::GradientWorkspace{T}, scf::SCFRes
     two_electron_gradient!(G, ws.two, scf, ws.a_x)
     _store!(res.total, res.components.two_electron, G)
     _xc_terms!(res, ws.xc, ws.G, scf)
-    _solvation_term!(res, ws)
+    _solvation_term!(res, ws.solvent, G, ws.P, ws.mol)
     return res
 end
 
-# The solvation term at the total density.
-function _solvation_term!(res, ws::GradientWorkspace{T}) where {T}
+# The solvation term at the total density `P`.
+function _solvation_term!(res, solvent::Vector{_SolventGradient{T}}, G::Matrix{T}, P::Matrix{T}, mol::Molecule) where {T}
     fill!(res.components.solvation, zero(T))
-    isempty(ws.solvent) && return nothing
-    s = ws.solvent[1]
-    fill!(ws.G, zero(T))
-    solvation_gradient!(ws.G, s.pcm, s.bs, ws.P, ws.mol, s.ws)
+    isempty(solvent) && return nothing
+    s = solvent[1]
+    fill!(G, zero(T))
+    solvation_gradient!(G, s.pcm, s.bs, P, mol, s.ws)
     for t in s.surface
-        smd_surface_gradient!(ws.G, t)
+        smd_surface_gradient!(G, t)
     end
-    _store!(res.total, res.components.solvation, ws.G)
+    _store!(res.total, res.components.solvation, G)
     return nothing
 end
 

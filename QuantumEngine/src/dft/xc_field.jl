@@ -316,10 +316,10 @@ end
 end
 
 # The coefficients `w.coef`, times the grid weights, and the energy densities `w.ε` of the batch from the densities `w.y`.
-function _field_points!(w::_XCFieldWorker{T}, job::_XCFieldJob{T}, o, r::UnitRange{Int}, fam::Val, sv::Val{S}) where {T, S}
+function _field_points!(w::_XCFieldWorker{T}, grid::MolecularGrid{T}, o, r::UnitRange{Int}, fam::Val, sv::Val{S}) where {T, S}
     o1, o2, o3 = _first_outputs(o, fam), _second_outputs(o, fam), _third_outputs(o, fam)
     for p in eachindex(r)
-        wp = job.grid.weights[r[p]]
+        wp = grid.weights[r[p]]
         _load_derivatives!(w, o1, o2, o3, p, sv)
         y = ntuple(s -> ntuple(c -> _field_series(w.y, c, p, s), Val(5)), Val(S))
         δ = map(x -> x - value(x), _field_inputs(y, fam))
@@ -393,7 +393,7 @@ function _field_batch!(w::_XCFieldWorker{T}, job::_XCFieldJob{T}, ib::Int, sv::V
         for s in 1:S, α in 2:4
             _field_perturbed!(w, b, job.D[α + 10(s - 1)], α, s, fam)
         end
-        _field_points!(w, job, o, r, fam, sv)
+        _field_points!(w, grid, o, r, fam, sv)
         for s in 1:S, q in 1:6
             _field_potential!(w, b, q, s, fam)
         end
@@ -405,11 +405,11 @@ function _field_batch!(w::_XCFieldWorker{T}, job::_XCFieldJob{T}, ib::Int, sv::V
             _density_pass!(view(w.y, 1, α, :, s), view(w.y, 2:4, α, :, s), b, w.X[k])
             _product_tau!(view(w.y, 5, α, :, s), b, w.Xj[k], fam)
         end
-        _field_points!(w, job, o, r, fam, sv)
+        _field_points!(w, grid, o, r, fam, sv)
         for s in 1:S, q in 1:6
-            _field_basis_term!(w, b, job, r, q, s)
+            _field_basis_term!(w, b, job.ao_atom, grid.atom_of_point, r, q, s)
         end
-        _field_weight_term!(w, job, r)
+        _field_weight_term!(w, grid, r)
     end
     return nothing
 end
@@ -442,17 +442,17 @@ end
 # `X` of the density matrix, differentiated along the pair `q = (i, j)` by the product rule: the
 # four products `c^ij X`, `c^i X^j`, `c^j X^i` and `c X^ij`. Each AO of atom A adds its force to A and the
 # same, negated, to the host of the point.
-function _field_basis_term!(w::_XCFieldWorker{T}, b::AOBatch{T}, job::_XCFieldJob{T}, r::UnitRange{Int}, q::Int, s::Int) where {T}
+function _field_basis_term!(w::_XCFieldWorker{T}, b::AOBatch{T}, ao_atom::Vector{Int}, hosts::Vector{Int}, r::UnitRange{Int}, q::Int, s::Int) where {T}
     i, j = _FIELD_PAIRS[q]
     αi, αj, αq = 1 + i, 1 + j, 4 + q
     o = 10(s - 1)
     X0, X1, X2, Xq = w.X[o + 1], w.X[o + αi], w.X[o + αj], w.X[o + αq]
     D0, D1, D2, Dq = w.Xj[o + 1], w.Xj[o + αi], w.Xj[o + αj], w.Xj[o + αq]
     for p in 1:b.npts
-        host = job.grid.atom_of_point[r[p]]
+        host = hosts[r[p]]
         s1, s2, s3 = zero(T), zero(T), zero(T)
         for μ in 1:b.nφ
-            A = job.ao_atom[b.idx[μ]]
+            A = ao_atom[b.idx[μ]]
             u, h1, h2, h3 = _field_force(w.coef, αq, s, X0, D0, μ, p) .+ _field_force(w.coef, αi, s, X2, D2, μ, p) .+
                 _field_force(w.coef, αj, s, X1, D1, μ, p) .+ _field_force(w.coef, 1, s, Xq, Dq, μ, p)
             t1 = u * b.∇φ[μ, p, 1] + h1 * b.∇∇φ[μ, p, 1] + h2 * b.∇∇φ[μ, p, 2] + h3 * b.∇∇φ[μ, p, 3]
@@ -473,8 +473,7 @@ function _field_basis_term!(w::_XCFieldWorker{T}, b::AOBatch{T}, job::_XCFieldJo
 end
 
 # The Becke term: the derivatives of the grid weights with the second derivatives of the energy density.
-function _field_weight_term!(w::_XCFieldWorker{T}, job::_XCFieldJob{T}, r::UnitRange{Int}) where {T}
-    grid = job.grid
+function _field_weight_term!(w::_XCFieldWorker{T}, grid::MolecularGrid{T}, r::UnitRange{Int}) where {T}
     _weight_derivatives!(w.Wd, w.bw, grid, r, grid.atom_of_point[first(r)])
     for q in 1:6, A in axes(w.Gw, 1), k in 1:3
         t = zero(T)
@@ -498,10 +497,10 @@ function _field_round!(ws::XCFieldWorkspace, start::Int)
     return nothing
 end
 
-# A stack of three first-order or six second-order matrices, copied through its axes into the slots after `o`.
-function _copy_stack!(job::_XCFieldJob, o::Int, A::AbstractArray{<:Any, 3})
+# A stack of three first-order or six second-order matrices, copied through its axes into the slots of `D` after `o`.
+function _copy_stack!(D::Vector{<:Matrix}, o::Int, A::AbstractArray{<:Any, 3})
     for (k, i) in enumerate(axes(A, 3))
-        _copy_through_axes!(job.D[o + k], view(A, :, :, i))
+        _copy_through_axes!(D[o + k], view(A, :, :, i))
     end
     return nothing
 end
@@ -518,10 +517,10 @@ function _check_field_spin(ws::XCFieldWorkspace)
 end
 
 # `V[:, :, q] += ` the six accumulators of spin `s` of the first `n` workers, in worker order, through the axes of `V`.
-function _add_field_potential!(V::AbstractArray{<:Any, 3}, job::_XCFieldJob, n::Int, s::Int)
+function _add_field_potential!(V::AbstractArray{<:Any, 3}, workers::Vector{<:_XCFieldWorker}, n::Int, s::Int)
     o1, o2, o3 = firstindex(V, 1) - 1, firstindex(V, 2) - 1, firstindex(V, 3) - 1
     for c in 1:n, q in 1:6
-        A = job.workers[c].V[q + 6(s - 1)]
+        A = workers[c].V[q + 6(s - 1)]
         for j in axes(A, 2), i in axes(A, 1)
             V[o1 + i, o2 + j, o3 + q] += A[i, j]
         end
@@ -560,13 +559,13 @@ function xc_second_potential!(V2::AbstractArray{<:Any, 3}, ws::XCFieldWorkspace,
     _check_field_stack(P1, nao, 3, "the first-order densities")
     _check_field_stack(V2, nao, 6, "V2")
     _copy_through_axes!(job.D[1], P)
-    _copy_stack!(job, 1, P1)
+    _copy_stack!(job.D, 1, P1)
     job.spin[1] = 1
     job.mode[1] = 1
     fill!(V2, zero(eltype(V2)))
     for start in 1:ws.nworkers:_FIELD_CHUNKS
         _field_round!(ws, start)
-        _add_field_potential!(V2, job, min(ws.nworkers, _FIELD_CHUNKS - start + 1), 1)
+        _add_field_potential!(V2, job.workers, min(ws.nworkers, _FIELD_CHUNKS - start + 1), 1)
     end
     return V2
 end
@@ -594,8 +593,8 @@ function xc_second_potential!(
     _check_field_stack(V2β, nao, 6, "V2β")
     _copy_through_axes!(job.D[1], Pα)
     _copy_through_axes!(job.D[11], Pβ)
-    _copy_stack!(job, 1, P1α)
-    _copy_stack!(job, 11, P1β)
+    _copy_stack!(job.D, 1, P1α)
+    _copy_stack!(job.D, 11, P1β)
     job.spin[1] = 2
     job.mode[1] = 1
     fill!(V2α, zero(eltype(V2α)))
@@ -603,8 +602,8 @@ function xc_second_potential!(
     for start in 1:ws.nworkers:_FIELD_CHUNKS
         _field_round!(ws, start)
         n = min(ws.nworkers, _FIELD_CHUNKS - start + 1)
-        _add_field_potential!(V2α, job, n, 1)
-        _add_field_potential!(V2β, job, n, 2)
+        _add_field_potential!(V2α, job.workers, n, 1)
+        _add_field_potential!(V2β, job.workers, n, 2)
     end
     return V2α, V2β
 end
@@ -673,8 +672,8 @@ function xc_gradient_field!(
     _check_field_stack(P2, nao, 6, "the second-order densities")
     _check_field_gradient(G, size(ws.gradient, 1))
     _copy_through_axes!(job.D[1], P)
-    _copy_stack!(job, 1, P1)
-    _copy_stack!(job, 4, P2)
+    _copy_stack!(job.D, 1, P1)
+    _copy_stack!(job.D, 4, P2)
     job.spin[1] = 1
     return _gradient_field_run!(G, ws)
 end
@@ -702,10 +701,10 @@ function xc_gradient_field!(
     _check_field_gradient(G, size(ws.gradient, 1))
     _copy_through_axes!(job.D[1], Pα)
     _copy_through_axes!(job.D[11], Pβ)
-    _copy_stack!(job, 1, P1α)
-    _copy_stack!(job, 11, P1β)
-    _copy_stack!(job, 4, P2α)
-    _copy_stack!(job, 14, P2β)
+    _copy_stack!(job.D, 1, P1α)
+    _copy_stack!(job.D, 11, P1β)
+    _copy_stack!(job.D, 4, P2α)
+    _copy_stack!(job.D, 14, P2β)
     job.spin[1] = 2
     return _gradient_field_run!(G, ws)
 end

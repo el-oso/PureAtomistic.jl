@@ -358,13 +358,13 @@ _accumulator(w::_XCWorker, ::Val{:Vβ}) = w.Vβ
 
 # `V` overwritten by the sum over the workers of their accumulator `S` (`:V` or `:Vβ`), in worker
 # order, through the axes of `V`; and the energy summed the same way.
-function _reduce_potential!(V::AbstractMatrix, ws::XCWorkspace, which::Val)
-    nao = size(ws.job.P, 1)
+function _reduce_potential!(V::AbstractMatrix, workers::Vector{<:_XCWorker{T}}, which::Val) where {T}
+    nao = size(_accumulator(workers[1], which), 1)
     o1 = first(axes(V, 1)) - 1
     o2 = first(axes(V, 2)) - 1
     for j in 1:nao, i in 1:nao
-        s = zero(eltype(ws.job.P))
-        for w in ws.job.workers
+        s = zero(T)
+        for w in workers
             s += _accumulator(w, which)[i, j]
         end
         V[o1 + i, o2 + j] = s
@@ -372,9 +372,9 @@ function _reduce_potential!(V::AbstractMatrix, ws::XCWorkspace, which::Val)
     return nothing
 end
 
-function _reduce_energy(ws::XCWorkspace{T}) where {T}
+function _reduce_energy(workers::Vector{<:_XCWorker{T}}) where {T}
     energy = zero(T)
-    for w in ws.job.workers
+    for w in workers
         energy += w.energy[1]
     end
     return energy
@@ -417,8 +417,8 @@ function _evaluate!(V::AbstractMatrix, ws::XCWorkspace, P::AbstractMatrix)
     _copy_through_axes!(ws.job.P, P)
     ws.job.spin[1] = 1
     _run_job!(ws)
-    _reduce_potential!(V, ws, Val(:V))
-    return _reduce_energy(ws)
+    _reduce_potential!(V, ws.job.workers, Val(:V))
+    return _reduce_energy(ws.job.workers)
 end
 
 """
@@ -451,9 +451,9 @@ function _evaluate!(Vα::AbstractMatrix, Vβ::AbstractMatrix, ws::XCWorkspace, P
     _copy_through_axes!(ws.job.Pβ, Pβ)
     ws.job.spin[1] = 2
     _run_job!(ws)
-    _reduce_potential!(Vα, ws, Val(:V))
-    _reduce_potential!(Vβ, ws, Val(:Vβ))
-    return _reduce_energy(ws)
+    _reduce_potential!(Vα, ws.job.workers, Val(:V))
+    _reduce_potential!(Vβ, ws.job.workers, Val(:Vβ))
+    return _reduce_energy(ws.job.workers)
 end
 
 function _copy_through_axes!(dst::Matrix, src::AbstractMatrix)
