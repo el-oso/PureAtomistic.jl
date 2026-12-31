@@ -78,7 +78,7 @@ function _mo_integrals(
         C::NTuple{N, Matrix{T}}, no::NTuple{N, Int}, bs::BasisSet{T}, aux::BasisSet{T}, integrals::Symbol, blocks::Tuple, frozen::FrozenCore, memory_limit_bytes::Int,
     ) where {N, T}
     if integrals === :fitted
-        ctx = RIContext(bs, aux; memory_limit_bytes)
+        ctx = RIContext(bs, aux; memory_limit_bytes, max_occupied = 0)
         return ntuple(s -> ri_mo_integrals(ctx, C[s], no[s], size(C[s], 2) - no[s]; blocks, frozen), Val(N))
     elseif integrals === :exact
         eri = PackedERI(MDEngine(bs); memory_limit_bytes)
