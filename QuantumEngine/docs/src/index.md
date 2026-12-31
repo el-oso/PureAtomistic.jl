@@ -62,6 +62,7 @@ before it computes anything. The parts that are missing:
   of a run with a Hubbard U; the Hessian of a double hybrid; the MP2 gradient in a solvent.
 
 The tests compare every part that is built with the reference program ([Parity with the reference program](parity.md)).
+[Speed](speed.md) shows the timings against the reference program and on graphics cards in three plots.
 
 ## Installation time and the first calculation
 

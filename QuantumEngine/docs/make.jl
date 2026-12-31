@@ -52,6 +52,7 @@ makedocs(;
             "API" => "api.md",
             "Integrals" => "integrals.md",
             "Nuclear gradients" => "gradients.md",
+            "Speed" => "speed.md",
         ],
         "Development" => [
             "Dependencies" => "dependencies.md",
