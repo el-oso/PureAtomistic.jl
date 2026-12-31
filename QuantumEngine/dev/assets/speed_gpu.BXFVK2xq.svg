@@ -50,8 +50,8 @@ text{font:12px system-ui,sans-serif;fill:var(--ink2)}
 <text x="501.9" y="146">faster</text>
 <circle class="m1" cx="18.0" cy="44.0" r="4.2"><title>AMD Radeon AI PRO R9700, Float64, against 4 workers of an AMD Ryzen 9 5900X</title></circle>
 <text x="30" y="48">AMD Radeon AI PRO R9700, Float64, against 4 workers of an AMD Ryzen 9 5900X</text>
-<circle class="o1" cx="18.0" cy="62.0" r="3.3"><title>the same card against the best of 4, 8 and 12 workers on the 12 cores</title></circle>
-<text x="30" y="66">the same card against the best of 4, 8 and 12 workers on the 12 cores</text>
+<circle class="o1" cx="18.0" cy="62.0" r="3.3"><title>the same card against the best of 4 to 12 workers on the 12 cores, where timed</title></circle>
+<text x="30" y="66">the same card against the best of 4 to 12 workers on the 12 cores, where timed</text>
 <rect class="m3" x="14.1" y="76.1" width="7.8" height="7.8"><title>NVIDIA GeForce RTX 4070, Float64, against 4 workers of an AMD Ryzen 5 7640U</title></rect>
 <text x="30" y="84">NVIDIA GeForce RTX 4070, Float64, against 4 workers of an AMD Ryzen 5 7640U</text>
 <path class="m2" d="M18.0 92.6L23.4 98.0L18.0 103.4L12.6 98.0Z"><title>Apple M6 GPU, Float32, against 4 workers of the M6 processor</title></path>
@@ -59,77 +59,75 @@ text{font:12px system-ui,sans-serif;fill:var(--ink2)}
 <text class="h" x="12" y="157">Whole Kohn–Sham run, PBE</text>
 <line class="g" x1="190" x2="676" y1="182" y2="182"/>
 <text x="182" y="186" text-anchor="end">benzene, exact J</text>
-<circle class="o1" cx="506.0" cy="174.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, exact J, against the best of 4, 8 and 12 workers: 1.14×</title></circle>
-<circle class="m1" cx="566.3" cy="174.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, exact J, against 4 workers: 2.46×</title></circle>
+<circle class="o1" cx="521.5" cy="174.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, exact J, against the best of 4 to 12 workers: 1.39×</title></circle>
+<circle class="m1" cx="573.1" cy="174.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, exact J, against 4 workers: 2.68×</title></circle>
 <line class="g" x1="190" x2="676" y1="214" y2="214"/>
 <text x="182" y="218" text-anchor="end">tetraglycine, fitted J</text>
-<circle class="o1" cx="506.4" cy="206.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, fitted J, against the best of 4, 8 and 12 workers: 1.14×</title></circle>
-<circle class="m1" cx="564.5" cy="206.0" r="4.2"><title>AMD Radeon AI PRO R9700, tetraglycine, fitted J, against 4 workers: 2.40×</title></circle>
+<circle class="o1" cx="533.7" cy="206.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, fitted J, against the best of 4 to 12 workers: 1.62×</title></circle>
+<circle class="m1" cx="592.8" cy="206.0" r="4.2"><title>AMD Radeon AI PRO R9700, tetraglycine, fitted J, against 4 workers: 3.45×</title></circle>
 <text class="h" x="12" y="247">Exchange-correlation potential, PBE</text>
 <line class="g" x1="190" x2="676" y1="272" y2="272"/>
 <text x="182" y="276" text-anchor="end">water</text>
-<circle class="o1" cx="446.2" cy="264.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4, 8 and 12 workers: 0.53×</title></circle>
+<circle class="o1" cx="446.2" cy="264.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4 to 12 workers: 0.53×</title></circle>
 <circle class="m1" cx="494.9" cy="264.0" r="4.2"><title>AMD Radeon AI PRO R9700, water, against 4 workers: 0.99×</title></circle>
 <path class="m2" d="M506.8 274.6L512.2 280.0L506.8 285.4L501.4 280.0Z"><title>Apple M6 GPU, water, against 4 workers: 1.15×</title></path>
 <line class="g" x1="190" x2="676" y1="304" y2="304"/>
 <text x="182" y="308" text-anchor="end">benzene</text>
-<circle class="o1" cx="523.0" cy="296.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, against the best of 4, 8 and 12 workers: 1.41×</title></circle>
-<circle class="m1" cx="580.5" cy="296.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, against 4 workers: 2.95×</title></circle>
+<circle class="m1" cx="629.0" cy="296.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, against 4 workers: 5.48×</title></circle>
 <path class="m2" d="M586.7 306.6L592.1 312.0L586.7 317.4L581.3 312.0Z"><title>Apple M6 GPU, benzene, against 4 workers: 3.19×</title></path>
 <rect class="m3" x="585.9" y="300.1" width="7.8" height="7.8"><title>NVIDIA GeForce RTX 4070, benzene, against 4 workers: 3.32×</title></rect>
 <line class="g" x1="190" x2="676" y1="336" y2="336"/>
 <text x="182" y="340" text-anchor="end">benzene, grid of level 3</text>
-<circle class="o1" cx="523.2" cy="328.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, grid of level 3, against the best of 4, 8 and 12 workers: 1.42×</title></circle>
+<circle class="o1" cx="523.2" cy="328.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, grid of level 3, against the best of 4 to 12 workers: 1.42×</title></circle>
 <circle class="m1" cx="582.3" cy="328.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, grid of level 3, against 4 workers: 3.02×</title></circle>
 <line class="g" x1="190" x2="676" y1="368" y2="368"/>
 <text x="182" y="372" text-anchor="end">tetraglycine</text>
-<circle class="o1" cx="510.5" cy="360.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, against the best of 4, 8 and 12 workers: 1.20×</title></circle>
-<circle class="m1" cx="569.1" cy="360.0" r="4.2"><title>AMD Radeon AI PRO R9700, tetraglycine, against 4 workers: 2.55×</title></circle>
+<circle class="m1" cx="611.5" cy="360.0" r="4.2"><title>AMD Radeon AI PRO R9700, tetraglycine, against 4 workers: 4.38×</title></circle>
 <path class="m2" d="M573.6 370.6L579.0 376.0L573.6 381.4L568.2 376.0Z"><title>Apple M6 GPU, tetraglycine, against 4 workers: 2.70×</title></path>
 <rect class="m3" x="581.3" y="364.1" width="7.8" height="7.8"><title>NVIDIA GeForce RTX 4070, tetraglycine, against 4 workers: 3.13×</title></rect>
 <line class="g" x1="190" x2="676" y1="400" y2="400"/>
 <text x="182" y="404" text-anchor="end">C32H66</text>
-<circle class="o1" cx="501.7" cy="392.0" r="3.3"><title>AMD Radeon AI PRO R9700, C32H66, against the best of 4, 8 and 12 workers: 1.08×</title></circle>
+<circle class="o1" cx="501.7" cy="392.0" r="3.3"><title>AMD Radeon AI PRO R9700, C32H66, against the best of 4 to 12 workers: 1.08×</title></circle>
 <circle class="m1" cx="560.0" cy="392.0" r="4.2"><title>AMD Radeon AI PRO R9700, C32H66, against 4 workers: 2.27×</title></circle>
 <text class="h" x="12" y="433">Fitted J</text>
 <line class="g" x1="190" x2="676" y1="458" y2="458"/>
 <text x="182" y="462" text-anchor="end">water</text>
-<circle class="o1" cx="221.5" cy="450.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4, 8 and 12 workers: 0.03×</title></circle>
+<circle class="o1" cx="221.5" cy="450.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4 to 12 workers: 0.03×</title></circle>
 <circle class="m1" cx="226.8" cy="450.0" r="4.2"><title>AMD Radeon AI PRO R9700, water, against 4 workers: 0.03×</title></circle>
 <line class="g" x1="190" x2="676" y1="490" y2="490"/>
 <text x="182" y="494" text-anchor="end">benzene</text>
-<circle class="o1" cx="438.5" cy="482.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, against the best of 4, 8 and 12 workers: 0.48×</title></circle>
+<circle class="o1" cx="438.5" cy="482.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, against the best of 4 to 12 workers: 0.48×</title></circle>
 <circle class="m1" cx="454.2" cy="482.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, against 4 workers: 0.59×</title></circle>
 <line class="g" x1="190" x2="676" y1="522" y2="522"/>
 <text x="182" y="526" text-anchor="end">tetraglycine</text>
-<circle class="o1" cx="630.4" cy="514.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, against the best of 4, 8 and 12 workers: 5.58×</title></circle>
+<circle class="o1" cx="630.4" cy="514.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, against the best of 4 to 12 workers: 5.58×</title></circle>
 <circle class="m1" cx="640.9" cy="514.0" r="4.2"><title>AMD Radeon AI PRO R9700, tetraglycine, against 4 workers: 6.39×</title></circle>
 <text class="h" x="12" y="555">Fitted K</text>
 <line class="g" x1="190" x2="676" y1="580" y2="580"/>
 <text x="182" y="584" text-anchor="end">water</text>
-<circle class="o1" cx="470.7" cy="572.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4, 8 and 12 workers: 0.72×</title></circle>
+<circle class="o1" cx="470.7" cy="572.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4 to 12 workers: 0.72×</title></circle>
 <circle class="m1" cx="470.7" cy="572.0" r="4.2"><title>AMD Radeon AI PRO R9700, water, against 4 workers: 0.72×</title></circle>
 <line class="g" x1="190" x2="676" y1="612" y2="612"/>
 <text x="182" y="616" text-anchor="end">benzene</text>
-<circle class="o1" cx="600.9" cy="604.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, against the best of 4, 8 and 12 workers: 3.83×</title></circle>
+<circle class="o1" cx="600.9" cy="604.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, against the best of 4 to 12 workers: 3.83×</title></circle>
 <circle class="m1" cx="613.0" cy="604.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, against 4 workers: 4.47×</title></circle>
 <line class="g" x1="190" x2="676" y1="644" y2="644"/>
 <text x="182" y="648" text-anchor="end">tetraglycine</text>
-<circle class="o1" cx="603.2" cy="636.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, against the best of 4, 8 and 12 workers: 3.94×</title></circle>
+<circle class="o1" cx="603.2" cy="636.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, against the best of 4 to 12 workers: 3.94×</title></circle>
 <circle class="m1" cx="609.2" cy="636.0" r="4.2"><title>AMD Radeon AI PRO R9700, tetraglycine, against 4 workers: 4.26×</title></circle>
 <text class="h" x="12" y="677">Density on a grid</text>
 <line class="g" x1="190" x2="676" y1="702" y2="702"/>
 <text x="182" y="706" text-anchor="end">water</text>
-<circle class="o1" cx="481.8" cy="694.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4, 8 and 12 workers: 0.83×</title></circle>
+<circle class="o1" cx="481.8" cy="694.0" r="3.3"><title>AMD Radeon AI PRO R9700, water, against the best of 4 to 12 workers: 0.83×</title></circle>
 <circle class="m1" cx="519.1" cy="694.0" r="4.2"><title>AMD Radeon AI PRO R9700, water, against 4 workers: 1.35×</title></circle>
 <line class="g" x1="190" x2="676" y1="734" y2="734"/>
 <text x="182" y="738" text-anchor="end">benzene, STO-3G</text>
-<circle class="o1" cx="518.4" cy="726.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, STO-3G, against the best of 4, 8 and 12 workers: 1.33×</title></circle>
+<circle class="o1" cx="518.4" cy="726.0" r="3.3"><title>AMD Radeon AI PRO R9700, benzene, STO-3G, against the best of 4 to 12 workers: 1.33×</title></circle>
 <circle class="m1" cx="567.0" cy="726.0" r="4.2"><title>AMD Radeon AI PRO R9700, benzene, STO-3G, against 4 workers: 2.48×</title></circle>
 <path class="m2" d="M546.5 736.6L551.9 742.0L546.5 747.4L541.1 742.0Z"><title>Apple M6 GPU, benzene, STO-3G, against 4 workers: 1.91×</title></path>
 <line class="g" x1="190" x2="676" y1="766" y2="766"/>
 <text x="182" y="770" text-anchor="end">tetraglycine</text>
-<circle class="o1" cx="529.2" cy="758.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, against the best of 4, 8 and 12 workers: 1.53×</title></circle>
+<circle class="o1" cx="529.2" cy="758.0" r="3.3"><title>AMD Radeon AI PRO R9700, tetraglycine, against the best of 4 to 12 workers: 1.53×</title></circle>
 <circle class="m1" cx="586.6" cy="758.0" r="4.2"><title>AMD Radeon AI PRO R9700, tetraglycine, against 4 workers: 3.19×</title></circle>
 <path class="m2" d="M576.4 768.6L581.8 774.0L576.4 779.4L571.0 774.0Z"><title>Apple M6 GPU, tetraglycine, against 4 workers: 2.80×</title></path>
 </svg>
