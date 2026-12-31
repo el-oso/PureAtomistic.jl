@@ -272,9 +272,9 @@ end
     end
     @test core_radii(Fixtures.h2(), build_basis(Fixtures.h2(), "sto-3g")) == [0, 0]
     @test_throws "atom 1 (Z = 19) is not defined: the rule for ELF cores was checked up to Ar (Z = 18) only" core_radii(Molecule([Atom("K", [0.0, 0, 0])]; multiplicity = 2), bs)
-    # LANL2DZ holds the valence shells of Na only.
+    # LANL2DZ holds the valence shells of Na only; a ghost gets them without the effective core potential.
     na = Molecule([Atom("Na", [0.0, 0, 0])]; multiplicity = 2)
-    @test_throws "atom 1 (Z = 11) do not describe its core: the rule for ELF cores was checked for all-electron" core_radii(na, build_basis(na, "lanl2dz"))
+    @test_throws "atom 1 (Z = 11) do not describe its core: the rule for ELF cores was checked for all-electron" core_radii(na, build_basis(Molecule([Atom("Na@", [0.0, 0, 0])]), "lanl2dz"))
     # Carbon without its two tightest s shells, but with three others.
     c = Molecule([Atom("C", [0.0, 0, 0])])
     kept = build_basis(c, "def2-tzvp").shells[3:end]

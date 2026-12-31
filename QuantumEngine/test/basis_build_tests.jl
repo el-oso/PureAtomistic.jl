@@ -191,6 +191,12 @@ end
     @test_throws "basis: $(joinpath(ecp_dir, "na-ecp.gbs")): no basis for element Na" build_basis(
         BuildData.single("Na"), "na-ecp"; paths = [ecp_dir]
     )
+    # A valence basis whose effective core potential the core Hamiltonian would leave out is refused; a ghost has no core.
+    for (sym, name) in (("Na", "lanl2dz"), ("I", "def2-svp"), ("Rb", "def2-tzvp"))
+        @test_throws "$(name).gbs: the basis of $(sym) needs its effective core potential" build_basis(BuildData.single(sym), name; paths = PKGDATA)
+    end
+    @test build_basis(Molecule([Atom("I@", [0.0, 0.0, 0.0])]), "def2-svp"; paths = PKGDATA).nao > 0
+    @test build_basis(BuildData.single("Br"), "def2-svp"; paths = PKGDATA).nao > 0
     # Data that is valid in Float64 but not in the element type of the build.
     big = realpath(mktempdir())
     write(joinpath(big, "e-big.gbs"), "H 0\nS 1 1.00\n 1e39 1.0\n****\n")

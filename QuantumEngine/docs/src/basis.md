@@ -98,6 +98,7 @@ of a shell and [`shell_pairs`](@ref QuantumEngine.Basis.shell_pairs) iterates th
 builds the basis in another element type.
 
 ECP sections of a `.gbs` file are read into [`ECPPotential`](@ref QuantumEngine.Basis.ECPPotential); ECP integrals are not
-implemented.
+implemented, so `build_basis` throws `NotImplemented` for an atom whose element has such a section in the file. In the def2 files
+these are the elements from Rb on, and in `lanl2dz` those from Na on. A ghost atom, which has no core, gets its functions.
 
 The functions and types are listed in the [API](api.md), under "Basis sets".

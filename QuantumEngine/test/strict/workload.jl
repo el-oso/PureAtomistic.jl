@@ -1546,12 +1546,13 @@ function workload_part_5(B, atom, d, gdir, io)
     for (mol, name, T, paths) in (
             (Molecule([Atom("Xe", [0.0, 0.0, 0.0])]), "6-31g", Float64, data),
             (Molecule([Atom("Ag", [0.0, 0.0, 0.0])]), "def2-universal-jkfit", Float64, data),
+            (Molecule([Atom("Na", [0.0, 0.0, 0.0])]), "lanl2dz", Float64, data),
             (h, "big", Float32, [gdir]), (h, "cbig", Float32, [gdir]),
         )
         try
             build_basis(mol, name, T; paths)
         catch e
-            e isa BasisError || rethrow()
+            (e isa BasisError || e isa QuantumEngine.NotImplemented) || rethrow()
             showerror(io, e)
         end
     end

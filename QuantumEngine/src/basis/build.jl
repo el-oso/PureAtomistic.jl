@@ -34,7 +34,8 @@ Throws a `BasisError` when the name has no file, when the file does not parse, w
 shells for an element of `mol` (`<file>: no basis for element Xe`), when a shell placed on an atom
 has `l > 5` (`<file>:<line>: I shell (l = 6) for C; this build supports l ≤ 5`), and when an
 exponent of a placed shell is not finite and positive in `T`, or the norm of its contraction is not
-a positive finite `T`, naming the shell's line.
+a positive finite `T`, naming the shell's line. Throws `NotImplemented` when the file has an effective core
+potential for an element of `mol`, ghosts excepted: the core Hamiltonian has no such terms.
 """
 function build_basis(
         mol::Molecule, name::AbstractString, ::Type{T};
@@ -101,6 +102,10 @@ function _build_basis(mol::Molecule, data::AbstractDict{String, ElementBasis{Flo
         sym = element(basis_element(atom)).symbol
         eb = get(data, sym, nothing)
         (eb === nothing || isempty(eb.shells)) && throw(BasisError(@msg("$(file): no basis for element $(sym)")))
+        # The core Hamiltonian has no ECP terms, and a valence basis without them gives a wrong energy. A ghost has no core.
+        (eb.ecp === nothing || atom.ghost) || throw(
+            NotImplemented("14-embedding §ECP", @msg("$(file): the basis of $(sym) needs its effective core potential; the core Hamiltonian has no ECP terms"))
+        )
         center = SVector{3, T}(atom.position)
         for spec in eb.shells
             push!(shells, _place_shell(T, file, sym, spec, center, i, offset))
