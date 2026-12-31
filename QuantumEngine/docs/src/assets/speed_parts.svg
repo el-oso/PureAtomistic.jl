@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 1515" role="img" aria-label="Speed-up of QuantumEngine over the reference program for the kernels of a calculation at 1 and 4 threads, on Linux and on an Apple M6"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 1370" role="img" aria-label="Speed-up of QuantumEngine over the reference program for the kernels of a calculation at 1 and 4 threads, on Linux and on an Apple M6"><style>
 svg{--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--grid:#e1e0d9;--m1:#2a78d6;--m2:#eb6834;--m3:#00b894}
 @media (prefers-color-scheme: dark){svg{--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--grid:#2c2c2a;--m1:#3987e5;--m2:#d95926;--m3:#00a888}}
 text{font:12px system-ui,sans-serif;fill:var(--ink2)}
@@ -16,32 +16,23 @@ text{font:12px system-ui,sans-serif;fill:var(--ink2)}
 .o1{fill:var(--surface);stroke:var(--m1);stroke-width:1.8}
 .o2{fill:var(--surface);stroke:var(--m2);stroke-width:1.8}
 </style>
-<rect class="bg" width="700" height="1515"/>
+<rect class="bg" width="700" height="1370"/>
 <text class="t" x="12" y="22">Parts of a calculation: speed-up over the reference program</text>
-<rect class="slow" x="150" y="96" width="121.9" height="1389"/>
-<line class="g" x1="191.8" x2="191.8" y1="96" y2="1485"/>
-<text x="191.8" y="89" text-anchor="middle">0.1×</text>
-<text x="191.8" y="1501" text-anchor="middle">0.1×</text>
-<line class="one" x1="271.9" x2="271.9" y1="96" y2="1485"/>
-<text x="271.9" y="89" text-anchor="middle">1×</text>
-<text x="271.9" y="1501" text-anchor="middle">1×</text>
-<line class="g" x1="351.9" x2="351.9" y1="96" y2="1485"/>
-<text x="351.9" y="89" text-anchor="middle">10×</text>
-<text x="351.9" y="1501" text-anchor="middle">10×</text>
-<line class="g" x1="431.9" x2="431.9" y1="96" y2="1485"/>
-<text x="431.9" y="89" text-anchor="middle">100×</text>
-<text x="431.9" y="1501" text-anchor="middle">100×</text>
-<line class="g" x1="511.9" x2="511.9" y1="96" y2="1485"/>
-<text x="511.9" y="89" text-anchor="middle">1000×</text>
-<text x="511.9" y="1501" text-anchor="middle">1000×</text>
-<line class="g" x1="592.0" x2="592.0" y1="96" y2="1485"/>
-<text x="592.0" y="89" text-anchor="middle">10000×</text>
-<text x="592.0" y="1501" text-anchor="middle">10000×</text>
-<line class="g" x1="672.0" x2="672.0" y1="96" y2="1485"/>
-<text x="672.0" y="89" text-anchor="middle">100000×</text>
-<text x="672.0" y="1501" text-anchor="middle">100000×</text>
-<text x="265.9" y="110" text-anchor="end">slower</text>
-<text x="277.9" y="110">faster</text>
+<rect class="slow" x="150" y="96" width="47.6" height="1244"/>
+<line class="one" x1="197.6" x2="197.6" y1="96" y2="1340"/>
+<text x="197.6" y="89" text-anchor="middle">1×</text>
+<text x="197.6" y="1356" text-anchor="middle">1×</text>
+<line class="g" x1="355.7" x2="355.7" y1="96" y2="1340"/>
+<text x="355.7" y="89" text-anchor="middle">10×</text>
+<text x="355.7" y="1356" text-anchor="middle">10×</text>
+<line class="g" x1="513.9" x2="513.9" y1="96" y2="1340"/>
+<text x="513.9" y="89" text-anchor="middle">100×</text>
+<text x="513.9" y="1356" text-anchor="middle">100×</text>
+<line class="g" x1="672.0" x2="672.0" y1="96" y2="1340"/>
+<text x="672.0" y="89" text-anchor="middle">1000×</text>
+<text x="672.0" y="1356" text-anchor="middle">1000×</text>
+<text x="191.6" y="110" text-anchor="end">slower</text>
+<text x="203.6" y="110">faster</text>
 <circle class="m1" cx="18.0" cy="42.0" r="4.2"><title>Linux</title></circle>
 <text x="28" y="46">Linux, AMD Ryzen AI 7 350 held at 2 GHz</text>
 <path class="m2" d="M300.0 36.6L305.4 42.0L300.0 47.4L294.6 42.0Z"><title>Apple M6</title></path>
@@ -52,661 +43,594 @@ text{font:12px system-ui,sans-serif;fill:var(--ink2)}
 <circle class="o1" cx="516.0" cy="42.0" r="3.3"><title>1 thread</title></circle>
 <path class="o2" d="M529.0 37.6L533.4 42.0L529.0 46.4L524.6 42.0Z"><title>1 thread</title></path>
 <text x="540" y="46">1 thread</text>
-<circle class="ring" cx="18" cy="62" r="8"/><text x="32" y="66">below 1, with its value. One marker for each molecule, basis set or functional of a kernel.</text>
+<text x="12" y="66">One marker for each molecule, basis set or functional of a kernel.</text>
 <text class="h" x="12" y="121">SCF steps</text>
 <line class="g" x1="150" x2="672" y1="138" y2="138"/>
 <text class="k" x="142" y="142" text-anchor="end">orthogonalizer</text>
-<circle class="o1" cx="283.7" cy="135.0" r="3.3"><title>Linux: orthogonalizer, water, 1 thread: 1.40×</title></circle>
-<circle class="o1" cx="287.3" cy="135.0" r="3.3"><title>Linux: orthogonalizer, benzene, 1 thread: 1.56×</title></circle>
-<path class="o2" d="M282.4 136.6L286.8 141.0L282.4 145.4L278.0 141.0Z"><title>Apple M6: orthogonalizer, water, 1 thread: 1.35×</title></path>
-<path class="o2" d="M291.6 136.6L296.0 141.0L291.6 145.4L287.2 141.0Z"><title>Apple M6: orthogonalizer, benzene, 1 thread: 1.76×</title></path>
-<circle class="m1" cx="284.0" cy="135.0" r="4.2"><title>Linux: orthogonalizer, water, 4 threads: 1.42×</title></circle>
-<circle class="m1" cx="294.0" cy="135.0" r="4.2"><title>Linux: orthogonalizer, benzene, 4 threads: 1.89×</title></circle>
-<path class="m2" d="M283.2 135.6L288.6 141.0L283.2 146.4L277.8 141.0Z"><title>Apple M6: orthogonalizer, water, 4 threads: 1.38×</title></path>
-<path class="m2" d="M300.3 135.6L305.7 141.0L300.3 146.4L294.9 141.0Z"><title>Apple M6: orthogonalizer, benzene, 4 threads: 2.27×</title></path>
+<circle class="o1" cx="220.9" cy="135.0" r="3.3"><title>Linux: orthogonalizer, water, 1 thread: 1.40×</title></circle>
+<circle class="o1" cx="228.2" cy="135.0" r="3.3"><title>Linux: orthogonalizer, benzene, 1 thread: 1.56×</title></circle>
+<path class="o2" d="M218.4 136.6L222.8 141.0L218.4 145.4L214.0 141.0Z"><title>Apple M6: orthogonalizer, water, 1 thread: 1.35×</title></path>
+<path class="o2" d="M236.5 136.6L240.9 141.0L236.5 145.4L232.1 141.0Z"><title>Apple M6: orthogonalizer, benzene, 1 thread: 1.76×</title></path>
+<circle class="m1" cx="221.5" cy="135.0" r="4.2"><title>Linux: orthogonalizer, water, 4 threads: 1.42×</title></circle>
+<circle class="m1" cx="241.2" cy="135.0" r="4.2"><title>Linux: orthogonalizer, benzene, 4 threads: 1.89×</title></circle>
+<path class="m2" d="M219.9 135.6L225.3 141.0L219.9 146.4L214.5 141.0Z"><title>Apple M6: orthogonalizer, water, 4 threads: 1.38×</title></path>
+<path class="m2" d="M253.8 135.6L259.2 141.0L253.8 146.4L248.4 141.0Z"><title>Apple M6: orthogonalizer, benzene, 4 threads: 2.27×</title></path>
 <line class="g" x1="150" x2="672" y1="155" y2="155"/>
 <text class="k" x="142" y="159" text-anchor="end">eigen</text>
-<circle class="o1" cx="284.9" cy="152.0" r="3.3"><title>Linux: eigen, water, 1 thread: 1.46×</title></circle>
-<circle class="o1" cx="281.9" cy="152.0" r="3.3"><title>Linux: eigen, benzene, 1 thread: 1.33×</title></circle>
-<path class="o2" d="M283.8 153.6L288.2 158.0L283.8 162.4L279.4 158.0Z"><title>Apple M6: eigen, water, 1 thread: 1.41×</title></path>
-<path class="o2" d="M284.7 153.6L289.1 158.0L284.7 162.4L280.3 158.0Z"><title>Apple M6: eigen, benzene, 1 thread: 1.45×</title></path>
-<circle class="m1" cx="283.8" cy="152.0" r="4.2"><title>Linux: eigen, water, 4 threads: 1.41×</title></circle>
-<circle class="m1" cx="288.4" cy="152.0" r="4.2"><title>Linux: eigen, benzene, 4 threads: 1.61×</title></circle>
-<path class="m2" d="M282.9 152.6L288.3 158.0L282.9 163.4L277.5 158.0Z"><title>Apple M6: eigen, water, 4 threads: 1.37×</title></path>
-<path class="m2" d="M298.2 152.6L303.6 158.0L298.2 163.4L292.8 158.0Z"><title>Apple M6: eigen, benzene, 4 threads: 2.13×</title></path>
+<circle class="o1" cx="223.4" cy="152.0" r="3.3"><title>Linux: eigen, water, 1 thread: 1.46×</title></circle>
+<circle class="o1" cx="217.4" cy="152.0" r="3.3"><title>Linux: eigen, benzene, 1 thread: 1.33×</title></circle>
+<path class="o2" d="M221.2 153.6L225.6 158.0L221.2 162.4L216.8 158.0Z"><title>Apple M6: eigen, water, 1 thread: 1.41×</title></path>
+<path class="o2" d="M223.0 153.6L227.4 158.0L223.0 162.4L218.6 158.0Z"><title>Apple M6: eigen, benzene, 1 thread: 1.45×</title></path>
+<circle class="m1" cx="221.2" cy="152.0" r="4.2"><title>Linux: eigen, water, 4 threads: 1.41×</title></circle>
+<circle class="m1" cx="230.2" cy="152.0" r="4.2"><title>Linux: eigen, benzene, 4 threads: 1.61×</title></circle>
+<path class="m2" d="M219.4 152.6L224.8 158.0L219.4 163.4L214.0 158.0Z"><title>Apple M6: eigen, water, 4 threads: 1.37×</title></path>
+<path class="m2" d="M249.6 152.6L255.0 158.0L249.6 163.4L244.2 158.0Z"><title>Apple M6: eigen, benzene, 4 threads: 2.13×</title></path>
 <line class="g" x1="150" x2="672" y1="172" y2="172"/>
 <text class="k" x="142" y="176" text-anchor="end">roothaan_x</text>
-<circle class="o1" cx="283.8" cy="169.0" r="3.3"><title>Linux: roothaan_x, water, 1 thread: 1.41×</title></circle>
-<circle class="o1" cx="280.2" cy="169.0" r="3.3"><title>Linux: roothaan_x, benzene, 1 thread: 1.27×</title></circle>
-<path class="o2" d="M280.3 170.6L284.7 175.0L280.3 179.4L275.9 175.0Z"><title>Apple M6: roothaan_x, water, 1 thread: 1.28×</title></path>
-<path class="o2" d="M281.7 170.6L286.1 175.0L281.7 179.4L277.3 175.0Z"><title>Apple M6: roothaan_x, benzene, 1 thread: 1.33×</title></path>
-<circle class="m1" cx="281.0" cy="169.0" r="4.2"><title>Linux: roothaan_x, water, 4 threads: 1.30×</title></circle>
-<circle class="m1" cx="286.8" cy="169.0" r="4.2"><title>Linux: roothaan_x, benzene, 4 threads: 1.54×</title></circle>
-<path class="m2" d="M280.9 169.6L286.3 175.0L280.9 180.4L275.5 175.0Z"><title>Apple M6: roothaan_x, water, 4 threads: 1.30×</title></path>
-<path class="m2" d="M292.6 169.6L298.0 175.0L292.6 180.4L287.2 175.0Z"><title>Apple M6: roothaan_x, benzene, 4 threads: 1.82×</title></path>
+<circle class="o1" cx="221.1" cy="169.0" r="3.3"><title>Linux: roothaan_x, water, 1 thread: 1.41×</title></circle>
+<circle class="o1" cx="214.1" cy="169.0" r="3.3"><title>Linux: roothaan_x, benzene, 1 thread: 1.27×</title></circle>
+<path class="o2" d="M214.3 170.6L218.7 175.0L214.3 179.4L209.9 175.0Z"><title>Apple M6: roothaan_x, water, 1 thread: 1.28×</title></path>
+<path class="o2" d="M217.0 170.6L221.4 175.0L217.0 179.4L212.6 175.0Z"><title>Apple M6: roothaan_x, benzene, 1 thread: 1.33×</title></path>
+<circle class="m1" cx="215.7" cy="169.0" r="4.2"><title>Linux: roothaan_x, water, 4 threads: 1.30×</title></circle>
+<circle class="m1" cx="227.1" cy="169.0" r="4.2"><title>Linux: roothaan_x, benzene, 4 threads: 1.54×</title></circle>
+<path class="m2" d="M215.5 169.6L220.9 175.0L215.5 180.4L210.1 175.0Z"><title>Apple M6: roothaan_x, water, 4 threads: 1.30×</title></path>
+<path class="m2" d="M238.6 169.6L244.0 175.0L238.6 180.4L233.2 175.0Z"><title>Apple M6: roothaan_x, benzene, 4 threads: 1.82×</title></path>
 <line class="g" x1="150" x2="672" y1="189" y2="189"/>
 <text class="k" x="142" y="193" text-anchor="end">roothaan</text>
-<circle class="o1" cx="309.0" cy="186.0" r="3.3"><title>Linux: roothaan, water, 1 thread: 2.91×</title></circle>
-<circle class="o1" cx="306.1" cy="186.0" r="3.3"><title>Linux: roothaan, benzene, 1 thread: 2.68×</title></circle>
-<path class="o2" d="M305.9 187.6L310.3 192.0L305.9 196.4L301.5 192.0Z"><title>Apple M6: roothaan, water, 1 thread: 2.66×</title></path>
-<path class="o2" d="M310.0 187.6L314.4 192.0L310.0 196.4L305.6 192.0Z"><title>Apple M6: roothaan, benzene, 1 thread: 2.99×</title></path>
-<circle class="m1" cx="308.5" cy="186.0" r="4.2"><title>Linux: roothaan, water, 4 threads: 2.87×</title></circle>
-<circle class="m1" cx="312.4" cy="186.0" r="4.2"><title>Linux: roothaan, benzene, 4 threads: 3.21×</title></circle>
-<path class="m2" d="M300.8 186.6L306.2 192.0L300.8 197.4L295.4 192.0Z"><title>Apple M6: roothaan, water, 4 threads: 2.30×</title></path>
-<path class="m2" d="M321.4 186.6L326.8 192.0L321.4 197.4L316.0 192.0Z"><title>Apple M6: roothaan, benzene, 4 threads: 4.16×</title></path>
+<circle class="o1" cx="271.0" cy="186.0" r="3.3"><title>Linux: roothaan, water, 1 thread: 2.91×</title></circle>
+<circle class="o1" cx="265.2" cy="186.0" r="3.3"><title>Linux: roothaan, benzene, 1 thread: 2.68×</title></circle>
+<path class="o2" d="M264.8 187.6L269.2 192.0L264.8 196.4L260.4 192.0Z"><title>Apple M6: roothaan, water, 1 thread: 2.66×</title></path>
+<path class="o2" d="M272.9 187.6L277.3 192.0L272.9 196.4L268.5 192.0Z"><title>Apple M6: roothaan, benzene, 1 thread: 2.99×</title></path>
+<circle class="m1" cx="269.9" cy="186.0" r="4.2"><title>Linux: roothaan, water, 4 threads: 2.87×</title></circle>
+<circle class="m1" cx="277.7" cy="186.0" r="4.2"><title>Linux: roothaan, benzene, 4 threads: 3.21×</title></circle>
+<path class="m2" d="M254.7 186.6L260.1 192.0L254.7 197.4L249.3 192.0Z"><title>Apple M6: roothaan, water, 4 threads: 2.30×</title></path>
+<path class="m2" d="M295.6 186.6L301.0 192.0L295.6 197.4L290.2 192.0Z"><title>Apple M6: roothaan, benzene, 4 threads: 4.16×</title></path>
 <line class="g" x1="150" x2="672" y1="206" y2="206"/>
 <text class="k" x="142" y="210" text-anchor="end">density</text>
-<circle class="o1" cx="289.2" cy="203.0" r="3.3"><title>Linux: density, water, 1 thread: 1.65×</title></circle>
-<circle class="o1" cx="287.5" cy="203.0" r="3.3"><title>Linux: density, benzene, 1 thread: 1.57×</title></circle>
-<path class="o2" d="M295.8 204.6L300.2 209.0L295.8 213.4L291.4 209.0Z"><title>Apple M6: density, water, 1 thread: 1.99×</title></path>
-<path class="o2" d="M299.7 204.6L304.1 209.0L299.7 213.4L295.3 209.0Z"><title>Apple M6: density, benzene, 1 thread: 2.23×</title></path>
-<circle class="m1" cx="294.3" cy="203.0" r="4.2"><title>Linux: density, water, 4 threads: 1.90×</title></circle>
-<circle class="m1" cx="315.8" cy="203.0" r="4.2"><title>Linux: density, benzene, 4 threads: 3.54×</title></circle>
-<path class="m2" d="M295.8 203.6L301.2 209.0L295.8 214.4L290.4 209.0Z"><title>Apple M6: density, water, 4 threads: 1.99×</title></path>
-<path class="m2" d="M301.9 203.6L307.3 209.0L301.9 214.4L296.5 209.0Z"><title>Apple M6: density, benzene, 4 threads: 2.37×</title></path>
+<circle class="o1" cx="231.9" cy="203.0" r="3.3"><title>Linux: density, water, 1 thread: 1.65×</title></circle>
+<circle class="o1" cx="228.5" cy="203.0" r="3.3"><title>Linux: density, benzene, 1 thread: 1.57×</title></circle>
+<path class="o2" d="M244.8 204.6L249.2 209.0L244.8 213.4L240.4 209.0Z"><title>Apple M6: density, water, 1 thread: 1.99×</title></path>
+<path class="o2" d="M252.5 204.6L256.9 209.0L252.5 213.4L248.1 209.0Z"><title>Apple M6: density, benzene, 1 thread: 2.23×</title></path>
+<circle class="m1" cx="241.8" cy="203.0" r="4.2"><title>Linux: density, water, 4 threads: 1.90×</title></circle>
+<circle class="m1" cx="284.5" cy="203.0" r="4.2"><title>Linux: density, benzene, 4 threads: 3.54×</title></circle>
+<path class="m2" d="M244.8 203.6L250.2 209.0L244.8 214.4L239.4 209.0Z"><title>Apple M6: density, water, 4 threads: 1.99×</title></path>
+<path class="m2" d="M257.0 203.6L262.4 209.0L257.0 214.4L251.6 209.0Z"><title>Apple M6: density, benzene, 4 threads: 2.37×</title></path>
 <line class="g" x1="150" x2="672" y1="223" y2="223"/>
 <text class="k" x="142" y="227" text-anchor="end">diis</text>
-<circle class="o1" cx="354.8" cy="220.0" r="3.3"><title>Linux: diis, water, 1 thread: 10.9×</title></circle>
-<circle class="o1" cx="386.8" cy="220.0" r="3.3"><title>Linux: diis, benzene, 1 thread: 27.3×</title></circle>
-<path class="o2" d="M355.6 221.6L360.0 226.0L355.6 230.4L351.2 226.0Z"><title>Apple M6: diis, water, 1 thread: 11.1×</title></path>
-<path class="o2" d="M370.3 221.6L374.7 226.0L370.3 230.4L365.9 226.0Z"><title>Apple M6: diis, benzene, 1 thread: 17.0×</title></path>
-<circle class="m1" cx="354.9" cy="220.0" r="4.2"><title>Linux: diis, water, 4 threads: 10.9×</title></circle>
-<circle class="m1" cx="387.3" cy="220.0" r="4.2"><title>Linux: diis, benzene, 4 threads: 27.7×</title></circle>
-<path class="m2" d="M355.8 220.6L361.2 226.0L355.8 231.4L350.4 226.0Z"><title>Apple M6: diis, water, 4 threads: 11.2×</title></path>
-<path class="m2" d="M372.1 220.6L377.5 226.0L372.1 231.4L366.7 226.0Z"><title>Apple M6: diis, benzene, 4 threads: 17.9×</title></path>
+<circle class="o1" cx="361.5" cy="220.0" r="3.3"><title>Linux: diis, water, 1 thread: 10.9×</title></circle>
+<circle class="o1" cx="424.7" cy="220.0" r="3.3"><title>Linux: diis, benzene, 1 thread: 27.3×</title></circle>
+<path class="o2" d="M363.1 221.6L367.5 226.0L363.1 230.4L358.7 226.0Z"><title>Apple M6: diis, water, 1 thread: 11.1×</title></path>
+<path class="o2" d="M392.0 221.6L396.4 226.0L392.0 230.4L387.6 226.0Z"><title>Apple M6: diis, benzene, 1 thread: 17.0×</title></path>
+<circle class="m1" cx="361.7" cy="220.0" r="4.2"><title>Linux: diis, water, 4 threads: 10.9×</title></circle>
+<circle class="m1" cx="425.7" cy="220.0" r="4.2"><title>Linux: diis, benzene, 4 threads: 27.7×</title></circle>
+<path class="m2" d="M363.4 220.6L368.8 226.0L363.4 231.4L358.0 226.0Z"><title>Apple M6: diis, water, 4 threads: 11.2×</title></path>
+<path class="m2" d="M395.6 220.6L401.0 226.0L395.6 231.4L390.2 226.0Z"><title>Apple M6: diis, benzene, 4 threads: 17.9×</title></path>
 <line class="g" x1="150" x2="672" y1="240" y2="240"/>
 <text class="k" x="142" y="244" text-anchor="end">level_shift</text>
-<circle class="o1" cx="280.4" cy="237.0" r="3.3"><title>Linux: level_shift, water, 1 thread: 1.28×</title></circle>
-<circle class="o1" cx="278.1" cy="237.0" r="3.3"><title>Linux: level_shift, benzene, 1 thread: 1.20×</title></circle>
-<path class="o2" d="M276.9 238.6L281.3 243.0L276.9 247.4L272.5 243.0Z"><title>Apple M6: level_shift, water, 1 thread: 1.16×</title></path>
-<path class="o2" d="M278.1 238.6L282.5 243.0L278.1 247.4L273.7 243.0Z"><title>Apple M6: level_shift, benzene, 1 thread: 1.20×</title></path>
-<circle class="m1" cx="279.8" cy="237.0" r="4.2"><title>Linux: level_shift, water, 4 threads: 1.26×</title></circle>
-<circle class="m1" cx="287.3" cy="237.0" r="4.2"><title>Linux: level_shift, benzene, 4 threads: 1.56×</title></circle>
-<path class="m2" d="M276.1 237.6L281.5 243.0L276.1 248.4L270.7 243.0Z"><title>Apple M6: level_shift, water, 4 threads: 1.13×</title></path>
-<path class="m2" d="M289.7 237.6L295.1 243.0L289.7 248.4L284.3 243.0Z"><title>Apple M6: level_shift, benzene, 4 threads: 1.67×</title></path>
+<circle class="o1" cx="214.5" cy="237.0" r="3.3"><title>Linux: level_shift, water, 1 thread: 1.28×</title></circle>
+<circle class="o1" cx="210.0" cy="237.0" r="3.3"><title>Linux: level_shift, benzene, 1 thread: 1.20×</title></circle>
+<path class="o2" d="M207.6 238.6L212.0 243.0L207.6 247.4L203.2 243.0Z"><title>Apple M6: level_shift, water, 1 thread: 1.16×</title></path>
+<path class="o2" d="M209.9 238.6L214.3 243.0L209.9 247.4L205.5 243.0Z"><title>Apple M6: level_shift, benzene, 1 thread: 1.20×</title></path>
+<circle class="m1" cx="213.2" cy="237.0" r="4.2"><title>Linux: level_shift, water, 4 threads: 1.26×</title></circle>
+<circle class="m1" cx="228.1" cy="237.0" r="4.2"><title>Linux: level_shift, benzene, 4 threads: 1.56×</title></circle>
+<path class="m2" d="M205.9 237.6L211.3 243.0L205.9 248.4L200.5 243.0Z"><title>Apple M6: level_shift, water, 4 threads: 1.13×</title></path>
+<path class="m2" d="M232.8 237.6L238.2 243.0L232.8 248.4L227.4 243.0Z"><title>Apple M6: level_shift, benzene, 4 threads: 1.67×</title></path>
 <line class="g" x1="150" x2="672" y1="257" y2="257"/>
 <text class="k" x="142" y="261" text-anchor="end">gwh</text>
-<circle class="o1" cx="309.3" cy="254.0" r="3.3"><title>Linux: gwh, water, 1 thread: 2.93×</title></circle>
-<circle class="o1" cx="306.0" cy="254.0" r="3.3"><title>Linux: gwh, benzene, 1 thread: 2.67×</title></circle>
-<path class="o2" d="M302.4 255.6L306.8 260.0L302.4 264.4L298.0 260.0Z"><title>Apple M6: gwh, water, 1 thread: 2.40×</title></path>
-<path class="o2" d="M308.2 255.6L312.6 260.0L308.2 264.4L303.8 260.0Z"><title>Apple M6: gwh, benzene, 1 thread: 2.84×</title></path>
-<circle class="m1" cx="309.6" cy="254.0" r="4.2"><title>Linux: gwh, water, 4 threads: 2.96×</title></circle>
-<circle class="m1" cx="312.0" cy="254.0" r="4.2"><title>Linux: gwh, benzene, 4 threads: 3.18×</title></circle>
-<path class="m2" d="M301.9 254.6L307.3 260.0L301.9 265.4L296.5 260.0Z"><title>Apple M6: gwh, water, 4 threads: 2.37×</title></path>
-<path class="m2" d="M322.0 254.6L327.4 260.0L322.0 265.4L316.6 260.0Z"><title>Apple M6: gwh, benzene, 4 threads: 4.23×</title></path>
+<circle class="o1" cx="271.5" cy="254.0" r="3.3"><title>Linux: gwh, water, 1 thread: 2.93×</title></circle>
+<circle class="o1" cx="265.0" cy="254.0" r="3.3"><title>Linux: gwh, benzene, 1 thread: 2.67×</title></circle>
+<path class="o2" d="M257.8 255.6L262.2 260.0L257.8 264.4L253.4 260.0Z"><title>Apple M6: gwh, water, 1 thread: 2.40×</title></path>
+<path class="o2" d="M269.3 255.6L273.7 260.0L269.3 264.4L264.9 260.0Z"><title>Apple M6: gwh, benzene, 1 thread: 2.84×</title></path>
+<circle class="m1" cx="272.1" cy="254.0" r="4.2"><title>Linux: gwh, water, 4 threads: 2.96×</title></circle>
+<circle class="m1" cx="277.0" cy="254.0" r="4.2"><title>Linux: gwh, benzene, 4 threads: 3.18×</title></circle>
+<path class="m2" d="M257.0 254.6L262.4 260.0L257.0 265.4L251.6 260.0Z"><title>Apple M6: gwh, water, 4 threads: 2.37×</title></path>
+<path class="m2" d="M296.6 254.6L302.0 260.0L296.6 265.4L291.2 260.0Z"><title>Apple M6: gwh, benzene, 4 threads: 4.23×</title></path>
 <line class="g" x1="150" x2="672" y1="274" y2="274"/>
 <text class="k" x="142" y="278" text-anchor="end">populations</text>
-<circle class="o1" cx="375.4" cy="271.0" r="3.3"><title>Linux: populations, water, 1 thread: 19.7×</title></circle>
-<circle class="o1" cx="381.0" cy="271.0" r="3.3"><title>Linux: populations, benzene, 1 thread: 23.1×</title></circle>
-<path class="o2" d="M381.3 272.6L385.7 277.0L381.3 281.4L376.9 277.0Z"><title>Apple M6: populations, water, 1 thread: 23.3×</title></path>
-<path class="o2" d="M386.3 272.6L390.7 277.0L386.3 281.4L381.9 277.0Z"><title>Apple M6: populations, benzene, 1 thread: 26.9×</title></path>
-<circle class="m1" cx="375.7" cy="271.0" r="4.2"><title>Linux: populations, water, 4 threads: 19.8×</title></circle>
-<circle class="m1" cx="382.0" cy="271.0" r="4.2"><title>Linux: populations, benzene, 4 threads: 23.8×</title></circle>
-<path class="m2" d="M383.1 271.6L388.5 277.0L383.1 282.4L377.7 277.0Z"><title>Apple M6: populations, water, 4 threads: 24.5×</title></path>
-<path class="m2" d="M382.3 271.6L387.7 277.0L382.3 282.4L376.9 277.0Z"><title>Apple M6: populations, benzene, 4 threads: 24.0×</title></path>
+<circle class="o1" cx="402.2" cy="271.0" r="3.3"><title>Linux: populations, water, 1 thread: 19.7×</title></circle>
+<circle class="o1" cx="413.2" cy="271.0" r="3.3"><title>Linux: populations, benzene, 1 thread: 23.1×</title></circle>
+<path class="o2" d="M413.7 272.6L418.1 277.0L413.7 281.4L409.3 277.0Z"><title>Apple M6: populations, water, 1 thread: 23.3×</title></path>
+<path class="o2" d="M423.7 272.6L428.1 277.0L423.7 281.4L419.3 277.0Z"><title>Apple M6: populations, benzene, 1 thread: 26.9×</title></path>
+<circle class="m1" cx="402.7" cy="271.0" r="4.2"><title>Linux: populations, water, 4 threads: 19.8×</title></circle>
+<circle class="m1" cx="415.1" cy="271.0" r="4.2"><title>Linux: populations, benzene, 4 threads: 23.8×</title></circle>
+<path class="m2" d="M417.3 271.6L422.7 277.0L417.3 282.4L411.9 277.0Z"><title>Apple M6: populations, water, 4 threads: 24.5×</title></path>
+<path class="m2" d="M415.8 271.6L421.2 277.0L415.8 282.4L410.4 277.0Z"><title>Apple M6: populations, benzene, 4 threads: 24.0×</title></path>
 <text class="h" x="12" y="300">Integrals</text>
 <line class="g" x1="150" x2="672" y1="317" y2="317"/>
 <text class="k" x="142" y="321" text-anchor="end">overlap</text>
-<circle class="o1" cx="310.4" cy="314.0" r="3.3"><title>Linux: overlap, water, 1 thread: 3.03×</title></circle>
-<circle class="o1" cx="311.8" cy="314.0" r="3.3"><title>Linux: overlap, benzene, 1 thread: 3.15×</title></circle>
-<path class="o2" d="M333.8 315.6L338.2 320.0L333.8 324.4L329.4 320.0Z"><title>Apple M6: overlap, water, 1 thread: 5.94×</title></path>
-<path class="o2" d="M321.4 315.6L325.8 320.0L321.4 324.4L317.0 320.0Z"><title>Apple M6: overlap, benzene, 1 thread: 4.15×</title></path>
-<circle class="m1" cx="304.2" cy="314.0" r="4.2"><title>Linux: overlap, water, 4 threads: 2.54×</title></circle>
-<circle class="m1" cx="318.1" cy="314.0" r="4.2"><title>Linux: overlap, benzene, 4 threads: 3.78×</title></circle>
-<path class="m2" d="M293.5 314.6L298.9 320.0L293.5 325.4L288.1 320.0Z"><title>Apple M6: overlap, water, 4 threads: 1.87×</title></path>
-<path class="m2" d="M306.5 314.6L311.9 320.0L306.5 325.4L301.1 320.0Z"><title>Apple M6: overlap, benzene, 4 threads: 2.71×</title></path>
+<circle class="o1" cx="273.7" cy="314.0" r="3.3"><title>Linux: overlap, water, 1 thread: 3.03×</title></circle>
+<circle class="o1" cx="276.4" cy="314.0" r="3.3"><title>Linux: overlap, benzene, 1 thread: 3.15×</title></circle>
+<path class="o2" d="M320.0 315.6L324.4 320.0L320.0 324.4L315.6 320.0Z"><title>Apple M6: overlap, water, 1 thread: 5.94×</title></path>
+<path class="o2" d="M295.4 315.6L299.8 320.0L295.4 324.4L291.0 320.0Z"><title>Apple M6: overlap, benzene, 1 thread: 4.15×</title></path>
+<circle class="m1" cx="261.5" cy="314.0" r="4.2"><title>Linux: overlap, water, 4 threads: 2.54×</title></circle>
+<circle class="m1" cx="288.9" cy="314.0" r="4.2"><title>Linux: overlap, benzene, 4 threads: 3.78×</title></circle>
+<path class="m2" d="M240.4 314.6L245.8 320.0L240.4 325.4L235.0 320.0Z"><title>Apple M6: overlap, water, 4 threads: 1.87×</title></path>
+<path class="m2" d="M266.0 314.6L271.4 320.0L266.0 325.4L260.6 320.0Z"><title>Apple M6: overlap, benzene, 4 threads: 2.71×</title></path>
 <line class="g" x1="150" x2="672" y1="334" y2="334"/>
 <text class="k" x="142" y="338" text-anchor="end">kinetic</text>
-<circle class="o1" cx="342.9" cy="331.0" r="3.3"><title>Linux: kinetic, water, 1 thread: 7.73×</title></circle>
-<circle class="o1" cx="344.0" cy="331.0" r="3.3"><title>Linux: kinetic, benzene, 1 thread: 7.98×</title></circle>
-<path class="o2" d="M367.7 332.6L372.1 337.0L367.7 341.4L363.3 337.0Z"><title>Apple M6: kinetic, water, 1 thread: 15.8×</title></path>
-<path class="o2" d="M364.3 332.6L368.7 337.0L364.3 341.4L359.9 337.0Z"><title>Apple M6: kinetic, benzene, 1 thread: 14.3×</title></path>
-<circle class="m1" cx="342.1" cy="331.0" r="4.2"><title>Linux: kinetic, water, 4 threads: 7.55×</title></circle>
-<circle class="m1" cx="353.3" cy="331.0" r="4.2"><title>Linux: kinetic, benzene, 4 threads: 10.4×</title></circle>
-<path class="m2" d="M347.0 331.6L352.4 337.0L347.0 342.4L341.6 337.0Z"><title>Apple M6: kinetic, water, 4 threads: 8.69×</title></path>
-<path class="m2" d="M353.6 331.6L359.0 337.0L353.6 342.4L348.2 337.0Z"><title>Apple M6: kinetic, benzene, 4 threads: 10.5×</title></path>
+<circle class="o1" cx="338.0" cy="331.0" r="3.3"><title>Linux: kinetic, water, 1 thread: 7.73×</title></circle>
+<circle class="o1" cx="340.2" cy="331.0" r="3.3"><title>Linux: kinetic, benzene, 1 thread: 7.98×</title></circle>
+<path class="o2" d="M387.0 332.6L391.4 337.0L387.0 341.4L382.6 337.0Z"><title>Apple M6: kinetic, water, 1 thread: 15.8×</title></path>
+<path class="o2" d="M380.3 332.6L384.7 337.0L380.3 341.4L375.9 337.0Z"><title>Apple M6: kinetic, benzene, 1 thread: 14.3×</title></path>
+<circle class="m1" cx="336.4" cy="331.0" r="4.2"><title>Linux: kinetic, water, 4 threads: 7.55×</title></circle>
+<circle class="m1" cx="358.5" cy="331.0" r="4.2"><title>Linux: kinetic, benzene, 4 threads: 10.4×</title></circle>
+<path class="m2" d="M346.1 331.6L351.5 337.0L346.1 342.4L340.7 337.0Z"><title>Apple M6: kinetic, water, 4 threads: 8.69×</title></path>
+<path class="m2" d="M359.0 331.6L364.4 337.0L359.0 342.4L353.6 337.0Z"><title>Apple M6: kinetic, benzene, 4 threads: 10.5×</title></path>
 <line class="g" x1="150" x2="672" y1="351" y2="351"/>
 <text class="k" x="142" y="355" text-anchor="end">nuclear_sweep</text>
-<circle class="o1" cx="378.4" cy="348.0" r="3.3"><title>Linux: nuclear_sweep, water, 1 thread: 21.5×</title></circle>
-<circle class="o1" cx="401.7" cy="348.0" r="3.3"><title>Linux: nuclear_sweep, benzene, 1 thread: 41.9×</title></circle>
-<path class="o2" d="M384.8 349.6L389.2 354.0L384.8 358.4L380.4 354.0Z"><title>Apple M6: nuclear_sweep, water, 1 thread: 25.8×</title></path>
-<path class="o2" d="M415.0 349.6L419.4 354.0L415.0 358.4L410.6 354.0Z"><title>Apple M6: nuclear_sweep, benzene, 1 thread: 61.5×</title></path>
+<circle class="o1" cx="408.2" cy="348.0" r="3.3"><title>Linux: nuclear_sweep, water, 1 thread: 21.5×</title></circle>
+<circle class="o1" cx="454.2" cy="348.0" r="3.3"><title>Linux: nuclear_sweep, benzene, 1 thread: 41.9×</title></circle>
+<path class="o2" d="M420.7 349.6L425.1 354.0L420.7 358.4L416.3 354.0Z"><title>Apple M6: nuclear_sweep, water, 1 thread: 25.8×</title></path>
+<path class="o2" d="M480.5 349.6L484.9 354.0L480.5 358.4L476.1 354.0Z"><title>Apple M6: nuclear_sweep, benzene, 1 thread: 61.5×</title></path>
 <line class="g" x1="150" x2="672" y1="368" y2="368"/>
 <text class="k" x="142" y="372" text-anchor="end">core_hamiltonian</text>
-<circle class="o1" cx="364.4" cy="365.0" r="3.3"><title>Linux: core_hamiltonian, water, 1 thread: 14.3×</title></circle>
-<circle class="o1" cx="390.8" cy="365.0" r="3.3"><title>Linux: core_hamiltonian, benzene, 1 thread: 30.6×</title></circle>
-<path class="o2" d="M375.9 366.6L380.3 371.0L375.9 375.4L371.5 371.0Z"><title>Apple M6: core_hamiltonian, water, 1 thread: 20.0×</title></path>
-<path class="o2" d="M403.8 366.6L408.2 371.0L403.8 375.4L399.4 371.0Z"><title>Apple M6: core_hamiltonian, benzene, 1 thread: 44.5×</title></path>
-<circle class="m1" cx="359.9" cy="365.0" r="4.2"><title>Linux: core_hamiltonian, water, 4 threads: 12.6×</title></circle>
-<circle class="m1" cx="391.9" cy="365.0" r="4.2"><title>Linux: core_hamiltonian, benzene, 4 threads: 31.6×</title></circle>
-<path class="m2" d="M348.1 365.6L353.5 371.0L348.1 376.4L342.7 371.0Z"><title>Apple M6: core_hamiltonian, water, 4 threads: 8.97×</title></path>
-<path class="m2" d="M384.9 365.6L390.3 371.0L384.9 376.4L379.5 371.0Z"><title>Apple M6: core_hamiltonian, benzene, 4 threads: 25.9×</title></path>
+<circle class="o1" cx="380.5" cy="365.0" r="3.3"><title>Linux: core_hamiltonian, water, 1 thread: 14.3×</title></circle>
+<circle class="o1" cx="432.6" cy="365.0" r="3.3"><title>Linux: core_hamiltonian, benzene, 1 thread: 30.6×</title></circle>
+<path class="o2" d="M403.2 366.6L407.6 371.0L403.2 375.4L398.8 371.0Z"><title>Apple M6: core_hamiltonian, water, 1 thread: 20.0×</title></path>
+<path class="o2" d="M458.3 366.6L462.7 371.0L458.3 375.4L453.9 371.0Z"><title>Apple M6: core_hamiltonian, benzene, 1 thread: 44.5×</title></path>
+<circle class="m1" cx="371.6" cy="365.0" r="4.2"><title>Linux: core_hamiltonian, water, 4 threads: 12.6×</title></circle>
+<circle class="m1" cx="434.7" cy="365.0" r="4.2"><title>Linux: core_hamiltonian, benzene, 4 threads: 31.6×</title></circle>
+<path class="m2" d="M348.3 365.6L353.7 371.0L348.3 376.4L342.9 371.0Z"><title>Apple M6: core_hamiltonian, water, 4 threads: 8.97×</title></path>
+<path class="m2" d="M421.0 365.6L426.4 371.0L421.0 376.4L415.6 371.0Z"><title>Apple M6: core_hamiltonian, benzene, 4 threads: 25.9×</title></path>
 <line class="g" x1="150" x2="672" y1="385" y2="385"/>
 <text class="k" x="142" y="389" text-anchor="end">eri_sweep</text>
-<circle class="o1" cx="401.9" cy="382.0" r="3.3"><title>Linux: eri_sweep, water, 1 thread: 42.2×</title></circle>
-<circle class="o1" cx="420.4" cy="382.0" r="3.3"><title>Linux: eri_sweep, benzene, 1 thread: 71.8×</title></circle>
-<path class="o2" d="M410.9 383.6L415.3 388.0L410.9 392.4L406.5 388.0Z"><title>Apple M6: eri_sweep, water, 1 thread: 54.6×</title></path>
-<path class="o2" d="M432.0 383.6L436.4 388.0L432.0 392.4L427.6 388.0Z"><title>Apple M6: eri_sweep, benzene, 1 thread: 100×</title></path>
+<circle class="o1" cx="454.6" cy="382.0" r="3.3"><title>Linux: eri_sweep, water, 1 thread: 42.2×</title></circle>
+<circle class="o1" cx="491.1" cy="382.0" r="3.3"><title>Linux: eri_sweep, benzene, 1 thread: 71.8×</title></circle>
+<path class="o2" d="M472.3 383.6L476.7 388.0L472.3 392.4L467.9 388.0Z"><title>Apple M6: eri_sweep, water, 1 thread: 54.6×</title></path>
+<path class="o2" d="M514.0 383.6L518.4 388.0L514.0 392.4L509.6 388.0Z"><title>Apple M6: eri_sweep, benzene, 1 thread: 100×</title></path>
 <line class="g" x1="150" x2="672" y1="402" y2="402"/>
 <text class="k" x="142" y="406" text-anchor="end">j</text>
-<circle class="o1" cx="400.1" cy="399.0" r="3.3"><title>Linux: j, water, 1 thread: 40.1×</title></circle>
-<circle class="o1" cx="419.1" cy="399.0" r="3.3"><title>Linux: j, benzene, 1 thread: 69.2×</title></circle>
-<path class="o2" d="M410.4 400.6L414.8 405.0L410.4 409.4L406.0 405.0Z"><title>Apple M6: j, water, 1 thread: 53.8×</title></path>
-<path class="o2" d="M431.4 400.6L435.8 405.0L431.4 409.4L427.0 405.0Z"><title>Apple M6: j, benzene, 1 thread: 98.4×</title></path>
-<circle class="m1" cx="396.9" cy="399.0" r="4.2"><title>Linux: j, water, 4 threads: 36.5×</title></circle>
-<circle class="m1" cx="417.1" cy="399.0" r="4.2"><title>Linux: j, benzene, 4 threads: 65.3×</title></circle>
-<path class="m2" d="M405.3 399.6L410.7 405.0L405.3 410.4L399.9 405.0Z"><title>Apple M6: j, water, 4 threads: 46.5×</title></path>
-<path class="m2" d="M427.0 399.6L432.4 405.0L427.0 410.4L421.6 405.0Z"><title>Apple M6: j, benzene, 4 threads: 86.7×</title></path>
+<circle class="o1" cx="451.1" cy="399.0" r="3.3"><title>Linux: j, water, 1 thread: 40.1×</title></circle>
+<circle class="o1" cx="488.6" cy="399.0" r="3.3"><title>Linux: j, benzene, 1 thread: 69.2×</title></circle>
+<path class="o2" d="M471.3 400.6L475.7 405.0L471.3 409.4L466.9 405.0Z"><title>Apple M6: j, water, 1 thread: 53.8×</title></path>
+<path class="o2" d="M512.8 400.6L517.2 405.0L512.8 409.4L508.4 405.0Z"><title>Apple M6: j, benzene, 1 thread: 98.4×</title></path>
+<circle class="m1" cx="444.6" cy="399.0" r="4.2"><title>Linux: j, water, 4 threads: 36.5×</title></circle>
+<circle class="m1" cx="484.5" cy="399.0" r="4.2"><title>Linux: j, benzene, 4 threads: 65.3×</title></circle>
+<path class="m2" d="M461.2 399.6L466.6 405.0L461.2 410.4L455.8 405.0Z"><title>Apple M6: j, water, 4 threads: 46.5×</title></path>
+<path class="m2" d="M504.1 399.6L509.5 405.0L504.1 410.4L498.7 405.0Z"><title>Apple M6: j, benzene, 4 threads: 86.7×</title></path>
 <line class="g" x1="150" x2="672" y1="419" y2="419"/>
 <text class="k" x="142" y="423" text-anchor="end">k</text>
-<circle class="o1" cx="399.4" cy="416.0" r="3.3"><title>Linux: k, water, 1 thread: 39.2×</title></circle>
-<circle class="o1" cx="416.0" cy="416.0" r="3.3"><title>Linux: k, benzene, 1 thread: 63.2×</title></circle>
-<path class="o2" d="M408.3 417.6L412.7 422.0L408.3 426.4L403.9 422.0Z"><title>Apple M6: k, water, 1 thread: 50.7×</title></path>
-<path class="o2" d="M429.4 417.6L433.8 422.0L429.4 426.4L425.0 422.0Z"><title>Apple M6: k, benzene, 1 thread: 92.9×</title></path>
-<circle class="m1" cx="387.1" cy="416.0" r="4.2"><title>Linux: k, water, 4 threads: 27.6×</title></circle>
-<circle class="m1" cx="415.4" cy="416.0" r="4.2"><title>Linux: k, benzene, 4 threads: 62.1×</title></circle>
-<path class="m2" d="M403.8 416.6L409.2 422.0L403.8 427.4L398.4 422.0Z"><title>Apple M6: k, water, 4 threads: 44.6×</title></path>
-<path class="m2" d="M425.6 416.6L431.0 422.0L425.6 427.4L420.2 422.0Z"><title>Apple M6: k, benzene, 4 threads: 83.5×</title></path>
+<circle class="o1" cx="449.5" cy="416.0" r="3.3"><title>Linux: k, water, 1 thread: 39.2×</title></circle>
+<circle class="o1" cx="482.4" cy="416.0" r="3.3"><title>Linux: k, benzene, 1 thread: 63.2×</title></circle>
+<path class="o2" d="M467.2 417.6L471.6 422.0L467.2 426.4L462.8 422.0Z"><title>Apple M6: k, water, 1 thread: 50.7×</title></path>
+<path class="o2" d="M508.8 417.6L513.2 422.0L508.8 426.4L504.4 422.0Z"><title>Apple M6: k, benzene, 1 thread: 92.9×</title></path>
+<circle class="m1" cx="425.4" cy="416.0" r="4.2"><title>Linux: k, water, 4 threads: 27.6×</title></circle>
+<circle class="m1" cx="481.1" cy="416.0" r="4.2"><title>Linux: k, benzene, 4 threads: 62.1×</title></circle>
+<path class="m2" d="M458.4 416.6L463.8 422.0L458.4 427.4L453.0 422.0Z"><title>Apple M6: k, water, 4 threads: 44.6×</title></path>
+<path class="m2" d="M501.5 416.6L506.9 422.0L501.5 427.4L496.1 422.0Z"><title>Apple M6: k, benzene, 4 threads: 83.5×</title></path>
 <line class="g" x1="150" x2="672" y1="436" y2="436"/>
 <text class="k" x="142" y="440" text-anchor="end">jk</text>
-<circle class="o1" cx="399.0" cy="433.0" r="3.3"><title>Linux: jk, water, 1 thread: 38.8×</title></circle>
-<circle class="o1" cx="415.0" cy="433.0" r="3.3"><title>Linux: jk, benzene, 1 thread: 61.5×</title></circle>
-<path class="o2" d="M407.0 434.6L411.4 439.0L407.0 443.4L402.6 439.0Z"><title>Apple M6: jk, water, 1 thread: 48.8×</title></path>
-<path class="o2" d="M428.6 434.6L433.0 439.0L428.6 443.4L424.2 439.0Z"><title>Apple M6: jk, benzene, 1 thread: 90.8×</title></path>
-<circle class="m1" cx="395.2" cy="433.0" r="4.2"><title>Linux: jk, water, 4 threads: 34.7×</title></circle>
-<circle class="m1" cx="415.2" cy="433.0" r="4.2"><title>Linux: jk, benzene, 4 threads: 61.7×</title></circle>
-<path class="m2" d="M402.7 433.6L408.1 439.0L402.7 444.4L397.3 439.0Z"><title>Apple M6: jk, water, 4 threads: 43.2×</title></path>
-<path class="m2" d="M425.5 433.6L430.9 439.0L425.5 444.4L420.1 439.0Z"><title>Apple M6: jk, benzene, 4 threads: 83.2×</title></path>
+<circle class="o1" cx="448.8" cy="433.0" r="3.3"><title>Linux: jk, water, 1 thread: 38.8×</title></circle>
+<circle class="o1" cx="480.5" cy="433.0" r="3.3"><title>Linux: jk, benzene, 1 thread: 61.5×</title></circle>
+<path class="o2" d="M464.6 434.6L469.0 439.0L464.6 443.4L460.2 439.0Z"><title>Apple M6: jk, water, 1 thread: 48.8×</title></path>
+<path class="o2" d="M507.3 434.6L511.7 439.0L507.3 443.4L502.9 439.0Z"><title>Apple M6: jk, benzene, 1 thread: 90.8×</title></path>
+<circle class="m1" cx="441.3" cy="433.0" r="4.2"><title>Linux: jk, water, 4 threads: 34.7×</title></circle>
+<circle class="m1" cx="480.7" cy="433.0" r="4.2"><title>Linux: jk, benzene, 4 threads: 61.7×</title></circle>
+<path class="m2" d="M456.2 433.6L461.6 439.0L456.2 444.4L450.8 439.0Z"><title>Apple M6: jk, water, 4 threads: 43.2×</title></path>
+<path class="m2" d="M501.2 433.6L506.6 439.0L501.2 444.4L495.8 439.0Z"><title>Apple M6: jk, benzene, 4 threads: 83.2×</title></path>
 <line class="g" x1="150" x2="672" y1="453" y2="453"/>
 <text class="k" x="142" y="457" text-anchor="end">ri_2c</text>
-<circle class="o1" cx="368.3" cy="450.0" r="3.3"><title>Linux: ri_2c, water, 1 thread: 16.0×</title></circle>
-<circle class="o1" cx="343.2" cy="450.0" r="3.3"><title>Linux: ri_2c, water, 1 thread: 7.79×</title></circle>
-<circle class="o1" cx="388.4" cy="450.0" r="3.3"><title>Linux: ri_2c, benzene, 1 thread: 28.6×</title></circle>
-<circle class="o1" cx="362.8" cy="450.0" r="3.3"><title>Linux: ri_2c, benzene, 1 thread: 13.7×</title></circle>
-<path class="o2" d="M367.7 451.6L372.1 456.0L367.7 460.4L363.3 456.0Z"><title>Apple M6: ri_2c, water, 1 thread: 15.7×</title></path>
-<path class="o2" d="M349.0 451.6L353.4 456.0L349.0 460.4L344.6 456.0Z"><title>Apple M6: ri_2c, water, 1 thread: 9.19×</title></path>
-<path class="o2" d="M382.6 451.6L387.0 456.0L382.6 460.4L378.2 456.0Z"><title>Apple M6: ri_2c, benzene, 1 thread: 24.2×</title></path>
-<path class="o2" d="M364.6 451.6L369.0 456.0L364.6 460.4L360.2 456.0Z"><title>Apple M6: ri_2c, benzene, 1 thread: 14.4×</title></path>
+<circle class="o1" cx="388.2" cy="450.0" r="3.3"><title>Linux: ri_2c, water, 1 thread: 16.0×</title></circle>
+<circle class="o1" cx="338.6" cy="450.0" r="3.3"><title>Linux: ri_2c, water, 1 thread: 7.79×</title></circle>
+<circle class="o1" cx="427.9" cy="450.0" r="3.3"><title>Linux: ri_2c, benzene, 1 thread: 28.6×</title></circle>
+<circle class="o1" cx="377.3" cy="450.0" r="3.3"><title>Linux: ri_2c, benzene, 1 thread: 13.7×</title></circle>
+<path class="o2" d="M386.9 451.6L391.3 456.0L386.9 460.4L382.5 456.0Z"><title>Apple M6: ri_2c, water, 1 thread: 15.7×</title></path>
+<path class="o2" d="M350.0 451.6L354.4 456.0L350.0 460.4L345.6 456.0Z"><title>Apple M6: ri_2c, water, 1 thread: 9.19×</title></path>
+<path class="o2" d="M416.3 451.6L420.7 456.0L416.3 460.4L411.9 456.0Z"><title>Apple M6: ri_2c, benzene, 1 thread: 24.2×</title></path>
+<path class="o2" d="M380.8 451.6L385.2 456.0L380.8 460.4L376.4 456.0Z"><title>Apple M6: ri_2c, benzene, 1 thread: 14.4×</title></path>
 <line class="g" x1="150" x2="672" y1="470" y2="470"/>
 <text class="k" x="142" y="474" text-anchor="end">ri_3c_sweep</text>
-<circle class="o1" cx="369.1" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, water, 1 thread: 16.4×</title></circle>
-<circle class="o1" cx="359.6" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, water, 1 thread: 12.5×</title></circle>
-<circle class="o1" cx="392.6" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, benzene, 1 thread: 32.3×</title></circle>
-<circle class="o1" cx="380.8" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, benzene, 1 thread: 23.0×</title></circle>
-<path class="o2" d="M366.1 468.6L370.5 473.0L366.1 477.4L361.7 473.0Z"><title>Apple M6: ri_3c_sweep, water, 1 thread: 15.0×</title></path>
-<path class="o2" d="M357.4 468.6L361.8 473.0L357.4 477.4L353.0 473.0Z"><title>Apple M6: ri_3c_sweep, water, 1 thread: 11.7×</title></path>
-<path class="o2" d="M391.8 468.6L396.2 473.0L391.8 477.4L387.4 473.0Z"><title>Apple M6: ri_3c_sweep, benzene, 1 thread: 31.5×</title></path>
-<path class="o2" d="M382.7 468.6L387.1 473.0L382.7 477.4L378.3 473.0Z"><title>Apple M6: ri_3c_sweep, benzene, 1 thread: 24.3×</title></path>
+<circle class="o1" cx="389.7" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, water, 1 thread: 16.4×</title></circle>
+<circle class="o1" cx="371.1" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, water, 1 thread: 12.5×</title></circle>
+<circle class="o1" cx="436.2" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, benzene, 1 thread: 32.3×</title></circle>
+<circle class="o1" cx="412.8" cy="467.0" r="3.3"><title>Linux: ri_3c_sweep, benzene, 1 thread: 23.0×</title></circle>
+<path class="o2" d="M383.7 468.6L388.1 473.0L383.7 477.4L379.3 473.0Z"><title>Apple M6: ri_3c_sweep, water, 1 thread: 15.0×</title></path>
+<path class="o2" d="M366.7 468.6L371.1 473.0L366.7 477.4L362.3 473.0Z"><title>Apple M6: ri_3c_sweep, water, 1 thread: 11.7×</title></path>
+<path class="o2" d="M434.5 468.6L438.9 473.0L434.5 477.4L430.1 473.0Z"><title>Apple M6: ri_3c_sweep, benzene, 1 thread: 31.5×</title></path>
+<path class="o2" d="M416.6 468.6L421.0 473.0L416.6 477.4L412.2 473.0Z"><title>Apple M6: ri_3c_sweep, benzene, 1 thread: 24.3×</title></path>
 <line class="g" x1="150" x2="672" y1="487" y2="487"/>
-<text class="k" x="142" y="491" text-anchor="end">ri_j</text>
-<circle class="o1" cx="588.7" cy="484.0" r="3.3"><title>Linux: ri_j, water, 1 thread: 9104×</title></circle>
-<circle class="o1" cx="589.3" cy="484.0" r="3.3"><title>Linux: ri_j, water, 1 thread: 9270×</title></circle>
-<circle class="o1" cx="630.7" cy="484.0" r="3.3"><title>Linux: ri_j, benzene, 1 thread: 30432×</title></circle>
-<circle class="o1" cx="631.7" cy="484.0" r="3.3"><title>Linux: ri_j, benzene, 1 thread: 31402×</title></circle>
-<path class="o2" d="M572.6 485.6L577.0 490.0L572.6 494.4L568.2 490.0Z"><title>Apple M6: ri_j, water, 1 thread: 5724×</title></path>
-<path class="o2" d="M579.6 485.6L584.0 490.0L579.6 494.4L575.2 490.0Z"><title>Apple M6: ri_j, water, 1 thread: 7011×</title></path>
-<path class="o2" d="M615.3 485.6L619.7 490.0L615.3 494.4L610.9 490.0Z"><title>Apple M6: ri_j, benzene, 1 thread: 19588×</title></path>
-<path class="o2" d="M609.4 485.6L613.8 490.0L609.4 494.4L605.0 490.0Z"><title>Apple M6: ri_j, benzene, 1 thread: 16530×</title></path>
-<circle class="m1" cx="546.8" cy="484.0" r="4.2"><title>Linux: ri_j, water, 4 threads: 2723×</title></circle>
-<circle class="m1" cx="551.7" cy="484.0" r="4.2"><title>Linux: ri_j, water, 4 threads: 3138×</title></circle>
-<circle class="m1" cx="617.0" cy="484.0" r="4.2"><title>Linux: ri_j, benzene, 4 threads: 20541×</title></circle>
-<circle class="m1" cx="622.1" cy="484.0" r="4.2"><title>Linux: ri_j, benzene, 4 threads: 23772×</title></circle>
-<path class="m2" d="M522.7 484.6L528.1 490.0L522.7 495.4L517.3 490.0Z"><title>Apple M6: ri_j, water, 4 threads: 1362×</title></path>
-<path class="m2" d="M546.1 484.6L551.5 490.0L546.1 495.4L540.7 490.0Z"><title>Apple M6: ri_j, water, 4 threads: 2672×</title></path>
-<path class="m2" d="M593.1 484.6L598.5 490.0L593.1 495.4L587.7 490.0Z"><title>Apple M6: ri_j, benzene, 4 threads: 10334×</title></path>
-<path class="m2" d="M591.6 484.6L597.0 490.0L591.6 495.4L586.2 490.0Z"><title>Apple M6: ri_j, benzene, 4 threads: 9906×</title></path>
+<text class="k" x="142" y="491" text-anchor="end">ri_j_direct</text>
+<circle class="o1" cx="352.7" cy="484.0" r="3.3"><title>Linux: ri_j_direct, water, 1 thread: 9.57×</title></circle>
+<circle class="o1" cx="340.2" cy="484.0" r="3.3"><title>Linux: ri_j_direct, water, 1 thread: 7.98×</title></circle>
+<circle class="o1" cx="420.3" cy="484.0" r="3.3"><title>Linux: ri_j_direct, benzene, 1 thread: 25.6×</title></circle>
+<circle class="o1" cx="405.5" cy="484.0" r="3.3"><title>Linux: ri_j_direct, benzene, 1 thread: 20.6×</title></circle>
+<path class="o2" d="M383.7 485.6L388.1 490.0L383.7 494.4L379.3 490.0Z"><title>Apple M6: ri_j_direct, water, 1 thread: 15.0×</title></path>
+<path class="o2" d="M366.6 485.6L371.0 490.0L366.6 494.4L362.2 490.0Z"><title>Apple M6: ri_j_direct, water, 1 thread: 11.7×</title></path>
+<path class="o2" d="M434.5 485.6L438.9 490.0L434.5 494.4L430.1 490.0Z"><title>Apple M6: ri_j_direct, benzene, 1 thread: 31.5×</title></path>
+<path class="o2" d="M416.6 485.6L421.0 490.0L416.6 494.4L412.2 490.0Z"><title>Apple M6: ri_j_direct, benzene, 1 thread: 24.3×</title></path>
+<circle class="m1" cx="363.4" cy="484.0" r="4.2"><title>Linux: ri_j_direct, water, 4 threads: 11.2×</title></circle>
+<circle class="m1" cx="359.1" cy="484.0" r="4.2"><title>Linux: ri_j_direct, water, 4 threads: 10.5×</title></circle>
+<circle class="m1" cx="425.2" cy="484.0" r="4.2"><title>Linux: ri_j_direct, benzene, 4 threads: 27.5×</title></circle>
+<circle class="m1" cx="404.0" cy="484.0" r="4.2"><title>Linux: ri_j_direct, benzene, 4 threads: 20.2×</title></circle>
+<path class="m2" d="M350.2 484.6L355.6 490.0L350.2 495.4L344.8 490.0Z"><title>Apple M6: ri_j_direct, water, 4 threads: 9.22×</title></path>
+<path class="m2" d="M371.6 484.6L377.0 490.0L371.6 495.4L366.2 490.0Z"><title>Apple M6: ri_j_direct, water, 4 threads: 12.6×</title></path>
+<path class="m2" d="M428.7 484.6L434.1 490.0L428.7 495.4L423.3 490.0Z"><title>Apple M6: ri_j_direct, benzene, 4 threads: 28.9×</title></path>
+<path class="m2" d="M393.9 484.6L399.3 490.0L393.9 495.4L388.5 490.0Z"><title>Apple M6: ri_j_direct, benzene, 4 threads: 17.4×</title></path>
 <line class="g" x1="150" x2="672" y1="504" y2="504"/>
-<text class="k" x="142" y="508" text-anchor="end">ri_j_direct</text>
-<circle class="o1" cx="350.4" cy="501.0" r="3.3"><title>Linux: ri_j_direct, water, 1 thread: 9.57×</title></circle>
-<circle class="o1" cx="344.0" cy="501.0" r="3.3"><title>Linux: ri_j_direct, water, 1 thread: 7.98×</title></circle>
-<circle class="o1" cx="384.6" cy="501.0" r="3.3"><title>Linux: ri_j_direct, benzene, 1 thread: 25.6×</title></circle>
-<circle class="o1" cx="377.1" cy="501.0" r="3.3"><title>Linux: ri_j_direct, benzene, 1 thread: 20.6×</title></circle>
-<path class="o2" d="M366.1 502.6L370.5 507.0L366.1 511.4L361.7 507.0Z"><title>Apple M6: ri_j_direct, water, 1 thread: 15.0×</title></path>
-<path class="o2" d="M357.4 502.6L361.8 507.0L357.4 511.4L353.0 507.0Z"><title>Apple M6: ri_j_direct, water, 1 thread: 11.7×</title></path>
-<path class="o2" d="M391.7 502.6L396.1 507.0L391.7 511.4L387.3 507.0Z"><title>Apple M6: ri_j_direct, benzene, 1 thread: 31.5×</title></path>
-<path class="o2" d="M382.7 502.6L387.1 507.0L382.7 511.4L378.3 507.0Z"><title>Apple M6: ri_j_direct, benzene, 1 thread: 24.3×</title></path>
-<circle class="m1" cx="355.8" cy="501.0" r="4.2"><title>Linux: ri_j_direct, water, 4 threads: 11.2×</title></circle>
-<circle class="m1" cx="353.6" cy="501.0" r="4.2"><title>Linux: ri_j_direct, water, 4 threads: 10.5×</title></circle>
-<circle class="m1" cx="387.0" cy="501.0" r="4.2"><title>Linux: ri_j_direct, benzene, 4 threads: 27.5×</title></circle>
-<circle class="m1" cx="376.3" cy="501.0" r="4.2"><title>Linux: ri_j_direct, benzene, 4 threads: 20.2×</title></circle>
-<path class="m2" d="M349.1 501.6L354.5 507.0L349.1 512.4L343.7 507.0Z"><title>Apple M6: ri_j_direct, water, 4 threads: 9.22×</title></path>
-<path class="m2" d="M359.9 501.6L365.3 507.0L359.9 512.4L354.5 507.0Z"><title>Apple M6: ri_j_direct, water, 4 threads: 12.6×</title></path>
-<path class="m2" d="M388.8 501.6L394.2 507.0L388.8 512.4L383.4 507.0Z"><title>Apple M6: ri_j_direct, benzene, 4 threads: 28.9×</title></path>
-<path class="m2" d="M371.2 501.6L376.6 507.0L371.2 512.4L365.8 507.0Z"><title>Apple M6: ri_j_direct, benzene, 4 threads: 17.4×</title></path>
+<text class="k" x="142" y="508" text-anchor="end">ri_k_direct</text>
+<circle class="o1" cx="433.6" cy="501.0" r="3.3"><title>Linux: ri_k_direct, water, 1 thread: 31.1×</title></circle>
+<circle class="o1" cx="411.1" cy="501.0" r="3.3"><title>Linux: ri_k_direct, water, 1 thread: 22.4×</title></circle>
+<circle class="o1" cx="472.3" cy="501.0" r="3.3"><title>Linux: ri_k_direct, benzene, 1 thread: 54.6×</title></circle>
+<circle class="o1" cx="448.9" cy="501.0" r="3.3"><title>Linux: ri_k_direct, benzene, 1 thread: 38.8×</title></circle>
+<path class="o2" d="M423.6 502.6L428.0 507.0L423.6 511.4L419.2 507.0Z"><title>Apple M6: ri_k_direct, water, 1 thread: 26.9×</title></path>
+<path class="o2" d="M402.1 502.6L406.5 507.0L402.1 511.4L397.7 507.0Z"><title>Apple M6: ri_k_direct, water, 1 thread: 19.7×</title></path>
+<path class="o2" d="M466.8 502.6L471.2 507.0L466.8 511.4L462.4 507.0Z"><title>Apple M6: ri_k_direct, benzene, 1 thread: 50.4×</title></path>
+<path class="o2" d="M453.2 502.6L457.6 507.0L453.2 511.4L448.8 507.0Z"><title>Apple M6: ri_k_direct, benzene, 1 thread: 41.3×</title></path>
+<circle class="m1" cx="448.1" cy="501.0" r="4.2"><title>Linux: ri_k_direct, water, 4 threads: 38.4×</title></circle>
+<circle class="m1" cx="436.7" cy="501.0" r="4.2"><title>Linux: ri_k_direct, water, 4 threads: 32.5×</title></circle>
+<circle class="m1" cx="480.0" cy="501.0" r="4.2"><title>Linux: ri_k_direct, benzene, 4 threads: 61.0×</title></circle>
+<circle class="m1" cx="452.8" cy="501.0" r="4.2"><title>Linux: ri_k_direct, benzene, 4 threads: 41.1×</title></circle>
+<path class="m2" d="M413.2 501.6L418.6 507.0L413.2 512.4L407.8 507.0Z"><title>Apple M6: ri_k_direct, water, 4 threads: 23.1×</title></path>
+<path class="m2" d="M405.1 501.6L410.5 507.0L405.1 512.4L399.7 507.0Z"><title>Apple M6: ri_k_direct, water, 4 threads: 20.5×</title></path>
+<path class="m2" d="M454.4 501.6L459.8 507.0L454.4 512.4L449.0 507.0Z"><title>Apple M6: ri_k_direct, benzene, 4 threads: 42.1×</title></path>
+<path class="m2" d="M428.7 501.6L434.1 507.0L428.7 512.4L423.3 507.0Z"><title>Apple M6: ri_k_direct, benzene, 4 threads: 28.9×</title></path>
 <line class="g" x1="150" x2="672" y1="521" y2="521"/>
-<text class="k" x="142" y="525" text-anchor="end">ri_k</text>
-<circle class="o1" cx="514.4" cy="518.0" r="3.3"><title>Linux: ri_k, water, 1 thread: 1073×</title></circle>
-<circle class="o1" cx="516.1" cy="518.0" r="3.3"><title>Linux: ri_k, water, 1 thread: 1127×</title></circle>
-<circle class="o1" cx="489.4" cy="518.0" r="3.3"><title>Linux: ri_k, benzene, 1 thread: 523×</title></circle>
-<circle class="o1" cx="533.1" cy="518.0" r="3.3"><title>Linux: ri_k, benzene, 1 thread: 1839×</title></circle>
-<path class="o2" d="M480.7 519.6L485.1 524.0L480.7 528.4L476.3 524.0Z"><title>Apple M6: ri_k, water, 1 thread: 406×</title></path>
-<path class="o2" d="M492.0 519.6L496.4 524.0L492.0 528.4L487.6 524.0Z"><title>Apple M6: ri_k, water, 1 thread: 563×</title></path>
-<path class="o2" d="M471.7 519.6L476.1 524.0L471.7 528.4L467.3 524.0Z"><title>Apple M6: ri_k, benzene, 1 thread: 314×</title></path>
-<path class="o2" d="M487.1 519.6L491.5 524.0L487.1 528.4L482.7 524.0Z"><title>Apple M6: ri_k, benzene, 1 thread: 489×</title></path>
-<circle class="m1" cx="482.5" cy="518.0" r="4.2"><title>Linux: ri_k, water, 4 threads: 428×</title></circle>
-<circle class="m1" cx="481.2" cy="518.0" r="4.2"><title>Linux: ri_k, water, 4 threads: 413×</title></circle>
-<circle class="m1" cx="483.5" cy="518.0" r="4.2"><title>Linux: ri_k, benzene, 4 threads: 442×</title></circle>
-<circle class="m1" cx="475.9" cy="518.0" r="4.2"><title>Linux: ri_k, benzene, 4 threads: 354×</title></circle>
-<path class="m2" d="M450.7 518.6L456.1 524.0L450.7 529.4L445.3 524.0Z"><title>Apple M6: ri_k, water, 4 threads: 172×</title></path>
-<path class="m2" d="M459.2 518.6L464.6 524.0L459.2 529.4L453.8 524.0Z"><title>Apple M6: ri_k, water, 4 threads: 219×</title></path>
-<path class="m2" d="M461.1 518.6L466.5 524.0L461.1 529.4L455.7 524.0Z"><title>Apple M6: ri_k, benzene, 4 threads: 232×</title></path>
-<path class="m2" d="M467.3 518.6L472.7 524.0L467.3 529.4L461.9 524.0Z"><title>Apple M6: ri_k, benzene, 4 threads: 277×</title></path>
-<line class="g" x1="150" x2="672" y1="538" y2="538"/>
-<text class="k" x="142" y="542" text-anchor="end">ri_k_direct</text>
-<circle class="o1" cx="391.3" cy="535.0" r="3.3"><title>Linux: ri_k_direct, water, 1 thread: 31.1×</title></circle>
-<circle class="o1" cx="379.9" cy="535.0" r="3.3"><title>Linux: ri_k_direct, water, 1 thread: 22.4×</title></circle>
-<circle class="o1" cx="410.9" cy="535.0" r="3.3"><title>Linux: ri_k_direct, benzene, 1 thread: 54.6×</title></circle>
-<circle class="o1" cx="399.0" cy="535.0" r="3.3"><title>Linux: ri_k_direct, benzene, 1 thread: 38.8×</title></circle>
-<path class="o2" d="M386.2 536.6L390.6 541.0L386.2 545.4L381.8 541.0Z"><title>Apple M6: ri_k_direct, water, 1 thread: 26.9×</title></path>
-<path class="o2" d="M375.4 536.6L379.8 541.0L375.4 545.4L371.0 541.0Z"><title>Apple M6: ri_k_direct, water, 1 thread: 19.7×</title></path>
-<path class="o2" d="M408.1 536.6L412.5 541.0L408.1 545.4L403.7 541.0Z"><title>Apple M6: ri_k_direct, benzene, 1 thread: 50.4×</title></path>
-<path class="o2" d="M401.2 536.6L405.6 541.0L401.2 545.4L396.8 541.0Z"><title>Apple M6: ri_k_direct, benzene, 1 thread: 41.3×</title></path>
-<circle class="m1" cx="398.6" cy="535.0" r="4.2"><title>Linux: ri_k_direct, water, 4 threads: 38.4×</title></circle>
-<circle class="m1" cx="392.9" cy="535.0" r="4.2"><title>Linux: ri_k_direct, water, 4 threads: 32.5×</title></circle>
-<circle class="m1" cx="414.8" cy="535.0" r="4.2"><title>Linux: ri_k_direct, benzene, 4 threads: 61.0×</title></circle>
-<circle class="m1" cx="401.0" cy="535.0" r="4.2"><title>Linux: ri_k_direct, benzene, 4 threads: 41.1×</title></circle>
-<path class="m2" d="M381.0 535.6L386.4 541.0L381.0 546.4L375.6 541.0Z"><title>Apple M6: ri_k_direct, water, 4 threads: 23.1×</title></path>
-<path class="m2" d="M376.9 535.6L382.3 541.0L376.9 546.4L371.5 541.0Z"><title>Apple M6: ri_k_direct, water, 4 threads: 20.5×</title></path>
-<path class="m2" d="M401.8 535.6L407.2 541.0L401.8 546.4L396.4 541.0Z"><title>Apple M6: ri_k_direct, benzene, 4 threads: 42.1×</title></path>
-<path class="m2" d="M388.8 535.6L394.2 541.0L388.8 546.4L383.4 541.0Z"><title>Apple M6: ri_k_direct, benzene, 4 threads: 28.9×</title></path>
-<line class="g" x1="150" x2="672" y1="555" y2="555"/>
-<text class="k" x="142" y="559" text-anchor="end">ri_mo</text>
-<circle class="o1" cx="386.2" cy="552.0" r="3.3"><title>Linux: ri_mo, water, 1 thread: 26.9×</title></circle>
-<circle class="o1" cx="377.5" cy="552.0" r="3.3"><title>Linux: ri_mo, water, 1 thread: 20.9×</title></circle>
-<circle class="o1" cx="406.2" cy="552.0" r="3.3"><title>Linux: ri_mo, benzene, 1 thread: 47.7×</title></circle>
-<circle class="o1" cx="397.3" cy="552.0" r="3.3"><title>Linux: ri_mo, benzene, 1 thread: 37.0×</title></circle>
-<path class="o2" d="M380.7 553.6L385.1 558.0L380.7 562.4L376.3 558.0Z"><title>Apple M6: ri_mo, water, 1 thread: 22.9×</title></path>
-<path class="o2" d="M373.4 553.6L377.8 558.0L373.4 562.4L369.0 558.0Z"><title>Apple M6: ri_mo, water, 1 thread: 18.6×</title></path>
-<path class="o2" d="M399.5 553.6L403.9 558.0L399.5 562.4L395.1 558.0Z"><title>Apple M6: ri_mo, benzene, 1 thread: 39.4×</title></path>
-<path class="o2" d="M397.2 553.6L401.6 558.0L397.2 562.4L392.8 558.0Z"><title>Apple M6: ri_mo, benzene, 1 thread: 36.8×</title></path>
-<circle class="m1" cx="351.1" cy="552.0" r="4.2"><title>Linux: ri_mo, water, 4 threads: 9.77×</title></circle>
-<circle class="m1" cx="374.9" cy="552.0" r="4.2"><title>Linux: ri_mo, water, 4 threads: 19.4×</title></circle>
-<circle class="m1" cx="368.8" cy="552.0" r="4.2"><title>Linux: ri_mo, benzene, 4 threads: 16.3×</title></circle>
-<circle class="m1" cx="362.4" cy="552.0" r="4.2"><title>Linux: ri_mo, benzene, 4 threads: 13.5×</title></circle>
-<path class="m2" d="M345.6 552.6L351.0 558.0L345.6 563.4L340.2 558.0Z"><title>Apple M6: ri_mo, water, 4 threads: 8.35×</title></path>
-<path class="m2" d="M338.2 552.6L343.6 558.0L338.2 563.4L332.8 558.0Z"><title>Apple M6: ri_mo, water, 4 threads: 6.74×</title></path>
-<path class="m2" d="M362.3 552.6L367.7 558.0L362.3 563.4L356.9 558.0Z"><title>Apple M6: ri_mo, benzene, 4 threads: 13.5×</title></path>
-<path class="m2" d="M355.1 552.6L360.5 558.0L355.1 563.4L349.7 558.0Z"><title>Apple M6: ri_mo, benzene, 4 threads: 11.0×</title></path>
-<text class="h" x="12" y="581">Derivative integrals</text>
+<text class="k" x="142" y="525" text-anchor="end">ri_mo</text>
+<circle class="o1" cx="423.6" cy="518.0" r="3.3"><title>Linux: ri_mo, water, 1 thread: 26.9×</title></circle>
+<circle class="o1" cx="406.3" cy="518.0" r="3.3"><title>Linux: ri_mo, water, 1 thread: 20.9×</title></circle>
+<circle class="o1" cx="463.1" cy="518.0" r="3.3"><title>Linux: ri_mo, benzene, 1 thread: 47.7×</title></circle>
+<circle class="o1" cx="445.5" cy="518.0" r="3.3"><title>Linux: ri_mo, benzene, 1 thread: 37.0×</title></circle>
+<path class="o2" d="M412.6 519.6L417.0 524.0L412.6 528.4L408.2 524.0Z"><title>Apple M6: ri_mo, water, 1 thread: 22.9×</title></path>
+<path class="o2" d="M398.2 519.6L402.6 524.0L398.2 528.4L393.8 524.0Z"><title>Apple M6: ri_mo, water, 1 thread: 18.6×</title></path>
+<path class="o2" d="M449.8 519.6L454.2 524.0L449.8 528.4L445.4 524.0Z"><title>Apple M6: ri_mo, benzene, 1 thread: 39.4×</title></path>
+<path class="o2" d="M445.3 519.6L449.7 524.0L445.3 528.4L440.9 524.0Z"><title>Apple M6: ri_mo, benzene, 1 thread: 36.8×</title></path>
+<circle class="m1" cx="354.1" cy="518.0" r="4.2"><title>Linux: ri_mo, water, 4 threads: 9.77×</title></circle>
+<circle class="m1" cx="401.1" cy="518.0" r="4.2"><title>Linux: ri_mo, water, 4 threads: 19.4×</title></circle>
+<circle class="m1" cx="389.1" cy="518.0" r="4.2"><title>Linux: ri_mo, benzene, 4 threads: 16.3×</title></circle>
+<circle class="m1" cx="376.5" cy="518.0" r="4.2"><title>Linux: ri_mo, benzene, 4 threads: 13.5×</title></circle>
+<path class="m2" d="M343.4 518.6L348.8 524.0L343.4 529.4L338.0 524.0Z"><title>Apple M6: ri_mo, water, 4 threads: 8.35×</title></path>
+<path class="m2" d="M328.6 518.6L334.0 524.0L328.6 529.4L323.2 524.0Z"><title>Apple M6: ri_mo, water, 4 threads: 6.74×</title></path>
+<path class="m2" d="M376.4 518.6L381.8 524.0L376.4 529.4L371.0 524.0Z"><title>Apple M6: ri_mo, benzene, 4 threads: 13.5×</title></path>
+<path class="m2" d="M362.0 518.6L367.4 524.0L362.0 529.4L356.6 524.0Z"><title>Apple M6: ri_mo, benzene, 4 threads: 11.0×</title></path>
+<text class="h" x="12" y="547">Derivative integrals</text>
+<line class="g" x1="150" x2="672" y1="564" y2="564"/>
+<text class="k" x="142" y="568" text-anchor="end">h_overlap</text>
+<circle class="o1" cx="375.4" cy="561.0" r="3.3"><title>Linux: h_overlap, water, 1 thread: 13.3×</title></circle>
+<circle class="o1" cx="424.1" cy="561.0" r="3.3"><title>Linux: h_overlap, benzene, 1 thread: 27.1×</title></circle>
+<path class="o2" d="M373.4 562.6L377.8 567.0L373.4 571.4L369.0 567.0Z"><title>Apple M6: h_overlap, water, 1 thread: 12.9×</title></path>
+<path class="o2" d="M414.2 562.6L418.6 567.0L414.2 571.4L409.8 567.0Z"><title>Apple M6: h_overlap, benzene, 1 thread: 23.4×</title></path>
+<line class="g" x1="150" x2="672" y1="581" y2="581"/>
+<text class="k" x="142" y="585" text-anchor="end">h_kinetic</text>
+<circle class="o1" cx="375.8" cy="578.0" r="3.3"><title>Linux: h_kinetic, water, 1 thread: 13.4×</title></circle>
+<circle class="o1" cx="407.0" cy="578.0" r="3.3"><title>Linux: h_kinetic, benzene, 1 thread: 21.1×</title></circle>
+<path class="o2" d="M410.9 579.6L415.3 584.0L410.9 588.4L406.5 584.0Z"><title>Apple M6: h_kinetic, water, 1 thread: 22.3×</title></path>
+<path class="o2" d="M433.5 579.6L437.9 584.0L433.5 588.4L429.1 584.0Z"><title>Apple M6: h_kinetic, benzene, 1 thread: 31.0×</title></path>
 <line class="g" x1="150" x2="672" y1="598" y2="598"/>
-<text class="k" x="142" y="602" text-anchor="end">h_overlap</text>
-<circle class="o1" cx="361.9" cy="595.0" r="3.3"><title>Linux: h_overlap, water, 1 thread: 13.3×</title></circle>
-<circle class="o1" cx="386.5" cy="595.0" r="3.3"><title>Linux: h_overlap, benzene, 1 thread: 27.1×</title></circle>
-<path class="o2" d="M360.8 596.6L365.2 601.0L360.8 605.4L356.4 601.0Z"><title>Apple M6: h_overlap, water, 1 thread: 12.9×</title></path>
-<path class="o2" d="M381.5 596.6L385.9 601.0L381.5 605.4L377.1 601.0Z"><title>Apple M6: h_overlap, benzene, 1 thread: 23.4×</title></path>
+<text class="k" x="142" y="602" text-anchor="end">h_nuclear</text>
+<circle class="o1" cx="539.0" cy="595.0" r="3.3"><title>Linux: h_nuclear, water, 1 thread: 144×</title></circle>
+<path class="o2" d="M552.7 596.6L557.1 601.0L552.7 605.4L548.3 601.0Z"><title>Apple M6: h_nuclear, water, 1 thread: 176×</title></path>
 <line class="g" x1="150" x2="672" y1="615" y2="615"/>
-<text class="k" x="142" y="619" text-anchor="end">h_kinetic</text>
-<circle class="o1" cx="362.0" cy="612.0" r="3.3"><title>Linux: h_kinetic, water, 1 thread: 13.4×</title></circle>
-<circle class="o1" cx="377.8" cy="612.0" r="3.3"><title>Linux: h_kinetic, benzene, 1 thread: 21.1×</title></circle>
-<path class="o2" d="M379.8 613.6L384.2 618.0L379.8 622.4L375.4 618.0Z"><title>Apple M6: h_kinetic, water, 1 thread: 22.3×</title></path>
-<path class="o2" d="M391.3 613.6L395.7 618.0L391.3 622.4L386.9 618.0Z"><title>Apple M6: h_kinetic, benzene, 1 thread: 31.0×</title></path>
+<text class="k" x="142" y="619" text-anchor="end">g_nuc</text>
+<circle class="o1" cx="219.5" cy="612.0" r="3.3"><title>Linux: g_nuc, water, 1 thread: 1.38×</title></circle>
+<circle class="o1" cx="219.1" cy="612.0" r="3.3"><title>Linux: g_nuc, benzene, 1 thread: 1.37×</title></circle>
 <line class="g" x1="150" x2="672" y1="632" y2="632"/>
-<text class="k" x="142" y="636" text-anchor="end">h_nuclear</text>
-<circle class="o1" cx="444.6" cy="629.0" r="3.3"><title>Linux: h_nuclear, water, 1 thread: 144×</title></circle>
-<path class="o2" d="M451.6 630.6L456.0 635.0L451.6 639.4L447.2 635.0Z"><title>Apple M6: h_nuclear, water, 1 thread: 176×</title></path>
+<text class="k" x="142" y="636" text-anchor="end">g_one</text>
+<circle class="o1" cx="447.7" cy="629.0" r="3.3"><title>Linux: g_one, water, 1 thread: 38.2×</title></circle>
+<circle class="o1" cx="390.9" cy="629.0" r="3.3"><title>Linux: g_one, benzene, 1 thread: 16.7×</title></circle>
+<path class="o2" d="M470.3 630.6L474.7 635.0L470.3 639.4L465.9 635.0Z"><title>Apple M6: g_one, water, 1 thread: 53.0×</title></path>
+<path class="o2" d="M418.2 630.6L422.6 635.0L418.2 639.4L413.8 635.0Z"><title>Apple M6: g_one, benzene, 1 thread: 24.8×</title></path>
+<circle class="m1" cx="348.8" cy="629.0" r="4.2"><title>Linux: g_one, water, 4 threads: 9.04×</title></circle>
+<circle class="m1" cx="283.0" cy="629.0" r="4.2"><title>Linux: g_one, benzene, 4 threads: 3.47×</title></circle>
+<path class="m2" d="M408.0 629.6L413.4 635.0L408.0 640.4L402.6 635.0Z"><title>Apple M6: g_one, water, 4 threads: 21.4×</title></path>
+<path class="m2" d="M337.6 629.6L343.0 635.0L337.6 640.4L332.2 635.0Z"><title>Apple M6: g_one, benzene, 4 threads: 7.68×</title></path>
 <line class="g" x1="150" x2="672" y1="649" y2="649"/>
-<text class="k" x="142" y="653" text-anchor="end">g_nuc</text>
-<circle class="o1" cx="282.9" cy="646.0" r="3.3"><title>Linux: g_nuc, water, 1 thread: 1.38×</title></circle>
-<circle class="o1" cx="282.7" cy="646.0" r="3.3"><title>Linux: g_nuc, benzene, 1 thread: 1.37×</title></circle>
+<text class="k" x="142" y="653" text-anchor="end">g_pulay</text>
+<circle class="o1" cx="415.7" cy="646.0" r="3.3"><title>Linux: g_pulay, water, 1 thread: 24.0×</title></circle>
+<circle class="o1" cx="387.5" cy="646.0" r="3.3"><title>Linux: g_pulay, benzene, 1 thread: 15.9×</title></circle>
+<path class="o2" d="M450.3 647.6L454.7 652.0L450.3 656.4L445.9 652.0Z"><title>Apple M6: g_pulay, water, 1 thread: 39.6×</title></path>
+<path class="o2" d="M415.4 647.6L419.8 652.0L415.4 656.4L411.0 652.0Z"><title>Apple M6: g_pulay, benzene, 1 thread: 23.8×</title></path>
+<circle class="m1" cx="432.7" cy="646.0" r="4.2"><title>Linux: g_pulay, water, 4 threads: 30.7×</title></circle>
+<circle class="m1" cx="399.9" cy="646.0" r="4.2"><title>Linux: g_pulay, benzene, 4 threads: 19.0×</title></circle>
+<path class="m2" d="M449.9 646.6L455.3 652.0L449.9 657.4L444.5 652.0Z"><title>Apple M6: g_pulay, water, 4 threads: 39.4×</title></path>
+<path class="m2" d="M417.1 646.6L422.5 652.0L417.1 657.4L411.7 652.0Z"><title>Apple M6: g_pulay, benzene, 4 threads: 24.4×</title></path>
 <line class="g" x1="150" x2="672" y1="666" y2="666"/>
-<text class="k" x="142" y="670" text-anchor="end">g_one</text>
-<circle class="o1" cx="398.4" cy="663.0" r="3.3"><title>Linux: g_one, water, 1 thread: 38.2×</title></circle>
-<circle class="o1" cx="369.7" cy="663.0" r="3.3"><title>Linux: g_one, benzene, 1 thread: 16.7×</title></circle>
-<path class="o2" d="M409.9 664.6L414.3 669.0L409.9 673.4L405.5 669.0Z"><title>Apple M6: g_one, water, 1 thread: 53.0×</title></path>
-<path class="o2" d="M383.5 664.6L387.9 669.0L383.5 673.4L379.1 669.0Z"><title>Apple M6: g_one, benzene, 1 thread: 24.8×</title></path>
-<circle class="m1" cx="348.4" cy="663.0" r="4.2"><title>Linux: g_one, water, 4 threads: 9.04×</title></circle>
-<circle class="m1" cx="315.1" cy="663.0" r="4.2"><title>Linux: g_one, benzene, 4 threads: 3.47×</title></circle>
-<path class="m2" d="M378.3 663.6L383.7 669.0L378.3 674.4L372.9 669.0Z"><title>Apple M6: g_one, water, 4 threads: 21.4×</title></path>
-<path class="m2" d="M342.7 663.6L348.1 669.0L342.7 674.4L337.3 669.0Z"><title>Apple M6: g_one, benzene, 4 threads: 7.68×</title></path>
+<text class="k" x="142" y="670" text-anchor="end">g_eri</text>
+<circle class="o1" cx="508.5" cy="663.0" r="3.3"><title>Linux: g_eri, water, 1 thread: 92.4×</title></circle>
+<circle class="o1" cx="502.2" cy="663.0" r="3.3"><title>Linux: g_eri, benzene, 1 thread: 84.3×</title></circle>
+<path class="o2" d="M528.3 664.6L532.7 669.0L528.3 673.4L523.9 669.0Z"><title>Apple M6: g_eri, water, 1 thread: 123×</title></path>
+<circle class="m1" cx="412.0" cy="663.0" r="4.2"><title>Linux: g_eri, water, 4 threads: 22.7×</title></circle>
+<circle class="m1" cx="404.8" cy="663.0" r="4.2"><title>Linux: g_eri, benzene, 4 threads: 20.4×</title></circle>
+<path class="m2" d="M442.7 663.6L448.1 669.0L442.7 674.4L437.3 669.0Z"><title>Apple M6: g_eri, water, 4 threads: 35.5×</title></path>
 <line class="g" x1="150" x2="672" y1="683" y2="683"/>
-<text class="k" x="142" y="687" text-anchor="end">g_pulay</text>
-<circle class="o1" cx="382.3" cy="680.0" r="3.3"><title>Linux: g_pulay, water, 1 thread: 24.0×</title></circle>
-<circle class="o1" cx="367.9" cy="680.0" r="3.3"><title>Linux: g_pulay, benzene, 1 thread: 15.9×</title></circle>
-<path class="o2" d="M399.8 681.6L404.2 686.0L399.8 690.4L395.4 686.0Z"><title>Apple M6: g_pulay, water, 1 thread: 39.6×</title></path>
-<path class="o2" d="M382.1 681.6L386.5 686.0L382.1 690.4L377.7 686.0Z"><title>Apple M6: g_pulay, benzene, 1 thread: 23.8×</title></path>
-<circle class="m1" cx="390.9" cy="680.0" r="4.2"><title>Linux: g_pulay, water, 4 threads: 30.7×</title></circle>
-<circle class="m1" cx="374.2" cy="680.0" r="4.2"><title>Linux: g_pulay, benzene, 4 threads: 19.0×</title></circle>
-<path class="m2" d="M399.5 680.6L404.9 686.0L399.5 691.4L394.1 686.0Z"><title>Apple M6: g_pulay, water, 4 threads: 39.4×</title></path>
-<path class="m2" d="M383.0 680.6L388.4 686.0L383.0 691.4L377.6 686.0Z"><title>Apple M6: g_pulay, benzene, 4 threads: 24.4×</title></path>
+<text class="k" x="142" y="687" text-anchor="end">g_eri_uhf</text>
+<circle class="o1" cx="506.1" cy="680.0" r="3.3"><title>Linux: g_eri_uhf, water, 1 thread: 89.3×</title></circle>
+<circle class="o1" cx="500.4" cy="680.0" r="3.3"><title>Linux: g_eri_uhf, benzene, 1 thread: 82.2×</title></circle>
+<path class="o2" d="M527.8 681.6L532.2 686.0L527.8 690.4L523.4 686.0Z"><title>Apple M6: g_eri_uhf, water, 1 thread: 122×</title></path>
+<circle class="m1" cx="412.1" cy="680.0" r="4.2"><title>Linux: g_eri_uhf, water, 4 threads: 22.7×</title></circle>
+<circle class="m1" cx="404.5" cy="680.0" r="4.2"><title>Linux: g_eri_uhf, benzene, 4 threads: 20.3×</title></circle>
+<path class="m2" d="M442.9 680.6L448.3 686.0L442.9 691.4L437.5 686.0Z"><title>Apple M6: g_eri_uhf, water, 4 threads: 35.6×</title></path>
 <line class="g" x1="150" x2="672" y1="700" y2="700"/>
-<text class="k" x="142" y="704" text-anchor="end">g_eri</text>
-<circle class="o1" cx="429.2" cy="697.0" r="3.3"><title>Linux: g_eri, water, 1 thread: 92.4×</title></circle>
-<circle class="o1" cx="426.0" cy="697.0" r="3.3"><title>Linux: g_eri, benzene, 1 thread: 84.3×</title></circle>
-<path class="o2" d="M439.2 698.6L443.6 703.0L439.2 707.4L434.8 703.0Z"><title>Apple M6: g_eri, water, 1 thread: 123×</title></path>
-<circle class="m1" cx="380.4" cy="697.0" r="4.2"><title>Linux: g_eri, water, 4 threads: 22.7×</title></circle>
-<circle class="m1" cx="376.7" cy="697.0" r="4.2"><title>Linux: g_eri, benzene, 4 threads: 20.4×</title></circle>
-<path class="m2" d="M395.9 697.6L401.3 703.0L395.9 708.4L390.5 703.0Z"><title>Apple M6: g_eri, water, 4 threads: 35.5×</title></path>
+<text class="k" x="142" y="704" text-anchor="end">g_ri_j</text>
+<circle class="o1" cx="524.1" cy="697.0" r="3.3"><title>Linux: g_ri_j, water, 1 thread: 116×</title></circle>
+<circle class="o1" cx="500.5" cy="697.0" r="3.3"><title>Linux: g_ri_j, water, 1 thread: 82.3×</title></circle>
+<circle class="o1" cx="532.9" cy="697.0" r="3.3"><title>Linux: g_ri_j, benzene, 1 thread: 132×</title></circle>
+<circle class="o1" cx="551.2" cy="697.0" r="3.3"><title>Linux: g_ri_j, benzene, 1 thread: 172×</title></circle>
+<path class="o2" d="M511.7 698.6L516.1 703.0L511.7 707.4L507.3 703.0Z"><title>Apple M6: g_ri_j, water, 1 thread: 97.0×</title></path>
+<path class="o2" d="M489.0 698.6L493.4 703.0L489.0 707.4L484.6 703.0Z"><title>Apple M6: g_ri_j, water, 1 thread: 69.6×</title></path>
+<circle class="m1" cx="456.6" cy="697.0" r="4.2"><title>Linux: g_ri_j, water, 4 threads: 43.4×</title></circle>
+<circle class="m1" cx="437.0" cy="697.0" r="4.2"><title>Linux: g_ri_j, water, 4 threads: 32.7×</title></circle>
+<circle class="m1" cx="454.5" cy="697.0" r="4.2"><title>Linux: g_ri_j, benzene, 4 threads: 42.1×</title></circle>
+<circle class="m1" cx="466.3" cy="697.0" r="4.2"><title>Linux: g_ri_j, benzene, 4 threads: 50.1×</title></circle>
+<path class="m2" d="M431.3 697.6L436.7 703.0L431.3 708.4L425.9 703.0Z"><title>Apple M6: g_ri_j, water, 4 threads: 30.0×</title></path>
+<path class="m2" d="M433.6 697.6L439.0 703.0L433.6 708.4L428.2 703.0Z"><title>Apple M6: g_ri_j, water, 4 threads: 31.1×</title></path>
 <line class="g" x1="150" x2="672" y1="717" y2="717"/>
-<text class="k" x="142" y="721" text-anchor="end">g_eri_uhf</text>
-<circle class="o1" cx="428.0" cy="714.0" r="3.3"><title>Linux: g_eri_uhf, water, 1 thread: 89.3×</title></circle>
-<circle class="o1" cx="425.1" cy="714.0" r="3.3"><title>Linux: g_eri_uhf, benzene, 1 thread: 82.2×</title></circle>
-<path class="o2" d="M439.0 715.6L443.4 720.0L439.0 724.4L434.6 720.0Z"><title>Apple M6: g_eri_uhf, water, 1 thread: 122×</title></path>
-<circle class="m1" cx="380.4" cy="714.0" r="4.2"><title>Linux: g_eri_uhf, water, 4 threads: 22.7×</title></circle>
-<circle class="m1" cx="376.6" cy="714.0" r="4.2"><title>Linux: g_eri_uhf, benzene, 4 threads: 20.3×</title></circle>
-<path class="m2" d="M396.0 714.6L401.4 720.0L396.0 725.4L390.6 720.0Z"><title>Apple M6: g_eri_uhf, water, 4 threads: 35.6×</title></path>
-<line class="g" x1="150" x2="672" y1="734" y2="734"/>
-<text class="k" x="142" y="738" text-anchor="end">g_ri_j</text>
-<circle class="o1" cx="437.1" cy="731.0" r="3.3"><title>Linux: g_ri_j, water, 1 thread: 116×</title></circle>
-<circle class="o1" cx="425.2" cy="731.0" r="3.3"><title>Linux: g_ri_j, water, 1 thread: 82.3×</title></circle>
-<circle class="o1" cx="441.5" cy="731.0" r="3.3"><title>Linux: g_ri_j, benzene, 1 thread: 132×</title></circle>
-<circle class="o1" cx="450.8" cy="731.0" r="3.3"><title>Linux: g_ri_j, benzene, 1 thread: 172×</title></circle>
-<path class="o2" d="M430.9 732.6L435.3 737.0L430.9 741.4L426.5 737.0Z"><title>Apple M6: g_ri_j, water, 1 thread: 97.0×</title></path>
-<path class="o2" d="M419.3 732.6L423.7 737.0L419.3 741.4L414.9 737.0Z"><title>Apple M6: g_ri_j, water, 1 thread: 69.6×</title></path>
-<circle class="m1" cx="402.9" cy="731.0" r="4.2"><title>Linux: g_ri_j, water, 4 threads: 43.4×</title></circle>
-<circle class="m1" cx="393.0" cy="731.0" r="4.2"><title>Linux: g_ri_j, water, 4 threads: 32.7×</title></circle>
-<circle class="m1" cx="401.9" cy="731.0" r="4.2"><title>Linux: g_ri_j, benzene, 4 threads: 42.1×</title></circle>
-<circle class="m1" cx="407.9" cy="731.0" r="4.2"><title>Linux: g_ri_j, benzene, 4 threads: 50.1×</title></circle>
-<path class="m2" d="M390.1 731.6L395.5 737.0L390.1 742.4L384.7 737.0Z"><title>Apple M6: g_ri_j, water, 4 threads: 30.0×</title></path>
-<path class="m2" d="M391.3 731.6L396.7 737.0L391.3 742.4L385.9 737.0Z"><title>Apple M6: g_ri_j, water, 4 threads: 31.1×</title></path>
-<line class="g" x1="150" x2="672" y1="751" y2="751"/>
-<text class="k" x="142" y="755" text-anchor="end">g_ri_k</text>
-<circle class="o1" cx="436.3" cy="748.0" r="3.3"><title>Linux: g_ri_k, water, 1 thread: 113×</title></circle>
-<circle class="o1" cx="425.8" cy="748.0" r="3.3"><title>Linux: g_ri_k, water, 1 thread: 83.8×</title></circle>
-<circle class="o1" cx="441.2" cy="748.0" r="3.3"><title>Linux: g_ri_k, benzene, 1 thread: 131×</title></circle>
-<circle class="o1" cx="448.8" cy="748.0" r="3.3"><title>Linux: g_ri_k, benzene, 1 thread: 163×</title></circle>
-<path class="o2" d="M430.9 749.6L435.3 754.0L430.9 758.4L426.5 754.0Z"><title>Apple M6: g_ri_k, water, 1 thread: 97.2×</title></path>
-<path class="o2" d="M418.8 749.6L423.2 754.0L418.8 758.4L414.4 754.0Z"><title>Apple M6: g_ri_k, water, 1 thread: 68.5×</title></path>
-<circle class="m1" cx="401.4" cy="748.0" r="4.2"><title>Linux: g_ri_k, water, 4 threads: 41.5×</title></circle>
-<circle class="m1" cx="397.7" cy="748.0" r="4.2"><title>Linux: g_ri_k, water, 4 threads: 37.4×</title></circle>
-<circle class="m1" cx="408.8" cy="748.0" r="4.2"><title>Linux: g_ri_k, benzene, 4 threads: 51.4×</title></circle>
-<circle class="m1" cx="413.7" cy="748.0" r="4.2"><title>Linux: g_ri_k, benzene, 4 threads: 59.3×</title></circle>
-<path class="m2" d="M393.9 748.6L399.3 754.0L393.9 759.4L388.5 754.0Z"><title>Apple M6: g_ri_k, water, 4 threads: 33.5×</title></path>
-<path class="m2" d="M395.3 748.6L400.7 754.0L395.3 759.4L389.9 754.0Z"><title>Apple M6: g_ri_k, water, 4 threads: 34.8×</title></path>
-<text class="h" x="12" y="777">Density functional theory</text>
+<text class="k" x="142" y="721" text-anchor="end">g_ri_k</text>
+<circle class="o1" cx="522.5" cy="714.0" r="3.3"><title>Linux: g_ri_k, water, 1 thread: 113×</title></circle>
+<circle class="o1" cx="501.7" cy="714.0" r="3.3"><title>Linux: g_ri_k, water, 1 thread: 83.8×</title></circle>
+<circle class="o1" cx="532.2" cy="714.0" r="3.3"><title>Linux: g_ri_k, benzene, 1 thread: 131×</title></circle>
+<circle class="o1" cx="547.2" cy="714.0" r="3.3"><title>Linux: g_ri_k, benzene, 1 thread: 163×</title></circle>
+<path class="o2" d="M511.9 715.6L516.3 720.0L511.9 724.4L507.5 720.0Z"><title>Apple M6: g_ri_k, water, 1 thread: 97.2×</title></path>
+<path class="o2" d="M487.9 715.6L492.3 720.0L487.9 724.4L483.5 720.0Z"><title>Apple M6: g_ri_k, water, 1 thread: 68.5×</title></path>
+<circle class="m1" cx="453.5" cy="714.0" r="4.2"><title>Linux: g_ri_k, water, 4 threads: 41.5×</title></circle>
+<circle class="m1" cx="446.2" cy="714.0" r="4.2"><title>Linux: g_ri_k, water, 4 threads: 37.4×</title></circle>
+<circle class="m1" cx="468.1" cy="714.0" r="4.2"><title>Linux: g_ri_k, benzene, 4 threads: 51.4×</title></circle>
+<circle class="m1" cx="477.9" cy="714.0" r="4.2"><title>Linux: g_ri_k, benzene, 4 threads: 59.3×</title></circle>
+<path class="m2" d="M438.7 714.6L444.1 720.0L438.7 725.4L433.3 720.0Z"><title>Apple M6: g_ri_k, water, 4 threads: 33.5×</title></path>
+<path class="m2" d="M441.4 714.6L446.8 720.0L441.4 725.4L436.0 720.0Z"><title>Apple M6: g_ri_k, water, 4 threads: 34.8×</title></path>
+<text class="h" x="12" y="743">Density functional theory</text>
+<line class="g" x1="150" x2="672" y1="760" y2="760"/>
+<text class="k" x="142" y="764" text-anchor="end">grid</text>
+<circle class="o1" cx="235.5" cy="757.0" r="3.3"><title>Linux: grid, water, 1 thread: 1.74×</title></circle>
+<circle class="o1" cx="225.4" cy="757.0" r="3.3"><title>Linux: grid, water, 1 thread: 1.50×</title></circle>
+<circle class="o1" cx="366.2" cy="757.0" r="3.3"><title>Linux: grid, benzene, 1 thread: 11.6×</title></circle>
+<circle class="o1" cx="365.1" cy="757.0" r="3.3"><title>Linux: grid, benzene, 1 thread: 11.5×</title></circle>
+<path class="o2" d="M238.2 758.6L242.6 763.0L238.2 767.4L233.8 763.0Z"><title>Apple M6: grid, water, 1 thread: 1.81×</title></path>
+<path class="o2" d="M208.0 758.6L212.4 763.0L208.0 767.4L203.6 763.0Z"><title>Apple M6: grid, water, 1 thread: 1.16×</title></path>
+<path class="o2" d="M324.1 758.6L328.5 763.0L324.1 767.4L319.7 763.0Z"><title>Apple M6: grid, benzene, 1 thread: 6.31×</title></path>
+<path class="o2" d="M322.1 758.6L326.5 763.0L322.1 767.4L317.7 763.0Z"><title>Apple M6: grid, benzene, 1 thread: 6.13×</title></path>
+<circle class="m1" cx="217.9" cy="757.0" r="4.2"><title>Linux: grid, water, 4 threads: 1.34×</title></circle>
+<circle class="m1" cx="215.5" cy="757.0" r="4.2"><title>Linux: grid, water, 4 threads: 1.30×</title></circle>
+<circle class="m1" cx="355.5" cy="757.0" r="4.2"><title>Linux: grid, benzene, 4 threads: 10.0×</title></circle>
+<circle class="m1" cx="350.9" cy="757.0" r="4.2"><title>Linux: grid, benzene, 4 threads: 9.31×</title></circle>
+<path class="m2" d="M202.8 757.6L208.2 763.0L202.8 768.4L197.4 763.0Z"><title>Apple M6: grid, water, 4 threads: 1.08×</title></path>
+<path class="m2" d="M201.3 757.6L206.7 763.0L201.3 768.4L195.9 763.0Z"><title>Apple M6: grid, water, 4 threads: 1.06×</title></path>
+<path class="m2" d="M303.6 757.6L309.0 763.0L303.6 768.4L298.2 763.0Z"><title>Apple M6: grid, benzene, 4 threads: 4.68×</title></path>
+<path class="m2" d="M300.3 757.6L305.7 763.0L300.3 768.4L294.9 763.0Z"><title>Apple M6: grid, benzene, 4 threads: 4.46×</title></path>
+<line class="g" x1="150" x2="672" y1="777" y2="777"/>
+<text class="k" x="142" y="781" text-anchor="end">vxc_rks</text>
+<circle class="o1" cx="335.4" cy="774.0" r="3.3"><title>Linux: vxc_rks, water, 1 thread: 7.44×</title></circle>
+<circle class="o1" cx="332.8" cy="774.0" r="3.3"><title>Linux: vxc_rks, water, 1 thread: 7.16×</title></circle>
+<circle class="o1" cx="338.9" cy="774.0" r="3.3"><title>Linux: vxc_rks, water, 1 thread: 7.83×</title></circle>
+<circle class="o1" cx="344.0" cy="774.0" r="3.3"><title>Linux: vxc_rks, benzene, 1 thread: 8.43×</title></circle>
+<path class="o2" d="M300.0 775.6L304.4 780.0L300.0 784.4L295.6 780.0Z"><title>Apple M6: vxc_rks, water, 1 thread: 4.44×</title></path>
+<path class="o2" d="M289.8 775.6L294.2 780.0L289.8 784.4L285.4 780.0Z"><title>Apple M6: vxc_rks, water, 1 thread: 3.83×</title></path>
+<path class="o2" d="M299.4 775.6L303.8 780.0L299.4 784.4L295.0 780.0Z"><title>Apple M6: vxc_rks, water, 1 thread: 4.40×</title></path>
+<path class="o2" d="M304.3 775.6L308.7 780.0L304.3 784.4L299.9 780.0Z"><title>Apple M6: vxc_rks, benzene, 1 thread: 4.73×</title></path>
+<circle class="m1" cx="335.9" cy="774.0" r="4.2"><title>Linux: vxc_rks, water, 4 threads: 7.49×</title></circle>
+<circle class="m1" cx="334.0" cy="774.0" r="4.2"><title>Linux: vxc_rks, water, 4 threads: 7.28×</title></circle>
+<circle class="m1" cx="339.5" cy="774.0" r="4.2"><title>Linux: vxc_rks, water, 4 threads: 7.89×</title></circle>
+<circle class="m1" cx="327.7" cy="774.0" r="4.2"><title>Linux: vxc_rks, benzene, 4 threads: 6.65×</title></circle>
+<path class="m2" d="M298.3 774.6L303.7 780.0L298.3 785.4L292.9 780.0Z"><title>Apple M6: vxc_rks, water, 4 threads: 4.33×</title></path>
+<path class="m2" d="M289.2 774.6L294.6 780.0L289.2 785.4L283.8 780.0Z"><title>Apple M6: vxc_rks, water, 4 threads: 3.80×</title></path>
+<path class="m2" d="M297.1 774.6L302.5 780.0L297.1 785.4L291.7 780.0Z"><title>Apple M6: vxc_rks, water, 4 threads: 4.26×</title></path>
+<path class="m2" d="M297.9 774.6L303.3 780.0L297.9 785.4L292.5 780.0Z"><title>Apple M6: vxc_rks, benzene, 4 threads: 4.30×</title></path>
 <line class="g" x1="150" x2="672" y1="794" y2="794"/>
-<text class="k" x="142" y="798" text-anchor="end">grid</text>
-<circle class="o1" cx="291.0" cy="791.0" r="3.3"><title>Linux: grid, water, 1 thread: 1.74×</title></circle>
-<circle class="o1" cx="286.0" cy="791.0" r="3.3"><title>Linux: grid, water, 1 thread: 1.50×</title></circle>
-<circle class="o1" cx="357.2" cy="791.0" r="3.3"><title>Linux: grid, benzene, 1 thread: 11.6×</title></circle>
-<circle class="o1" cx="356.7" cy="791.0" r="3.3"><title>Linux: grid, benzene, 1 thread: 11.5×</title></circle>
-<path class="o2" d="M292.4 792.6L296.8 797.0L292.4 801.4L288.0 797.0Z"><title>Apple M6: grid, water, 1 thread: 1.81×</title></path>
-<path class="o2" d="M277.1 792.6L281.5 797.0L277.1 801.4L272.7 797.0Z"><title>Apple M6: grid, water, 1 thread: 1.16×</title></path>
-<path class="o2" d="M335.9 792.6L340.3 797.0L335.9 801.4L331.5 797.0Z"><title>Apple M6: grid, benzene, 1 thread: 6.31×</title></path>
-<path class="o2" d="M334.9 792.6L339.3 797.0L334.9 801.4L330.5 797.0Z"><title>Apple M6: grid, benzene, 1 thread: 6.13×</title></path>
-<circle class="m1" cx="282.1" cy="791.0" r="4.2"><title>Linux: grid, water, 4 threads: 1.34×</title></circle>
-<circle class="m1" cx="280.9" cy="791.0" r="4.2"><title>Linux: grid, water, 4 threads: 1.30×</title></circle>
-<circle class="m1" cx="351.8" cy="791.0" r="4.2"><title>Linux: grid, benzene, 4 threads: 10.0×</title></circle>
-<circle class="m1" cx="349.4" cy="791.0" r="4.2"><title>Linux: grid, benzene, 4 threads: 9.31×</title></circle>
-<path class="m2" d="M274.5 791.6L279.9 797.0L274.5 802.4L269.1 797.0Z"><title>Apple M6: grid, water, 4 threads: 1.08×</title></path>
-<path class="m2" d="M273.8 791.6L279.2 797.0L273.8 802.4L268.4 797.0Z"><title>Apple M6: grid, water, 4 threads: 1.06×</title></path>
-<path class="m2" d="M325.5 791.6L330.9 797.0L325.5 802.4L320.1 797.0Z"><title>Apple M6: grid, benzene, 4 threads: 4.68×</title></path>
-<path class="m2" d="M323.9 791.6L329.3 797.0L323.9 802.4L318.5 797.0Z"><title>Apple M6: grid, benzene, 4 threads: 4.46×</title></path>
+<text class="k" x="142" y="798" text-anchor="end">vxc_uks</text>
+<circle class="o1" cx="303.4" cy="791.0" r="3.3"><title>Linux: vxc_uks, o2, 1 thread: 4.66×</title></circle>
+<path class="o2" d="M278.0 792.6L282.4 797.0L278.0 801.4L273.6 797.0Z"><title>Apple M6: vxc_uks, o2, 1 thread: 3.23×</title></path>
+<circle class="m1" cx="304.1" cy="791.0" r="4.2"><title>Linux: vxc_uks, o2, 4 threads: 4.72×</title></circle>
+<path class="m2" d="M277.7 791.6L283.1 797.0L277.7 802.4L272.3 797.0Z"><title>Apple M6: vxc_uks, o2, 4 threads: 3.21×</title></path>
 <line class="g" x1="150" x2="672" y1="811" y2="811"/>
-<text class="k" x="142" y="815" text-anchor="end">vxc_rks</text>
-<circle class="o1" cx="341.6" cy="808.0" r="3.3"><title>Linux: vxc_rks, water, 1 thread: 7.44×</title></circle>
-<circle class="o1" cx="340.3" cy="808.0" r="3.3"><title>Linux: vxc_rks, water, 1 thread: 7.16×</title></circle>
-<circle class="o1" cx="343.4" cy="808.0" r="3.3"><title>Linux: vxc_rks, water, 1 thread: 7.83×</title></circle>
-<circle class="o1" cx="346.0" cy="808.0" r="3.3"><title>Linux: vxc_rks, benzene, 1 thread: 8.43×</title></circle>
-<path class="o2" d="M323.7 809.6L328.1 814.0L323.7 818.4L319.3 814.0Z"><title>Apple M6: vxc_rks, water, 1 thread: 4.44×</title></path>
-<path class="o2" d="M318.5 809.6L322.9 814.0L318.5 818.4L314.1 814.0Z"><title>Apple M6: vxc_rks, water, 1 thread: 3.83×</title></path>
-<path class="o2" d="M323.4 809.6L327.8 814.0L323.4 818.4L319.0 814.0Z"><title>Apple M6: vxc_rks, water, 1 thread: 4.40×</title></path>
-<path class="o2" d="M325.9 809.6L330.3 814.0L325.9 818.4L321.5 814.0Z"><title>Apple M6: vxc_rks, benzene, 1 thread: 4.73×</title></path>
-<circle class="m1" cx="341.9" cy="808.0" r="4.2"><title>Linux: vxc_rks, water, 4 threads: 7.49×</title></circle>
-<circle class="m1" cx="340.9" cy="808.0" r="4.2"><title>Linux: vxc_rks, water, 4 threads: 7.28×</title></circle>
-<circle class="m1" cx="343.7" cy="808.0" r="4.2"><title>Linux: vxc_rks, water, 4 threads: 7.89×</title></circle>
-<circle class="m1" cx="337.7" cy="808.0" r="4.2"><title>Linux: vxc_rks, benzene, 4 threads: 6.65×</title></circle>
-<path class="m2" d="M322.8 808.6L328.2 814.0L322.8 819.4L317.4 814.0Z"><title>Apple M6: vxc_rks, water, 4 threads: 4.33×</title></path>
-<path class="m2" d="M318.2 808.6L323.6 814.0L318.2 819.4L312.8 814.0Z"><title>Apple M6: vxc_rks, water, 4 threads: 3.80×</title></path>
-<path class="m2" d="M322.2 808.6L327.6 814.0L322.2 819.4L316.8 814.0Z"><title>Apple M6: vxc_rks, water, 4 threads: 4.26×</title></path>
-<path class="m2" d="M322.6 808.6L328.0 814.0L322.6 819.4L317.2 814.0Z"><title>Apple M6: vxc_rks, benzene, 4 threads: 4.30×</title></path>
+<text class="k" x="142" y="815" text-anchor="end">g_xc_rks</text>
+<circle class="o1" cx="401.7" cy="808.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.5×</title></circle>
+<circle class="o1" cx="402.6" cy="808.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.8×</title></circle>
+<circle class="o1" cx="458.6" cy="808.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 44.7×</title></circle>
+<circle class="o1" cx="459.9" cy="808.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 45.6×</title></circle>
+<circle class="o1" cx="400.8" cy="808.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.3×</title></circle>
+<circle class="o1" cx="401.5" cy="808.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.5×</title></circle>
+<circle class="o1" cx="459.5" cy="808.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 45.3×</title></circle>
+<circle class="o1" cx="462.0" cy="808.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 47.0×</title></circle>
+<circle class="o1" cx="388.7" cy="808.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 16.2×</title></circle>
+<circle class="m1" cx="403.7" cy="808.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 20.1×</title></circle>
+<circle class="m1" cx="402.6" cy="808.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 19.8×</title></circle>
+<circle class="m1" cx="441.4" cy="808.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 34.8×</title></circle>
+<circle class="m1" cx="448.8" cy="808.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 38.8×</title></circle>
+<circle class="m1" cx="400.5" cy="808.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 19.2×</title></circle>
+<circle class="m1" cx="398.6" cy="808.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 18.7×</title></circle>
+<circle class="m1" cx="443.0" cy="808.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 35.6×</title></circle>
+<circle class="m1" cx="454.7" cy="808.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 42.2×</title></circle>
+<circle class="m1" cx="387.1" cy="808.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 15.8×</title></circle>
 <line class="g" x1="150" x2="672" y1="828" y2="828"/>
-<text class="k" x="142" y="832" text-anchor="end">vxc_uks</text>
-<circle class="o1" cx="325.4" cy="825.0" r="3.3"><title>Linux: vxc_uks, o2, 1 thread: 4.66×</title></circle>
-<path class="o2" d="M312.6 826.6L317.0 831.0L312.6 835.4L308.2 831.0Z"><title>Apple M6: vxc_uks, o2, 1 thread: 3.23×</title></path>
-<circle class="m1" cx="325.8" cy="825.0" r="4.2"><title>Linux: vxc_uks, o2, 4 threads: 4.72×</title></circle>
-<path class="m2" d="M312.4 825.6L317.8 831.0L312.4 836.4L307.0 831.0Z"><title>Apple M6: vxc_uks, o2, 4 threads: 3.21×</title></path>
-<line class="g" x1="150" x2="672" y1="845" y2="845"/>
-<text class="k" x="142" y="849" text-anchor="end">g_xc_rks</text>
-<circle class="o1" cx="375.2" cy="842.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.5×</title></circle>
-<circle class="o1" cx="375.6" cy="842.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.8×</title></circle>
-<circle class="o1" cx="404.0" cy="842.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 44.7×</title></circle>
-<circle class="o1" cx="404.6" cy="842.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 45.6×</title></circle>
-<circle class="o1" cx="374.7" cy="842.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.3×</title></circle>
-<circle class="o1" cx="375.1" cy="842.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 19.5×</title></circle>
-<circle class="o1" cx="404.4" cy="842.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 45.3×</title></circle>
-<circle class="o1" cx="405.7" cy="842.0" r="3.3"><title>Linux: g_xc_rks, benzene, 1 thread: 47.0×</title></circle>
-<circle class="o1" cx="368.6" cy="842.0" r="3.3"><title>Linux: g_xc_rks, water, 1 thread: 16.2×</title></circle>
-<circle class="m1" cx="376.2" cy="842.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 20.1×</title></circle>
-<circle class="m1" cx="375.6" cy="842.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 19.8×</title></circle>
-<circle class="m1" cx="395.3" cy="842.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 34.8×</title></circle>
-<circle class="m1" cx="399.0" cy="842.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 38.8×</title></circle>
-<circle class="m1" cx="374.5" cy="842.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 19.2×</title></circle>
-<circle class="m1" cx="373.6" cy="842.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 18.7×</title></circle>
-<circle class="m1" cx="396.0" cy="842.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 35.6×</title></circle>
-<circle class="m1" cx="402.0" cy="842.0" r="4.2"><title>Linux: g_xc_rks, benzene, 4 threads: 42.2×</title></circle>
-<circle class="m1" cx="367.8" cy="842.0" r="4.2"><title>Linux: g_xc_rks, water, 4 threads: 15.8×</title></circle>
-<line class="g" x1="150" x2="672" y1="862" y2="862"/>
-<text class="k" x="142" y="866" text-anchor="end">g_xc_uks</text>
-<circle class="o1" cx="362.4" cy="859.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.5×</title></circle>
-<circle class="o1" cx="363.0" cy="859.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.8×</title></circle>
-<circle class="o1" cx="362.2" cy="859.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.4×</title></circle>
-<circle class="o1" cx="362.6" cy="859.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.6×</title></circle>
-<circle class="m1" cx="361.3" cy="859.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.1×</title></circle>
-<circle class="m1" cx="362.2" cy="859.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.5×</title></circle>
-<circle class="m1" cx="361.0" cy="859.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.0×</title></circle>
-<circle class="m1" cx="361.9" cy="859.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.3×</title></circle>
-<text class="h" x="12" y="888">Correlation and excited states</text>
+<text class="k" x="142" y="832" text-anchor="end">g_xc_uks</text>
+<circle class="o1" cx="376.5" cy="825.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.5×</title></circle>
+<circle class="o1" cx="377.6" cy="825.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.8×</title></circle>
+<circle class="o1" cx="376.0" cy="825.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.4×</title></circle>
+<circle class="o1" cx="376.8" cy="825.0" r="3.3"><title>Linux: g_xc_uks, o2, 1 thread: 13.6×</title></circle>
+<circle class="m1" cx="374.4" cy="825.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.1×</title></circle>
+<circle class="m1" cx="376.2" cy="825.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.5×</title></circle>
+<circle class="m1" cx="373.8" cy="825.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.0×</title></circle>
+<circle class="m1" cx="375.5" cy="825.0" r="4.2"><title>Linux: g_xc_uks, o2, 4 threads: 13.3×</title></circle>
+<text class="h" x="12" y="854">Correlation and excited states</text>
+<line class="g" x1="150" x2="672" y1="871" y2="871"/>
+<text class="k" x="142" y="875" text-anchor="end">mp2</text>
+<circle class="o1" cx="386.0" cy="868.0" r="3.3"><title>Linux: mp2, water, 1 thread: 15.5×</title></circle>
+<circle class="o1" cx="444.3" cy="868.0" r="3.3"><title>Linux: mp2, benzene, 1 thread: 36.3×</title></circle>
+<circle class="o1" cx="462.3" cy="868.0" r="3.3"><title>Linux: mp2, o2, 1 thread: 47.2×</title></circle>
+<path class="o2" d="M399.8 869.6L404.2 874.0L399.8 878.4L395.4 874.0Z"><title>Apple M6: mp2, water, 1 thread: 19.0×</title></path>
+<path class="o2" d="M455.4 869.6L459.8 874.0L455.4 878.4L451.0 874.0Z"><title>Apple M6: mp2, benzene, 1 thread: 42.7×</title></path>
+<path class="o2" d="M475.0 869.6L479.4 874.0L475.0 878.4L470.6 874.0Z"><title>Apple M6: mp2, o2, 1 thread: 56.8×</title></path>
+<circle class="m1" cx="359.9" cy="868.0" r="4.2"><title>Linux: mp2, water, 4 threads: 10.6×</title></circle>
+<circle class="m1" cx="432.9" cy="868.0" r="4.2"><title>Linux: mp2, benzene, 4 threads: 30.8×</title></circle>
+<circle class="m1" cx="424.5" cy="868.0" r="4.2"><title>Linux: mp2, o2, 4 threads: 27.2×</title></circle>
+<path class="m2" d="M351.5 868.6L356.9 874.0L351.5 879.4L346.1 874.0Z"><title>Apple M6: mp2, water, 4 threads: 9.40×</title></path>
+<path class="m2" d="M416.5 868.6L421.9 874.0L416.5 879.4L411.1 874.0Z"><title>Apple M6: mp2, benzene, 4 threads: 24.2×</title></path>
+<path class="m2" d="M402.7 868.6L408.1 874.0L402.7 879.4L397.3 874.0Z"><title>Apple M6: mp2, o2, 4 threads: 19.8×</title></path>
+<line class="g" x1="150" x2="672" y1="888" y2="888"/>
+<text class="k" x="142" y="892" text-anchor="end">ri_mo3</text>
+<circle class="o1" cx="384.5" cy="885.0" r="3.3"><title>Linux: ri_mo3, water, 1 thread: 15.2×</title></circle>
+<circle class="o1" cx="385.8" cy="885.0" r="3.3"><title>Linux: ri_mo3, methane, 1 thread: 15.5×</title></circle>
+<circle class="m1" cx="359.8" cy="885.0" r="4.2"><title>Linux: ri_mo3, water, 4 threads: 10.6×</title></circle>
+<circle class="m1" cx="351.4" cy="885.0" r="4.2"><title>Linux: ri_mo3, methane, 4 threads: 9.39×</title></circle>
 <line class="g" x1="150" x2="672" y1="905" y2="905"/>
-<text class="k" x="142" y="909" text-anchor="end">mp2</text>
-<circle class="o1" cx="367.2" cy="902.0" r="3.3"><title>Linux: mp2, water, 1 thread: 15.5×</title></circle>
-<circle class="o1" cx="396.7" cy="902.0" r="3.3"><title>Linux: mp2, benzene, 1 thread: 36.3×</title></circle>
-<circle class="o1" cx="405.8" cy="902.0" r="3.3"><title>Linux: mp2, o2, 1 thread: 47.2×</title></circle>
-<path class="o2" d="M374.2 903.6L378.6 908.0L374.2 912.4L369.8 908.0Z"><title>Apple M6: mp2, water, 1 thread: 19.0×</title></path>
-<path class="o2" d="M402.3 903.6L406.7 908.0L402.3 912.4L397.9 908.0Z"><title>Apple M6: mp2, benzene, 1 thread: 42.7×</title></path>
-<path class="o2" d="M412.3 903.6L416.7 908.0L412.3 912.4L407.9 908.0Z"><title>Apple M6: mp2, o2, 1 thread: 56.8×</title></path>
-<circle class="m1" cx="354.0" cy="902.0" r="4.2"><title>Linux: mp2, water, 4 threads: 10.6×</title></circle>
-<circle class="m1" cx="391.0" cy="902.0" r="4.2"><title>Linux: mp2, benzene, 4 threads: 30.8×</title></circle>
-<circle class="m1" cx="386.7" cy="902.0" r="4.2"><title>Linux: mp2, o2, 4 threads: 27.2×</title></circle>
-<path class="m2" d="M349.8 902.6L355.2 908.0L349.8 913.4L344.4 908.0Z"><title>Apple M6: mp2, water, 4 threads: 9.40×</title></path>
-<path class="m2" d="M382.6 902.6L388.0 908.0L382.6 913.4L377.2 908.0Z"><title>Apple M6: mp2, benzene, 4 threads: 24.2×</title></path>
-<path class="m2" d="M375.7 902.6L381.1 908.0L375.7 913.4L370.3 908.0Z"><title>Apple M6: mp2, o2, 4 threads: 19.8×</title></path>
+<text class="k" x="142" y="909" text-anchor="end">drpa</text>
+<circle class="o1" cx="381.5" cy="902.0" r="3.3"><title>Linux: drpa, water, 1 thread: 14.5×</title></circle>
+<circle class="o1" cx="433.9" cy="902.0" r="3.3"><title>Linux: drpa, benzene, 1 thread: 31.2×</title></circle>
+<circle class="m1" cx="377.6" cy="902.0" r="4.2"><title>Linux: drpa, water, 4 threads: 13.7×</title></circle>
+<circle class="m1" cx="429.7" cy="902.0" r="4.2"><title>Linux: drpa, benzene, 4 threads: 29.3×</title></circle>
 <line class="g" x1="150" x2="672" y1="922" y2="922"/>
-<text class="k" x="142" y="926" text-anchor="end">ri_mo3</text>
-<circle class="o1" cx="366.5" cy="919.0" r="3.3"><title>Linux: ri_mo3, water, 1 thread: 15.2×</title></circle>
-<circle class="o1" cx="367.1" cy="919.0" r="3.3"><title>Linux: ri_mo3, methane, 1 thread: 15.5×</title></circle>
-<circle class="m1" cx="354.0" cy="919.0" r="4.2"><title>Linux: ri_mo3, water, 4 threads: 10.6×</title></circle>
-<circle class="m1" cx="349.7" cy="919.0" r="4.2"><title>Linux: ri_mo3, methane, 4 threads: 9.39×</title></circle>
+<text class="k" x="142" y="926" text-anchor="end">bws2</text>
+<circle class="o1" cx="380.9" cy="919.0" r="3.3"><title>Linux: bws2, water, 1 thread: 14.4×</title></circle>
+<circle class="o1" cx="399.0" cy="919.0" r="3.3"><title>Linux: bws2, benzene, 1 thread: 18.8×</title></circle>
+<circle class="o1" cx="439.8" cy="919.0" r="3.3"><title>Linux: bws2, o2, 1 thread: 34.0×</title></circle>
+<circle class="m1" cx="354.2" cy="919.0" r="4.2"><title>Linux: bws2, water, 4 threads: 9.78×</title></circle>
+<circle class="m1" cx="394.0" cy="919.0" r="4.2"><title>Linux: bws2, benzene, 4 threads: 17.5×</title></circle>
+<circle class="m1" cx="403.6" cy="919.0" r="4.2"><title>Linux: bws2, o2, 4 threads: 20.1×</title></circle>
 <line class="g" x1="150" x2="672" y1="939" y2="939"/>
-<text class="k" x="142" y="943" text-anchor="end">drpa</text>
-<circle class="o1" cx="364.9" cy="936.0" r="3.3"><title>Linux: drpa, water, 1 thread: 14.5×</title></circle>
-<circle class="o1" cx="391.5" cy="936.0" r="3.3"><title>Linux: drpa, benzene, 1 thread: 31.2×</title></circle>
-<circle class="m1" cx="363.0" cy="936.0" r="4.2"><title>Linux: drpa, water, 4 threads: 13.7×</title></circle>
-<circle class="m1" cx="389.3" cy="936.0" r="4.2"><title>Linux: drpa, benzene, 4 threads: 29.3×</title></circle>
+<text class="k" x="142" y="943" text-anchor="end">bws2_pair</text>
+<circle class="o1" cx="386.1" cy="936.0" r="3.3"><title>Linux: bws2_pair, water, 1 thread: 15.6×</title></circle>
+<circle class="o1" cx="436.0" cy="936.0" r="3.3"><title>Linux: bws2_pair, benzene, 1 thread: 32.2×</title></circle>
+<circle class="o1" cx="457.4" cy="936.0" r="3.3"><title>Linux: bws2_pair, o2, 1 thread: 44.0×</title></circle>
+<circle class="m1" cx="364.1" cy="936.0" r="4.2"><title>Linux: bws2_pair, water, 4 threads: 11.3×</title></circle>
+<circle class="m1" cx="424.5" cy="936.0" r="4.2"><title>Linux: bws2_pair, benzene, 4 threads: 27.2×</title></circle>
+<circle class="m1" cx="418.4" cy="936.0" r="4.2"><title>Linux: bws2_pair, o2, 4 threads: 24.9×</title></circle>
 <line class="g" x1="150" x2="672" y1="956" y2="956"/>
-<text class="k" x="142" y="960" text-anchor="end">bws2</text>
-<circle class="o1" cx="364.7" cy="953.0" r="3.3"><title>Linux: bws2, water, 1 thread: 14.4×</title></circle>
-<circle class="o1" cx="373.8" cy="953.0" r="3.3"><title>Linux: bws2, benzene, 1 thread: 18.8×</title></circle>
-<circle class="o1" cx="394.4" cy="953.0" r="3.3"><title>Linux: bws2, o2, 1 thread: 34.0×</title></circle>
-<circle class="m1" cx="351.1" cy="953.0" r="4.2"><title>Linux: bws2, water, 4 threads: 9.78×</title></circle>
-<circle class="m1" cx="371.3" cy="953.0" r="4.2"><title>Linux: bws2, benzene, 4 threads: 17.5×</title></circle>
-<circle class="m1" cx="376.1" cy="953.0" r="4.2"><title>Linux: bws2, o2, 4 threads: 20.1×</title></circle>
+<text class="k" x="142" y="960" text-anchor="end">ccsd_triples</text>
+<circle class="o1" cx="305.4" cy="953.0" r="3.3"><title>Linux: ccsd_triples, water, 1 thread: 4.81×</title></circle>
+<circle class="o1" cx="321.2" cy="953.0" r="3.3"><title>Linux: ccsd_triples, methane, 1 thread: 6.05×</title></circle>
+<circle class="m1" cx="285.6" cy="953.0" r="4.2"><title>Linux: ccsd_triples, water, 4 threads: 3.60×</title></circle>
+<circle class="m1" cx="316.9" cy="953.0" r="4.2"><title>Linux: ccsd_triples, methane, 4 threads: 5.68×</title></circle>
 <line class="g" x1="150" x2="672" y1="973" y2="973"/>
-<text class="k" x="142" y="977" text-anchor="end">bws2_pair</text>
-<circle class="o1" cx="367.3" cy="970.0" r="3.3"><title>Linux: bws2_pair, water, 1 thread: 15.6×</title></circle>
-<circle class="o1" cx="392.5" cy="970.0" r="3.3"><title>Linux: bws2_pair, benzene, 1 thread: 32.2×</title></circle>
-<circle class="o1" cx="403.4" cy="970.0" r="3.3"><title>Linux: bws2_pair, o2, 1 thread: 44.0×</title></circle>
-<circle class="m1" cx="356.1" cy="970.0" r="4.2"><title>Linux: bws2_pair, water, 4 threads: 11.3×</title></circle>
-<circle class="m1" cx="386.7" cy="970.0" r="4.2"><title>Linux: bws2_pair, benzene, 4 threads: 27.2×</title></circle>
-<circle class="m1" cx="383.6" cy="970.0" r="4.2"><title>Linux: bws2_pair, o2, 4 threads: 24.9×</title></circle>
+<text class="k" x="142" y="977" text-anchor="end">tddft</text>
+<circle class="o1" cx="559.5" cy="970.0" r="3.3"><title>Linux: tddft, o2 hf 6-31g spin_flip, 1 thread: 194×</title></circle>
+<circle class="o1" cx="585.8" cy="970.0" r="3.3"><title>Linux: tddft, o2 hf 6-31g tda, 1 thread: 285×</title></circle>
+<circle class="o1" cx="445.5" cy="970.0" r="3.3"><title>Linux: tddft, benzene pbe0 sto-3g tda, 1 thread: 37.0×</title></circle>
+<circle class="o1" cx="291.6" cy="970.0" r="3.3"><title>Linux: tddft, water lda sto-3g tda, 1 thread: 3.93×</title></circle>
+<circle class="o1" cx="291.2" cy="970.0" r="3.3"><title>Linux: tddft, water lda sto-3g rpa, 1 thread: 3.91×</title></circle>
+<circle class="o1" cx="281.5" cy="970.0" r="3.3"><title>Linux: tddft, water pbe0 6-31g tda, 1 thread: 3.39×</title></circle>
+<circle class="o1" cx="220.8" cy="970.0" r="3.3"><title>Linux: tddft, water pbe0 6-31g triplet, 1 thread: 1.40×</title></circle>
+<circle class="m1" cx="483.1" cy="970.0" r="4.2"><title>Linux: tddft, o2 hf 6-31g spin_flip, 4 threads: 63.9×</title></circle>
+<circle class="m1" cx="508.5" cy="970.0" r="4.2"><title>Linux: tddft, o2 hf 6-31g tda, 4 threads: 92.5×</title></circle>
+<circle class="m1" cx="425.6" cy="970.0" r="4.2"><title>Linux: tddft, benzene pbe0 sto-3g tda, 4 threads: 27.7×</title></circle>
+<circle class="m1" cx="300.7" cy="970.0" r="4.2"><title>Linux: tddft, water lda sto-3g tda, 4 threads: 4.49×</title></circle>
+<circle class="m1" cx="293.0" cy="970.0" r="4.2"><title>Linux: tddft, water lda sto-3g rpa, 4 threads: 4.01×</title></circle>
+<circle class="m1" cx="270.9" cy="970.0" r="4.2"><title>Linux: tddft, water pbe0 6-31g tda, 4 threads: 2.91×</title></circle>
+<circle class="m1" cx="213.9" cy="970.0" r="4.2"><title>Linux: tddft, water pbe0 6-31g triplet, 4 threads: 1.27×</title></circle>
 <line class="g" x1="150" x2="672" y1="990" y2="990"/>
-<text class="k" x="142" y="994" text-anchor="end">ccsd_triples</text>
-<circle class="o1" cx="326.4" cy="987.0" r="3.3"><title>Linux: ccsd_triples, water, 1 thread: 4.81×</title></circle>
-<circle class="o1" cx="334.4" cy="987.0" r="3.3"><title>Linux: ccsd_triples, methane, 1 thread: 6.05×</title></circle>
-<circle class="m1" cx="316.4" cy="987.0" r="4.2"><title>Linux: ccsd_triples, water, 4 threads: 3.60×</title></circle>
-<circle class="m1" cx="332.2" cy="987.0" r="4.2"><title>Linux: ccsd_triples, methane, 4 threads: 5.68×</title></circle>
-<line class="g" x1="150" x2="672" y1="1007" y2="1007"/>
-<text class="k" x="142" y="1011" text-anchor="end">tddft</text>
-<circle class="o1" cx="455.0" cy="1004.0" r="3.3"><title>Linux: tddft, o2 hf 6-31g spin_flip, 1 thread: 194×</title></circle>
-<circle class="o1" cx="468.3" cy="1004.0" r="3.3"><title>Linux: tddft, o2 hf 6-31g tda, 1 thread: 285×</title></circle>
-<circle class="o1" cx="397.3" cy="1004.0" r="3.3"><title>Linux: tddft, benzene pbe0 sto-3g tda, 1 thread: 37.0×</title></circle>
-<circle class="o1" cx="319.4" cy="1004.0" r="3.3"><title>Linux: tddft, water lda sto-3g tda, 1 thread: 3.93×</title></circle>
-<circle class="o1" cx="319.3" cy="1004.0" r="3.3"><title>Linux: tddft, water lda sto-3g rpa, 1 thread: 3.91×</title></circle>
-<circle class="o1" cx="314.3" cy="1004.0" r="3.3"><title>Linux: tddft, water pbe0 6-31g tda, 1 thread: 3.39×</title></circle>
-<circle class="o1" cx="283.6" cy="1004.0" r="3.3"><title>Linux: tddft, water pbe0 6-31g triplet, 1 thread: 1.40×</title></circle>
-<circle class="m1" cx="416.4" cy="1004.0" r="4.2"><title>Linux: tddft, o2 hf 6-31g spin_flip, 4 threads: 63.9×</title></circle>
-<circle class="m1" cx="429.2" cy="1004.0" r="4.2"><title>Linux: tddft, o2 hf 6-31g tda, 4 threads: 92.5×</title></circle>
-<circle class="m1" cx="387.2" cy="1004.0" r="4.2"><title>Linux: tddft, benzene pbe0 sto-3g tda, 4 threads: 27.7×</title></circle>
-<circle class="m1" cx="324.0" cy="1004.0" r="4.2"><title>Linux: tddft, water lda sto-3g tda, 4 threads: 4.49×</title></circle>
-<circle class="m1" cx="320.2" cy="1004.0" r="4.2"><title>Linux: tddft, water lda sto-3g rpa, 4 threads: 4.01×</title></circle>
-<circle class="m1" cx="309.0" cy="1004.0" r="4.2"><title>Linux: tddft, water pbe0 6-31g tda, 4 threads: 2.91×</title></circle>
-<circle class="m1" cx="280.1" cy="1004.0" r="4.2"><title>Linux: tddft, water pbe0 6-31g triplet, 4 threads: 1.27×</title></circle>
-<line class="g" x1="150" x2="672" y1="1024" y2="1024"/>
-<text class="k" x="142" y="1028" text-anchor="end">tddft_dense</text>
-<circle class="o1" cx="479.8" cy="1021.0" r="3.3"><title>Linux: tddft_dense, o2 hf 6-31g spin_flip, 1 thread: 396×</title></circle>
-<circle class="o1" cx="473.5" cy="1021.0" r="3.3"><title>Linux: tddft_dense, o2 hf 6-31g tda, 1 thread: 331×</title></circle>
-<circle class="o1" cx="351.7" cy="1021.0" r="3.3"><title>Linux: tddft_dense, benzene pbe0 sto-3g tda, 1 thread: 10.0×</title></circle>
-<circle class="o1" cx="319.4" cy="1021.0" r="3.3"><title>Linux: tddft_dense, water lda sto-3g tda, 1 thread: 3.92×</title></circle>
-<circle class="o1" cx="319.2" cy="1021.0" r="3.3"><title>Linux: tddft_dense, water lda sto-3g rpa, 1 thread: 3.91×</title></circle>
-<circle class="o1" cx="316.4" cy="1021.0" r="3.3"><title>Linux: tddft_dense, water pbe0 6-31g tda, 1 thread: 3.61×</title></circle>
-<circle class="o1" cx="285.5" cy="1021.0" r="3.3"><title>Linux: tddft_dense, water pbe0 6-31g triplet, 1 thread: 1.48×</title></circle>
-<circle class="m1" cx="448.3" cy="1021.0" r="4.2"><title>Linux: tddft_dense, o2 hf 6-31g spin_flip, 4 threads: 160×</title></circle>
-<circle class="m1" cx="439.7" cy="1021.0" r="4.2"><title>Linux: tddft_dense, o2 hf 6-31g tda, 4 threads: 125×</title></circle>
-<circle class="m1" cx="342.0" cy="1021.0" r="4.2"><title>Linux: tddft_dense, benzene pbe0 sto-3g tda, 4 threads: 7.52×</title></circle>
-<circle class="m1" cx="323.8" cy="1021.0" r="4.2"><title>Linux: tddft_dense, water lda sto-3g tda, 4 threads: 4.45×</title></circle>
-<circle class="m1" cx="320.2" cy="1021.0" r="4.2"><title>Linux: tddft_dense, water lda sto-3g rpa, 4 threads: 4.02×</title></circle>
-<circle class="m1" cx="311.2" cy="1021.0" r="4.2"><title>Linux: tddft_dense, water pbe0 6-31g tda, 4 threads: 3.10×</title></circle>
-<circle class="m1" cx="282.2" cy="1021.0" r="4.2"><title>Linux: tddft_dense, water pbe0 6-31g triplet, 4 threads: 1.35×</title></circle>
-<text class="h" x="12" y="1050">Geometry, vibrations, dynamics</text>
+<text class="k" x="142" y="994" text-anchor="end">tddft_dense</text>
+<circle class="o1" cx="608.4" cy="987.0" r="3.3"><title>Linux: tddft_dense, o2 hf 6-31g spin_flip, 1 thread: 396×</title></circle>
+<circle class="o1" cx="596.0" cy="987.0" r="3.3"><title>Linux: tddft_dense, o2 hf 6-31g tda, 1 thread: 331×</title></circle>
+<circle class="o1" cx="355.4" cy="987.0" r="3.3"><title>Linux: tddft_dense, benzene pbe0 sto-3g tda, 1 thread: 10.0×</title></circle>
+<circle class="o1" cx="291.5" cy="987.0" r="3.3"><title>Linux: tddft_dense, water lda sto-3g tda, 1 thread: 3.92×</title></circle>
+<circle class="o1" cx="291.2" cy="987.0" r="3.3"><title>Linux: tddft_dense, water lda sto-3g rpa, 1 thread: 3.91×</title></circle>
+<circle class="o1" cx="285.7" cy="987.0" r="3.3"><title>Linux: tddft_dense, water pbe0 6-31g tda, 1 thread: 3.61×</title></circle>
+<circle class="o1" cx="224.6" cy="987.0" r="3.3"><title>Linux: tddft_dense, water pbe0 6-31g triplet, 1 thread: 1.48×</title></circle>
+<circle class="m1" cx="546.3" cy="987.0" r="4.2"><title>Linux: tddft_dense, o2 hf 6-31g spin_flip, 4 threads: 160×</title></circle>
+<circle class="m1" cx="529.2" cy="987.0" r="4.2"><title>Linux: tddft_dense, o2 hf 6-31g tda, 4 threads: 125×</title></circle>
+<circle class="m1" cx="336.2" cy="987.0" r="4.2"><title>Linux: tddft_dense, benzene pbe0 sto-3g tda, 4 threads: 7.52×</title></circle>
+<circle class="m1" cx="300.1" cy="987.0" r="4.2"><title>Linux: tddft_dense, water lda sto-3g tda, 4 threads: 4.45×</title></circle>
+<circle class="m1" cx="293.1" cy="987.0" r="4.2"><title>Linux: tddft_dense, water lda sto-3g rpa, 4 threads: 4.02×</title></circle>
+<circle class="m1" cx="275.3" cy="987.0" r="4.2"><title>Linux: tddft_dense, water pbe0 6-31g tda, 4 threads: 3.10×</title></circle>
+<circle class="m1" cx="218.0" cy="987.0" r="4.2"><title>Linux: tddft_dense, water pbe0 6-31g triplet, 4 threads: 1.35×</title></circle>
+<text class="h" x="12" y="1016">Geometry, vibrations, dynamics</text>
+<line class="g" x1="150" x2="672" y1="1033" y2="1033"/>
+<text class="k" x="142" y="1037" text-anchor="end">lindh</text>
+<circle class="o1" cx="201.7" cy="1030.0" r="3.3"><title>Linux: lindh, water, 1 thread: 1.06×</title></circle>
+<circle class="o1" cx="237.6" cy="1030.0" r="3.3"><title>Linux: lindh, benzene, 1 thread: 1.79×</title></circle>
+<circle class="o1" cx="253.4" cy="1030.0" r="3.3"><title>Linux: lindh, tetraglycine, 1 thread: 2.25×</title></circle>
+<circle class="m1" cx="209.7" cy="1030.0" r="4.2"><title>Linux: lindh, water, 4 threads: 1.19×</title></circle>
+<circle class="m1" cx="233.4" cy="1030.0" r="4.2"><title>Linux: lindh, benzene, 4 threads: 1.68×</title></circle>
+<circle class="m1" cx="254.5" cy="1030.0" r="4.2"><title>Linux: lindh, tetraglycine, 4 threads: 2.29×</title></circle>
+<line class="g" x1="150" x2="672" y1="1050" y2="1050"/>
+<text class="k" x="142" y="1054" text-anchor="end">ric_build</text>
+<circle class="o1" cx="202.6" cy="1047.0" r="3.3"><title>Linux: ric_build, water, 1 thread: 1.08×</title></circle>
+<circle class="o1" cx="215.5" cy="1047.0" r="3.3"><title>Linux: ric_build, benzene, 1 thread: 1.30×</title></circle>
+<circle class="o1" cx="231.2" cy="1047.0" r="3.3"><title>Linux: ric_build, tetraglycine, 1 thread: 1.63×</title></circle>
+<circle class="m1" cx="201.5" cy="1047.0" r="4.2"><title>Linux: ric_build, water, 4 threads: 1.06×</title></circle>
+<circle class="m1" cx="213.9" cy="1047.0" r="4.2"><title>Linux: ric_build, benzene, 4 threads: 1.27×</title></circle>
+<circle class="m1" cx="234.9" cy="1047.0" r="4.2"><title>Linux: ric_build, tetraglycine, 4 threads: 1.72×</title></circle>
 <line class="g" x1="150" x2="672" y1="1067" y2="1067"/>
-<text class="k" x="142" y="1071" text-anchor="end">lindh</text>
-<circle class="o1" cx="274.0" cy="1064.0" r="3.3"><title>Linux: lindh, water, 1 thread: 1.06×</title></circle>
-<circle class="o1" cx="292.1" cy="1064.0" r="3.3"><title>Linux: lindh, benzene, 1 thread: 1.79×</title></circle>
-<circle class="o1" cx="300.1" cy="1064.0" r="3.3"><title>Linux: lindh, tetraglycine, 1 thread: 2.25×</title></circle>
-<circle class="m1" cx="278.0" cy="1064.0" r="4.2"><title>Linux: lindh, water, 4 threads: 1.19×</title></circle>
-<circle class="m1" cx="290.0" cy="1064.0" r="4.2"><title>Linux: lindh, benzene, 4 threads: 1.68×</title></circle>
-<circle class="m1" cx="300.7" cy="1064.0" r="4.2"><title>Linux: lindh, tetraglycine, 4 threads: 2.29×</title></circle>
+<text class="k" x="142" y="1071" text-anchor="end">ric_backtransform</text>
+<circle class="o1" cx="224.7" cy="1064.0" r="3.3"><title>Linux: ric_backtransform, water, 1 thread: 1.48×</title></circle>
+<circle class="o1" cx="230.1" cy="1064.0" r="3.3"><title>Linux: ric_backtransform, benzene, 1 thread: 1.60×</title></circle>
+<circle class="o1" cx="245.1" cy="1064.0" r="3.3"><title>Linux: ric_backtransform, tetraglycine, 1 thread: 2.00×</title></circle>
+<circle class="m1" cx="225.6" cy="1064.0" r="4.2"><title>Linux: ric_backtransform, water, 4 threads: 1.50×</title></circle>
+<circle class="m1" cx="229.7" cy="1064.0" r="4.2"><title>Linux: ric_backtransform, benzene, 4 threads: 1.60×</title></circle>
+<circle class="m1" cx="242.6" cy="1064.0" r="4.2"><title>Linux: ric_backtransform, tetraglycine, 4 threads: 1.93×</title></circle>
 <line class="g" x1="150" x2="672" y1="1084" y2="1084"/>
-<text class="k" x="142" y="1088" text-anchor="end">ric_build</text>
-<circle class="o1" cx="274.4" cy="1081.0" r="3.3"><title>Linux: ric_build, water, 1 thread: 1.08×</title></circle>
-<circle class="o1" cx="280.9" cy="1081.0" r="3.3"><title>Linux: ric_build, benzene, 1 thread: 1.30×</title></circle>
-<circle class="o1" cx="288.9" cy="1081.0" r="3.3"><title>Linux: ric_build, tetraglycine, 1 thread: 1.63×</title></circle>
-<circle class="m1" cx="273.8" cy="1081.0" r="4.2"><title>Linux: ric_build, water, 4 threads: 1.06×</title></circle>
-<circle class="m1" cx="280.1" cy="1081.0" r="4.2"><title>Linux: ric_build, benzene, 4 threads: 1.27×</title></circle>
-<circle class="m1" cx="290.7" cy="1081.0" r="4.2"><title>Linux: ric_build, tetraglycine, 4 threads: 1.72×</title></circle>
+<text class="k" x="142" y="1088" text-anchor="end">constraint_step</text>
+<circle class="o1" cx="219.5" cy="1081.0" r="3.3"><title>Linux: constraint_step, water, 1 thread: 1.38×</title></circle>
+<circle class="o1" cx="203.4" cy="1081.0" r="3.3"><title>Linux: constraint_step, water, 1 thread: 1.09×</title></circle>
+<circle class="o1" cx="227.6" cy="1081.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 1.55×</title></circle>
+<circle class="o1" cx="246.9" cy="1081.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 2.05×</title></circle>
+<circle class="o1" cx="237.3" cy="1081.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 1.78×</title></circle>
+<circle class="o1" cx="227.9" cy="1081.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 1.56×</title></circle>
+<circle class="o1" cx="218.3" cy="1081.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 1.35×</title></circle>
+<circle class="o1" cx="263.1" cy="1081.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 2.60×</title></circle>
+<circle class="o1" cx="247.2" cy="1081.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 2.06×</title></circle>
+<circle class="o1" cx="241.0" cy="1081.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 1.88×</title></circle>
+<circle class="m1" cx="203.3" cy="1081.0" r="4.2"><title>Linux: constraint_step, water, 4 threads: 1.09×</title></circle>
+<circle class="m1" cx="202.1" cy="1081.0" r="4.2"><title>Linux: constraint_step, water, 4 threads: 1.07×</title></circle>
+<circle class="m1" cx="232.1" cy="1081.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 1.65×</title></circle>
+<circle class="m1" cx="246.8" cy="1081.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 2.05×</title></circle>
+<circle class="m1" cx="240.6" cy="1081.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 1.87×</title></circle>
+<circle class="m1" cx="224.4" cy="1081.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 1.48×</title></circle>
+<circle class="m1" cx="228.0" cy="1081.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 1.56×</title></circle>
+<circle class="m1" cx="265.1" cy="1081.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 2.67×</title></circle>
+<circle class="m1" cx="243.0" cy="1081.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 1.94×</title></circle>
+<circle class="m1" cx="240.1" cy="1081.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 1.86×</title></circle>
 <line class="g" x1="150" x2="672" y1="1101" y2="1101"/>
-<text class="k" x="142" y="1105" text-anchor="end">ric_backtransform</text>
-<circle class="o1" cx="285.6" cy="1098.0" r="3.3"><title>Linux: ric_backtransform, water, 1 thread: 1.48×</title></circle>
-<circle class="o1" cx="288.3" cy="1098.0" r="3.3"><title>Linux: ric_backtransform, benzene, 1 thread: 1.60×</title></circle>
-<circle class="o1" cx="295.9" cy="1098.0" r="3.3"><title>Linux: ric_backtransform, tetraglycine, 1 thread: 2.00×</title></circle>
-<circle class="m1" cx="286.1" cy="1098.0" r="4.2"><title>Linux: ric_backtransform, water, 4 threads: 1.50×</title></circle>
-<circle class="m1" cx="288.1" cy="1098.0" r="4.2"><title>Linux: ric_backtransform, benzene, 4 threads: 1.60×</title></circle>
-<circle class="m1" cx="294.7" cy="1098.0" r="4.2"><title>Linux: ric_backtransform, tetraglycine, 4 threads: 1.93×</title></circle>
+<text class="k" x="142" y="1105" text-anchor="end">frequencies</text>
+<circle class="o1" cx="210.8" cy="1098.0" r="3.3"><title>Linux: frequencies, water, 1 thread: 1.21×</title></circle>
+<circle class="o1" cx="205.4" cy="1098.0" r="3.3"><title>Linux: frequencies, benzene, 1 thread: 1.12×</title></circle>
+<circle class="o1" cx="206.4" cy="1098.0" r="3.3"><title>Linux: frequencies, tetraglycine, 1 thread: 1.14×</title></circle>
 <line class="g" x1="150" x2="672" y1="1118" y2="1118"/>
-<text class="k" x="142" y="1122" text-anchor="end">constraint_step</text>
-<circle class="o1" cx="282.9" cy="1115.0" r="3.3"><title>Linux: constraint_step, water, 1 thread: 1.38×</title></circle>
-<circle class="o1" cx="274.8" cy="1115.0" r="3.3"><title>Linux: constraint_step, water, 1 thread: 1.09×</title></circle>
-<circle class="o1" cx="287.0" cy="1115.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 1.55×</title></circle>
-<circle class="o1" cx="296.8" cy="1115.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 2.05×</title></circle>
-<circle class="o1" cx="292.0" cy="1115.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 1.78×</title></circle>
-<circle class="o1" cx="287.2" cy="1115.0" r="3.3"><title>Linux: constraint_step, benzene, 1 thread: 1.56×</title></circle>
-<circle class="o1" cx="282.4" cy="1115.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 1.35×</title></circle>
-<circle class="o1" cx="305.0" cy="1115.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 2.60×</title></circle>
-<circle class="o1" cx="297.0" cy="1115.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 2.06×</title></circle>
-<circle class="o1" cx="293.8" cy="1115.0" r="3.3"><title>Linux: constraint_step, tetraglycine, 1 thread: 1.88×</title></circle>
-<circle class="m1" cx="274.7" cy="1115.0" r="4.2"><title>Linux: constraint_step, water, 4 threads: 1.09×</title></circle>
-<circle class="m1" cx="274.2" cy="1115.0" r="4.2"><title>Linux: constraint_step, water, 4 threads: 1.07×</title></circle>
-<circle class="m1" cx="289.3" cy="1115.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 1.65×</title></circle>
-<circle class="m1" cx="296.8" cy="1115.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 2.05×</title></circle>
-<circle class="m1" cx="293.6" cy="1115.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 1.87×</title></circle>
-<circle class="m1" cx="285.4" cy="1115.0" r="4.2"><title>Linux: constraint_step, benzene, 4 threads: 1.48×</title></circle>
-<circle class="m1" cx="287.3" cy="1115.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 1.56×</title></circle>
-<circle class="m1" cx="306.0" cy="1115.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 2.67×</title></circle>
-<circle class="m1" cx="294.9" cy="1115.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 1.94×</title></circle>
-<circle class="m1" cx="293.4" cy="1115.0" r="4.2"><title>Linux: constraint_step, tetraglycine, 4 threads: 1.86×</title></circle>
+<text class="k" x="142" y="1122" text-anchor="end">thermo</text>
+<circle class="o1" cx="360.6" cy="1115.0" r="3.3"><title>Linux: thermo, water, 1 thread: 10.7×</title></circle>
+<circle class="o1" cx="334.1" cy="1115.0" r="3.3"><title>Linux: thermo, benzene, 1 thread: 7.30×</title></circle>
 <line class="g" x1="150" x2="672" y1="1135" y2="1135"/>
-<text class="k" x="142" y="1139" text-anchor="end">frequencies</text>
-<circle class="o1" cx="278.6" cy="1132.0" r="3.3"><title>Linux: frequencies, water, 1 thread: 1.21×</title></circle>
-<circle class="o1" cx="275.8" cy="1132.0" r="3.3"><title>Linux: frequencies, benzene, 1 thread: 1.12×</title></circle>
-<circle class="o1" cx="276.3" cy="1132.0" r="3.3"><title>Linux: frequencies, tetraglycine, 1 thread: 1.14×</title></circle>
+<text class="k" x="142" y="1139" text-anchor="end">vacf</text>
+<circle class="o1" cx="282.4" cy="1132.0" r="3.3"><title>Linux: vacf, water, 1 thread: 3.44×</title></circle>
 <line class="g" x1="150" x2="672" y1="1152" y2="1152"/>
-<text class="k" x="142" y="1156" text-anchor="end">thermo</text>
-<circle class="o1" cx="354.4" cy="1149.0" r="3.3"><title>Linux: thermo, water, 1 thread: 10.7×</title></circle>
-<circle class="o1" cx="340.9" cy="1149.0" r="3.3"><title>Linux: thermo, benzene, 1 thread: 7.30×</title></circle>
-<line class="g" x1="150" x2="672" y1="1169" y2="1169"/>
-<text class="k" x="142" y="1173" text-anchor="end">vacf</text>
-<circle class="o1" cx="314.8" cy="1166.0" r="3.3"><title>Linux: vacf, water, 1 thread: 3.44×</title></circle>
-<line class="g" x1="150" x2="672" y1="1186" y2="1186"/>
-<text class="k" x="142" y="1190" text-anchor="end">vdos</text>
-<circle class="o1" cx="342.0" cy="1183.0" r="3.3"><title>Linux: vdos, water, 1 thread: 7.52×</title></circle>
-<text class="h" x="12" y="1212">Solvation, dispersion, analysis</text>
+<text class="k" x="142" y="1156" text-anchor="end">vdos</text>
+<circle class="o1" cx="336.1" cy="1149.0" r="3.3"><title>Linux: vdos, water, 1 thread: 7.52×</title></circle>
+<text class="h" x="12" y="1178">Solvation, dispersion, analysis</text>
+<line class="g" x1="150" x2="672" y1="1195" y2="1195"/>
+<text class="k" x="142" y="1199" text-anchor="end">pcm_setup</text>
+<circle class="o1" cx="282.1" cy="1192.0" r="3.3"><title>Linux: pcm_setup, water, 1 thread: 3.42×</title></circle>
+<circle class="o1" cx="292.5" cy="1192.0" r="3.3"><title>Linux: pcm_setup, benzene, 1 thread: 3.98×</title></circle>
+<circle class="m1" cx="286.8" cy="1192.0" r="4.2"><title>Linux: pcm_setup, water, 4 threads: 3.66×</title></circle>
+<circle class="m1" cx="273.1" cy="1192.0" r="4.2"><title>Linux: pcm_setup, benzene, 4 threads: 3.00×</title></circle>
+<line class="g" x1="150" x2="672" y1="1212" y2="1212"/>
+<text class="k" x="142" y="1216" text-anchor="end">pcm_first</text>
+<circle class="o1" cx="429.4" cy="1209.0" r="3.3"><title>Linux: pcm_first, water, 1 thread: 29.2×</title></circle>
+<circle class="o1" cx="442.4" cy="1209.0" r="3.3"><title>Linux: pcm_first, benzene, 1 thread: 35.3×</title></circle>
+<circle class="m1" cx="495.8" cy="1209.0" r="4.2"><title>Linux: pcm_first, water, 4 threads: 76.9×</title></circle>
+<circle class="m1" cx="532.6" cy="1209.0" r="4.2"><title>Linux: pcm_first, benzene, 4 threads: 131×</title></circle>
 <line class="g" x1="150" x2="672" y1="1229" y2="1229"/>
-<text class="k" x="142" y="1233" text-anchor="end">pcm_setup</text>
-<circle class="o1" cx="314.6" cy="1226.0" r="3.3"><title>Linux: pcm_setup, water, 1 thread: 3.42×</title></circle>
-<circle class="o1" cx="319.9" cy="1226.0" r="3.3"><title>Linux: pcm_setup, benzene, 1 thread: 3.98×</title></circle>
-<circle class="m1" cx="317.0" cy="1226.0" r="4.2"><title>Linux: pcm_setup, water, 4 threads: 3.66×</title></circle>
-<circle class="m1" cx="310.1" cy="1226.0" r="4.2"><title>Linux: pcm_setup, benzene, 4 threads: 3.00×</title></circle>
+<text class="k" x="142" y="1233" text-anchor="end">pcm_iter</text>
+<circle class="o1" cx="246.3" cy="1226.0" r="3.3"><title>Linux: pcm_iter, water, 1 thread: 2.03×</title></circle>
+<circle class="o1" cx="354.4" cy="1226.0" r="3.3"><title>Linux: pcm_iter, benzene, 1 thread: 9.81×</title></circle>
+<circle class="m1" cx="245.8" cy="1226.0" r="4.2"><title>Linux: pcm_iter, water, 4 threads: 2.02×</title></circle>
+<circle class="m1" cx="405.2" cy="1226.0" r="4.2"><title>Linux: pcm_iter, benzene, 4 threads: 20.5×</title></circle>
 <line class="g" x1="150" x2="672" y1="1246" y2="1246"/>
-<text class="k" x="142" y="1250" text-anchor="end">pcm_first</text>
-<circle class="o1" cx="389.2" cy="1243.0" r="3.3"><title>Linux: pcm_first, water, 1 thread: 29.2×</title></circle>
-<circle class="o1" cx="395.7" cy="1243.0" r="3.3"><title>Linux: pcm_first, benzene, 1 thread: 35.3×</title></circle>
-<circle class="m1" cx="422.8" cy="1243.0" r="4.2"><title>Linux: pcm_first, water, 4 threads: 76.9×</title></circle>
-<circle class="m1" cx="441.4" cy="1243.0" r="4.2"><title>Linux: pcm_first, benzene, 4 threads: 131×</title></circle>
+<text class="k" x="142" y="1250" text-anchor="end">g_pcm</text>
+<circle class="o1" cx="559.0" cy="1243.0" r="3.3"><title>Linux: g_pcm, water, 1 thread: 193×</title></circle>
+<circle class="o1" cx="601.6" cy="1243.0" r="3.3"><title>Linux: g_pcm, benzene, 1 thread: 359×</title></circle>
+<circle class="m1" cx="528.6" cy="1243.0" r="4.2"><title>Linux: g_pcm, water, 4 threads: 124×</title></circle>
+<circle class="m1" cx="591.8" cy="1243.0" r="4.2"><title>Linux: g_pcm, benzene, 4 threads: 311×</title></circle>
 <line class="g" x1="150" x2="672" y1="1263" y2="1263"/>
-<text class="k" x="142" y="1267" text-anchor="end">pcm_iter</text>
-<circle class="o1" cx="296.5" cy="1260.0" r="3.3"><title>Linux: pcm_iter, water, 1 thread: 2.03×</title></circle>
-<circle class="o1" cx="351.2" cy="1260.0" r="3.3"><title>Linux: pcm_iter, benzene, 1 thread: 9.81×</title></circle>
-<circle class="m1" cx="296.2" cy="1260.0" r="4.2"><title>Linux: pcm_iter, water, 4 threads: 2.02×</title></circle>
-<circle class="m1" cx="376.9" cy="1260.0" r="4.2"><title>Linux: pcm_iter, benzene, 4 threads: 20.5×</title></circle>
+<text class="k" x="142" y="1267" text-anchor="end">sasa</text>
+<circle class="o1" cx="215.4" cy="1260.0" r="3.3"><title>Linux: sasa, water, 1 thread: 1.30×</title></circle>
+<circle class="o1" cx="236.1" cy="1260.0" r="3.3"><title>Linux: sasa, benzene, 1 thread: 1.75×</title></circle>
 <line class="g" x1="150" x2="672" y1="1280" y2="1280"/>
-<text class="k" x="142" y="1284" text-anchor="end">g_pcm</text>
-<circle class="o1" cx="454.8" cy="1277.0" r="3.3"><title>Linux: g_pcm, water, 1 thread: 193×</title></circle>
-<circle class="o1" cx="476.3" cy="1277.0" r="3.3"><title>Linux: g_pcm, benzene, 1 thread: 359×</title></circle>
-<circle class="m1" cx="439.4" cy="1277.0" r="4.2"><title>Linux: g_pcm, water, 4 threads: 124×</title></circle>
-<circle class="m1" cx="471.3" cy="1277.0" r="4.2"><title>Linux: g_pcm, benzene, 4 threads: 311×</title></circle>
+<text class="k" x="142" y="1284" text-anchor="end">d3_energy</text>
+<circle class="o1" cx="300.6" cy="1277.0" r="3.3"><title>Linux: d3_energy, benzene, 1 thread: 4.48×</title></circle>
+<circle class="o1" cx="300.3" cy="1277.0" r="3.3"><title>Linux: d3_energy, tetraglycine, 1 thread: 4.46×</title></circle>
+<circle class="m1" cx="276.8" cy="1277.0" r="4.2"><title>Linux: d3_energy, benzene, 4 threads: 3.17×</title></circle>
+<circle class="m1" cx="235.9" cy="1277.0" r="4.2"><title>Linux: d3_energy, tetraglycine, 4 threads: 1.75×</title></circle>
 <line class="g" x1="150" x2="672" y1="1297" y2="1297"/>
-<text class="k" x="142" y="1301" text-anchor="end">sasa</text>
-<circle class="o1" cx="280.9" cy="1294.0" r="3.3"><title>Linux: sasa, water, 1 thread: 1.30×</title></circle>
-<circle class="o1" cx="291.4" cy="1294.0" r="3.3"><title>Linux: sasa, benzene, 1 thread: 1.75×</title></circle>
+<text class="k" x="142" y="1301" text-anchor="end">d3_gradient</text>
+<circle class="o1" cx="280.8" cy="1294.0" r="3.3"><title>Linux: d3_gradient, benzene, 1 thread: 3.36×</title></circle>
+<circle class="o1" cx="271.9" cy="1294.0" r="3.3"><title>Linux: d3_gradient, tetraglycine, 1 thread: 2.95×</title></circle>
+<circle class="m1" cx="257.0" cy="1294.0" r="4.2"><title>Linux: d3_gradient, benzene, 4 threads: 2.37×</title></circle>
+<circle class="m1" cx="216.5" cy="1294.0" r="4.2"><title>Linux: d3_gradient, tetraglycine, 4 threads: 1.32×</title></circle>
 <line class="g" x1="150" x2="672" y1="1314" y2="1314"/>
-<text class="k" x="142" y="1318" text-anchor="end">d3_energy</text>
-<circle class="o1" cx="324.0" cy="1311.0" r="3.3"><title>Linux: d3_energy, benzene, 1 thread: 4.48×</title></circle>
-<circle class="o1" cx="323.8" cy="1311.0" r="3.3"><title>Linux: d3_energy, tetraglycine, 1 thread: 4.46×</title></circle>
-<circle class="m1" cx="311.9" cy="1311.0" r="4.2"><title>Linux: d3_energy, benzene, 4 threads: 3.17×</title></circle>
-<circle class="m1" cx="291.2" cy="1311.0" r="4.2"><title>Linux: d3_energy, tetraglycine, 4 threads: 1.75×</title></circle>
+<text class="k" x="142" y="1318" text-anchor="end">density_grid</text>
+<circle class="o1" cx="334.2" cy="1311.0" r="3.3"><title>Linux: density_grid, water, 1 thread: 7.31×</title></circle>
+<circle class="o1" cx="360.7" cy="1311.0" r="3.3"><title>Linux: density_grid, benzene, 1 thread: 10.8×</title></circle>
+<circle class="m1" cx="332.2" cy="1311.0" r="4.2"><title>Linux: density_grid, water, 4 threads: 7.09×</title></circle>
+<circle class="m1" cx="356.2" cy="1311.0" r="4.2"><title>Linux: density_grid, benzene, 4 threads: 10.1×</title></circle>
 <line class="g" x1="150" x2="672" y1="1331" y2="1331"/>
-<text class="k" x="142" y="1335" text-anchor="end">d3_gradient</text>
-<circle class="o1" cx="314.0" cy="1328.0" r="3.3"><title>Linux: d3_gradient, benzene, 1 thread: 3.36×</title></circle>
-<circle class="o1" cx="309.5" cy="1328.0" r="3.3"><title>Linux: d3_gradient, tetraglycine, 1 thread: 2.95×</title></circle>
-<circle class="m1" cx="301.9" cy="1328.0" r="4.2"><title>Linux: d3_gradient, benzene, 4 threads: 2.37×</title></circle>
-<circle class="m1" cx="281.4" cy="1328.0" r="4.2"><title>Linux: d3_gradient, tetraglycine, 4 threads: 1.32×</title></circle>
-<line class="g" x1="150" x2="672" y1="1348" y2="1348"/>
-<text class="k" x="142" y="1352" text-anchor="end">density_grid</text>
-<circle class="o1" cx="341.0" cy="1345.0" r="3.3"><title>Linux: density_grid, water, 1 thread: 7.31×</title></circle>
-<circle class="o1" cx="354.4" cy="1345.0" r="3.3"><title>Linux: density_grid, benzene, 1 thread: 10.8×</title></circle>
-<circle class="m1" cx="340.0" cy="1345.0" r="4.2"><title>Linux: density_grid, water, 4 threads: 7.09×</title></circle>
-<circle class="m1" cx="352.1" cy="1345.0" r="4.2"><title>Linux: density_grid, benzene, 4 threads: 10.1×</title></circle>
-<line class="g" x1="150" x2="672" y1="1365" y2="1365"/>
-<text class="k" x="142" y="1369" text-anchor="end">homa</text>
-<circle class="o1" cx="301.9" cy="1362.0" r="3.3"><title>Linux: homa, benzene, 1 thread: 2.37×</title></circle>
-<text class="h" x="12" y="1391">Not the same work in the two programs</text>
-<line class="g" x1="150" x2="672" y1="1408" y2="1408"/>
-<text class="k" x="142" y="1412" text-anchor="end">g_mp2</text>
-<circle class="o1" cx="407.1" cy="1405.0" r="3.3"><title>Linux: g_mp2, h2_140, 1 thread: 49.0×</title></circle>
-<circle class="o1" cx="566.8" cy="1405.0" r="3.3"><title>Linux: g_mp2, water, 1 thread: 4843×</title></circle>
-<circle class="m1" cx="397.6" cy="1405.0" r="4.2"><title>Linux: g_mp2, h2_140, 4 threads: 37.2×</title></circle>
-<circle class="m1" cx="568.3" cy="1405.0" r="4.2"><title>Linux: g_mp2, water, 4 threads: 5060×</title></circle>
-<line class="g" x1="150" x2="672" y1="1425" y2="1425"/>
-<text class="k" x="142" y="1429" text-anchor="end">g_mp2_all</text>
-<circle class="o1" cx="407.2" cy="1422.0" r="3.3"><title>Linux: g_mp2_all, h2_140, 1 thread: 49.1×</title></circle>
-<circle class="o1" cx="566.6" cy="1422.0" r="3.3"><title>Linux: g_mp2_all, water, 1 thread: 4822×</title></circle>
-<circle class="m1" cx="397.5" cy="1422.0" r="4.2"><title>Linux: g_mp2_all, h2_140, 4 threads: 37.2×</title></circle>
-<circle class="m1" cx="568.3" cy="1422.0" r="4.2"><title>Linux: g_mp2_all, water, 4 threads: 5065×</title></circle>
-<line class="g" x1="150" x2="672" y1="1442" y2="1442"/>
-<text class="k" x="142" y="1446" text-anchor="end">mp2_density_all</text>
-<circle class="o1" cx="448.1" cy="1439.0" r="3.3"><title>Linux: mp2_density_all, h2_140, 1 thread: 159×</title></circle>
-<circle class="o1" cx="639.4" cy="1439.0" r="3.3"><title>Linux: mp2_density_all, water, 1 thread: 39139×</title></circle>
-<circle class="m1" cx="437.0" cy="1439.0" r="4.2"><title>Linux: mp2_density_all, h2_140, 4 threads: 116×</title></circle>
-<circle class="m1" cx="651.6" cy="1439.0" r="4.2"><title>Linux: mp2_density_all, water, 4 threads: 55564×</title></circle>
-<line class="g" x1="150" x2="672" y1="1459" y2="1459"/>
-<text class="k" x="142" y="1463" text-anchor="end">g_dh</text>
-<circle class="o1" cx="254.9" cy="1456.0" r="3.3"><title>Linux: g_dh, h2_140, 1 thread: 0.61×</title></circle>
-<circle class="ring" cx="254.9" cy="1456.0" r="8"/>
-<circle class="o1" cx="470.7" cy="1456.0" r="3.3"><title>Linux: g_dh, water, 1 thread: 305×</title></circle>
-<circle class="m1" cx="283.2" cy="1456.0" r="4.2"><title>Linux: g_dh, h2_140, 4 threads: 1.38×</title></circle>
-<circle class="m1" cx="505.2" cy="1456.0" r="4.2"><title>Linux: g_dh, water, 4 threads: 823×</title></circle>
-<text class="h" x="242.9" y="1463" text-anchor="end">0.61</text>
-<line class="g" x1="150" x2="672" y1="1476" y2="1476"/>
-<text class="k" x="142" y="1480" text-anchor="end">cds_gradient</text>
-<circle class="o1" cx="281.2" cy="1473.0" r="3.3"><title>Linux: cds_gradient, water, 1 thread: 1.31×</title></circle>
-<circle class="o1" cx="327.9" cy="1473.0" r="3.3"><title>Linux: cds_gradient, benzene, 1 thread: 5.01×</title></circle>
+<text class="k" x="142" y="1335" text-anchor="end">homa</text>
+<circle class="o1" cx="257.0" cy="1328.0" r="3.3"><title>Linux: homa, benzene, 1 thread: 2.37×</title></circle>
 </svg>

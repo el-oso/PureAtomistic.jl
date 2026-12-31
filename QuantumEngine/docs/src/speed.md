@@ -24,8 +24,7 @@ clock held at 2 GHz, measured from 2026-12-18 to 2026-12-23. The Apple M6 was ti
 SCF runs only; its clock cannot be held.
 
 Some rows compare different algorithms for the same result. The reference program computes the polarizability, the
-Raman activities and the Hessian in a solvent by finite differences. The two reaction paths do not end at the same
-point: QuantumEngine follows the path to its end with 57 evaluations, and the reference program stops after 7.
+Raman activities and the Hessian in a solvent by finite differences.
 
 ## Parts of a calculation
 
@@ -35,16 +34,22 @@ The rows carry the kernel names of the tables. Every timed case of a kernel is d
 Apple M6 times of the integrals and the Linux times of four derivative integrals of benzene are of 2026-12-04, the
 Apple M6 times of `grid` of 2026-12-31, the other times of the dates above.
 
-One case is below 1: `g_dh` of H₂ at 1 thread, with 0.61. The reference program's double-hybrid gradient has no functional and no grid
-([Parity with the reference program](parity.md)), so it does less work.
+No case in either plot is below 1.
 
-The last group holds kernels where the two programs do not do the same work, so its ratios, up to 55,564, are
-not speed-ups of the same calculation. The reference program's MP2 gradients use other integrals and a wrong
-density, and its `cds_gradient` differentiates other areas.
+## Left out of the plots
 
-Left out of both plots: `scf_rik`, which the reference program cannot run and which the tables compare with its
-exact run, and the variants of the optimization, the transition-state search, the elastic band and the reaction
-path that take other steps than the reference program.
+A ratio of times says something only when both programs do the same work. The tables hold these cells, the plots do not:
+
+- `g_dh`, the double-hybrid gradient: the reference program's has no functional and no grid
+  ([Parity with the reference program](parity.md)). For H₂ at 1 thread it takes 45.3 ms, and QuantumEngine's complete one 73.8 ms.
+- `g_mp2`, `g_mp2_all` and `mp2_density_all`, the MP2 gradients and density: the reference program uses other integrals and a wrong density.
+- `cds_gradient`: the reference program differentiates other areas.
+- `ri_j` and `ri_k`, the fitted Coulomb and exchange matrices from stored three-center integrals: the reference program computes
+  these integrals again in each call. The plot has `ri_j_direct` and `ri_k_direct`, where both programs compute them.
+- `irc_total`, the reaction path: QuantumEngine follows the path to its end with 57 evaluations, the reference program stops after 7.
+- `scf_rik`: the reference program cannot run it, and the tables compare it with its exact run.
+- The variants of the optimization, the transition-state search and the elastic band that take other steps than the
+  reference program.
 
 ## Graphics card against processor
 

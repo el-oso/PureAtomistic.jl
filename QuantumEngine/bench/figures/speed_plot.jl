@@ -29,7 +29,7 @@ readjson(name) = JSON.parsefile(joinpath(RESULTS, name))
 const SCF_STEPS = ["orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "diis", "level_shift", "gwh"]
 const INTEGRALS = [
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "h_overlap", "h_kinetic", "h_nuclear", "eri_sweep", "j", "jk", "k",
-    "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "ri_2c", "ri_3c_sweep", "ri_mo", "mo_oovv", "mo_ovov",
+    "ri_j_direct", "ri_k_direct", "ri_2c", "ri_3c_sweep", "ri_mo",
 ]
 const DERIVATIVES = ["g_one", "g_pulay", "g_eri", "g_eri_uhf", "g_ri_j", "g_ri_k"]
 const DFT_PARTS = ["vxc_rks", "vxc_uks", "mp2"]
@@ -60,7 +60,6 @@ const SOURCES = [
     ("oracle_gate_opt_total_h2_small_work_2026-12-22.json", ["opt_total"]),
     ("oracle_gate_opt_total_water_threaded_2026-12-22.json", ["opt_total"]),
     ("oracle_gate_ts_small_work_2026-12-22.json", ["ts_total", "neb_total"]),
-    ("oracle_gate_irc_quadratic_2026-12-22.json", ["irc_total"]),
     ("oracle_gate_hessian_2026-12-22.json", ["hessian_total", "freq_ir_total"]),
     ("oracle_gate_scf_measure_2026-12-23_solvated_hessian.json", ["hessian_total"]),
     ("oracle_gate_vibrations_2026-12-22.json", ["frequencies", "thermo"]),
@@ -68,7 +67,7 @@ const SOURCES = [
     ("oracle_gate_md_total_h2_small_work_2026-12-22.json", ["md_total"]),
     ("oracle_gate_md_total_water_threaded_2026-12-22.json", ["md_total"]),
     ("oracle_gate_scf_measure_2026-12-22_solvation.json", ["scf_pcm", "pcm_setup", "pcm_first", "pcm_iter", "g_pcm"]),
-    ("oracle_gate_scf_measure_2026-12-23_smd_areas.json", ["sasa", "cds_gradient"]),
+    ("oracle_gate_scf_measure_2026-12-23_smd_areas.json", ["sasa"]),
     ("oracle_gate_scf_measure_2026-12-22_d3.json", ["d3_energy", "d3_gradient"]),
     ("oracle_gate_scf_measure_2026-12-22_embedding.json", ["scf_field", "scf_charges", "scf_hubbard", "bsse_total", "oniom_total"]),
     ("oracle_gate_scf_measure_2026-12-22_analysis.json", ["cube_total", "density_grid", "homa"]),
@@ -77,10 +76,10 @@ const SOURCES = [
     ("oracle_gate_igmh_2026-12-23.json", ["igmh_total"]),
     (
         "correlation_gate_2026-12-22.json",
-        ["bws2", "bws2_pair", "ccsd_t_total", "ccsd_triples", "drpa", "ri_mo3", "g_mp2", "g_mp2_all", "mp2_density_all"],
+        ["bws2", "bws2_pair", "ccsd_t_total", "ccsd_triples", "drpa", "ri_mo3"],
     ),
     ("correlation_gate_2026-12-22_opt_mp2.json", ["opt_mp2"]),
-    ("correlation_gate_2026-12-22_double_hybrid.json", ["g_dh", "opt_dh"]),
+    ("correlation_gate_2026-12-22_double_hybrid.json", ["opt_dh"]),
     ("response_gate_2026-12-22_o2.json", ["tddft", "tddft_dense"]),
     ("response_gate_2026-12-23_benzene.json", ["tddft", "tddft_dense"]),
     ("response_gate_2026-12-23_water.json", ["tddft", "tddft_dense", "polarizability"]),
@@ -98,8 +97,14 @@ const SOURCES = [
 
 # Left out of both plots, because the two programs do not do the same work there:
 # `scf_rik` (RI-K on exact J) is timed against the reference program's exact `scf_rhf`, which has no such run;
-# the variants of `opt_total`, `ts_total`, `neb_total` and `irc_total` that the gate reports without a
-# verdict (`gated` not true) take other steps than the reference program.
+# the correlated gradients `g_mp2`, `g_mp2_all` and `mp2_density_all` of the reference program use other integrals
+# and a wrong density, and its double-hybrid gradient `g_dh` has no functional and no grid;
+# its `cds_gradient` differentiates other areas;
+# `ri_j` and `ri_k` leave out the three-center integrals, which the reference program computes in each call: the
+# rows `ri_j_direct` and `ri_k_direct` compute them in both programs;
+# its reaction path `irc_total` stops before the end that QuantumEngine reaches;
+# the variants of `opt_total`, `ts_total` and `neb_total` that the gate reports without a verdict
+# (`gated` not true) take other steps than the reference program.
 
 # ---- the rows of the two plots against the reference program ---------------------------------------
 
@@ -117,7 +122,6 @@ const WHOLE = [
         "Gradient and geometry", [
             ("g_total", "Nuclear gradient"), ("opt_total", "Geometry optimization"), ("opt_mp2", "Optimization with MP2"),
             ("opt_dh", "Optimization with B2PLYP"), ("ts_total", "Transition-state search"), ("neb_total", "Nudged elastic band"),
-            ("irc_total", "Reaction path (IRC)"),
         ],
     ),
     (
@@ -140,8 +144,8 @@ const PARTS = [
     ("SCF steps", vcat(SCF_STEPS, ["populations"])),
     (
         "Integrals", [
-            "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "j", "k", "jk", "ri_2c", "ri_3c_sweep", "ri_j",
-            "ri_j_direct", "ri_k", "ri_k_direct", "ri_mo", "mo_oovv", "mo_ovov",
+            "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "j", "k", "jk", "ri_2c", "ri_3c_sweep", "ri_j_direct",
+            "ri_k_direct", "ri_mo",
         ],
     ),
     ("Derivative integrals", vcat(["h_overlap", "h_kinetic", "h_nuclear", "g_nuc"], DERIVATIVES)),
@@ -149,9 +153,6 @@ const PARTS = [
     ("Correlation and excited states", ["mp2", "ri_mo3", "drpa", "bws2", "bws2_pair", "ccsd_triples", "tddft", "tddft_dense"]),
     ("Geometry, vibrations, dynamics", ["lindh", "ric_build", "ric_backtransform", "constraint_step", "frequencies", "thermo", "vacf", "vdos"]),
     ("Solvation, dispersion, analysis", ["pcm_setup", "pcm_first", "pcm_iter", "g_pcm", "sasa", "d3_energy", "d3_gradient", "density_grid", "homa"]),
-    # The reference program's correlated gradients use other integrals and a wrong density, its double-hybrid
-    # gradient has no functional and no grid, and its `cds_gradient` differentiates other areas.
-    ("Not the same work in the two programs", ["g_mp2", "g_mp2_all", "mp2_density_all", "g_dh", "cds_gradient"]),
 ]
 
 struct Cell
@@ -329,7 +330,7 @@ function parts_svg(cells)
     xof = frame(
         io, "Parts of a calculation: speed-up over the reference program",
         "Speed-up of QuantumEngine over the reference program for the kernels of a calculation at 1 and 4 threads, on Linux and on an Apple M6",
-        H, left, right, top, bottom, 0.03, 1.0e5, (0.1, 1, 10, 100, 1000, 10000, 100000),
+        H, left, right, top, bottom, 0.5, 1.0e3, (1, 10, 100, 1000),
     )
     machine_legend(io, 46)
     marker(io, 1, 410, 42, "4 threads")
@@ -338,7 +339,10 @@ function parts_svg(cells)
     marker(io, 1, 516, 42, "1 thread"; open = true)
     marker(io, 2, 529, 42, "1 thread"; open = true)
     println(io, """<text x="540" y="46">1 thread</text>""")
-    println(io, """<circle class="ring" cx="18" cy="62" r="8"/><text x="32" y="66">below 1, with its value. One marker for each molecule, basis set or functional of a kernel.</text>""")
+    println(io, """<text x="12" y="66">One marker for each molecule, basis set or functional of a kernel.</text>""")
+    if any(c -> c.speedup < 1 && any(((_, ks),) -> c.kernel in ks, PARTS), cells)
+        println(io, """<circle class="ring" cx="18" cy="82" r="8"/><text x="32" y="86">below 1, with its value</text>""")
+    end
     y = top + 8
     drawn = below = 0
     for (heading, kernels) in PARTS
