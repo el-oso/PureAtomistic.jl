@@ -12,13 +12,13 @@ const _PoolWorkspace = Union{_CallWorkspace, _LoopWorkspace}
 # The workspaces that a Fock builder keeps between two runs.
 const _ParkedWorkspace = Union{JKWorkspace, PackedJKWorkspace, PotentialWorkspace, RIContext}
 
-function _acquire!(ws::_CallWorkspace)
-    (@atomicswap ws.busy = true) && throw(
-        ArgumentError(
-            @msg("integrals: the $(nameof(typeof(ws))) is in use by another call; a $(ws isa RIContext ? "context" : "workspace") serves one call at a time")
-        )
-    )
-    return nothing
+# The message of each type is a literal: `juliac --trim=safe` does not resolve the call of `string` that would build it here.
+for W in Base.uniontypes(_CallWorkspace)
+    text = "integrals: the $(nameof(W)) is in use by another call; a $(W === RIContext ? "context" : "workspace") serves one call at a time"
+    @eval function _acquire!(ws::$W)
+        (@atomicswap ws.busy = true) && throw(ArgumentError($text))
+        return nothing
+    end
 end
 _acquire!(::_LoopWorkspace) = nothing
 
