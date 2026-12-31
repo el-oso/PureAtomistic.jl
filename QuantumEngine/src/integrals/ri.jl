@@ -405,7 +405,7 @@ function _ri_metric(::Type{T}, aux::BasisSet{T}, boys::B, relative_cutoff::Float
         _check_cond(T, aux, λ, RI_J_METRIC_CUTOFF)
         _check_cond(T, aux, λ, max(RI_INVSQRT_CUTOFF, relative_cutoff * maximum(λ)))
     end
-    return Vector{T}(λ), Matrix{T}(U), Vector{T}(inv_metric), Matrix{T}(W)
+    return convert(Vector{T}, λ), convert(Matrix{T}, U), convert(Vector{T}, inv_metric), convert(Matrix{T}, W)
 end
 
 # The eigenvalues and eigenvectors of the metric `V`, `1/λ` and `V^{-1/2}`.
