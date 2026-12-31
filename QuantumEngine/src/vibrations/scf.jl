@@ -95,18 +95,10 @@ end
 
 _check_scf_hessian(::HartreeFock) = nothing
 _check_scf_hessian(m::WithSolvation) = _check_scf_hessian(m.method)
-function _check_scf_hessian(m::KohnSham)
-    c = pt2(m.spec)
-    (iszero(c[1]) && iszero(c[2])) || throw(
-        NotImplemented("21 gradient extensions", @msg("vibrations: the functional $(m.spec.name) has a PT2 term; the double-hybrid Hessian is not built"))
-    )
-    return nothing
-end
-function _check_scf_hessian(m::KohnShamWord)
-    c = SCF._word_pt2(KOHN_SHAM_WORDS, m.word, 1)
-    (iszero(c[1]) && iszero(c[2])) || throw(
-        NotImplemented("21 gradient extensions", @msg("vibrations: the functional $(SCF._word_name(KOHN_SHAM_WORDS, m.word, 1)) has a PT2 term; the double-hybrid Hessian is not built"))
-    )
+function _check_scf_hessian(m::Union{KohnSham, KohnShamWord})
+    c, name = SCF._pt2_and_name(m)
+    all(iszero, c) ||
+        throw(NotImplemented("21 gradient extensions", @msg("vibrations: the functional $name has a PT2 term; the double-hybrid Hessian is not built")))
     return nothing
 end
 _check_scf_hessian(::AbstractMethod) = throw(
@@ -290,8 +282,7 @@ _PerturbedBlock{T, N}(nao::Int, b::Int, nv::Int) where {T, N} = _PerturbedBlock{
 _blocks(n::Int, b::Int) = (k:min(k + b - 1, n) for k in 1:b:n)
 
 # The leading `n` slices of each array of a spin tuple.
-_leading(A::NTuple{1, Array{T, 3}}, n::Int) where {T} = (view(A[1], :, :, 1:n),)
-_leading(A::NTuple{2, Array{T, 3}}, n::Int) where {T} = (view(A[1], :, :, 1:n), view(A[2], :, :, 1:n))
+_leading(A::Tuple, n::Int) = map(a -> view(a, :, :, 1:n), A)
 
 # The occupied–virtual arrays of the response of `nx` perturbations, one per spin channel.
 _ov_buffers(scf::SCFResult{R, 1, T}, nx::Int) where {R, T} = (_ov(scf, 1, scf.n_alpha, nx),)
@@ -342,25 +333,16 @@ end
 
 # H += ∂²E_xc/∂x∂y at the fixed densities.
 _add_xc_fixed!(H, ::Nothing, densities) = H
-_add_xc_fixed!(H::Matrix{T}, xc::XCSecondWorkspace{T}, densities::NTuple{1, Matrix{T}}) where {T} = xc_hessian_fixed!(H, xc, densities[1])
-_add_xc_fixed!(H::Matrix{T}, xc::XCSecondWorkspace{T}, densities::NTuple{2, Matrix{T}}) where {T} =
-    xc_hessian_fixed!(H, xc, densities[1], densities[2])
+_add_xc_fixed!(H::Matrix{T}, xc::XCSecondWorkspace{T}, densities::NTuple{N, Matrix{T}}) where {N, T} = xc_hessian_fixed!(H, xc, densities...)
 _add_xc_fixed!(H, xc::XCSecondSum, densities) = SCF._on_slot(w -> (_add_xc_fixed!(H, w, densities); nothing), xc)
 
 # F_σ^x += ∂V_xc,σ/∂x at the fixed densities, for x in `xs`.
 _add_xc_derivative!(F, V, ::Nothing, densities, xs) = nothing
 function _add_xc_derivative!(
-        F::NTuple{1}, V::NTuple{1, Array{T, 3}}, xc::XCSecondWorkspace{T}, densities::NTuple{1, Matrix{T}}, xs::UnitRange{Int}
-    ) where {T}
+        F::NTuple{N}, V::NTuple{N, Array{T, 3}}, xc::XCSecondWorkspace{T}, densities::NTuple{N, Matrix{T}}, xs::UnitRange{Int}
+    ) where {N, T}
     Vv = _leading(V, length(xs))
-    xc_potential_derivative!(Vv[1], xc, densities[1]; coords = xs)
-    return _add_slices!(F, Vv)
-end
-function _add_xc_derivative!(
-        F::NTuple{2}, V::NTuple{2, Array{T, 3}}, xc::XCSecondWorkspace{T}, densities::NTuple{2, Matrix{T}}, xs::UnitRange{Int}
-    ) where {T}
-    Vv = _leading(V, length(xs))
-    xc_potential_derivative!(Vv[1], Vv[2], xc, densities[1], densities[2]; coords = xs)
+    xc_potential_derivative!(Vv..., xc, densities...; coords = xs)
     return _add_slices!(F, Vv)
 end
 _add_xc_derivative!(F, V, xc::XCSecondSum, densities, xs) = SCF._on_slot(w -> (_add_xc_derivative!(F, V, w, densities, xs); nothing), xc)
@@ -430,9 +412,6 @@ function _add_apt_fixed!(apt::Matrix{T}, Dx::Array{T, 4}, pws, bs, mol::Molecule
     end
     return apt
 end
-
-_total(D::NTuple{1}) = D[1]
-_total(D::NTuple{2}) = D[1] .+ D[2]
 
 # W = Σ_σ Σ_i n_iσ ε_iσ C_iσ C_iσᵀ, the energy-weighted density of the gradient.
 function _weighted_total(scf::SCFResult{R, N, T}) where {R, N, T}

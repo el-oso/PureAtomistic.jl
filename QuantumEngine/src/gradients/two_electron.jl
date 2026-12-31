@@ -283,17 +283,6 @@ function _block_columns(ws::RIGradientWorkspace, b::Int)
     return Sv
 end
 
-# M[μ, ν] = M[ν, μ] = B[pair_index(μ, ν), k].
-function _unpack_pair_column!(M::Matrix{T}, B::AbstractMatrix{T}, k::Int) where {T}
-    p = 0
-    for μ in axes(M, 1), ν in 1:μ
-        p += 1
-        M[μ, ν] = B[p, k]
-        M[ν, μ] = B[p, k]
-    end
-    return M
-end
-
 # The `k`-th `m × n` matrix of the storage `v`. The buffers of the orbitals take the number of the result at hand and not the largest one
 # they have room for: the inverse fitting metric amplifies the rounding of the products, which depends on their sizes.
 _slice(v::Vector, m::Int, n::Int, k::Int = 1) = reshape(view(v, ((k - 1) * m * n + 1):(k * m * n)), m, n)
@@ -315,7 +304,7 @@ function _fit_pass!(ws::RIGradientWorkspace{T}, do_j::Bool, nk::NTuple{2, Int}) 
             n > 0 || continue
             Cs, Tmp = view(ws.Cs[σ], :, 1:n), view(ws.Tmp, :, 1:n)
             for (k, A) in enumerate(cols)
-                _unpack_pair_column!(ws.M, Bb, k)
+                _unpack_column!(ws.M, Bb, k)
                 mul!(Tmp, ws.M, Cs)
                 _product!(_slice(ws.R[σ], n, n, A), 'T', Cs, 'N', Tmp)
             end
@@ -329,11 +318,7 @@ function _fit_solve!(ws::RIGradientWorkspace{T}, do_j::Bool, nk::NTuple{2, Int},
     ctx = ws.ctx
     Γ2 = ws.Gamma2
     if do_j
-        mul!(ws.t, transpose(ctx.metric_vectors), ws.gamma)
-        for k in eachindex(ws.t, ctx.inv_metric)
-            ws.t[k] *= ctx.inv_metric[k]
-        end
-        mul!(ws.d, ctx.metric_vectors, ws.t)
+        _coulomb_fit!(ws.d, ws.t, ctx, ws.gamma)
         mul!(Γ2, ws.d, transpose(ws.d), -inv(T(2)), zero(T))
     else
         fill!(Γ2, zero(T))

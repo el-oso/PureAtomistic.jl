@@ -25,12 +25,12 @@ using ..Integrals: Integrals, MDEngine, HessianWorkspace, ERIHessianWorkspace, e
     RIHessianWorkspace, ri_hessian_contract!, nuclear_repulsion_hessian!, PerturbedWorkspace, perturbed_one_electron!, fock_derivative!, dipole_derivative!
 using ..SCF: AbstractMethod, WithSolvation, HartreeFock, _exact_path, _exact_share, RestrictedReference, UnrestrictedReference, SCFResult, SCFState,
     resume_scf, ResponseWorkspace, response_rhs!, solve_response!, perturbed_density!, energy_weighted_derivative!
-using ..SCF: SCF, KohnSham, KohnShamWord, KOHN_SHAM_WORDS, HFBuilder, KSBuilder, SolvationBuilder, XCTerm, XCSumTerm, XCSecondSum, exact_exchange
-using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!, pt2
+using ..SCF: SCF, KohnSham, KohnShamWord, HFBuilder, KSBuilder, SolvationBuilder, XCTerm, XCSumTerm, XCSecondSum, exact_exchange
+using ..DFT: XCSpec, XCSecondWorkspace, xc_potential_derivative!, xc_hessian_fixed!
 using ..Gradients: Gradients, Evaluator, GradientWorkspace, GradientResult, gradient!
 using ..Gradients: _first_guess, _method_for, _runs_unrestricted, _with_dispersion, _with_workers
 using ..Dispersion: D3Workspace, check_elements, dispersion_hessian!
-using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives, _add_surface_hessian!
+using ..SCF: _response_continuum, _close_continuum, _solvation_derivatives, _add_surface_hessian!, _total
 using ..Solvation: solvation_hessian!, solvation_fock_derivative!
 using ..Geometry: Geometry, Constraint, IRCResult, NEB_NEWTON_BELOW, OptimizationOptions, _with_input_evaluator, irc, saddle_point, write_irc_csv, write_irc_table, write_irc_xyz
 using ..Input: Input

@@ -196,10 +196,7 @@ function MDEngine(
         deriv_order::Int = 0,
     ) where {T <: Real, F}
     pairs = ShellPairData(bs; deriv_order)
-    lmax = 0
-    for s in bs.shells
-        lmax = max(lmax, s.l)
-    end
+    lmax = _lmax(bs)
     ws = ERIWorkspace(_engine_L(lmax, deriv_order), T)
     t = thresholds
     th = IntegralThresholds{T}(t.schwarz, t.density, t.primitive, t.prefactor, t.exponent_cut)

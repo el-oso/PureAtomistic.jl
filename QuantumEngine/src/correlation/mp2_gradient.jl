@@ -124,13 +124,6 @@ function MP2Evaluator(ev::Evaluator{T}; frozen::Union{Nothing, FrozenCore} = not
     return MP2Evaluator{T, typeof(ev)}(ev, frozen, BasisFile(aux_basis), zero(T), 0)
 end
 
-# The PT2 fractions of a Kohn–Sham word; a word without a PT2 term throws.
-function _word_fractions(word::Int)
-    c = SCF._word_pt2(KOHN_SHAM_WORDS, word, 1)
-    all(iszero, c) && throw(ArgumentError(@msg("correlation: the functional $(SCF._word_name(KOHN_SHAM_WORDS, word, 1)) has no PT2 term; an Evaluator gives its gradient")))
-    return c
-end
-
 # The method and the Fock builder of a run in no solvent, out of their wrapper: `WithSolvation` with the model `:none` gives the SCF of every run of an
 # input file one type.
 _without_solvent(m::AbstractMethod) = m
@@ -138,14 +131,13 @@ _without_solvent(m::WithSolvation) = m.method
 _without_solvent(b::AbstractFockBuilder) = b
 _without_solvent(b::SolvationBuilder) = b.inner
 
-# The factors of the opposite-spin and same-spin MP2 energies of a method; the methods without a gradient throw.
+# The factors of the opposite-spin and same-spin MP2 energies of a method or of the Kohn–Sham word of a number; the methods without a gradient throw.
 _pt2_scales(::HartreeFock) = (1.0, 1.0)
-function _pt2_scales(m::KohnSham)
-    c = map(Float64, pt2(m.spec))
-    all(iszero, c) && throw(ArgumentError(@msg("correlation: the functional $(m.spec.name) has no PT2 term; an Evaluator gives its gradient")))
-    return c
+function _pt2_scales(m::Union{KohnSham, KohnShamWord, Int})
+    c, name = SCF._pt2_and_name(m)
+    all(iszero, c) && throw(ArgumentError(@msg("correlation: the functional $name has no PT2 term; an Evaluator gives its gradient")))
+    return map(Float64, c)
 end
-_pt2_scales(m::KohnShamWord) = _word_fractions(m.word)
 _pt2_scales(m::WithSolvation) = m.options.model === :none ? _pt2_scales(m.method) : throw(NotImplemented("11-solvation §MP2 gradient", "the MP2 gradient in a solvent is not built"))
 
 Gradients.mp2_evaluator(ev::Evaluator, aux_basis::String) = MP2Evaluator(ev; aux_basis)
@@ -210,7 +202,7 @@ end
 # For a Kohn–Sham word the slots of the double hybrids alone can hold a workspace: no other functional has a PT2 term, so none of their
 # second-order kernels is compiled for it.
 function _response_kernel(t::XCSumTerm{T}, bs::BasisSet{T}, mol::Molecule, nworkers::Int, memory_limit_bytes::Int, spins::Int, reserve::Integer) where {T}
-    _word_fractions(t.which)
+    _pt2_scales(t.which)
     keep, left = SCF._on_slot(ws -> _kernel_memory(ws, bs, mol, nworkers, memory_limit_bytes, spins, reserve), t.slots, t.which, 1)
     return XCSecondSum{T}(t.which, _pt2_slots(t.slots, KOHN_SHAM_WORDS, bs, mol, nworkers, keep)), left
 end

@@ -27,32 +27,6 @@ struct XCTerm{T <: AbstractFloat, W <: XCWorkspace{T}}
     V::NTuple{2, Matrix{T}}
 end
 
-_xc!(t::XCTerm{T}, P::NTuple{2, Matrix{T}}, ::Val{1}) where {T} = xc_energy_potential!(t.V[1], t.ws, P[1])
-_xc!(t::XCTerm{T}, P::NTuple{2, Matrix{T}}, ::Val{2}) where {T} = xc_energy_potential!(t.V[1], t.V[2], t.ws, P[1], P[2])
-
-# `F += V` of spin `σ` on the lower triangle.
-function _add_xc!(F::Matrix{T}, t::XCTerm{T}, σ::Int) where {T}
-    V = t.V[σ]
-    for j in axes(F, 2), i in j:size(F, 1)
-        F[i, j] += V[i, j]
-    end
-    return nothing
-end
-
-function _xc_shares_memory(A::AbstractMatrix, ::Nothing)
-    return false
-end
-_xc_shares_memory(A::AbstractMatrix, t::XCTerm) = Base.mightalias(A, t.V[1]) || Base.mightalias(A, t.V[2])
-
-_close_xc(t::XCTerm) = close(t.ws)
-_close_xc(::Nothing) = nothing
-
-_park_xc(t::XCTerm) = park!(t.ws)
-_park_xc(::Nothing) = nothing
-
-_unpark_xc(t::XCTerm) = unpark!(t.ws)
-_unpark_xc(::Nothing) = nothing
-
 # The registry words of the LDA, GGA and meta-GGA families, in the order of the slots of an
 # `XCSumTerm`: every word the registry resolves that a Kohn–Sham run evaluates (a method without a
 # functional has no slot).
@@ -105,18 +79,26 @@ struct XCSumTerm{T <: AbstractFloat, L <: Tuple}
     V::NTuple{2, Matrix{T}}
 end
 
-# The selected slot's workspace evaluated; the other slots are empty.
-_xc_slot!(::Tuple{}, which::Int, k::Int, V, P, ::Val) = throw(ArgumentError("scf: no exchange-correlation slot $(which)"))
-function _xc_slot!(slots::Tuple, which::Int, k::Int, V, P, nspin::Val)
-    which == k && return _xc_ws!(first(slots)[1], V, P, nspin)
-    return _xc_slot!(Base.tail(slots), which, k + 1, V, P, nspin)
+# `f` of the workspace of the selected slot, and of the workspace of every slot: the slots of the other words are empty.
+_on_slot(f::F, ::Tuple{}, which::Int, k::Int) where {F} = throw(ArgumentError(@msg("scf: no exchange-correlation slot $(which)")))
+function _on_slot(f::F, slots::Tuple, which::Int, k::Int) where {F}
+    which == k && return f(first(slots)[1])
+    return _on_slot(f, Base.tail(slots), which, k + 1)
 end
+_each_slot(f::F, ::Tuple{}) where {F} = nothing
+function _each_slot(f::F, slots::Tuple) where {F}
+    foreach(f, first(slots))
+    return _each_slot(f, Base.tail(slots))
+end
+
 _xc_ws!(ws, V::NTuple{2, Matrix{T}}, P::NTuple{2, Matrix{T}}, ::Val{1}) where {T} = xc_energy_potential!(V[1], ws, P[1])
 _xc_ws!(ws, V::NTuple{2, Matrix{T}}, P::NTuple{2, Matrix{T}}, ::Val{2}) where {T} = xc_energy_potential!(V[1], V[2], ws, P[1], P[2])
 
-_xc!(t::XCSumTerm{T}, P::NTuple{2, Matrix{T}}, nspin::Val) where {T} = _xc_slot!(t.slots, t.which, 1, t.V, P, nspin)
+_xc!(t::XCTerm{T}, P::NTuple{2, Matrix{T}}, nspin::Val) where {T} = _xc_ws!(t.ws, t.V, P, nspin)
+_xc!(t::XCSumTerm{T}, P::NTuple{2, Matrix{T}}, nspin::Val) where {T} = _on_slot(ws -> _xc_ws!(ws, t.V, P, nspin), t.slots, t.which, 1)
 
-function _add_xc!(F::Matrix{T}, t::XCSumTerm{T}, σ::Int) where {T}
+# `F += V` of spin `σ` on the lower triangle.
+function _add_xc!(F::Matrix{T}, t::Union{XCTerm{T}, XCSumTerm{T}}, σ::Int) where {T}
     V = t.V[σ]
     for j in axes(F, 2), i in j:size(F, 1)
         F[i, j] += V[i, j]
@@ -124,28 +106,13 @@ function _add_xc!(F::Matrix{T}, t::XCSumTerm{T}, σ::Int) where {T}
     return nothing
 end
 
-_xc_shares_memory(A::AbstractMatrix, t::XCSumTerm) = Base.mightalias(A, t.V[1]) || Base.mightalias(A, t.V[2])
+_xc_shares_memory(A::AbstractMatrix, ::Nothing) = false
+_xc_shares_memory(A::AbstractMatrix, t::Union{XCTerm, XCSumTerm}) = Base.mightalias(A, t.V[1]) || Base.mightalias(A, t.V[2])
 
-# The pool of the one workspace the term holds, none for the empty slots.
-_slots_close(slots::Tuple{}) = nothing
-function _slots_close(slots::Tuple)
-    foreach(close, first(slots))
-    return _slots_close(Base.tail(slots))
-end
-_slots_park(slots::Tuple{}) = nothing
-function _slots_park(slots::Tuple)
-    foreach(park!, first(slots))
-    return _slots_park(Base.tail(slots))
-end
-_slots_unpark(slots::Tuple{}) = nothing
-function _slots_unpark(slots::Tuple)
-    foreach(unpark!, first(slots))
-    return _slots_unpark(Base.tail(slots))
-end
-
-_close_xc(t::XCSumTerm) = _slots_close(t.slots)
-_park_xc(t::XCSumTerm) = _slots_park(t.slots)
-_unpark_xc(t::XCSumTerm) = _slots_unpark(t.slots)
+# `f` of the workspace of a term: `close`, `park!` or `unpark!`.
+_on_xc(f::F, ::Nothing) where {F} = nothing
+_on_xc(f::F, t::XCTerm) where {F} = f(t.ws)
+_on_xc(f::F, t::XCSumTerm) where {F} = _each_slot(f, t.slots)
 
 # The workspaces of the slots: one for the selected word on `grid`, none elsewhere.
 _word_slots(::Tuple{}, which::Int, k::Int, grid, bs, w::Int, ::Type{T}, backend, limit::Int) where {T} = ()
@@ -170,6 +137,13 @@ function _word_pt2(words::Tuple, which::Int, k::Int)
 end
 _word_name(::Tuple{}, which::Int, k::Int) = throw(ArgumentError("scf: no Kohn–Sham word $(which)"))
 _word_name(words::Tuple, which::Int, k::Int) = which == k ? _val_symbol(first(words)) : _word_name(Base.tail(words), which, k + 1)
+
+# The PT2 fractions and the name of the functional of a method, an exchange-correlation term or a word given by its number.
+_pt2_and_name(which::Int) = (_word_pt2(KOHN_SHAM_WORDS, which, 1), _word_name(KOHN_SHAM_WORDS, which, 1))
+_pt2_and_name(m::KohnShamWord) = _pt2_and_name(m.word)
+_pt2_and_name(t::XCSumTerm) = _pt2_and_name(t.which)
+_pt2_and_name(m::KohnSham) = (pt2(m.spec), m.spec.name)
+_pt2_and_name(t::XCTerm) = (pt2(XCSpec(t.ws.name, t.ws.job.f, t.ws.family)), t.ws.name)
 
 """
     KSBuilder{T<:AbstractFloat,B,X} <: AbstractFockBuilder{T}
@@ -301,7 +275,7 @@ function Base.close(b::KSBuilder)
     try
         close(b.hf)
     finally
-        _close_xc(b.xc)
+        _on_xc(close, b.xc)
     end
     return nothing
 end
@@ -314,7 +288,7 @@ build throws until `unpark!(b)` releases them.
 """
 function park!(b::KSBuilder)
     park!(b.hf)
-    _park_xc(b.xc)
+    _on_xc(park!, b.xc)
     return nothing
 end
 
@@ -325,7 +299,7 @@ Releases the pools that `park!(b)` idled.
 """
 function unpark!(b::KSBuilder)
     unpark!(b.hf)
-    _unpark_xc(b.xc)
+    _on_xc(unpark!, b.xc)
     return nothing
 end
 

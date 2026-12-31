@@ -25,15 +25,15 @@ using ..Input: Input
 using ..Basis: BasisSet, build_basis
 using ..Integrals: FieldGradientWorkspace, MDEngine, OneElectronWorkspace, PerturbedWorkspace, angular_momentum, dipole, dipole_derivative!, overlap,
     _FIELD_PAIRS, field_gradient_contract!, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!, ri_exchange_density!
-using ..DFT: AOBatch, MolecularGrid, ao_values, build_grid, evaluate_aos!, grid_level_spec, XCFieldWorkspace, XCSpec, XCWorkspace, pt2, xc_field_bytes, xc_gradient_field!, xc_second_potential!
+using ..DFT: AOBatch, MolecularGrid, ao_values, build_grid, evaluate_aos!, grid_level_spec, XCFieldWorkspace, XCSpec, XCWorkspace, xc_field_bytes, xc_gradient_field!, xc_second_potential!
 using ..SCF: SCF, AbstractFockBuilder, HFBuilder, KSBuilder, ResponseWorkspace, SCFResult, SolvationBuilder, davidson,
     orbital_difference_product!, orbital_sum_product!, perturbed_density!, products!, response_apply!, solve_response!
-using ..SCF: _append!, _on_slot, _max_subspace, _seed_subspace, _check_response_context, _kernel_workers, _kernel_workspace, _xc_term, _response_jk_workspace, _response_has_jk, _exact_response!, _exact_share, _fits_j, _fits_k, exact_exchange
-using ..SCF: AbstractMethod, KohnSham, KohnShamWord, WithSolvation, XCSumTerm, XCTerm, _word_name, _word_pt2, KOHN_SHAM_WORDS, run_workers, _idle_builder, HartreeFock, RestrictedReference, SCFState, UnrestrictedReference, resume_scf
+using ..SCF: _append!, _on_slot, _max_subspace, _seed_subspace, _check_response_context, _kernel_workers, _kernel_workspace, _xc_term, _response_jk_workspace, _response_has_jk, _exact_response!, _exact_share, _fits_j, _fits_k, _total, exact_exchange
+using ..SCF: AbstractMethod, KohnSham, KohnShamWord, WithSolvation, XCSumTerm, XCTerm, _pt2_and_name, run_workers, _idle_builder, HartreeFock, RestrictedReference, SCFState, UnrestrictedReference, resume_scf
 using ..Gradients: Evaluator, TwoElectronCrossWorkspace, TwoElectronGradientWorkspace, _first_guess, _fitted_cross!, _method_for, _runs_unrestricted, _with_workers
 using ..Geometry: _with_input_evaluator
 using ..Vibrations: HessianResult, VibrationalAnalysis, analyze, ir_intensities, write_frequency_table, write_ir_table,
-    _check_in_core, _check_scf_hessian, _frequency_options, _scf_hessian, _write_mode_table, MODE_TR_CM1
+    _check_in_core, _check_scf_hessian, _frequency_options, _leading, _scf_hessian, _write_mode_table, MODE_TR_CM1
 
 include("operator.jl")
 include("rpa.jl")

@@ -51,7 +51,9 @@ function _check_aux_l(aux::BasisSet)
     return nothing
 end
 
+# The largest l and the largest atom index of the shells of `bs`, 0 without shells.
 _lmax(bs::BasisSet) = maximum(s -> s.l, bs.shells; init = 0)
+_top_atom(bs::BasisSet) = maximum(s -> s.atom, bs.shells; init = 0)
 
 function ERIWorkspace(eng::MDEngine{T}, aux::BasisSet{T}) where {T <: AbstractFloat}
     _check_aux_l(aux)
@@ -753,7 +755,7 @@ function _unpack!(J::AbstractMatrix, Jp::Vector)
 end
 
 # M[μ, ν] = M[ν, μ] = B[pair_index(μ, ν), A].
-function _unpack_column!(M::Matrix{T}, B::Matrix{T}, A::Int) where {T}
+function _unpack_column!(M::Matrix{T}, B::AbstractMatrix{T}, A::Int) where {T}
     p = 0
     for μ in axes(M, 1), ν in 1:μ
         p += 1

@@ -2315,8 +2315,8 @@ expect = "uxc gradient: fd"
 [[mutation]]
 name = "scf-roks-double-hybrid-not-refused"
 file = "src/scf/state.jl"
-find = 'pt2(m.spec) == (0, 0) ||'
-replace = 'true ||'
+find = 'all(iszero, c) || throw('
+replace = 'true || throw('
 expect = "roks: refused"
 
 # Hartree-Fock gradient assembly.
@@ -2361,15 +2361,15 @@ expect = "ks gradient: components"
 [[mutation]]
 name = "ks-gradient-beta-density-dropped"
 file = "src/gradients/assemble.jl"
-find = "xc_gradient!(G, xc, scf.density[1], scf.density[2])"
-replace = "xc_gradient!(G, xc, scf.density[1], scf.density[1])"
+find = "xc_gradient!(G, xc, scf.density...)"
+replace = "xc_gradient!(G, xc, map(_ -> scf.density[1], scf.density)...)"
 expect = "ks gradient: fd open shell"
 
 [[mutation]]
 name = "ks-gradient-restricted-density"
 file = "src/gradients/assemble.jl"
-find = "xc_gradient!(G, xc, scf.density[1])\n"
-replace = "xc_gradient!(G, xc, 2 .* scf.density[1])\n"
+find = "xc_gradient!(G, xc, scf.density...)"
+replace = "xc_gradient!(G, xc, map(P -> 2 .* P, scf.density)...)"
 expect = "ks gradient: fd"
 
 [[mutation]]

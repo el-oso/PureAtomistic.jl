@@ -207,7 +207,7 @@ end
     bs = build_basis(mol, "6-31g")
     grid = build_grid(mol, bs, grid_level_spec(0))
     ws = XCWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs)
-    @test_throws "not meta" DFT._xc_outputs(ws.job.f, ws.job.workers[1].batch, Val(:meta))
-    @test_throws "not none" DFT._xc_outputs_spin(nothing, ws.job.workers[1].batch, Val(:none))
+    @test_throws "not meta" DFT._xc_outputs(ws.job.f, Val(1), ws.job.workers[1].batch, Val(:meta))
+    @test_throws "not none" DFT._xc_outputs_spin(nothing, Val(1), ws.job.workers[1].batch, Val(:none))
     close(ws)
 end

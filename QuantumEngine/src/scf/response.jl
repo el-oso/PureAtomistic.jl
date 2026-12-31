@@ -35,20 +35,8 @@ function _second_slots(slots::Tuple, bs, mol, terms::Val, nworkers::Int, nmax::I
     return (here, _second_slots(Base.tail(slots), bs, mol, terms, nworkers, nmax, keep)...)
 end
 
-Base.close(xc::XCSecondSum) = _close_second_slots(xc.slots)
-_close_second_slots(::Tuple{}) = nothing
-function _close_second_slots(slots::Tuple)
-    foreach(close, first(slots))
-    return _close_second_slots(Base.tail(slots))
-end
-
-# `f` of the selected slot's workspace.
+Base.close(xc::XCSecondSum) = _each_slot(close, xc.slots)
 _on_slot(f::F, xc::XCSecondSum) where {F} = _on_slot(f, xc.slots, xc.which, 1)
-_on_slot(f::F, ::Tuple{}, which::Int, k::Int) where {F} = throw(ArgumentError(@msg("scf: no exchange-correlation slot $(which)")))
-function _on_slot(f::F, slots::Tuple, which::Int, k::Int) where {F}
-    which == k && return f(first(slots)[1])
-    return _on_slot(f, Base.tail(slots), which, k + 1)
-end
 
 # The arrays of a `ResponseWorkspace` and the numbers its algebra needs. The solver steps and the copies between blocks and matrices take this
 # struct alone, so that they are compiled once per element type and number of spins, not once per J/K path and method.

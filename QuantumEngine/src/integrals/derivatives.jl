@@ -338,13 +338,7 @@ end
 
 # Throws unless `G` has 3 columns and a row for every atom that a shell of `bs` (and `aux`) sits on.
 function _check_G(G::AbstractMatrix, bs::BasisSet, aux::BasisSet = bs)
-    top = 0
-    for s in bs.shells
-        top = max(top, s.atom)
-    end
-    for s in aux.shells
-        top = max(top, s.atom)
-    end
+    top = max(_top_atom(bs), _top_atom(aux))
     m, n = size(G)
     (n == 3 && m >= top) ||
         throw(DimensionMismatch(@msg("integrals: G is $(m)×$(n), the basis sets have functions on atoms up to $(top)")))

@@ -50,18 +50,6 @@ function _check_H(H::AbstractMatrix, natom::Int)
     return nothing
 end
 
-# The largest atom index of the shells of `bs` (and `aux`).
-function _top_atom(bs::BasisSet, aux::BasisSet = bs)
-    top = 0
-    for s in bs.shells
-        top = max(top, s.atom)
-    end
-    for s in aux.shells
-        top = max(top, s.atom)
-    end
-    return top
-end
-
 # The Taylor scratch of one shell-quartet (or shell-pair–auxiliary-shell) derivative of element type
 # `S`: shell-pair data with room for two shell pairs (slot 1 from entry 0, slot 2 from entry `np`
 # and table entry `ne`), one Hermite table per pair of angular momenta, an ERI workspace, the
@@ -672,7 +660,7 @@ function RIHessianWorkspace(ctx::RIContext{T}, nocc_max::Integer; memory_limit_b
     eng, aux = ctx.eng, ctx.aux
     bs = eng.basis
     nao, naux, no = bs.nao, aux.nao, Int(nocc_max)
-    natom = _top_atom(bs, aux)
+    natom = max(_top_atom(bs), _top_atom(aux))
     n3 = 3natom
     np = nao * (nao + 1) ÷ 2
     ncl = ncart(_lmax(aux))
@@ -816,23 +804,8 @@ function _ri_factors!(ws::RIHessianWorkspace{T}, orbitals::Tuple, c::T) where {T
         end
         mul!(ws.M, Xs, transpose(Xs), c, one(T))
     end
-    p = 0
-    for μ in axes(ws.M, 1), ν in 1:μ
-        p += 1
-        ws.pp[p] = μ == ν ? ws.M[μ, μ] : 2ws.M[μ, ν]
-    end
+    _pack_density!(ws.pp, ws.M)
     return nothing
-end
-
-# M[μ, ν] = M[ν, μ] = B[pair_index(μ, ν), k].
-function _unpack_pairs!(M::Matrix{T}, B::AbstractMatrix{T}, k::Int) where {T}
-    p = 0
-    for μ in axes(M, 1), ν in 1:μ
-        p += 1
-        M[μ, ν] = B[p, k]
-        M[ν, μ] = B[p, k]
-    end
-    return M
 end
 
 # The columns of the auxiliary shell `c`: its three-center block in `ws.S`, a view of the first
@@ -854,17 +827,13 @@ function _ri_fit_values!(ws::RIHessianWorkspace{T}, ctx::RIContext{T}, cj::T, w:
         doJ && mul!(view(ws.gamma, cols), transpose(Sb), ws.pp)
         doK || continue
         for s in 1:N, (k, A) in enumerate(cols)
-            _unpack_pairs!(ws.M, Sb, k)
+            _unpack_column!(ws.M, Sb, k)
             mul!(ws.Tmp, ws.M, ws.X[s])
             mul!(view(ws.R3[s], :, :, A), transpose(ws.X[s]), ws.Tmp)
         end
     end
     if doJ
-        mul!(ws.t, transpose(ctx.metric_vectors), ws.gamma)
-        for k in eachindex(ws.t, ctx.inv_metric)
-            ws.t[k] *= ctx.inv_metric[k]
-        end
-        mul!(ws.d, ctx.metric_vectors, ws.t)
+        _coulomb_fit!(ws.d, ws.t, ctx, ws.gamma)
         mul!(ws.G2, ws.d, transpose(ws.d), -cj / 2, zero(T))
     else
         fill!(ws.d, zero(T))
@@ -974,7 +943,7 @@ function _ri_first_order!(ws::RIHessianWorkspace{T}, aux::BasisSet{T}, c::Int, d
     for x in 1:n3, kk in 1:nc
         col = kk + (x - 1) * ncl
         all(iszero, view(ws.dBm, :, col)) && continue
-        _unpack_pairs!(ws.M, ws.dBm, col)
+        _unpack_column!(ws.M, ws.dBm, col)
         for s in 1:N
             mul!(ws.Tmp, ws.M, ws.X[s])
             mul!(ws.Rx, transpose(ws.X[s]), ws.Tmp)

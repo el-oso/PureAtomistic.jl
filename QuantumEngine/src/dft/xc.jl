@@ -97,23 +97,23 @@ function _xc_device(backend, job::_XCJob, limit::Int)
     return xc_device(backend, job.grid, job.bs, host; tau = family(job.f) === :mgga, device_memory_limit_bytes = limit)
 end
 
-# The PureXC output buffers for the family of `f`: energy and `vρ`, `vσ` for a GGA, and `vσ` and `vτ`
-# for a meta-GGA.
-_xc_outputs(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(1), b.ρ)
-_xc_outputs(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(1), b.ρ, b.σ)
-_xc_outputs(f, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, Val(1), b.ρ, b.σ, b.τ)
+# The PureXC output buffers of the orders up to the one given, for the family of `f`: at order 1 the energy and `vρ`, `vσ` for a
+# GGA, and `vσ` and `vτ` for a meta-GGA.
+_xc_outputs(f, order::Val, b::AOBatch, ::Val{:lda}) = xc_outputs(f, order, b.ρ)
+_xc_outputs(f, order::Val, b::AOBatch, ::Val{:gga}) = xc_outputs(f, order, b.ρ, b.σ)
+_xc_outputs(f, order::Val, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, order, b.ρ, b.σ, b.τ)
 
-_xc_outputs_spin(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(1), b.ρs)
-_xc_outputs_spin(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(1), b.ρs, b.σs)
-_xc_outputs_spin(f, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, Val(1), b.ρs, b.σs, b.τs)
+_xc_outputs_spin(f, order::Val, b::AOBatch, ::Val{:lda}) = xc_outputs(f, order, b.ρs)
+_xc_outputs_spin(f, order::Val, b::AOBatch, ::Val{:gga}) = xc_outputs(f, order, b.ρs, b.σs)
+_xc_outputs_spin(f, order::Val, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, order, b.ρs, b.σs, b.τs)
 
 # The families without a potential here, and a method without a functional (`:none`), are errors that
 # the constructors of the workspaces raise before any worker is built; these methods keep every
 # compiled signature free of an unresolved call.
 _xc_family_error(fam::Symbol) =
     ArgumentError(@msg("dft: the exchange-correlation potential supports the families lda, gga and mgga, not $fam"))
-_xc_outputs(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
-_xc_outputs_spin(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
+_xc_outputs(f, ::Val, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
+_xc_outputs_spin(f, ::Val, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
 
 # The family of the functional `f`; `:none` for the `nothing` of Hartree–Fock.
 _xc_family(f) = family(f)
@@ -121,8 +121,8 @@ _xc_family(::Nothing) = :none
 
 function _xc_worker(::Type{T}, f, nao::Int, max_batch::Int) where {T}
     batch = AOBatch{T}(nao, max_batch)
-    out = _xc_outputs(f, batch, Val(_xc_family(f)))
-    outu = _xc_outputs_spin(f, batch, Val(_xc_family(f)))
+    out = _xc_outputs(f, Val(1), batch, Val(_xc_family(f)))
+    outu = _xc_outputs_spin(f, Val(1), batch, Val(_xc_family(f)))
     mg = _xc_family(f) === :mgga
     return _XCWorker{T, typeof(out), typeof(outu)}(
         batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch), zeros(T, nao, nao),

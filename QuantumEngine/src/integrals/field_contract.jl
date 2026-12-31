@@ -19,8 +19,9 @@ struct _FieldScratch{T}
     _FieldScratch{T}(s, V, W, acc) where {T} = new{T}(s, V, W, acc)
 end
 
-function _field_scratch(::Type{T}, lmax::Int, nket::Int) where {T}
-    b = _deriv_scratch(T, 4lmax + 1, lmax, 2lmax + 1, nket)
+function _field_scratch(eng::MDEngine{T}) where {T}
+    b = _gradient_scratch(eng)
+    lmax = _lmax(eng.basis)
     nh = _hermite_level(2lmax + 2)
     nc = ncart(lmax)^2
     s = _DerivScratch{T}(b.eri, zeros(T, 6 * nc * nc), b.bra, zeros(T, 4 * nh * nc * 6), b.ket, T[], T[], b.hshift)
@@ -82,29 +83,10 @@ function FieldGradientWorkspace(eng::MDEngine{T}; nworkers::Int = 1) where {T <:
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     nworkers > 1 && _check_nworkers(nworkers)
     w = min(nworkers, _HESS_CHUNKS)
-    shells = eng.basis.shells
-    lmax = _lmax(eng.basis)
-    nket = 0
-    for (i, j) in shell_pairs(eng.basis)
-        li, lj = shells[i].l, shells[j].l
-        np = length(shells[i].exponents) * length(shells[j].exponents)
-        nket = max(nket, 4 * _hermite_level(li + lj + 2) * ncart(li) * ncart(lj) * np)
-    end
-    natom = 0
-    for s in shells
-        natom = max(natom, s.atom)
-    end
-    nao = eng.basis.nao
-    nsh = length(shells)
+    nsh, nao, natom = length(eng.basis.shells), eng.basis.nao, _top_atom(eng.basis)
     E = typeof(eng)
-    scr = _FieldScratch{T}[]
-    accG = Array{T, 3}[]
-    for _ in 1:w
-        push!(scr, _field_scratch(T, lmax, nket))
-    end
-    for _ in 1:_HESS_CHUNKS
-        push!(accG, zeros(T, natom, 3, 6))
-    end
+    scr = [_field_scratch(eng) for _ in 1:w]
+    accG = [zeros(T, natom, 3, 6) for _ in 1:_HESS_CHUNKS]
     workers = w > 1 ? ChunkWorkers{_FieldJob{T, E}}(w) : nothing
     return FieldGradientWorkspace{T, E}(
         eng, w, natom, scr, accG, zeros(T, 2 * _FIELD_SLOTS, nao, nao), zeros(T, nsh, nsh), workers, false

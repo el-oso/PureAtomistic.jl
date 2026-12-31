@@ -62,7 +62,7 @@ function _gradient_workspace(
         pt2_elsewhere::Bool
     ) where {T <: AbstractFloat}
     nat = length(mol.atoms)
-    top = maximum(sh -> sh.atom, bs.shells; init = 0)
+    top = _top_atom(bs)
     top <= nat || throw(DimensionMismatch(@msg("gradients: the basis set has functions on atom $(top), above the $(nat) atoms of the molecule")))
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be at least 1, got $nworkers")))
     # The arguments and the functional are checked before the first worker pool starts. After that a workspace only fails to
@@ -85,13 +85,9 @@ end
 _refuse_pt2(::HFBuilder) = nothing
 _refuse_pt2(b::KSBuilder) = _refuse_pt2(b.xc)
 _refuse_pt2(::Nothing) = nothing
-# The functional is read from the workspace's concretely typed job.
-_refuse_pt2(t::XCTerm) = _refuse_pt2(t.ws.job.f, t.ws.name)
-_refuse_pt2(f, name::Symbol) = _refuse_pt2(pt2_fractions(f), name)
-# The selected word of a Kohn–Sham word term.
-_refuse_pt2(t::XCSumTerm) = _refuse_pt2(SCF._word_pt2(KOHN_SHAM_WORDS, t.which, 1), SCF._word_name(KOHN_SHAM_WORDS, t.which, 1))
-function _refuse_pt2(c::Tuple, name::Symbol)
-    (iszero(c[1]) && iszero(c[2])) || throw(
+function _refuse_pt2(t::Union{XCTerm, XCSumTerm})
+    c, name = SCF._pt2_and_name(t)
+    all(iszero, c) || throw(
         NotImplemented(
             "10 §10b double-hybrid gradient",
             @msg("gradients: the functional $name has a PT2 term, which this gradient does not hold; Gradients.mp2_energy_gradient adds it")
@@ -157,12 +153,7 @@ end
 
 _close_xc(::Nothing) = nothing
 _close_xc(xc::XCGradientWorkspace) = close(xc)
-_close_xc(xc::XCSumGradient) = _close_slots(xc.slots)
-_close_slots(::Tuple{}) = nothing
-function _close_slots(slots::Tuple)
-    foreach(close, first(slots))
-    return _close_slots(Base.tail(slots))
-end
+_close_xc(xc::XCSumGradient) = _each_slot(close, xc.slots)
 
 _electron_counts(scf::SCFResult{R, 1}) where {R} = (scf.n_alpha + scf.n_beta,)
 _electron_counts(scf::SCFResult{R, 2}) where {R} = (scf.n_alpha, scf.n_beta)
@@ -263,33 +254,16 @@ _xc_terms!(res, ::Nothing, G, scf) = nothing
 
 # The exchange-correlation terms of the grid the SCF integrated on: the basis-function and density term
 # at fixed weights, and the Becke weight term, each kept as a component and added to the total.
-function _xc_terms!(res, xc::XCGradientWorkspace{T}, G::Matrix{T}, scf::SCFResult{R, 1}) where {T, R}
+function _xc_terms!(res, xc::XCGradientWorkspace{T}, G::Matrix{T}, scf::SCFResult) where {T}
     fill!(G, zero(T))
-    xc_gradient!(G, xc, scf.density[1])
-    _store_xc!(res, xc)
-    return nothing
-end
-
-function _xc_terms!(res, xc::XCGradientWorkspace{T}, G::Matrix{T}, scf::SCFResult{R, 2}) where {T, R}
-    fill!(G, zero(T))
-    xc_gradient!(G, xc, scf.density[1], scf.density[2])
-    _store_xc!(res, xc)
-    return nothing
-end
-
-# The selected slot's terms; the other slots are empty.
-_xc_terms!(res, xc::XCSumGradient, G, scf) = _xc_slot_terms!(res, xc.slots, xc.which, 1, G, scf)
-_xc_slot_terms!(res, ::Tuple{}, which::Int, k::Int, G, scf) = throw(ArgumentError(@msg("gradients: no exchange-correlation slot $(which)")))
-function _xc_slot_terms!(res, slots::Tuple, which::Int, k::Int, G, scf)
-    which == k && return _xc_terms!(res, first(slots)[1], G, scf)
-    return _xc_slot_terms!(res, Base.tail(slots), which, k + 1, G, scf)
-end
-
-function _store_xc!(res, xc::XCGradientWorkspace)
+    xc_gradient!(G, xc, scf.density...)
     _store!(res.total, res.components.xc, xc.xc)
     _store!(res.total, res.components.xc_weight, xc.xc_weight)
     return nothing
 end
+
+# The selected slot's terms; the other slots are empty.
+_xc_terms!(res, xc::XCSumGradient, G, scf) = _on_slot(ws -> _xc_terms!(res, ws, G, scf), xc.slots, xc.which, 1)
 
 """
     gradient(mol, bs, scf, builder; dispersion = false, nworkers = 1, memory_limit_bytes = 512_000_000) -> GradientResult

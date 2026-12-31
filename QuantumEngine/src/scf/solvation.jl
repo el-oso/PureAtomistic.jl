@@ -174,8 +174,7 @@ function _response_continuum(b::SolvationBuilder{T, B}, nmax::Int, nworkers::Int
     (isempty(b.ws) || b.ws[1].in_core) && return b, 1
     nao, n = b.bs.nao, length(b.pcm[1].q)
     w = cld(nworkers + 1, 2)
-    lmax = maximum(s -> s.l, b.bs.shells; init = 0)
-    nblock = _continuum_block(T, nao, n, lmax, w, nmax, memory_limit_bytes)
+    nblock = _continuum_block(T, nao, n, _lmax(b.bs), w, nmax, memory_limit_bytes)
     stack, charges = zeros(T, nao, nao, nblock), zeros(T, n, nblock)
     ws = solvation_workspace(b.pcm[1], b.bs; nworkers = w, memory_limit_bytes = 0, nblock)
     return SolvationBuilder{T, B}(b.inner, b.bs, b.mol, b.pcm, [ws], b.surface, b.P, b.G, stack, charges), w

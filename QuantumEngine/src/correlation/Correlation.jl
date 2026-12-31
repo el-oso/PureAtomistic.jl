@@ -25,7 +25,7 @@ using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference, Restric
 using ..Dispersion: check_elements, d3_parameters
 using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, xc_second_bytes, _kernel_rows, xc_potential_gradient!, pt2, resolve_functional
 using ..Integrals: RIContext, PackedERI, MDEngine, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers, two_center, ri_three_center_gradient!,
-    ri_two_center_gradient!
+    ri_two_center_gradient!, _unpack_column!
 using ..Gradients: Gradients, Evaluator, GradientResult, GradientWorkspace, TwoElectronCrossWorkspace, gradient!, one_electron_gradient!, pulay_gradient!,
     two_electron_cross_gradient!, cross_workspace_bytes, widest_shell, _add_packed_weight!, _first_guess, _method_for, _path_label, _remember, _ri_blocks, _runs_unrestricted, _same_atoms
 import ..Integrals: chunk!

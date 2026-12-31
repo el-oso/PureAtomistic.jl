@@ -167,7 +167,7 @@ function PerturbedWorkspace(
     ) where {T <: AbstractFloat}
     lmax = _check_lmax(bs)
     natom = length(mol.atoms)
-    top = _shell_top_atom(bs)
+    top = _top_atom(bs)
     top <= natom || throw(ArgumentError(@msg("integrals: a shell is on atom $(top), the molecule has $(natom) atoms")))
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     nao = bs.nao
@@ -194,15 +194,6 @@ function PerturbedWorkspace(
     return PerturbedWorkspace{T, eltype(rs)}(
         natom, nao, nworkers, block, ws1, dblocks, scale, zeros(T, nsh, nsh), zeros(T, nao, nao, 3), fscratch, workers, rs, false
     )
-end
-
-# The largest atom index of the shells of `bs`.
-function _shell_top_atom(bs::BasisSet)
-    top = 0
-    for s in bs.shells
-        top = max(top, s.atom)
-    end
-    return top
 end
 
 # Throws unless `bs` and `mol` are those of the workspace and `coords` is within `1:3N`.
@@ -737,14 +728,9 @@ end
 # `W_s[:, A, :] = P^s Z_A`.
 function _ri_fock_setup!(r::_RIFockScratch{T}, dens::Array{T, 3}, N::Int) where {T}
     ctx = r.ctx
-    p = 0
-    for μ in axes(dens, 1), ν in 1:μ
-        p += 1
-        v = dens[μ, ν, 3]
-        r.pp[p] = μ == ν ? v : 2v
-    end
+    _pack_density!(r.pp, view(dens, :, :, 3))
     mul!(r.gam, transpose(ctx.B), r.pp)
-    _apply_vplus!(r.d, r, r.gam)
+    _coulomb_fit!(r.d, r.t, ctx, r.gam)
     mul!(r.Vm, ctx.Vinvhalf, transpose(ctx.Vinvhalf))
     mul!(r.Zp, ctx.B, r.Vm)
     for s in 1:N, A in axes(r.Zp, 2)
@@ -756,17 +742,6 @@ function _ri_fock_setup!(r::_RIFockScratch{T}, dens::Array{T, 3}, N::Int) where 
         end
     end
     return r
-end
-
-# `y = V⁺ g` through the eigenvectors of the metric and its inverted eigenvalues.
-function _apply_vplus!(y::Vector{T}, r::_RIFockScratch{T}, g::Vector{T}) where {T}
-    ctx = r.ctx
-    mul!(r.t, transpose(ctx.metric_vectors), g)
-    for k in eachindex(r.t, ctx.inv_metric)
-        r.t[k] *= ctx.inv_metric[k]
-    end
-    mul!(y, ctx.metric_vectors, r.t)
-    return y
 end
 
 # The derivatives of the three-center integrals into `r.dB` and of the metric into `r.dV` along the
@@ -837,7 +812,7 @@ function _ri_fock_coordinate!(Gx::Tuple, r::_RIFockScratch{T}, dens::Array{T, 3}
     if !iszero(cj)
         mul!(r.gam, transpose(dB), r.pp)
         mul!(r.gam, dV, r.d, -one(T), one(T))
-        _apply_vplus!(r.e, r, r.gam)
+        _coulomb_fit!(r.e, r.t, ctx, r.gam)
         mul!(r.jp, dB, r.d)
         mul!(r.jp, ctx.B, r.e, one(T), one(T))
         _unpack!(r.M, r.jp)

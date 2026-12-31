@@ -46,10 +46,7 @@ end
 # the highest atom a shell sits on, and `D` is `nao × nao`.
 function _check_contraction(G::AbstractMatrix, natoms::Int, exact::Bool, D::AbstractMatrix, gw::OneElectronGradientWorkspace, name::String)
     Base.require_one_based_indexing(G)
-    top = 0
-    for s in gw.basis.shells
-        top = max(top, s.atom)
-    end
+    top = _top_atom(gw.basis)
     need = exact ? natoms : top
     top <= natoms ||
         throw(DimensionMismatch(@msg("gradients: the basis set has functions on atom $(top), above the $(natoms) atoms given")))

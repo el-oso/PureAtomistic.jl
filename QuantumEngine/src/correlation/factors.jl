@@ -37,11 +37,8 @@ function exact_mo_integrals(
     for P in 1:naux
         col = first_kept + P - 1
         s = sqrt(λ[col])
-        ij = 0
-        for μ in 1:nao, ν in 1:μ
-            ij += 1
-            B[μ, ν] = B[ν, μ] = s * V[ij, col]
-        end
+        _unpack_column!(B, V, col)
+        B .*= s
         mul!(Yo, B, Co)
         mul!(Yv, B, Cv)
         mul!(view(ov, :, :, P), transpose(Cv), Yo)

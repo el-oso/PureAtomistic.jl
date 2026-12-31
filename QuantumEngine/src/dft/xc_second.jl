@@ -160,13 +160,9 @@ function XCSecondWorkspace{T}(
     f = spec.functional
     workers = [_xc_second_worker(T, f, nao, grid.max_batch, max(nm, 2), nat) for _ in 1:nw]
     D = [zeros(T, nao, nao) for _ in 1:max(nm, 2)]
-    ao_atom = zeros(Int, nao)
-    for sh in bs.shells, i in 1:ncart(sh.l)
-        ao_atom[sh.ao_offset + i] = sh.atom
-    end
     table = zeros(T, keep == 0 ? 0 : _kernel_rows(spec.family, Int(keep)), keep == 0 ? 0 : length(grid.weights))
     job = _XCSecondJob{T, typeof(f), typeof(bs), typeof(mol), eltype(workers), K}(
-        f, grid, bs, mol, zeros(T, nao, nao), zeros(T, nao, nao), [1], [0], D, zeros(Int, max(nm, 2)), ao_atom, [1], [0, 0], table, workers,
+        f, grid, bs, mol, zeros(T, nao, nao), zeros(T, nao, nao), [1], [0], D, zeros(Int, max(nm, 2)), _ao_atoms(bs), [1], [0, 0], table, workers,
     )
     pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
     return XCSecondWorkspace{T, typeof(job)}(spec, job, pool, nw, nm, zeros(T, 3nat, 3nat, 3), zeros(T, nat, 3, 2))
@@ -216,20 +212,11 @@ function _check_molecule(grid::MolecularGrid{T}, bs::BasisSet, mol::Molecule) wh
     return nothing
 end
 
-_kernel_outputs(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(2), b.ρ)
-_kernel_outputs(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(2), b.ρ, b.σ)
-_kernel_outputs(f, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, Val(2), b.ρ, b.σ, b.τ)
-_kernel_outputs_spin(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(2), b.ρs)
-_kernel_outputs_spin(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(2), b.ρs, b.σs)
-_kernel_outputs_spin(f, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, Val(2), b.ρs, b.σs, b.τs)
-_kernel_outputs(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
-_kernel_outputs_spin(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
-
 function _xc_second_worker(::Type{T}, f, nao::Int, max_batch::Int, nmax::Int, nat::Int) where {T}
     batch = AOBatch{T}(nao, max_batch; derivatives = 2)
     fam = Val(_xc_family(f))
-    out = _kernel_outputs(f, batch, fam)
-    outu = _kernel_outputs_spin(f, batch, fam)
+    out = _xc_outputs(f, Val(2), batch, fam)
+    outu = _xc_outputs_spin(f, Val(2), batch, fam)
     mg = _xc_family(f) === :mgga
     base = _XCWorker{T, typeof(out), typeof(outu)}(
         batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch), zeros(T, nao, nao),
@@ -249,12 +236,6 @@ function _xc_second_worker(::Type{T}, f, nao::Int, max_batch::Int, nmax::Int, na
         zeros(T, n3), zeros(T, n3), zeros(T, n3, n3),
         zeros(T, mb), zeros(T, nat, 3), zeros(T, nat, 3), zeros(T, _kernel_rows(_xc_family(f), 2), mb),
     )
-end
-
-function Base.close(ws::XCSecondWorkspace)
-    pool = ws.pool
-    isnothing(pool) || close(pool)
-    return nothing
 end
 
 # Chunk `c` of `n`: the batches of the worker `c` into its accumulators.

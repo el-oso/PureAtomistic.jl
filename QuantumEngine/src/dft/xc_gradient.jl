@@ -70,12 +70,8 @@ function XCGradientWorkspace{T}(
     nw = Int(nworkers)
     f = spec.functional
     workers = [_xc_grad_worker(T, f, bs.nao, grid.max_batch, nat) for _ in 1:nw]
-    ao_atom = zeros(Int, bs.nao)
-    for sh in bs.shells, i in 1:ncart(sh.l)
-        ao_atom[sh.ao_offset + i] = sh.atom
-    end
     job = _XCGradJob{T, typeof(f), typeof(bs), typeof(mol), eltype(workers)}(
-        f, grid, bs, mol, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], ao_atom, [true], workers,
+        f, grid, bs, mol, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], _ao_atoms(bs), [true], workers,
     )
     xc, xcw = zeros(T, nat, 3), zeros(T, nat, 3)
     pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
@@ -85,20 +81,23 @@ end
 XCGradientWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet, mol::Molecule; nworkers::Integer = 1) where {T} =
     XCGradientWorkspace{T}(spec, grid, bs, mol; nworkers)
 
+# The atom of each basis function.
+function _ao_atoms(bs::BasisSet)
+    atoms = zeros(Int, bs.nao)
+    for sh in bs.shells, i in 1:ncart(sh.l)
+        atoms[sh.ao_offset + i] = sh.atom
+    end
+    return atoms
+end
+
 function _xc_grad_worker(::Type{T}, f, nao::Int, max_batch::Int, natom::Int) where {T}
     batch = AOBatch{T}(nao, max_batch; derivatives = 2)
-    out = _xc_outputs(f, batch, Val(_xc_family(f)))
-    outu = _xc_outputs_spin(f, batch, Val(_xc_family(f)))
+    out = _xc_outputs(f, Val(1), batch, Val(_xc_family(f)))
+    outu = _xc_outputs_spin(f, Val(1), batch, Val(_xc_family(f)))
     return _XCGradWorker{T, typeof(out), typeof(outu)}(
         batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch, 3), zeros(T, 5, max_batch), zeros(T, max_batch),
         zeros(T, natom, 3), zeros(T, natom, 3), BeckeWorkspace{T}(natom),
     )
-end
-
-function Base.close(ws::XCGradientWorkspace)
-    pool = ws.pool
-    isnothing(pool) || close(pool)
-    return nothing
 end
 
 # Chunk `c` of `n`: the batches of the worker `c` into its accumulators.

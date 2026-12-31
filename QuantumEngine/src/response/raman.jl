@@ -231,10 +231,10 @@ function _field_derivatives(scf::SCFResult{R, N, T}, builder, ev::Evaluator{T}, 
     term = _xc_term(builder)
     potential = _second_potential(term, scf, fr, ev, mol, bs)
     second = solve(rws -> field_second_order(rws, fr, scf; tol, maxiter, potential), 6)
-    G = _one_electron_field(mol, bs, _spin_sum(second.P), _spin_sum(second.W), ev.nworkers)
+    G = _one_electron_field(mol, bs, _total(second.P), _total(second.W), ev.nworkers)
     G .+= _two_electron_field(builder, scf, fr, second, ev, mol, bs, exact_exchange(builder))
     isnothing(term) || (G .+= _xc_field(term, scf, fr, second, ev, mol, bs))
-    dα = _dipole_field(mol, bs, _spin_sum(fr.P), ev.memory_limit_bytes)
+    dα = _dipole_field(mol, bs, _total(fr.P), ev.memory_limit_bytes)
     for k in 1:6
         i, j = FIELD_PAIRS[k]
         for a in axes(G, 1), c in 1:3
@@ -351,9 +351,6 @@ function _orbital_density(scf::SCFResult{R, N, T}, C::NTuple{N, Matrix{T}}) wher
         ntuple(σ -> fill(g, size(C[σ], 2)), Val(N)), scf.n_alpha, scf.n_beta, scf.energy_components, scf.history,
     )
 end
-
-_spin_sum(A::NTuple{1}) = A[1]
-_spin_sum(A::NTuple{2}) = A[1] .+ A[2]
 
 # `G[a, c, k] = tr(P^k h^x) − tr(W^k S^x)` for the coordinate `c` of atom `a` and the six pairs `k`, with the derivative integrals of each atom formed once.
 function _one_electron_field(mol::Molecule, bs::BasisSet{T}, P::Array{T, 3}, W::Array{T, 3}, nworkers::Int) where {T}

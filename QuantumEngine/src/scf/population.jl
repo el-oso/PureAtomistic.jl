@@ -198,8 +198,8 @@ function _population_density(r::SCFResult, bs::BasisSet, mol::Molecule)
     return P
 end
 
-_total(d::NTuple{1, Matrix}) = d[1]
-_total(d::NTuple{2, Matrix}) = d[1] + d[2]
+_total(d::NTuple{1}) = d[1]
+_total(d::NTuple{2}) = d[1] + d[2]
 
 # `A` as a new `Matrix{T}`, read through its axes; `A` must be `n × n`.
 function _population_matrix(::Type{T}, A::AbstractMatrix, n::Int, name::String) where {T}

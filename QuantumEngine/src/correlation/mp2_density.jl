@@ -469,10 +469,8 @@ end
 # `Σ_σ tr(P²_σ ∂V_xc,σ[P]/∂X)` at the densities `P` of the run, added to `G`; nothing for Hartree–Fock.
 _xc_potential_term!(G::Matrix, ::Nothing, P, P2) = G
 _xc_potential_term!(G::Matrix, xc::XCSecondSum, P, P2) = SCF._on_slot(w -> _xc_potential_term!(G, w, P, P2), xc)
-_xc_potential_term!(G::Matrix{T}, xc::XCSecondWorkspace{T}, P::NTuple{1, Matrix{T}}, P2::NTuple{1, Matrix{T}}) where {T} =
-    xc_potential_gradient!(G, xc, P[1], P2[1])
-_xc_potential_term!(G::Matrix{T}, xc::XCSecondWorkspace{T}, P::NTuple{2, Matrix{T}}, P2::NTuple{2, Matrix{T}}) where {T} =
-    xc_potential_gradient!(G, xc, P[1], P[2], P2[1], P2[2])
+_xc_potential_term!(G::Matrix{T}, xc::XCSecondWorkspace{T}, P::NTuple{N, Matrix{T}}, P2::NTuple{N, Matrix{T}}) where {N, T} =
+    xc_potential_gradient!(G, xc, P..., P2...)
 
 # The products of `Γ` with the integrals of spin `σ`: `Loo[i, j] = Σ_aP Γ_ia B_ja`, `Lvv[a, b] = Σ_iP Γ_ia B_ib`,
 # `Lv[a, i] = Σ_bP B_ab Γ_ib` and `Lo[a, i] = Σ_jP Γ_ja B_ij`.

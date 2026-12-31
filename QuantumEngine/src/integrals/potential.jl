@@ -353,10 +353,7 @@ function potential_gradient!(
         G::AbstractMatrix, bs::BasisSet{T}, P::AbstractMatrix, q::AbstractVector, points::AbstractMatrix, ws::PotentialWorkspace{T}
     ) where {T <: AbstractFloat}
     job = ws.job
-    natom = 0
-    for s in bs.shells
-        natom = max(natom, s.atom)
-    end
+    natom = _top_atom(bs)
     size(G, 2) == 3 && size(G, 1) >= natom ||
         throw(DimensionMismatch(@msg("integrals: G is $(size(G, 1))×$(size(G, 2)), the basis needs $(natom)×3")))
     _check_point_vector(q, "q", size(job.q, 1))

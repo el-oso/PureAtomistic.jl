@@ -128,7 +128,7 @@ function _fitted_cross!(
             iszero(no[σ]) && continue
             Cs = view(ri.Cs[σ], :, 1:no[σ])
             for (k, A) in enumerate(cols)
-                _unpack_pair_column!(ri.M, B, k)
+                _unpack_column!(ri.M, B, k)
                 _product!(_slice(ws.Y[σ], n, no[σ], A), 'N', ri.M, 'N', Cs)
             end
         end

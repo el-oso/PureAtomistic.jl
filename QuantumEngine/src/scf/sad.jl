@@ -198,10 +198,7 @@ _SphericalAtom{T}() where {T} = _SphericalAtom{T}(Matrix{T}[], Int[], zeros(T, 0
 
 function _SphericalAtom{T}(bs::BasisSet, c::NTuple{4, Int}) where {T}
     n = bs.nao
-    lmax = 3
-    for s in bs.shells
-        lmax = max(lmax, s.l)
-    end
+    lmax = max(3, _lmax(bs))
     Π = [zeros(T, n, n) for _ in 0:lmax]
     for s in bs.shells
         r = ao_range(s)

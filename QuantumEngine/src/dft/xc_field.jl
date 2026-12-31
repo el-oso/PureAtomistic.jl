@@ -99,12 +99,8 @@ function XCFieldWorkspace{T}(
     nw, ns, nao, nat = Int(nworkers), Int(nspin), bs.nao, length(mol.atoms)
     f = spec.functional
     workers = [_xc_field_worker(T, f, nao, grid.max_batch, ns, nat) for _ in 1:nw]
-    ao_atom = zeros(Int, nao)
-    for sh in bs.shells, i in 1:ncart(sh.l)
-        ao_atom[sh.ao_offset + i] = sh.atom
-    end
     job = _XCFieldJob{T, typeof(f), typeof(bs), typeof(mol), eltype(workers)}(
-        f, grid, bs, mol, [zeros(T, nao, nao) for _ in 1:(10ns)], [1], ao_atom, [1], workers,
+        f, grid, bs, mol, [zeros(T, nao, nao) for _ in 1:(10ns)], [1], _ao_atoms(bs), [1], workers,
     )
     pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
     return XCFieldWorkspace{T, typeof(job)}(spec, job, pool, nw, ns, zeros(T, nat, 3, 6, 2))
@@ -126,20 +122,11 @@ function xc_field_bytes(::Type{T}, nao::Integer, natom::Integer, max_batch::Inte
     return sizeof(T) * (nworkers * worker + 10s * n^2)
 end
 
-_field_outputs(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(3), b.ρ)
-_field_outputs(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(3), b.ρ, b.σ)
-_field_outputs(f, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, Val(3), b.ρ, b.σ, b.τ)
-_field_outputs_spin(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(3), b.ρs)
-_field_outputs_spin(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(3), b.ρs, b.σs)
-_field_outputs_spin(f, b::AOBatch, ::Val{:mgga}) = xc_outputs(f, Val(3), b.ρs, b.σs, b.τs)
-_field_outputs(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
-_field_outputs_spin(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
-
 function _xc_field_worker(::Type{T}, f, nao::Int, mb::Int, ns::Int, nat::Int) where {T}
     batch = AOBatch{T}(nao, mb; derivatives = 2)
     fam = Val(_xc_family(f))
-    out = _field_outputs(f, batch, fam)
-    outu = _field_outputs_spin(f, batch, fam)
+    out = _xc_outputs(f, Val(3), batch, fam)
+    outu = _xc_outputs_spin(f, Val(3), batch, fam)
     mg = _xc_family(f) === :mgga
     base = _XCWorker{T, typeof(out), typeof(outu)}(
         batch, out, outu, zeros(T, nao, mb), zeros(T, 0, 0), zeros(T, nao, nao),
@@ -153,7 +140,7 @@ function _xc_field_worker(::Type{T}, f, nao::Int, mb::Int, ns::Int, nat::Int) wh
     )
 end
 
-function Base.close(ws::XCFieldWorkspace)
+function Base.close(ws::Union{XCGradientWorkspace, XCSecondWorkspace, XCFieldWorkspace})
     pool = ws.pool
     isnothing(pool) || close(pool)
     return nothing

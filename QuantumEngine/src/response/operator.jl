@@ -70,22 +70,16 @@ end
 # The exchange-correlation terms whose response is that of the self-consistent field: a double hybrid adds a perturbative term to the
 # energy, which the kernel does not hold.
 _check_term(::Nothing) = nothing
-_check_term(t::XCTerm) = _check_pt2(XCSpec(t.ws.name, t.ws.job.f, t.ws.family))
-_check_term(t::XCSumTerm) = _check_word(t.which)
-_check_pt2(spec::XCSpec) = _refuse_pt2(pt2(spec), spec.name)
-# The functional of a `KohnShamWord`, its number among `KOHN_SHAM_WORDS`.
-_check_word(which::Int) = _refuse_pt2(_word_pt2(KOHN_SHAM_WORDS, which, 1), _word_name(KOHN_SHAM_WORDS, which, 1))
-function _refuse_pt2(c::Tuple{Real, Real}, name::Symbol)
-    (iszero(c[1]) && iszero(c[2])) ||
-        throw(NotImplemented("10 §double hybrids", @msg("response: the functional $(name) has a PT2 term, whose part of the response is not built")))
+function _check_term(t::Union{XCTerm, XCSumTerm, KohnSham, KohnShamWord})
+    c, name = _pt2_and_name(t)
+    all(iszero, c) || throw(NotImplemented("10 §double hybrids", @msg("response: the functional $(name) has a PT2 term, whose part of the response is not built")))
     return nothing
 end
 
 # The same refusals for the method of a run, before its self-consistent field.
 _check_method(::HartreeFock) = nothing
-_check_method(m::KohnSham) = _check_pt2(m.spec)
+_check_method(m::Union{KohnSham, KohnShamWord}) = _check_term(m)
 _check_method(m::WithSolvation) = _check_method(m.method)
-_check_method(m::KohnShamWord) = _check_word(m.word)
 _check_method(m::AbstractMethod) = throw(NotImplemented("10 §response", @msg("response: the response of $(nameof(typeof(m))) is not built")))
 
 # The converged result of the evaluator's `method` at `mol` and the Fock builder of the run, whose workers have stopped (`_idle_builder`). What the
@@ -135,9 +129,6 @@ function _pack!(V::AbstractMatrix{T}, x::NTuple{N, Array{T, 3}}, c0::Int, nd::In
     end
     return V
 end
-
-_leading(x::NTuple{1, Array{T, 3}}, nd::Int) where {T} = (view(x[1], :, :, 1:nd),)
-_leading(x::NTuple{2, Array{T, 3}}, nd::Int) where {T} = (view(x[1], :, :, 1:nd), view(x[2], :, :, 1:nd))
 
 """
     products!(AV::AbstractMatrix, op::ResponseOperator, V::AbstractMatrix) -> AV

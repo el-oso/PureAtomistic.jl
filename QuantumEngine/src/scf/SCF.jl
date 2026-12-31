@@ -53,7 +53,7 @@ using ..Input: Solvent, WATER
 using ..Solvation: CavityOptions, build_cavity, CPCM, solvation_workspace, solvation_fock!, solvation_response!, SolvationDerivatives,
     SMDSurface, smd_has_radius, smd_surface_term, smd_surface_hessian!, _molecule64
 using ..Integrals: MDEngine, PotentialWorkspace, potential!, JKWorkspace, PackedERI, PackedJKWorkspace, _check_packed_workspace, _packed_jk_bytes, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap, overlap!,
-    dipole, hermite_E!, hermite_index, _comp_offset,
+    dipole, hermite_E!, hermite_index, _comp_offset, _lmax,
     kinetic!, nuclear_attraction!, RIContext, RI_RELATIVE_CUTOFF, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
 using ..Integrals: JKResponseWorkspace, jk_response!, ri_exchange_density!, DeviceTask, ri_device, check_device
@@ -88,7 +88,7 @@ include("input.jl")
 # The input-file conversion that `Gradients.gradient_from_input` and `Geometry.optimize_from_input` repeat for
 # their own evaluators: the auxiliary basis set an input names, whether a Hubbard U selects any shell, the SCF
 # options of the input and its plan.
-public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _stage_reference, _input_options, _check_input_built, _pt2_fractions, _word_pt2, _word_name, _input_dispersion, _dispersion_energy
+public AUX_BASIS_DEFAULT, _packed_fits, _aux_basis, _hubbard_selects, _input_plan, _stage_reference, _input_options, _check_input_built, _pt2_fractions, _word_name, _input_dispersion, _dispersion_energy
 
 # Whether an input's method adds a correlation energy, whose density no result holds: `Analysis.analysis_from_input` refuses it.
 public _is_correlated
@@ -120,7 +120,7 @@ public _with_continuum
 
 # The exchange-correlation second derivatives of a Kohn–Sham word, which the Hessian of `Vibrations` builds and
 # reads through its selected slot.
-public XCSecondSum, _on_slot
+public XCSecondSum, _on_slot, _pt2_and_name
 
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin
