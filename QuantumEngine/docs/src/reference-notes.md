@@ -1329,12 +1329,12 @@ No Apple M6 cell was re-timed; the Apple M6 is a second microarchitecture and no
 
 `MDEngine` and `OneElectronWorkspace` take the Boys function as the keyword `boys`. The test
 module `OracleBoys` (`test/reference/oracle_boys.jl`) supplies `oracle_boys!`, the reference program's
-algorithm with this package's `erf`: `1/(2m + 1)` for `t < 1e-10`; the leading asymptotic term for
+algorithm with the `erf` of PureTaylor: `1/(2m + 1)` for `t < 1e-10`; the leading asymptotic term for
 `t > 60`; for `t < 15`, `F_0 = 0.5 * sqrt(π / t) * erf(sqrt(t))` and the upward recurrence
 `F_m = ((2m − 1) F_{m−1} − e^{−t}) * (0.5 / t)`; otherwise the downward recurrence from `F = 0` at
 order `max(nmax + ⌊t⌋ + 45, 50)`. The item "oracle boys: implements the algorithm" checks it
 against a `BigFloat` run of the same recurrences. It reproduces the reference program's algorithm, not the
-reference program's numbers: where this `erf` and the reference program's `libm::erf` round `F_0` differently, the
+reference program's numbers: where that `erf` and the reference program's `libm::erf` round `F_0` differently, the
 upward recurrence amplifies the difference by `(2m − 1)!!/(2t)^m`.
 
 All figures below are estimates of the reference program's defect, measured with `oracle_boys!` by
@@ -1353,7 +1353,7 @@ of the computed `F_0` in ulp:
 | 0.1 | 8 | 3.38e-3 | 1.1e-4 | 1.63e-3 | 1.55 |
 | 1 | 8 | 2.05e-11 | 2.0e-11 | 3.64e-11 | −0.33 |
 
-At three points the computed `F_0` (this `erf` and the roundings of the `F_0` expression) is
+At three points the computed `F_0`, here with an `erf` within 1 ulp and the roundings of the `F_0` expression, is
 1.4 to 1.7 ulp from the exact value, and the error of `F_m` follows the gain, not the predicted
 error. The reference program's own `F_0` may differ again, by the same gain per ulp.
 

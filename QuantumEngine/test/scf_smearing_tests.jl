@@ -39,8 +39,8 @@
       each `g f` by at most `2 eps g max|x f′(x)| ≤ ½ g eps` (`max|x f′| = 0.224` for Fermi–Dirac and
       `1/√(2πe) = 0.242` for Gaussian smearing), counted twice: in the count the bisection compares
       and in the returned `occ`.
-    - `2 (n + 3) N eps`, from evaluation and summation: each `f` is within `4 eps` relative of its
-      value at the rounded x (exp, `1 + e` and the quotient, or erfc), and a sum of `n`
+    - `2 (n + 3) N eps`, from evaluation and summation: each `f` is within `4 eps` of its
+      value at the rounded x (relative for exp, `1 + e` and the quotient; absolute for erfc), and a sum of `n`
       non-negative terms totalling N is within `(n − 1) eps N`; again counted twice.
     """
     function count_bound(smearing::Symbol, g, n, N, μ, w, ::Type{T} = Float64) where {T}
@@ -125,8 +125,8 @@ end
 # term's derivative, whose own parts are w g f_k' (ln f_k + 1) and −w g f_k' (ln(1 − f_k) + 1)
 # (Fermi–Dirac) or g x_k e^{−x_k²}/√π (Gaussian). All of them are formed from the same rounded
 # x_k = (ε_k − μ)/w, on which they cancel to g f_k but for the rounding of x_k itself, at most
-# 2 eps |ε_k − μ| g |f_k'|. Each part then carries at most 16 roundings (exp, log and erfc each
-# within 1 ulp, the logarithms absolutely within a few eps), the other orbitals' derivative parts are
+# 2 eps |ε_k − μ| g |f_k'|. Each part then carries at most 16 roundings (exp and log each
+# within 1 ulp, erfc and the logarithms absolutely within a few eps), the other orbitals' derivative parts are
 # exactly zero, and 4 additions combine the parts, so the coefficient is within 24 eps M, with M the
 # sum of the parts' magnitudes and g f_k. Measured: at most 0.024 of the bound (Fermi–Dirac on H2);
 # 3.2e-15 absolute.

@@ -402,7 +402,7 @@ end
 end
 
 @testitem "mp2: the input's energy and the MO integrals hold the StrictMode policy" tags = [:checks] begin
-    using QuantumEngine: Molecule, BasisSet
+    using QuantumEngine: Atom, Molecule, BasisSet
     using QuantumEngine.Correlation: FrozenCore, _mo_integrals
     using QuantumEngine.Integrals: _ri_metric
     using QuantumEngine.SCF: SCFResult, RestrictedReference, UnrestrictedReference, correlation_energy
@@ -411,7 +411,7 @@ end
     for T in (Float64, Float32)
         B = BasisSet{T}
         for (R, N) in ((RestrictedReference, 1), (UnrestrictedReference, 2))
-            push!(sigs, (correlation_energy, (SCFResult{R, N, T}, NTuple{2, Float64}, Molecule, B, B, Int)))
+            push!(sigs, (correlation_energy, (SCFResult{R, N, T}, NTuple{2, Float64}, Molecule{T, Vector{Atom{T}}}, B, B, Int)))
             push!(sigs, (_mo_integrals, (NTuple{N, Matrix{T}}, NTuple{N, Int}, B, B, Symbol, Tuple{Symbol}, FrozenCore, Int)))
         end
         push!(sigs, (_ri_metric, (Type{T}, B, typeof(QuantumEngine.Integrals.boys!), Float64, Int)))

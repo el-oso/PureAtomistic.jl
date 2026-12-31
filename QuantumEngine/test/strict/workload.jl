@@ -1444,6 +1444,7 @@ function workload_part_4(In, io, json_text, sub)
     B.parse_gbs(IOBuffer(gbs))
     B.parse_gbs(IOBuffer(gbs); source = "w.gbs")
     gdir = mktempdir()
+    write(joinpath(gdir, "w.gbs"), gbs)
     # A basis block left open at EOF, with `d` exponent markers.
     B.parse_gbs(IOBuffer("C 0\nS 1 1.00\n 0.5d+00 0.1d+01\nSP 1 1.00\n 0.5 0.3 0.7\n"); source = "w.gbs")
     ecp_head = "NA 0\nNA-ECP 1 10\n"
@@ -1948,8 +1949,8 @@ function workload_part_5(B, atom, d, gdir, io)
             end
         end
         # The second derivatives in Float64: the hessian workspace and its three forms, the nuclear one
-        # on one atom and across two (in both orders), with and without the operator term; the
-        # convenience forms; their errors; and the shell-quartet ERIs of an engine whose basis set has
+        # on one atom and across two (in both orders), with and without the operator term;
+        # their errors; and the shell-quartet ERIs of an engine whose basis set has
         # centers that are second-order Taylor numbers in the coordinates of atoms 1 and 2.
         if T === Float64
             hw = Integrals.HessianWorkspace(bsd)

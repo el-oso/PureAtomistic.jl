@@ -272,6 +272,8 @@ end
                 (Geometry._carve, (Memory{T}, Int, Int)),
                 (Geometry._carve, (Memory{T}, Int, Int, Int)),
                 (Geometry.RedundantInternals{T}, (Vector{Geometry.Primitive}, Int)),
+                (Geometry._place_atoms!, (Molecule{T, Vector{Atom{T}}}, M)),
+                (Geometry._transition_vector!, (Vector{T}, M, M)),
             ]
         )
     end

@@ -352,14 +352,7 @@ function saddle_point(
         push!(gnorms, sqrt(sum(abs2, run.Gp)))
         _report(log, trajectory, tmol, state, gnorms[end])
         # The followed component of the gradient, formed as `prfo_step!` forms it.
-        nz = length(b)
-        for i in 1:nz
-            f = zero(T)
-            for j in 1:nz
-                f += V[j, i] * run.gz[j]
-            end
-            run.wz[i] = f
-        end
+        mul!(run.wz, V', run.gz)
         kick = false
         if converged(options, state)
             nneg == 1 && (reason = :converged; break)

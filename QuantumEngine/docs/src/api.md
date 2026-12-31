@@ -544,11 +544,6 @@ Base.close(::QuantumEngine.Integrals.PackedJKWorkspace)
 Base.close(::QuantumEngine.Integrals.PerturbedWorkspace)
 ```
 
-See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
-
-```@docs
-```
-
 ## Dispersion
 
 ```@docs
