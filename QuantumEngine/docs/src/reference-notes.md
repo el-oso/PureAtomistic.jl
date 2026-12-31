@@ -738,14 +738,14 @@ Apple M6 check (clocks not pinnable, run alone through the job queue, the Mac's 
 
 | Case | Kernel | Functional | Grid level | Threads | QuantumEngine | Reference program | Speed-up |
 |---|---|---|---|---|---|---|---|
-| water/6-31G | `grid` | | 1 | 1 | 4.03 ms | 4.17 ms | 1.04 |
-| water/6-31G | `grid` | | 1 | 4 | 1.82 ms | 1.08 ms | **0.59** |
-| water/6-31G | `grid` | | 3 | 1 | 8.30 ms | 5.45 ms | **0.66** |
-| water/6-31G | `grid` | | 3 | 4 | 3.72 ms | 2.07 ms | **0.55** |
-| benzene/6-31G | `grid` | | 1 | 1 | 67.13 ms | 146.71 ms | 2.19 |
-| benzene/6-31G | `grid` | | 1 | 4 | 27.74 ms | 47.73 ms | 1.72 |
-| benzene/6-31G | `grid` | | 3 | 1 | 135.08 ms | 293.62 ms | 2.17 |
-| benzene/6-31G | `grid` | | 3 | 4 | 44.85 ms | 96.75 ms | 2.16 |
+| water/6-31G | `grid` | | 1 | 1 | 2.31 ms | 4.17 ms | 1.81 |
+| water/6-31G | `grid` | | 1 | 4 | 1.00 ms | 1.08 ms | 1.08 |
+| water/6-31G | `grid` | | 3 | 1 | 4.69 ms | 5.45 ms | 1.16 |
+| water/6-31G | `grid` | | 3 | 4 | 1.96 ms | 2.07 ms | 1.06 |
+| benzene/6-31G | `grid` | | 1 | 1 | 23.26 ms | 146.71 ms | 6.31 |
+| benzene/6-31G | `grid` | | 1 | 4 | 10.19 ms | 47.73 ms | 4.68 |
+| benzene/6-31G | `grid` | | 3 | 1 | 47.90 ms | 293.62 ms | 6.13 |
+| benzene/6-31G | `grid` | | 3 | 4 | 21.68 ms | 96.75 ms | 4.46 |
 | water/6-31G | `vxc_rks` | lda | 1 | 1 | 10.47 ms | 46.47 ms | 4.44 |
 | water/6-31G | `vxc_rks` | lda | 1 | 4 | 3.48 ms | 15.07 ms | 4.33 |
 | water/6-31G | `vxc_rks` | pbe | 1 | 1 | 12.14 ms | 46.46 ms | 3.83 |
@@ -764,8 +764,8 @@ Apple M6 check (clocks not pinnable, run alone through the job queue, the Mac's 
 The XC matrix rows carry the same reference program defect on the Apple M6. The water and benzene differences match
 the Linux ones to 1e-9 Ha, and the O2 difference is −3.06e-4 Ha there too: the reference program's O2 value differs
 by 4.6e-7 Ha between the two hosts. The O2 grid rows and the water TPSS `scf_dft` row have no Apple M6 reference program
-entry either. Every Apple M6 cell at or below 1 (bold) is a water `grid` cell, timed before a0bb92cd; the
-Apple M6 `grid` rows were not re-timed.
+entry either. The Apple M6 `grid` rows were timed at 89796437 on 2026-12-31 against the stored reference program times
+(`bench/results/oracle_gate_dft_mac_2026-12-31_grid_<case>.json`). No Apple M6 cell of this table is at or below 1.
 
 ## Geometry
 

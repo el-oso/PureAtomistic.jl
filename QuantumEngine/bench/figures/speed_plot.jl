@@ -91,8 +91,8 @@ const SOURCES = [
     ("oracle_gate_scf_mac_2026-12-18.json", vcat(SCF_STEPS, ["populations", "scf_rij", "scf_rijk"])),
     ("oracle_gate_dft_mac_2026-12-20_scf_dft_benzene.json", ["scf_dft"]),
     ("oracle_gate_dft_mac_2026-12-20_scf_dft_o2.json", ["scf_dft"]),
-    ("oracle_gate_dft_mac_2026-12-20_grid_water.json", ["grid"]),
-    ("oracle_gate_dft_mac_2026-12-20_grid_benzene.json", ["grid"]),
+    ("oracle_gate_dft_mac_2026-12-31_grid_water.json", ["grid"]),
+    ("oracle_gate_dft_mac_2026-12-31_grid_benzene.json", ["grid"]),
     ("oracle_gate_dft_mac_2026-12-20_xc_mp2.json", DFT_PARTS),
 ]
 

@@ -33,15 +33,10 @@ point: QuantumEngine follows the path to its end with 57 evaluations, and the re
 
 The rows carry the kernel names of the tables. Every timed case of a kernel is drawn, at 1 thread and at 4. The
 Apple M6 times of the integrals and the Linux times of four derivative integrals of benzene are of 2026-12-04, the
-other times of the dates above.
+Apple M6 times of `grid` of 2026-12-31, the other times of the dates above.
 
-Four cases are below 1:
-
-- `grid` of water on the Apple M6: 0.55 and 0.59 at 4 threads and 0.66 at 1 thread. QuantumEngine's time includes the
-  point batches and their shell lists, which the reference program does not form in this call. These cells were
-  timed before a change that made the water cells about 4 times faster on Linux, and were not timed again.
-- `g_dh` of H₂ at 1 thread: 0.61. The reference program's double-hybrid gradient has no functional and no grid
-  ([Parity with the reference program](parity.md)), so it does less work.
+One case is below 1: `g_dh` of H₂ at 1 thread, with 0.61. The reference program's double-hybrid gradient has no functional and no grid
+([Parity with the reference program](parity.md)), so it does less work.
 
 The last group holds kernels where the two programs do not do the same work, so its ratios, up to 55,564, are
 not speed-ups of the same calculation. The reference program's MP2 gradients use other integrals and a wrong
