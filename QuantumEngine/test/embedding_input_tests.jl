@@ -92,7 +92,7 @@ end
     refused("embedding: the charges of the fragments sum to 2", bsse_from_input, "fragment_charges 1 1\nfragment_multiplicities 2 2\n" * pair)
     refused("no D3(BJ) parameters are known for the method lda", bsse_from_input, "dispersion true\n" * replace(pair, "method rhf" => "method lda"))
     refused("the van der Waals kernel vv10 is requested", bsse_from_input, "vdw_kernel vv10\n" * pair)
-    refused("no default frozen core for Z = 80", bsse_from_input, "run_mode bsse\nmethod mp2\nbasis def2-svp\nfragments 0;1\ngeometry bohr\nHg 0 0 0\nHe 0 0 6\nend\n")
+    refused("no default frozen core for Z = 55", bsse_from_input, "run_mode bsse\nmethod mp2\nbasis 3-21g\ncharge 1\nfragments 0;1\nfragment_charges 1 0\nfragment_multiplicities 1 1\ngeometry bohr\nCs 0 0 0\nHe 0 0 6\nend\n")
     refused("io: the output", path -> bsse_from_input(path; output = path), pair)
     refused("embedding: fragment 1 has multiplicity 2, and its method asks for a restricted reference", bsse_from_input, "fragment_multiplicities 2 2\nfragment_charges 1 -1\n" * pair)
     refused("a counterpoise run takes no checkpoint", bsse_from_input, "load_checkpoint true\n" * pair)
