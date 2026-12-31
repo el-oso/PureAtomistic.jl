@@ -56,11 +56,11 @@ A ratio of times says something only when both programs do the same work. The ta
 ![Speed-up of a graphics card over the processor of its host](assets/speed_gpu.svg)
 
 Here the speed-up is the time of QuantumEngine on the processor divided by its time with the card, on the same
-host. The filled markers compare with 4 workers. For the AMD card the open markers compare with the best of 4, 8
-and 12 workers on the 12 cores of its host: against all cores the whole runs gain 1.14.
+host. The filled markers compare with 4 workers. For the AMD card the open markers compare with the best of 4 to
+12 workers on the 12 cores of its host: against all cores the whole runs gain 1.39 and 1.62.
 
-The AMD card and its host were timed on 2026-12-23 and 24, before the device stored the orbitals, and the card has
-not been timed since. The NVIDIA card and the potential on the Apple GPU were timed on 2026-12-26, the densities on
+The whole runs of the AMD card and its potential for benzene and tetraglycine are of 2026-12-31. The potential there was not timed
+with more than 4 workers. The other times of this card are of 2026-12-23 and 24, before the device stored the orbitals. The NVIDIA card and the potential on the Apple GPU were timed on 2026-12-26, the densities on
 the Apple GPU on 2026-12-24. Only the potential was timed on the NVIDIA card. Water is too small to gain from a card.
 
 The plots are made from the records in `bench/results` by `bench/figures/speed_plot.jl`.

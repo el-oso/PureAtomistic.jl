@@ -396,10 +396,11 @@ const GPU_ROWS = [
 
 # (card, record, arm of the device, records of the same cells on 8 and 12 workers of the host).
 # The whole runs start from the atomic densities and take the device arm with Julia's own number of
-# BLAS threads, as docs/src/gpu.md tables them. The potential on the NVIDIA card and on the Apple GPU
-# is that of 2026-12-26 with blocks of 2048 points, which every backend uses.
+# BLAS threads, as docs/src/gpu.md tables them. The potential of a record that holds several block sizes
+# is that of 2048 points, which every backend uses. The first record that holds a cell of a card counts.
 const GPU_SOURCES = [
-    (1, "gpu_gate_amdgpu_scf_sad_2026-12-24.json", "device, BLAS 6", ["gpu_gate_cpu8_scf_sad_2026-12-24.json", "gpu_gate_cpu12_scf_sad_2026-12-24.json"]),
+    (1, "gpu_card_scf_2026-12-31.json", "device, BLAS 6", ["gpu_card_scf_cpu12_2026-12-31.json"]),
+    (1, "gpu_card_blocks_2026-12-31.json", "2048 points", String[]),
     (1, "gpu_gate_amdgpu_g3_2026-12-24.json", "4096 points", ["gpu_gate_cpu8_2026-12-23.json", "gpu_gate_cpu12_2026-12-23.json"]),
     (1, "gpu_gate_amdgpu_g4_2026-12-24.json", "4096 points", ["gpu_gate_cpu8_2026-12-23.json", "gpu_gate_cpu12_2026-12-23.json"]),
     (1, "gpu_gate_amdgpu_g5_2026-12-24.json", "device", ["gpu_gate_cpu8_2026-12-23.json", "gpu_gate_cpu12_2026-12-23.json"]),
@@ -408,7 +409,8 @@ const GPU_SOURCES = [
     (2, "gpu_gate_metal_2026-12-24.json", "device", String[]),
 ]
 
-# One point per card and row: (card, cell, time of 4 workers / time of the device, best CPU time / time of the device).
+# One point per card and row: (card, cell, time of 4 workers / time of the device, best CPU time / time of the device), the last NaN
+# where the record names no run with more workers.
 function gpu_points()
     points = Tuple{Int, String, Float64, Float64}[]
     for (card, record, arm, more) in GPU_SOURCES
@@ -416,10 +418,10 @@ function gpu_points()
         for r in readjson(record)["rows"]
             r["arm"] == arm || continue
             cell = r["cell"]
-            any(p -> p[1] == card && startswith(cell, p[2]), points) && continue
             rows = [key for (_, rows) in GPU_ROWS for (_, key) in rows if startswith(cell, key)]
             length(rows) == 1 || error("$record: cell $cell belongs to $(length(rows)) rows")
-            best = minimum(o["median_ns"] for o in others if o["cell"] == cell; init = r["cpu_median_ns"])
+            any(p -> p[1] == card && p[2] == rows[1], points) && continue
+            best = isempty(others) ? NaN : minimum(o["median_ns"] for o in others if o["cell"] == cell; init = r["cpu_median_ns"])
             push!(points, (card, rows[1], r["cpu_median_ns"] / r["median_ns"], best / r["median_ns"]))
         end
     end
@@ -438,7 +440,7 @@ function gpu_svg(points)
     )
     legend = [
         (1, false, "AMD Radeon AI PRO R9700, Float64, against 4 workers of an AMD Ryzen 9 5900X"),
-        (1, true, "the same card against the best of 4, 8 and 12 workers on the 12 cores"),
+        (1, true, "the same card against the best of 4 to 12 workers on the 12 cores, where timed"),
         (3, false, "NVIDIA GeForce RTX 4070, Float64, against 4 workers of an AMD Ryzen 5 7640U"),
         (2, false, "Apple M6 GPU, Float32, against 4 workers of the M6 processor"),
     ]
@@ -460,8 +462,8 @@ function gpu_svg(points)
             println(io, """<text x="$(left - 8)" y="$(mid + 4)" text-anchor="end">$(esc(label))</text>""")
             for (card, _, gain, gain_best) in sort(ps)
                 cy = mid + (card == 1 ? -8 : card == 3 ? 0 : 8)
-                if card == 1
-                    marker(io, 1, xof(gain_best), cy, "$(names[1]), $label, against the best of 4, 8 and 12 workers: $(fmt(gain_best))×"; open = true)
+                if card == 1 && !isnan(gain_best)
+                    marker(io, 1, xof(gain_best), cy, "$(names[1]), $label, against the best of 4 to 12 workers: $(fmt(gain_best))×"; open = true)
                     drawn += 1
                 end
                 marker(io, card, xof(gain), cy, "$(names[card]), $label, against 4 workers: $(fmt(gain))×")

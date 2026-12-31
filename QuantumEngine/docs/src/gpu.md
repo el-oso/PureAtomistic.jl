@@ -47,23 +47,22 @@ stability analysis, the Newton iteration and an `Evaluator` for the decorator. A
 
 Julia needs `nworkers` threads and one more for each of the two devices: `-t 6` for 4 workers with a functional and a fitted J or K.
 
-The times below, unless a line names another device, are of an AMD Radeon AI PRO R9700, measured on 2026-12-24 and 25, before the device stored the orbitals and summed the
-density in slices; that card has not been timed since, and its times now are not known. They are against the CPU of its host, an AMD Ryzen 9 5900X (12 cores). Whole runs, against the CPU with 4 workers and one thread of BLAS, which was faster there than 4 or 12,
-in Float64 with PBE and 6-31G on the grid of level 1, in warm processes. The runs on the device had the 6 threads of BLAS that Julia started with; with
-one they take 0.85 and 9.7 s.
+The times below, unless a line names another device, are of an AMD Radeon AI PRO R9700 against the CPU of its host, an AMD Ryzen 9 5900X (12 cores). Whole runs of 2026-12-31, against the CPU with 4 workers and one thread of BLAS, which was faster there than 4 or 12,
+in Float64 with PBE and 6-31G on the grid of level 1, in warm processes. The runs on the device had the 6 threads of BLAS
+that Julia started with (records `gpu_card_scf_2026-12-31.json` and `gpu_card_scf_cpu12_2026-12-31.json`).
 
 | run | iterations | CPU, 4 workers | CPU, 12 workers | device | speed-up over 4 workers | over 12 workers |
 |---|---|---|---|---|---|---|
-| benzene, `compute_mode hybrid`, exact J | 11 | 2.15 s | 1.00 s | 0.88 s | 2.5 | 1.14 |
-| tetraglycine, `compute_mode gpu`, fitted J (PBE forms no K) | 22 | 22.3 s | 10.6 s | 9.3 s | 2.4 | 1.14 |
+| benzene, `compute_mode hybrid`, exact J | 11 | 2.09 s | 1.08 s | 0.78 s | 2.7 | 1.39 |
+| tetraglycine, `compute_mode gpu`, fitted J (PBE forms no K) | 22 | 20.1 s | 9.43 s | 5.82 s | 3.5 | 1.62 |
 
-Against the best CPU time, that of 12 workers on the 12 cores of the Ryzen 9 5900X, the Radeon AI PRO R9700 is only 1.14 times faster for both runs. The times with 4 workers and on the device are
-medians of 3 rounds, those with 12 workers are one round; 8 workers took 1.32 and 13.9 s, also in one round. All runs start from the default guess, the atomic densities.
+The times with 4 workers and on the device are medians of 3 rounds, those with 12 workers are one round. All runs start from the default guess, the atomic densities.
 
 ### Where the time goes
 
 The parts of one run with PBE in 6-31G, a fitted J for both molecules, the grid of level 1 and 4 workers, on the same card and CPU, in Float64
-(`bench/gpu_parts.jl`, record `gpu_parts_amdgpu_2026-12-25.json`). The iterations stop once the energy changes by less than 1e-8 Ha, so there are fewer than in the runs above.
+(`bench/gpu_parts.jl`, record `gpu_parts_amdgpu_2026-12-25.json`). They were measured before the device stored the orbitals: the exchange-correlation term now takes 24 ms for benzene and
+133 ms for tetraglycine on this card, and 134 and 584 ms on the CPU (record `gpu_card_blocks_2026-12-31.json`). The iterations stop once the energy changes by less than 1e-8 Ha, so there are fewer than in the runs above.
 
 | part | benzene, CPU | benzene, device | tetraglycine, CPU | tetraglycine, device |
 |---|---|---|---|---|
@@ -85,45 +84,46 @@ The parts of one run with PBE in 6-31G, a fitted J for both molecules, the grid 
   a third of an evaluation for benzene and 17 % for tetraglycine.
 - **The card is slow in Float64**, in which all of this runs: it reaches 4.0e11 multiply-adds per second there and 1.23e13 in Float32.
 
-A card helps, then, for molecules of about the size of benzene and larger, with a functional, in runs of many iterations. In these times the Radeon AI PRO R9700 hardly paid
-against 12 free cores, and for water it did not. Of the potential alone, the NVIDIA GeForce RTX 4070 is 3.3 times faster for benzene and 3.1 for tetraglycine than 4 of the 6 cores of its
+A card helps, then, for molecules of about the size of benzene and larger, with a functional, in runs of many iterations. Against 12 free cores the Radeon AI PRO R9700 gains 1.4 and 1.6 in the runs above.
+Of the potential alone, the NVIDIA GeForce RTX 4070 is 3.3 times faster for benzene and 3.1 for tetraglycine than 4 of the 6 cores of its
 host, an AMD Ryzen 5 7640U; it has not been compared with a CPU of more cores, and whole runs have not been timed on it.
 
-The iterations are the same on both sides, and the energies differ by less than 5e-11 Ha. Beside 4 workers, BLAS with Julia's own number of threads slows the run on the CPU: set
-`LinearAlgebra.BLAS.set_num_threads(1)` there. Of the exchange-correlation potential alone, benzene gains a factor of 3.0, tetraglycine 2.5 and C32H66 (420 functions) 2.3; for water the device is not faster.
+The iterations are the same on both sides, and the energies differ by less than 2e-11 Ha. Beside 4 workers, BLAS with Julia's own number of threads slows the run on the CPU: set
+`LinearAlgebra.BLAS.set_num_threads(1)` there. Of the exchange-correlation potential alone, benzene gains a factor of 5.5 and
+tetraglycine 4.4. Before the device stored the orbitals C32H66 (420 functions) gained 2.3, and water nothing; these two have not been timed since.
 
-More CPU threads narrow the gap. Against the best of 4, 8 and 12 threads on the 12 cores of that host, the potential alone gains 1.4 for benzene, 1.2 for tetraglycine and 1.08 for C32H66, and
+More CPU threads narrow the gap:
 the density of water on a grid, 1.35 times faster than with 4 threads, is slower on the device (0.83).
 
 A short run does not gain from a device, because the first run of a Julia process compiles the kernels. Water with PBE in 6-31G on an NVIDIA GeForce RTX 4070 took 9.7 to
 10.1 s in a fresh process, nearly all of it compilation, and 330 MiB more memory than on the CPU, where it took 0.23 s; the second run of the process took 0.4 s. A run
 without a device compiles nothing for one.
 
-### The parts of the potential on an NVIDIA card
+### The parts of the potential on two cards
 
-One evaluation of the exchange-correlation potential on an NVIDIA GeForce RTX 4070 at 2790 MHz, 2026-12-26: PBE, 6-31G, closed shell, the grid of level 1, Float64, all orbitals
+One evaluation of the exchange-correlation potential on an NVIDIA GeForce RTX 4070 at 2790 MHz, 2026-12-26, and on the Radeon AI PRO R9700, 2026-12-31: PBE, 6-31G, closed shell, the grid of level 1, Float64, all orbitals
 stored, 4 workers. Medians of 11 calls in one warm process (`bench/gpu_xc_split.jl`), in ms; each part is waited for.
 
-| part | benzene | tetraglycine |
-|---|---|---|
-| orbitals, once per run | 6.4 | 28.7 |
-| gathering of P | 0.4 | 0.9 |
-| P Φ | 10.7 | 74.0 |
-| density at the points | 2.5 | 11.1 |
-| densities to the host | 2.8 | 7.0 |
-| functional, on the host | 4.1 | 10.6 |
-| coefficients to the card | 2.8 | 7.0 |
-| B | 0.7 | 2.5 |
-| product Φ Bᵀ | 8.2 | 60.0 |
-| scatter into V | 0.4 | 0.9 |
-| P to the card and V to the host | 0.04 | 0.2 |
-| **whole evaluation** | **33.2** | **178.8** |
+| part | RTX 4070, benzene | RTX 4070, tetraglycine | R9700, benzene | R9700, tetraglycine |
+|---|---|---|---|---|
+| orbitals, once per run | 6.4 | 28.7 | 5.8 | 22.4 |
+| gathering of P | 0.4 | 0.9 | 0.5 | 1.3 |
+| P Φ | 10.7 | 74.0 | 6.6 | 45.8 |
+| density at the points | 2.5 | 11.1 | 2.4 | 13.1 |
+| densities to the host | 2.8 | 7.0 | 0.8 | 1.9 |
+| functional, on the host | 4.1 | 10.6 | 5.5 | 14.1 |
+| coefficients to the card | 2.8 | 7.0 | 0.8 | 1.9 |
+| B | 0.7 | 2.5 | 1.2 | 3.9 |
+| product Φ Bᵀ | 8.2 | 60.0 | 5.9 | 43.0 |
+| scatter into V | 0.4 | 0.9 | 0.5 | 1.3 |
+| P to the card and V to the host | 0.04 | 0.2 | 0.05 | 0.1 |
+| **whole evaluation** | **33.2** | **178.8** | **26.0** | **135.4** |
 
-The two matrix products are three quarters of the evaluation of tetraglycine. The product Φ Bᵀ takes 1.15e10 multiply-adds there, which at the 2.1e11 per second measured on this card in Float64
-need 55 ms.
+The two matrix products are three quarters of the evaluation of tetraglycine on the NVIDIA card and two thirds on the AMD card. The product Φ Bᵀ takes 1.15e10 multiply-adds there, which at the 2.1e11 per second measured on this card in Float64
+need 55 ms. On the Radeon AI PRO R9700 they would need 29 ms at its 4.0e11 per second, and the product takes 43 ms.
 
-The orbitals are evaluated once per run and are not in the sum. The block size of 2048 points was chosen on this card, where 4096 points take 192 ms for tetraglycine and the same time for benzene (record `gpu_gate_cuda_blocks_2026-12-26.json`). The AMD card of the tables above has
-not been timed with it, nor with stored orbitals.
+The orbitals are evaluated once per run and are not in the sum. The block size of 2048 points was chosen on this card, where 4096 points take 192 ms for tetraglycine and the same time for benzene (record `gpu_gate_cuda_blocks_2026-12-26.json`). On the
+Radeon AI PRO R9700, 1024, 2048, 4096 and 8192 points take 38.2, 24.5, 22.0 and 21.2 ms for benzene and 156, 133, 132 and 157 ms for tetraglycine (record `gpu_card_blocks_2026-12-31.json`).
 
 ## An Apple GPU
 
