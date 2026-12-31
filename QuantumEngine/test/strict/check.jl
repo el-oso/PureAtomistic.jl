@@ -57,7 +57,7 @@ const P = QuantumEngine
 # StrictMode has no public setting for the budget; a later StrictMode release with one replaces these lines.
 StrictMode._SCAN_BODY_BUDGET[] = 20_000
 clear_cache!()  # no result cut at the default budget is reused
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.Solvation, P.Dispersion, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Response, P.Dynamics, P.Embedding, P.CLI)
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.DFT, P.Solvation, P.Dispersion, P.SCF, P.Correlation, P.Gradients, P.Geometry, P.Vibrations, P.Analysis, P.Response, P.Dynamics, P.Embedding, P.CLI)
 const IN_SHARD = MODULES
 
 println("SHARD_MODULES ", join(nameof.(IN_SHARD), ","))
@@ -281,7 +281,7 @@ end
 # printed with the other lap counts; a module above its maximum fails, so a new method that no workload call
 # reaches is noticed. Methods that are always inlined have no specialization either, so the maxima are not zero.
 const UNCOMPILED_MAX = Dict(
-    :Errors => 0, :Units => 2, :System => 0, :IO => 2, :Input => 2, :Basis => 0, :Integrals => 28, :Special => 0, :DFT => 15, :Solvation => 4,
+    :Errors => 0, :Units => 2, :System => 0, :IO => 2, :Input => 2, :Basis => 0, :Integrals => 28, :DFT => 15, :Solvation => 4,
     :Dispersion => 0, :SCF => 77, :Correlation => 43, :Gradients => 5, :Geometry => 9, :Vibrations => 1, :Analysis => 19, :Response => 17,
     :Dynamics => 0, :Embedding => 1, :CLI => 0,
 )

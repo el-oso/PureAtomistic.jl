@@ -36,7 +36,6 @@ derivative along the points `field!` and along the basis functions `potential_gr
 derivatives for points that move with the atoms, on a `PotentialDerivativeWorkspace`.
 A `JKWorkspace`, `OneElectronWorkspace`, `PackedJKWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
-The submodule `Special` holds `erf` and `erfc`.
 """
 module Integrals
 
@@ -51,7 +50,6 @@ using PureTaylor: Taylor, coefficient, value, variable
 
 include("boys_table.jl")
 include("boys.jl")
-include("special.jl")
 include("hermite.jl")
 include("hermite_r.jl")
 include("pairs.jl")
@@ -95,7 +93,6 @@ export FieldGradientWorkspace, field_gradient_contract!
 export PerturbedWorkspace, perturbed_one_electron!, dipole_derivative!, fock_derivative!
 export PotentialWorkspace, compute_integrals!, potential!, potential_fock!, field!, potential_gradient!
 export PotentialDerivativeWorkspace, potential_derivative!, potential_fock_derivative!, potential_hessian!
-public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 public DeviceTask, run_device!, device_work, ri_device, check_device
 

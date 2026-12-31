@@ -218,7 +218,6 @@ items = [
     "bloechl: constructors hold the StrictMode policy",
     "dft: constructors hold the StrictMode policy",
     "ks: constructors hold the StrictMode policy",
-    "erf: allocation-free",
     "gradients: result constructor holds the StrictMode policy",
     "input types: allocation-free words",
     "input types: method_word allocates nothing at run time",

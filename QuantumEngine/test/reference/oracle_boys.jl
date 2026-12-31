@@ -1,9 +1,9 @@
-# The Boys algorithm of the oracle at be9ed6b with this package's erf, and its call-site forms, the
+# The Boys algorithm of the oracle at be9ed6b with PureTaylor's erf, and its call-site forms, the
 # variants that the speed gate's SCF step kernels pass as `boys` to `OneElectronWorkspace`
 # (`oracle_boys_per_order!`) and to `MDEngine` (`oracle_boys_eri!`), because their oracle timings
 # stand at be9ed6b (`bench/oracle_gate.jl`, `step_inputs`). The oracle changed the algorithm at 8871d5f1.
 @testmodule OracleBoys begin
-    using QuantumEngine.Integrals.Special: erf
+    using PureTaylor: erf
 
     export oracle_boys!, ORACLE_BOYS_T_ZERO, ORACLE_BOYS_T_UP, ORACLE_BOYS_T_ASYMPTOTIC
     export oracle_boys_start, oracle_boys_asymptotic
@@ -48,7 +48,7 @@
     - otherwise downward `F_{m−1} = (2t F_m + e^{−t}) / (2m − 1)` from `F = 0` at
       [`oracle_boys_start`](@ref)`(nmax, t)`.
 
-    The operations are evaluated in the order written. `erf` is this package's, so `F_0` and every
+    The operations are evaluated in the order written. `erf` is PureTaylor's, so `F_0` and every
     upward value differ from the oracle's wherever its `erf` rounds differently. Throws an
     `ArgumentError` for a negative `nmax` and for a `t` that is negative or not finite, and a
     `DimensionMismatch` when `F` is shorter than `nmax + 1`.

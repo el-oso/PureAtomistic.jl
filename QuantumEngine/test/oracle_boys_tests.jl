@@ -77,7 +77,7 @@ end
 # by the total angular momentum. `boys0` is `1 − t/3` below 1e-10, unlike the table's `1`.
 @testitem "oracle boys: call-site forms" setup = [OracleBoys] begin
     using .OracleBoys: oracle_boys!, oracle_boys_order, oracle_boys_per_order!, oracle_boys0, oracle_boys_eri!
-    using QuantumEngine.Integrals.Special: erf
+    using PureTaylor: erf
     ts = (0.0, 1.0e-12, 9.99e-11, 1.0e-10, 1.0e-4, 0.5, 3.0, 14.9, 15.0, 15.1, 27.3, 59.9, 60.0, 60.1, 200.0)
     bad_order = Tuple{Float64, Int}[]
     for t in ts, m in 0:20
@@ -237,7 +237,7 @@ end
 # at `nmax = 1`, and `oracle_boys!` at `nmax ≥ 2`. The per-order form allocates nothing.
 @testitem "oracle boys: call sites" setup = [OracleBoys] begin
     using .OracleBoys: oracle_boys!, oracle_boys_per_order!, oracle_boys_eri!
-    using QuantumEngine.Integrals.Special: erf
+    using PureTaylor: erf
     nmax = 8
     bad_per_order = Float64[]
     bad_n0 = Float64[]

@@ -6,9 +6,7 @@
 
 # Beyond this argument `1 − erf(x)` is below half an ulp of 1 in Float64.
 const ERF_ONE = 6
-
-# erf(x) = 2x/√π F₀(x²) from the table of the Boys function. `Special.erf` computes in double-double for the last ulp,
-# which the switching function does not need.
+# erf(x) = 2x/√π F₀(x²) from the table of the Boys function; the switching function does not need the last ulp.
 _erf(x::T) where {T <: AbstractFloat} = abs(x) > ERF_ONE ? copysign(one(T), x) : 2 / sqrt(T(π)) * x * boys(0, x^2)
 _erf_series(x::T, ::Val{1}) where {T} = (_erf(x), 2 / sqrt(T(π)) * fast_exp(-x^2))
 _erf_series(x::T, ::Val{2}) where {T} = ((e, d) = _erf_series(x, Val(1)); (e, d, -x * d))

@@ -5,8 +5,6 @@
 @testmodule SmearRef begin
     using QuantumEngine
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions
-    using QuantumEngine.Integrals.Special: Special
-    using PureTaylor: Taylor
 
     export h2_stretched, smeared, count_bound
 
@@ -42,17 +40,13 @@
       `1/√(2πe) = 0.242` for Gaussian smearing), counted twice: in the count the bisection compares
       and in the returned `occ`.
     - `2 (n + 3) N eps`, from evaluation and summation: each `f` is within `4 eps` relative of its
-      value at the rounded x (exp, `1 + e` and the quotient, or erfc within 1 ulp), and a sum of `n`
+      value at the rounded x (exp, `1 + e` and the quotient, or erfc), and a sum of `n`
       non-negative terms totalling N is within `(n − 1) eps N`; again counted twice.
     """
     function count_bound(smearing::Symbol, g, n, N, μ, w, ::Type{T} = Float64) where {T}
         s = smearing === :gaussian ? 1 / sqrt(T(π)) : T(1 // 4)
         return eps(T) * (g * n * s * abs(μ) / w + g * n + 2 * (n + 3) * N)
     end
-
-    # `erfc` on a first-order Taylor number in one variable: `erfc(v + d u) = erfc(v) − (2/√π) e^{−v²} d u`.
-    Special.erfc(x::Taylor{1, 1, M, Float64, 2}) where {M} =
-        Taylor{1, 1, M, Float64, 2}((Special.erfc(x.c[1]), -2 / sqrt(π) * exp(-x.c[1]^2) * x.c[2]))
 end
 
 # Water/6-31G (HOMO–LUMO gap 0.7 Ha) at k_B T = 1e-6 Ha: every (ε − μ)/w exceeds 3e5 in magnitude, so

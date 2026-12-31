@@ -106,7 +106,7 @@ end
     s = sum(
         begin
             p = α + β
-            c * d * primitive_norm(α, 0, 0, 0) * primitive_norm(β, 0, 0, 0) * (π / p)^1.5 * Integrals.Special.erf(sqrt(p) * 0.7)
+            c * d * primitive_norm(α, 0, 0, 0) * primitive_norm(β, 0, 0, 0) * (π / p)^1.5 * Fixtures.erf_reference(sqrt(p) * 0.7)
         end for (α, c) in zip(sh.exponents, sh.coefficients), (β, d) in zip(sh.exponents, sh.coefficients)
     ) / sqrt(1 - S^2)
     # The integrand has a kink on the plane between the atoms, so the quadrature error does not fall with the level:

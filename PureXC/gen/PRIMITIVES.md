@@ -25,7 +25,6 @@ Notes for the first run and for speed:
 - `erfc` is formed as 1 − erf up to x = 2, where it is 0.0047: its relative error grows to about 200 eps there.
 - The loops of `erfcx`, `expint_e1x`, the dilogarithm and the Bessel functions have a fixed number of steps chosen for
   the precision, 40 to 120 in Float64. A functional that spends its time there needs a rational approximation of the
-  value; the derivatives can stay. Cody's approximations of erf and erfc are in
-  `QuantumEngine/src/integrals/special.jl`; the two packages should share one copy when that is done.
+  value; the derivatives can stay.
 - `PureXC/src/lda/erf_attenuation.jl` has a vectorized erfc for x ≥ 5/3, used by `attenuation_erf`, `attenuation_j2`
   and `attenuation_j3`, which serve most uses of `erf` in the math files.

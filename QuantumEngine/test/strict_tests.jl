@@ -42,7 +42,7 @@
     # The gates: the scan judges each guarantee.
     const GATES = (("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"))
     const EVALUATOR_FUNCTIONS = ("_accept!", "_constrained_internal_step!", "_evaluate!", "_followed_mode!", "_line_search!", "_load_gradient!", "_refresh!", "_set_atoms!", "_step!", "_step_pair!", "step!")
-    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics", "Embedding", "CLI")
+    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "DFT", "Solvation", "Dispersion", "SCF", "Correlation", "Gradients", "Geometry", "Vibrations", "Analysis", "Response", "Dynamics", "Embedding", "CLI")
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks, :scan] setup = [StrictRun] begin

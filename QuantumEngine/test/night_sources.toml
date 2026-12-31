@@ -176,7 +176,6 @@
 "solvation_oracle_tests.jl" = ["src/dft/", "src/gradients/", "src/input/", "src/scf/", "src/solvation/", "src/units/", "src/QuantumEngine.jl", "Project.toml"]
 "solvation_smd_tests.jl" = ["src/input/", "src/io/", "src/scf/", "src/solvation/", "src/units/", "src/vibrations/", "src/QuantumEngine.jl", "Project.toml"]
 "solvents_tests.jl" = ["src/input/", "src/QuantumEngine.jl", "Project.toml"]
-"special_tests.jl" = ["src/integrals/", "src/QuantumEngine.jl", "Project.toml"]
 "strict_entry_tests.jl" = ["src/dft/", "src/gradients/", "src/response/", "src/scf/", "src/vibrations/", "src/QuantumEngine.jl", "Project.toml"]
 "strict_tests.jl" = ["src/QuantumEngine.jl", "Project.toml"]
 "system_tests.jl" = ["src/system/", "src/QuantumEngine.jl", "Project.toml"]

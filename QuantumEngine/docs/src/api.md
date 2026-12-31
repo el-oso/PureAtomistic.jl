@@ -198,7 +198,6 @@ QuantumEngine.IO
 QuantumEngine.Input
 QuantumEngine.Basis
 QuantumEngine.Integrals
-QuantumEngine.Integrals.Special
 QuantumEngine.DFT
 QuantumEngine.Solvation
 QuantumEngine.Dispersion
@@ -548,8 +547,6 @@ Base.close(::QuantumEngine.Integrals.PerturbedWorkspace)
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
-QuantumEngine.Integrals.Special.erf
-QuantumEngine.Integrals.Special.erfc
 ```
 
 ## Dispersion

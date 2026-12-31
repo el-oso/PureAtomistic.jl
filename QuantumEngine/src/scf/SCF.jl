@@ -45,7 +45,7 @@ using ..Units: AU_TO_DEBYE, BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, HARTRE
 using ..IO: Logger, Silent, Normal, log_print, log_section, log_warning, print_atom_table, fmt_fixed, fmt_exp, fmt_int, fmt_str
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
-using ..Integrals.Special: erfc
+using PureTaylor: erfc
 import ..DFT
 using ..Dispersion: Dispersion
 using ..DFT: XCSpec, XCWorkspace, XCSecondWorkspace, _kernel_rows, xc_kernel_contract!, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2, resolve_functional, device_batches

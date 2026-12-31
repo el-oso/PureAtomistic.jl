@@ -285,6 +285,28 @@
     """
     esp_matrix(bs, r) =
         -QuantumEngine.Integrals.nuclear_attraction(bs, Molecule(Atom{Float64}[]; point_charges = [PointCharge(1.0, r)]))
+
+    """
+        erf_reference(x) -> Float64
+
+    The error function from its Maclaurin series `2/√π Σ (−1)ⁿ x^(2n+1) / (n! (2n + 1))` summed in
+    512-bit BigFloat, for `|x|` up to about 10.
+    """
+    function erf_reference(x::Real)
+        return setprecision(BigFloat, 512) do
+            b = BigFloat(x)
+            term = s = b
+            n = 0
+            while true
+                n += 1
+                term *= -b^2 / n
+                c = term / (2n + 1)
+                s += c
+                abs(c) <= BigFloat(2)^-500 * abs(s) && break
+            end
+            Float64(2s / sqrt(big(π)))
+        end
+    end
 end
 
 # Converged Hartree–Fock results and random points for the tests of the real-space analysis.

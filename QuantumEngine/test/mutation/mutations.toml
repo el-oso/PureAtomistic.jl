@@ -83,7 +83,6 @@
 "src/integrals/ri.jl" = ["ri_tests.jl"]
 "src/integrals/second_contract.jl" = ["integrals_second_contract_tests.jl"]
 "src/integrals/second_derivatives.jl" = ["second_derivatives_tests.jl", "integrals_second_contract_tests.jl"]
-"src/integrals/special.jl" = ["special_tests.jl"]
 "src/io/logger.jl" = ["logger_tests.jl"]
 "src/io/container.jl" = ["io_container_tests.jl"]
 "src/io/format.jl" = ["format_tests.jl"]
@@ -258,15 +257,6 @@ file = "src/integrals/boys.jl"
 find = '((2m - 1) * f - e)'
 replace = '((2m + 1) * f - e)'
 expect = "boys: values against BigFloat"
-
-# erf and erfc.
-
-[[mutation]]
-name = "erfc-middle-coefficient-sign"
-file = "src/integrals/special.jl"
-find = '(8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
-replace = '(-8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
-expect = "erf and erfc against BigFloat"
 
 # The Hermite expansion coefficients.
 

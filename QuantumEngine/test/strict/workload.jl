@@ -17,11 +17,11 @@ using Random: Xoshiro
 # lookups of `Input`; then the `.inp` parser; then the structured readers; then `parse_input` on a
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` reader and the JSON scanner; then the basis names, the search path and the file
-# lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
-# `Integrals.Special` in Float64 and Float32; then the Hermite coefficients, the shell-pair data and
-# the Hermite Coulomb table of `Integrals` in Float64 and Float32; then the one-electron matrices
-# and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole, angular-momentum
-# and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
+# lookup; then the molecular basis; then the Boys function of `Integrals` in Float64 and Float32; then
+# the Hermite coefficients, the shell-pair data and the Hermite Coulomb table of `Integrals` in Float64
+# and Float32; then the one-electron matrices
+# and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole and angular-momentum
+# matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
 # engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
 # integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
 # in Float64 and Float32; then the packed ERI store and its J and K, density fitting, and the MO
@@ -1552,13 +1552,6 @@ function workload_part_5(B, atom, d, gdir, io)
         catch e
             e isa ArgumentError || rethrow()
         end
-    end
-    # erf and erfc of `Integrals.Special` in Float64 and Float32, in each interval of each, and NaN.
-    for x in (0.25, -0.25, 1.5, -1.5, 5.0, -5.0, 7.0, 30.0, -30.0, NaN)
-        QuantumEngine.Integrals.Special.erf(x)
-        QuantumEngine.Integrals.Special.erfc(x)
-        QuantumEngine.Integrals.Special.erf(Float32(x))
-        QuantumEngine.Integrals.Special.erfc(Float32(x))
     end
     # The Hermite coefficients in Float64 and Float32 with the default and an explicit E00, and
     # their two errors; then the shell-pair data of water in 6-31g in Float64 and Float32 at both
