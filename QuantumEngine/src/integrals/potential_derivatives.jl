@@ -102,18 +102,6 @@ function PotentialDerivativeWorkspace(
     return PotentialDerivativeWorkspace{T}(job, nworkers, workers)
 end
 
-"""
-    close(ws::PotentialDerivativeWorkspace) -> nothing
-
-Stop the worker tasks of a threaded [`PotentialDerivativeWorkspace`](@ref) and free their threads.
-[`potential_fock_derivative!`](@ref), which runs on the calling thread, still works.
-"""
-function Base.close(ws::PotentialDerivativeWorkspace)
-    w = ws.workers
-    isnothing(w) || close(w)
-    return nothing
-end
-
 function _run_derivative!(ws::PotentialDerivativeWorkspace, phase::Int)
     w = ws.workers
     if isnothing(w)

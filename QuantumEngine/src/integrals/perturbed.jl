@@ -196,33 +196,6 @@ function PerturbedWorkspace(
     )
 end
 
-function _acquire_perturbed!(ws::PerturbedWorkspace)
-    (@atomicswap ws.busy = true) &&
-        throw(ArgumentError("integrals: the PerturbedWorkspace is in use by another call; a workspace serves one call at a time"))
-    return nothing
-end
-
-_release_perturbed!(ws::PerturbedWorkspace) = (@atomic ws.busy = false; nothing)
-
-"""
-    close(ws::PerturbedWorkspace) -> nothing
-
-Stop the worker tasks of a threaded `PerturbedWorkspace` and free their threads; every later
-`fock_derivative!` on `ws` throws an `ArgumentError` from the worker pool. Closing a closed or a
-serial workspace does nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function Base.close(ws::PerturbedWorkspace)
-    _acquire_perturbed!(ws)
-    try
-        workers = ws.workers
-        isnothing(workers) || close(workers)
-    finally
-        _release_perturbed!(ws)
-    end
-    return nothing
-end
-
-
 # The largest atom index of the shells of `bs`.
 function _shell_top_atom(bs::BasisSet)
     top = 0
@@ -342,11 +315,11 @@ function perturbed_one_electron!(
     _check_perturbed(pws, bs, mol, coords)
     _check_stack(Sx, "Sx", (), bs.nao, length(coords))
     _check_stack(hx, "hx", (), bs.nao, length(coords))
-    _acquire_perturbed!(pws)
+    _acquire!(pws)
     try
         _perturbed_one!(Sx, hx, pws, bs, mol, coords)
     finally
-        _release_perturbed!(pws)
+        _release!(pws)
     end
     return Sx, hx
 end
@@ -402,11 +375,11 @@ function dipole_derivative!(
     ) where {T <: AbstractFloat}
     _check_perturbed(pws, bs, nothing, coords)
     _check_stack(Dx, "Dx", (3,), bs.nao, length(coords))
-    _acquire_perturbed!(pws)
+    _acquire!(pws)
     try
         _dipole_first!(Dx, pws, bs, SVector{3, T}(origin), coords)
     finally
-        _release_perturbed!(pws)
+        _release!(pws)
     end
     return Dx
 end
@@ -507,7 +480,7 @@ function fock_derivative!(
     for G in Gx
         _check_stack(G, "Gx", (), bs.nao, length(coords))
     end
-    _acquire_perturbed!(pws)
+    _acquire!(pws)
     try
         dens = pws.dens
         _copy_spin_lower!(dens, densities)
@@ -526,7 +499,7 @@ function fock_derivative!(
             _fock_out!(Gx[s], pws.fscratch, s, nb, w, cj, cx)
         end
     finally
-        _release_perturbed!(pws)
+        _release!(pws)
     end
     return Gx
 end
@@ -737,7 +710,7 @@ function fock_derivative!(
     for G in Gx
         _check_stack(G, "Gx", (), bs.nao, length(coords))
     end
-    _acquire_perturbed!(pws)
+    _acquire!(pws)
     try
         for G in Gx
             fill!(G, zero(eltype(G)))
@@ -755,7 +728,7 @@ function fock_derivative!(
             end
         end
     finally
-        _release_perturbed!(pws)
+        _release!(pws)
     end
     return Gx
 end

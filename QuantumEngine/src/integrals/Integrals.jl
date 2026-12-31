@@ -70,6 +70,7 @@ include("field_contract.jl")
 include("perturbed.jl")
 include("potential.jl")
 include("potential_derivatives.jl")
+include("workspaces.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData

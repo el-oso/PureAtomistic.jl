@@ -106,41 +106,6 @@ function PotentialWorkspace(bs::BasisSet{T}, npoints::Integer; nworkers::Int = 1
     return PotentialWorkspace{T}(job, in_core, Ref(false), nworkers, workers)
 end
 
-"""
-    close(ws::PotentialWorkspace) -> nothing
-
-Stop the worker tasks of a threaded [`PotentialWorkspace`](@ref) and free their threads. Closing a
-closed or a serial workspace does nothing.
-"""
-function Base.close(ws::PotentialWorkspace)
-    w = ws.workers
-    isnothing(w) || close(w)
-    return nothing
-end
-
-"""
-    park!(ws::PotentialWorkspace) -> nothing
-
-Idle the workers of a threaded [`PotentialWorkspace`](@ref); a call that computes integrals throws until
-`unpark!(ws)` releases them.
-"""
-function park!(ws::PotentialWorkspace)
-    w = ws.workers
-    isnothing(w) || park!(w)
-    return nothing
-end
-
-"""
-    unpark!(ws::PotentialWorkspace) -> nothing
-
-Release the workers that `park!(ws)` idled.
-"""
-function unpark!(ws::PotentialWorkspace)
-    w = ws.workers
-    isnothing(w) || unpark!(w)
-    return nothing
-end
-
 function _run_potential!(ws::PotentialWorkspace, phase::Int)
     w = ws.workers
     if isnothing(w)

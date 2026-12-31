@@ -438,8 +438,6 @@ The in-core packed ERI store and its Coulomb and exchange matrices.
 ```@docs
 QuantumEngine.Integrals.PackedERI
 QuantumEngine.Integrals.PackedJKWorkspace
-QuantumEngine.Integrals.park!
-QuantumEngine.Integrals.unpark!
 ```
 
 Density fitting: the metric cutoffs, the two- and three-center integrals of an auxiliary basis set,
@@ -479,7 +477,6 @@ QuantumEngine.Integrals.FieldGradientWorkspace
 QuantumEngine.Integrals.field_gradient_contract!
 QuantumEngine.Integrals.ri_three_center_gradient!
 QuantumEngine.Integrals.ThreeCenterGradientWorkspace
-Base.close(::QuantumEngine.Integrals.ThreeCenterGradientWorkspace)
 QuantumEngine.Integrals.ri_two_center_gradient!
 ```
 
@@ -529,19 +526,14 @@ QuantumEngine.Integrals.PotentialDerivativeWorkspace
 QuantumEngine.Integrals.potential_derivative!
 QuantumEngine.Integrals.potential_fock_derivative!
 QuantumEngine.Integrals.potential_hessian!
-Base.close(::QuantumEngine.Integrals.PotentialWorkspace)
-Base.close(::QuantumEngine.Integrals.PotentialDerivativeWorkspace)
 ```
 
 Threaded workspaces and direct density-fitting contexts keep their worker threads until `close`.
 
 ```@docs
-Base.close(::QuantumEngine.Integrals.OneElectronWorkspace)
-Base.close(::QuantumEngine.Integrals.JKWorkspace)
-Base.close(::QuantumEngine.Integrals.ERIGradientWorkspace)
-Base.close(::QuantumEngine.Integrals.RIContext)
-Base.close(::QuantumEngine.Integrals.PackedJKWorkspace)
-Base.close(::QuantumEngine.Integrals.PerturbedWorkspace)
+Base.close(::QuantumEngine.Integrals._PoolWorkspace)
+QuantumEngine.Integrals.park!
+QuantumEngine.Integrals.unpark!
 ```
 
 ## Dispersion

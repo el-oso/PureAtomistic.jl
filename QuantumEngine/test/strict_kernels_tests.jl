@@ -35,3 +35,33 @@
     end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
+
+# A call on a workspace takes it, and `close`, `park!` and `unpark!` refuse one that is taken.
+@testitem "workspaces: take, park and close judged for each type" tags = [:checks] setup = [Fixtures] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.Integrals: Integrals, ERIGradientWorkspace, ERIHessianWorkspace, FieldGradientWorkspace, JKResponseWorkspace, JKWorkspace, MDEngine,
+        OneElectronWorkspace, PackedERI, PackedJKWorkspace, PerturbedWorkspace, PotentialDerivativeWorkspace, PotentialWorkspace, RIContext,
+        ThreeCenterGradientWorkspace, boys!, park!, unpark!
+    using StrictModeTest: test_signatures
+    T = Float64
+    E, B = MDEngine{T, typeof(boys!)}, typeof(boys!)
+    R = RIContext{T, E}
+    calls = [
+        ERIHessianWorkspace{T, E}, FieldGradientWorkspace{T, E}, JKResponseWorkspace{T, E}, JKResponseWorkspace{T, PackedERI{T}}, JKWorkspace{T, E},
+        OneElectronWorkspace{T, B}, PackedJKWorkspace{T}, PerturbedWorkspace{T, Integrals._RIFockScratch{T, R}}, R,
+    ]
+    loops = [ERIGradientWorkspace{T, E}, PotentialDerivativeWorkspace{T}, PotentialWorkspace{T}, ThreeCenterGradientWorkspace{T, E}]
+    sigs = Any[]
+    for W in [calls; loops]
+        push!(sigs, (Integrals._acquire!, (W,)), (Integrals._release!, (W,)), (Integrals._on_workers, (typeof(close), W)))
+        push!(sigs, (close, (W,)), (park!, (W,)), (unpark!, (W,)))
+    end
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    ws = OneElectronWorkspace(build_basis(Fixtures.h2(), "sto-3g"))
+    Integrals._acquire!(ws)
+    for f in (close, park!, unpark!)
+        @test_throws "integrals: the OneElectronWorkspace is in use by another call; a workspace serves one call at a time" f(ws)
+    end
+    Integrals._release!(ws)
+    @test isnothing(park!(ws)) && isnothing(unpark!(ws)) && isnothing(close(ws))
+end

@@ -118,32 +118,6 @@ function _buffer_bytes(ws::OneElectronWorkspace)
     return bytes
 end
 
-"""
-    close(ws::OneElectronWorkspace) -> nothing
-
-Stop the worker tasks of a threaded `OneElectronWorkspace` and free their threads; every later
-call on `ws` throws an `ArgumentError` from the worker pool. Closing a closed or a serial
-workspace does nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function Base.close(ws::OneElectronWorkspace)
-    _acquire_one!(ws)
-    try
-        workers = ws.workers
-        workers === nothing || close(workers)
-    finally
-        _release_one!(ws)
-    end
-    return nothing
-end
-
-function _acquire_one!(ws::OneElectronWorkspace)
-    (@atomicswap ws.busy = true) &&
-        throw(ArgumentError("integrals: the OneElectronWorkspace is in use by another call; a workspace serves one call at a time"))
-    return nothing
-end
-
-_release_one!(ws::OneElectronWorkspace) = (@atomic ws.busy = false; nothing)
-
 # The largest l of `bs`, after the check that every shell has l ≤ 5.
 function _check_lmax(bs::BasisSet)
     lmax = 0
@@ -161,12 +135,12 @@ function _threaded_one!(M::AbstractMatrix, bs::BasisSet{T}, ws::OneElectronWorks
         throw(DimensionMismatch(@msg("integrals: the threaded workspace holds $(ws.nao) functions, the basis has $(bs.nao)")))
     w = ws.nworkers
     m = _threaded_molecule(mol)
-    _acquire_one!(ws)
+    _acquire!(ws)
     try
         run_chunks!(ws.workers::ChunkWorkers, _OneJob{T, typeof(ws)}(ws.scratch, ws.acc, bs, m), phase, w)
         _sum_chunks!(M, ws.acc, 1, 1, w)
     finally
-        _release_one!(ws)
+        _release!(ws)
     end
     return M
 end

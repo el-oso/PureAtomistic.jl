@@ -137,63 +137,6 @@ _buffer_bytes(e::ERIWorkspace) =
     sizeof(e.F) + sizeof(e.R) + sizeof(e.Eab) + sizeof(e.Ecd) + sizeof(e.Rm) + sizeof(e.acc) + sizeof(e.row) +
     sizeof(e.block) + sizeof(e.htuv) + sizeof(e.comp) + sizeof(e.hsum) + sizeof(e.E1) + sizeof(e.cscale)
 
-function _acquire_workspace!(ws::JKWorkspace)
-    (@atomicswap ws.busy = true) &&
-        throw(ArgumentError("integrals: the JKWorkspace is in use by another call; a workspace serves one call at a time"))
-    return nothing
-end
-
-_release_workspace!(ws::JKWorkspace) = (@atomic ws.busy = false; nothing)
-
-"""
-    park!(ws::JKWorkspace) -> nothing
-
-Idle the worker tasks of a threaded `JKWorkspace`; a call on `ws`
-throws until `unpark!(ws)` releases them (see [`park!(::ChunkWorkers)`](@ref park!)).
-A serial workspace does nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function park!(ws::JKWorkspace)
-    _acquire_workspace!(ws)
-    try
-        isnothing(ws.workers) || park!(ws.workers)
-    finally
-        _release_workspace!(ws)
-    end
-    return nothing
-end
-
-"""
-    unpark!(ws::JKWorkspace) -> nothing
-
-Release the worker tasks that `park!(ws)` idled.
-"""
-function unpark!(ws::JKWorkspace)
-    _acquire_workspace!(ws)
-    try
-        isnothing(ws.workers) || unpark!(ws.workers)
-    finally
-        _release_workspace!(ws)
-    end
-    return nothing
-end
-
-"""
-    close(ws::JKWorkspace) -> nothing
-
-Stop the worker tasks of a threaded `JKWorkspace` and free their threads; every later call on
-`ws` throws an `ArgumentError` from the worker pool. Closing a closed or a serial workspace does
-nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function Base.close(ws::JKWorkspace)
-    _acquire_workspace!(ws)
-    try
-        workers = ws.workers
-        workers === nothing || close(workers)
-    finally
-        _release_workspace!(ws)
-    end
-    return nothing
-end
 # The density screens: `P_max` over the shell-pair blocks each entry's terms read.
 struct _JKScreen end
 struct _CoulombScreen end
@@ -241,7 +184,7 @@ function jk!(
     _check_sizes(densities, "density", nao, 1)
     _check_sizes(J, "J", nao, 1)
     want_K && _check_sizes(K, "K", nao, 1)
-    _acquire_workspace!(ws)
+    _acquire!(ws)
     try
         if want_K
             _direct!(J, K, ws, eng, densities, _JKScreen(), Val(true), Val(true), 1)
@@ -249,7 +192,7 @@ function jk!(
             _direct!(J, K, ws, eng, densities, _JKScreen(), Val(true), Val(false), 2)
         end
     finally
-        _release_workspace!(ws)
+        _release!(ws)
     end
     return nothing
 end
@@ -268,11 +211,11 @@ function coulomb!(J::AbstractMatrix, ws::JKWorkspace, eng::MDEngine, P::Abstract
     nao = eng.basis.nao
     _check_sizes((P,), "density", nao, 1)
     _check_sizes((J,), "J", nao, 1)
-    _acquire_workspace!(ws)
+    _acquire!(ws)
     try
         _direct!((J,), (J,), ws, eng, (P,), _CoulombScreen(), Val(true), Val(false), 3)
     finally
-        _release_workspace!(ws)
+        _release!(ws)
     end
     return nothing
 end
@@ -291,11 +234,11 @@ function exchange!(K::AbstractMatrix, ws::JKWorkspace, eng::MDEngine, P::Abstrac
     nao = eng.basis.nao
     _check_sizes((P,), "density", nao, 1)
     _check_sizes((K,), "K", nao, 1)
-    _acquire_workspace!(ws)
+    _acquire!(ws)
     try
         _direct!((K,), (K,), ws, eng, (P,), _ExchangeScreen(), Val(false), Val(true), 4)
     finally
-        _release_workspace!(ws)
+        _release!(ws)
     end
     return nothing
 end

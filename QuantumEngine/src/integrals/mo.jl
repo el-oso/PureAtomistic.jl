@@ -48,7 +48,7 @@ function ri_mo_tensor(ctx::RIContext{T}, C1::AbstractMatrix, C2::AbstractMatrix)
     # R[p, q, C] = Σ_μν (μν|C) C1_μp C2_νq.
     R = Array{T, 3}(undef, n1, n2, naux)
     ws = _MOPairWork{T}(nao, n2)
-    _acquire_ri!(ctx)
+    _acquire!(ctx)
     try
         if ctx.in_core
             for C in 1:naux
@@ -67,7 +67,7 @@ function ri_mo_tensor(ctx::RIContext{T}, C1::AbstractMatrix, C2::AbstractMatrix)
             end
         end
     finally
-        _release_ri!(ctx)
+        _release!(ctx)
     end
     out = Array{T, 3}(undef, n1, n2, naux)
     mul!(reshape(out, n1 * n2, naux), reshape(R, n1 * n2, naux), ctx.Vinvhalf)

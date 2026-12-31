@@ -1,0 +1,56 @@
+# The workspaces with a pool of worker tasks: how a call takes one, and how its workers are parked, released and stopped.
+
+# In each of these types `workers` is a `ChunkWorkers`, or `nothing` in a serial workspace. A workspace of the first group serves one
+# call at a time: a call sets `busy` before it writes the first buffer and clears it after it has read the last one. The second
+# group has no such flag, and the pool alone refuses a loop while another runs.
+const _CallWorkspace = Union{
+    ERIHessianWorkspace, FieldGradientWorkspace, JKResponseWorkspace, JKWorkspace, OneElectronWorkspace, PackedJKWorkspace,
+    PerturbedWorkspace, RIContext,
+}
+const _LoopWorkspace = Union{ERIGradientWorkspace, PotentialDerivativeWorkspace, PotentialWorkspace, ThreeCenterGradientWorkspace}
+const _PoolWorkspace = Union{_CallWorkspace, _LoopWorkspace}
+
+function _acquire!(ws::_CallWorkspace)
+    (@atomicswap ws.busy = true) && throw(
+        ArgumentError(
+            @msg("integrals: the $(nameof(typeof(ws))) is in use by another call; a $(ws isa RIContext ? "context" : "workspace") serves one call at a time")
+        )
+    )
+    return nothing
+end
+_acquire!(::_LoopWorkspace) = nothing
+
+_release!(ws::_CallWorkspace) = (@atomic ws.busy = false; nothing)
+_release!(::_LoopWorkspace) = nothing
+
+# `f` of the workers of `ws`, if it has any, while no call runs on `ws`.
+function _on_workers(f::F, ws::_PoolWorkspace) where {F}
+    _acquire!(ws)
+    try
+        workers = ws.workers
+        isnothing(workers) || f(workers)
+    finally
+        _release!(ws)
+    end
+    return nothing
+end
+
+"""
+    close(ws) -> nothing
+
+Stop the worker tasks of `ws`, a threaded workspace or [`RIContext`](@ref) of this module, and free their threads; every
+later call that needs them throws an `ArgumentError` from the worker pool. Closing one that is closed or has no workers does
+nothing. Throws an `ArgumentError` while a call runs on `ws`.
+"""
+Base.close(ws::_PoolWorkspace) = _on_workers(close, ws)
+
+"""
+    park!(ws) -> nothing
+    unpark!(ws) -> nothing
+
+Idle the worker tasks of `ws`, a threaded workspace or [`RIContext`](@ref) of this module, so that a call that needs them
+throws until `unpark!(ws)` releases them (see [`park!(::ChunkWorkers)`](@ref park!)). Without workers they do nothing. Both
+throw an `ArgumentError` while a call runs on `ws`.
+"""
+park!(ws::_PoolWorkspace) = _on_workers(park!, ws)
+unpark!(ws::_PoolWorkspace) = _on_workers(unpark!, ws)

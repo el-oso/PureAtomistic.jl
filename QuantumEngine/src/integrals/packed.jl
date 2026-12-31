@@ -292,61 +292,6 @@ function _check_packed_workspace(::Type{T}, nao::Int, nworkers::Int, memory_limi
     return nothing
 end
 
-function _acquire_packed!(ws::PackedJKWorkspace)
-    (@atomicswap ws.busy = true) &&
-        throw(ArgumentError("integrals: the PackedJKWorkspace is in use by another call; a workspace serves one call at a time"))
-    return nothing
-end
-
-_release_packed!(ws::PackedJKWorkspace) = (@atomic ws.busy = false; nothing)
-
-"""
-    park!(ws::PackedJKWorkspace) -> nothing
-    unpark!(ws::PackedJKWorkspace) -> nothing
-
-Idle the worker tasks of a threaded `PackedJKWorkspace`, so that a call on `ws`
-throws until `unpark!(ws)` releases them
-(see [`park!(::ChunkWorkers)`](@ref park!)). A serial workspace does nothing. Both throw an
-`ArgumentError` while a call runs on `ws`.
-"""
-function park!(ws::PackedJKWorkspace)
-    _acquire_packed!(ws)
-    try
-        isnothing(ws.workers) || park!(ws.workers)
-    finally
-        _release_packed!(ws)
-    end
-    return nothing
-end
-
-function unpark!(ws::PackedJKWorkspace)
-    _acquire_packed!(ws)
-    try
-        isnothing(ws.workers) || unpark!(ws.workers)
-    finally
-        _release_packed!(ws)
-    end
-    return nothing
-end
-
-"""
-    close(ws::PackedJKWorkspace) -> nothing
-
-Stop the worker tasks of a threaded `PackedJKWorkspace` and free their threads; every later call on
-`ws` throws an `ArgumentError` from the worker pool. Closing a closed or a serial workspace does
-nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function Base.close(ws::PackedJKWorkspace)
-    _acquire_packed!(ws)
-    try
-        workers = ws.workers
-        isnothing(workers) || close(workers)
-    finally
-        _release_packed!(ws)
-    end
-    return nothing
-end
-
 """
     jk!(J::NTuple{N,AbstractMatrix}, K::NTuple{N,AbstractMatrix}, ws::PackedJKWorkspace,
         densities::NTuple{N,AbstractMatrix}; want_K::Bool = true) -> nothing
@@ -364,7 +309,7 @@ function jk!(
     _check_sizes(densities, "density", nao, 1)
     _check_sizes(J, "J", nao, 1)
     want_K && _check_sizes(K, "K", nao, 1)
-    _acquire_packed!(ws)
+    _acquire!(ws)
     try
         if want_K
             _packed_threaded!(J, K, ws, densities, Val(true))
@@ -372,7 +317,7 @@ function jk!(
             _packed_threaded!(J, K, ws, densities, Val(false))
         end
     finally
-        _release_packed!(ws)
+        _release!(ws)
     end
     return nothing
 end

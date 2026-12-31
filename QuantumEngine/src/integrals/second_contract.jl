@@ -268,30 +268,6 @@ function ERIHessianWorkspace(eng::MDEngine{T}; nworkers::Int = 1, memory_limit_b
     )
 end
 
-function _acquire_workspace!(ws::ERIHessianWorkspace)
-    (@atomicswap ws.busy = true) &&
-        throw(ArgumentError("integrals: the ERIHessianWorkspace is in use by another call; a workspace serves one call at a time"))
-    return nothing
-end
-
-"""
-    close(ws::ERIHessianWorkspace) -> nothing
-
-Stop the worker tasks of a threaded `ERIHessianWorkspace` and free their threads; every later call
-on `ws` throws an `ArgumentError` from the worker pool. Closing a closed or a serial workspace does
-nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function Base.close(ws::ERIHessianWorkspace)
-    _acquire_workspace!(ws)
-    try
-        workers = ws.workers
-        isnothing(workers) || close(workers)
-    finally
-        @atomic ws.busy = false
-    end
-    return nothing
-end
-
 """
     eri_hessian_contract!(H::AbstractMatrix{T}, ws::ERIHessianWorkspace{T}, eng::MDEngine{T},
                           densities::NTuple{N,AbstractMatrix}; exx::Real, coulomb::Real = 1) -> H
@@ -334,7 +310,7 @@ function eri_hessian_contract!(
     1 <= N <= 2 || throw(ArgumentError(@msg("integrals: eri_hessian_contract! takes one or two densities, got $(N)")))
     _check_sizes(densities, "density", eng.basis.nao, 1)
     _check_H(H, ws.natom)
-    _acquire_workspace!(ws)
+    _acquire!(ws)
     try
         pm = _density_max!(ws.pmax, eng.basis.shells, densities)
         x, cj = T(exx), T(coulomb)
@@ -365,7 +341,7 @@ function eri_hessian_contract!(
         end
         ws.nschwarz, ws.ndensity = ns, nd
     finally
-        @atomic ws.busy = false
+        _release!(ws)
     end
     return H
 end

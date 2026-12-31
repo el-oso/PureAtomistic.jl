@@ -455,64 +455,6 @@ function _check_cond(::Type{T}, aux::BasisSet, λ::Vector{Float64}, cut::Float64
 end
 
 """
-    park!(ctx::RIContext) -> nothing
-
-Idle the worker tasks of a threaded direct `RIContext`; a call on
-`ctx` throws until `unpark!(ctx)` releases them (see [`park!(::ChunkWorkers)`](@ref park!)).
-A serial or in-core context does nothing. Throws an `ArgumentError` while a call runs on `ctx`.
-"""
-function park!(ctx::RIContext)
-    _acquire_ri!(ctx)
-    try
-        isnothing(ctx.workers) || park!(ctx.workers)
-    finally
-        _release_ri!(ctx)
-    end
-    return nothing
-end
-
-"""
-    unpark!(ctx::RIContext) -> nothing
-
-Release the worker tasks that `park!(ctx)` idled.
-"""
-function unpark!(ctx::RIContext)
-    _acquire_ri!(ctx)
-    try
-        isnothing(ctx.workers) || unpark!(ctx.workers)
-    finally
-        _release_ri!(ctx)
-    end
-    return nothing
-end
-
-"""
-    close(ctx::RIContext) -> nothing
-
-Stop the worker tasks of a threaded direct `RIContext` and free their threads; every later call
-on `ctx` throws an `ArgumentError` from the worker pool. Closing a closed, serial or in-core
-context does nothing. Throws an `ArgumentError` while a call runs on `ctx`.
-"""
-function Base.close(ctx::RIContext)
-    _acquire_ri!(ctx)
-    try
-        workers = ctx.workers
-        workers === nothing || close(workers)
-    finally
-        _release_ri!(ctx)
-    end
-    return nothing
-end
-
-function _acquire_ri!(ctx::RIContext)
-    (@atomicswap ctx.busy = true) &&
-        throw(ArgumentError("integrals: the RIContext is in use by another call; a context serves one call at a time"))
-    return nothing
-end
-
-_release_ri!(ctx::RIContext) = (@atomic ctx.busy = false; nothing)
-
-"""
     ri_coulomb!(J::AbstractMatrix, ctx::RIContext, P::AbstractMatrix) -> J
 
 Overwrite `J` with the density-fitted Coulomb matrix of `P`: `γ_A = Σ_μν (μν|A) P_μν`,
@@ -526,7 +468,7 @@ function ri_coulomb!(J::AbstractMatrix, ctx::RIContext{T}, P::AbstractMatrix) wh
     nao = ctx.eng.basis.nao
     _check_sizes((P,), "density", nao, 1)
     _check_sizes((J,), "J", nao, 1)
-    _acquire_ri!(ctx)
+    _acquire!(ctx)
     try
         _pack_density!(ctx.Pp, P)
         if ctx.in_core
@@ -549,7 +491,7 @@ function ri_coulomb!(J::AbstractMatrix, ctx::RIContext{T}, P::AbstractMatrix) wh
         end
         _unpack!(J, Jp)
     finally
-        _release_ri!(ctx)
+        _release!(ctx)
     end
     return J
 end
@@ -578,7 +520,7 @@ function ri_exchange!(K::AbstractMatrix, ctx::RIContext{T}, Cocc::AbstractMatrix
     nao = ctx.eng.basis.nao
     _check_sizes((K,), "K", nao, 1)
     nocc = _check_occupied(Cocc, nao, ctx.max_occupied)
-    _acquire_ri!(ctx)
+    _acquire!(ctx)
     try
         C, X = ctx.C, ctx.X
         o1, o2 = firstindex(Cocc, 1) - 1, firstindex(Cocc, 2) - 1
@@ -605,7 +547,7 @@ function ri_exchange!(K::AbstractMatrix, ctx::RIContext{T}, Cocc::AbstractMatrix
             K[k1 + μ, k2 + ν] = Kb[μ, ν]
         end
     finally
-        _release_ri!(ctx)
+        _release!(ctx)
     end
     return K
 end

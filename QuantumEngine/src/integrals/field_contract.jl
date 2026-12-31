@@ -111,32 +111,6 @@ function FieldGradientWorkspace(eng::MDEngine{T}; nworkers::Int = 1) where {T <:
     )
 end
 
-function _acquire_field!(ws::FieldGradientWorkspace)
-    (@atomicswap ws.busy = true) &&
-        throw(ArgumentError("integrals: the FieldGradientWorkspace is in use by another call; a workspace serves one call at a time"))
-    return nothing
-end
-
-_release_field!(ws::FieldGradientWorkspace) = (@atomic ws.busy = false; nothing)
-
-"""
-    close(ws::FieldGradientWorkspace) -> nothing
-
-Stop the worker tasks of a threaded `FieldGradientWorkspace` and free their threads; every later
-call on `ws` throws an `ArgumentError` from the worker pool. Closing a closed or a serial
-workspace does nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function Base.close(ws::FieldGradientWorkspace)
-    _acquire_field!(ws)
-    try
-        workers = ws.workers
-        isnothing(workers) || close(workers)
-    finally
-        _release_field!(ws)
-    end
-    return nothing
-end
-
 # `P_μν` of the lower triangle of a matrix, or of slice `k` of a stack, through the arrays' own axes.
 @inline _field_at(P::AbstractMatrix, μ::Int, ν::Int, ::Int) = _lower(P, μ, ν)
 @inline function _field_at(P::AbstractArray{<:Any, 3}, μ::Int, ν::Int, k::Int)
@@ -453,7 +427,7 @@ function field_gradient_contract!(
     _field_check!(P2, "P2", (nao, nao, 6), 1)
     (size(G, 1) >= ws.natom && size(G, 2) == 3 && size(G, 3) == 6) ||
         throw(DimensionMismatch(@msg("integrals: G is $(size(G, 1))×$(size(G, 2))×$(size(G, 3)), it needs at least $(ws.natom)×3×6 for the atoms of the basis")))
-    _acquire_field!(ws)
+    _acquire!(ws)
     try
         _field_load!(ws.dens, P0, P1, P2, 0)
         _field_pmax!(ws.pmax, eng.basis.shells, ws.dens, N)
@@ -473,7 +447,7 @@ function field_gradient_contract!(
             G[o1 + at, o2 + k, o3 + p] += tot
         end
     finally
-        _release_field!(ws)
+        _release!(ws)
     end
     return G
 end

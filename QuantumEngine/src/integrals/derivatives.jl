@@ -170,11 +170,11 @@ workspace.
 """
 function overlap_gradient!(dS::NTuple{3, AbstractMatrix{T}}, bs::BasisSet{T}, atom::Int, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
     _check_gradient(dS, "dS", bs, ws, atom)
-    ws.nworkers > 1 && _acquire_one!(ws)
+    ws.nworkers > 1 && _acquire!(ws)
     try
         _one_gradient!(_overlap_grad_kernel!, _OnePairOn(atom), dS[1], dS[2], dS[3], bs, ws, atom)
     finally
-        ws.nworkers > 1 && _release_one!(ws)
+        ws.nworkers > 1 && _release!(ws)
     end
     return dS
 end
@@ -190,11 +190,11 @@ applied to the ket's overlap and kinetic factors of each axis (the kinetic facto
 """
 function kinetic_gradient!(dT::NTuple{3, AbstractMatrix{T}}, bs::BasisSet{T}, atom::Int, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
     _check_gradient(dT, "dT", bs, ws, atom)
-    ws.nworkers > 1 && _acquire_one!(ws)
+    ws.nworkers > 1 && _acquire!(ws)
     try
         _one_gradient!(_kinetic_grad_kernel!, _OnePairOn(atom), dT[1], dT[2], dT[3], bs, ws, atom)
     finally
-        ws.nworkers > 1 && _release_one!(ws)
+        ws.nworkers > 1 && _release!(ws)
     end
     return dT
 end
@@ -327,11 +327,11 @@ function nuclear_attraction_gradient!(
     na = length(mol.atoms)
     atom <= na || throw(ArgumentError(@msg("integrals: atom $(atom) is not an atom of the molecule, which has $(na)")))
     op = _has_operator(mol, atom, include_operator_derivative)
-    ws.nworkers > 1 && _acquire_one!(ws)
+    ws.nworkers > 1 && _acquire!(ws)
     try
         _one_gradient!(_nuclear_grad_kernel!, _NuclearPairOn(atom, op), dV[1], dV[2], dV[3], bs, ws, mol, atom, op)
     finally
-        ws.nworkers > 1 && _release_one!(ws)
+        ws.nworkers > 1 && _release!(ws)
     end
     return dV
 end
@@ -436,18 +436,6 @@ function ERIGradientWorkspace(eng::MDEngine{T}; nworkers::Int = 1) where {T <: A
     E = typeof(eng)
     workers = nworkers > 1 ? ChunkWorkers{_ERIGradJob{T, E}}(nworkers) : nothing
     return ERIGradientWorkspace{T, E}(eng, nworkers, zeros(T, nsh, nsh), scratch, acc, dens, workers)
-end
-
-"""
-    close(gws::ERIGradientWorkspace) -> nothing
-
-Stop the workers of a threaded `ERIGradientWorkspace` and free their threads; every later call on `gws` throws an
-`ArgumentError`. Closing a closed or a serial workspace does nothing.
-"""
-function Base.close(gws::ERIGradientWorkspace)
-    workers = gws.workers
-    isnothing(workers) || close(workers)
-    return nothing
 end
 
 # Writes four Hermite product blocks of the primitive pair `k` of the shell pair `(l1, l2)` of `pd`
@@ -824,13 +812,13 @@ function ri_three_center_gradient!(
     (m == np && n == ncol) ||
         throw(DimensionMismatch(@msg("integrals: Γ is $(m)×$(n), the basis sets need $(np)×$(ncol)")))
     _check_G(G, eng.basis, aux)
-    _acquire_ri!(ctx)
+    _acquire!(ctx)
     try
         for c in shells, a in eachindex(eng.basis.shells), b in 1:a
             _ri3_triple!(G, ctx.dscratch, eng, aux, Γ, a, b, c, c0)
         end
     finally
-        _release_ri!(ctx)
+        _release!(ctx)
     end
     return G
 end
@@ -885,18 +873,6 @@ function ThreeCenterGradientWorkspace(ctx::RIContext{T, E}; nworkers::Int = 1) w
     acc = [zeros(T, natom, 3) for _ in 1:_GRAD_CHUNKS]
     workers = nworkers > 1 ? ChunkWorkers{_ThreeCenterGradJob{T, E}}(nworkers) : nothing
     return ThreeCenterGradientWorkspace{T, E}(ctx.eng, aux, nworkers, scratch, acc, workers)
-end
-
-"""
-    close(ws::ThreeCenterGradientWorkspace) -> nothing
-
-Stop the workers of a threaded `ThreeCenterGradientWorkspace` and free their threads; every later call on `ws` throws an
-`ArgumentError`. Closing a closed or a serial workspace does nothing.
-"""
-function Base.close(ws::ThreeCenterGradientWorkspace)
-    workers = ws.workers
-    isnothing(workers) || close(workers)
-    return nothing
 end
 
 """
@@ -1030,14 +1006,14 @@ function ri_two_center_gradient!(G::AbstractMatrix{T}, ctx::RIContext{T}, Γ2::A
     (m == aux.nao && n == aux.nao) ||
         throw(DimensionMismatch(@msg("integrals: Γ2 is $(m)×$(n), the auxiliary basis has $(aux.nao) functions")))
     _check_G(G, ctx.eng.basis, aux)
-    _acquire_ri!(ctx)
+    _acquire!(ctx)
     try
         th = IntegralThresholds{T}()
         for a in eachindex(aux.shells), b in 1:(a - 1)
             _ri2_pair!(G, ctx.dscratch, aux, Γ2, a, b, th, ctx.eng.boys)
         end
     finally
-        _release_ri!(ctx)
+        _release!(ctx)
     end
     return G
 end

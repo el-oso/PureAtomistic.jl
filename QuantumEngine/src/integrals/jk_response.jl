@@ -100,32 +100,6 @@ function _response_workspace(
     return JKResponseWorkspace{T, S}(src, nao, nmax, nworkers, eris, blocks, accJ, accK, zeros(T, nmax, nao, nao), pmax, small, workers, false)
 end
 
-function _acquire_response!(ws::JKResponseWorkspace)
-    (@atomicswap ws.busy = true) &&
-        throw(ArgumentError("integrals: the JKResponseWorkspace is in use by another call; a workspace serves one call at a time"))
-    return nothing
-end
-
-_release_response!(ws::JKResponseWorkspace) = (@atomic ws.busy = false; nothing)
-
-"""
-    close(ws::JKResponseWorkspace) -> nothing
-
-Stop the worker tasks of a threaded `JKResponseWorkspace` and free their threads; every later call
-on `ws` throws an `ArgumentError` from the worker pool. Closing a closed or a serial workspace does
-nothing. Throws an `ArgumentError` while a call runs on `ws`.
-"""
-function Base.close(ws::JKResponseWorkspace)
-    _acquire_response!(ws)
-    try
-        workers = ws.workers
-        isnothing(workers) || close(workers)
-    finally
-        _release_response!(ws)
-    end
-    return nothing
-end
-
 """
     jk_response!(J::AbstractArray{<:Any,3}, K::AbstractArray{<:Any,3}, ws::JKResponseWorkspace,
                  src::Union{MDEngine,PackedERI}, D::AbstractArray{T,3};
@@ -168,7 +142,7 @@ function jk_response!(
     nd <= ws.nmax || throw(ArgumentError(@msg("integrals: $(nd) densities, above nmax = $(ws.nmax) of the JKResponseWorkspace")))
     axes(J) == axes(D) || throw(DimensionMismatch(@msg("integrals: J has axes $(string(axes(J))), D has $(string(axes(D)))")))
     want_K && (axes(K) == axes(D) || throw(DimensionMismatch(@msg("integrals: K has axes $(string(axes(K))), D has $(string(axes(D)))"))))
-    _acquire_response!(ws)
+    _acquire!(ws)
     try
         if !antisymmetric && nd <= _small_batch(ws.src)
             _small_response!(J, K, ws, D, nd, want_K)
@@ -193,7 +167,7 @@ function jk_response!(
         antisymmetric || _symmetrize_out!(J, ws.accJ, nd, w, true)
         want_K && _symmetrize_out!(K, ws.accK, nd, w, !antisymmetric)
     finally
-        _release_response!(ws)
+        _release!(ws)
     end
     return (J, K)
 end
@@ -457,7 +431,7 @@ function ri_exchange_density!(K::AbstractArray{<:Any, 3}, ctx::RIContext{T}, D::
         throw(DimensionMismatch(@msg("integrals: D is $(size(D, 1))×$(size(D, 2))×$(size(D, 3)), the basis has $(nao) functions")))
     size(K) == size(D) || throw(DimensionMismatch(@msg("integrals: K is $(string(size(K))), D is $(string(size(D)))")))
     ctx.in_core || throw(ArgumentError("integrals: ri_exchange_density! needs an in-core RIContext"))
-    _acquire_ri!(ctx)
+    _acquire!(ctx)
     try
         fill!(K, zero(eltype(K)))
         M, Tm = ctx.M, ctx.Kbuf
@@ -471,7 +445,7 @@ function ri_exchange_density!(K::AbstractArray{<:Any, 3}, ctx::RIContext{T}, D::
             end
         end
     finally
-        _release_ri!(ctx)
+        _release!(ctx)
     end
     return K
 end
