@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 884" role="img" aria-label="Speed-up of QuantumEngine over the reference program for whole calculations at 4 threads, on Linux and on an Apple M6"><style>
+svg{--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--grid:#e1e0d9;--m1:#2a78d6;--m2:#eb6834;--m3:#00b894}
+@media (prefers-color-scheme: dark){svg{--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--grid:#2c2c2a;--m1:#3987e5;--m2:#d95926;--m3:#00a888}}
+text{font:12px system-ui,sans-serif;fill:var(--ink2)}
+.t{font-size:14px;font-weight:600;fill:var(--ink)}
+.h{font-weight:600;fill:var(--ink)}
+.k{font:11.5px ui-monospace,monospace}
+.bg{fill:var(--surface)}
+.slow{fill:var(--ink);opacity:.06}
+.g{stroke:var(--grid);stroke-width:1}
+.one{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:5 4}
+.ring{fill:none;stroke:var(--ink);stroke-width:1.5}
+.m1{fill:var(--m1);stroke:var(--surface);stroke-width:1.5}
+.m2{fill:var(--m2);stroke:var(--surface);stroke-width:1.5}
+.m3{fill:var(--m3);stroke:var(--surface);stroke-width:1.5}
+.o1{fill:var(--surface);stroke:var(--m1);stroke-width:1.8}
+.o2{fill:var(--surface);stroke:var(--m2);stroke-width:1.8}
+</style>
+<rect class="bg" width="700" height="884"/>
+<text class="t" x="12" y="22">Whole calculations: speed-up over the reference program, 4 threads</text>
+<rect class="slow" x="212" y="96" width="33.8" height="758"/>
+<line class="one" x1="245.8" x2="245.8" y1="96" y2="854"/>
+<text x="245.8" y="89" text-anchor="middle">1×</text>
+<text x="245.8" y="870" text-anchor="middle">1×</text>
+<line class="g" x1="357.9" x2="357.9" y1="96" y2="854"/>
+<text x="357.9" y="89" text-anchor="middle">10×</text>
+<text x="357.9" y="870" text-anchor="middle">10×</text>
+<line class="g" x1="470.1" x2="470.1" y1="96" y2="854"/>
+<text x="470.1" y="89" text-anchor="middle">100×</text>
+<text x="470.1" y="870" text-anchor="middle">100×</text>
+<line class="g" x1="582.2" x2="582.2" y1="96" y2="854"/>
+<text x="582.2" y="89" text-anchor="middle">1000×</text>
+<text x="582.2" y="870" text-anchor="middle">1000×</text>
+<text x="239.8" y="110" text-anchor="end">slower</text>
+<text x="251.8" y="110">faster</text>
+<circle class="m1" cx="18.0" cy="42.0" r="4.2"><title>Linux</title></circle>
+<text x="28" y="46">Linux, AMD Ryzen AI 7 350 held at 2 GHz</text>
+<path class="m2" d="M300.0 36.6L305.4 42.0L300.0 47.4L294.6 42.0Z"><title>Apple M6</title></path>
+<text x="311" y="46">Apple M6</text>
+<text x="12" y="66">One marker for each molecule and method. Right: the lowest and the highest speed-up of the row.</text>
+<text class="h" x="12" y="121">Energy</text>
+<line class="g" x1="212" x2="616" y1="140" y2="140"/>
+<text x="204" y="144" text-anchor="end">Hartree–Fock, closed shell</text>
+<circle class="m1" cx="500.9" cy="137.0" r="4.2"><title>Linux: scf_rhf, benzene: 188×</title></circle>
+<circle class="m1" cx="437.6" cy="137.0" r="4.2"><title>Linux: scf_rhf, water: 51.3×</title></circle>
+<path class="m2" d="M522.8 137.6L528.2 143.0L522.8 148.4L517.4 143.0Z"><title>Apple M6: scf_rhf, benzene: 295×</title></path>
+<path class="m2" d="M459.8 137.6L465.2 143.0L459.8 148.4L454.4 143.0Z"><title>Apple M6: scf_rhf, water: 81.0×</title></path>
+<text x="624" y="144">51.3–295×</text>
+<line class="g" x1="212" x2="616" y1="160" y2="160"/>
+<text x="204" y="164" text-anchor="end">Hartree–Fock, open shell</text>
+<circle class="m1" cx="483.0" cy="157.0" r="4.2"><title>Linux: scf_uhf, o2: 130×</title></circle>
+<path class="m2" d="M504.7 157.6L510.1 163.0L504.7 168.4L499.3 163.0Z"><title>Apple M6: scf_uhf, o2: 204×</title></path>
+<text x="624" y="164">130–204×</text>
+<line class="g" x1="212" x2="616" y1="180" y2="180"/>
+<text x="204" y="184" text-anchor="end">Hartree–Fock, fitted J</text>
+<circle class="m1" cx="431.0" cy="177.0" r="4.2"><title>Linux: scf_rij, water: 44.9×</title></circle>
+<circle class="m1" cx="411.4" cy="177.0" r="4.2"><title>Linux: scf_rij, water: 30.0×</title></circle>
+<path class="m2" d="M423.5 177.6L428.9 183.0L423.5 188.4L418.1 183.0Z"><title>Apple M6: scf_rij, water: 38.4×</title></path>
+<path class="m2" d="M424.1 177.6L429.5 183.0L424.1 188.4L418.7 183.0Z"><title>Apple M6: scf_rij, water: 38.9×</title></path>
+<text x="624" y="184">30.0–44.9×</text>
+<line class="g" x1="212" x2="616" y1="200" y2="200"/>
+<text x="204" y="204" text-anchor="end">Hartree–Fock, fitted J and K</text>
+<circle class="m1" cx="478.1" cy="197.0" r="4.2"><title>Linux: scf_rijk, water: 118×</title></circle>
+<circle class="m1" cx="450.9" cy="197.0" r="4.2"><title>Linux: scf_rijk, water: 67.4×</title></circle>
+<path class="m2" d="M465.6 197.6L471.0 203.0L465.6 208.4L460.2 203.0Z"><title>Apple M6: scf_rijk, water: 91.3×</title></path>
+<path class="m2" d="M460.2 197.6L465.6 203.0L460.2 208.4L454.8 203.0Z"><title>Apple M6: scf_rijk, water: 81.6×</title></path>
+<text x="624" y="204">67.4–118×</text>
+<line class="g" x1="212" x2="616" y1="220" y2="220"/>
+<text x="204" y="224" text-anchor="end">Kohn–Sham</text>
+<circle class="m1" cx="339.2" cy="217.0" r="4.2"><title>Linux: scf_dft, water: 6.81×</title></circle>
+<circle class="m1" cx="347.3" cy="217.0" r="4.2"><title>Linux: scf_dft, water: 8.04×</title></circle>
+<circle class="m1" cx="340.7" cy="217.0" r="4.2"><title>Linux: scf_dft, water: 7.02×</title></circle>
+<circle class="m1" cx="341.1" cy="217.0" r="4.2"><title>Linux: scf_dft, water: 7.07×</title></circle>
+<circle class="m1" cx="420.3" cy="217.0" r="4.2"><title>Linux: scf_dft, benzene: 36.0×</title></circle>
+<circle class="m1" cx="359.6" cy="217.0" r="4.2"><title>Linux: scf_dft, o2: 10.4×</title></circle>
+<path class="m2" d="M412.4 217.6L417.8 223.0L412.4 228.4L407.0 223.0Z"><title>Apple M6: scf_dft, benzene: 30.6×</title></path>
+<path class="m2" d="M360.3 217.6L365.7 223.0L360.3 228.4L354.9 223.0Z"><title>Apple M6: scf_dft, o2: 10.5×</title></path>
+<text x="624" y="224">6.81–36.0×</text>
+<line class="g" x1="212" x2="616" y1="240" y2="240"/>
+<text x="204" y="244" text-anchor="end">SCF in a solvent (C-PCM)</text>
+<circle class="m1" cx="477.3" cy="237.0" r="4.2"><title>Linux: scf_pcm, water: 116×</title></circle>
+<text x="624" y="244">116×</text>
+<line class="g" x1="212" x2="616" y1="260" y2="260"/>
+<text x="204" y="264" text-anchor="end">SCF with point charges</text>
+<circle class="m1" cx="443.3" cy="257.0" r="4.2"><title>Linux: scf_charges, water: 57.7×</title></circle>
+<text x="624" y="264">57.7×</text>
+<line class="g" x1="212" x2="616" y1="280" y2="280"/>
+<text x="204" y="284" text-anchor="end">SCF in an electric field</text>
+<circle class="m1" cx="441.2" cy="277.0" r="4.2"><title>Linux: scf_field, water: 55.3×</title></circle>
+<text x="624" y="284">55.3×</text>
+<line class="g" x1="212" x2="616" y1="300" y2="300"/>
+<text x="204" y="304" text-anchor="end">SCF with Hubbard U</text>
+<circle class="m1" cx="462.3" cy="297.0" r="4.2"><title>Linux: scf_hubbard, water: 85.2×</title></circle>
+<text x="624" y="304">85.2×</text>
+<line class="g" x1="212" x2="616" y1="320" y2="320"/>
+<text x="204" y="324" text-anchor="end">CCSD(T), after the SCF</text>
+<circle class="m1" cx="458.4" cy="317.0" r="4.2"><title>Linux: ccsd_t_total, water: 78.6×</title></circle>
+<circle class="m1" cx="516.8" cy="317.0" r="4.2"><title>Linux: ccsd_t_total, methane: 261×</title></circle>
+<text x="624" y="324">78.6–261×</text>
+<text class="h" x="12" y="347">Gradient and geometry</text>
+<line class="g" x1="212" x2="616" y1="366" y2="366"/>
+<text x="204" y="370" text-anchor="end">Nuclear gradient</text>
+<circle class="m1" cx="389.1" cy="363.0" r="4.2"><title>Linux: g_total, water: 19.0×</title></circle>
+<circle class="m1" cx="457.4" cy="363.0" r="4.2"><title>Linux: g_total, water: 77.1×</title></circle>
+<circle class="m1" cx="525.1" cy="363.0" r="4.2"><title>Linux: g_total, water: 309×</title></circle>
+<circle class="m1" cx="485.5" cy="363.0" r="4.2"><title>Linux: g_total, o2: 137×</title></circle>
+<circle class="m1" cx="397.5" cy="363.0" r="4.2"><title>Linux: g_total, water: 22.5×</title></circle>
+<circle class="m1" cx="397.3" cy="363.0" r="4.2"><title>Linux: g_total, water: 22.5×</title></circle>
+<circle class="m1" cx="395.5" cy="363.0" r="4.2"><title>Linux: g_total, water: 21.6×</title></circle>
+<circle class="m1" cx="417.7" cy="363.0" r="4.2"><title>Linux: g_total, water: 34.1×</title></circle>
+<circle class="m1" cx="428.2" cy="363.0" r="4.2"><title>Linux: g_total, o2: 42.3×</title></circle>
+<text x="624" y="370">19.0–309×</text>
+<line class="g" x1="212" x2="616" y1="386" y2="386"/>
+<text x="204" y="390" text-anchor="end">Geometry optimization</text>
+<circle class="m1" cx="337.5" cy="383.0" r="4.2"><title>Linux: opt_total, h2: 6.57×</title></circle>
+<circle class="m1" cx="338.5" cy="383.0" r="4.2"><title>Linux: opt_total, h2: 6.72×</title></circle>
+<circle class="m1" cx="364.9" cy="383.0" r="4.2"><title>Linux: opt_total, water_opt: 11.5×</title></circle>
+<circle class="m1" cx="352.5" cy="383.0" r="4.2"><title>Linux: opt_total, water_opt: 8.95×</title></circle>
+<text x="624" y="390">6.57–11.5×</text>
+<line class="g" x1="212" x2="616" y1="406" y2="406"/>
+<text x="204" y="410" text-anchor="end">Optimization with MP2</text>
+<circle class="m1" cx="319.8" cy="403.0" r="4.2"><title>Linux: opt_mp2, h2_140: 4.57×</title></circle>
+<text x="624" y="410">4.57×</text>
+<line class="g" x1="212" x2="616" y1="426" y2="426"/>
+<text x="204" y="430" text-anchor="end">Optimization with B2PLYP</text>
+<circle class="m1" cx="283.2" cy="423.0" r="4.2"><title>Linux: opt_dh, h2_140: 2.16×</title></circle>
+<text x="624" y="430">2.16×</text>
+<line class="g" x1="212" x2="616" y1="446" y2="446"/>
+<text x="204" y="450" text-anchor="end">Transition-state search</text>
+<circle class="m1" cx="393.1" cy="443.0" r="4.2"><title>Linux: ts_total, h3_ts: 20.6×</title></circle>
+<text x="624" y="450">20.6×</text>
+<line class="g" x1="212" x2="616" y1="466" y2="466"/>
+<text x="204" y="470" text-anchor="end">Nudged elastic band</text>
+<circle class="m1" cx="350.2" cy="463.0" r="4.2"><title>Linux: neb_total, h3: 8.54×</title></circle>
+<circle class="m1" cx="385.4" cy="463.0" r="4.2"><title>Linux: neb_total, h3: 17.6×</title></circle>
+<text x="624" y="470">8.54–17.6×</text>
+<line class="g" x1="212" x2="616" y1="486" y2="486"/>
+<text x="204" y="490" text-anchor="end">Reaction path (IRC)</text>
+<circle class="m1" cx="257.7" cy="483.0" r="4.2"><title>Linux: irc_total, h3_saddle: 1.28×</title></circle>
+<text x="624" y="490">1.28×</text>
+<text class="h" x="12" y="513">Vibrations, response, dynamics</text>
+<line class="g" x1="212" x2="616" y1="532" y2="532"/>
+<text x="204" y="536" text-anchor="end">Hessian</text>
+<circle class="m1" cx="328.6" cy="529.0" r="4.2"><title>Linux: hessian_total, h2_min: 5.48×</title></circle>
+<circle class="m1" cx="505.9" cy="529.0" r="4.2"><title>Linux: hessian_total, water_min: 209×</title></circle>
+<circle class="m1" cx="387.1" cy="529.0" r="4.2"><title>Linux: hessian_total, water: 18.2×</title></circle>
+<circle class="m1" cx="523.5" cy="529.0" r="4.2"><title>Linux: hessian_total, water_min: 300×</title></circle>
+<text x="624" y="536">5.48–300×</text>
+<line class="g" x1="212" x2="616" y1="552" y2="552"/>
+<text x="204" y="556" text-anchor="end">Frequencies and IR intensities</text>
+<circle class="m1" cx="512.6" cy="549.0" r="4.2"><title>Linux: freq_ir_total, water_min: 239×</title></circle>
+<circle class="m1" cx="396.1" cy="549.0" r="4.2"><title>Linux: freq_ir_total, water: 21.9×</title></circle>
+<text x="624" y="556">21.9–239×</text>
+<line class="g" x1="212" x2="616" y1="572" y2="572"/>
+<text x="204" y="576" text-anchor="end">Polarizability</text>
+<circle class="m1" cx="556.9" cy="569.0" r="4.2"><title>Linux: polarizability, water hf 6-31g polarizability: 595×</title></circle>
+<circle class="m1" cx="388.8" cy="569.0" r="4.2"><title>Linux: polarizability, water pbe 6-31g polarizability: 18.9×</title></circle>
+<text x="624" y="576">18.9–595×</text>
+<line class="g" x1="212" x2="616" y1="592" y2="592"/>
+<text x="204" y="596" text-anchor="end">Raman activities</text>
+<circle class="m1" cx="556.5" cy="589.0" r="4.2"><title>Linux: raman, water_min hf sto-3g raman: 589×</title></circle>
+<circle class="m1" cx="432.7" cy="589.0" r="4.2"><title>Linux: raman, water pbe 6-31g raman: 46.4×</title></circle>
+<text x="624" y="596">46.4–589×</text>
+<line class="g" x1="212" x2="616" y1="612" y2="612"/>
+<text x="204" y="616" text-anchor="end">Molecular dynamics</text>
+<circle class="m1" cx="373.5" cy="609.0" r="4.2"><title>Linux: md_total, h2_stretched: 13.8×</title></circle>
+<circle class="m1" cx="463.5" cy="609.0" r="4.2"><title>Linux: md_total, water: 87.4×</title></circle>
+<circle class="m1" cx="463.1" cy="609.0" r="4.2"><title>Linux: md_total, water: 86.7×</title></circle>
+<circle class="m1" cx="462.3" cy="609.0" r="4.2"><title>Linux: md_total, water: 85.3×</title></circle>
+<text x="624" y="616">13.8–87.4×</text>
+<text class="h" x="12" y="639">Embedding</text>
+<line class="g" x1="212" x2="616" y1="658" y2="658"/>
+<text x="204" y="662" text-anchor="end">Counterpoise correction</text>
+<circle class="m1" cx="502.3" cy="655.0" r="4.2"><title>Linux: bsse_total, water_dimer: 194×</title></circle>
+<text x="624" y="662">194×</text>
+<line class="g" x1="212" x2="616" y1="678" y2="678"/>
+<text x="204" y="682" text-anchor="end">ONIOM</text>
+<circle class="m1" cx="422.2" cy="675.0" r="4.2"><title>Linux: oniom_total, methanol: 37.4×</title></circle>
+<text x="624" y="682">37.4×</text>
+<text class="h" x="12" y="705">Analysis of the density</text>
+<line class="g" x1="212" x2="616" y1="724" y2="724"/>
+<text x="204" y="728" text-anchor="end">QTAIM</text>
+<circle class="m1" cx="417.4" cy="721.0" r="4.2"><title>Linux: qtaim_total, water: 33.9×</title></circle>
+<circle class="m1" cx="380.9" cy="721.0" r="4.2"><title>Linux: qtaim_total, water: 16.0×</title></circle>
+<circle class="m1" cx="425.9" cy="721.0" r="4.2"><title>Linux: qtaim_total, benzene: 40.4×</title></circle>
+<circle class="m1" cx="413.0" cy="721.0" r="4.2"><title>Linux: qtaim_total, benzene: 31.0×</title></circle>
+<text x="624" y="728">16.0–40.4×</text>
+<line class="g" x1="212" x2="616" y1="744" y2="744"/>
+<text x="204" y="748" text-anchor="end">QTAIM with report files</text>
+<circle class="m1" cx="451.2" cy="741.0" r="4.2"><title>Linux: aimqb_total, water: 67.9×</title></circle>
+<circle class="m1" cx="414.4" cy="741.0" r="4.2"><title>Linux: aimqb_total, water: 31.9×</title></circle>
+<circle class="m1" cx="458.8" cy="741.0" r="4.2"><title>Linux: aimqb_total, benzene: 79.4×</title></circle>
+<circle class="m1" cx="445.2" cy="741.0" r="4.2"><title>Linux: aimqb_total, benzene: 60.0×</title></circle>
+<text x="624" y="748">31.9–79.4×</text>
+<line class="g" x1="212" x2="616" y1="764" y2="764"/>
+<text x="204" y="768" text-anchor="end">ELF</text>
+<circle class="m1" cx="284.4" cy="761.0" r="4.2"><title>Linux: elf_total, water: 2.21×</title></circle>
+<circle class="m1" cx="315.4" cy="761.0" r="4.2"><title>Linux: elf_total, benzene: 4.18×</title></circle>
+<text x="624" y="768">2.21–4.18×</text>
+<line class="g" x1="212" x2="616" y1="784" y2="784"/>
+<text x="204" y="788" text-anchor="end">NCI</text>
+<circle class="m1" cx="363.5" cy="781.0" r="4.2"><title>Linux: nci_total, water_dimer: 11.2×</title></circle>
+<circle class="m1" cx="357.5" cy="781.0" r="4.2"><title>Linux: nci_total, water: 9.91×</title></circle>
+<circle class="m1" cx="403.0" cy="781.0" r="4.2"><title>Linux: nci_total, benzene: 25.3×</title></circle>
+<text x="624" y="788">9.91–25.3×</text>
+<line class="g" x1="212" x2="616" y1="804" y2="804"/>
+<text x="204" y="808" text-anchor="end">IGMH</text>
+<circle class="m1" cx="348.2" cy="801.0" r="4.2"><title>Linux: igmh_total, water_dimer: 8.19×</title></circle>
+<circle class="m1" cx="343.5" cy="801.0" r="4.2"><title>Linux: igmh_total, water: 7.44×</title></circle>
+<circle class="m1" cx="369.1" cy="801.0" r="4.2"><title>Linux: igmh_total, benzene: 12.6×</title></circle>
+<text x="624" y="808">7.44–12.6×</text>
+<line class="g" x1="212" x2="616" y1="824" y2="824"/>
+<text x="204" y="828" text-anchor="end">Dual descriptor</text>
+<circle class="m1" cx="295.7" cy="821.0" r="4.2"><title>Linux: dual_total, water: 2.79×</title></circle>
+<circle class="m1" cx="303.8" cy="821.0" r="4.2"><title>Linux: dual_total, benzene: 3.29×</title></circle>
+<text x="624" y="828">2.79–3.29×</text>
+<line class="g" x1="212" x2="616" y1="844" y2="844"/>
+<text x="204" y="848" text-anchor="end">Cube file of the density</text>
+<circle class="m1" cx="359.6" cy="841.0" r="4.2"><title>Linux: cube_total, water: 10.3×</title></circle>
+<circle class="m1" cx="388.5" cy="841.0" r="4.2"><title>Linux: cube_total, benzene: 18.8×</title></circle>
+<text x="624" y="848">10.3–18.8×</text>
+</svg>
