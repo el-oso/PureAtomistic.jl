@@ -305,7 +305,7 @@ items = [
     "diis: coefficient limit",
     "stabilizer: a fall does not trigger",
     "scf: Kohn-Sham state builder and tables",
-    "second derivatives: convenience forms and errors",
+    "second derivatives: errors",
     "solvents: constructors",
     "solvents: lookup",
     "solvents: parse_solvents",

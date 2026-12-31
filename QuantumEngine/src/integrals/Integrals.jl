@@ -88,7 +88,6 @@ export ri_mo_tensor
 export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGradientWorkspace, eri_gradient_contract!
 export ThreeCenterGradientWorkspace, ri_three_center_gradient!, ri_two_center_gradient!
 export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
-export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
 export ERIHessianWorkspace, eri_hessian_contract!, RIHessianWorkspace, ri_hessian_contract!
 export one_electron_hessian_contract!, nuclear_repulsion_hessian!
 export JKResponseWorkspace, jk_response!, ri_exchange_density!

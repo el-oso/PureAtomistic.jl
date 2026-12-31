@@ -489,11 +489,8 @@ Second derivatives of the one-electron integrals with respect to the coordinates
 ```@docs
 QuantumEngine.Integrals.HessianWorkspace
 QuantumEngine.Integrals.overlap_hessian!
-QuantumEngine.Integrals.overlap_hessian
 QuantumEngine.Integrals.kinetic_hessian!
-QuantumEngine.Integrals.kinetic_hessian
 QuantumEngine.Integrals.nuclear_attraction_hessian!
-QuantumEngine.Integrals.nuclear_attraction_hessian
 QuantumEngine.Integrals.one_electron_hessian_contract!
 QuantumEngine.Integrals.nuclear_repulsion_hessian!
 ```

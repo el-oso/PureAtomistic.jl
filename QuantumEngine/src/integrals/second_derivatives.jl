@@ -378,36 +378,3 @@ function nuclear_attraction_hessian!(
     atom1 < atom2 && return _hessian_nuclear!(d2V, bs, mol, hw, hw.ws6, atom1, atom2, op1, op2, false)
     return _hessian_nuclear!(d2V, bs, mol, hw, hw.ws6, atom2, atom1, op2, op1, true)
 end
-
-# The nine `nao × nao` matrices of a new block.
-_hessian_block(bs::BasisSet{T}) where {T} = ntuple(_ -> Matrix{T}(undef, bs.nao, bs.nao), Val(9))
-
-"""
-    overlap_hessian(bs::BasisSet{T}, atom1::Int, atom2::Int) -> NTuple{9,Matrix{T}}
-
-The block `(atom1, atom2)` of second derivatives of the overlap matrix in nine new matrices,
-computed with a new [`HessianWorkspace`](@ref) by [`overlap_hessian!`](@ref).
-"""
-overlap_hessian(bs::BasisSet{T}, atom1::Int, atom2::Int) where {T <: AbstractFloat} =
-    overlap_hessian!(_hessian_block(bs), bs, atom1, atom2, HessianWorkspace(bs))
-
-"""
-    kinetic_hessian(bs::BasisSet{T}, atom1::Int, atom2::Int) -> NTuple{9,Matrix{T}}
-
-The block `(atom1, atom2)` of second derivatives of the kinetic-energy matrix in nine new
-matrices, computed with a new [`HessianWorkspace`](@ref) by [`kinetic_hessian!`](@ref).
-"""
-kinetic_hessian(bs::BasisSet{T}, atom1::Int, atom2::Int) where {T <: AbstractFloat} =
-    kinetic_hessian!(_hessian_block(bs), bs, atom1, atom2, HessianWorkspace(bs))
-
-"""
-    nuclear_attraction_hessian(bs::BasisSet{T}, mol::Molecule, atom1::Int, atom2::Int;
-                               include_operator_derivative::Bool = true) -> NTuple{9,Matrix{T}}
-
-The block `(atom1, atom2)` of second derivatives of the nuclear-attraction matrix in nine new
-matrices, computed with a new [`HessianWorkspace`](@ref) by [`nuclear_attraction_hessian!`](@ref).
-"""
-nuclear_attraction_hessian(
-    bs::BasisSet{T}, mol::Molecule, atom1::Int, atom2::Int; include_operator_derivative::Bool = true
-) where {T <: AbstractFloat} =
-    nuclear_attraction_hessian!(_hessian_block(bs), bs, mol, atom1, atom2, HessianWorkspace(bs); include_operator_derivative)

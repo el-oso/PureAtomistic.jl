@@ -296,23 +296,14 @@ end
     end
 end
 
-@testitem "second derivatives: convenience forms and errors" setup = [Fixtures] begin
-    using QuantumEngine.Integrals: HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!,
-        overlap_hessian, kinetic_hessian, nuclear_attraction_hessian, boys!
+@testitem "second derivatives: errors" setup = [Fixtures] begin
+    using QuantumEngine.Integrals: HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!, boys!
     using PureTaylor: Taylor, variable
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     n = bs.nao
     hw = HessianWorkspace(bs)
     d = ntuple(_ -> zeros(n, n), 9)
-    # The same computation twice: only the order of a few sums may differ.
-    same(a, b) = all(q -> all(isapprox.(a[q], b[q]; rtol = 8 * eps())), eachindex(a, b))
-    @test same(overlap_hessian(bs, 1, 2), overlap_hessian!(d, bs, 1, 2, hw))
-    @test same(kinetic_hessian(bs, 2, 1), kinetic_hessian!(d, bs, 2, 1, hw))
-    @test same(
-        nuclear_attraction_hessian(bs, mol, 3, 3; include_operator_derivative = false),
-        nuclear_attraction_hessian!(d, bs, mol, 3, 3, hw; include_operator_derivative = false),
-    )
     bad = ntuple(q -> q == 9 ? zeros(n - 1, n) : zeros(n, n), 9)
     @test_throws "integrals: d2S is $(n - 1)×$(n), the basis has $(n) functions" overlap_hessian!(bad, bs, 1, 2, hw)
     @test_throws "integrals: d2T is $(n - 1)×$(n), the basis has $(n) functions" kinetic_hessian!(bad, bs, 1, 2, hw)

@@ -1966,10 +1966,6 @@ function workload_part_5(B, atom, d, gdir, io)
             Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 1, hw)
             Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 2, hw)
             Integrals.nuclear_attraction_hessian!(d2, bsd, water, 3, 1, hw; include_operator_derivative = false)
-            Integrals.overlap_hessian(bs, 1, 2)
-            Integrals.kinetic_hessian(bs, 1, 1)
-            Integrals.nuclear_attraction_hessian(bs, water, 2, 3)
-            Integrals.nuclear_attraction_hessian(bs, water, 2, 2; include_operator_derivative = false)
             for f in (
                     () -> Integrals.overlap_hessian!(d2, bsd, 0, 1, hw), () -> Integrals.kinetic_hessian!(d2, bs, 1, 1, hw),
                     () -> Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 4, hw),
