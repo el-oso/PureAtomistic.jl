@@ -89,17 +89,6 @@ function _angular_kernel!(
     return ws
 end
 
-function _esp_kernel!(ws::OneElectronWorkspace{T}, sa, sb, α::T, β::T, p::T, Kab::T, AB, r::SVector{3, T}) where {T}
-    la, lb = sa.l, sb.l
-    L = la + lb
-    nL = (L + 1) * (L + 2) * (L + 3) ÷ 6
-    P = (α * sa.center + β * sb.center) / p
-    fill!(view(ws.W, 1:nL), zero(T))
-    # A charge of −1 at r: `_add_center!` adds −q R, so the table holds +R.
-    _add_center!(ws, L, nL, p, P, r, -one(T))
-    return _contract_W!(ws, la, lb, α, β, p, Kab, AB)
-end
-
 # Three new nao × nao matrices and three blocks of the workspace's largest shell pair.
 function _three(bs::BasisSet{T}, ws::OneElectronWorkspace{T}) where {T}
     n = ncart(ws.lmax)
@@ -146,19 +135,4 @@ function angular_momentum(bs::BasisSet{T}; origin::SVector{3}) where {T <: Abstr
     ws = OneElectronWorkspace(bs)
     Ms, blocks = _three(bs, ws)
     return _ordered_pairs!(_angular_kernel!, Ms, blocks, bs, ws, SVector{3, T}(origin))
-end
-
-"""
-    esp_matrix(bs::BasisSet{T}, r::SVector{3}; boys = boys!) -> Matrix{T}
-
-The electrostatic-potential matrix `E_μν = +⟨μ|1/|r_e − r||ν⟩` at the point `r` (bohr, converted to
-`SVector{3,T}`), the oracle's convention, in a new `nao × nao` matrix: the potential of the density
-`P` at `r` from the electrons is `−Σ P_μν E_μν`, and `E` is the negative of the
-[`nuclear_attraction`](@ref) matrix of a unit point charge at `r`. Computed as that matrix is, with
-the Boys function `boys` called as `boys(F, m, t)`. Throws an `ArgumentError` for a shell with
-`l > 5`.
-"""
-function esp_matrix(bs::BasisSet{T}, r::SVector{3}; boys::F = boys!) where {T <: AbstractFloat, F}
-    ws = OneElectronWorkspace(bs; boys)
-    return _one_electron!(_esp_kernel!, Matrix{T}(undef, bs.nao, bs.nao), bs, ws, 1, 1, SVector{3, T}(r))
 end

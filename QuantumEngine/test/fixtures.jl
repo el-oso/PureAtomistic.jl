@@ -276,6 +276,15 @@
         end
         return P
     end
+
+    """
+        esp_matrix(bs, r) -> Matrix{Float64}
+
+    The electrostatic-potential matrix `+⟨μ|1/|r_e − r||ν⟩` at the point `r`: the negative of the
+    nuclear-attraction matrix of a lone unit point charge at `r`.
+    """
+    esp_matrix(bs, r) =
+        -QuantumEngine.Integrals.nuclear_attraction(bs, Molecule(Atom{Float64}[]; point_charges = [PointCharge(1.0, r)]))
 end
 
 # Converged Hartree–Fock results and random points for the tests of the real-space analysis.

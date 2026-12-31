@@ -99,7 +99,6 @@ items = [
     "eri hessian contract: two workers",
     "eri: oracle literals",
     "error messages carry their prefix",
-    "esp: equals a unit point charge",
     "evaluator: unconverged",
     "every test file with an item is in a shard",
     "gbs: 6-31g water shells",

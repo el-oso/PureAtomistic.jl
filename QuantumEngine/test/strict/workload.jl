@@ -1436,18 +1436,14 @@ function workload_part_4(In, io, json_text, sub)
         eltype(pairs)
         foreach(identity, pairs)
     end
-    # The `.gbs` reader on an `IOBuffer` (a file with S, SP and D shells and an ECP section) and on a
-    # temporary file, through the default and the `source` keyword; then one input of each reader
-    # error, rendered.
+    # The `.gbs` reader on an `IOBuffer` (a file with S, SP and D shells and an ECP section), through the
+    # default and the `source` keyword; then one input of each reader error, rendered.
     gbs = "****\n! c\nH 0\nS 2 1.00\n 0.34D+01 0.15D+00\n 0.62 0.53\n****\nNA 0\nS 1 1.00\n 0.5 1.0\n" *
         "SP 1 1.00\n 0.5 0.3 0.7\nD 1 1.00\n 0.8 1.0\n****\nNA 0\nNA-ECP 1 10\np potential\n1\n" *
         "1 175.5 -10.0\ns-p potential\n1\n0 243.4 3.0\n"
     B.parse_gbs(IOBuffer(gbs))
     B.parse_gbs(IOBuffer(gbs); source = "w.gbs")
     gdir = mktempdir()
-    gpath = joinpath(gdir, "w.gbs")
-    write(gpath, gbs)
-    B.read_element_basis(gpath, "Na")
     # A basis block left open at EOF, with `d` exponent markers.
     B.parse_gbs(IOBuffer("C 0\nS 1 1.00\n 0.5d+00 0.1d+01\nSP 1 1.00\n 0.5 0.3 0.7\n"); source = "w.gbs")
     ecp_head = "NA 0\nNA-ECP 1 10\n"
@@ -1471,12 +1467,6 @@ function workload_part_4(In, io, json_text, sub)
             e isa BasisError || rethrow()
             showerror(io, e)
         end
-    end
-    try
-        B.read_element_basis(gpath, "Xe")
-    catch e
-        e isa BasisError || rethrow()
-        showerror(io, e)
     end
     # The JSON scanner on a document, a `SubString`, the writer on both outputs, and one syntax error, rendered.
     json = """[{"symbol": "br", "z_core": 28, "projectors": [{"n": 2, "alpha": 2.85, "coeff": 14}, {"alpha": 1e400}]}]"""
@@ -1636,14 +1626,11 @@ function workload_part_5(B, atom, d, gdir, io)
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
-        # The dipole with its default and an explicit origin, the angular momentum, and the ESP
-        # matrix with its default and an explicit Boys function.
+        # The dipole with its default and an explicit origin, and the angular momentum.
         o = SVector{3, T}(0.1, -0.2, 0.3)
         Integrals.dipole(bs)
         Integrals.dipole(bs; origin = o)
         Integrals.angular_momentum(bs; origin = o)
-        Integrals.esp_matrix(bs, o)
-        Integrals.esp_matrix(bs, o; boys = Integrals.boys!)
         # The integral thresholds through the positional and keyword calls, the ERI engine through its
         # default and keyword calls, the shell-quartet ERIs for (pp|pp) and (dd|dd), the Schwarz
         # bounds, and the three ERI errors.

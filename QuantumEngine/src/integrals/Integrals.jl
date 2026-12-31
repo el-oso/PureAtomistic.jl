@@ -8,7 +8,7 @@ coefficients `hermite_E!` of a Gaussian product; the Hermite Coulomb table `herm
 packed by `hermite_index`; the shell-pair data `ShellPairData` of a basis set, indexed by
 `pair_index`; the one-electron matrices `overlap`, `kinetic`, `nuclear_attraction` and
 `core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`; the property
-matrices `dipole`, `angular_momentum` and `esp_matrix`; the McMurchie–Davidson
+matrices `dipole` and `angular_momentum`; the McMurchie–Davidson
 electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `IntegralThresholds`,
 `ERIWorkspace` and Schwarz bounds `schwarz_bounds`; and the integral-direct Coulomb and
 exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the engine contract
@@ -78,7 +78,7 @@ export hermite_E!, pair_index, ShellPairData
 export hermite_index, hermite_R_length, hermite_R!
 export OneElectronWorkspace, overlap, overlap!, kinetic, kinetic!, nuclear_attraction, nuclear_attraction!
 export core_hamiltonian
-export dipole, angular_momentum, esp_matrix
+export dipole, angular_momentum
 export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
 export JKWorkspace, jk!, coulomb!, exchange!
 export PackedERI, PackedJKWorkspace

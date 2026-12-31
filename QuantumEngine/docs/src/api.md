@@ -359,7 +359,6 @@ QuantumEngine.Basis.ao_range
 QuantumEngine.Basis.shell_pairs
 QuantumEngine.Basis.ShellPairs
 QuantumEngine.Basis.parse_gbs
-QuantumEngine.Basis.read_element_basis
 QuantumEngine.Basis.normalize_basis_name
 QuantumEngine.Basis.candidate_stems
 QuantumEngine.Basis.basis_search_paths
@@ -413,7 +412,6 @@ The dipole, angular-momentum and electrostatic-potential matrices.
 ```@docs
 QuantumEngine.Integrals.dipole
 QuantumEngine.Integrals.angular_momentum
-QuantumEngine.Integrals.esp_matrix
 ```
 
 The McMurchie–Davidson electron-repulsion integrals, their screening thresholds and Schwarz bounds.

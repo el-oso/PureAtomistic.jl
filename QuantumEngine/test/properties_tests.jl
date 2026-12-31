@@ -1,6 +1,6 @@
-# The dipole, angular-momentum and electrostatic-potential matrices of `Integrals`: the dipole's
+# The dipole and angular-momentum matrices of `Integrals`: the dipole's
 # origin shift and s-s closed form, the one-center p identity and antisymmetry of the angular
-# momentum, and the ESP as the attraction of a unit point charge.
+# momentum.
 
 # Oracle: ⟨μ|x − o′_x|ν⟩ = ⟨μ|x − o_x|ν⟩ − (o′_x − o_x) S_μν, exact for any origins. Class (b): each
 # entry sums the nprim² primitive-pair terms of a product of at most 8 rounded factors, so the
@@ -78,22 +78,4 @@ end
         @test maximum(abs, L[k]) > 0
         @test maximum(abs.(L[k] .+ L[k]')) <= 8 * eps(Float64) * maximum(abs, L[k])
     end
-end
-
-# Oracle: `esp_matrix(bs, r)` is +⟨μ|1/|r_e − r||ν⟩, and the nuclear-attraction matrix of a lone
-# point charge q = 1 at r (the molecule's nuclei removed) is −⟨μ|1/|r_e − r||ν⟩. Class (b): each
-# side sums the same nprim² primitive-pair terms with at most 8 roundings each, so the two are
-# within 8 eps · nprim² · max|V|.
-@testitem "esp: equals a unit point charge" setup = [Fixtures] begin
-    using QuantumEngine.Integrals: esp_matrix, nuclear_attraction
-    using StaticArrays: SVector
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    r = SVector(0.3, -0.4, 0.8)
-    V = nuclear_attraction(bs, Molecule(Atom{Float64}[]; point_charges = [PointCharge(1.0, r)]))
-    E = esp_matrix(bs, r)
-    @test E isa Matrix{Float64}
-    @test E == E'
-    nprim = maximum(length(s.exponents) for s in bs.shells)
-    @test maximum(abs.(E .+ V)) <= 8 * eps(Float64) * nprim^2 * maximum(abs, V)
 end

@@ -384,24 +384,3 @@ _channel_ends(src::String, n::Int, c::Int, lmax::Int, k::Int, nrows::Int) =
 
 _too_few_channels(src::String, n::Int, sym::String, k::Int, lmax::Int) =
     _gbs_error(src, n, @msg("the ECP section of $(sym) has $(k) of $(lmax + 1) channels"))
-
-"""
-    read_element_basis(path::AbstractString, symbol::AbstractString) -> ElementBasis{Float64}
-
-The basis of the element `symbol` (any ASCII case) in the Gaussian94 basis file at `path`. The
-whole file is parsed with [`parse_gbs`](@ref), with `source = path`, so an error anywhere in it is
-reported. Throws `BasisError("<path>: no basis for element Xe")` when the file has no entry for the
-element.
-"""
-function read_element_basis(path::AbstractString, symbol::AbstractString)
-    p = String(path)
-    io = open(p)
-    data = try
-        parse_gbs(io; source = p)
-    finally
-        close(io)
-    end
-    key = _capitalized(symbol)
-    haskey(data, key) || throw(BasisError(@msg("$(p): no basis for element $(key)")))
-    return data[key]
-end

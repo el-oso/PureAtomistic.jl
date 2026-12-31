@@ -1,5 +1,5 @@
 # The potential of a density at many points, its adjoint, its field and its gradient over the basis
-# functions: against `esp_matrix`, finite differences, translational invariance, and across paths and
+# functions: against the attraction of a unit point charge, finite differences, translational invariance, and across paths and
 # worker counts.
 
 @testmodule PotentialCheck begin
@@ -49,17 +49,16 @@
     end
 end
 
-# Each value sums products over the primitive pairs that `esp_matrix` sums as well, so the two agree
+# Each value sums products over the primitive pairs that the attraction of a unit point charge sums as well, so the two agree
 # to rounding of Σ|P E|.
 @testitem "potential: matches esp_matrix" setup = [PotentialCheck, Fixtures] begin
-    using QuantumEngine.Integrals: esp_matrix
     using StaticArrays: SVector
     for (bs, natom) in ((build_basis(Fixtures.water(), "6-31g*"), 3), (PotentialCheck.high_l(), 2)), memory_limit_bytes in (512_000_000, 0)
         X = PotentialCheck.points(20)
         P = PotentialCheck.symmetric(bs.nao)
         q = collect(range(-1, 2; length = 20))
         r = PotentialCheck.results(bs, P, q, X; natom, memory_limit_bytes)
-        Es = [esp_matrix(bs, SVector{3}(X[:, i])) for i in 1:20]
+        Es = [Fixtures.esp_matrix(bs, SVector{3}(X[:, i])) for i in 1:20]
         @test all(i -> abs(r.v[i] - sum(P .* Es[i])) <= 64eps() * sum(abs.(P .* Es[i])), 1:20)
         @test all(abs.(r.F - sum(q .* Es)) .<= 64eps() * sum(abs.(q) .* map(E -> abs.(E), Es)) .+ 64eps())
         @test r.F == r.F'

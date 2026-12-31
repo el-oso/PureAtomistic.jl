@@ -1,6 +1,6 @@
 # The population analysis and the dipole moment of `SCF`: the Mulliken and Löwdin charges and the
 # dipole of water RHF/6-31G against the oracle's capture, the oracle's DDAPC charges against
-# its harness, the charge sums, the electronic potential against `esp_matrix`, unrestricted results,
+# its harness, the charge sums, the electronic potential against a unit point charge, unrestricted results,
 # array and molecule axes, Float32, and the errors.
 
 @testmodule PopRef begin

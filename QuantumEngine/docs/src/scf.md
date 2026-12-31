@@ -897,7 +897,7 @@ for an unrestricted one), as the reference program's `run_population_analysis` d
   from the shells, not the molecule's charge; the system is solved by LU. The reference program's
   zero-charge fallback after the solve is unreachable, since `faer_solve_linear` returns
   `Some`. The potential is that of [`potential!`](@ref QuantumEngine.Integrals.potential!), which contracts the density in Hermite form with each point,
-  instead of a full `esp_matrix` per point as the reference program builds it. The normal equations are accumulated by the kernel of
+  instead of a full electrostatic-potential matrix per point as the reference program builds it. The normal equations are accumulated by the kernel of
   `esp_charges` (below).
 
 The reference program's fourth set, "Bloechl", is `½(Mulliken + Löwdin)`; it is not

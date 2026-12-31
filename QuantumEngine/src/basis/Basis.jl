@@ -4,7 +4,7 @@
 Gaussian basis sets: the shell geometry (the Cartesian component order, the primitive
 normalization and the contraction renormalization), the types of the basis data as a file gives
 it (`Primitive`, `ShellSpec`, `ECPChannel`, `ECPPotential`, `ElementBasis`), the Gaussian94
-`.gbs` reader (`parse_gbs`, `read_element_basis`), the resolution of a basis name to its file
+`.gbs` reader `parse_gbs`, the resolution of a basis name to its file
 (`normalize_basis_name`, `candidate_stems`, `basis_search_paths`, `locate_basis_file`) and the
 molecular basis (`Shell`, `BasisSet`) with its AO ranges and shell pairs, built from a basis name
 by `build_basis`.
@@ -28,7 +28,7 @@ include("build.jl")
 export ncart, cartesian_component, primitive_norm, contraction_renorm
 export Primitive, ShellSpec, ECPChannel, ECPPotential, ElementBasis, Shell, BasisSet
 export ao_range, shell_pairs, ShellPairs
-export parse_gbs, read_element_basis
+export parse_gbs
 export normalize_basis_name, candidate_stems, basis_search_paths, locate_basis_file
 export BasisFile, build_basis
 

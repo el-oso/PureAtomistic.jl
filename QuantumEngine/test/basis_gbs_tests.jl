@@ -225,7 +225,6 @@ end
 end
 
 @testitem "parse errors are loud" setup = [GBSFiles, Throws] begin
-    using QuantumEngine.Basis: read_element_basis
     P = GBSFiles.parse
     ecp(lines...) = join(["NA 0", "NA-ECP 2 10", lines...], "\n") * "\n"
     d_channel = ["d potential", "1", "1 175.5 -10.0"]
@@ -313,16 +312,4 @@ end
     @test_throws "basis: t.gbs:2: expected a shell line \"<type> <count> [<scale>]\", got \"S\"" P("H 0\nS\n****\n")
     @test_throws "basis: t.gbs:2: expected a shell line \"<type> <count> [<scale>]\", got \"S 1 1.00 0.0\"" P("H 0\nS 1 1.00 0.0\n 1.0 1.0\n****\n")
     @test_throws "basis: t.gbs:2: the ECP section of Na has lmax 7; channel titles stop at I (l = 6)" P("NA 0\nNA-ECP 7 10\n")
-    # The missing element of a file, named by its path.
-    mktempdir() do dir
-        path = joinpath(dir, "w.gbs")
-        write(path, "H 0\nS 1 1.00\n 0.5 1.0\n****\n")
-        @test only(read_element_basis(path, "h").shells).l == 0
-        @test read_element_basis(path, SubString("xH", 2)).symbol == "H"
-        @test_throws "basis: $(path): no basis for element Xe" read_element_basis(path, "XE")
-        @test_throws BasisError read_element_basis(path, "Xe")
-        bad = joinpath(dir, "b.gbs")
-        write(bad, "H 0\nQ 1 1.00\n")
-        @test_throws "basis: $(bad):2: unknown shell type \"Q\"" read_element_basis(bad, "H")
-    end
 end
