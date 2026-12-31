@@ -118,7 +118,7 @@ end
     # the stored parameters, and of the rule in each working type evaluated exactly (BigFloat sums of its
     # rounded points and weights), in units of eps of the type; the smallest weight.
     function measures(order)
-        degree = DFT.LEBEDEV_DEGREE[order]
+        degree = ROWS[order][1]
         P, w = bigfloat_rule(order)
         out = (; stored = Float64(moment_error(P, w, degree)), stored_sum = Float64(abs(sum(w) - 1)))
         for T in (Float64, Float32)
@@ -174,7 +174,7 @@ end
 @testitem "lebedev: orbit counts" setup = [LebedevCheck] begin
     using QuantumEngine.DFT: DFT, lebedev_rule, lebedev_orders
     @test lebedev_orders() == sort(collect(keys(LebedevCheck.COUNTS)))
-    @test sort(collect(keys(DFT.LEBEDEV_DEGREE))) == lebedev_orders()
+    @test all(in(keys(LebedevCheck.ROWS)), lebedev_orders())
     bad_counts, bad_order, bad_type, bad_size, bad_unique, bad_sphere, bad_closed = ntuple(_ -> Tuple{Int, DataType}[], 7)
     for order in lebedev_orders(), T in (Float64, Float32)
         orbits = DFT.LEBEDEV_ORBITS[order]

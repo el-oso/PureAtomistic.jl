@@ -53,7 +53,7 @@ export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, 
 export DE2Radial, double_exponential_radial!, double_exponential_radial, ShellPartition
 export BeckeWorkspace, becke_weights!, becke_weight_gradient!, becke_weight_gradient_contract!, MolecularGrid, shell_extents, build_grid
 export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
-export kinetic_energy_density!, density_fields!, density_hessian!, batch_rho, batch_sigma, batch_tau, batch_gradient
+export kinetic_energy_density!, density_fields!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
 export XCGradientWorkspace, xc_gradient!
 export XCSecondWorkspace, xc_kernel_contract!, xc_potential_derivative!, xc_potential_gradient!, xc_hessian_fixed!

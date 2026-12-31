@@ -134,7 +134,12 @@ end
     using QuantumEngine.Input: solvent_table
     using QuantumEngine.Units: BOHR_TO_ANGSTROM
 
-    export ROWS, SOLVENTS, cluster, T
+    export ROWS, SOLVENTS, cluster, T, smd_radii, smd_surface_tensions
+
+    # The radii in bohr and the surface tensions in cal mol⁻¹ Å⁻² of the tables of `Solvation` for a solvent record.
+    smd_radii(mol, solvent) = QuantumEngine.Solvation._smd_radii(mol, solvent.alpha)
+    smd_surface_tensions(mol, solvent) =
+        QuantumEngine.Solvation._surface_tensions(QuantumEngine.Solvation._smd_atoms(mol), QuantumEngine.Solvation._smd_parameters(solvent))
 
     const SOLVENTS = solvent_table()
 
@@ -197,7 +202,6 @@ end
     using .SMDReference
     using QuantumEngine: Solvation
     using QuantumEngine.Units: symbol_number
-    using QuantumEngine.Solvation: smd_radii
     using QuantumEngine.Units: ANGSTROM_TO_BOHR as Å, element
     # M p. 6385: 37 parameters were kept.
     @test sum(r -> count(!iszero, r.second), [ROWS["tension"]; ROWS["molecular"]]) == 37
@@ -230,7 +234,7 @@ end
 
 @testitem "smd: surface tensions" tags = [:checks] setup = [SMDReference] begin
     using .SMDReference
-    using QuantumEngine.Solvation: smd_surface_tensions, smd_surface_term, surface_areas
+    using QuantumEngine.Solvation: smd_surface_term, surface_areas
     using QuantumEngine.Units: ANGSTROM_TO_BOHR as Å, HARTREE_TO_KCAL
     using OffsetArrays: OffsetArray
     # Hydrogen cyanide, H–C 1.07 and C≡N 1.15 Å, by hand.
@@ -303,9 +307,9 @@ end
 @testitem "smd: solvated run" tags = [:checks] setup = [Fixtures, FDHessian, SolvatedGradients, SolvatedRuns, SMDReference] begin
     using .SolvatedRuns
     using .SolvatedGradients: evaluator, differences
-    using .SMDReference: SOLVENTS
+    using .SMDReference: SOLVENTS, smd_radii
     using QuantumEngine.SCF: SolvationOptions, RestrictedReference
-    using QuantumEngine.Solvation: CavityOptions, smd_radii, smd_surface_term, smd_surface_gradient!, smd_surface_hessian!
+    using QuantumEngine.Solvation: CavityOptions, smd_surface_term, smd_surface_gradient!, smd_surface_hessian!
     using QuantumEngine.Vibrations: hessian
     mol, ethanol = Fixtures.water_rhf_sto3g_min(), SOLVENTS["ethanol"]
     cavity = CavityOptions(; switching = :iswig)

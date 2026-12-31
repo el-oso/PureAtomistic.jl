@@ -36,7 +36,7 @@ end
 
 @testitem "density: molecular grid" tags = [:checks] setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: evaluate_density
-    using QuantumEngine.DFT: AOBatch, evaluate_aos!, build_grid, grid_level_spec, density!, density_hessian!, kinetic_energy_density!,
+    using QuantumEngine.DFT: AOBatch, evaluate_aos!, build_grid, grid_level_spec, density!, density_fields!, kinetic_energy_density!,
         batch_rho, batch_gradient, batch_tau
     mol = Fixtures.water()
     bs, scf = AnalysisRuns.rhf(:water, mol, "6-31g*")
@@ -60,7 +60,7 @@ end
         # the second-derivative kernel too.
         own = evaluate_density(scf, bs, view(g.points, :, r); derivatives = 2, tau = true)
         evaluate_aos!(b2, bs, g.points, r, list)
-        density_hessian!(H, b2, P)
+        density_fields!(H, b2, P, true)
         (own.rho[1] == ρ && own.grad[1] == ∇ρ && own.tau[1] == τ && own.hess[1] == H[:, eachindex(r)]) ||
             push!(different, first(r))
     end
@@ -149,7 +149,7 @@ end
 
 @testitem "density: analysis errors" setup = [Fixtures, AnalysisRuns] begin
     using QuantumEngine.Analysis: evaluate_density, DensityAt, cube_grid
-    using QuantumEngine.DFT: AOBatch, evaluate_aos!, density_fields!, density_hessian!
+    using QuantumEngine.DFT: AOBatch, evaluate_aos!, density_fields!
     mol = Fixtures.h2()
     bs, scf = AnalysisRuns.rhf(:h2, mol, "sto-3g")
     X = zeros(3, 2)
@@ -169,11 +169,10 @@ end
     @test_throws "at grid point 290 is negative" evaluate_density((-P,), bs, Y)
     b = AOBatch{Float64}(bs.nao, 2; derivatives = 0)
     evaluate_aos!(b, bs, X, 1:2, [1, 2])
-    @test_throws "dft: density_hessian! needs the second AO derivatives, but the batch was built with derivatives = 0" density_hessian!(zeros(6, 2), b, P)
     @test_throws "needs the AO gradients" density_fields!(zeros(6, 2), b, P, true)
     b = AOBatch{Float64}(bs.nao, 2; derivatives = 2)
     evaluate_aos!(b, bs, X, 1:2, [1, 2])
-    @test_throws "dft: the density Hessian needs a 6 × 2 matrix, got 6 × 1" density_hessian!(zeros(6, 1), b, P)
+    @test_throws "dft: the density Hessian needs a 6 × 2 matrix, got 6 × 1" density_fields!(zeros(6, 1), b, P, true)
 end
 
 @testitem "grid: oracle convention" setup = [Fixtures] begin

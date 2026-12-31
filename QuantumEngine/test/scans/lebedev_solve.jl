@@ -476,12 +476,10 @@ end
 function merge_fragments(args)
     out = args[1]
     texts = Dict{Int, String}()
-    degrees = Dict{Int, Int}()
     for f in args[2:end]
         text = read(f, String)
         m = match(r"^# degree (\d+) (\d+)\n", text)
         isnothing(m) && error("$f is not a fragment")
-        degrees[parse(Int, m[1])] = parse(Int, m[2])
         texts[parse(Int, m[1])] = text[(length(m.match) + 1):end]
     end
     orders = sort(collect(keys(texts)))
@@ -494,12 +492,6 @@ function merge_fragments(args)
     println(io, "# c = √(1-a²-b²); v is the weight of each point of the orbit, the weights of a rule sum to 1.")
     println(io, "# The orbits of each kind are sorted by their parameters.")
     println(io, "# Values: 30 significant digits. License: MIT, with the package.")
-    println(io, "const LEBEDEV_DEGREE = Dict{Int,Int}(")
-    for o in orders
-        println(io, "    $o => $(degrees[o]),")
-    end
-    println(io, ")")
-    println(io)
     println(io, "const LEBEDEV_ORBITS = Dict{Int,Vector{Tuple{Int,String,String,String}}}(")
     for o in orders
         print(io, texts[o])

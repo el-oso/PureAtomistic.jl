@@ -282,7 +282,8 @@ end
 The density of the symmetric matrix `P` and its derivatives at the points of `batch`, which
 [`evaluate_aos!`](@ref) has filled with every derivative the batch was built for, from one gathered
 density matrix: ρ into `batch.ρ`; for `derivatives ≥ 1` ∇ρ into `batch.gρ`; for `derivatives = 2` the
-second derivatives into the first columns of `H` (see [`density_hessian!`](@ref)); with `tau`, which
+second derivatives into the first columns of `H`, `H[k, p]` for the point `p` and `k` = 1 to 6 for xx, xy, xz, yy, yz, zz
+(the order of [`ao_hessian`](@ref)), `2 Σ_μ (Pφ)_μ ∂²φ_μ + 2 Σ_μν ∂φ_μ P_μν ∂φ_ν`; with `tau`, which
 needs `derivatives ≥ 1`, τ into `batch.τ`. The values are those of [`density!`](@ref) and
 [`kinetic_energy_density!`](@ref), with their rounding rules. `H` is not used for `derivatives < 2`, and
 `batch.σ` is not set.
@@ -309,22 +310,6 @@ function density_fields!(H::AbstractMatrix{T}, b::AOBatch{T}, P::AbstractMatrix,
     end
     tau && _clip_negative!(b.τ, b, Val(:tau))
     return b
-end
-
-"""
-    density_hessian!(H, batch, P) -> H
-
-The second derivatives of the density of the symmetric matrix `P` at the points of `batch`, built with
-`derivatives = 2` and filled by [`evaluate_aos!`](@ref): `H[k, p]` for the point `p` and `k` = 1 to 6
-for xx, xy, xz, yy, yz, zz (the order of [`ao_hessian`](@ref)),
-`2 Σ_μ (Pφ)_μ ∂²φ_μ + 2 Σ_μν ∂φ_μ P_μν ∂φ_ν`. The batch holds ρ, ∇ρ and τ afterwards, as
-[`density_fields!`](@ref) leaves them.
-"""
-function density_hessian!(H::AbstractMatrix{T}, b::AOBatch{T}, P::AbstractMatrix) where {T}
-    b.derivatives == 2 ||
-        throw(ArgumentError(@msg("dft: density_hessian! needs the second AO derivatives, but the batch was built with derivatives = $(b.derivatives)")))
-    density_fields!(H, b, P, true)
-    return H
 end
 
 """

@@ -56,7 +56,7 @@ How [`build_cavity`](@ref) covers a molecule:
 
 - `radii`: `:bondi`, the van der Waals radii of Bondi, and those of Mantina et al. for the main-group
   elements Bondi does not list; `:sas`, the same plus 1.4 Å; `:smd`, the Coulomb radii of the SMD
-  model, used as given ([`smd_radii`](@ref)); or a vector of radii in bohr, one per atom, used as given;
+  model, used as given; or a vector of radii in bohr, one per atom, used as given;
 - `scale`: the factor of the `:bondi` and `:sas` radii;
 - `order`: the number of Lebedev points per sphere, one of
   [`lebedev_orders`](@ref QuantumEngine.DFT.lebedev_orders);

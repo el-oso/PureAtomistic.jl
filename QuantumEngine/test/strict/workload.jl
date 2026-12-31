@@ -3538,7 +3538,7 @@ function workload_analysis(io)
         P = T[0.6 0.6; 0.6 0.6]
         b = DFTm.AOBatch{T}(bs.nao, 2; derivatives = 2)
         DFTm.evaluate_aos!(b, bs, X, 1:2, [1, 2])
-        DFTm.density_hessian!(zeros(T, 6, 2), b, P)
+        DFTm.density_fields!(zeros(T, 6, 2), b, P, true)
         DFTm.density_fields!(zeros(T, 6, 2), b, P, false)
         ρ = An.evaluate_density((P,), bs, g).rho[1]
         p = An.basins(ρ, g, mol)
@@ -3576,7 +3576,7 @@ function workload_analysis(io)
                 () -> An.evaluate_density((P,), bs, g; memory_limit_bytes = 1), () -> An.evaluate_density((P,), bs, X; memory_limit_bytes = 1),
                 () -> An.evaluate_density((P,), bs, g; memory_limit_bytes = 100), () -> An.evaluate_density((P, P, P), bs, g),
                 () -> An.evaluate_density((zeros(T, 3, 3),), bs, X), () -> An.DensityAt((P,), bs)(zeros(T, 3, 300)),
-                () -> DFTm.density_hessian!(zeros(T, 6, 1), b, P), () -> An.write_cube(io, mol, g, ρ[1:2]),
+                () -> DFTm.density_fields!(zeros(T, 6, 1), b, P, true), () -> An.write_cube(io, mol, g, ρ[1:2]),
                 () -> An.evaluate_density((P,), bs, T[0 NaN; 0 0; 0 0]), () -> An.evaluate_density((P,), bs, T[0 NaN; 0 0; 0 0]; nworkers = nw),
                 () -> An.DensityAt((P,), bs)(T[Inf; 0; 0;;]), () -> An.read_cube(IOBuffer("a\nb\n-9223372036854775808 0 0 0\n")),
                 () -> An.read_cube(IOBuffer("a\nb\n1 0 0 0\n-1 1 0 0\n")),
@@ -3897,9 +3897,9 @@ function smd_run(::Type{T}) where {T}
     mol = Molecule([Atom(s, T[1.9 * (k % 3), 1.8 * (k % 4), 0.7 * k]) for (k, s) in enumerate(symbols)])
     n = length(symbols)
     for name in ("water", "ethanol")
-        Sol.smd_radii(mol, solvents[name])
+        Sol._smd_radii(mol, solvents[name].alpha)
         Sol.smd_has_radius(4)
-        Sol.smd_surface_tensions(mol, solvents[name])
+        Sol._surface_tensions(Sol._smd_atoms(mol), Sol._smd_parameters(solvents[name]))
         t = Sol.smd_surface_term(mol, solvents[name])
         for a in (identity, A -> view(A, axes(A)...))
             Sol.smd_surface_gradient!(a(zeros(T, n, 3)), t)

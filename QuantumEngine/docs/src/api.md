@@ -591,9 +591,7 @@ QuantumEngine.Solvation.AreaWorkspace
 QuantumEngine.Solvation.surface_area_gradient!
 QuantumEngine.Solvation.surface_area_hessian!
 QuantumEngine.Solvation.SMDSurface
-QuantumEngine.Solvation.smd_radii
 QuantumEngine.Solvation.smd_has_radius
-QuantumEngine.Solvation.smd_surface_tensions
 QuantumEngine.Solvation.smd_surface_term
 QuantumEngine.Solvation.smd_surface_gradient!
 QuantumEngine.Solvation.smd_surface_hessian!
@@ -792,7 +790,6 @@ QuantumEngine.SCF.write_results
 QuantumEngine.SCF.check_unused
 QuantumEngine.SCF.atomic_densities
 QuantumEngine.DFT.density_fields!
-QuantumEngine.DFT.density_hessian!
 ```
 
 ## Excited states and spectroscopy

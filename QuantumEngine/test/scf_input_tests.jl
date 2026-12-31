@@ -62,7 +62,7 @@ end
 
 @testitem "input: solvation" setup = [Fixtures, InputRef] begin
     using QuantumEngine.Input: SolvationSpec, PCM, SMD, SMDSurface, WATER
-    using QuantumEngine.Solvation: smd_radii, smd_surface_tensions, smd_surface_term, surface_areas
+    using QuantumEngine.Solvation: smd_surface_term, surface_areas, _smd_radii, _smd_atoms, _smd_parameters, _surface_tensions
     using QuantumEngine.Units: ANGSTROM_TO_BOHR, HARTREE_TO_KCAL
     h2 = Fixtures.h2()
     input(; kw...) = mk(h2; basis = "sto-3g", scf_convergence = 1.0e-10, solvation = SolvationSpec(; kw...))
@@ -73,8 +73,8 @@ end
     # The parameter of H in water (J. Phys. Chem. B 113, 6378 (2009), Table 4), 48.69 cal mol⁻¹ Å⁻².
     area = sum(surface_areas(h2, fill(1.6 * ANGSTROM_TO_BOHR, 2), 770; switching = :iswig))
     @test term.energy * HARTREE_TO_KCAL ≈ 0.04869 * area
-    @test smd_surface_tensions(h2, WATER) ≈ [48.69, 48.69]
-    @test smd_radii(h2, WATER) ≈ fill(1.2 * ANGSTROM_TO_BOHR, 2) # Table 3
+    @test _surface_tensions(_smd_atoms(h2), _smd_parameters(WATER)) ≈ [48.69, 48.69]
+    @test _smd_radii(h2, WATER.alpha) ≈ fill(1.2 * ANGSTROM_TO_BOHR, 2) # Table 3
     @test occursin("SMD Solvation Model Results (Solvent: water)\n", log)
 end
 

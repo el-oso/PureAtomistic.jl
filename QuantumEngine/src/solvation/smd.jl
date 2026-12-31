@@ -267,7 +267,7 @@ end
     smd_has_radius(Z::Integer) -> Bool
 
 Whether the SMD model or Bondi's table has a radius for the element of atomic number `Z`; any other has the default radius of
-the model, 2 Å, in [`smd_radii`](@ref) and [`smd_surface_term`](@ref). A run from an input file names such elements in a warning.
+the model, 2 Å, in the cavity radii `:smd` and in [`smd_surface_term`](@ref). A run from an input file names such elements in a warning.
 """
 smd_has_radius(Z::Integer) = any(==(Z), map(first, SMD_RADII)) || !isnothing(element(Int(Z)).bondi_radius)
 
@@ -323,16 +323,10 @@ const SMD_AREA_ORDER = 770
 
 const CAL_TO_HARTREE = inv(1000 * HARTREE_TO_KCAL)
 
-"""
-    smd_radii(mol::Molecule, solvent::Solvent) -> Vector{Float64}
-
-The Coulomb radius in bohr of each atom of `mol` in the SMD model of `solvent`, which the C-PCM cavity takes without a
-scale: the fitted radii of H, C, N, O, F, Si, P, S, Cl and Br, that of O larger in a solvent of hydrogen-bond acidity below
-0.43; Bondi's van der Waals radius for another element, and 2 Å where Bondi lists none ([`smd_has_radius`](@ref)). A ghost atom has
-radius 0.
-"""
-smd_radii(mol::Molecule, solvent::Solvent) = _smd_radii(mol, solvent.alpha)
-
+# The Coulomb radius in bohr of each atom of `mol` in the SMD model of a solvent of hydrogen-bond acidity `alpha`, which
+# the C-PCM cavity takes without a scale: the fitted radii of H, C, N, O, F, Si, P, S, Cl and Br, that of O larger in a
+# solvent of acidity below 0.43; Bondi's van der Waals radius for another element, and 2 Å where Bondi lists none
+# (`smd_has_radius`). A ghost atom has radius 0.
 _smd_radii(mol::Molecule, alpha::Float64) = _per_atom(a -> a.ghost ? 0.0 : _smd_radius(a.Z, alpha) * ANGSTROM_TO_BOHR, Float64, mol)
 
 # `f` of each atom, counted from 1 whatever the axes of `mol.atoms`.
@@ -485,26 +479,16 @@ function _smd_atoms(mol::Molecule)
     return _SMDAtoms((numbers, centers, start, near))
 end
 
-"""
-    smd_surface_tensions(mol::Molecule, solvent::Solvent) -> Vector{Float64}
-
-The surface tension `σ_k` of each atom of `mol` in the SMD model of `solvent`, in cal mol⁻¹ Å⁻², without the molecular one.
-It depends on the atomic numbers and distances of the atoms around `k`; that of an element other than H, C, N, O, F, Si, S,
-Cl and Br, and that of a ghost atom, is 0. The solvent named `:water` has parameters of its own; any other takes them from its
-refractive index, acidity and basicity.
-"""
-function smd_surface_tensions(mol::Molecule, solvent::Solvent)
-    m, p = _smd_atoms(mol), _smd_parameters(solvent)
-    return _surface_tensions(m, p)
-end
-
+# The surface tension `σ_k` of each atom of the molecule `m` in the SMD model, in cal mol⁻¹ Å⁻², without the molecular one. It
+# depends on the atomic numbers and distances of the atoms around `k`; that of an element other than H, C, N, O, F, Si, S,
+# Cl and Br, and that of a ghost atom, is 0.
 _surface_tensions(m::_SMDAtoms, p::_SMDParameters) = Float64[_surface_tension(m, p, k, nothing) for k in eachindex(m.numbers)]
 
 """
     smd_surface_term(mol::Molecule, solvent::Solvent; solvent_radius = 0.4 Å) -> SMDSurface
 
 The surface term of the SMD solvation energy of `mol` in `solvent` (cavity formation, dispersion and the structure of the
-solvent around the solute): `Σ_k (σ_k + σ_M) A_k`, with the surface tensions `σ_k` of [`smd_surface_tensions`](@ref), the
+solvent around the solute): `Σ_k (σ_k + σ_M) A_k`, with the atomic surface tensions `σ_k`, the
 molecular one `σ_M` of the solvent, 0 for water, and the areas `A_k` of [`surface_areas`](@ref) with `switching = :iswig` and
 $(SMD_AREA_ORDER) points per sphere, on Bondi's van der Waals radii (2 Å where Bondi lists none) plus `solvent_radius` in
 bohr. Throws an `ArgumentError` for a `solvent_radius` that is negative or not finite.
