@@ -59,9 +59,7 @@ replaces, its maximum angular momentum `lmax` and its `channels`.
 The channel with `l == lmax` is the local potential. It is identified by its `l`, never by its
 position in `channels`. The `.gbs` reader stores the local channel first and then the
 semilocal channels, whose values are those of the file: by the format's definition, a semilocal
-channel `k` holds `U_k − U_L`, with `U_L` the local potential. The ECP JSON reader stores the
-channels in file order with their values as read; whether those values are `U_l` or
-`U_l − U_L` is not established.
+channel `k` holds `U_k − U_L`, with `U_L` the local potential.
 """
 struct ECPPotential{T <: Real}
     symbol::String

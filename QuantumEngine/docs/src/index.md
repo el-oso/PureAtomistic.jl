@@ -18,7 +18,7 @@ or from Julia.
 - Input: `.inp`, JSON, dictionaries (for YAML), and xyz, PDB and CIF molecule files, read into one typed
   `InputFile`, in strict mode (an input that the reference program accepts silently but that is not valid is an error) or in lenient mode
   (read as the reference program reads it, with warnings). See [Input files](input.md).
-- Basis sets: a reader for the `.gbs` format (with ECP sections) and for the reference program's ECP JSON format, 72 shipped
+- Basis sets: a reader for the `.gbs` format (with ECP sections), 72 shipped
   basis files, and the molecular basis of a molecule built from a basis name, in Cartesian functions.
   See [Basis sets](basis.md).
 - Integrals: overlap, kinetic, nuclear attraction, electron repulsion, dipole and other property integrals,

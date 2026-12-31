@@ -360,8 +360,6 @@ QuantumEngine.Basis.shell_pairs
 QuantumEngine.Basis.ShellPairs
 QuantumEngine.Basis.parse_gbs
 QuantumEngine.Basis.read_element_basis
-QuantumEngine.Basis.parse_ecp_json
-QuantumEngine.Basis.read_ecp_json
 QuantumEngine.Basis.normalize_basis_name
 QuantumEngine.Basis.candidate_stems
 QuantumEngine.Basis.basis_search_paths

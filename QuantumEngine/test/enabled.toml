@@ -92,7 +92,6 @@ items = [
     "diis: exact on a linear model",
     "dipole: s-s closed form",
     "dispatch: formats",
-    "ecp json: oracle format",
     "eigen: against LinearAlgebra",
     "electron counts",
     "eri hessian contract: screen",

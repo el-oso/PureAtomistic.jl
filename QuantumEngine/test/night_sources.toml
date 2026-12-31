@@ -18,7 +18,6 @@
 "analysis_topology_tests.jl" = ["src/analysis/", "src/units/", "src/QuantumEngine.jl", "Project.toml"]
 "basis_build_tests.jl" = ["src/basis/", "src/io/", "src/units/", "src/QuantumEngine.jl", "Project.toml"]
 "basis_data_tests.jl" = ["src/basis/", "src/units/", "src/QuantumEngine.jl", "Project.toml"]
-"basis_ecp_tests.jl" = ["src/basis/", "src/QuantumEngine.jl", "Project.toml"]
 "basis_gbs_tests.jl" = ["src/basis/", "src/QuantumEngine.jl", "Project.toml"]
 "basis_geometry_tests.jl" = ["src/basis/", "src/QuantumEngine.jl", "Project.toml"]
 "basis_names_tests.jl" = ["src/basis/", "src/QuantumEngine.jl", "Project.toml"]

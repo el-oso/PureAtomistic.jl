@@ -16,7 +16,7 @@ using Random: Xoshiro
 # the Molden writer and reader and the Q-CHK container of `IO`; then the input types and the word
 # lookups of `Input`; then the `.inp` parser; then the structured readers; then `parse_input` on a
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
-# Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
+# Float32; then the `.gbs` reader and the JSON scanner; then the basis names, the search path and the file
 # lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
 # `Integrals.Special` in Float64 and Float32; then the Hermite coefficients, the shell-pair data and
 # the Hermite Coulomb table of `Integrals` in Float64 and Float32; then the one-electron matrices
@@ -1478,34 +1478,18 @@ function workload_part_4(In, io, json_text, sub)
         e isa BasisError || rethrow()
         showerror(io, e)
     end
-    # The ECP JSON reader on an `IOBuffer`, through the default and the `source` keyword, and on a
-    # temporary file; then one input of each reader error, rendered.
-    ecp = """[{"symbol": "br", "z_core": 28, "l_max": 1, "projectors": [
-    {"l": 0, "primitives": [{"n": 2, "alpha": 2.85, "coeff": 14}]},
-    {"l": 1, "primitives": [{"n": 2, "alpha": 1e400, "coeff": 8.6}]}]}]"""
-    QuantumEngine.IO.parse_json_value(ecp)
+    # The JSON scanner on a document, a `SubString`, the writer on both outputs, and one syntax error, rendered.
+    json = """[{"symbol": "br", "z_core": 28, "projectors": [{"n": 2, "alpha": 2.85, "coeff": 14}, {"alpha": 1e400}]}]"""
+    QuantumEngine.IO.parse_json_value(json)
     for out in (IOBuffer(), devnull)
         QuantumEngine.IO.write_json(out, QuantumEngine.IO.parse_json_value("[null, true, 1, 1.5, 123456789012345678901, {\"a\": \"b\\n\\\"\"}]"))
     end
-    QuantumEngine.IO.parse_json_value(SubString(ecp, 1))
-    B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")))
-    B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")); source = "w.json")
-    jpath = joinpath(gdir, "w.json")
-    write(jpath, replace(ecp, "1e400" => "2.15"))
-    B.read_ecp_json(jpath)
-    for bad in (
-            ecp, "{}", "[{", "[3]", "[{\"symbol\": \"Br\", \"symbol\": 1}]", "[{\"zcore\": 1}]", "[{}]",
-            replace(ecp, "\"br\"" => "\"Xx\""), replace(ecp, "\"br\"" => "true"), replace(ecp, "28" => "-1"), replace(ecp, "28" => "36"), replace(ecp, "\"n\": 2" => "\"n\": -1"; count = 1),
-            replace(ecp, "28" => "99999999999999999999"), replace(ecp, "28" => "null"),
-            replace(ecp, "\"l\": 1" => "\"l\": 5"), replace(ecp, "\"alpha\": 2.85" => "\"alpha\": \"x\""), replace(ecp, "\"alpha\": 2.85" => "\"alpha\": -1.5"),
-            replace(ecp, "[{\"l\"" => "{\"l\""; count = 1), "[" * ecp[2:(end - 1)] * ", " * ecp[2:(end - 1)] * "]",
-        )
-        try
-            B.parse_ecp_json(IOBuffer(bad); source = "w.json")
-        catch e
-            e isa BasisError || rethrow()
-            showerror(io, e)
-        end
+    QuantumEngine.IO.parse_json_value(SubString(json, 1))
+    try
+        QuantumEngine.IO.parse_json_value("[{")
+    catch e
+        e isa QuantumEngine.Errors.JSONSyntaxError || rethrow()
+        showerror(io, e)
     end
     # The basis names on `String` and `SubString{String}` names, the search path through its default
     # and its keyword call, and the file lookup: found, not found and with a path separator, rendered.
