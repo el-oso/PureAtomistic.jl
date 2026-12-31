@@ -11,8 +11,9 @@ What the numbers do not show:
 - The molecules are small: H₂, water, O₂, benzene and, for a few parts, tetraglycine. The plots say nothing about large molecules.
 - The time of the first call, which Julia spends compiling, is not in any number. See
   [Installation time and the first calculation](index.md).
-- QuantumEngine needs much more memory. On the Apple M6 the process of a whole SCF run peaks at 1536 to 1648 MiB,
-  and the reference program at 8 to 15 MiB. Julia with the loaded package takes 332 MiB before any calculation.
+- QuantumEngine needs much more memory. A run from an input file in 6-31G, from water with Hartree–Fock to benzene with MP2, peaks at
+  544 to 645 MiB on Linux with 2 threads, of which Julia with the loaded package takes 530 MiB and Julia alone 193 MiB. The reference
+  program peaks at 8 to 15 MiB in whole SCF runs on the Apple M6. The larger peaks in the tables are those of the timing process.
 
 ## Whole calculations
 
